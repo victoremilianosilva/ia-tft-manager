@@ -100,12 +100,29 @@ def test_lobby_vector_batch_path_matches_individual_wrapper_path():
                     np.testing.assert_array_equal(batch_player[key], individual_player[key])
 
         actions = _actions(count)
+        individual_actions = _actions(count)
+        # Cover the action-specific normalization previously performed by
+        # Python dictionaries, then compare it with the canonical native rows.
+        batch_actions = np.asarray(actions, dtype=np.int64)
+        batch_actions[0, 0] = [7, 2, 3, 0, 0, 0]
+        individual_actions[0][0] = {
+            "type": 7, "item_slot": 2, "item_target": 3,
+        }
+        batch_actions[0, 1] = [8, 1, 2, 3, 0, 0]
+        individual_actions[0][1] = {
+            "type": 8, "component_first": 1,
+            "component_second": 2, "item_target": 3,
+        }
+        batch_actions[0, 2] = [4, 0, 0, 3, 5, 7]
+        individual_actions[0][2] = {
+            "type": 4, "shop_slot": 0, "bench_slot": 0,
+            "board_target": 3, "board_source": 5, "board_move_target": 7,
+        }
         # Production sends one contiguous int64 [lobby, player, action] carrier;
         # the independent wrapper path keeps the mapping/list oracle.
-        batch_actions = np.asarray(actions, dtype=np.int64)
         assert batch_actions.flags.c_contiguous
         batch_obs, batch_rewards, batch_dones, batch_infos = batch.step(batch_actions)
-        individual_obs, individual_rewards, individual_dones, individual_infos = individual.step(actions)
+        individual_obs, individual_rewards, individual_dones, individual_infos = individual.step(individual_actions)
         np.testing.assert_array_equal(batch_obs, individual_obs)
         # Non-terminal step arrays and masks remain owned by the same aggregate.
         assert np.shares_memory(batch_obs, batch._last_native_batch.observations)
