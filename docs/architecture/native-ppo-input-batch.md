@@ -54,3 +54,18 @@ the transition's decision/result/next-snapshot evidence. The remaining cutover
 work in this issue is to replace those Python-expanded metadata rows with the
 compact native identity/provenance sidecar, finish versioned checkpoint
 migration coverage, and remove the remaining production preparation paths.
+
+## Checkpoint transport lineage
+
+The checkpoint lineage is version 2 and includes the independently hashed
+`tft.native-ppo-input` v1 transport contract. This contract records how
+observations, masks and auxiliary native context handles cross the C++/Python
+boundary; it does not alter the neural feature schema or policy tensor shapes.
+
+Historical lineage-v1 checkpoints are accepted only through an explicit
+transport-only migration: their own manifest digest must validate, all prior
+action-mask, critic-mask, semantic-state and reward contracts must match
+exactly, and the policy signature must match (apart from the already retired
+`global_mlp.*` weights). A missing transport contract is rejected for
+lineage-v2 checkpoints. The next checkpoint save writes lineage v2 and the
+explicit native transport contract.
