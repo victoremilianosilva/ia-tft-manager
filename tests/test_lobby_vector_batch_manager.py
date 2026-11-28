@@ -91,13 +91,9 @@ def test_lobby_vector_batch_path_matches_individual_wrapper_path():
         reset_masks = batch.get_packed_action_masks_batch()
         assert reset_masks.shape == (count, 8, CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH)
         assert np.shares_memory(reset_masks, batch._last_native_batch.action_masks)
-        for batch_env, individual_env in zip(batch.envs, individual.envs):
-            batch_masks = batch_env.get_action_masks_for_training()
-            individual_masks = individual_env.get_action_masks_for_training()
-            for batch_player, individual_player in zip(batch_masks, individual_masks):
-                assert batch_player.keys() == individual_player.keys()
-                for key in batch_player:
-                    np.testing.assert_array_equal(batch_player[key], individual_player[key])
+        np.testing.assert_array_equal(
+            reset_masks, individual.get_packed_action_masks_batch()
+        )
 
         actions = _actions(count)
         individual_actions = _actions(count)
@@ -134,12 +130,9 @@ def test_lobby_vector_batch_path_matches_individual_wrapper_path():
         individual_lobby_done = individual.get_lobby_done_batch(individual_infos)
         np.testing.assert_array_equal(batch_lobby_done, individual_lobby_done)
         assert np.shares_memory(batch_lobby_done, batch._last_native_batch.lobby_done)
-        for batch_env, individual_env in zip(batch.envs, individual.envs):
-            batch_masks = batch_env.get_action_masks_for_training()
-            individual_masks = individual_env.get_action_masks_for_training()
-            for batch_player, individual_player in zip(batch_masks, individual_masks):
-                for key in batch_player:
-                    np.testing.assert_array_equal(batch_player[key], individual_player[key])
+        np.testing.assert_array_equal(
+            step_masks, individual.get_packed_action_masks_batch()
+        )
 
         for batch_info, individual_info in zip(batch_infos, individual_infos):
             assert batch_info["round"] == individual_info["round"]
