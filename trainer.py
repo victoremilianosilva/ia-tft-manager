@@ -844,84 +844,116 @@ class Trainer:
     # AUDITAR AÇÃO ESCOLHIDA CONTRA AS MÁSCARAS
     # ================================================================
     def _audit_selected_action_masks(self, actions, masks, action_array=None):
-        """Conta ações incompatíveis com as máscaras usadas pela policy.
+        """Validate selected actions against native masks without per-agent Python loops."""
+        if isinstance(actions, torch.Tensor):
+            action_tensor = actions.to(device=self.device, dtype=torch.long)
+        else:
+            source = action_array if action_array is not None else actions
+            action_tensor = torch.as_tensor(
+                source, dtype=torch.long, device=self.device
+            )
+        if action_tensor.ndim != 2 or action_tensor.shape[1] != self.ACTION_DIM:
+            raise ValueError(
+                f"Actions for mask audit must have shape [agents, {self.ACTION_DIM}]."
+            )
 
-        action_array permite reutilizar a conversão CPU/NumPy já feita
-        pelo loop de rollout, mantendo a chamada antiga compatível.
-        """
-        action_np = (
-            action_array
-            if action_array is not None
-            else actions.detach().cpu().numpy()
+        agent_count = action_tensor.shape[0]
+        rows = torch.arange(agent_count, device=action_tensor.device)
+        action_types = action_tensor[:, 0]
+        type_mask = masks["type_mask"]
+        type_count = type_mask.shape[1]
+        type_in_range = (action_types >= 0) & (action_types < type_count)
+        safe_types = action_types.clamp(0, type_count - 1)
+        type_valid = type_in_range & type_mask[rows, safe_types]
+
+        def select_mask_1d(name, indices):
+            mask = masks[name]
+            limit = mask.shape[1]
+            in_range = (indices >= 0) & (indices < limit)
+            safe_indices = indices.clamp(0, limit - 1)
+            return in_range & mask[rows, safe_indices]
+
+        def select_mask_2d(name, first_indices, second_indices):
+            mask = masks[name]
+            first_limit, second_limit = mask.shape[1], mask.shape[2]
+            first_valid = (
+                (first_indices >= 0) & (first_indices < first_limit)
+            )
+            second_valid = (
+                (second_indices >= 0) & (second_indices < second_limit)
+            )
+            safe_first = first_indices.clamp(0, first_limit - 1)
+            safe_second = second_indices.clamp(0, second_limit - 1)
+            return (
+                first_valid
+                & second_valid
+                & mask[rows, safe_first, safe_second]
+            )
+
+        conditional_invalid = torch.zeros_like(type_valid)
+        is_buy = action_types == int(ActionType.BUY)
+        conditional_invalid |= is_buy & ~select_mask_1d(
+            "shop_mask", action_tensor[:, 1]
         )
-        mask_np = {
-            key: value.detach().cpu().numpy().astype(np.bool_, copy=False)
-            for key, value in masks.items()
+
+        is_sell = action_types == int(ActionType.SELL)
+        conditional_invalid |= is_sell & ~select_mask_1d(
+            "bench_source_mask", action_tensor[:, 2]
+        )
+
+        is_move_bench = action_types == int(ActionType.MOVE_BENCH)
+        bench_source = action_tensor[:, 2]
+        bench_target = action_tensor[:, 3]
+        conditional_invalid |= is_move_bench & ~(
+            select_mask_1d("bench_move_source_mask", bench_source)
+            & select_mask_2d(
+                "bench_to_board_target_masks", bench_source, bench_target
+            )
+        )
+
+        is_move_board = action_types == int(ActionType.MOVE_BOARD)
+        board_source = action_tensor[:, 4]
+        board_target = action_tensor[:, 5]
+        conditional_invalid |= is_move_board & (
+            ~select_mask_1d("board_source_mask", board_source)
+            | ~select_mask_2d(
+                "board_move_target_masks", board_source, board_target
+            )
+        )
+
+        is_equip = action_types == int(ActionType.EQUIP_FROM_INVENTORY)
+        item_slot = action_tensor[:, 1]
+        item_target = action_tensor[:, 2]
+        conditional_invalid |= is_equip & ~(
+            select_mask_1d("item_inventory_mask", item_slot)
+            & select_mask_1d("item_target_mask", item_target)
+        )
+
+        is_craft = action_types == int(ActionType.CRAFT_AND_EQUIP)
+        component_first = action_tensor[:, 1]
+        component_second = action_tensor[:, 2]
+        craft_target = action_tensor[:, 3]
+        conditional_invalid |= is_craft & ~(
+            select_mask_1d("item_component_first_mask", component_first)
+            & select_mask_2d(
+                "item_component_pair_masks", component_first, component_second
+            )
+            & select_mask_1d("item_target_mask", craft_target)
+        )
+
+        conditional_invalid &= type_valid
+        counts = torch.stack((
+            (~type_valid).sum(),
+            conditional_invalid.sum(),
+        )).detach().to(device="cpu").tolist()
+        type_invalid, conditional_invalid_count = (int(value) for value in counts)
+        selected_invalid = type_invalid + conditional_invalid_count
+        return {
+            "actions_checked": int(agent_count),
+            "type_invalid": type_invalid,
+            "conditional_invalid": conditional_invalid_count,
+            "selected_invalid": selected_invalid,
         }
-        counts = {"actions_checked": int(action_np.shape[0]), "type_invalid": 0,
-                  "conditional_invalid": 0, "selected_invalid": 0}
-        for agent_idx, action in enumerate(action_np):
-            action_type = int(action[0])
-            type_valid = (0 <= action_type < mask_np["type_mask"].shape[1]
-                          and bool(mask_np["type_mask"][agent_idx, action_type]))
-            if not type_valid:
-                counts["type_invalid"] += 1
-                counts["selected_invalid"] += 1
-                continue
-            conditional_valid = True
-            if action_type == int(ActionType.BUY):
-                slot = int(action[1])
-                conditional_valid = (0 <= slot < mask_np["shop_mask"].shape[1]
-                                     and bool(mask_np["shop_mask"][agent_idx, slot]))
-            elif action_type == int(ActionType.SELL):
-                slot = int(action[2])
-                conditional_valid = (
-                    0 <= slot < mask_np["bench_source_mask"].shape[1]
-                    and bool(mask_np["bench_source_mask"][agent_idx, slot])
-                )
-            elif action_type == int(ActionType.MOVE_BENCH):
-                source, target = int(action[2]), int(action[3])
-                source_mask = mask_np["bench_move_source_mask"][agent_idx]
-                target_masks = mask_np["bench_to_board_target_masks"][agent_idx]
-                conditional_valid = (0 <= source < source_mask.shape[0]
-                                     and bool(source_mask[source])
-                                     and 0 <= target < target_masks.shape[1]
-                                     and bool(target_masks[source, target]))
-            elif action_type == int(ActionType.MOVE_BOARD):
-                source, target = int(action[4]), int(action[5])
-                source_mask = mask_np["board_source_mask"][agent_idx]
-                target_masks = mask_np["board_move_target_masks"][agent_idx]
-                conditional_valid = (0 <= source < source_mask.shape[0]
-                                     and bool(source_mask[source])
-                                     and 0 <= target < target_masks.shape[1]
-                                     and bool(target_masks[source, target]))
-            elif action_type == int(ActionType.EQUIP_FROM_INVENTORY):
-                item_slot, target = int(action[1]), int(action[2])
-                inventory_mask = mask_np["item_inventory_mask"][agent_idx]
-                target_mask = mask_np["item_target_mask"][agent_idx]
-                conditional_valid = (
-                    0 <= item_slot < inventory_mask.shape[0]
-                    and bool(inventory_mask[item_slot])
-                    and 0 <= target < target_mask.shape[0]
-                    and bool(target_mask[target])
-                )
-            elif action_type == int(ActionType.CRAFT_AND_EQUIP):
-                first, second, target = int(action[1]), int(action[2]), int(action[3])
-                first_mask = mask_np["item_component_first_mask"][agent_idx]
-                pair_masks = mask_np["item_component_pair_masks"][agent_idx]
-                target_mask = mask_np["item_target_mask"][agent_idx]
-                conditional_valid = (
-                    0 <= first < first_mask.shape[0]
-                    and bool(first_mask[first])
-                    and 0 <= second < pair_masks.shape[1]
-                    and bool(pair_masks[first, second])
-                    and 0 <= target < target_mask.shape[0]
-                    and bool(target_mask[target])
-                )
-            if not conditional_valid:
-                counts["conditional_invalid"] += 1
-                counts["selected_invalid"] += 1
-        return counts
 
     # ================================================================
     # 🎮 ACTIONS → DICTS
