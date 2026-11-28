@@ -1687,6 +1687,57 @@ public:
         catch (...) { has_reset_ = false; throw; }
     }
 
+    std::shared_ptr<NativeDecisionBatch> step_array(const py::array& batch_actions) {
+        ensure_open();
+        if (!has_reset_) throw std::runtime_error("Execute reset() antes de step_array().");
+        if (batch_actions.ndim() != 3
+            || static_cast<std::size_t>(batch_actions.shape(0)) != engines_.size()
+            || batch_actions.shape(1) != static_cast<py::ssize_t>(tft::kPlayersPerLobby)
+            || batch_actions.shape(2) != static_cast<py::ssize_t>(tft::kActionComponents)) {
+            throw py::value_error("actions deve ter shape [lobby, 8, 6].");
+        }
+        if (!(batch_actions.flags() & py::array::c_style))
+            throw py::value_error("actions deve ser um array C-contiguous.");
+        const bool is_int64 = batch_actions.dtype().is(py::dtype::of<std::int64_t>());
+        const bool is_int32 = batch_actions.dtype().is(py::dtype::of<std::int32_t>());
+        if (!is_int64 && !is_int32)
+            throw py::type_error("actions deve usar dtype int64 ou int32 sem conversao implicita.");
+
+        const auto buffer = batch_actions.request();
+        const auto* values64 = is_int64
+            ? static_cast<const std::int64_t*>(buffer.ptr) : nullptr;
+        const auto* values32 = is_int32
+            ? static_cast<const std::int32_t*>(buffer.ptr) : nullptr;
+        const auto value_at = [&](std::size_t offset) -> std::int32_t {
+            const std::int64_t value = is_int64
+                ? values64[offset] : static_cast<std::int64_t>(values32[offset]);
+            if (value < std::numeric_limits<std::int32_t>::min()
+                || value > std::numeric_limits<std::int32_t>::max()) {
+                throw py::value_error("action component excede o intervalo int32.");
+            }
+            return static_cast<std::int32_t>(value);
+        };
+
+        std::vector<tft::StepResult> results;
+        results.reserve(engines_.size());
+        try {
+            for (std::size_t lobby = 0; lobby < engines_.size(); ++lobby) {
+                std::array<tft::PlayerAction, tft::kPlayersPerLobby> actions{};
+                for (std::size_t player = 0; player < tft::kPlayersPerLobby; ++player) {
+                    const auto row = (lobby * tft::kPlayersPerLobby + player) * tft::kActionComponents;
+                    for (std::size_t component = 0; component < tft::kActionComponents; ++component)
+                        actions[player].values[component] = value_at(row + component);
+                }
+                results.push_back(engines_[lobby]->step(actions));
+            }
+        } catch (...) {
+            has_reset_ = false;
+            throw;
+        }
+        try { return std::make_shared<NativeDecisionBatch>(std::move(results)); }
+        catch (...) { has_reset_ = false; throw; }
+    }
+
     py::dict anti_loop_metrics() const {
         ensure_open();
         py::dict aggregate;
@@ -2327,6 +2378,7 @@ PYBIND11_MODULE(tft_engine, module) {
         .def("reset", &NativeLobbyBatchManager::reset, py::arg("seed") = py::none())
         .def("engine", &NativeLobbyBatchManager::engine, py::arg("index"), py::return_value_policy::reference_internal)
         .def("step", &NativeLobbyBatchManager::step, py::arg("actions"))
+        .def("step_array", &NativeLobbyBatchManager::step_array, py::arg("actions"))
         .def("semantic_projection_from_snapshots", &NativeLobbyBatchManager::semantic_projection_from_snapshots,
             py::arg("lobby_snapshots"), py::arg("catalog_map"), py::arg("contract_hash"))
         .def("anti_loop_metrics", &NativeLobbyBatchManager::anti_loop_metrics)
