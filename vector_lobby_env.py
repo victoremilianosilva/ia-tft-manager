@@ -184,6 +184,17 @@ class LobbyVectorEnv:
             return None
         return batch.semantic_projection(catalog_map, contract_hash)
 
+    def native_ppo_input(self, catalog_map, contract_hash):
+        """Return one aggregate policy/context payload when the native revision is current."""
+        batch = self._last_native_batch
+        producer = getattr(batch, "ppo_input", None) if batch is not None else None
+        if not callable(producer) or os.environ.get("TFT_ABLATE_ITEM_ACTIONS") == "1":
+            return None
+        if batch.kind == "step" and bool(np.asarray(batch.lobby_done).any()):
+            # Auto-reset rows have a different snapshot identity from this step batch.
+            return None
+        return producer(catalog_map, contract_hash)
+
     def env_method(self, method_name, *args, **kwargs):
         """Mantém compatibilidade com as chamadas do Trainer."""
         return [
