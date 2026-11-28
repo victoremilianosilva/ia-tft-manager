@@ -110,6 +110,7 @@ jobs:
           tests/test_lobby_batch_manager.py
           tests/test_lobby_vector_batch_manager.py
           tests/test_native_ppo_input_batch.py
+          tests/test_trainer_action_mask_audit.py
 
       - name: Run native PPO training smoke and verify checkpoint lineage
         env:
