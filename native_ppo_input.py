@@ -82,6 +82,7 @@ class NativePPOInputBatch:
     decision_contexts: Sequence[object] = ()
     spatial_contexts: Sequence[object] = ()
     native_payload: Mapping | None = None
+    rollout_action_contexts: Sequence[Mapping] = ()
 
     @classmethod
     def from_native_batch(cls, native_batch, catalog_map, contract_hash, device):
@@ -143,6 +144,7 @@ class NativePPOInputBatch:
         action_contexts = payload.get("action_contexts", ())
         decision_contexts = payload.get("decision_contexts", ())
         spatial_contexts = payload.get("spatial_contexts", ())
+        rollout_action_contexts = payload.get("rollout_action_contexts", ())
         lobby_count = base.observations.shape[0] // CppTFTLobbyWrapper.PLAYERS_PER_LOBBY
         for name, values in (
             ("action_contexts", action_contexts),
@@ -164,6 +166,26 @@ class NativePPOInputBatch:
             for players in spatial_contexts
         ):
             raise ValueError("Native PPO spatial context must contain eight player handles per lobby.")
+        if (
+            not isinstance(rollout_action_contexts, Sequence)
+            or isinstance(rollout_action_contexts, (str, bytes))
+            or (rollout_action_contexts and len(rollout_action_contexts) != lobby_count)
+        ):
+            raise TypeError("Native PPO rollout action contexts must contain one row per lobby.")
+        rollout_context_fields = (
+            "contract_id", "contract_version", "engine_instance_id",
+            "episode_id", "decision_sequence", "player_decision_sequences",
+            "action_mask_contract_id", "action_mask_contract_version",
+            "action_mask_layout", "action_traces", "action_outcome_events",
+            "temporal_events",
+        )
+        for lobby_index, context in enumerate(rollout_action_contexts):
+            if not isinstance(context, Mapping) or any(
+                field not in context for field in rollout_context_fields
+            ):
+                raise ValueError(
+                    f"Native PPO rollout action context is incomplete for lobby={lobby_index}."
+                )
         semantic_state = dict(base.semantic_state)
         semantic_state["action_contexts"] = action_contexts
         semantic_state["decision_contexts"] = decision_contexts
@@ -181,6 +203,7 @@ class NativePPOInputBatch:
             decision_contexts=decision_contexts,
             spatial_contexts=spatial_contexts,
             native_payload=payload,
+            rollout_action_contexts=rollout_action_contexts,
         )
 
     @classmethod
