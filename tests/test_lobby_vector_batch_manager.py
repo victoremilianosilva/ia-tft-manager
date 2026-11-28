@@ -53,6 +53,12 @@ def test_lobby_vector_batch_path_matches_individual_wrapper_path():
         batch_obs = batch.reset(seed=9200)
         individual_obs = individual.reset(seed=9200)
         np.testing.assert_array_equal(batch_obs, individual_obs)
+        # The production reset result is a pinned view over the aggregate
+        # NativeDecisionBatch carrier, not a stack of per-lobby copies.
+        assert np.shares_memory(batch_obs, batch._last_native_batch.observations)
+        reset_masks = batch.get_packed_action_masks_batch()
+        assert reset_masks.shape == (count, 8, CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH)
+        assert np.shares_memory(reset_masks, batch._last_native_batch.action_masks)
         for batch_env, individual_env in zip(batch.envs, individual.envs):
             batch_masks = batch_env.get_action_masks_for_training()
             individual_masks = individual_env.get_action_masks_for_training()
@@ -65,6 +71,10 @@ def test_lobby_vector_batch_path_matches_individual_wrapper_path():
         batch_obs, batch_rewards, batch_dones, batch_infos = batch.step(actions)
         individual_obs, individual_rewards, individual_dones, individual_infos = individual.step(actions)
         np.testing.assert_array_equal(batch_obs, individual_obs)
+        # Non-terminal step arrays and masks remain owned by the same aggregate.
+        assert np.shares_memory(batch_obs, batch._last_native_batch.observations)
+        step_masks = batch.get_packed_action_masks_batch()
+        assert np.shares_memory(step_masks, batch._last_native_batch.action_masks)
         np.testing.assert_array_equal(batch_rewards, individual_rewards)
         np.testing.assert_array_equal(batch_dones, individual_dones)
         for batch_env, individual_env in zip(batch.envs, individual.envs):
