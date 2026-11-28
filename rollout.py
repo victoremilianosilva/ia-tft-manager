@@ -406,6 +406,7 @@ class RolloutBuffer:
             dones,
             values
         )
+        native_metadata_present = native_metadata is not None
 
         if semantic_state is None:
             if self.require_semantic_state:
@@ -433,6 +434,8 @@ class RolloutBuffer:
                 if not isinstance(semantic_entity_identity, Sequence) or len(semantic_entity_identity) != self.num_envs:
                     raise ValueError("semantic entity identity must contain one row per rollout agent")
                 for row_index, identity in enumerate(semantic_entity_identity):
+                    if native_metadata_present:
+                        break
                     if not isinstance(identity, Mapping):
                         raise TypeError(f"semantic entity identity row {row_index} must be a mapping")
                     occupied = identity.get("occupied")
@@ -496,6 +499,73 @@ class RolloutBuffer:
             ("next_snapshot_metadata", next_snapshot_metadata),
         )
         supplied_groups = [value is not None for _, value in metadata_groups]
+        if native_metadata_present and any(supplied_groups):
+            raise ValueError("Native rollout metadata cannot be mixed with expanded snapshot rows.")
+        if native_metadata_present:
+            if not isinstance(native_metadata, Mapping):
+                raise TypeError("native_metadata must be a mapping.")
+            if (
+                native_metadata.get("contract_id") != "tft.native-rollout-transition"
+                or native_metadata.get("contract_version") != 1
+            ):
+                raise ValueError("Unsupported native rollout transition contract.")
+            decision_input = native_metadata.get("decision_input")
+            next_input = native_metadata.get("next_input")
+            action_contexts = native_metadata.get("action_contexts")
+            next_snapshots = native_metadata.get("next_snapshots")
+            if self.num_envs % 8 != 0:
+                raise ValueError("Native rollout agents must be grouped in complete eight-player lobbies.")
+            lobby_count = self.num_envs // 8
+            for name, batch in (("decision_input", decision_input), ("next_input", next_input)):
+                if (
+                    getattr(batch, "contract_id", None) != "tft.ppo.semantic-native-state.v8"
+                    or not isinstance(getattr(batch, "contract_hash", None), str)
+                    or len(batch.contract_hash) != 64
+                    or not isinstance(getattr(batch, "identities", None), Sequence)
+                    or len(batch.identities) != self.num_envs
+                    or not isinstance(getattr(batch, "hashes", None), Sequence)
+                    or len(batch.hashes) != self.num_envs
+                    or not isinstance(getattr(batch, "entity_identity", None), Sequence)
+                    or len(batch.entity_identity) != self.num_envs
+                ):
+                    raise ValueError(f"Native rollout {name} does not satisfy the semantic v8 row contract.")
+            if (
+                not isinstance(action_contexts, Sequence)
+                or isinstance(action_contexts, (str, bytes))
+                or len(action_contexts) != lobby_count
+                or not isinstance(next_snapshots, Sequence)
+                or isinstance(next_snapshots, (str, bytes))
+                or len(next_snapshots) != lobby_count
+            ):
+                raise ValueError("Native rollout sidecar must contain one action/next-snapshot row per lobby.")
+            for lobby_index, (action_context, next_snapshot) in enumerate(
+                zip(action_contexts, next_snapshots)
+            ):
+                if (
+                    not isinstance(action_context, Mapping)
+                    or action_context.get("contract_id") != "tft.engine.action-context"
+                    or action_context.get("contract_version") != 1
+                ):
+                    raise ValueError(f"Native rollout action context {lobby_index} has an unsupported contract.")
+                traces = action_context.get("action_traces", action_context.get("action_trace"))
+                outcomes = action_context.get("action_outcome_events")
+                temporal_events = action_context.get("temporal_events")
+                if (
+                    not isinstance(traces, Sequence) or isinstance(traces, (str, bytes)) or len(traces) != 8
+                    or not isinstance(outcomes, Sequence) or isinstance(outcomes, (str, bytes)) or len(outcomes) != 8
+                    or not isinstance(temporal_events, Sequence) or isinstance(temporal_events, (str, bytes))
+                ):
+                    raise ValueError(f"Native rollout action context {lobby_index} is incomplete.")
+                if not isinstance(next_snapshot, Mapping) or next_snapshot.get("native_state_snapshot") is None:
+                    raise ValueError(f"Native rollout next snapshot {lobby_index} has no pinned native owner.")
+                next_identity = next_input.identities[lobby_index * 8]
+                if not isinstance(next_identity, Mapping):
+                    raise TypeError(f"Native rollout next identity {lobby_index} must be a mapping.")
+                if (
+                    next_snapshot.get("engine_instance_id") != next_identity.get("engine_instance_id")
+                    or next_snapshot.get("episode_id") != next_identity.get("episode_id")
+                ):
+                    raise ValueError(f"Native rollout next snapshot {lobby_index} does not match its PPO identity.")
         if any(supplied_groups) and not all(supplied_groups):
             raise ValueError(
                 "Identidade da decisão, resultado e próxima observação devem ser "
@@ -503,8 +573,12 @@ class RolloutBuffer:
             )
 
         if self.ptr > 0:
-            previous_has_identity = self._metadata_records[0] is not None
-            if previous_has_identity != all(supplied_groups):
+            previous_has_identity = (
+                self._metadata_records[0] is not None
+                or self._native_metadata_records[0] is not None
+            )
+            current_has_identity = all(supplied_groups) or native_metadata_present
+            if previous_has_identity != current_has_identity:
                 raise ValueError(
                     "O rollout não pode misturar transições com e sem identidade."
                 )
@@ -963,6 +1037,12 @@ class RolloutBuffer:
         else:
             self._metadata_records[self.ptr] = None
             self._temporal_records[self.ptr] = None
+
+        if native_metadata_present:
+            # Native batches and their handles are immutable/owner-pinned.
+            # Retain one lobby-level reference instead of expanding/copying
+            # eight player mappings or deep-copying snapshot payloads.
+            self._native_metadata_records[self.ptr] = native_metadata
 
         # ============================================================
         # SALVAR
