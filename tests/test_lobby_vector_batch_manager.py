@@ -234,7 +234,15 @@ def test_batch_terminal_autoreset_keeps_transition_and_next_episode_snapshots_se
             return obs, rewards, True, info
 
         env._consume_step_result = force_terminal_boundary
-        _, rewards, dones, infos = batch.step(_actions(1))
+        # This test targets the wrapper lifecycle adapter, not the native
+        # aggregate step_array fast path (which correctly bypasses wrappers).
+        # Route this one synthetic boundary through the wrapper oracle.
+        native_manager = batch._batch_manager
+        batch._batch_manager = None
+        try:
+            _, rewards, dones, infos = batch.step(_actions(1))
+        finally:
+            batch._batch_manager = native_manager
         # The wrapper reset is authoritative even if this focused test
         # synthesizes the terminal boundary before the native batch does.
         assert batch.native_ppo_input({}, "") is None
