@@ -41,7 +41,14 @@ The payload contains:
 - A device transfer is performed only when the configured PPO device differs
   from the CPU producer.
 - The adapter validates shape, dtype, contiguity, contract version and row
-  alignment. It does not rebuild state from player dictionaries.
+  alignment, including the seven item/anvil views and their shared-carrier
+  strides. It does not rebuild state from player dictionaries.
+- Packed masks are exposed through a lazy read-only `Mapping` over the single
+  packed tensor. Named mask tensors are materialized as views only when
+  requested; no per-player mask dictionaries or second packed carrier are
+  assembled in the native path.
+- `NativePPOInputBatch` is the single semantic boundary validator. The Trainer
+  does not run a second projection/validation pass over the same native batch.
 - Terminal auto-reset is a revision boundary. The terminal StepResult and the
   newly reset observation are projected separately; the old batch is never
   reused for the new episode's masks or features.
