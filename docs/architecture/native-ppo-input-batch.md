@@ -28,8 +28,8 @@ The payload contains:
 | Trait IDs | `SemanticProjectionV8` | Semantic v8 | CPU int64 tensor view | Trait embedding |
 | Entity identity and projection hashes | `SemanticProjectionV8` | Semantic v8 provenance | Compact identity sidecar | Rollout validation and audit |
 | ActionContext and action events | `NativeDecisionBatch::action_context` | ActionContext v1 / ActionOutcomeEvent v1 | Pinned native context | Action provenance and audit |
-| Strategic/economic/temporal context | `NativeDecisionContext` | Native decision context contracts | Pinned native context | Auxiliary context and audit |
-| Positional relationships | `NativeSpatialContext` | Native spatial context contract | Pinned per-player handles | Spatial consumers and audit |
+| Strategic/economic/temporal context | `NativeDecisionContext` | `tft.native-state-snapshot` + `tft.engine.temporal-history` | Pinned native context | Auxiliary context and audit |
+| Positional relationships | `NativeSpatialContext` | `tft.native-spatial-context` v1 | Pinned per-player handles | Spatial consumers and audit |
 | Reward components and dones | `NativeDecisionBatch` / `StepResult` | Native step result | Contiguous arrays, then rollout tensors | Reward audit and GAE |
 
 ## Ownership and conversion rules
