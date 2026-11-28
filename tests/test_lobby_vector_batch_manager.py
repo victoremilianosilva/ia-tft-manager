@@ -155,7 +155,10 @@ def test_lobby_vector_batch_reset_failure_invalidates_all_wrappers_and_recovers(
 
     try:
         batch.reset(seed=9300)
-        assert all(env.get_action_masks_for_training() for env in batch.envs)
+        reset_masks = batch.get_packed_action_masks_batch()
+        assert reset_masks.shape == (
+            2, 8, CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH
+        )
         batch._batch_manager = FailingResetManager()
 
         with pytest.raises(RuntimeError, match="synthetic batch reset failure"):
