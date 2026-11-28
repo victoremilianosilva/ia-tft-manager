@@ -1528,8 +1528,11 @@ class Trainer:
                     # Typed per-lobby contexts pin only the native snapshot,
                     # not the batch's observation/mask/semantic carriers.
                     next_snapshots = tuple(next_ppo_input.decision_contexts)
-                    action_contexts = NativePPOInputBatch.compact_action_contexts(
-                        next_ppo_input.action_contexts
+                    action_contexts = (
+                        next_ppo_input.rollout_action_contexts
+                        or NativePPOInputBatch.compact_action_contexts(
+                            next_ppo_input.action_contexts
+                        )
                     )
                 else:
                     # Only auto-reset transitions need the cold snapshot mapping
