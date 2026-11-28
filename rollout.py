@@ -506,6 +506,9 @@ class RolloutBuffer:
                 )
 
         normalized_groups = {}
+        # Always initialize the transactional causal update set: add() also
+        # accepts transitions without identity metadata (e.g. PPO-only buffers).
+        temporal_seen_updates = {}
         if all(supplied_groups):
             for group_name, group in metadata_groups:
                 if len(group) != self.num_envs:
@@ -570,7 +573,6 @@ class RolloutBuffer:
                     "O rollout não pode misturar linhas com e sem envelope canônico de identidade."
                 )
     
-            temporal_seen_updates = {}
             for index, (decision, result, next_state) in enumerate(zip(
                 normalized_groups["snapshot_metadata"],
                 normalized_groups["result_snapshot_metadata"],
