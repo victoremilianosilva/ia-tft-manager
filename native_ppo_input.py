@@ -1,0 +1,164 @@
+"""Typed, zero-copy boundary between NativeDecisionBatch and the PPO policy.
+
+The Engine owns factual projection and packed legality. This adapter performs
+only shape-preserving tensor views/transfers; it never reconstructs player
+state, identities, events, or action legality.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+
+import numpy as np
+import torch
+
+from action_contract import MASK_SHAPES
+from cpp_lobby_env import CppTFTLobbyWrapper
+from semantic_observation import (
+    SEMANTIC_ENTITY_FEATURES,
+    SEMANTIC_ENTITY_SLOTS,
+    SEMANTIC_GLOBAL_FEATURES,
+    SEMANTIC_ITEM_OFFSET,
+    SEMANTIC_NUMERIC_DIM,
+    SEMANTIC_TRAIT_SLOTS,
+    semantic_item_state_tensors,
+)
+
+
+@dataclass(frozen=True)
+class NativePPOInputBatch:
+    """One aligned policy batch backed by native contiguous carriers."""
+
+    observations: torch.Tensor
+    masks: Mapping[str, torch.Tensor]
+    semantic_state: Mapping[str, object]
+    identities: Sequence[Mapping]
+    hashes: Sequence[str]
+    entity_identity: Sequence[Mapping]
+    contract_id: str
+    contract_hash: str
+
+    @classmethod
+    def from_projection(cls, observations, packed_masks, projection, device):
+        if not isinstance(projection, Mapping):
+            raise TypeError("Native PPO projection must be a mapping.")
+        if not isinstance(observations, np.ndarray):
+            raise TypeError("Native observations must be a NumPy carrier.")
+        if observations.dtype != np.float32 or observations.ndim != 3:
+            raise ValueError("Native observations must be float32 [lobby, player, feature].")
+        if observations.shape[1] != CppTFTLobbyWrapper.PLAYERS_PER_LOBBY:
+            raise ValueError("Native observation player axis must contain exactly eight rows.")
+        if not observations.flags.c_contiguous:
+            raise ValueError("Native observations must be contiguous.")
+        lobby_count = observations.shape[0]
+        agent_count = lobby_count * CppTFTLobbyWrapper.PLAYERS_PER_LOBBY
+        obs_dim = observations.shape[-1]
+
+        if not isinstance(packed_masks, np.ndarray):
+            raise TypeError("Native action masks must be one packed NumPy carrier.")
+        expected_masks = (
+            lobby_count,
+            CppTFTLobbyWrapper.PLAYERS_PER_LOBBY,
+            CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH,
+        )
+        if (
+            packed_masks.dtype != np.bool_
+            or packed_masks.shape != expected_masks
+            or not packed_masks.flags.c_contiguous
+        ):
+            raise ValueError(
+                "Native action masks must be contiguous bool "
+                f"{expected_masks}; received {packed_masks.dtype} {packed_masks.shape}."
+            )
+
+        numeric = np.asarray(projection.get("numeric"))
+        champion_ids = np.asarray(projection.get("champion_ids"))
+        trait_ids = np.asarray(projection.get("trait_ids"))
+        expected_numeric = (agent_count, SEMANTIC_NUMERIC_DIM)
+        expected_champions = (agent_count, SEMANTIC_ENTITY_SLOTS)
+        expected_traits = (agent_count, SEMANTIC_ENTITY_SLOTS, SEMANTIC_TRAIT_SLOTS)
+        if numeric.shape == (lobby_count, 8, SEMANTIC_NUMERIC_DIM):
+            numeric = numeric.reshape(expected_numeric)
+        if champion_ids.shape == (lobby_count, 8, SEMANTIC_ENTITY_SLOTS):
+            champion_ids = champion_ids.reshape(expected_champions)
+        if trait_ids.shape == (lobby_count, 8, SEMANTIC_ENTITY_SLOTS, SEMANTIC_TRAIT_SLOTS):
+            trait_ids = trait_ids.reshape(expected_traits)
+        for name, value, dtype, shape in (
+            ("numeric", numeric, np.float32, expected_numeric),
+            ("champion_ids", champion_ids, np.int64, expected_champions),
+            ("trait_ids", trait_ids, np.int64, expected_traits),
+        ):
+            if value.dtype != dtype or value.shape != shape or not value.flags.c_contiguous:
+                raise ValueError(
+                    f"Native semantic {name} must be contiguous {dtype} {shape}; "
+                    f"received {value.dtype} {value.shape}."
+                )
+
+        identities = projection.get("identities")
+        hashes = projection.get("hashes")
+        entity_identity = projection.get("entity_identity")
+        for name, values in (
+            ("identities", identities),
+            ("hashes", hashes),
+            ("entity_identity", entity_identity),
+        ):
+            if not isinstance(values, Sequence) or isinstance(values, (str, bytes)) or len(values) != agent_count:
+                raise ValueError(f"Native semantic {name} must contain one row per player.")
+        contract_id = projection.get("contract_id")
+        contract_hash = projection.get("contract_hash")
+        if contract_id != "tft.ppo.semantic-native-state.v8":
+            raise ValueError("Native PPO requires semantic-state v8.")
+        if not isinstance(contract_hash, str) or len(contract_hash) != 64:
+            raise ValueError("Native semantic contract hash is missing or invalid.")
+
+        observation_rows = observations.reshape(agent_count, obs_dim)
+        mask_rows = packed_masks.reshape(
+            agent_count, CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH
+        )
+        observation_tensor = torch.as_tensor(
+            observation_rows, dtype=torch.float32, device=device
+        )
+        packed_tensor = torch.as_tensor(mask_rows, dtype=torch.bool, device=device)
+        masks = {}
+        offset = 0
+        for name, shape in MASK_SHAPES.items():
+            width = int(np.prod(shape))
+            masks[name] = packed_tensor[:, offset:offset + width].view(
+                agent_count, *shape
+            )
+            offset += width
+        if offset != CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH:
+            raise RuntimeError("Python and native packed action-mask layouts diverge.")
+
+        numeric_tensor = torch.as_tensor(numeric, dtype=torch.float32, device=device)
+        champion_tensor = torch.as_tensor(champion_ids, dtype=torch.long, device=device)
+        trait_tensor = torch.as_tensor(trait_ids, dtype=torch.long, device=device)
+        semantic_state = {
+            "numeric": numeric_tensor,
+            "items": semantic_item_state_tensors(
+                numeric_tensor, trait_ids=trait_tensor
+            ),
+            "champion_ids": champion_tensor,
+            "entity_identity": entity_identity,
+            "identities": identities,
+            "hashes": hashes,
+            "contract_id": contract_id,
+            "contract_hash": contract_hash,
+        }
+        return cls(
+            observations=observation_tensor,
+            masks=masks,
+            semantic_state=semantic_state,
+            identities=identities,
+            hashes=hashes,
+            entity_identity=entity_identity,
+            contract_id=contract_id,
+            contract_hash=contract_hash,
+        )
+
+    @property
+    def semantic_entities(self):
+        numeric = self.semantic_state["numeric"]
+        return numeric[:, SEMANTIC_GLOBAL_FEATURES:SEMANTIC_ITEM_OFFSET].reshape(
+            -1, SEMANTIC_ENTITY_SLOTS, SEMANTIC_ENTITY_FEATURES
+        )
