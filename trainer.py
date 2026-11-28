@@ -1218,6 +1218,28 @@ class Trainer:
     # 🎮 ACTIONS → DICTS
     # ================================================================
 
+    def _actions_to_native_batch(self, actions, action_array=None):
+        """Shape the policy tensor as one contiguous [lobby, 8, 6] native carrier."""
+        values = (
+            action_array
+            if action_array is not None
+            else actions.detach().cpu().numpy()
+        )
+        expected_shape = (self.num_agents, self.ACTION_DIM)
+        if not isinstance(values, np.ndarray) or values.shape != expected_shape:
+            raise ValueError(
+                f"Native PPO actions must have shape {expected_shape}; "
+                f"received {getattr(values, 'shape', None)}."
+            )
+        if values.dtype != np.int64:
+            raise TypeError("Native PPO action carrier must preserve int64 policy indices.")
+        if not values.flags.c_contiguous:
+            values = np.ascontiguousarray(values)
+        TFTPolicy._validate_canonical_action_parameters(torch.from_numpy(values))
+        return values.reshape(
+            self.num_envs, self.PLAYERS_PER_LOBBY, self.ACTION_DIM
+        )
+
     def _actions_to_lobby_format(
         self,
         actions,
@@ -1724,11 +1746,17 @@ class Trainer:
                 # 🎮 CONVERTER PARA LOBBIES
                 # ====================================================
 
-                lobby_actions = (
-                    self._actions_to_lobby_format(
+                native_action_batch_supported = getattr(
+                    self.vec_env, "supports_native_action_batch", None
+                )
+                if callable(native_action_batch_supported) and native_action_batch_supported():
+                    lobby_actions = self._actions_to_native_batch(
                         actions, action_array=action_np
                     )
-                )
+                else:
+                    lobby_actions = self._actions_to_lobby_format(
+                        actions, action_array=action_np
+                    )
 
                 # ====================================================
                 # 🏟️ EXECUTAR LOBBIES
