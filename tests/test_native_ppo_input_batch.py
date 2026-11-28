@@ -4,6 +4,7 @@ import torch
 
 from action_contract import MASK_SHAPES
 from native_ppo_input import NativePPOInputBatch
+from policy import TFTPolicy
 from semantic_observation import (
     SEMANTIC_ENTITY_SLOTS,
     SEMANTIC_NUMERIC_DIM,
@@ -91,3 +92,23 @@ def test_native_ppo_input_batch_preserves_aggregate_context_handles():
     assert len(batch.spatial_contexts[0]) == 8
     assert batch.semantic_state["action_contexts"] is batch.action_contexts
     assert batch.native_payload is payload
+
+
+def test_tft_policy_resolves_typed_native_input_as_one_contract():
+    observations = np.zeros((1, 8, 1), dtype=np.float32)
+    masks = np.zeros((1, 8, 1280), dtype=np.bool_)
+    batch = NativePPOInputBatch.from_projection(
+        observations, masks, _projection(1), torch.device("cpu")
+    )
+
+    resolved_obs, resolved_masks, resolved_semantic = TFTPolicy._resolve_native_ppo_input(
+        None, None, None, batch
+    )
+    assert resolved_obs is batch.observations
+    assert resolved_masks is batch.masks
+    assert resolved_semantic is batch.semantic_state
+
+    with pytest.raises(ValueError, match="not both"):
+        TFTPolicy._resolve_native_ppo_input(
+            batch.observations, None, None, batch
+        )
