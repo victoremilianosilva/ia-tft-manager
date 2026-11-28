@@ -73,7 +73,7 @@ post-auto-reset next-snapshot evidence remain distinct.
 
 The production Trainer passes the native transition sidecar directly to `RolloutBuffer.add`; it does not expand lobby snapshots into eight Python metadata dictionaries or attach Engine action events by rebuilding player rows. The obsolete `Trainer._attach_native_action_traces` reconstruction helper and its duplicate Python mask-row hash helper have been removed.
 
-`_expand_lobby_snapshot_metadata`, the Python semantic projection oracle, structured-mask conversion, and list/dict action conversion remain available only for fixture/non-native compatibility paths. The production batch path uses typed native projections, packed mask views, and contiguous action arrays. On aggregate native reset, wrapper identity envelopes are deferred and materialized only when the compatibility snapshot API is explicitly requested.
+`_expand_lobby_snapshot_metadata`, the Python semantic projection oracle, and list/dict action conversion remain available only for fixture/non-native compatibility paths. The unused Trainer-level structured-mask reconstruction helper has been removed; the production batch path uses typed native projections, packed mask views, and contiguous action arrays. On aggregate native reset, wrapper identity envelopes are deferred and materialized only when the compatibility snapshot API is explicitly requested.
 
 ## Checkpoint transport lineage
 
