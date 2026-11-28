@@ -157,6 +157,8 @@ def validate_checkpoint_lineage_contract(
     if (
         manifest.get("manifest_version") == 1
         and historical_payload.get("version") == 1
+        and historical_payload.get("contract_id") == CHECKPOINT_LINEAGE_ID
+        and historical_payload.get("compatibility") == expected["contract"]["compatibility"]
         and historical_payload.get("components") == expected_legacy_components
         and (
             historical_signature == expected_signature
