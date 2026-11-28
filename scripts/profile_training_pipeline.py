@@ -181,8 +181,11 @@ def install_instrumentation(profiler):
                   "semantic.validate_alignment")
     profiler.wrap(semantic_observation, "project_native_player_state",
                   "semantic.project_player")
-    profiler.wrap(cpp_lobby_env, "build_action_outcome_events",
-                  "outcomes.build_factual_events")
+    # ActionOutcomeEvents are emitted by the native engine and consumed
+    # inside the wrapper; there is no Python module-level builder. Time the
+    # actual StepResult consumption/temporal validation boundary instead.
+    profiler.wrap(CppTFTLobbyWrapper, "_consume_step_result",
+                  "wrapper.consume_step_result")
 
     # Deepcopy is looked up through the shared copy module by all participating
     # modules. Count/time it without inspecting or mutating copied values.
