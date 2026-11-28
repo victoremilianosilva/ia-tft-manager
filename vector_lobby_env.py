@@ -20,6 +20,7 @@ class LobbyVectorEnv:
         self._requires_full_reset = False
         self._batch_manager = batch_manager
         self._last_native_batch = None
+        self._native_array_batch_active = False
 
         if self.num_envs == 0:
             raise ValueError("É necessário criar pelo menos uma lobby.")
@@ -116,6 +117,7 @@ class LobbyVectorEnv:
                 raise
 
         self._requires_full_reset = False
+        self._native_array_batch_active = False
         return stacked_observations
 
     def get_packed_action_masks_batch(self):
@@ -332,14 +334,20 @@ class LobbyVectorEnv:
                             info["next_snapshot"] = step_snapshot
 
                 self._requires_full_reset = False
+                self._native_array_batch_active = True
                 return observations, rewards, dones, infos
             except Exception:
                 self._requires_full_reset = True
                 self._invalidate_all_wrapper_snapshots()
                 raise
 
-        # Explicit list/dict actions are a compatibility oracle. Rehydrate
-        # wrapper-local reset state only for this non-production path.
+        # Explicit list/dict actions are a compatibility oracle. Once the
+        # native array path has advanced an episode, do not reuse stale wrappers.
+        if self._native_array_batch_active:
+            raise RuntimeError(
+                "Native action-batch mode is active; submit contiguous [lobby, 8, 6] arrays "
+                "or reset the vector before using list/dict compatibility actions."
+            )
         if (
             self._batch_manager is not None
             and not isinstance(actions, np.ndarray)
