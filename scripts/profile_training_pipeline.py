@@ -169,6 +169,7 @@ def process_memory():
 
 
 def install_instrumentation(profiler):
+    import numpy as np
     import torch
     import trainer as trainer_module
     import cpp_lobby_env
@@ -180,6 +181,18 @@ def install_instrumentation(profiler):
     from ppo import PPOTrainer
     from policy import TFTPolicy
 
+    try:
+        from native_ppo_input import NativePPOInputBatch
+    except ImportError:
+        NativePPOInputBatch = None
+
+    def wrap_if(owner, attribute, metric):
+        if not hasattr(owner, attribute):
+            return
+        raw = getattr(owner, "__dict__", {}).get(attribute)
+        descriptor = "classmethod" if isinstance(raw, classmethod) else None
+        profiler.wrap(owner, attribute, metric, descriptor=descriptor)
+
     # Replace only the native handle reference after normal construction.
     original_init = CppTFTLobbyWrapper.__init__
 
@@ -189,35 +202,108 @@ def install_instrumentation(profiler):
 
     CppTFTLobbyWrapper.__init__ = profiled_init
 
-    profiler.wrap(CppTFTLobbyWrapper, "step", "wrapper.step")
-    profiler.wrap(CppTFTLobbyWrapper, "reset", "wrapper.reset")
-    profiler.wrap(CppTFTLobbyWrapper, "_copy_native_state_snapshot",
-                  "wrapper.snapshot_validation", descriptor="classmethod")
-    profiler.wrap(LobbyVectorEnv, "step", "vector.step_total")
-    profiler.wrap(LobbyVectorEnv, "reset", "vector.reset_total")
-    profiler.wrap(RolloutBuffer, "add", "rollout.add")
-    profiler.wrap(RolloutBuffer, "compute_returns_and_advantages", "rollout.gae")
-    profiler.wrap(PPOTrainer, "update", "ppo.update_total")
-    profiler.wrap(PPOTrainer, "compute_loss", "ppo.compute_loss")
-    profiler.wrap(TFTPolicy, "get_action", "policy.get_action")
-    profiler.wrap(TFTPolicy, "get_action_and_value_with_entropy_diagnostics",
-                  "policy.get_action_with_diagnostics")
-    profiler.wrap(TFTPolicy, "get_value", "policy.get_value")
-    profiler.wrap(TFTPolicy, "evaluate_actions", "policy.evaluate_actions")
+    wrap_if(CppTFTLobbyWrapper, "step", "wrapper.step")
+    wrap_if(CppTFTLobbyWrapper, "reset", "wrapper.reset")
+    wrap_if(CppTFTLobbyWrapper, "_copy_native_state_snapshot",
+            "wrapper.snapshot_validation")
+    wrap_if(CppTFTLobbyWrapper, "_consume_step_result",
+            "wrapper.consume_step_result")
+    wrap_if(LobbyVectorEnv, "step", "vector.step_total")
+    wrap_if(LobbyVectorEnv, "reset", "vector.reset_total")
+    wrap_if(LobbyVectorEnv, "native_ppo_input", "native.ppo_input.batch")
+    wrap_if(LobbyVectorEnv, "get_anti_loop_metrics", "native.anti_loop_metrics")
+    wrap_if(RolloutBuffer, "compute_returns_and_advantages", "rollout.gae")
+    wrap_if(PPOTrainer, "update", "ppo.update_total")
+    wrap_if(PPOTrainer, "compute_loss", "ppo.compute_loss")
+    wrap_if(TFTPolicy, "get_action", "policy.get_action")
+    wrap_if(TFTPolicy, "get_action_and_value_with_entropy_diagnostics",
+            "policy.get_action_with_diagnostics")
+    wrap_if(TFTPolicy, "get_value", "policy.get_value")
+    wrap_if(TFTPolicy, "evaluate_actions", "policy.evaluate_actions")
+    wrap_if(trainer_module.Trainer, "_actions_to_native_batch",
+            "actions.prepare_native_batch")
 
-    # These are module-level imports used by Trainer.train().
-    # Production semantic state is projected by the native batch manager.
-    # Time the actual orchestration boundary; the Python player projector is
-    # fixture/fallback-only and is intentionally not required in production.
-    profiler.wrap(trainer_module, "project_semantic_batch",
-                  "semantic.project_batch")
-    profiler.wrap(trainer_module, "validate_semantic_batch_alignment",
-                  "semantic.validate_alignment")
-    # ActionOutcomeEvents are emitted by the native engine and consumed
-    # inside the wrapper; there is no Python module-level builder. Time the
-    # actual StepResult consumption/temporal validation boundary instead.
-    profiler.wrap(CppTFTLobbyWrapper, "_consume_step_result",
-                  "wrapper.consume_step_result")
+    if NativePPOInputBatch is not None:
+        wrap_if(NativePPOInputBatch, "from_native_payload",
+                "native.ppo_input.adapt")
+
+    # Count the tensor payload copied into RolloutBuffer's preallocated storage.
+    original_add = RolloutBuffer.add
+    add_signature = inspect.signature(original_add)
+
+    def tensor_nbytes(value):
+        if value is None:
+            return 0
+        if hasattr(value, "numel") and hasattr(value, "element_size"):
+            return int(value.numel()) * int(value.element_size())
+        if isinstance(value, np.ndarray):
+            return int(value.nbytes)
+        return 0
+
+    def profiled_rollout_add(self, *args, **kwargs):
+        bound = add_signature.bind(self, *args, **kwargs)
+        values = bound.arguments
+        copied = sum(
+            tensor_nbytes(values.get(name))
+            for name in ("obs", "actions", "logprobs", "rewards", "dones", "values",
+                         "trajectory_valid", "optimization_valid")
+        )
+        masks = values.get("masks_dict")
+        if hasattr(masks, "items"):
+            copied += sum(tensor_nbytes(value) for _, value in masks.items())
+        semantic_state = values.get("semantic_state")
+        if hasattr(semantic_state, "get"):
+            copied += tensor_nbytes(semantic_state.get("numeric"))
+            copied += tensor_nbytes(semantic_state.get("champion_ids"))
+            item_state = semantic_state.get("items")
+            if hasattr(item_state, "get"):
+                copied += tensor_nbytes(item_state.get("trait_ids"))
+        profiler.count("rollout.tensor_bytes_copied", copied)
+        return profiler.measure("rollout.add", original_add, self, *args, **kwargs)
+
+    RolloutBuffer.add = profiled_rollout_add
+
+    # Count the native-owned batch carrier arrays returned by the C++ producer.
+    original_native_batch = getattr(LobbyVectorEnv, "native_ppo_input", None)
+    if callable(original_native_batch):
+        def profiled_native_batch(self, *args, **kwargs):
+            payload = profiler.measure(
+                "native.ppo_input.batch", original_native_batch,
+                self, *args, **kwargs
+            )
+            if isinstance(payload, dict):
+                carriers = []
+                for name in (
+                    "observations", "action_masks", "rewards", "action_rewards",
+                    "combat_rewards", "placement_rewards", "dones", "lobby_done",
+                ):
+                    value = payload.get(name)
+                    if isinstance(value, np.ndarray):
+                        carriers.append(value)
+                projection = payload.get("semantic_projection")
+                if hasattr(projection, "get"):
+                    for name in ("numeric", "champion_ids", "trait_ids"):
+                        value = projection.get(name)
+                        if isinstance(value, np.ndarray):
+                            carriers.append(value)
+                profiler.count("native.transport_buffer_count", len(carriers))
+                profiler.count(
+                    "native.transport_buffer_bytes",
+                    sum(int(value.nbytes) for value in carriers),
+                )
+            return payload
+        LobbyVectorEnv.native_ppo_input = profiled_native_batch
+
+    # Optional hooks allow this same profiler file to run unchanged against
+    # the 573-1 baseline, the immediately previous temporal stage, and 590.
+    wrap_if(trainer_module, "build_semantic_batch", "semantic.build_batch")
+    wrap_if(trainer_module, "project_semantic_batch", "semantic.project_batch")
+    wrap_if(trainer_module, "validate_semantic_batch_alignment",
+            "semantic.validate_alignment")
+    wrap_if(semantic_observation, "project_native_player_state",
+            "semantic.project_player")
+    wrap_if(cpp_lobby_env, "build_action_outcome_events",
+            "outcomes.build_factual_events")
 
     # Deepcopy is looked up through the shared copy module by all participating
     # modules. Count/time it without inspecting or mutating copied values.
