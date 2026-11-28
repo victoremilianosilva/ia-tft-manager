@@ -434,6 +434,7 @@ class RolloutBuffer:
                 if not isinstance(semantic_entity_identity, Sequence) or len(semantic_entity_identity) != self.num_envs:
                     raise ValueError("semantic entity identity must contain one row per rollout agent")
                 if not native_metadata_present:
+                    for row_index, identity in enumerate(semantic_entity_identity):
                         if not isinstance(identity, Mapping):
                             raise TypeError(f"semantic entity identity row {row_index} must be a mapping")
                         occupied = identity.get("occupied")
