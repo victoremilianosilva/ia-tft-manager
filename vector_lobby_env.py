@@ -204,6 +204,22 @@ class LobbyVectorEnv:
             return None
         return producer(catalog_map, contract_hash)
 
+    def get_lobby_done_batch(self, infos=None):
+        """Expose one lobby-done flag per row from the native step carrier."""
+        batch = self._last_native_batch
+        if batch is not None:
+            values = np.asarray(batch.lobby_done)
+            if values.dtype != np.bool_ or values.shape != (len(self.envs),):
+                raise RuntimeError("Native lobby-done carrier is misaligned with the vector batch.")
+            return values
+        if infos is None or len(infos) != len(self.envs):
+            raise ValueError("Per-lobby infos are required when no native batch is available.")
+        return np.fromiter(
+            (bool(info.get("lobby_done", False)) for info in infos),
+            dtype=np.bool_,
+            count=len(infos),
+        )
+
     def get_anti_loop_metrics(self):
         """Return lobby-wide anti-loop counters through one native batch call."""
         native_getter = getattr(self._batch_manager, "anti_loop_metrics", None)
