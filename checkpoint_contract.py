@@ -99,7 +99,7 @@ def build_checkpoint_lineage_contract(
         },
     }
     return {
-        "manifest_version": 1,
+        "manifest_version": CHECKPOINT_LINEAGE_VERSION,
         "contract": payload,
         "sha256": _canonical_hash(payload),
     }
