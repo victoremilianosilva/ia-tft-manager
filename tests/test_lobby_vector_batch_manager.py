@@ -75,6 +75,16 @@ def test_native_decision_batch_exposes_one_aggregated_ppo_input_contract():
         assert step_payload["rewards"].shape == (2, 8)
         assert len(step_payload["action_contexts"]) == 2
         assert all("temporal_events" in context for context in step_payload["action_contexts"])
+        compact_contexts = step_payload["rollout_action_contexts"]
+        assert len(compact_contexts) == 2
+        assert all(
+            "action_traces" in context
+            and "action_outcome_events" in context
+            and "temporal_events" in context
+            and "action_masks" not in context
+            and "native_state_snapshot" not in context
+            for context in compact_contexts
+        )
         assert batch.get_anti_loop_metrics() == batch._batch_manager.anti_loop_metrics()
     finally:
         batch.close()
