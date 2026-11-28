@@ -1505,6 +1505,44 @@ public:
         return py::cast<py::dict>(row["action_context"]);
     }
 
+    // One aggregate boundary for policy inputs and the complete auxiliary
+    // decision context. Numeric carriers remain pinned views; cold-path
+    // context handles retain their native snapshot ownership.
+    py::dict ppo_input(const py::dict& catalog_map, const std::string& contract_hash) {
+        py::dict result;
+        result["contract_id"] = "tft.native-ppo-input";
+        result["contract_version"] = 1;
+        result["kind"] = kind_;
+        result["observations"] = observations_;
+        result["action_masks"] = action_masks_;
+        result["semantic_projection"] = semantic_projection(catalog_map, contract_hash);
+
+        py::list action_contexts;
+        py::list decision_contexts;
+        py::list spatial_contexts;
+        for (std::size_t lobby = 0; lobby < contexts_.size(); ++lobby) {
+            action_contexts.append(action_context(lobby));
+            decision_contexts.append(native_context(lobby));
+            py::list player_spatial_contexts;
+            for (std::size_t player = 0; player < kPlayers; ++player) {
+                player_spatial_contexts.append(native_spatial_context(lobby, player));
+            }
+            spatial_contexts.append(std::move(player_spatial_contexts));
+        }
+        result["action_contexts"] = std::move(action_contexts);
+        result["decision_contexts"] = std::move(decision_contexts);
+        result["spatial_contexts"] = std::move(spatial_contexts);
+        if (kind_ == "step") {
+            result["rewards"] = rewards_;
+            result["action_rewards"] = action_rewards_;
+            result["combat_rewards"] = combat_rewards_;
+            result["placement_rewards"] = placement_rewards_;
+            result["dones"] = dones_;
+            result["lobby_done"] = lobby_done_;
+        }
+        return result;
+    }
+
 private:
     void initialize_layout(std::size_t lobby_count, std::size_t observation_dim) {
         if (observation_dim == 0) throw std::runtime_error("observation_dim invalida no NativeDecisionBatch.");
@@ -2251,6 +2289,7 @@ PYBIND11_MODULE(tft_engine, module) {
         .def("lobby_result", &NativeDecisionBatch::lobby_result, py::arg("index"))
         .def("action_context", &NativeDecisionBatch::action_context, py::arg("lobby_index"))
         .def("semantic_projection", &NativeDecisionBatch::semantic_projection, py::arg("catalog_map"), py::arg("contract_hash"))
+        .def("ppo_input", &NativeDecisionBatch::ppo_input, py::arg("catalog_map"), py::arg("contract_hash"))
         .def("native_context", &NativeDecisionBatch::native_context, py::arg("lobby_index"))
         .def("native_spatial_context", &NativeDecisionBatch::native_spatial_context,
              py::arg("lobby_index"), py::arg("player_index"))
