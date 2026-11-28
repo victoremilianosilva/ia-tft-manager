@@ -1777,9 +1777,20 @@ class Trainer:
                 native_transition_metadata = {
                     "contract_id": "tft.native-rollout-transition",
                     "contract_version": 1,
-                    "decision_input": ppo_input,
+                    # Keep only compact provenance. Rollout already owns
+                    # the policy tensors; retaining either PPO input object
+                    # would also pin duplicate observation/mask/feature carriers.
+                    "decision_identities": tuple(ppo_input.identities),
+                    "decision_hashes": tuple(ppo_input.hashes),
+                    "decision_entity_identity": tuple(ppo_input.entity_identity),
+                    "decision_contract_id": ppo_input.contract_id,
+                    "decision_contract_hash": ppo_input.contract_hash,
                     "action_contexts": tuple(action_contexts),
-                    "next_input": next_ppo_input,
+                    "next_identities": tuple(next_ppo_input.identities),
+                    "next_hashes": tuple(next_ppo_input.hashes),
+                    "next_entity_identity": tuple(next_ppo_input.entity_identity),
+                    "next_contract_id": next_ppo_input.contract_id,
+                    "next_contract_hash": next_ppo_input.contract_hash,
                     "next_snapshots": next_lobby_snapshots,
                     "action_contract_id": ACTION_CONTRACT_ID,
                     "action_contract_version": ACTION_CONTRACT_VERSION,
