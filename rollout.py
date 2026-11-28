@@ -433,28 +433,26 @@ class RolloutBuffer:
             if semantic_entity_identity is not None:
                 if not isinstance(semantic_entity_identity, Sequence) or len(semantic_entity_identity) != self.num_envs:
                     raise ValueError("semantic entity identity must contain one row per rollout agent")
-                for row_index, identity in enumerate(semantic_entity_identity):
-                    if native_metadata_present:
-                        break
-                    if not isinstance(identity, Mapping):
-                        raise TypeError(f"semantic entity identity row {row_index} must be a mapping")
-                    occupied = identity.get("occupied")
-                    unit_uuids = identity.get("unit_uuids")
-                    shop_revisions = identity.get("shop_offer_revisions")
-                    if (
-                        not isinstance(occupied, Sequence) or len(occupied) != self.semantic_entity_slots
-                        or any(not isinstance(value, bool) for value in occupied)
-                        or not isinstance(unit_uuids, Sequence) or len(unit_uuids) != self.semantic_entity_slots
-                        or any(not isinstance(value, str) for value in unit_uuids)
-                        or not isinstance(shop_revisions, Sequence) or len(shop_revisions) != 5
-                        or any(type(value) is not int or value < 0 for value in shop_revisions)
-                    ):
-                        raise ValueError(f"semantic entity identity row {row_index} has invalid slot-aligned fields")
-                    nonempty_uuids = [value for value in unit_uuids if value]
-                    if len(nonempty_uuids) != len(set(nonempty_uuids)):
-                        raise ValueError(f"semantic entity identity row {row_index} contains duplicate physical UUIDs")
-                    if any(occupied[index] != bool(unit_uuids[index]) for index in range(self.semantic_entity_slots)):
-                        raise ValueError(f"semantic entity identity row {row_index} occupancy/UUID mismatch")
+                if not native_metadata_present:
+                        if not isinstance(identity, Mapping):
+                            raise TypeError(f"semantic entity identity row {row_index} must be a mapping")
+                        occupied = identity.get("occupied")
+                        unit_uuids = identity.get("unit_uuids")
+                        shop_revisions = identity.get("shop_offer_revisions")
+                        if (
+                            not isinstance(occupied, Sequence) or len(occupied) != self.semantic_entity_slots
+                            or any(not isinstance(value, bool) for value in occupied)
+                            or not isinstance(unit_uuids, Sequence) or len(unit_uuids) != self.semantic_entity_slots
+                            or any(not isinstance(value, str) for value in unit_uuids)
+                            or not isinstance(shop_revisions, Sequence) or len(shop_revisions) != 5
+                            or any(type(value) is not int or value < 0 for value in shop_revisions)
+                        ):
+                            raise ValueError(f"semantic entity identity row {row_index} has invalid slot-aligned fields")
+                        nonempty_uuids = [value for value in unit_uuids if value]
+                        if len(nonempty_uuids) != len(set(nonempty_uuids)):
+                            raise ValueError(f"semantic entity identity row {row_index} contains duplicate physical UUIDs")
+                        if any(occupied[index] != bool(unit_uuids[index]) for index in range(self.semantic_entity_slots)):
+                            raise ValueError(f"semantic entity identity row {row_index} occupancy/UUID mismatch")
             semantic_numeric = self._to_tensor(semantic_state.get("numeric"), dtype=torch.float32)
             semantic_champion_ids = self._to_tensor(semantic_state.get("champion_ids"), dtype=torch.long)
             if tuple(semantic_numeric.shape) != (self.num_envs, self.semantic_numeric_dim):
