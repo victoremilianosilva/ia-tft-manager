@@ -100,7 +100,11 @@ def test_lobby_vector_batch_path_matches_individual_wrapper_path():
                     np.testing.assert_array_equal(batch_player[key], individual_player[key])
 
         actions = _actions(count)
-        batch_obs, batch_rewards, batch_dones, batch_infos = batch.step(actions)
+        # Production sends one contiguous int64 [lobby, player, action] carrier;
+        # the independent wrapper path keeps the mapping/list oracle.
+        batch_actions = np.asarray(actions, dtype=np.int64)
+        assert batch_actions.flags.c_contiguous
+        batch_obs, batch_rewards, batch_dones, batch_infos = batch.step(batch_actions)
         individual_obs, individual_rewards, individual_dones, individual_infos = individual.step(actions)
         np.testing.assert_array_equal(batch_obs, individual_obs)
         # Non-terminal step arrays and masks remain owned by the same aggregate.
