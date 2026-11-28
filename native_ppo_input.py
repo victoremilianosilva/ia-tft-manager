@@ -25,6 +25,47 @@ from semantic_observation import (
 )
 
 
+class PackedActionMaskViews(Mapping):
+    """Lazy Mapping over the single native packed mask tensor.
+
+    The policy keeps its named-mask interface, but the production adapter no
+    longer allocates a second dictionary containing twelve tensor views for
+    every decision. Each requested mask is a view into the same packed owner.
+    """
+
+    __slots__ = ("_packed", "_batch_size")
+
+    _offsets = {}
+    _cursor = 0
+    for _name, _shape in MASK_SHAPES.items():
+        _width = int(np.prod(_shape))
+        _offsets[_name] = (_cursor, _cursor + _width, tuple(_shape))
+        _cursor += _width
+    _packed_width = _cursor
+    del _name, _shape, _width, _cursor
+
+    def __init__(self, packed: torch.Tensor):
+        if not isinstance(packed, torch.Tensor) or packed.dtype != torch.bool or packed.ndim != 2:
+            raise TypeError("Packed native masks must be a bool [agent, mask-width] tensor.")
+        if packed.shape[1] != self._packed_width:
+            raise ValueError("Packed native mask width does not match the action contract.")
+        self._packed = packed
+        self._batch_size = int(packed.shape[0])
+
+    def __getitem__(self, name):
+        try:
+            start, end, shape = self._offsets[name]
+        except KeyError:
+            raise KeyError(name) from None
+        return self._packed[:, start:end].view(self._batch_size, *shape)
+
+    def __iter__(self):
+        return iter(MASK_SHAPES)
+
+    def __len__(self):
+        return len(MASK_SHAPES)
+
+
 @dataclass(frozen=True)
 class NativePPOInputBatch:
     """One aligned policy batch backed by native contiguous carriers."""
@@ -201,16 +242,9 @@ class NativePPOInputBatch:
             agent_count, CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH
         )
         packed_tensor = torch.as_tensor(mask_rows, dtype=torch.bool, device=device)
-        masks = {}
-        offset = 0
-        for name, shape in MASK_SHAPES.items():
-            width = int(np.prod(shape))
-            masks[name] = packed_tensor[:, offset:offset + width].view(
-                agent_count, *shape
-            )
-            offset += width
-        if offset != CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH:
+        if PackedActionMaskViews._packed_width != CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH:
             raise RuntimeError("Python and native packed action-mask layouts diverge.")
+        masks = PackedActionMaskViews(packed_tensor)
 
         numeric_tensor = torch.as_tensor(numeric, dtype=torch.float32, device=device)
         champion_tensor = torch.as_tensor(champion_ids, dtype=torch.long, device=device)
