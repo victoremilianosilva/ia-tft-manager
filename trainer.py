@@ -668,7 +668,10 @@ class Trainer:
         lobby_snapshots, players_per_lobby, label, native_state_cache=None,
         include_native_player_state=True,
     ):
-        """Expand lobby identity while reusing immutable state for an exact native revision."""
+        """Fixture/non-native oracle; production consumes native identity sidecars directly.
+
+        Keep this expansion isolated from the NativeDecisionBatch training path.
+        """
         expanded = []
         for lobby_idx, snapshot in enumerate(lobby_snapshots):
             if not isinstance(snapshot, dict):
