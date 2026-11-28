@@ -1,4 +1,6 @@
 import copy
+import hashlib
+import json
 
 import pytest
 import torch
@@ -6,6 +8,8 @@ import torch
 from checkpoint_contract import (
     CHECKPOINT_LINEAGE_ID,
     build_checkpoint_lineage_contract,
+    build_native_ppo_input_contract,
+    validate_native_ppo_input_contract,
     validate_checkpoint_lineage_contract,
     validate_checkpoint_lineage_integrity,
     build_training_resume_contract,
@@ -34,6 +38,45 @@ def test_checkpoint_lineage_binds_all_component_contracts_and_policy_shape():
     assert manifest["contract"]["contract_id"] == CHECKPOINT_LINEAGE_ID
     assert manifest["contract"]["components"]["reward_contract"] == inputs[-1]
     validate_checkpoint_lineage_contract(manifest, *inputs)
+
+
+def test_checkpoint_lineage_v2_binds_transport_without_redefining_semantics():
+    inputs = _inputs()
+    manifest = build_checkpoint_lineage_contract(*inputs)
+
+    assert manifest["manifest_version"] == 2
+    assert manifest["contract"]["version"] == 2
+    assert manifest["contract"]["components"]["native_ppo_input_contract"] == build_native_ppo_input_contract()
+    validate_native_ppo_input_contract(manifest["contract"]["components"]["native_ppo_input_contract"])
+    validate_checkpoint_lineage_contract(manifest, *inputs)
+
+
+def test_checkpoint_lineage_explicitly_migrates_historical_v1_transport():
+    inputs = _inputs()
+    legacy = build_checkpoint_lineage_contract(*inputs)
+    legacy["manifest_version"] = 1
+    legacy["contract"]["version"] = 1
+    legacy["contract"]["components"].pop("native_ppo_input_contract")
+    legacy["sha256"] = hashlib.sha256(
+        json.dumps(
+            legacy["contract"],
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+        ).encode("utf-8")
+    ).hexdigest()
+
+    validate_checkpoint_lineage_integrity(legacy)
+    validate_checkpoint_lineage_contract(legacy, *inputs)
+
+
+def test_native_ppo_transport_contract_rejects_semantic_or_version_drift():
+    contract = build_native_ppo_input_contract()
+    validate_native_ppo_input_contract(contract)
+    changed = copy.deepcopy(contract)
+    changed["contract"]["version"] = 2
+    with pytest.raises(ValueError, match="transport contract is incompatible"):
+        validate_native_ppo_input_contract(changed)
 
 
 def test_checkpoint_lineage_rejects_component_substitution():
@@ -97,6 +140,7 @@ def test_trainer_persists_lineage_for_periodic_and_final_checkpoints():
     assert 'self.policy.load_state_dict(checkpoint["policy"], strict=True)' in source
     assert "self.start_update = 1" in source
     assert "validate_checkpoint_lineage_contract(" in source
+    assert source.count('"native_ppo_input_contract": build_native_ppo_input_contract()') == 2
 
 
 
