@@ -3,7 +3,7 @@ import pytest
 import torch
 
 from action_contract import MASK_SHAPES
-from native_ppo_input import NativePPOInputBatch
+from native_ppo_input import NativePPOInputBatch, PackedActionMaskViews
 from policy import TFTPolicy
 from semantic_observation import (
     SEMANTIC_ENTITY_SLOTS,
@@ -51,6 +51,12 @@ def test_native_ppo_input_batch_preserves_aligned_zero_copy_carriers():
     assert len(batch.identities) == lobbies * 8
     assert len(batch.hashes) == lobbies * 8
     assert batch.contract_id == "tft.ppo.semantic-native-state.v8"
+    assert isinstance(batch.masks, PackedActionMaskViews)
+    assert not isinstance(batch.masks, dict)
+    assert torch.equal(
+        batch.masks["board_move_target_masks"],
+        torch.zeros((lobbies * 8, 28, 28), dtype=torch.bool),
+    )
 
 
 def test_native_ppo_input_batch_rejects_misaligned_mask_contract():
@@ -112,3 +118,28 @@ def test_tft_policy_resolves_typed_native_input_as_one_contract():
         TFTPolicy._resolve_native_ppo_input(
             batch.observations, None, None, batch
         )
+
+
+def test_packed_action_mask_views_are_lazy_contract_mapping_over_one_owner():
+    packed = torch.zeros((16, 1280), dtype=torch.bool)
+    packed[3, 0] = True
+    packed[7, 9:37] = True
+    masks = PackedActionMaskViews(packed)
+
+    assert set(masks) == set(MASK_SHAPES)
+    assert len(masks) == len(MASK_SHAPES)
+    assert masks["type_mask"].shape == (16, 9)
+    assert masks["type_mask"][3, 0]
+    assert masks["shop_mask"].shape == (16, 5)
+    assert masks["bench_source_mask"].shape == (16, 9)
+    assert masks["type_mask"].untyped_storage().data_ptr() == packed.untyped_storage().data_ptr()
+
+    with pytest.raises(KeyError):
+        _ = masks["unknown_mask"]
+
+
+def test_packed_action_mask_views_reject_invalid_carrier():
+    with pytest.raises(TypeError, match="bool"):
+        PackedActionMaskViews(torch.zeros((8, 1280), dtype=torch.float32))
+    with pytest.raises(ValueError, match="width"):
+        PackedActionMaskViews(torch.zeros((8, 1279), dtype=torch.bool))
