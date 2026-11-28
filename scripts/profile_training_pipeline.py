@@ -116,6 +116,9 @@ class NativeCallProxy:
 
 
 def git_revision():
+    configured = os.environ.get("TFT_PROFILE_REVISION")
+    if configured:
+        return configured
     try:
         return subprocess.run(
             ["git", "rev-parse", "HEAD"], cwd=ROOT, check=True,
