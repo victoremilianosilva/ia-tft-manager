@@ -37,6 +37,61 @@ class NativePPOInputBatch:
     entity_identity: Sequence[Mapping]
     contract_id: str
     contract_hash: str
+    action_contexts: Sequence[object] = ()
+    decision_contexts: Sequence[object] = ()
+    spatial_contexts: Sequence[object] = ()
+    native_payload: Mapping | None = None
+
+    @classmethod
+    def from_native_batch(cls, native_batch, catalog_map, contract_hash, device):
+        producer = getattr(native_batch, "ppo_input", None)
+        if not callable(producer):
+            raise TypeError("NativeDecisionBatch does not expose the PPO input contract.")
+        return cls.from_native_payload(producer(catalog_map, contract_hash), device)
+
+    @classmethod
+    def from_native_payload(cls, payload, device):
+        if not isinstance(payload, Mapping):
+            raise TypeError("Native PPO payload must be a mapping.")
+        if (
+            payload.get("contract_id") != "tft.native-ppo-input"
+            or payload.get("contract_version") != 1
+        ):
+            raise ValueError("Unsupported native PPO input contract.")
+        base = cls.from_projection(
+            payload.get("observations"),
+            payload.get("action_masks"),
+            payload.get("semantic_projection"),
+            device,
+        )
+        action_contexts = payload.get("action_contexts", ())
+        decision_contexts = payload.get("decision_contexts", ())
+        spatial_contexts = payload.get("spatial_contexts", ())
+        for name, values in (
+            ("action_contexts", action_contexts),
+            ("decision_contexts", decision_contexts),
+            ("spatial_contexts", spatial_contexts),
+        ):
+            if not isinstance(values, Sequence) or isinstance(values, (str, bytes)):
+                raise TypeError(f"Native PPO {name} must be a sequence.")
+        semantic_state = dict(base.semantic_state)
+        semantic_state["action_contexts"] = action_contexts
+        semantic_state["decision_contexts"] = decision_contexts
+        semantic_state["spatial_contexts"] = spatial_contexts
+        return cls(
+            observations=base.observations,
+            masks=base.masks,
+            semantic_state=semantic_state,
+            identities=base.identities,
+            hashes=base.hashes,
+            entity_identity=base.entity_identity,
+            contract_id=base.contract_id,
+            contract_hash=base.contract_hash,
+            action_contexts=action_contexts,
+            decision_contexts=decision_contexts,
+            spatial_contexts=spatial_contexts,
+            native_payload=payload,
+        )
 
     @classmethod
     def from_projection(cls, observations, packed_masks, projection, device):
