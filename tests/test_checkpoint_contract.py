@@ -7,6 +7,7 @@ import torch
 
 from checkpoint_contract import (
     CHECKPOINT_LINEAGE_ID,
+    CHECKPOINT_LINEAGE_V1_ID,
     build_checkpoint_lineage_contract,
     build_native_ppo_input_contract,
     validate_native_ppo_input_contract,
@@ -56,6 +57,7 @@ def test_checkpoint_lineage_explicitly_migrates_historical_v1_transport():
     legacy = build_checkpoint_lineage_contract(*inputs)
     legacy["manifest_version"] = 1
     legacy["contract"]["version"] = 1
+    legacy["contract"]["contract_id"] = CHECKPOINT_LINEAGE_V1_ID
     legacy["contract"]["components"].pop("native_ppo_input_contract")
     legacy["sha256"] = hashlib.sha256(
         json.dumps(
