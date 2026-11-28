@@ -25,6 +25,7 @@ from decision_identity import build_player_identity_envelopes
 from immutable_snapshot import FrozenDict, freeze_snapshot
 
 from cpp_lobby_env import CppTFTLobbyWrapper, _NativeLobbyBatchManager
+from native_ppo_input import NativePPOInputBatch
 
 from torch.utils.tensorboard import SummaryWriter
 
@@ -1563,45 +1564,26 @@ class Trainer:
                     metadata["observation_snapshot_hash"] = observation_hash
                     metadata["observation_snapshot_hash_algorithm"] = "tft-ppo-observation-row-v1"
 
-                # The previous transition's next snapshot is the current decision
-                # snapshot when its immutable native revision identity still matches.
-                can_reuse_semantic = (
-                    semantic_cache is not None
-                    and semantic_batch_matches_snapshot_rows(
-                        semantic_cache["batch"],
-                        flat_snapshot_metadata,
-                        self.semantic_state_contract,
-                    )
-                )
-                if can_reuse_semantic:
+                # The previous transition already produced the exact next-state
+                # projection. Reuse it directly; otherwise ask the native batch
+                # for the projection without expanding lobby rows into Python
+                # player dictionaries.
+                if semantic_cache is not None:
                     semantic_batch = semantic_cache["batch"]
-                    semantic_state = semantic_cache["state"]
                 else:
                     semantic_batch = project_semantic_batch(
                         self.vec_env, flat_snapshot_metadata, self.champion_id_map,
                         self.semantic_state_contract, lobby_snapshots=lobby_snapshots,
                     )
-                    semantic_numeric = torch.as_tensor(
-                        semantic_batch["numeric"], dtype=torch.float32, device=self.device
-                    )
-                    native_trait_ids = torch.as_tensor(
-                        semantic_batch["trait_ids"], dtype=torch.long, device=self.device
-                    )
-                    semantic_items = semantic_item_state_tensors(
-                        semantic_numeric, trait_ids=native_trait_ids
-                    )
-                    semantic_state = {
-                        "numeric": semantic_numeric,
-                        "items": semantic_items,
-                        "champion_ids": torch.as_tensor(
-                            semantic_batch["champion_ids"], dtype=torch.long, device=self.device
-                        ),
-                        "entity_identity": semantic_batch["entity_identity"],
-                        "identities": semantic_batch["identities"],
-                        "hashes": semantic_batch["hashes"],
-                        "contract_id": semantic_batch["contract_id"],
-                        "contract_hash": semantic_batch["contract_hash"],
-                    }
+                ppo_input = NativePPOInputBatch.from_projection(
+                    obs,
+                    self.vec_env.get_packed_action_masks_batch(),
+                    semantic_batch,
+                    self.device,
+                )
+                obs = ppo_input.observations
+                masks = ppo_input.masks
+                semantic_state = ppo_input.semantic_state
                 for metadata, semantic_hash, semantic_identity, entity_identity in zip(
                     flat_snapshot_metadata, semantic_batch["hashes"], semantic_batch["identities"],
                     semantic_batch["entity_identity"],
@@ -1633,9 +1615,6 @@ class Trainer:
                     unknown_semantic_champions,
                     update * rollout_steps + step,
                 )
-
-                gym_masks = self.vec_env.get_packed_action_masks_batch()
-                masks = self._flatten_masks(gym_masks)
 
                 # Hash the exact post-ablation masks consumed by Actor and
                 # persisted with this action; each player has an independent payload.
@@ -1816,26 +1795,14 @@ class Trainer:
                     self.vec_env, flat_next_snapshot_metadata, self.champion_id_map,
                     self.semantic_state_contract, lobby_snapshots=next_lobby_snapshots,
                 )
-                next_semantic_numeric = torch.as_tensor(
-                    next_semantic_batch["numeric"], dtype=torch.float32, device=self.device
+                next_ppo_input = NativePPOInputBatch.from_projection(
+                    next_obs_raw,
+                    self.vec_env.get_packed_action_masks_batch(),
+                    next_semantic_batch,
+                    self.device,
                 )
-                next_native_trait_ids = torch.as_tensor(
-                    next_semantic_batch["trait_ids"], dtype=torch.long, device=self.device
-                )
-                next_semantic_state = {
-                    "numeric": next_semantic_numeric,
-                    "items": semantic_item_state_tensors(
-                        next_semantic_numeric, trait_ids=next_native_trait_ids
-                    ),
-                    "champion_ids": torch.as_tensor(
-                        next_semantic_batch["champion_ids"], dtype=torch.long, device=self.device
-                    ),
-                    "entity_identity": next_semantic_batch["entity_identity"],
-                    "identities": next_semantic_batch["identities"],
-                    "hashes": next_semantic_batch["hashes"],
-                    "contract_id": next_semantic_batch["contract_id"],
-                    "contract_hash": next_semantic_batch["contract_hash"],
-                }
+                next_semantic_state = next_ppo_input.semantic_state
+                next_masks = next_ppo_input.masks
                 for metadata, semantic_hash, semantic_identity, entity_identity in zip(
                     flat_next_snapshot_metadata, next_semantic_batch["hashes"], next_semantic_batch["identities"],
                     next_semantic_batch["entity_identity"],
@@ -1968,17 +1935,7 @@ class Trainer:
                 # 👀 NEXT OBS
                 # ====================================================
 
-                next_obs_np = (
-                    self._flatten_observations(
-                        next_obs_raw
-                    )
-                )
-
-                next_obs = torch.as_tensor(
-                    next_obs_np,
-                    dtype=torch.float32,
-                    device=self.device
-                )
+                next_obs = next_ppo_input.observations
                 for metadata, observation_hash in zip(
                     flat_next_snapshot_metadata,
                     self._hash_observation_rows(next_obs),
@@ -2102,9 +2059,6 @@ class Trainer:
             # ========================================================
             # 🧮 BOOTSTRAP VALUE
             # ========================================================
-
-            gym_masks = self.vec_env.get_packed_action_masks_batch()
-            next_masks = self._flatten_masks(gym_masks)
 
             with torch.no_grad():
 
