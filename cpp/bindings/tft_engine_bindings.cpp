@@ -1469,6 +1469,7 @@ public:
         snapshot_metadata["native_state_snapshot"] = result["native_state_snapshot"];
         result["decision_snapshot"] = snapshot_metadata;
         result["next_snapshot"] = snapshot_metadata;
+        result["step_result_snapshot"] = snapshot_metadata;
         if (result.contains("action_traces"))
             result["action_trace"] = result["action_traces"];
         if (result.contains("lobby_done"))
