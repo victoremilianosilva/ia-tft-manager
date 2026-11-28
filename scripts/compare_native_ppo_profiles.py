@@ -91,6 +91,38 @@ def main():
         name: {int(run["lobbies"]): run for run in report["runs"]}
         for name, report in reports.items()
     }
+    required_ppo_metrics = (
+        "rollout.add", "rollout.gae", "ppo.update_total",
+        "ppo.compute_loss", "optimizer.step",
+    )
+    for revision, report in reports.items():
+        for run in report["runs"]:
+            missing = [
+                metric for metric in required_ppo_metrics
+                if run.get("timings", {}).get(metric, {}).get("calls", 0) <= 0
+            ]
+            if missing:
+                raise ValueError(
+                    f"{revision} profile did not execute the full PPO path for "
+                    f"{run['lobbies']} lobby/lobbies: {', '.join(missing)}"
+                )
+    for run in reports["590"]["runs"]:
+        missing = [
+            metric for metric in (
+                "native.ppo_input.batch", "native.ppo_input.adapt",
+                "actions.prepare_native_batch",
+            )
+            if run.get("timings", {}).get(metric, {}).get("calls", 0) <= 0
+        ]
+        if missing:
+            raise ValueError(
+                f"590 profile did not use the direct native PPO path for "
+                f"{run['lobbies']} lobby/lobbies: {', '.join(missing)}"
+            )
+        if run.get("native_transport_buffer_count", 0) <= 0:
+            raise ValueError("590 profile did not report native transport buffers.")
+        if run.get("rollout_tensor_bytes_copied", 0) <= 0:
+            raise ValueError("590 profile did not report RolloutBuffer copy volume.")
     lobby_counts = sorted(set.intersection(*(set(rows) for rows in by_revision.values())))
     if lobby_counts != sorted(configs[0]["lobby_counts"]):
         raise ValueError("One or more profile reports are missing a requested lobby count.")
