@@ -32,8 +32,9 @@ def test_native_ppo_input_batch_preserves_aligned_zero_copy_carriers():
     lobbies = 2
     observations = np.zeros((lobbies, 8, 1), dtype=np.float32)
     packed_masks = np.zeros((lobbies, 8, 1280), dtype=np.bool_)
+    projection = _projection(lobbies)
     batch = NativePPOInputBatch.from_projection(
-        observations, packed_masks, _projection(lobbies), torch.device("cpu")
+        observations, packed_masks, projection, torch.device("cpu")
     )
 
     assert batch.observations.shape == (lobbies * 8, 1)
@@ -45,7 +46,7 @@ def test_native_ppo_input_batch_preserves_aligned_zero_copy_carriers():
     )
     assert np.shares_memory(batch.observations.numpy(), observations)
     assert np.shares_memory(batch.masks["type_mask"].numpy(), packed_masks)
-    assert np.shares_memory(batch.semantic_state["numeric"].numpy(), batch.semantic_state["numeric"].numpy())
+    assert np.shares_memory(batch.semantic_state["numeric"].numpy(), projection["numeric"])
     assert len(batch.identities) == lobbies * 8
     assert len(batch.hashes) == lobbies * 8
     assert batch.contract_id == "tft.ppo.semantic-native-state.v8"
@@ -69,3 +70,24 @@ def test_native_ppo_input_batch_rejects_incomplete_semantic_projection():
         NativePPOInputBatch.from_projection(
             observations, masks, projection, torch.device("cpu")
         )
+
+
+def test_native_ppo_input_batch_preserves_aggregate_context_handles():
+    payload = {
+        "contract_id": "tft.native-ppo-input",
+        "contract_version": 1,
+        "kind": "reset",
+        "observations": np.zeros((1, 8, 1), dtype=np.float32),
+        "action_masks": np.zeros((1, 8, 1280), dtype=np.bool_),
+        "semantic_projection": _projection(1),
+        "action_contexts": [{"lobby_index": 0}],
+        "decision_contexts": [object()],
+        "spatial_contexts": [[object() for _ in range(8)]],
+    }
+    batch = NativePPOInputBatch.from_native_payload(payload, torch.device("cpu"))
+
+    assert batch.action_contexts == payload["action_contexts"]
+    assert batch.decision_contexts is payload["decision_contexts"]
+    assert len(batch.spatial_contexts[0]) == 8
+    assert batch.semantic_state["action_contexts"] is batch.action_contexts
+    assert batch.native_payload is payload
