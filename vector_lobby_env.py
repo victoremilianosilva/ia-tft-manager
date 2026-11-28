@@ -321,7 +321,7 @@ class LobbyVectorEnv:
             if (
                 native_batch is not None
                 and native_batch.kind == "step"
-                and not bool(np.asarray(native_batch.lobby_done, dtype=np.bool_).any())
+                and not any(info.get("lobby_done", False) for info in all_infos)
             ):
                 # No lobby crossed an auto-reset boundary: observations,
                 # rewards and dones are already aligned contiguous batch views.
