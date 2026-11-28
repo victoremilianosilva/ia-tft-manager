@@ -1577,11 +1577,8 @@ class Trainer:
                         self.champion_id_map, self.semantic_state_contract["sha256"]
                     )
                     if native_payload is not None:
-                        project_semantic_batch(
-                            self.vec_env, None, self.champion_id_map,
-                            self.semantic_state_contract,
-                            native_projection=native_payload["semantic_projection"],
-                        )
+                        # The typed adapter owns the single boundary validation;
+                        # do not run the semantic projection validator twice.
                         ppo_input = NativePPOInputBatch.from_native_payload(
                             native_payload, self.device
                         )
@@ -1758,11 +1755,6 @@ class Trainer:
                     self.champion_id_map, self.semantic_state_contract["sha256"]
                 )
                 if native_next_payload is not None:
-                    project_semantic_batch(
-                        self.vec_env, None, self.champion_id_map,
-                        self.semantic_state_contract,
-                        native_projection=native_next_payload["semantic_projection"],
-                    )
                     next_ppo_input = NativePPOInputBatch.from_native_payload(
                         native_next_payload, self.device
                     )
