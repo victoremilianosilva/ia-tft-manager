@@ -38,7 +38,7 @@ from action_contract import (
     MASK_SNAPSHOT_HASH_ALGORITHM,
     ACTION_CONTRACT_ID, ACTION_CONTRACT_VERSION, ACTION_CONTRACT_HASH,
     MASK_CONTRACT_ID, MASK_CONTRACT_VERSION, MASK_CONTRACT_HASH,
-    build_action_mask_checkpoint_contract, hash_mask_rows,
+    build_action_mask_checkpoint_contract,
     validate_action_mask_checkpoint_contract,
     build_critic_mask_input_checkpoint_contract,
     validate_critic_mask_input_checkpoint_contract,
@@ -812,124 +812,6 @@ class Trainer:
                 expanded.append(metadata)
         return expanded
 
-    @staticmethod
-    def _attach_native_action_traces(result_snapshot_metadata, infos, players_per_lobby):
-        """Bind each native execution trace to its exact lobby/player result row."""
-        if len(result_snapshot_metadata) != len(infos) * players_per_lobby:
-            raise RuntimeError(
-                "Quantidade de snapshots de resultado não corresponde às lobbies/traces."
-            )
-
-        for lobby_idx, info in enumerate(infos):
-            if not isinstance(info, dict):
-                raise RuntimeError(
-                    f"Info nativa inválida para lobby {lobby_idx}: esperado objeto."
-                )
-            traces = info.get("action_trace")
-            if not isinstance(traces, list) or len(traces) != players_per_lobby:
-                raise RuntimeError(
-                    f"Lobby {lobby_idx} não forneceu {players_per_lobby} registros nativos de execução de ação."
-                )
-            action_events = info.get("action_outcome_events")
-            if not isinstance(action_events, list) or len(action_events) != players_per_lobby:
-                raise RuntimeError(
-                    f"Lobby {lobby_idx} não forneceu {players_per_lobby} ActionOutcomeEvent nativos."
-                )
-            temporal_events = info.get("temporal_events")
-            decision_snapshot = info.get("decision_snapshot")
-            native_snapshot = (
-                decision_snapshot.get("native_state_snapshot")
-                if isinstance(decision_snapshot, Mapping) else None
-            )
-            temporal_required = (
-                isinstance(native_snapshot, Mapping)
-                and native_snapshot.get("temporal_contract_id") == "tft.engine.temporal-history"
-            )
-            if temporal_events is None and not temporal_required:
-                temporal_events = []  # Non-native test/oracle environments have no temporal producer.
-            if not isinstance(temporal_events, list):
-                raise RuntimeError(
-                    f"Lobby {lobby_idx} não forneceu o fluxo temporal nativo do StepResult."
-                )
-            start = lobby_idx * players_per_lobby
-            for player_id, (trace, action_event) in enumerate(zip(traces, action_events)):
-                if not isinstance(trace, dict) or not {
-                    "player_id", "requested_action", "effective_action",
-                    "handler_applied", "status_reason",
-                }.issubset(trace):
-                    raise RuntimeError(
-                        f"Trace de ação inválido para lobby {lobby_idx}, jogador {player_id}."
-                    )
-                trace_player_id = trace.get("player_id")
-                if (
-                    isinstance(trace_player_id, bool)
-                    or not isinstance(trace_player_id, int)
-                    or trace_player_id != player_id
-                ):
-                    raise RuntimeError(
-                        f"Trace de ação da lobby {lobby_idx} pertence ao jogador "
-                        f"{trace_player_id}, esperado {player_id}."
-                    )
-                row = result_snapshot_metadata[start + player_id]
-                if not isinstance(row, dict):
-                    raise RuntimeError(
-                        f"Snapshot de resultado inválido para lobby {lobby_idx}, jogador {player_id}."
-                    )
-                row_lobby = row.get("lobby_index")
-                row_player = row.get("player_id")
-                if (
-                    isinstance(row_lobby, bool)
-                    or not isinstance(row_lobby, int)
-                    or row_lobby != lobby_idx
-                    or isinstance(row_player, bool)
-                    or not isinstance(row_player, int)
-                    or row_player != player_id
-                ):
-                    raise RuntimeError(
-                        f"Snapshot de resultado desalinhado para lobby {lobby_idx}, jogador {player_id}."
-                    )
-                if not isinstance(action_event, dict) or not {
-                    "contract_id", "contract_version", "event_id", "engine_instance_id",
-                    "episode_id", "player_id", "outcome_player_decision_sequence",
-                    "mask_permitted", "preflight_accepted", "handler_applied", "decision_advanced", "execution_status", "affected_unit_uuids", "status_reason",
-                }.issubset(action_event):
-                    raise RuntimeError(
-                        f"ActionOutcomeEvent inválido para lobby {lobby_idx}, jogador {player_id}."
-                    )
-                if (
-                    action_event["contract_id"] != "tft.engine.action-outcome-event"
-                    or int(action_event["contract_version"]) != 1
-                    or action_event["engine_instance_id"] != row.get("engine_instance_id")
-                    or int(action_event["episode_id"]) != int(row.get("episode_id", -1))
-                    or int(action_event["player_id"]) != player_id
-                    or int(action_event["outcome_player_decision_sequence"]) != int(row.get("player_decision_sequence", -1))
-                    or action_event["preflight_accepted"] is not True
-                    or action_event["decision_advanced"] is not True
-                    or not isinstance(action_event["execution_status"], str)
-                    or not action_event["execution_status"].strip()
-                ):
-                    raise RuntimeError(
-                        f"ActionOutcomeEvent desalinhado para lobby {lobby_idx}, jogador {player_id}."
-                    )
-                row["action_trace"] = dict(trace)
-                row["action_outcome_event"] = dict(action_event)
-                # Each PPO row owns only its player's temporal facts; the single
-                # lobby-scoped event is assigned to player 0 to avoid 8x duplication.
-                row["temporal_events"] = [
-                    dict(event) for event in temporal_events
-                    if isinstance(event, Mapping)
-                    and (
-                        event.get("player_id") == player_id
-                        or (event.get("scope") == "lobby" and player_id == 0)
-                    )
-                ]
-
-        return result_snapshot_metadata
-
-    @classmethod
-    def _hash_mask_rows(cls, masks):
-        """Hash each exact per-agent mask payload with the canonical v1 helper."""
-        return hash_mask_rows(masks, cls.MASK_SHAPES)
 
     @staticmethod
     def _hash_observation_rows(observations):
