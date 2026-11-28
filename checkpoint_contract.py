@@ -9,7 +9,8 @@ import hashlib
 import json
 from collections.abc import Mapping
 
-CHECKPOINT_LINEAGE_ID = "tft.ppo-checkpoint-lineage.v1"
+CHECKPOINT_LINEAGE_V1_ID = "tft.ppo-checkpoint-lineage.v1"
+CHECKPOINT_LINEAGE_ID = "tft.ppo-checkpoint-lineage.v2"
 CHECKPOINT_LINEAGE_VERSION = 2
 NATIVE_PPO_INPUT_CONTRACT_ID = "tft.native-ppo-input"
 NATIVE_PPO_INPUT_CONTRACT_VERSION = 1
@@ -157,7 +158,7 @@ def validate_checkpoint_lineage_contract(
     if (
         manifest.get("manifest_version") == 1
         and historical_payload.get("version") == 1
-        and historical_payload.get("contract_id") == CHECKPOINT_LINEAGE_ID
+        and historical_payload.get("contract_id") == CHECKPOINT_LINEAGE_V1_ID
         and historical_payload.get("compatibility") == expected["contract"]["compatibility"]
         and historical_payload.get("components") == expected_legacy_components
         and (
