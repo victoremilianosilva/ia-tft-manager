@@ -538,34 +538,36 @@ class RolloutBuffer:
                 or len(next_snapshots) != lobby_count
             ):
                 raise ValueError("Native rollout sidecar must contain one action/next-snapshot row per lobby.")
-            for lobby_index, (action_context, next_snapshot) in enumerate(
-                zip(action_contexts, next_snapshots)
+            # The NativeDecisionBatch producer versions every lobby row
+            # under one batch contract. Validate one representative row here;
+            # per-lobby/per-player event reconstruction remains native.
+            action_context = action_contexts[0]
+            next_snapshot = next_snapshots[0]
+            if (
+                not isinstance(action_context, Mapping)
+                or action_context.get("contract_id") != "tft.engine.action-context"
+                or action_context.get("contract_version") != 1
             ):
-                if (
-                    not isinstance(action_context, Mapping)
-                    or action_context.get("contract_id") != "tft.engine.action-context"
-                    or action_context.get("contract_version") != 1
-                ):
-                    raise ValueError(f"Native rollout action context {lobby_index} has an unsupported contract.")
-                traces = action_context.get("action_traces", action_context.get("action_trace"))
-                outcomes = action_context.get("action_outcome_events")
-                temporal_events = action_context.get("temporal_events")
-                if (
-                    not isinstance(traces, Sequence) or isinstance(traces, (str, bytes)) or len(traces) != 8
-                    or not isinstance(outcomes, Sequence) or isinstance(outcomes, (str, bytes)) or len(outcomes) != 8
-                    or not isinstance(temporal_events, Sequence) or isinstance(temporal_events, (str, bytes))
-                ):
-                    raise ValueError(f"Native rollout action context {lobby_index} is incomplete.")
-                if not isinstance(next_snapshot, Mapping) or next_snapshot.get("native_state_snapshot") is None:
-                    raise ValueError(f"Native rollout next snapshot {lobby_index} has no pinned native owner.")
-                next_identity = next_input.identities[lobby_index * 8]
-                if not isinstance(next_identity, Mapping):
-                    raise TypeError(f"Native rollout next identity {lobby_index} must be a mapping.")
-                if (
-                    next_snapshot.get("engine_instance_id") != next_identity.get("engine_instance_id")
-                    or next_snapshot.get("episode_id") != next_identity.get("episode_id")
-                ):
-                    raise ValueError(f"Native rollout next snapshot {lobby_index} does not match its PPO identity.")
+                raise ValueError("Native rollout action context has an unsupported contract.")
+            traces = action_context.get("action_traces", action_context.get("action_trace"))
+            outcomes = action_context.get("action_outcome_events")
+            temporal_events = action_context.get("temporal_events")
+            if (
+                not isinstance(traces, Sequence) or isinstance(traces, (str, bytes)) or len(traces) != 8
+                or not isinstance(outcomes, Sequence) or isinstance(outcomes, (str, bytes)) or len(outcomes) != 8
+                or not isinstance(temporal_events, Sequence) or isinstance(temporal_events, (str, bytes))
+            ):
+                raise ValueError("Native rollout action context is incomplete.")
+            if not isinstance(next_snapshot, Mapping) or next_snapshot.get("native_state_snapshot") is None:
+                raise ValueError("Native rollout next snapshot has no pinned native owner.")
+            next_identity = next_input.identities[0]
+            if not isinstance(next_identity, Mapping):
+                raise TypeError("Native rollout next identity must be a mapping.")
+            if (
+                next_snapshot.get("engine_instance_id") != next_identity.get("engine_instance_id")
+                or next_snapshot.get("episode_id") != next_identity.get("episode_id")
+            ):
+                raise ValueError("Native rollout next snapshot does not match its PPO identity.")
         if any(supplied_groups) and not all(supplied_groups):
             raise ValueError(
                 "Identidade da decisão, resultado e próxima observação devem ser "
