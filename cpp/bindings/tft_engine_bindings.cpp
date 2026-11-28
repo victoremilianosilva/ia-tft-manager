@@ -1463,8 +1463,15 @@ public:
         snapshot_metadata["episode_id"] = result["episode_id"];
         snapshot_metadata["decision_sequence"] = result["decision_sequence"];
         snapshot_metadata["player_decision_sequences"] = result["player_decision_sequences"];
-        snapshot_metadata["round"] = result["round"];
-        snapshot_metadata["stage"] = result["stage"];
+        // Reset batches may expose the authoritative round only through the
+        // native snapshot. Do not index optional flattened compatibility fields.
+        py::dict native_snapshot = py::cast<py::dict>(result["native_state_snapshot"]);
+        snapshot_metadata["round"] = result.contains("round")
+            ? result["round"]
+            : (native_snapshot.contains("round") ? native_snapshot["round"] : py::int_(0));
+        snapshot_metadata["stage"] = result.contains("stage")
+            ? result["stage"]
+            : (native_snapshot.contains("stage") ? native_snapshot["stage"] : py::int_(1));
         snapshot_metadata["snapshot_kind"] = kind_;
         snapshot_metadata["native_state_snapshot"] = result["native_state_snapshot"];
         result["decision_snapshot"] = snapshot_metadata;
