@@ -225,6 +225,9 @@ def test_batch_terminal_autoreset_keeps_transition_and_next_episode_snapshots_se
 
         env._consume_step_result = force_terminal_boundary
         _, rewards, dones, infos = batch.step(_actions(1))
+        # The wrapper reset is authoritative even if this focused test
+        # synthesizes the terminal boundary before the native batch does.
+        assert batch.native_ppo_input({}, "") is None
         info = infos[0]
         terminal_snapshot = info["step_result_snapshot"]
         next_snapshot = info["next_snapshot"]
