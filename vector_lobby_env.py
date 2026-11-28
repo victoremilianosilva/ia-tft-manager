@@ -317,6 +317,24 @@ class LobbyVectorEnv:
                 all_dones.append(dones)
                 all_infos.append(info)
 
+            native_batch = self._last_native_batch
+            if (
+                native_batch is not None
+                and native_batch.kind == "step"
+                and not bool(np.asarray(native_batch.lobby_done, dtype=np.bool_).any())
+            ):
+                # No lobby crossed an auto-reset boundary: observations,
+                # rewards and dones are already aligned contiguous batch views.
+                # Keep the native owner alive through self._last_native_batch.
+                return (
+                    np.asarray(native_batch.observations),
+                    np.asarray(native_batch.rewards),
+                    np.asarray(native_batch.dones),
+                    all_infos,
+                )
+
+            # A terminal lobby has a new reset observation/mask identity. The
+            # mixed result must therefore be materialized from current wrappers.
             return (
                 np.stack(all_obs).astype(np.float32, copy=False),
                 np.stack(all_rewards).astype(np.float32, copy=False),
