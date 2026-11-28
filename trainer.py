@@ -1528,6 +1528,7 @@ class Trainer:
                     # Typed per-lobby contexts pin only the native snapshot,
                     # not the batch's observation/mask/semantic carriers.
                     next_snapshots = tuple(next_ppo_input.decision_contexts)
+                    # NativeDecisionBatch already compacts factual rollout contexts in C++.
                     action_contexts = (
                         next_ppo_input.rollout_action_contexts
                         or NativePPOInputBatch.compact_action_contexts(
