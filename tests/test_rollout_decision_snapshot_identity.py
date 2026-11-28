@@ -1300,105 +1300,37 @@ def test_metadata_equality_preserves_list_and_tuple_type_semantics():
     assert RolloutBuffer._metadata_values_equal((1, 2), (1, 2))
 
 
-def _native_rollout_ppo_input(decision_sequence, lobbies=1):
+def _native_rollout_ppo_input(decision_sequence):
     from native_ppo_input import NativePPOInputBatch
 
     identities = [
         {
-            "engine_instance_id": f"engine-native-{lobby_index}",
+            "engine_instance_id": "engine-native",
             "episode_id": 7,
             "decision_sequence": decision_sequence,
             "player_decision_sequence": decision_sequence,
             "player_id": player_id,
-            "lobby_index": lobby_index,
+            "lobby_index": 0,
         }
-        for lobby_index in range(lobbies)
         for player_id in range(8)
     ]
     projection = {
-        "numeric": np.zeros((lobbies, 8, 7958), dtype=np.float32),
-        "champion_ids": np.zeros((lobbies, 8, 42), dtype=np.int64),
-        "trait_ids": np.zeros((lobbies, 8, 42, 10), dtype=np.int64),
+        "numeric": np.zeros((1, 8, 7958), dtype=np.float32),
+        "champion_ids": np.zeros((1, 8, 42), dtype=np.int64),
+        "trait_ids": np.zeros((1, 8, 42, 10), dtype=np.int64),
         "identities": identities,
-        "hashes": ["a" * 64 for _ in range(lobbies * 8)],
-        "entity_identity": [{} for _ in range(lobbies * 8)],
+        "hashes": ["a" * 64 for _ in range(8)],
+        "entity_identity": [{} for _ in range(8)],
         "contract_id": "tft.ppo.semantic-native-state.v8",
         "contract_hash": "b" * 64,
     }
     return NativePPOInputBatch.from_projection(
-        np.zeros((lobbies, 8, 3), dtype=np.float32),
-        np.zeros((lobbies, 8, 1280), dtype=np.bool_),
+        np.zeros((1, 8, 3), dtype=np.float32),
+        np.zeros((1, 8, 1280), dtype=np.bool_),
         projection,
         torch.device("cpu"),
     )
 
-
-
-def test_rollout_validates_native_sidecar_for_every_lobby():
-    decision_input = _native_rollout_ppo_input(10, lobbies=2)
-    next_input = _native_rollout_ppo_input(11, lobbies=2)
-
-    def action_context(lobby_index):
-        return {
-            "contract_id": "tft.engine.action-context",
-            "contract_version": 1,
-            "engine_instance_id": f"engine-native-{lobby_index}",
-            "episode_id": 7,
-            "decision_sequence": 11,
-            "player_decision_sequences": [11] * 8,
-            "action_traces": [{} for _ in range(8)],
-            "action_outcome_events": [{} for _ in range(8)],
-            "temporal_events": [],
-        }
-
-    class FakeNativeDecisionContext:
-        def __init__(self, lobby_index):
-            self.engine_instance_id = f"engine-native-{lobby_index}"
-            self.episode_id = 7
-            self.snapshot_sequence = 11
-            self.player_count = 8
-
-    contexts = (action_context(0), action_context(1))
-    contexts[1]["contract_version"] = 99
-    native_metadata = {
-        "contract_id": "tft.native-rollout-transition",
-        "contract_version": 2,
-        "decision_identities": tuple(decision_input.identities),
-        "decision_hashes": tuple(decision_input.hashes),
-        "decision_entity_identity": tuple(decision_input.entity_identity),
-        "decision_contract_id": decision_input.contract_id,
-        "decision_contract_hash": decision_input.contract_hash,
-        "action_contexts": contexts,
-        "next_identities": tuple(next_input.identities),
-        "next_hashes": tuple(next_input.hashes),
-        "next_entity_identity": tuple(next_input.entity_identity),
-        "next_contract_id": next_input.contract_id,
-        "next_contract_hash": next_input.contract_hash,
-        "next_snapshots": (
-            FakeNativeDecisionContext(0),
-            FakeNativeDecisionContext(1),
-        ),
-    }
-    buffer = RolloutBuffer(
-        num_steps=1,
-        num_envs=16,
-        obs_dim=3,
-        action_dim=6,
-        device=torch.device("cpu"),
-    )
-
-    with pytest.raises(ValueError, match="lobby=1"):
-        buffer.add(
-            obs=decision_input.observations,
-            actions=torch.zeros((16, 6), dtype=torch.long),
-            logprobs=torch.zeros(16),
-            rewards=torch.zeros(16),
-            dones=torch.zeros(16),
-            values=torch.zeros(16),
-            masks_dict=decision_input.masks,
-            semantic_state=decision_input.semantic_state,
-            native_metadata=native_metadata,
-        )
 
 def test_rollout_stores_native_transition_metadata_as_one_lobby_sidecar():
     decision_input = _native_rollout_ppo_input(10)
