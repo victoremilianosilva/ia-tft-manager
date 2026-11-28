@@ -104,6 +104,7 @@ class NativePPOInputBatch:
             payload.get("action_masks"),
             payload.get("semantic_projection"),
             device,
+            require_item_blocks=True,
         )
         action_contexts = payload.get("action_contexts", ())
         decision_contexts = payload.get("decision_contexts", ())
@@ -149,7 +150,7 @@ class NativePPOInputBatch:
         )
 
     @classmethod
-    def from_projection(cls, observations, packed_masks, projection, device):
+    def from_projection(cls, observations, packed_masks, projection, device, require_item_blocks=False):
         if not isinstance(projection, Mapping):
             raise TypeError("Native PPO projection must be a mapping.")
         if isinstance(observations, torch.Tensor):
@@ -201,6 +202,42 @@ class NativePPOInputBatch:
         numeric = np.asarray(projection.get("numeric"))
         champion_ids = np.asarray(projection.get("champion_ids"))
         trait_ids = np.asarray(projection.get("trait_ids"))
+        if require_item_blocks:
+            expected_item_shapes = {
+                "components": (lobby_count, 8, 10),
+                "inventory": (lobby_count, 8, 9, 17),
+                "recipes": (lobby_count, 8, 100, 17),
+                "inventory_target_fit": (lobby_count, 8, 9, 37),
+                "recipe_target_fit": (lobby_count, 8, 100, 37),
+                "anvil_options": (lobby_count, 8, 9, 11),
+                "anvil_state": (lobby_count, 8, 3),
+            }
+            item_blocks = projection.get("item_blocks")
+            if not isinstance(item_blocks, Mapping) or set(item_blocks) != set(expected_item_shapes):
+                raise ValueError("Native semantic item block views are incomplete.")
+            if numeric.dtype != np.float32 or numeric.shape != (lobby_count, 8, SEMANTIC_NUMERIC_DIM):
+                raise ValueError("Native semantic item blocks require the canonical float32 v8 carrier.")
+            for name, expected_shape in expected_item_shapes.items():
+                block = np.asarray(item_blocks[name])
+                inner_shape = expected_shape[2:]
+                expected_inner_strides = tuple(
+                    np.dtype(np.float32).itemsize * int(np.prod(inner_shape[index + 1:], dtype=np.int64))
+                    for index in range(len(inner_shape))
+                )
+                flattened = block.reshape((lobby_count * 8,) + inner_shape) if block.shape == expected_shape else None
+                if (
+                    block.dtype != np.float32
+                    or block.shape != expected_shape
+                    or block.flags.writeable
+                    or not np.shares_memory(block, numeric)
+                    or block.strides[:2] != numeric.strides[:2]
+                    or block.strides[2:] != expected_inner_strides
+                    or flattened is None
+                    or not np.shares_memory(flattened, numeric)
+                ):
+                    raise ValueError(
+                        f"Native semantic item block {name!r} must be a readonly strided view over the v8 carrier."
+                    )
         expected_numeric = (agent_count, SEMANTIC_NUMERIC_DIM)
         expected_champions = (agent_count, SEMANTIC_ENTITY_SLOTS)
         expected_traits = (agent_count, SEMANTIC_ENTITY_SLOTS, SEMANTIC_TRAIT_SLOTS)
