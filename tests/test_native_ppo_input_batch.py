@@ -1,0 +1,71 @@
+import numpy as np
+import pytest
+import torch
+
+from action_contract import MASK_SHAPES
+from native_ppo_input import NativePPOInputBatch
+from semantic_observation import (
+    SEMANTIC_ENTITY_SLOTS,
+    SEMANTIC_NUMERIC_DIM,
+    SEMANTIC_TRAIT_SLOTS,
+)
+
+
+def _projection(lobbies=2):
+    agents = lobbies * 8
+    return {
+        "numeric": np.zeros((agents, SEMANTIC_NUMERIC_DIM), dtype=np.float32),
+        "champion_ids": np.zeros((agents, SEMANTIC_ENTITY_SLOTS), dtype=np.int64),
+        "trait_ids": np.zeros(
+            (agents, SEMANTIC_ENTITY_SLOTS, SEMANTIC_TRAIT_SLOTS),
+            dtype=np.int64,
+        ),
+        "identities": [{"player_id": index % 8} for index in range(agents)],
+        "hashes": ["0" * 64 for _ in range(agents)],
+        "entity_identity": [{"occupied": [False] * SEMANTIC_ENTITY_SLOTS} for _ in range(agents)],
+        "contract_id": "tft.ppo.semantic-native-state.v8",
+        "contract_hash": "1" * 64,
+    }
+
+
+def test_native_ppo_input_batch_preserves_aligned_zero_copy_carriers():
+    lobbies = 2
+    observations = np.zeros((lobbies, 8, 1), dtype=np.float32)
+    packed_masks = np.zeros((lobbies, 8, 1280), dtype=np.bool_)
+    batch = NativePPOInputBatch.from_projection(
+        observations, packed_masks, _projection(lobbies), torch.device("cpu")
+    )
+
+    assert batch.observations.shape == (lobbies * 8, 1)
+    assert batch.masks["type_mask"].shape == (lobbies * 8, 9)
+    assert batch.masks["board_move_target_masks"].shape == (lobbies * 8, 28, 28)
+    assert batch.semantic_state["numeric"].shape == (lobbies * 8, SEMANTIC_NUMERIC_DIM)
+    assert batch.semantic_state["items"]["trait_ids"].shape == (
+        lobbies * 8, SEMANTIC_ENTITY_SLOTS, SEMANTIC_TRAIT_SLOTS
+    )
+    assert np.shares_memory(batch.observations.numpy(), observations)
+    assert np.shares_memory(batch.masks["type_mask"].numpy(), packed_masks)
+    assert np.shares_memory(batch.semantic_state["numeric"].numpy(), batch.semantic_state["numeric"].numpy())
+    assert len(batch.identities) == lobbies * 8
+    assert len(batch.hashes) == lobbies * 8
+    assert batch.contract_id == "tft.ppo.semantic-native-state.v8"
+
+
+def test_native_ppo_input_batch_rejects_misaligned_mask_contract():
+    observations = np.zeros((1, 8, 1), dtype=np.float32)
+    masks = np.zeros((1, 8, 1279), dtype=np.bool_)
+    with pytest.raises(ValueError, match="Native action masks"):
+        NativePPOInputBatch.from_projection(
+            observations, masks, _projection(1), torch.device("cpu")
+        )
+
+
+def test_native_ppo_input_batch_rejects_incomplete_semantic_projection():
+    observations = np.zeros((1, 8, 1), dtype=np.float32)
+    masks = np.zeros((1, 8, 1280), dtype=np.bool_)
+    projection = _projection(1)
+    projection["trait_ids"] = np.zeros((8, SEMANTIC_ENTITY_SLOTS), dtype=np.int64)
+    with pytest.raises(ValueError, match="semantic trait_ids"):
+        NativePPOInputBatch.from_projection(
+            observations, masks, projection, torch.device("cpu")
+        )
