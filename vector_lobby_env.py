@@ -320,7 +320,8 @@ class LobbyVectorEnv:
                     source_snapshots = [entry[1] for entry in prepared]
                     native_batch = self._batch_manager.step([entry[0] for entry in prepared])
                 self._last_native_batch = native_batch
-                if self._validate_native_batch(native_batch):
+                native_batch_aligned = self._validate_native_batch(native_batch)
+                if native_batch_aligned:
                     step_results = [
                         env._consume_step_result(
                             native_batch.lobby_result(index), source_snapshots[index]
@@ -340,17 +341,24 @@ class LobbyVectorEnv:
                     for env, lobby_actions in zip(self.envs, actions)
                 ]
 
-            for env, (obs, rewards, lobby_done, info) in zip(self.envs, step_results):
+            for lobby_index, (env, (obs, rewards, lobby_done, info)) in enumerate(
+                zip(self.envs, step_results)
+            ):
                 rewards = np.asarray(rewards, dtype=np.float32)
                 if rewards.shape != (self.PLAYERS_PER_LOBBY,):
                     raise ValueError(
                         f"Shape de rewards inválido: {rewards.shape}"
                     )
 
-                dones = np.asarray(
-                    [not player.alive for player in env.players],
-                    dtype=np.bool_,
-                )
+                if self._batch_manager is not None and native_batch_aligned:
+                    dones = np.asarray(
+                        self._last_native_batch.dones[lobby_index], dtype=np.bool_
+                    )
+                else:
+                    dones = np.asarray(
+                        [not player.alive for player in env.players],
+                        dtype=np.bool_,
+                    )
                 if lobby_done:
                     dones[:] = True
 
