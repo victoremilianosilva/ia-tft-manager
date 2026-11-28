@@ -5,6 +5,7 @@ import pytest
 
 from cpp_lobby_env import CppTFTLobbyWrapper, _NativeLobbyBatchManager
 from vector_lobby_env import LobbyVectorEnv
+from semantic_observation import build_semantic_state_checkpoint_contract
 
 
 def _actions(lobbies):
@@ -36,6 +37,36 @@ def _make_batch_vector(count, seed, item_catalog):
         for index in range(count)
     ]
     return LobbyVectorEnv(envs, batch_manager=manager)
+
+
+def test_native_decision_batch_exposes_one_aggregated_ppo_input_contract():
+    item_catalog = Path(__file__).resolve().parents[1] / "data" / "itens.json"
+    batch = _make_batch_vector(2, 1600, item_catalog)
+    try:
+        batch.reset(seed=9100)
+        catalog_map = batch.envs[0].get_champion_id_map()
+        contract = build_semantic_state_checkpoint_contract(catalog_map)
+        payload = batch.native_ppo_input(catalog_map, contract["sha256"])
+
+        assert payload["contract_id"] == "tft.native-ppo-input"
+        assert payload["contract_version"] == 1
+        assert payload["kind"] == "reset"
+        assert np.shares_memory(payload["observations"], batch._last_native_batch.observations)
+        assert np.shares_memory(payload["action_masks"], batch._last_native_batch.action_masks)
+        assert payload["semantic_projection"]["contract_id"] == "tft.ppo.semantic-native-state.v8"
+        assert len(payload["action_contexts"]) == 2
+        assert len(payload["decision_contexts"]) == 2
+        assert len(payload["spatial_contexts"]) == 2
+        assert all(len(players) == 8 for players in payload["spatial_contexts"])
+
+        batch.step(_actions(2))
+        step_payload = batch.native_ppo_input(catalog_map, contract["sha256"])
+        assert step_payload["kind"] == "step"
+        assert step_payload["rewards"].shape == (2, 8)
+        assert len(step_payload["action_contexts"]) == 2
+        assert all("temporal_events" in context for context in step_payload["action_contexts"])
+    finally:
+        batch.close()
 
 
 def test_lobby_vector_batch_path_matches_individual_wrapper_path():
