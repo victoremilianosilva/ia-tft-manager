@@ -355,6 +355,7 @@ def main():
     for lobby_count in args.lobbies:
         profiler.samples.clear()
         profiler.calls.clear()
+        profiler.counters.clear()
         run_dir = output_dir / f"lobbies-{lobby_count}"
         run_dir.mkdir(parents=True, exist_ok=True)
         os.environ.update({
@@ -374,20 +375,27 @@ def main():
         init_start = time.perf_counter()
         trainer = Trainer(num_envs=lobby_count, use_subprocess=False)
         init_ms = (time.perf_counter() - init_start) * 1000.0
-        # Instrument the exact optimizer instance owned by PPO. Patching the
-        # optimizer class is unreliable here because PyTorch's decorated step
-        # descriptor can bypass/rebind the class-level replacement.
-        if trainer.ppo.optimizer is not trainer.optimizer:
+        # Instrument the exact optimizer instance owned by PPO. Older baseline
+        # revisions expose it only through PPO; current revisions share it on Trainer.
+        ppo_optimizer = getattr(getattr(trainer, "ppo", None), "optimizer", None)
+        trainer_optimizer = getattr(trainer, "optimizer", None) or ppo_optimizer
+        if ppo_optimizer is not None and trainer_optimizer is not ppo_optimizer:
             raise RuntimeError("Trainer and PPO must share the same optimizer instance.")
-        original_optimizer_step = trainer.optimizer.step
+        if trainer_optimizer is not None:
+            original_optimizer_step = trainer_optimizer.step
 
-        def timed_optimizer_step(*step_args, **step_kwargs):
-            return profiler.measure(
-                "optimizer.step", original_optimizer_step,
-                *step_args, **step_kwargs
-            )
+            def timed_optimizer_step(*step_args, **step_kwargs):
+                return profiler.measure(
+                    "optimizer.step", original_optimizer_step,
+                    *step_args, **step_kwargs
+                )
 
-        trainer.optimizer.step = timed_optimizer_step
+            trainer_optimizer.step = timed_optimizer_step
+
+        memory_before_run = process_memory()
+        cpu_before_run = time.process_time()
+        traced_current_before, _ = tracemalloc.get_traced_memory()
+        tracemalloc.reset_peak()
         try:
             train_start = time.perf_counter()
             trainer.train(total_updates=args.updates, rollout_steps=args.rollout_steps)
@@ -396,13 +404,56 @@ def main():
             trainer.vec_env.close()
             trainer.writer.close()
 
+        cpu_ms_run = (time.process_time() - cpu_before_run) * 1000.0
+        memory_after_run = process_memory()
+        traced_current_after, traced_peak_run = tracemalloc.get_traced_memory()
+        live_snapshot = tracemalloc.take_snapshot()
+        python_live_blocks = sum(stat.count for stat in live_snapshot.statistics("filename"))
+        step_count = args.updates * args.rollout_steps
+        decision_count = lobby_count * 8 * step_count
+        native_heap_before = memory_before_run.get("native_heap_used_bytes")
+        native_heap_after = memory_after_run.get("native_heap_used_bytes")
         reports.append({
             "lobbies": lobby_count,
             "players": lobby_count * 8,
+            "decisions": decision_count,
             "initialization_ms": round(init_ms, 3),
             "training_wall_ms": round(train_ms, 3),
+            "mean_step_ms": round(train_ms / step_count, 3),
+            "player_decisions_per_second": round(
+                decision_count / max(train_ms / 1000.0, 1e-9), 3
+            ),
+            "process_cpu_ms": round(cpu_ms_run, 3),
+            "rss_before_bytes": memory_before_run.get("rss_bytes"),
+            "rss_after_bytes": memory_after_run.get("rss_bytes"),
+            "rss_delta_bytes": (
+                memory_after_run["rss_bytes"] - memory_before_run["rss_bytes"]
+                if memory_after_run.get("rss_bytes") is not None
+                and memory_before_run.get("rss_bytes") is not None else None
+            ),
+            "native_heap_used_before_bytes": native_heap_before,
+            "native_heap_used_after_bytes": native_heap_after,
+            "native_heap_used_delta_bytes": (
+                native_heap_after - native_heap_before
+                if native_heap_after is not None and native_heap_before is not None else None
+            ),
+            "python_tracemalloc_current_delta_bytes": int(
+                traced_current_after - traced_current_before
+            ),
+            "python_tracemalloc_peak_bytes": int(traced_peak_run),
+            "python_live_traced_blocks": int(python_live_blocks),
+            "rollout_tensor_bytes_copied": profiler.counters.get(
+                "rollout.tensor_bytes_copied", 0
+            ),
+            "native_transport_buffer_count": profiler.counters.get(
+                "native.transport_buffer_count", 0
+            ),
+            "native_transport_buffer_bytes": profiler.counters.get(
+                "native.transport_buffer_bytes", 0
+            ),
             "run_dir": str(run_dir),
             "timings": profiler.report(),
+            "counters": profiler.counter_report(),
         })
 
     wall_ms = (time.perf_counter() - wall_start) * 1000.0
@@ -412,8 +463,8 @@ def main():
     memory_after = process_memory()
 
     report = {
-        "schema_version": 1,
-        "benchmark": "tft.phase-a.full-training-profile",
+        "schema_version": 2,
+        "benchmark": "tft.native-ppo-cutover.full-training-profile",
         "created_at_utc": datetime.now(timezone.utc).isoformat(),
         "revision": git_revision(),
         "system": {
@@ -449,6 +500,9 @@ def main():
         "limitations": [
             "binding.* timings are inclusive pybind call times; internal native engine work and C++ result conversion are not separated yet",
             "wrapper.step is inclusive and contains binding calls; do not sum inclusive timing rows",
+            "native_heap_used_bytes is a glibc mallinfo2 live-heap sample, not a count of every Engine allocation",
+            "native_transport_buffer_count/bytes cover native PPO carrier arrays; item/anvil views share their numeric owner",
+            "rollout_tensor_bytes_copied counts explicit tensor payloads copied into RolloutBuffer storage",
             "tracemalloc excludes native C++ allocations and some allocator-owned memory",
             "RSS is process-wide and sampled before/after; use an external sampler for peak RSS over time",
             "profiling hooks add overhead; compare revisions using the same script and configuration",
