@@ -52,6 +52,12 @@ The payload contains:
 - Terminal auto-reset is a revision boundary. The terminal StepResult and the
   newly reset observation are projected separately; the old batch is never
   reused for the new episode's masks or features.
+- PPO actions cross the vector boundary as one contiguous `[lobby, 8, 6]`
+  int64 carrier. `LobbyBatchManager::step_array` validates and decodes it in
+  C++; the production Trainer no longer builds nested per-player action dicts.
+- Lobby completion flags and player-done rows are read from the native batch.
+  Active-agent updates are vectorized, and anti-loop counters are aggregated
+  once in the C++ batch manager rather than dispatched through each wrapper.
 
 ## Current rollout boundary
 
