@@ -400,15 +400,16 @@ def main():
             train_start = time.perf_counter()
             trainer.train(total_updates=args.updates, rollout_steps=args.rollout_steps)
             train_ms = (time.perf_counter() - train_start) * 1000.0
+            cpu_ms_run = (time.process_time() - cpu_before_run) * 1000.0
+            memory_after_run = process_memory()
+            traced_current_after, traced_peak_run = tracemalloc.get_traced_memory()
+            live_snapshot = tracemalloc.take_snapshot()
+            python_live_blocks = sum(
+                stat.count for stat in live_snapshot.statistics("filename")
+            )
         finally:
             trainer.vec_env.close()
             trainer.writer.close()
-
-        cpu_ms_run = (time.process_time() - cpu_before_run) * 1000.0
-        memory_after_run = process_memory()
-        traced_current_after, traced_peak_run = tracemalloc.get_traced_memory()
-        live_snapshot = tracemalloc.take_snapshot()
-        python_live_blocks = sum(stat.count for stat in live_snapshot.statistics("filename"))
         step_count = args.updates * args.rollout_steps
         decision_count = lobby_count * 8 * step_count
         native_heap_before = memory_before_run.get("native_heap_used_bytes")
