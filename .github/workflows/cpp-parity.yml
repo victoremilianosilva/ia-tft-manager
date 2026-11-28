@@ -176,7 +176,7 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}/cpp/build/bin:${{ github.workspace }}/cpp/build:${{ github.workspace }}
           REQUIRE_CPP_ENGINE: "1"
           TFT_OPGG_DISABLE_REFRESH: "1"
-          TFT_PPO_TARGET_KL: "none"
+          TFT_PPO_TARGET_KL: "1000"
           OMP_NUM_THREADS: "1"
           MKL_NUM_THREADS: "1"
           OPENBLAS_NUM_THREADS: "1"
