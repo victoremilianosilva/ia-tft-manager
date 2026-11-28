@@ -25,8 +25,8 @@ def build_native_ppo_input_contract() -> dict:
         "semantic_state_contract": "tft.ppo.semantic-native-state.v8",
         "auxiliary_contexts": [
             "tft.engine.action-context",
-            "tft.engine.native-decision-context",
-            "tft.engine.native-spatial-context",
+            "tft.native-state-snapshot",
+            "tft.native-spatial-context",
             "tft.engine.temporal-history",
         ],
         "transport_only": True,
