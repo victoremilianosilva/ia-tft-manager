@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import argparse
 import copy
+import ctypes
+import inspect
 import json
 import os
 import platform
@@ -34,7 +36,14 @@ class Profiler:
     def __init__(self):
         self.samples = defaultdict(list)
         self.calls = defaultdict(int)
+        self.counters = defaultdict(int)
         self.started = time.perf_counter()
+
+    def count(self, name, value):
+        self.counters[name] += int(value)
+
+    def counter_report(self):
+        return {name: int(value) for name, value in sorted(self.counters.items())}
 
     def measure(self, name, fn, *args, **kwargs):
         start = time.perf_counter()
@@ -135,6 +144,27 @@ def process_memory():
     except (ImportError, OSError):
         result["peak_rss_platform_units"] = None
         result["peak_rss_units"] = None
+    try:
+        class Mallinfo2(ctypes.Structure):
+            _fields_ = [
+                (name, ctypes.c_size_t)
+                for name in (
+                    "arena", "ordblks", "smblks", "hblks", "hblkhd",
+                    "usmblks", "fsmblks", "uordblks", "fordblks", "keepcost",
+                )
+            ]
+
+        libc = ctypes.CDLL(None)
+        mallinfo2 = libc.mallinfo2
+        mallinfo2.restype = Mallinfo2
+        native_heap = mallinfo2()
+        result["native_heap_used_bytes"] = int(native_heap.uordblks + native_heap.hblkhd)
+        result["native_heap_free_bytes"] = int(native_heap.fordblks)
+        result["native_heap_free_chunks"] = int(native_heap.ordblks)
+    except (AttributeError, OSError, TypeError):
+        result["native_heap_used_bytes"] = None
+        result["native_heap_free_bytes"] = None
+        result["native_heap_free_chunks"] = None
     return result
 
 
