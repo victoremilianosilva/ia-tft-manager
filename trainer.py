@@ -1569,17 +1569,27 @@ class Trainer:
                 # player dictionaries.
                 if semantic_cache is not None:
                     semantic_batch = semantic_cache["batch"]
+                    ppo_input = semantic_cache["ppo_input"]
                 else:
-                    semantic_batch = project_semantic_batch(
-                        self.vec_env, flat_snapshot_metadata, self.champion_id_map,
-                        self.semantic_state_contract, lobby_snapshots=lobby_snapshots,
+                    native_payload = self.vec_env.native_ppo_input(
+                        self.champion_id_map, self.semantic_state_contract["sha256"]
                     )
-                ppo_input = NativePPOInputBatch.from_projection(
-                    obs,
-                    self.vec_env.get_packed_action_masks_batch(),
-                    semantic_batch,
-                    self.device,
-                )
+                    if native_payload is not None:
+                        semantic_batch = native_payload["semantic_projection"]
+                        ppo_input = NativePPOInputBatch.from_native_payload(
+                            native_payload, self.device
+                        )
+                    else:
+                        semantic_batch = project_semantic_batch(
+                            self.vec_env, flat_snapshot_metadata, self.champion_id_map,
+                            self.semantic_state_contract, lobby_snapshots=lobby_snapshots,
+                        )
+                        ppo_input = NativePPOInputBatch.from_projection(
+                            obs,
+                            self.vec_env.get_packed_action_masks_batch(),
+                            semantic_batch,
+                            self.device,
+                        )
                 obs = ppo_input.observations
                 masks = ppo_input.masks
                 semantic_state = ppo_input.semantic_state
@@ -1790,16 +1800,25 @@ class Trainer:
                     native_state_cache=transition_native_state_cache,
                     include_native_player_state=not self.vec_env.semantic_projection_supported(),
                 )
-                next_semantic_batch = project_semantic_batch(
-                    self.vec_env, flat_next_snapshot_metadata, self.champion_id_map,
-                    self.semantic_state_contract, lobby_snapshots=next_lobby_snapshots,
+                native_next_payload = self.vec_env.native_ppo_input(
+                    self.champion_id_map, self.semantic_state_contract["sha256"]
                 )
-                next_ppo_input = NativePPOInputBatch.from_projection(
-                    next_obs_raw,
-                    self.vec_env.get_packed_action_masks_batch(),
-                    next_semantic_batch,
-                    self.device,
-                )
+                if native_next_payload is not None:
+                    next_semantic_batch = native_next_payload["semantic_projection"]
+                    next_ppo_input = NativePPOInputBatch.from_native_payload(
+                        native_next_payload, self.device
+                    )
+                else:
+                    next_semantic_batch = project_semantic_batch(
+                        self.vec_env, flat_next_snapshot_metadata, self.champion_id_map,
+                        self.semantic_state_contract, lobby_snapshots=next_lobby_snapshots,
+                    )
+                    next_ppo_input = NativePPOInputBatch.from_projection(
+                        next_obs_raw,
+                        self.vec_env.get_packed_action_masks_batch(),
+                        next_semantic_batch,
+                        self.device,
+                    )
                 next_semantic_state = next_ppo_input.semantic_state
                 next_masks = next_ppo_input.masks
                 for metadata, semantic_hash, semantic_identity, entity_identity in zip(
@@ -1820,9 +1839,8 @@ class Trainer:
                     self.champion_id_map, reproject=False, verify_catalog=False,
                 )
                 semantic_cache = {
-                    "identities": next_semantic_batch["identities"],
                     "batch": next_semantic_batch,
-                    "state": next_semantic_state,
+                    "ppo_input": next_ppo_input,
                 }
 
                 # Resultado final, colocação e duração de cada partida.
