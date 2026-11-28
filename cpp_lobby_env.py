@@ -1129,7 +1129,7 @@ class CppTFTLobbyWrapper:
             sequences.append(int(value))
         return sequences
 
-    def _consume_reset_result(self, result):
+    def _consume_reset_result(self, result, *, build_identity_envelopes=True):
         # Invalidate the previous pair before asking native code for a new
         # snapshot. If reset raises, callers must not reuse old observations'
         # masks or identity as though they belonged to the attempted reset.
@@ -1154,9 +1154,10 @@ class CppTFTLobbyWrapper:
             "stage": 1,
             "snapshot_kind": "reset",
         }
-        self._last_snapshot_metadata["player_identity_envelopes"] = build_player_identity_envelopes(
-            self._last_snapshot_metadata
-        )
+        if build_identity_envelopes:
+            self._last_snapshot_metadata["player_identity_envelopes"] = build_player_identity_envelopes(
+                self._last_snapshot_metadata
+            )
         self._last_snapshot_metadata["native_state_snapshot"] = self._copy_native_state_snapshot(
             result.get("native_state_snapshot"), self._last_snapshot_metadata
         )
@@ -1577,7 +1578,16 @@ class CppTFTLobbyWrapper:
         """Return non-neural metadata for the exact observation/mask snapshot."""
         if self._last_snapshot_metadata is None:
             raise RuntimeError("Execute reset() antes de solicitar snapshot metadata.")
-        return copy.deepcopy(self._last_snapshot_metadata)
+        metadata = self._last_snapshot_metadata
+        if "player_identity_envelopes" not in metadata:
+            # Native PPO already owns authoritative identities in its typed
+            # sidecar. Materialize compatibility envelopes only for callers
+            # explicitly requesting the expanded wrapper metadata API.
+            metadata = dict(metadata)
+            metadata["player_identity_envelopes"] = build_player_identity_envelopes(
+                metadata
+            )
+        return copy.deepcopy(metadata)
 
     def get_anti_loop_metrics(self):
         return dict(self._engine.get_anti_loop_metrics())
