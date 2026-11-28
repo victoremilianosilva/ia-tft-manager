@@ -109,6 +109,10 @@ def test_lobby_vector_batch_path_matches_individual_wrapper_path():
         assert np.shares_memory(step_masks, batch._last_native_batch.action_masks)
         np.testing.assert_array_equal(batch_rewards, individual_rewards)
         np.testing.assert_array_equal(batch_dones, individual_dones)
+        batch_lobby_done = batch.get_lobby_done_batch(batch_infos)
+        individual_lobby_done = individual.get_lobby_done_batch(individual_infos)
+        np.testing.assert_array_equal(batch_lobby_done, individual_lobby_done)
+        assert np.shares_memory(batch_lobby_done, batch._last_native_batch.lobby_done)
         for batch_env, individual_env in zip(batch.envs, individual.envs):
             batch_masks = batch_env.get_action_masks_for_training()
             individual_masks = individual_env.get_action_masks_for_training()
