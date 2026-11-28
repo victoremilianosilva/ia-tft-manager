@@ -519,7 +519,7 @@ class RolloutBuffer:
             if self.num_envs % 8 != 0:
                 raise ValueError("Native rollout agents must be grouped in complete eight-player lobbies.")
             lobby_count = self.num_envs // 8
-            for name, values in (
+            for name, metadata_rows in (
                 ("decision_identities", decision_identities),
                 ("decision_hashes", decision_hashes),
                 ("decision_entity_identity", decision_entity_identity),
@@ -528,9 +528,9 @@ class RolloutBuffer:
                 ("next_entity_identity", next_entity_identity),
             ):
                 if (
-                    not isinstance(values, Sequence)
-                    or isinstance(values, (str, bytes))
-                    or len(values) != self.num_envs
+                    not isinstance(metadata_rows, Sequence)
+                    or isinstance(metadata_rows, (str, bytes))
+                    or len(metadata_rows) != self.num_envs
                 ):
                     raise ValueError(f"Native rollout {name} must contain one compact row per agent.")
             for name, contract_id, contract_hash in (
