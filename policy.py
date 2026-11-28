@@ -951,10 +951,13 @@ class TFTPolicy(nn.Module):
         self._validate_semantic_state_finite(semantic_state, obs)
         return self._critic_value(self.encode(obs, semantic_state=semantic_state), masks)
 
-    def get_action(self, obs, masks=None, deterministic=False, semantic_state=None):
-        """Atalho para compatibilidade com o trainer.py."""
+    def get_action(
+        self, obs=None, masks=None, deterministic=False, semantic_state=None, native_input=None
+    ):
+        """Compatibility alias that also accepts the typed native PPO input."""
         return self.get_action_and_value(
-            obs, masks=masks, deterministic=deterministic, semantic_state=semantic_state
+            obs, masks=masks, deterministic=deterministic,
+            semantic_state=semantic_state, native_input=native_input,
         )
 
     @staticmethod
@@ -1110,15 +1113,25 @@ class TFTPolicy(nn.Module):
         )
         return actions, logprob, entropy, value
 
-    def get_action_and_value_with_diagnostics(self, obs, masks=None, deterministic=False, semantic_state=None):
-        """Inferência opt-in com as distribuições realmente usadas, sem segunda amostragem."""
+    def get_action_and_value_with_diagnostics(
+        self, obs=None, masks=None, deterministic=False, semantic_state=None, native_input=None
+    ):
+        """Optional action diagnostics over explicit tensors or a typed native batch."""
+        obs, masks, semantic_state = self._resolve_native_ppo_input(
+            obs, masks, semantic_state, native_input
+        )
         return self._get_action_and_value_impl(
             obs, masks=masks, deterministic=deterministic, semantic_state=semantic_state,
             collect_diagnostics=True
         )
 
-    def get_action_and_value_with_entropy_diagnostics(self, obs, masks=None, deterministic=False, semantic_state=None):
-        """Retorna entropia por cabeça sem materializar probabilidades/top-k completos."""
+    def get_action_and_value_with_entropy_diagnostics(
+        self, obs=None, masks=None, deterministic=False, semantic_state=None, native_input=None
+    ):
+        """Entropy diagnostics over explicit tensors or a typed native batch."""
+        obs, masks, semantic_state = self._resolve_native_ppo_input(
+            obs, masks, semantic_state, native_input
+        )
         return self._get_action_and_value_impl(
             obs, masks=masks, deterministic=deterministic, semantic_state=semantic_state,
             collect_entropy_diagnostics=True
