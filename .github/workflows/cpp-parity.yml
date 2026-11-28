@@ -180,6 +180,9 @@ jobs:
           TFT_ROLLOUT_STEPS: "4"
           TFT_PPO_BATCH_SIZE: "32"
           TFT_PPO_EPOCHS: "1"
+          # Keep the smoke update on the optimizer path; KL early-stop is
+          # covered by dedicated PPO tests, not by this instrumentation check.
+          TFT_PPO_TARGET_KL: "none"
         run: |
           output_dir="${RUNNER_TEMP}/native-temporal-profile"
           python scripts/profile_training_pipeline.py --output-dir "$output_dir" --report "$output_dir/phase-a-profile.json" --seed 589 --updates 1 --lobbies 1 --rollout-steps 4 --batch-size 32 --ppo-epochs 1
@@ -190,8 +193,23 @@ jobs:
           report = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
           assert report["configuration"]["ppo_enabled"] is True
           timings = report["runs"][0]["timings"]
-          for metric in ("rollout.add", "rollout.gae", "ppo.update_total", "ppo.compute_loss", "optimizer.step", "semantic.project_player"):
-              assert timings[metric]["calls"] > 0, f"missing active PPO profile metric: {metric}"
+          required_metrics = (
+              "rollout.add",
+              "rollout.gae",
+              "ppo.update_total",
+              "ppo.compute_loss",
+              "optimizer.step",
+              "semantic.project_batch",
+          )
+          missing = [
+              metric for metric in required_metrics
+              if timings.get(metric, {}).get("calls", 0) <= 0
+          ]
+          assert not missing, (
+              "missing active PPO profile metrics: "
+              + ", ".join(missing)
+              + "; recorded: " + ", ".join(sorted(timings))
+          )
           print("PPO temporal-path profile validated:", sorted(timings))
           PY
 
