@@ -1436,7 +1436,13 @@ public:
 
     py::dict lobby_result(std::size_t index) {
         if (index >= contexts_.size()) throw py::index_error("lobby index fora do NativeDecisionBatch.");
-        py::dict result = contexts_[index];
+        // Return a shallow copy. Python wrapper adapters may replace the
+        // exposed snapshot handle with a lazy mapping; mutating the shared
+        // context dictionary would corrupt the pinned native batch owner.
+        py::dict result;
+        for (auto key : contexts_[index]) {
+            result[key] = contexts_[index][key];
+        }
         const auto owner = py::cast(shared_from_this());
         const auto obs_offset = index * kPlayers * observation_dim_;
         const auto mask_offset = index * kPlayers * mask_width_;
