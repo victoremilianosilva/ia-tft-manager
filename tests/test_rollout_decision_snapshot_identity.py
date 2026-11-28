@@ -1342,12 +1342,13 @@ def test_rollout_stores_native_transition_metadata_as_one_lobby_sidecar():
         "action_outcome_events": [{} for _ in range(8)],
         "temporal_events": [],
     }
-    next_snapshot = {
-        "engine_instance_id": "engine-native",
-        "episode_id": 7,
-        "decision_sequence": 11,
-        "native_state_snapshot": object(),
-    }
+    class FakeNativeDecisionContext:
+        engine_instance_id = "engine-native"
+        episode_id = 7
+        snapshot_sequence = 11
+        player_count = 8
+
+    next_snapshot = FakeNativeDecisionContext()
     native_metadata = {
         "contract_id": "tft.native-rollout-transition",
         "contract_version": 2,
