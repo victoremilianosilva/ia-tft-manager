@@ -925,8 +925,28 @@ class TFTPolicy(nn.Module):
         mask_embedding = torch.tanh(self.critic_mask_encoder(mask_features))
         return self.value_head(torch.cat([features, mask_embedding], dim=-1)).squeeze(-1)
 
-    def get_value(self, obs, masks=None, semantic_state=None):
-        """Return value from the exact observation, semantic state and mask snapshot."""
+    @staticmethod
+    def _resolve_native_ppo_input(obs, masks, semantic_state, native_input):
+        if native_input is None:
+            if obs is None:
+                raise ValueError("Policy requires observations or a NativePPOInputBatch.")
+            return obs, masks, semantic_state
+        if obs is not None or masks is not None or semantic_state is not None:
+            raise ValueError("Pass native_input or explicit policy tensors, not both.")
+        observations = getattr(native_input, "observations", None)
+        native_masks = getattr(native_input, "masks", None)
+        native_semantic_state = getattr(native_input, "semantic_state", None)
+        if not isinstance(observations, torch.Tensor):
+            raise TypeError("NativePPOInputBatch observations must be a torch.Tensor.")
+        if not isinstance(native_masks, Mapping) or not isinstance(native_semantic_state, Mapping):
+            raise TypeError("NativePPOInputBatch masks and semantic_state must be mappings.")
+        return observations, native_masks, native_semantic_state
+
+    def get_value(self, obs=None, masks=None, semantic_state=None, native_input=None):
+        """Return value from a tensor bundle or the typed native PPO input contract."""
+        obs, masks, semantic_state = self._resolve_native_ppo_input(
+            obs, masks, semantic_state, native_input
+        )
         masks = self._validate_mask_bundle(obs, masks)
         self._validate_semantic_state_finite(semantic_state, obs)
         return self._critic_value(self.encode(obs, semantic_state=semantic_state), masks)
@@ -1077,8 +1097,13 @@ class TFTPolicy(nn.Module):
             dist = Categorical(logits=logits)
             return dist.sample()
 
-    def get_action_and_value(self, obs, masks=None, deterministic=False, semantic_state=None):
-        """API original usada pelo PPO; mantém as quatro saídas existentes."""
+    def get_action_and_value(
+        self, obs=None, masks=None, deterministic=False, semantic_state=None, native_input=None
+    ):
+        """Consume either explicit PPO tensors or one typed native input batch."""
+        obs, masks, semantic_state = self._resolve_native_ppo_input(
+            obs, masks, semantic_state, native_input
+        )
         actions, logprob, entropy, value, _ = self._get_action_and_value_impl(
             obs, masks=masks, deterministic=deterministic, semantic_state=semantic_state,
             collect_diagnostics=False
