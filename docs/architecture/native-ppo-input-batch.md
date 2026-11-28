@@ -83,3 +83,19 @@ exactly, and the policy signature must match (apart from the already retired
 `global_mlp.*` weights). A missing transport contract is rejected for
 lineage-v2 checkpoints. The next checkpoint save writes lineage v2 and the
 explicit native transport contract.
+
+## Final performance validation
+
+The final profile uses one sequential CPU runner and the same seed/workload for
+three revisions: the 573-1 performance baseline, the immediately preceding
+589 temporal-history revision, and the completed 590 cutover. It runs 1, 2 and
+4 lobbies with PPO updates enabled.
+
+`scripts/profile_training_pipeline.py` records total and mean step time,
+player decisions/second, per-boundary p50/p95/p99, process CPU, RSS, glibc
+native-heap samples, Python traced memory/live blocks, native PPO carrier
+count/bytes, and the exact tensor payload bytes copied into RolloutBuffer.
+`scripts/compare_native_ppo_profiles.py` checks workload parity and reports
+only the final result against 589 and 573-1, with a 10% wall/step regression
+gate. Native heap samples are live allocator measurements, not a count of
+every allocation performed internally by the Engine.
