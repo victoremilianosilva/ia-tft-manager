@@ -1687,6 +1687,24 @@ public:
         catch (...) { has_reset_ = false; throw; }
     }
 
+    py::dict anti_loop_metrics() const {
+        ensure_open();
+        py::dict aggregate;
+        for (const auto& engine : engines_) {
+            const py::dict lobby_metrics = anti_loop_to_dict(engine->get_anti_loop_metrics());
+            for (const auto item : lobby_metrics) {
+                const auto key = py::cast<std::string>(item.first);
+                const py::str py_key(key);
+                const auto value = py::cast<std::uint64_t>(item.second);
+                const auto previous = aggregate.contains(py_key)
+                    ? py::cast<std::uint64_t>(aggregate[py_key])
+                    : std::uint64_t{0};
+                aggregate[py_key] = previous + value;
+            }
+        }
+        return aggregate;
+    }
+
     py::dict semantic_projection_from_snapshots(
         const py::sequence& lobby_envelopes,
         const py::dict& catalog_map,
@@ -2311,6 +2329,7 @@ PYBIND11_MODULE(tft_engine, module) {
         .def("step", &NativeLobbyBatchManager::step, py::arg("actions"))
         .def("semantic_projection_from_snapshots", &NativeLobbyBatchManager::semantic_projection_from_snapshots,
             py::arg("lobby_snapshots"), py::arg("catalog_map"), py::arg("contract_hash"))
+        .def("anti_loop_metrics", &NativeLobbyBatchManager::anti_loop_metrics)
         .def_property_readonly("lobby_count", &NativeLobbyBatchManager::lobby_count)
         .def_property_readonly("engine_instance_ids", &NativeLobbyBatchManager::engine_instance_ids)
         .def("close", &NativeLobbyBatchManager::close);
