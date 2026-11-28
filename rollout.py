@@ -584,16 +584,32 @@ class RolloutBuffer:
                 or not isinstance(temporal_events, Sequence) or isinstance(temporal_events, (str, bytes))
             ):
                 raise ValueError("Native rollout action context is incomplete.")
-            if not isinstance(next_snapshot, Mapping) or next_snapshot.get("native_state_snapshot") is None:
-                raise ValueError("Native rollout next snapshot has no pinned native owner.")
             next_identity = next_identities[0]
             if not isinstance(next_identity, Mapping):
                 raise TypeError("Native rollout next identity must be a mapping.")
+            if isinstance(next_snapshot, Mapping):
+                if next_snapshot.get("native_state_snapshot") is None:
+                    raise ValueError("Native rollout next snapshot has no pinned native owner.")
+                snapshot_engine_id = next_snapshot.get("engine_instance_id")
+                snapshot_episode_id = next_snapshot.get("episode_id")
+                snapshot_sequence = next_snapshot.get("decision_sequence")
+            else:
+                # The normal production path retains a typed NativeDecisionContext,
+                # not a Python-expanded snapshot mapping or its PPO batch owner.
+                snapshot_engine_id = getattr(next_snapshot, "engine_instance_id", None)
+                snapshot_episode_id = getattr(next_snapshot, "episode_id", None)
+                snapshot_sequence = getattr(next_snapshot, "snapshot_sequence", None)
+                if getattr(next_snapshot, "player_count", None) != 8:
+                    raise ValueError("Native rollout next context must describe eight players.")
             if (
-                next_snapshot.get("engine_instance_id") != next_identity.get("engine_instance_id")
-                or next_snapshot.get("episode_id") != next_identity.get("episode_id")
+                snapshot_engine_id != next_identity.get("engine_instance_id")
+                or snapshot_episode_id != next_identity.get("episode_id")
+                or (
+                    snapshot_sequence is not None
+                    and snapshot_sequence != next_identity.get("decision_sequence")
+                )
             ):
-                raise ValueError("Native rollout next snapshot does not match its PPO identity.")
+                raise ValueError("Native rollout next context does not match its PPO identity.")
         if any(supplied_groups) and not all(supplied_groups):
             raise ValueError(
                 "Identidade da decisão, resultado e próxima observação devem ser "
