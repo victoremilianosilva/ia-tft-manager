@@ -1458,6 +1458,21 @@ public:
         masks_view.attr("setflags")(false);
         result["observations"] = std::move(observation_view);
         result["action_masks"] = std::move(masks_view);
+        py::dict snapshot_metadata;
+        snapshot_metadata["engine_instance_id"] = result["engine_instance_id"];
+        snapshot_metadata["episode_id"] = result["episode_id"];
+        snapshot_metadata["decision_sequence"] = result["decision_sequence"];
+        snapshot_metadata["player_decision_sequences"] = result["player_decision_sequences"];
+        snapshot_metadata["round"] = result["round"];
+        snapshot_metadata["stage"] = result["stage"];
+        snapshot_metadata["snapshot_kind"] = kind_;
+        snapshot_metadata["native_state_snapshot"] = result["native_state_snapshot"];
+        result["decision_snapshot"] = snapshot_metadata;
+        result["next_snapshot"] = snapshot_metadata;
+        if (result.contains("action_traces"))
+            result["action_trace"] = result["action_traces"];
+        if (result.contains("lobby_done"))
+            result["finished"] = result["lobby_done"];
         if (kind_ == "step") {
             const auto float_row = [&owner, index](py::array_t<float>& values) {
                 return py::array_t<float>(
@@ -1504,6 +1519,13 @@ public:
         }
         result["action_context"] = std::move(action_context);
         return result;
+    }
+
+    py::list lobby_results() {
+        py::list results;
+        for (std::size_t index = 0; index < contexts_.size(); ++index)
+            results.append(lobby_result(index));
+        return results;
     }
 
     py::dict action_context(std::size_t index) {
@@ -2362,6 +2384,7 @@ PYBIND11_MODULE(tft_engine, module) {
         .def_property_readonly("dones", &NativeDecisionBatch::dones)
         .def_property_readonly("lobby_done", &NativeDecisionBatch::lobby_done)
         .def("lobby_result", &NativeDecisionBatch::lobby_result, py::arg("index"))
+        .def_property_readonly("lobby_results", &NativeDecisionBatch::lobby_results)
         .def("action_context", &NativeDecisionBatch::action_context, py::arg("lobby_index"))
         .def("semantic_projection", &NativeDecisionBatch::semantic_projection, py::arg("catalog_map"), py::arg("contract_hash"))
         .def("ppo_input", &NativeDecisionBatch::ppo_input, py::arg("catalog_map"), py::arg("contract_hash"))
