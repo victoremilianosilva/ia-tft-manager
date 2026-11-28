@@ -193,6 +193,15 @@ class LobbyVectorEnv:
         if batch.kind == "step" and bool(np.asarray(batch.lobby_done).any()):
             # Auto-reset rows have a different snapshot identity from this step batch.
             return None
+        current_masks = np.asarray(batch.action_masks)
+        if not all(
+            getattr(env, "_last_action_masks", None) is not None
+            and np.shares_memory(np.asarray(env._last_action_masks), current_masks[index])
+            for index, env in enumerate(self.envs)
+        ):
+            # Also detect wrapper-level reset boundaries, including adapters
+            # and lifecycle tests that synthesize a terminal result.
+            return None
         return producer(catalog_map, contract_hash)
 
     def env_method(self, method_name, *args, **kwargs):
