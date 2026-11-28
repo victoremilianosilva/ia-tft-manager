@@ -1298,3 +1298,102 @@ def test_metadata_equality_preserves_list_and_tuple_type_semantics():
     assert not RolloutBuffer._metadata_values_equal([1, 2], (1, 2))
     assert RolloutBuffer._metadata_values_equal([1, 2], [1, 2])
     assert RolloutBuffer._metadata_values_equal((1, 2), (1, 2))
+
+
+def _native_rollout_ppo_input(decision_sequence):
+    from native_ppo_input import NativePPOInputBatch
+
+    identities = [
+        {
+            "engine_instance_id": "engine-native",
+            "episode_id": 7,
+            "decision_sequence": decision_sequence,
+            "player_decision_sequence": decision_sequence,
+            "player_id": player_id,
+            "lobby_index": 0,
+        }
+        for player_id in range(8)
+    ]
+    projection = {
+        "numeric": np.zeros((1, 8, 7958), dtype=np.float32),
+        "champion_ids": np.zeros((1, 8, 42), dtype=np.int64),
+        "trait_ids": np.zeros((1, 8, 42, 10), dtype=np.int64),
+        "identities": identities,
+        "hashes": ["a" * 64 for _ in range(8)],
+        "entity_identity": [{} for _ in range(8)],
+        "contract_id": "tft.ppo.semantic-native-state.v8",
+        "contract_hash": "b" * 64,
+    }
+    return NativePPOInputBatch.from_projection(
+        np.zeros((1, 8, 3), dtype=np.float32),
+        np.zeros((1, 8, 1280), dtype=np.bool_),
+        projection,
+        torch.device("cpu"),
+    )
+
+
+def test_rollout_stores_native_transition_metadata_as_one_lobby_sidecar():
+    decision_input = _native_rollout_ppo_input(10)
+    next_input = _native_rollout_ppo_input(11)
+    action_context = {
+        "contract_id": "tft.engine.action-context",
+        "contract_version": 1,
+        "action_traces": [{} for _ in range(8)],
+        "action_outcome_events": [{} for _ in range(8)],
+        "temporal_events": [],
+    }
+    next_snapshot = {
+        "engine_instance_id": "engine-native",
+        "episode_id": 7,
+        "decision_sequence": 11,
+        "native_state_snapshot": object(),
+    }
+    native_metadata = {
+        "contract_id": "tft.native-rollout-transition",
+        "contract_version": 1,
+        "decision_input": decision_input,
+        "action_contexts": (action_context,),
+        "next_input": next_input,
+        "next_snapshots": (next_snapshot,),
+    }
+    buffer = RolloutBuffer(
+        num_steps=1,
+        num_envs=8,
+        obs_dim=3,
+        action_dim=6,
+        device=torch.device("cpu"),
+    )
+
+    buffer.add(
+        obs=decision_input.observations,
+        actions=torch.zeros((8, 6), dtype=torch.long),
+        logprobs=torch.zeros(8),
+        rewards=torch.zeros(8),
+        dones=torch.zeros(8),
+        values=torch.zeros(8),
+        masks_dict=decision_input.masks,
+        semantic_state=decision_input.semantic_state,
+        native_metadata=native_metadata,
+    )
+
+    assert buffer.native_metadata_records[0] is native_metadata
+    assert buffer.snapshot_metadata[0] is None
+    assert buffer.result_snapshot_metadata[0] is None
+    assert buffer.next_snapshot_metadata[0] is None
+
+    transition = buffer.get_transition_metadata(0, 3)
+    assert transition["native_metadata"] is native_metadata
+    assert transition["lobby_index"] == 0
+    assert transition["player_index"] == 3
+    assert transition["decision_identity"] is decision_input.identities[3]
+    assert transition["next_identity"] is next_input.identities[3]
+    assert transition["action_context"] is action_context
+    assert transition["next_snapshot"] is next_snapshot
+
+    batch = next(buffer.get_batches(batch_size=8, include_metadata=True))
+    assert len(batch["native_metadata"]) == 8
+    assert all(item[0] is native_metadata for item in batch["native_metadata"])
+    assert all(item[1:] == (0, index) for index, item in enumerate(batch["native_metadata"]))
+
+    buffer.reset()
+    assert buffer.native_metadata_records == ()
