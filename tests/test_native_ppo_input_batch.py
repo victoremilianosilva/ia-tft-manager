@@ -118,12 +118,27 @@ def test_native_ppo_input_batch_preserves_aggregate_context_handles():
         "action_masks": np.zeros((1, 8, 1280), dtype=np.bool_),
         "semantic_projection": _native_projection(1),
         "action_contexts": [{"lobby_index": 0}],
+        "rollout_action_contexts": [{
+            "contract_id": "tft.engine.action-context",
+            "contract_version": 1,
+            "engine_instance_id": "engine-A",
+            "episode_id": 1,
+            "decision_sequence": 2,
+            "player_decision_sequences": [2] * 8,
+            "action_mask_contract_id": "tft.action-masks.packed",
+            "action_mask_contract_version": 1,
+            "action_mask_layout": "packed-v1",
+            "action_traces": [{} for _ in range(8)],
+            "action_outcome_events": [{} for _ in range(8)],
+            "temporal_events": [],
+        }],
         "decision_contexts": [object()],
         "spatial_contexts": [[object() for _ in range(8)]],
     }
     batch = NativePPOInputBatch.from_native_payload(payload, torch.device("cpu"))
 
     assert batch.action_contexts == payload["action_contexts"]
+    assert batch.rollout_action_contexts is payload["rollout_action_contexts"]
     assert batch.decision_contexts is payload["decision_contexts"]
     assert len(batch.spatial_contexts[0]) == 8
     assert batch.semantic_state["action_contexts"] is batch.action_contexts
