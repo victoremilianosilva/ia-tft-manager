@@ -290,6 +290,7 @@ class LobbyVectorEnv:
             all_rewards = []
             all_dones = []
             all_infos = []
+            native_batch_aligned = False
 
             if self._batch_manager is not None:
                 step_array = getattr(self._batch_manager, "step_array", None)
@@ -341,6 +342,9 @@ class LobbyVectorEnv:
                     for env, lobby_actions in zip(self.envs, actions)
                 ]
 
+            materialize_rows = not native_batch_aligned or bool(
+                np.asarray(self._last_native_batch.lobby_done).any()
+            )
             for lobby_index, (env, (obs, rewards, lobby_done, info)) in enumerate(
                 zip(self.envs, step_results)
             ):
@@ -402,17 +406,14 @@ class LobbyVectorEnv:
 
                 info["next_snapshot"] = next_snapshot
 
-                all_obs.append(obs)
-                all_rewards.append(rewards)
-                all_dones.append(dones)
+                if materialize_rows:
+                    all_obs.append(obs)
+                    all_rewards.append(rewards)
+                    all_dones.append(dones)
                 all_infos.append(info)
 
             native_batch = self._last_native_batch
-            if (
-                native_batch is not None
-                and native_batch.kind == "step"
-                and not any(info.get("lobby_done", False) for info in all_infos)
-            ):
+            if native_batch_aligned and not materialize_rows:
                 # No lobby crossed an auto-reset boundary: observations,
                 # rewards and dones are already aligned contiguous batch views.
                 # Keep the native owner alive through self._last_native_batch.
