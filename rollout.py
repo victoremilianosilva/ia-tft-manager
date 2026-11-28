@@ -505,7 +505,7 @@ class RolloutBuffer:
                 raise TypeError("native_metadata must be a mapping.")
             if (
                 native_metadata.get("contract_id") != "tft.native-rollout-transition"
-                or native_metadata.get("contract_version") != 1
+                or native_metadata.get("contract_version") != 2
             ):
                 raise ValueError("Unsupported native rollout transition contract.")
             decision_identities = native_metadata.get("decision_identities")
