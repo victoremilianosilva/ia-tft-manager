@@ -1070,31 +1070,28 @@ class Trainer:
                 f"num_envs ({self.num_envs})"
             )
 
-        # A native packed lobby matrix bypasses the per-player dictionary
-        # reconstruction. Legacy mapping fixtures keep the validation path below.
-        packed_inputs = [isinstance(value, np.ndarray) for value in gym_masks]
-        if any(packed_inputs) and not all(packed_inputs):
-            raise TypeError("Não misture buffers compactos e mappings de action masks.")
-        if all(packed_inputs):
-            packed_rows = []
-            expected_lobby_shape = (
+        # Production NativeDecisionBatch supplies one contiguous
+        # [lobby, player, packed-mask] carrier. Flatten it as a view: do not
+        # build a Python list of lobby arrays or concatenate a second buffer.
+        if isinstance(gym_masks, np.ndarray):
+            expected_batch_shape = (
+                self.num_envs,
                 self.PLAYERS_PER_LOBBY,
                 CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH,
             )
-            for lobby_idx, lobby_buffer in enumerate(gym_masks):
-                if (
-                    lobby_buffer.dtype != np.bool_
-                    or lobby_buffer.shape != expected_lobby_shape
-                ):
-                    raise ValueError(
-                        f"Buffer compacto inválido na lobby {lobby_idx}: "
-                        f"dtype={lobby_buffer.dtype}, shape={lobby_buffer.shape}, "
-                        f"esperado bool{expected_lobby_shape}."
-                    )
-                packed_rows.append(lobby_buffer)
-            packed = np.concatenate(packed_rows, axis=0)
-            # Transfer the packed contract once. Each policy head receives a
-            # strided tensor view over this one storage instead of a new copy.
+            if (
+                gym_masks.dtype != np.bool_
+                or gym_masks.shape != expected_batch_shape
+                or not gym_masks.flags.c_contiguous
+            ):
+                raise ValueError(
+                    "Native packed action-mask batch must be contiguous bool "
+                    f"{expected_batch_shape}; received dtype={gym_masks.dtype}, "
+                    f"shape={gym_masks.shape}, contiguous={gym_masks.flags.c_contiguous}."
+                )
+            packed = gym_masks.reshape(
+                self.num_agents, CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH
+            )
             packed_tensor = torch.as_tensor(
                 packed, dtype=torch.bool, device=self.device
             )
@@ -1103,12 +1100,49 @@ class Trainer:
             for key, shape in self.MASK_SHAPES.items():
                 width = int(np.prod(shape))
                 flat_masks[key] = packed_tensor[:, offset:offset + width].view(
-                    self.num_envs * self.PLAYERS_PER_LOBBY, *shape
+                    self.num_agents, *shape
                 )
                 offset += width
             if offset != CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH:
                 raise RuntimeError("Layout compacto de action masks diverge do contrato Python.")
         else:
+            # Compatibility fixtures and non-native adapters retain the
+            # structured/mapping validation path below.
+            packed_inputs = [isinstance(value, np.ndarray) for value in gym_masks]
+            if any(packed_inputs) and not all(packed_inputs):
+                raise TypeError("Não misture buffers compactos e mappings de action masks.")
+            if all(packed_inputs):
+                packed_rows = []
+                expected_lobby_shape = (
+                    self.PLAYERS_PER_LOBBY,
+                    CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH,
+                )
+                for lobby_idx, lobby_buffer in enumerate(gym_masks):
+                    if (
+                        lobby_buffer.dtype != np.bool_
+                        or lobby_buffer.shape != expected_lobby_shape
+                    ):
+                        raise ValueError(
+                            f"Buffer compacto inválido na lobby {lobby_idx}: "
+                            f"dtype={lobby_buffer.dtype}, shape={lobby_buffer.shape}, "
+                            f"esperado bool{expected_lobby_shape}."
+                        )
+                    packed_rows.append(lobby_buffer)
+                packed = np.concatenate(packed_rows, axis=0)
+                packed_tensor = torch.as_tensor(
+                    packed, dtype=torch.bool, device=self.device
+                )
+                flat_masks = {}
+                offset = 0
+                for key, shape in self.MASK_SHAPES.items():
+                    width = int(np.prod(shape))
+                    flat_masks[key] = packed_tensor[:, offset:offset + width].view(
+                        self.num_envs * self.PLAYERS_PER_LOBBY, *shape
+                    )
+                    offset += width
+                if offset != CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH:
+                    raise RuntimeError("Layout compacto de action masks diverge do contrato Python.")
+            else:
             # Legacy mappings are retained for fixtures and external adapters.
             for lobby_idx in range(self.num_envs):
                 lobby_masks = gym_masks[lobby_idx]
@@ -1600,12 +1634,7 @@ class Trainer:
                     update * rollout_steps + step,
                 )
 
-                gym_masks = (
-                    self.vec_env.env_method(
-                        "get_packed_action_masks_for_training"
-                    )
-                )
-
+                gym_masks = self.vec_env.get_packed_action_masks_batch()
                 masks = self._flatten_masks(gym_masks)
 
                 # Hash the exact post-ablation masks consumed by Actor and
@@ -2074,12 +2103,7 @@ class Trainer:
             # 🧮 BOOTSTRAP VALUE
             # ========================================================
 
-            gym_masks = (
-                self.vec_env.env_method(
-                    "get_packed_action_masks_for_training"
-                )
-            )
-
+            gym_masks = self.vec_env.get_packed_action_masks_batch()
             next_masks = self._flatten_masks(gym_masks)
 
             with torch.no_grad():
