@@ -1802,7 +1802,15 @@ class Trainer:
                 semantic_cache = {"ppo_input": next_ppo_input}
 
                 # Resultado final, colocação e duração de cada partida.
-                lobby_done_flags = self.vec_env.get_lobby_done_batch(infos)
+                lobby_done_getter = getattr(self.vec_env, "get_lobby_done_batch", None)
+                if callable(lobby_done_getter):
+                    lobby_done_flags = lobby_done_getter(infos)
+                else:
+                    lobby_done_flags = np.fromiter(
+                        (bool(info.get("lobby_done", False)) for info in infos),
+                        dtype=np.bool_,
+                        count=len(infos),
+                    )
                 match_steps += 1
                 for lobby_idx in np.flatnonzero(lobby_done_flags):
                     lobby_idx = int(lobby_idx)
