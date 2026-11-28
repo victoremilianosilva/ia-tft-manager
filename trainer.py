@@ -1157,44 +1157,44 @@ class Trainer:
                 if offset != CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH:
                     raise RuntimeError("Layout compacto de action masks diverge do contrato Python.")
             else:
-            # Legacy mappings are retained for fixtures and external adapters.
-            for lobby_idx in range(self.num_envs):
-                lobby_masks = gym_masks[lobby_idx]
-                if len(lobby_masks) != self.PLAYERS_PER_LOBBY:
-                    raise ValueError(
-                        f"Lobby {lobby_idx} possui {len(lobby_masks)} jogadores nas máscaras."
-                    )
-
-            for key, shape in self.MASK_SHAPES.items():
-                values = []
+                # Legacy mappings are retained for fixtures and external adapters.
                 for lobby_idx in range(self.num_envs):
                     lobby_masks = gym_masks[lobby_idx]
-                    for player_idx in range(self.PLAYERS_PER_LOBBY):
-                        raw_mask = np.asarray(lobby_masks[player_idx][key])
-                        if raw_mask.shape != shape:
-                            raise ValueError(
-                                f"Máscara '{key}' inválida para lobby={lobby_idx}, "
-                                f"player={player_idx}: shape recebido={raw_mask.shape}, "
-                                f"esperado={shape}"
-                            )
-                        if not (
-                            np.issubdtype(raw_mask.dtype, np.bool_)
-                            or np.issubdtype(raw_mask.dtype, np.number)
-                        ):
-                            raise TypeError(
-                                f"Máscara '{key}' possui tipo inválido: {raw_mask.dtype}"
-                            )
-                        if not np.issubdtype(raw_mask.dtype, np.bool_):
-                            if not np.all(np.isfinite(raw_mask)):
-                                raise ValueError(f"Máscara '{key}' contém NaN ou infinito.")
-                            if not np.all((raw_mask == 0) | (raw_mask == 1)):
-                                raise ValueError(f"Máscara '{key}' deve conter somente 0 e 1.")
-                        values.append(raw_mask.astype(np.bool_, copy=False))
-                flat_masks[key] = torch.as_tensor(
-                    np.asarray(values, dtype=np.bool_),
-                    dtype=torch.bool,
-                    device=self.device,
-                )
+                    if len(lobby_masks) != self.PLAYERS_PER_LOBBY:
+                        raise ValueError(
+                            f"Lobby {lobby_idx} possui {len(lobby_masks)} jogadores nas máscaras."
+                        )
+
+                for key, shape in self.MASK_SHAPES.items():
+                    values = []
+                    for lobby_idx in range(self.num_envs):
+                        lobby_masks = gym_masks[lobby_idx]
+                        for player_idx in range(self.PLAYERS_PER_LOBBY):
+                            raw_mask = np.asarray(lobby_masks[player_idx][key])
+                            if raw_mask.shape != shape:
+                                raise ValueError(
+                                    f"Máscara '{key}' inválida para lobby={lobby_idx}, "
+                                    f"player={player_idx}: shape recebido={raw_mask.shape}, "
+                                    f"esperado={shape}"
+                                )
+                            if not (
+                                np.issubdtype(raw_mask.dtype, np.bool_)
+                                or np.issubdtype(raw_mask.dtype, np.number)
+                            ):
+                                raise TypeError(
+                                    f"Máscara '{key}' possui tipo inválido: {raw_mask.dtype}"
+                                )
+                            if not np.issubdtype(raw_mask.dtype, np.bool_):
+                                if not np.all(np.isfinite(raw_mask)):
+                                    raise ValueError(f"Máscara '{key}' contém NaN ou infinito.")
+                                if not np.all((raw_mask == 0) | (raw_mask == 1)):
+                                    raise ValueError(f"Máscara '{key}' deve conter somente 0 e 1.")
+                            values.append(raw_mask.astype(np.bool_, copy=False))
+                    flat_masks[key] = torch.as_tensor(
+                        np.asarray(values, dtype=np.bool_),
+                        dtype=torch.bool,
+                        device=self.device,
+                    )
 
         # The native Engine publishes PASS-only masks for eliminated players.
         # Python never synthesizes legality or consults a second liveness channel.
