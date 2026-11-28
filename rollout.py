@@ -1146,12 +1146,32 @@ class RolloutBuffer:
                     row["temporal_events"] = list(self._temporal_records[step_index][env_index])
         return result
 
+    @property
+    def native_metadata_records(self):
+        """Compact, owner-pinned transition sidecars; intentionally not deep-copied."""
+        return tuple(self._native_metadata_records[:self.ptr])
+
     def get_transition_metadata(self, step_index, env_index):
-        """Recover full audit envelopes for one transition (read-only by contract)."""
+        """Recover audit provenance without expanding native lobby rows per player."""
         if not 0 <= step_index < self.ptr:
             raise IndexError("step_index is outside the populated rollout")
         if not 0 <= env_index < self.num_envs:
             raise IndexError("env_index is outside the rollout")
+        native = self._native_metadata_records[step_index]
+        if native is not None:
+            lobby_index = env_index // 8
+            player_index = env_index % 8
+            decision_input = native["decision_input"]
+            next_input = native["next_input"]
+            return {
+                "native_metadata": native,
+                "lobby_index": lobby_index,
+                "player_index": player_index,
+                "decision_identity": decision_input.identities[env_index],
+                "next_identity": next_input.identities[env_index],
+                "action_context": native["action_contexts"][lobby_index],
+                "next_snapshot": native["next_snapshots"][lobby_index],
+            }
         rows = self._metadata_records[step_index]
         if rows is None:
             return None
