@@ -344,6 +344,18 @@ class LobbyVectorEnv:
                 self._invalidate_all_wrapper_snapshots()
                 raise
 
+        # Explicit list/dict actions are a compatibility oracle. Rehydrate
+        # wrapper-local reset state only for this non-production path.
+        if (
+            self._batch_manager is not None
+            and not isinstance(actions, np.ndarray)
+            and self._last_native_batch is not None
+            and self._last_native_batch.kind == "reset"
+        ):
+            for index, env in enumerate(self.envs):
+                if env._last_snapshot_metadata is None:
+                    env._consume_reset_result(self._last_native_batch.lobby_result(index))
+
         try:
             all_obs = []
             all_rewards = []
