@@ -1710,11 +1710,11 @@ class Trainer:
                             values,
                             head_entropy_diagnostics,
                         ) = self.policy.get_action_and_value_with_entropy_diagnostics(
-                            obs, masks=masks, semantic_state=semantic_state
+                            native_input=ppo_input
                         )
                     else:
                         actions, logprobs, _, values = self.policy.get_action(
-                            obs, masks=masks, semantic_state=semantic_state
+                            native_input=ppo_input
                         )
 
                 # Sample entropy diagnostics every ten rollout steps to avoid
@@ -2093,13 +2093,7 @@ class Trainer:
 
             with torch.no_grad():
 
-                next_value = (
-                    self.policy.get_value(
-                        obs,
-                        masks=next_masks,
-                        semantic_state=next_semantic_state,
-                    )
-                )
+                next_value = self.policy.get_value(native_input=next_ppo_input)
 
             rollout.compute_returns_and_advantages(
                 next_value,
