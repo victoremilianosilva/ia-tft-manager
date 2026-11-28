@@ -378,11 +378,10 @@ def main():
         # Instrument the exact optimizer instance owned by PPO. Older baseline
         # revisions expose it only through PPO; current revisions share it on Trainer.
         ppo_optimizer = getattr(getattr(trainer, "ppo", None), "optimizer", None)
-        trainer_optimizer = getattr(trainer, "optimizer", None) or ppo_optimizer
-        if ppo_optimizer is not None and trainer_optimizer is not ppo_optimizer:
-            raise RuntimeError("Trainer and PPO must share the same optimizer instance.")
-        if trainer_optimizer is not None:
-            original_optimizer_step = trainer_optimizer.step
+        trainer_optimizer = getattr(trainer, "optimizer", None)
+        active_optimizer = ppo_optimizer or trainer_optimizer
+        if active_optimizer is not None:
+            original_optimizer_step = active_optimizer.step
 
             def timed_optimizer_step(*step_args, **step_kwargs):
                 return profiler.measure(
@@ -390,7 +389,7 @@ def main():
                     *step_args, **step_kwargs
                 )
 
-            trainer_optimizer.step = timed_optimizer_step
+            active_optimizer.step = timed_optimizer_step
 
         memory_before_run = process_memory()
         cpu_before_run = time.process_time()
