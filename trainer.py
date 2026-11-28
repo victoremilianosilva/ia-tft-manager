@@ -68,7 +68,6 @@ from semantic_observation import (
     build_semantic_state_checkpoint_contract,
     catalog_identity,
     validate_semantic_state_checkpoint_contract,
-    validate_semantic_batch_alignment,
 )
 
 from engine_contracts import ActionType
@@ -1909,12 +1908,6 @@ class Trainer:
                 # ====================================================
 
                 next_obs = next_ppo_input.observations
-                for metadata, observation_hash in zip(
-                    flat_next_snapshot_metadata,
-                    self._hash_observation_rows(next_obs),
-                ):
-                    metadata["observation_snapshot_hash"] = observation_hash
-                    metadata["observation_snapshot_hash_algorithm"] = "tft-ppo-observation-row-v1"
 
                 # ====================================================
                 # ❤️ REWARDS
