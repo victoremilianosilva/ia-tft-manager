@@ -210,7 +210,6 @@ def install_instrumentation(profiler):
             "wrapper.consume_step_result")
     wrap_if(LobbyVectorEnv, "step", "vector.step_total")
     wrap_if(LobbyVectorEnv, "reset", "vector.reset_total")
-    wrap_if(LobbyVectorEnv, "native_ppo_input", "native.ppo_input.batch")
     wrap_if(LobbyVectorEnv, "get_anti_loop_metrics", "native.anti_loop_metrics")
     wrap_if(RolloutBuffer, "compute_returns_and_advantages", "rollout.gae")
     wrap_if(PPOTrainer, "update", "ppo.update_total")
