@@ -1350,7 +1350,7 @@ def test_rollout_stores_native_transition_metadata_as_one_lobby_sidecar():
     }
     native_metadata = {
         "contract_id": "tft.native-rollout-transition",
-        "contract_version": 1,
+        "contract_version": 2,
         "decision_identities": tuple(decision_input.identities),
         "decision_hashes": tuple(decision_input.hashes),
         "decision_entity_identity": tuple(decision_input.entity_identity),
