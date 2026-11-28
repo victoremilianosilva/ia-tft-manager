@@ -67,13 +67,27 @@ class NativePPOInputBatch:
         action_contexts = payload.get("action_contexts", ())
         decision_contexts = payload.get("decision_contexts", ())
         spatial_contexts = payload.get("spatial_contexts", ())
+        lobby_count = base.observations.shape[0] // CppTFTLobbyWrapper.PLAYERS_PER_LOBBY
         for name, values in (
             ("action_contexts", action_contexts),
             ("decision_contexts", decision_contexts),
             ("spatial_contexts", spatial_contexts),
         ):
-            if not isinstance(values, Sequence) or isinstance(values, (str, bytes)):
-                raise TypeError(f"Native PPO {name} must be a sequence.")
+            if (
+                not isinstance(values, Sequence)
+                or isinstance(values, (str, bytes))
+                or len(values) != lobby_count
+            ):
+                raise TypeError(
+                    f"Native PPO {name} must contain exactly {lobby_count} lobby rows."
+                )
+        if any(
+            not isinstance(players, Sequence)
+            or isinstance(players, (str, bytes))
+            or len(players) != CppTFTLobbyWrapper.PLAYERS_PER_LOBBY
+            for players in spatial_contexts
+        ):
+            raise ValueError("Native PPO spatial context must contain eight player handles per lobby.")
         semantic_state = dict(base.semantic_state)
         semantic_state["action_contexts"] = action_contexts
         semantic_state["decision_contexts"] = decision_contexts
