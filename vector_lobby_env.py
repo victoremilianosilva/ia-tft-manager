@@ -66,12 +66,6 @@ class LobbyVectorEnv:
                     or int(seed) + self.num_envs - 1 > 0xFFFFFFFF
                 ):
                     raise ValueError("seed e offsets por lobby devem caber em uint32.")
-                # A failed batch reset must invalidate every wrapper's prior
-                # masks and snapshot before native state can partially advance.
-                for env in self.envs:
-                    invalidate = getattr(env, "_invalidate_current_snapshot", None)
-                    if callable(invalidate):
-                        invalidate()
                 native_batch = self._batch_manager.reset(seed=seed)
                 self._last_native_batch = native_batch
                 if self._validate_native_batch(native_batch):
@@ -353,8 +347,7 @@ class LobbyVectorEnv:
             and self._last_native_batch.kind == "reset"
         ):
             for index, env in enumerate(self.envs):
-                if env._last_snapshot_metadata is None:
-                    env._consume_reset_result(self._last_native_batch.lobby_result(index))
+                env._consume_reset_result(self._last_native_batch.lobby_result(index))
 
         try:
             all_obs = []
