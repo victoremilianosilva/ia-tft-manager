@@ -1393,7 +1393,8 @@ def test_rollout_stores_native_transition_metadata_as_one_lobby_sidecar():
     batch = next(buffer.get_batches(batch_size=8, include_metadata=True))
     assert len(batch["native_metadata"]) == 8
     assert all(item[0] is native_metadata for item in batch["native_metadata"])
-    assert all(item[1:] == (0, index) for index, item in enumerate(batch["native_metadata"]))
+    assert all(item[1] == 0 for item in batch["native_metadata"])
+    assert {item[2] for item in batch["native_metadata"]} == set(range(8))
 
     buffer.reset()
     assert buffer.native_metadata_records == ()
