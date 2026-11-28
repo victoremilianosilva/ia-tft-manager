@@ -71,9 +71,9 @@ post-auto-reset next-snapshot evidence remain distinct.
 
 ### Production removal boundary
 
-The production Trainer passes the native transition sidecar directly to `RolloutBuffer.add`; it does not expand lobby snapshots into eight Python metadata dictionaries or attach Engine action events by rebuilding player rows. C++ emits the rollout-only compact ActionContext alongside the full policy context, so the Trainer does not perform per-lobby Python compaction. The obsolete `Trainer._attach_native_action_traces` reconstruction helper and its duplicate Python mask-row hash helper have been removed.
+The production Trainer passes the native transition sidecar directly to `RolloutBuffer.add`; it does not expand lobby snapshots into eight Python metadata dictionaries or attach Engine action events by rebuilding player rows. C++ emits the rollout-only compact ActionContext alongside the full policy context, so the Trainer does not perform per-lobby Python compaction. The `Trainer._attach_native_action_traces` and `_hash_mask_rows` helpers remain only as fixture/compatibility oracles; the native Trainer path never calls them.
 
-`_expand_lobby_snapshot_metadata`, the Python semantic projection oracle, and list/dict action conversion remain available only for fixture/non-native compatibility paths. The unused Trainer-level structured-mask reconstruction helper has been removed; the production batch path uses typed native projections, packed mask views, and contiguous action arrays. On aggregate native reset, wrapper identity envelopes are deferred and materialized only when the compatibility snapshot API is explicitly requested.
+`_expand_lobby_snapshot_metadata`, the Python semantic projection oracle, and list/dict action conversion remain available only for fixture/non-native compatibility paths. `Trainer._flatten_masks` remains only for structured fixtures and non-native compatibility; the production batch path uses typed native projections and packed mask views. On aggregate native reset, wrapper identity envelopes are deferred and materialized only when the compatibility snapshot API is explicitly requested.
 
 ## Checkpoint transport lineage
 
