@@ -1254,7 +1254,7 @@ def semantic_batch_matches_snapshot_rows(
             return False
         if (
             metadata.get("native_state_contract_id") != "tft.native-state-snapshot"
-            or metadata.get("native_state_contract_version") != 7
+            or metadata.get("native_state_contract_version") not in (6, 7)
             or any(metadata.get(field) != identity.get(field) for field in identity_fields)
         ):
             return False
