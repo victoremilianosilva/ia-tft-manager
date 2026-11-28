@@ -183,7 +183,7 @@ jobs:
           OPENBLAS_NUM_THREADS: "1"
           BASELINE_SHA: "919e491faaf52ca660865aa6f6525fac675cce07"
           PREVIOUS_SHA: "3458156ff7bcd5ce140e19fcf16c9e488ac15066"
-          CURRENT_SHA: ${{ github.event.pull_request.head.sha }}
+          CURRENT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
           baseline_dir="${RUNNER_TEMP}/native-ppo-573-1"
