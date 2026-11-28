@@ -204,6 +204,23 @@ class LobbyVectorEnv:
             return None
         return producer(catalog_map, contract_hash)
 
+    def get_anti_loop_metrics(self):
+        """Return lobby-wide anti-loop counters through one native batch call."""
+        native_getter = getattr(self._batch_manager, "anti_loop_metrics", None)
+        if callable(native_getter):
+            return dict(native_getter())
+
+        # Lightweight test/oracle adapters have no aggregate native manager.
+        # Production uses the single C++ aggregation above.
+        totals = {}
+        for env in self.envs:
+            getter = getattr(env, "get_anti_loop_metrics", None)
+            if not callable(getter):
+                continue
+            for key, value in getter().items():
+                totals[key] = totals.get(key, 0) + value
+        return totals
+
     def env_method(self, method_name, *args, **kwargs):
         """Mantém compatibilidade com as chamadas do Trainer."""
         return [
