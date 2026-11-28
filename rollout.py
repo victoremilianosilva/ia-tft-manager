@@ -1591,25 +1591,35 @@ class RolloutBuffer:
             batch_result_metadata = None
             batch_next_metadata = None
             batch_temporal_events = None
+            batch_native_metadata = None
             if include_metadata:
-                # Decode flattened indices once, only for explicit diagnostic
-                # consumers. The PPO hot path does not need native envelopes.
+                # Decode flattened indices only for explicit diagnostic consumers.
                 metadata_indices = tuple(
                     divmod(int(flat_index), self.num_envs)
                     for flat_index in batch_idx.detach().cpu().tolist()
                 )
-                metadata_rows = tuple(
-                    self._metadata_records[step_index][env_index]
-                    for step_index, env_index in metadata_indices
-                )
-                batch_snapshot_metadata = tuple(row[0] for row in metadata_rows)
-                batch_result_metadata = tuple(row[1] for row in metadata_rows)
-                batch_next_metadata = tuple(row[2] for row in metadata_rows)
-                batch_temporal_events = tuple(
-                    self._temporal_records[step_index][env_index]
-                    if self._temporal_records[step_index] is not None else ()
-                    for step_index, env_index in metadata_indices
-                )
+                if self._native_metadata_records[0] is not None:
+                    batch_native_metadata = tuple(
+                        (
+                            self._native_metadata_records[step_index],
+                            env_index // 8,
+                            env_index % 8,
+                        )
+                        for step_index, env_index in metadata_indices
+                    )
+                else:
+                    metadata_rows = tuple(
+                        self._metadata_records[step_index][env_index]
+                        for step_index, env_index in metadata_indices
+                    )
+                    batch_snapshot_metadata = tuple(row[0] for row in metadata_rows)
+                    batch_result_metadata = tuple(row[1] for row in metadata_rows)
+                    batch_next_metadata = tuple(row[2] for row in metadata_rows)
+                    batch_temporal_events = tuple(
+                        self._temporal_records[step_index][env_index]
+                        if self._temporal_records[step_index] is not None else ()
+                        for step_index, env_index in metadata_indices
+                    )
             semantic_numeric_batch = flat_semantic_numeric[batch_idx]
             semantic_batch = {
                 "numeric": semantic_numeric_batch,
@@ -1658,6 +1668,7 @@ class RolloutBuffer:
                 "result_snapshot_metadata": batch_result_metadata,
                 "next_snapshot_metadata": batch_next_metadata,
                 "temporal_events": batch_temporal_events,
+                "native_metadata": batch_native_metadata,
             }
 
     @staticmethod
@@ -1714,6 +1725,7 @@ class RolloutBuffer:
 
         for index in range(self.ptr):
             self._metadata_records[index] = None
+            self._native_metadata_records[index] = None
             self._temporal_records[index] = None
         self._temporal_seen_by_agent.clear()
         self.ptr = 0
