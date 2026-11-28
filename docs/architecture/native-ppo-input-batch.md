@@ -55,12 +55,13 @@ The payload contains:
 
 ## Current rollout boundary
 
-The policy path now accepts the aggregate typed input and the native context
-handles. The rollout/audit path still retains per-player identity metadata and
-the transition's decision/result/next-snapshot evidence. The remaining cutover
-work in this issue is to replace those Python-expanded metadata rows with the
-compact native identity/provenance sidecar, finish versioned checkpoint
-migration coverage, and remove the remaining production preparation paths.
+The policy path accepts the aggregate typed input and native context handles.
+Rollout copies policy tensors into its training-owned buffers and retains only
+compact per-agent identity/hash/entity-provenance rows plus one action-context
+and next-snapshot owner per lobby. It does not retain either full
+`NativePPOInputBatch` object, so decision/next observation and mask carriers are
+not pinned for the entire rollout a second time. Terminal result evidence and
+post-auto-reset next-snapshot evidence remain distinct.
 
 ## Checkpoint transport lineage
 
