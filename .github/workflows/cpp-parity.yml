@@ -10,6 +10,7 @@ concurrency:
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 180
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -26,7 +27,7 @@ jobs:
           sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libdbus-1-3
 
       - name: Install test dependencies
-        run: python -m pip install --upgrade pip numpy pytest pybind11 tensorboard "rich>=13.7,<15" "PySide6>=6.7,<7"
+        run: python -m pip install --upgrade pip numpy pytest pybind11 psutil tensorboard "rich>=13.7,<15" "PySide6>=6.7,<7"
 
       - name: Install CPU PyTorch for PPO integration tests
         run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
@@ -47,7 +48,7 @@ jobs:
           ctest --test-dir cpp/build --output-on-failure 2>&1 | tee artifacts/ctest.log
 
       - name: Validate Python adapter, PPO, scripts and viewer syntax
-        run: python -m compileall -q cpp_lobby_env.py engine_contracts.py vector_lobby_env.py native_ppo_input.py trainer.py train_native.py training_run_manifest.py ppo.py policy.py rollout.py scripts/run_training_battery.py reward_audit.py reward_outcome_producers.py reward_signal_calibration.py scripts/evaluate_checkpoints.py scripts/audit_native_ppo_loops.py scripts/audit_item_system_e2e.py scripts/generate_item_catalog.py viewer tests economy_finetuning
+        run: python -m compileall -q cpp_lobby_env.py engine_contracts.py vector_lobby_env.py native_ppo_input.py trainer.py train_native.py training_run_manifest.py ppo.py policy.py rollout.py scripts/run_training_battery.py reward_audit.py reward_outcome_producers.py reward_signal_calibration.py scripts/evaluate_checkpoints.py scripts/audit_native_ppo_loops.py scripts/audit_item_system_e2e.py scripts/generate_item_catalog.py scripts/profile_training_pipeline.py scripts/compare_native_ppo_profiles.py viewer tests economy_finetuning
 
       - name: Run native engine integration and PPO contract tests
         env:
@@ -169,58 +170,90 @@ jobs:
           print("Native PPO multi-seed battery produced two independently identified checkpoints.")
           PY
 
-      - name: Profile temporal history with PPO active
-        if: github.event_name == 'pull_request' && github.head_ref == 'native-decision-batch/589-temporal-history'
+      - name: Compare final native PPO profile with 573-1 and 589
+        if: github.event_name == 'pull_request' && github.head_ref == 'native-decision-batch/590-trainer-ppo'
         env:
-          PYTHONPATH: ${{ github.workspace }}/cpp/build/bin:${{ github.workspace }}
+          PYTHONPATH: ${{ github.workspace }}/cpp/build/bin:${{ github.workspace }}/cpp/build:${{ github.workspace }}
           REQUIRE_CPP_ENGINE: "1"
           TFT_OPGG_DISABLE_REFRESH: "1"
-          TFT_TRAIN_SEED: "589"
-          TFT_NUM_LOBBIES: "1"
-          TFT_TOTAL_UPDATES: "1"
-          TFT_ROLLOUT_STEPS: "4"
-          TFT_PPO_BATCH_SIZE: "32"
-          TFT_PPO_EPOCHS: "1"
-          # Keep the smoke update on the optimizer path; KL early-stop is
-          # covered by dedicated PPO tests, not by this instrumentation check.
           TFT_PPO_TARGET_KL: "none"
+          OMP_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+          OPENBLAS_NUM_THREADS: "1"
+          BASELINE_SHA: "919e491faaf52ca660865aa6f6525fac675cce07"
+          PREVIOUS_SHA: "3458156ff7bcd5ce140e19fcf16c9e488ac15066"
+          CURRENT_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          output_dir="${RUNNER_TEMP}/native-temporal-profile"
-          python scripts/profile_training_pipeline.py --output-dir "$output_dir" --report "$output_dir/phase-a-profile.json" --seed 589 --updates 1 --lobbies 1 --rollout-steps 4 --batch-size 32 --ppo-epochs 1
-          python - "$output_dir/phase-a-profile.json" <<'PY'
-          import json
-          import pathlib
-          import sys
-          report = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
-          assert report["configuration"]["ppo_enabled"] is True
-          timings = report["runs"][0]["timings"]
-          required_metrics = (
-              "rollout.add",
-              "rollout.gae",
-              "ppo.update_total",
-              "ppo.compute_loss",
-              "optimizer.step",
-              "semantic.project_batch",
-          )
-          missing = [
-              metric for metric in required_metrics
-              if timings.get(metric, {}).get("calls", 0) <= 0
-          ]
-          assert not missing, (
-              "missing active PPO profile metrics: "
-              + ", ".join(missing)
-              + "; recorded: " + ", ".join(sorted(timings))
-          )
-          print("PPO temporal-path profile validated:", sorted(timings))
-          PY
+          set -euo pipefail
+          baseline_dir="${RUNNER_TEMP}/native-ppo-573-1"
+          previous_dir="${RUNNER_TEMP}/native-ppo-589"
+          artifact_dir="${GITHUB_WORKSPACE}/artifacts/native-ppo-final-benchmark"
+          mkdir -p "${artifact_dir}/573-1" "${artifact_dir}/589" "${artifact_dir}/590"
 
-      - name: Upload native temporal PPO profile
-        if: always() && github.event_name == 'pull_request' && github.head_ref == 'native-decision-batch/589-temporal-history'
+          # Fetch the exact historical refs; all three profiles run sequentially
+          # on this same runner with the same profiler and workload.
+          git fetch --no-tags origin feat/phase-c-573-typed-entity-projection native-decision-batch/589-temporal-history
+          git worktree add --detach "${baseline_dir}" "${BASELINE_SHA}"
+          git worktree add --detach "${previous_dir}" "${PREVIOUS_SHA}"
+
+          for worktree in "${baseline_dir}" "${previous_dir}"; do
+            mkdir -p "${worktree}/scripts"
+            cp "${GITHUB_WORKSPACE}/scripts/profile_training_pipeline.py" "${worktree}/scripts/profile_training_pipeline.py"
+            cmake -S "${worktree}/cpp" -B "${worktree}/cpp/build" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+            cmake --build "${worktree}/cpp/build" --target tft_engine combat_engine decision_engine --parallel 2
+          done
+
+          profile_args=(
+            --seed 20261128
+            --updates 2
+            --lobbies 1 2 4
+            --rollout-steps 32
+            --batch-size 256
+            --ppo-epochs 2
+          )
+
+          (
+            cd "${baseline_dir}"
+            PYTHONPATH="${baseline_dir}/cpp/build/bin:${baseline_dir}/cpp/build:${baseline_dir}" \
+              python scripts/profile_training_pipeline.py \
+              --output-dir "${artifact_dir}/573-1" \
+              --report "${artifact_dir}/573-1/profile.json" "${profile_args[@]}"
+          )
+          (
+            cd "${previous_dir}"
+            PYTHONPATH="${previous_dir}/cpp/build/bin:${previous_dir}/cpp/build:${previous_dir}" \
+              python scripts/profile_training_pipeline.py \
+              --output-dir "${artifact_dir}/589" \
+              --report "${artifact_dir}/589/profile.json" "${profile_args[@]}"
+          )
+          (
+            cd "${GITHUB_WORKSPACE}"
+            TFT_PROFILE_REVISION="${CURRENT_SHA}" \
+              python scripts/profile_training_pipeline.py \
+              --output-dir "${artifact_dir}/590" \
+              --report "${artifact_dir}/590/profile.json" "${profile_args[@]}"
+          )
+
+          python scripts/compare_native_ppo_profiles.py \
+            --baseline "${artifact_dir}/573-1/profile.json" \
+            --previous "${artifact_dir}/589/profile.json" \
+            --current "${artifact_dir}/590/profile.json" \
+            --output "${artifact_dir}/comparison" \
+            --max-regression-percent 10
+
+      - name: Upload final native PPO comparison
+        if: always() && github.event_name == 'pull_request' && github.head_ref == 'native-decision-batch/590-trainer-ppo'
         uses: actions/upload-artifact@v4
         with:
-          name: native-temporal-ppo-profile
-          path: ${{ runner.temp }}/native-temporal-profile/phase-a-profile.json
+          name: native-ppo-final-benchmark-573-1-589-590
+          path: |
+            artifacts/native-ppo-final-benchmark/573-1/profile.json
+            artifacts/native-ppo-final-benchmark/589/profile.json
+            artifacts/native-ppo-final-benchmark/590/profile.json
+            artifacts/native-ppo-final-benchmark/comparison/summary.json
+            artifacts/native-ppo-final-benchmark/comparison/summary.md
           if-no-files-found: warn
+          retention-days: 30
 
       - name: Collect deterministic strategic replay artifact
         if: always()
