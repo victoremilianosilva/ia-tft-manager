@@ -38,7 +38,7 @@ from action_contract import (
     MASK_SNAPSHOT_HASH_ALGORITHM,
     ACTION_CONTRACT_ID, ACTION_CONTRACT_VERSION, ACTION_CONTRACT_HASH,
     MASK_CONTRACT_ID, MASK_CONTRACT_VERSION, MASK_CONTRACT_HASH,
-    build_action_mask_checkpoint_contract,
+    build_action_mask_checkpoint_contract, hash_mask_rows,
     validate_action_mask_checkpoint_contract,
     build_critic_mask_input_checkpoint_contract,
     validate_critic_mask_input_checkpoint_contract,
@@ -816,6 +816,127 @@ class Trainer:
         return expanded
 
 
+
+    # Compatibility/oracle helper for tests and non-native adapters; never called by the native Trainer path.
+    @staticmethod
+    def _attach_native_action_traces(result_snapshot_metadata, infos, players_per_lobby):
+        """Bind each native execution trace to its exact lobby/player result row."""
+        if len(result_snapshot_metadata) != len(infos) * players_per_lobby:
+            raise RuntimeError(
+                "Quantidade de snapshots de resultado não corresponde às lobbies/traces."
+            )
+
+        for lobby_idx, info in enumerate(infos):
+            if not isinstance(info, dict):
+                raise RuntimeError(
+                    f"Info nativa inválida para lobby {lobby_idx}: esperado objeto."
+                )
+            traces = info.get("action_trace")
+            if not isinstance(traces, list) or len(traces) != players_per_lobby:
+                raise RuntimeError(
+                    f"Lobby {lobby_idx} não forneceu {players_per_lobby} registros nativos de execução de ação."
+                )
+            action_events = info.get("action_outcome_events")
+            if not isinstance(action_events, list) or len(action_events) != players_per_lobby:
+                raise RuntimeError(
+                    f"Lobby {lobby_idx} não forneceu {players_per_lobby} ActionOutcomeEvent nativos."
+                )
+            temporal_events = info.get("temporal_events")
+            decision_snapshot = info.get("decision_snapshot")
+            native_snapshot = (
+                decision_snapshot.get("native_state_snapshot")
+                if isinstance(decision_snapshot, Mapping) else None
+            )
+            temporal_required = (
+                isinstance(native_snapshot, Mapping)
+                and native_snapshot.get("temporal_contract_id") == "tft.engine.temporal-history"
+            )
+            if temporal_events is None and not temporal_required:
+                temporal_events = []  # Non-native test/oracle environments have no temporal producer.
+            if not isinstance(temporal_events, list):
+                raise RuntimeError(
+                    f"Lobby {lobby_idx} não forneceu o fluxo temporal nativo do StepResult."
+                )
+            start = lobby_idx * players_per_lobby
+            for player_id, (trace, action_event) in enumerate(zip(traces, action_events)):
+                if not isinstance(trace, dict) or not {
+                    "player_id", "requested_action", "effective_action",
+                    "handler_applied", "status_reason",
+                }.issubset(trace):
+                    raise RuntimeError(
+                        f"Trace de ação inválido para lobby {lobby_idx}, jogador {player_id}."
+                    )
+                trace_player_id = trace.get("player_id")
+                if (
+                    isinstance(trace_player_id, bool)
+                    or not isinstance(trace_player_id, int)
+                    or trace_player_id != player_id
+                ):
+                    raise RuntimeError(
+                        f"Trace de ação da lobby {lobby_idx} pertence ao jogador "
+                        f"{trace_player_id}, esperado {player_id}."
+                    )
+                row = result_snapshot_metadata[start + player_id]
+                if not isinstance(row, dict):
+                    raise RuntimeError(
+                        f"Snapshot de resultado inválido para lobby {lobby_idx}, jogador {player_id}."
+                    )
+                row_lobby = row.get("lobby_index")
+                row_player = row.get("player_id")
+                if (
+                    isinstance(row_lobby, bool)
+                    or not isinstance(row_lobby, int)
+                    or row_lobby != lobby_idx
+                    or isinstance(row_player, bool)
+                    or not isinstance(row_player, int)
+                    or row_player != player_id
+                ):
+                    raise RuntimeError(
+                        f"Snapshot de resultado desalinhado para lobby {lobby_idx}, jogador {player_id}."
+                    )
+                if not isinstance(action_event, dict) or not {
+                    "contract_id", "contract_version", "event_id", "engine_instance_id",
+                    "episode_id", "player_id", "outcome_player_decision_sequence",
+                    "mask_permitted", "preflight_accepted", "handler_applied", "decision_advanced", "execution_status", "affected_unit_uuids", "status_reason",
+                }.issubset(action_event):
+                    raise RuntimeError(
+                        f"ActionOutcomeEvent inválido para lobby {lobby_idx}, jogador {player_id}."
+                    )
+                if (
+                    action_event["contract_id"] != "tft.engine.action-outcome-event"
+                    or int(action_event["contract_version"]) != 1
+                    or action_event["engine_instance_id"] != row.get("engine_instance_id")
+                    or int(action_event["episode_id"]) != int(row.get("episode_id", -1))
+                    or int(action_event["player_id"]) != player_id
+                    or int(action_event["outcome_player_decision_sequence"]) != int(row.get("player_decision_sequence", -1))
+                    or action_event["preflight_accepted"] is not True
+                    or action_event["decision_advanced"] is not True
+                    or not isinstance(action_event["execution_status"], str)
+                    or not action_event["execution_status"].strip()
+                ):
+                    raise RuntimeError(
+                        f"ActionOutcomeEvent desalinhado para lobby {lobby_idx}, jogador {player_id}."
+                    )
+                row["action_trace"] = dict(trace)
+                row["action_outcome_event"] = dict(action_event)
+                # Each PPO row owns only its player's temporal facts; the single
+                # lobby-scoped event is assigned to player 0 to avoid 8x duplication.
+                row["temporal_events"] = [
+                    dict(event) for event in temporal_events
+                    if isinstance(event, Mapping)
+                    and (
+                        event.get("player_id") == player_id
+                        or (event.get("scope") == "lobby" and player_id == 0)
+                    )
+                ]
+
+        return result_snapshot_metadata
+
+    @classmethod
+    def _hash_mask_rows(cls, masks):
+        """Compatibility hash oracle; native production consumes Engine mask hashes."""
+        return hash_mask_rows(masks, cls.MASK_SHAPES)
+
     @staticmethod
     def _hash_observation_rows(observations):
         """Hash each exact float32 observation row independently and deterministically."""
@@ -954,6 +1075,184 @@ class Trainer:
             "conditional_invalid": conditional_invalid_count,
             "selected_invalid": selected_invalid,
         }
+
+
+    # Compatibility/oracle conversion for structured fixtures; native PPO consumes packed tensor views directly.
+    def _flatten_masks(
+        self,
+        gym_masks,
+    ):
+        """
+        Converte as máscaras:
+
+            lobby 0
+                player 0
+                player 1
+                ...
+                player 7
+
+            lobby 1
+                player 0
+                ...
+
+        para:
+
+            num_agents
+
+        Retorna um dicionário:
+
+            {
+                "type_mask":        (agents, 9),
+                "item_inventory_mask": (agents, 9),
+                "item_component_first_mask": (agents, 10),
+                "item_component_pair_masks": (agents, 10, 10),
+                "item_target_mask": (agents, 37),
+                "shop_mask":        (agents, 5),
+                ...
+            }
+
+        A Engine é a autoridade das máscaras, inclusive para jogadores
+        eliminados (PASS-only). O Trainer apenas valida e converte buffers.
+        """
+
+        flat_masks = {}
+
+        # ------------------------------------------------------------
+        # Quantidade de lobbies
+        # ------------------------------------------------------------
+
+        if len(gym_masks) != self.num_envs:
+
+            raise ValueError(
+                f"Número de máscaras recebido "
+                f"({len(gym_masks)}) != "
+                f"num_envs ({self.num_envs})"
+            )
+
+        # Production NativeDecisionBatch supplies one contiguous
+        # [lobby, player, packed-mask] carrier. Flatten it as a view: do not
+        # build a Python list of lobby arrays or concatenate a second buffer.
+        if isinstance(gym_masks, np.ndarray):
+            expected_batch_shape = (
+                self.num_envs,
+                self.PLAYERS_PER_LOBBY,
+                CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH,
+            )
+            if (
+                gym_masks.dtype != np.bool_
+                or gym_masks.shape != expected_batch_shape
+                or not gym_masks.flags.c_contiguous
+            ):
+                raise ValueError(
+                    "Native packed action-mask batch must be contiguous bool "
+                    f"{expected_batch_shape}; received dtype={gym_masks.dtype}, "
+                    f"shape={gym_masks.shape}, contiguous={gym_masks.flags.c_contiguous}."
+                )
+            packed = gym_masks.reshape(
+                self.num_agents, CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH
+            )
+            packed_tensor = torch.as_tensor(
+                packed, dtype=torch.bool, device=self.device
+            )
+            flat_masks = {}
+            offset = 0
+            for key, shape in self.MASK_SHAPES.items():
+                width = int(np.prod(shape))
+                flat_masks[key] = packed_tensor[:, offset:offset + width].view(
+                    self.num_agents, *shape
+                )
+                offset += width
+            if offset != CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH:
+                raise RuntimeError("Layout compacto de action masks diverge do contrato Python.")
+        else:
+            # Compatibility fixtures and non-native adapters retain the
+            # structured/mapping validation path below.
+            packed_inputs = [isinstance(value, np.ndarray) for value in gym_masks]
+            if any(packed_inputs) and not all(packed_inputs):
+                raise TypeError("Não misture buffers compactos e mappings de action masks.")
+            if all(packed_inputs):
+                packed_rows = []
+                expected_lobby_shape = (
+                    self.PLAYERS_PER_LOBBY,
+                    CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH,
+                )
+                for lobby_idx, lobby_buffer in enumerate(gym_masks):
+                    if (
+                        lobby_buffer.dtype != np.bool_
+                        or lobby_buffer.shape != expected_lobby_shape
+                    ):
+                        raise ValueError(
+                            f"Buffer compacto inválido na lobby {lobby_idx}: "
+                            f"dtype={lobby_buffer.dtype}, shape={lobby_buffer.shape}, "
+                            f"esperado bool{expected_lobby_shape}."
+                        )
+                    packed_rows.append(lobby_buffer)
+                packed = np.concatenate(packed_rows, axis=0)
+                packed_tensor = torch.as_tensor(
+                    packed, dtype=torch.bool, device=self.device
+                )
+                flat_masks = {}
+                offset = 0
+                for key, shape in self.MASK_SHAPES.items():
+                    width = int(np.prod(shape))
+                    flat_masks[key] = packed_tensor[:, offset:offset + width].view(
+                        self.num_envs * self.PLAYERS_PER_LOBBY, *shape
+                    )
+                    offset += width
+                if offset != CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH:
+                    raise RuntimeError("Layout compacto de action masks diverge do contrato Python.")
+            else:
+                # Legacy mappings are retained for fixtures and external adapters.
+                for lobby_idx in range(self.num_envs):
+                    lobby_masks = gym_masks[lobby_idx]
+                    if len(lobby_masks) != self.PLAYERS_PER_LOBBY:
+                        raise ValueError(
+                            f"Lobby {lobby_idx} possui {len(lobby_masks)} jogadores nas máscaras."
+                        )
+
+                for key, shape in self.MASK_SHAPES.items():
+                    values = []
+                    for lobby_idx in range(self.num_envs):
+                        lobby_masks = gym_masks[lobby_idx]
+                        for player_idx in range(self.PLAYERS_PER_LOBBY):
+                            raw_mask = np.asarray(lobby_masks[player_idx][key])
+                            if raw_mask.shape != shape:
+                                raise ValueError(
+                                    f"Máscara '{key}' inválida para lobby={lobby_idx}, "
+                                    f"player={player_idx}: shape recebido={raw_mask.shape}, "
+                                    f"esperado={shape}"
+                                )
+                            if not (
+                                np.issubdtype(raw_mask.dtype, np.bool_)
+                                or np.issubdtype(raw_mask.dtype, np.number)
+                            ):
+                                raise TypeError(
+                                    f"Máscara '{key}' possui tipo inválido: {raw_mask.dtype}"
+                                )
+                            if not np.issubdtype(raw_mask.dtype, np.bool_):
+                                if not np.all(np.isfinite(raw_mask)):
+                                    raise ValueError(f"Máscara '{key}' contém NaN ou infinito.")
+                                if not np.all((raw_mask == 0) | (raw_mask == 1)):
+                                    raise ValueError(f"Máscara '{key}' deve conter somente 0 e 1.")
+                            values.append(raw_mask.astype(np.bool_, copy=False))
+                    flat_masks[key] = torch.as_tensor(
+                        np.asarray(values, dtype=np.bool_),
+                        dtype=torch.bool,
+                        device=self.device,
+                    )
+
+        # The native Engine publishes PASS-only masks for eliminated players.
+        # Python never synthesizes legality or consults a second liveness channel.
+        type_mask = flat_masks["type_mask"]
+        invalid_agents = ~type_mask.any(dim=1)
+        if bool(invalid_agents.any()):
+            indices = torch.nonzero(invalid_agents, as_tuple=False).flatten().tolist()
+            raise RuntimeError(
+                "A Engine publicou type_mask vazia para jogador(es) "
+                f"{indices}; o contrato nativo deve publicar PASS para eliminados."
+            )
+
+        return flat_masks
 
     # ================================================================
     # 🎮 ACTIONS → DICTS
