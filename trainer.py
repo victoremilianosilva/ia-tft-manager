@@ -47,6 +47,8 @@ from rollout import RolloutBuffer
 from checkpoint_contract import (
     build_checkpoint_lineage_contract,
     validate_checkpoint_lineage_contract,
+    build_native_ppo_input_contract,
+    validate_native_ppo_input_contract,
     build_training_resume_contract,
     validate_training_resume_contract,
 )
@@ -486,6 +488,17 @@ class Trainer:
             validate_semantic_state_checkpoint_contract(
                 checkpoint["semantic_state_contract"], self.champion_id_map
             )
+            if "native_ppo_input_contract" in checkpoint:
+                native_ppo_input_contract = checkpoint["native_ppo_input_contract"]
+                validate_native_ppo_input_contract(native_ppo_input_contract)
+            else:
+                # Explicit transport-only migration for immutable lineage v1
+                # checkpoints. Neural/action/semantic contracts remain exact.
+                if checkpoint["checkpoint_contract"].get("manifest_version") != 1:
+                    raise RuntimeError(
+                        "Checkpoint v2 sem native_ppo_input_contract explícito."
+                    )
+                native_ppo_input_contract = build_native_ppo_input_contract()
             validate_checkpoint_lineage_contract(
                 checkpoint["checkpoint_contract"],
                 self.policy.state_dict(),
@@ -493,6 +506,7 @@ class Trainer:
                 checkpoint["critic_mask_input_contract"],
                 checkpoint["semantic_state_contract"],
                 checkpoint["reward_contract"],
+                native_ppo_input_contract,
             )
             if not validate_training_resume_contract(
                 checkpoint["training_resume_contract"], self.config.to_dict()
@@ -2522,6 +2536,7 @@ class Trainer:
                         "critic_mask_input_contract":
                             build_critic_mask_input_checkpoint_contract(),
                         "semantic_state_contract": self.semantic_state_contract,
+                        "native_ppo_input_contract": build_native_ppo_input_contract(),
                         "reward_contract": build_reward_checkpoint_contract(),
                         "training_resume_contract": build_training_resume_contract(self.config.to_dict()),
                         "training_run_manifest": self.training_run_manifest,
@@ -2531,6 +2546,7 @@ class Trainer:
                             build_critic_mask_input_checkpoint_contract(),
                             self.semantic_state_contract,
                             build_reward_checkpoint_contract(),
+                            build_native_ppo_input_contract(),
                         ),
                     },
                     self.config.checkpoint_path
@@ -2569,6 +2585,7 @@ class Trainer:
                 "action_mask_contract": build_action_mask_checkpoint_contract(),
                 "critic_mask_input_contract": build_critic_mask_input_checkpoint_contract(),
                 "semantic_state_contract": self.semantic_state_contract,
+                "native_ppo_input_contract": build_native_ppo_input_contract(),
                 "reward_contract": build_reward_checkpoint_contract(),
                 "training_resume_contract": build_training_resume_contract(self.config.to_dict()),
                 "training_run_manifest": self.training_run_manifest,
@@ -2578,6 +2595,7 @@ class Trainer:
                     build_critic_mask_input_checkpoint_contract(),
                     self.semantic_state_contract,
                     build_reward_checkpoint_contract(),
+                    build_native_ppo_input_contract(),
                 ),
             },
             self.config.checkpoint_path,
