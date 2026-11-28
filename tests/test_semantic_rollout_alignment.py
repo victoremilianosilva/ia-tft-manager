@@ -153,6 +153,11 @@ def test_rollout_replay_keeps_semantic_identity_and_hash_with_the_same_row():
         "temporal_contract_version": 1,
         "temporal_history_complete": True,
         "temporal_retention_events": 256,
+        # Result anchors may include the action event emitted by this transition.
+        "temporal_causal_anchor_ids": (
+            "engine-a/episode/1/decision/2/player/0/action",
+            "old-action-event",
+        ),
         "temporal_events": [{
             "contract_id": "tft.engine.temporal-event",
             "contract_version": 1,
