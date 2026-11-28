@@ -1833,8 +1833,6 @@ class Trainer:
                         next_semantic_batch,
                         self.device,
                     )
-                next_semantic_state = next_ppo_input.semantic_state
-                next_masks = next_ppo_input.masks
                 for metadata, semantic_hash, semantic_identity, entity_identity in zip(
                     flat_next_snapshot_metadata, next_semantic_batch["hashes"], next_semantic_batch["identities"],
                     next_semantic_batch["entity_identity"],
