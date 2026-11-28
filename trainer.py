@@ -1892,19 +1892,9 @@ class Trainer:
                     match_steps[lobby_idx] = 0
 
                 # 📊 Captura os contadores reais de todas as lobbies
-                metrics_by_lobby = (
-                    self.vec_env.env_method(
-                        "get_anti_loop_metrics"
-                    )
-                )
-
-                anti_loop_totals = {}
-
-                for lobby_metrics in metrics_by_lobby:
-                    for key, value in lobby_metrics.items():
-                        anti_loop_totals[key] = (
-                            anti_loop_totals.get(key, 0) + value
-                        )
+                # One native batch call aggregates all lobby counters in C++;
+                # the Trainer no longer dispatches a Python wrapper call per lobby.
+                anti_loop_totals = self.vec_env.get_anti_loop_metrics()
 
                 # ====================================================
                 # 👀 NEXT OBS
