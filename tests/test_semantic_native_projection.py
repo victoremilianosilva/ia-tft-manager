@@ -279,7 +279,16 @@ def test_terminal_auto_reset_next_snapshot_uses_native_semantic_projection():
             return observations, rewards, True, info
 
         wrapper._consume_step_result = force_terminal_boundary
-        _, _, dones, infos = env.step([[[6, 0, 0, 0, 0, 0] for _ in range(8)]])
+        # This lifecycle test deliberately synthesizes a terminal boundary at
+        # the wrapper contract. Keep the aggregate manager for the subsequent
+        # native projection-from-snapshots assertion, but use the wrapper step
+        # adapter here so the synthetic terminal signal is the tested source.
+        aggregate_manager = env._batch_manager
+        env._batch_manager = None
+        try:
+            _, _, dones, infos = env.step([[[6, 0, 0, 0, 0, 0] for _ in range(8)]])
+        finally:
+            env._batch_manager = aggregate_manager
         assert bool(dones.all())
         next_snapshots = [info["next_snapshot"] for info in infos]
         native = env.semantic_projection_from_snapshots(
