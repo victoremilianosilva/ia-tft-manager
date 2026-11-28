@@ -90,6 +90,40 @@ class NativePPOInputBatch:
             raise TypeError("NativeDecisionBatch does not expose the PPO input contract.")
         return cls.from_native_payload(producer(catalog_map, contract_hash), device)
 
+    @staticmethod
+    def compact_action_contexts(contexts):
+        """Keep factual action provenance without retaining mask/snapshot carriers."""
+        keys = (
+            "contract_id",
+            "contract_version",
+            "engine_instance_id",
+            "episode_id",
+            "decision_sequence",
+            "player_decision_sequences",
+            "action_mask_contract_id",
+            "action_mask_contract_version",
+            "action_mask_layout",
+            "action_traces",
+            "action_outcome_events",
+            "temporal_events",
+        )
+        compact = []
+        for context in contexts or ():
+            if not isinstance(context, Mapping):
+                raise ValueError("Native action context must be a mapping.")
+            row = {key: context[key] for key in keys if key in context}
+            required = (
+                "contract_id", "contract_version", "engine_instance_id",
+                "episode_id", "decision_sequence", "player_decision_sequences",
+                "action_mask_contract_id", "action_mask_contract_version",
+                "action_mask_layout", "action_traces",
+                "action_outcome_events", "temporal_events",
+            )
+            if any(key not in row for key in required):
+                raise ValueError("Native action context is missing compact factual provenance.")
+            compact.append(row)
+        return tuple(compact)
+
     @classmethod
     def from_native_payload(cls, payload, device):
         if not isinstance(payload, Mapping):
