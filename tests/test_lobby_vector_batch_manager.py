@@ -44,6 +44,16 @@ def test_native_decision_batch_exposes_one_aggregated_ppo_input_contract():
     batch = _make_batch_vector(2, 1600, item_catalog)
     try:
         batch.reset(seed=9100)
+        # The native PPO sidecar owns canonical identities. Wrapper-expanded
+        # envelopes are deferred until a compatibility caller requests them.
+        assert all(
+            "player_identity_envelopes" not in env._last_snapshot_metadata
+            for env in batch.envs
+        )
+        compatibility_metadata = batch.envs[0].get_snapshot_metadata()
+        assert len(compatibility_metadata["player_identity_envelopes"]) == 8
+        assert "player_identity_envelopes" not in batch.envs[0]._last_snapshot_metadata
+
         catalog_map = batch.envs[0].get_champion_id_map()
         contract = build_semantic_state_checkpoint_contract(catalog_map)
         payload = batch.native_ppo_input(catalog_map, contract["sha256"])
