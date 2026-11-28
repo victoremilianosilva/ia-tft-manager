@@ -204,6 +204,13 @@ class LobbyVectorEnv:
             return None
         return producer(catalog_map, contract_hash)
 
+    def supports_native_action_batch(self):
+        """Whether the vector can submit one contiguous action carrier to C++."""
+        return (
+            self._batch_manager is not None
+            and callable(getattr(self._batch_manager, "step_array", None))
+        )
+
     def get_lobby_done_batch(self, infos=None):
         """Expose one lobby-done flag per row from the native step carrier."""
         batch = self._last_native_batch
