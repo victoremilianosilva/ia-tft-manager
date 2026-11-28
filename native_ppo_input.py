@@ -42,17 +42,34 @@ class NativePPOInputBatch:
     def from_projection(cls, observations, packed_masks, projection, device):
         if not isinstance(projection, Mapping):
             raise TypeError("Native PPO projection must be a mapping.")
-        if not isinstance(observations, np.ndarray):
-            raise TypeError("Native observations must be a NumPy carrier.")
-        if observations.dtype != np.float32 or observations.ndim != 3:
-            raise ValueError("Native observations must be float32 [lobby, player, feature].")
-        if observations.shape[1] != CppTFTLobbyWrapper.PLAYERS_PER_LOBBY:
-            raise ValueError("Native observation player axis must contain exactly eight rows.")
-        if not observations.flags.c_contiguous:
-            raise ValueError("Native observations must be contiguous.")
-        lobby_count = observations.shape[0]
-        agent_count = lobby_count * CppTFTLobbyWrapper.PLAYERS_PER_LOBBY
-        obs_dim = observations.shape[-1]
+        if isinstance(observations, torch.Tensor):
+            if observations.dtype != torch.float32 or observations.ndim != 2:
+                raise ValueError("PPO observation tensor must be float32 [agent, feature].")
+            if not observations.is_contiguous():
+                raise ValueError("PPO observation tensor must be contiguous.")
+            agent_count = observations.shape[0]
+            if agent_count % CppTFTLobbyWrapper.PLAYERS_PER_LOBBY:
+                raise ValueError("PPO observation rows must form complete eight-player lobbies.")
+            lobby_count = agent_count // CppTFTLobbyWrapper.PLAYERS_PER_LOBBY
+            obs_dim = observations.shape[-1]
+            observation_rows = observations
+            observation_tensor = observations.to(device=device)
+        else:
+            if not isinstance(observations, np.ndarray):
+                raise TypeError("Native observations must be a NumPy carrier or torch tensor.")
+            if observations.dtype != np.float32 or observations.ndim != 3:
+                raise ValueError("Native observations must be float32 [lobby, player, feature].")
+            if observations.shape[1] != CppTFTLobbyWrapper.PLAYERS_PER_LOBBY:
+                raise ValueError("Native observation player axis must contain exactly eight rows.")
+            if not observations.flags.c_contiguous:
+                raise ValueError("Native observations must be contiguous.")
+            lobby_count = observations.shape[0]
+            agent_count = lobby_count * CppTFTLobbyWrapper.PLAYERS_PER_LOBBY
+            obs_dim = observations.shape[-1]
+            observation_rows = observations.reshape(agent_count, obs_dim)
+            observation_tensor = torch.as_tensor(
+                observation_rows, dtype=torch.float32, device=device
+            )
 
         if not isinstance(packed_masks, np.ndarray):
             raise TypeError("Native action masks must be one packed NumPy carrier.")
@@ -111,12 +128,8 @@ class NativePPOInputBatch:
         if not isinstance(contract_hash, str) or len(contract_hash) != 64:
             raise ValueError("Native semantic contract hash is missing or invalid.")
 
-        observation_rows = observations.reshape(agent_count, obs_dim)
         mask_rows = packed_masks.reshape(
             agent_count, CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH
-        )
-        observation_tensor = torch.as_tensor(
-            observation_rows, dtype=torch.float32, device=device
         )
         packed_tensor = torch.as_tensor(mask_rows, dtype=torch.bool, device=device)
         masks = {}
