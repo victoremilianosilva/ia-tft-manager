@@ -360,7 +360,7 @@ class LobbyVectorEnv:
                         dtype=np.bool_,
                     )
                 if lobby_done:
-                    dones[:] = True
+                    dones = np.ones(self.PLAYERS_PER_LOBBY, dtype=np.bool_)
 
                 info = dict(info)
                 info["lobby_done"] = bool(lobby_done)
