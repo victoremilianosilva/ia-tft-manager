@@ -285,11 +285,32 @@ class LobbyVectorEnv:
             all_infos = []
 
             if self._batch_manager is not None:
-                prepared = [
-                    env._prepare_batch_step(lobby_actions)
-                    for env, lobby_actions in zip(self.envs, actions)
-                ]
-                native_batch = self._batch_manager.step([entry[0] for entry in prepared])
+                step_array = getattr(self._batch_manager, "step_array", None)
+                if isinstance(actions, np.ndarray) and callable(step_array):
+                    expected_shape = (
+                        self.num_envs,
+                        self.PLAYERS_PER_LOBBY,
+                        CppTFTLobbyWrapper.ACTION_COMPONENTS,
+                    )
+                    if actions.shape != expected_shape or actions.dtype not in (np.int64, np.int32):
+                        raise ValueError(
+                            f"Native action batch must be int64/int32 {expected_shape}; "
+                            f"received {actions.dtype} {actions.shape}."
+                        )
+                    if not actions.flags.c_contiguous:
+                        raise ValueError("Native action batch must be C-contiguous.")
+                    prepared = [
+                        env._prepare_batch_step_array() for env in self.envs
+                    ]
+                    native_batch = step_array(actions)
+                else:
+                    if isinstance(actions, np.ndarray):
+                        actions = [lobby.tolist() for lobby in actions]
+                    prepared = [
+                        env._prepare_batch_step(lobby_actions)
+                        for env, lobby_actions in zip(self.envs, actions)
+                    ]
+                    native_batch = self._batch_manager.step([entry[0] for entry in prepared])
                 self._last_native_batch = native_batch
                 if self._validate_native_batch(native_batch):
                     step_results = [
