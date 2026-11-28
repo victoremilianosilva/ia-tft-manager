@@ -75,7 +75,8 @@ from engine_contracts import ActionType
 from training_run_manifest import build_training_run_manifest, write_training_run_manifest
 
 def project_semantic_batch(
-    vec_env, metadata_rows, catalog_map, contract, lobby_snapshots=None
+    vec_env, metadata_rows, catalog_map, contract, lobby_snapshots=None,
+    native_projection=None,
 ):
     """Project from pinned native snapshots; Python projection is fixture-only.
 
@@ -85,9 +86,14 @@ def project_semantic_batch(
     NativeDecisionBatch / native snapshot handles.
     """
     projected = None
-    native_project = getattr(vec_env, "semantic_projection", None)
-    if callable(native_project):
-        projected = native_project(catalog_map, contract["sha256"])
+    if native_projection is not None:
+        projected = dict(native_projection)
+        if isinstance(projected.get("item_blocks"), Mapping):
+            projected["item_blocks"] = dict(projected["item_blocks"])
+    else:
+        native_project = getattr(vec_env, "semantic_projection", None)
+        if callable(native_project):
+            projected = native_project(catalog_map, contract["sha256"])
 
     if projected is None and lobby_snapshots is not None:
         snapshot_project = getattr(vec_env, "semantic_projection_from_snapshots", None)
@@ -1589,7 +1595,11 @@ class Trainer:
                         self.champion_id_map, self.semantic_state_contract["sha256"]
                     )
                     if native_payload is not None:
-                        semantic_batch = native_payload["semantic_projection"]
+                        semantic_batch = project_semantic_batch(
+                            self.vec_env, flat_snapshot_metadata, self.champion_id_map,
+                            self.semantic_state_contract, lobby_snapshots=lobby_snapshots,
+                            native_projection=native_payload["semantic_projection"],
+                        )
                         ppo_input = NativePPOInputBatch.from_native_payload(
                             native_payload, self.device
                         )
@@ -1818,7 +1828,11 @@ class Trainer:
                     self.champion_id_map, self.semantic_state_contract["sha256"]
                 )
                 if native_next_payload is not None:
-                    next_semantic_batch = native_next_payload["semantic_projection"]
+                    next_semantic_batch = project_semantic_batch(
+                        self.vec_env, flat_next_snapshot_metadata, self.champion_id_map,
+                        self.semantic_state_contract, lobby_snapshots=next_lobby_snapshots,
+                        native_projection=native_next_payload["semantic_projection"],
+                    )
                     next_ppo_input = NativePPOInputBatch.from_native_payload(
                         native_next_payload, self.device
                     )
