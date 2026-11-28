@@ -299,7 +299,7 @@ class LobbyVectorEnv:
                         )
                     if not actions.flags.c_contiguous:
                         raise ValueError("Native action batch must be C-contiguous.")
-                    prepared = [
+                    source_snapshots = [
                         env._prepare_batch_step_array() for env in self.envs
                     ]
                     native_batch = step_array(actions)
@@ -310,12 +310,13 @@ class LobbyVectorEnv:
                         env._prepare_batch_step(lobby_actions)
                         for env, lobby_actions in zip(self.envs, actions)
                     ]
+                    source_snapshots = [entry[1] for entry in prepared]
                     native_batch = self._batch_manager.step([entry[0] for entry in prepared])
                 self._last_native_batch = native_batch
                 if self._validate_native_batch(native_batch):
                     step_results = [
                         env._consume_step_result(
-                            native_batch.lobby_result(index), prepared[index][1]
+                            native_batch.lobby_result(index), source_snapshots[index]
                         )
                         for index, env in enumerate(self.envs)
                     ]
@@ -323,7 +324,7 @@ class LobbyVectorEnv:
                     if len(native_batch) != self.num_envs:
                         raise RuntimeError("LobbyBatchManager retornou quantidade incorreta de steps.")
                     step_results = [
-                        env._consume_step_result(result, prepared[index][1])
+                        env._consume_step_result(result, source_snapshots[index])
                         for index, (env, result) in enumerate(zip(self.envs, native_batch))
                     ]
             else:
