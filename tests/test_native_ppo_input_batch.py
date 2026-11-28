@@ -82,6 +82,7 @@ def test_native_ppo_input_batch_preserves_aligned_zero_copy_carriers():
     assert batch.contract_id == "tft.ppo.semantic-native-state.v8"
     assert isinstance(batch.masks, PackedActionMaskViews)
     assert not isinstance(batch.masks, dict)
+    assert len(tuple(batch.masks.items())) == len(MASK_SHAPES)
     assert torch.equal(
         batch.masks["board_move_target_masks"],
         torch.zeros((lobbies * 8, 28, 28), dtype=torch.bool),
