@@ -1802,11 +1802,11 @@ class Trainer:
                 semantic_cache = {"ppo_input": next_ppo_input}
 
                 # Resultado final, colocação e duração de cada partida.
-                for lobby_idx, info in enumerate(infos):
-                    match_steps[lobby_idx] += 1
-                    if not info.get("lobby_done", False):
-                        continue
-
+                lobby_done_flags = self.vec_env.get_lobby_done_batch(infos)
+                match_steps += 1
+                for lobby_idx in np.flatnonzero(lobby_done_flags):
+                    lobby_idx = int(lobby_idx)
+                    info = infos[lobby_idx]
                     completed_matches += 1
                     final_state = info.get("final_state") or {}
                     final_players = final_state.get("players", [])
@@ -1941,20 +1941,16 @@ class Trainer:
                 # ☠️ Atualiza a atividade depois da ação.
                 # A transição deste passo já foi marcada em transition_valid.
 
-                for lobby_idx, info in enumerate(infos):
-                    start_idx = lobby_idx * self.PLAYERS_PER_LOBBY
-                    end_idx = start_idx + self.PLAYERS_PER_LOBBY
-
-                    if info.get("lobby_done", False):
-                        # A partida terminou e a lobby foi reiniciada.
-                        # Os oito jogadores podem gerar novas experiências.
-                        active_agents[start_idx:end_idx] = True
-                    else:
-                        # Jogadores eliminados não geram experiências
-                        # nos próximos passos da mesma partida.
-                        active_agents[start_idx:end_idx] &= (
-                            ~player_dones_np[start_idx:end_idx].astype(np.bool_)
-                        )
+                active_by_lobby = active_agents.reshape(
+                    self.num_envs, self.PLAYERS_PER_LOBBY
+                )
+                dones_by_lobby = player_dones_np.reshape(
+                    self.num_envs, self.PLAYERS_PER_LOBBY
+                ).astype(np.bool_, copy=False)
+                # Vectorized lifecycle update: terminal lobbies reactivate all
+                # rows; otherwise only newly eliminated players are disabled.
+                active_by_lobby[lobby_done_flags] = True
+                active_by_lobby[~lobby_done_flags] &= ~dones_by_lobby[~lobby_done_flags]
 
                 next_dones = torch.as_tensor(
                     player_dones_np,
