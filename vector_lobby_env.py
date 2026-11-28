@@ -70,8 +70,11 @@ class LobbyVectorEnv:
                 native_batch = self._batch_manager.reset(seed=seed)
                 self._last_native_batch = native_batch
                 if self._validate_native_batch(native_batch):
-                    # NativeDecisionBatch owns observations, masks and snapshot
-                    # contexts for every lobby; no per-lobby wrapper expansion.
+                    # Keep the aggregate observation/mask carriers as the
+                    # production path. Populate only the wrapper's reset-boundary
+                    # compatibility handles; PPO consumes the aggregate batch.
+                    for index, env in enumerate(self.envs):
+                        env._consume_reset_result(native_batch.lobby_result(index))
                     observations = []
                 else:
                     if len(native_batch) != self.num_envs:
