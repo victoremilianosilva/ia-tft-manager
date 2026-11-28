@@ -1,3 +1,5 @@
+import os
+
 import numpy as np
 
 
@@ -104,19 +106,54 @@ class LobbyVectorEnv:
             self._requires_full_reset = True
             raise
 
-        # Building the vector batch is part of reset success. If stacking
-        # fails (for example, incompatible observation shapes), callers must
-        # not continue with stale observations and newly reset lobbies.
-        try:
-            stacked_observations = np.stack(observations).astype(
-                np.float32, copy=False
-            )
-        except Exception:
-            self._requires_full_reset = True
-            raise
+        # The native aggregate owns one contiguous [lobby, player, feature]
+        # observation carrier. Keep that view pinned instead of stacking eight
+        # per-lobby views into a second allocation.
+        if self._last_native_batch is not None and self._validate_native_batch(self._last_native_batch):
+            stacked_observations = np.asarray(self._last_native_batch.observations)
+        else:
+            # Building the vector batch is part of reset success. If stacking
+            # fails, callers must not continue with partially reset lobbies.
+            try:
+                stacked_observations = np.stack(observations).astype(
+                    np.float32, copy=False
+                )
+            except Exception:
+                self._requires_full_reset = True
+                raise
 
         self._requires_full_reset = False
         return stacked_observations
+
+    def get_packed_action_masks_batch(self):
+        """Borrow the aggregate [lobby, player, packed-mask] buffer when revisions match."""
+        batch = self._last_native_batch
+        if (
+            batch is not None
+            and self._validate_native_batch(batch)
+            and os.environ.get("TFT_ABLATE_ITEM_ACTIONS") != "1"
+        ):
+            # A terminal lobby is reset by the Python lifecycle adapter after
+            # the step batch was produced. In that case its current masks no
+            # longer belong to this batch, so use the wrapper-owned current rows.
+            lobby_done = np.asarray(batch.lobby_done, dtype=np.bool_)
+            if batch.kind == "reset" or not bool(lobby_done.any()):
+                current = np.asarray(batch.action_masks)
+                if all(
+                    getattr(env, "_last_action_masks", None) is not None
+                    and np.shares_memory(
+                        np.asarray(env._last_action_masks), current[index]
+                    )
+                    for index, env in enumerate(self.envs)
+                ):
+                    return current
+
+        # Compatibility and auto-reset path. This is not used by the normal
+        # production batch when all lobby snapshots still match the native batch.
+        return np.stack([
+            env.get_packed_action_masks_for_training()
+            for env in self.envs
+        ]).astype(np.bool_, copy=False)
 
     def semantic_projection_supported(self):
         """Whether the native manager can project any pinned snapshot, including auto-reset rows."""
