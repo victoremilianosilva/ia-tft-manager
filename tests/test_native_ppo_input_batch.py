@@ -7,6 +7,7 @@ from native_ppo_input import NativePPOInputBatch, PackedActionMaskViews
 from policy import TFTPolicy
 from semantic_observation import (
     SEMANTIC_ENTITY_SLOTS,
+    SEMANTIC_ITEM_OFFSET,
     SEMANTIC_NUMERIC_DIM,
     SEMANTIC_TRAIT_SLOTS,
 )
@@ -27,6 +28,34 @@ def _projection(lobbies=2):
         "contract_id": "tft.ppo.semantic-native-state.v8",
         "contract_hash": "1" * 64,
     }
+
+
+def _native_projection(lobbies=1):
+    projection = _projection(lobbies)
+    numeric = projection["numeric"].reshape(lobbies, 8, SEMANTIC_NUMERIC_DIM)
+    projection["numeric"] = numeric
+    projection["champion_ids"] = projection["champion_ids"].reshape(lobbies, 8, SEMANTIC_ENTITY_SLOTS)
+    projection["trait_ids"] = projection["trait_ids"].reshape(
+        lobbies, 8, SEMANTIC_ENTITY_SLOTS, SEMANTIC_TRAIT_SLOTS
+    )
+    fields = (
+        ("components", 10, (10,)),
+        ("inventory", 9 * 17, (9, 17)),
+        ("recipes", 100 * 17, (100, 17)),
+        ("inventory_target_fit", 9 * 37, (9, 37)),
+        ("recipe_target_fit", 100 * 37, (100, 37)),
+        ("anvil_state", 3, (3,)),
+        ("anvil_options", 9 * 11, (9, 11)),
+    )
+    offset = SEMANTIC_ITEM_OFFSET
+    blocks = {}
+    for name, width, shape in fields:
+        block = numeric[..., offset:offset + width].reshape((lobbies, 8) + shape)
+        block.setflags(write=False)
+        blocks[name] = block
+        offset += width
+    projection["item_blocks"] = blocks
+    return projection
 
 
 def test_native_ppo_input_batch_preserves_aligned_zero_copy_carriers():
@@ -86,7 +115,7 @@ def test_native_ppo_input_batch_preserves_aggregate_context_handles():
         "kind": "reset",
         "observations": np.zeros((1, 8, 1), dtype=np.float32),
         "action_masks": np.zeros((1, 8, 1280), dtype=np.bool_),
-        "semantic_projection": _projection(1),
+        "semantic_projection": _native_projection(1),
         "action_contexts": [{"lobby_index": 0}],
         "decision_contexts": [object()],
         "spatial_contexts": [[object() for _ in range(8)]],
