@@ -67,7 +67,6 @@ from semantic_observation import (
     catalog_identity,
     validate_semantic_state_checkpoint_contract,
     validate_semantic_batch_alignment,
-    semantic_batch_matches_snapshot_rows,
 )
 
 from engine_contracts import ActionType
