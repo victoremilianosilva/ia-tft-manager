@@ -74,7 +74,10 @@ class LobbyVectorEnv:
                     # production path. Populate only the wrapper's reset-boundary
                     # compatibility handles; PPO consumes the aggregate batch.
                     for index, env in enumerate(self.envs):
-                        env._consume_reset_result(native_batch.lobby_result(index))
+                        env._consume_reset_result(
+                            native_batch.lobby_result(index),
+                            build_identity_envelopes=False,
+                        )
                     observations = []
                 else:
                     if len(native_batch) != self.num_envs:
