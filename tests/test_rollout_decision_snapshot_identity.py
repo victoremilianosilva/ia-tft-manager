@@ -1351,9 +1351,17 @@ def test_rollout_stores_native_transition_metadata_as_one_lobby_sidecar():
     native_metadata = {
         "contract_id": "tft.native-rollout-transition",
         "contract_version": 1,
-        "decision_input": decision_input,
+        "decision_identities": tuple(decision_input.identities),
+        "decision_hashes": tuple(decision_input.hashes),
+        "decision_entity_identity": tuple(decision_input.entity_identity),
+        "decision_contract_id": decision_input.contract_id,
+        "decision_contract_hash": decision_input.contract_hash,
         "action_contexts": (action_context,),
-        "next_input": next_input,
+        "next_identities": tuple(next_input.identities),
+        "next_hashes": tuple(next_input.hashes),
+        "next_entity_identity": tuple(next_input.entity_identity),
+        "next_contract_id": next_input.contract_id,
+        "next_contract_hash": next_input.contract_hash,
         "next_snapshots": (next_snapshot,),
     }
     buffer = RolloutBuffer(
@@ -1377,6 +1385,10 @@ def test_rollout_stores_native_transition_metadata_as_one_lobby_sidecar():
     )
 
     assert buffer.native_metadata_records[0] is native_metadata
+    assert "decision_input" not in native_metadata
+    assert "next_input" not in native_metadata
+    assert len(native_metadata["decision_identities"]) == 8
+    assert len(native_metadata["next_hashes"]) == 8
     assert buffer.snapshot_metadata[0] is None
     assert buffer.result_snapshot_metadata[0] is None
     assert buffer.next_snapshot_metadata[0] is None
@@ -1385,8 +1397,8 @@ def test_rollout_stores_native_transition_metadata_as_one_lobby_sidecar():
     assert transition["native_metadata"] is native_metadata
     assert transition["lobby_index"] == 0
     assert transition["player_index"] == 3
-    assert transition["decision_identity"] is decision_input.identities[3]
-    assert transition["next_identity"] is next_input.identities[3]
+    assert transition["decision_identity"] is native_metadata["decision_identities"][3]
+    assert transition["next_identity"] is native_metadata["next_identities"][3]
     assert transition["action_context"] is action_context
     assert transition["next_snapshot"] is next_snapshot
 
