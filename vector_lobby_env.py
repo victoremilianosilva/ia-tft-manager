@@ -75,10 +75,9 @@ class LobbyVectorEnv:
                 native_batch = self._batch_manager.reset(seed=seed)
                 self._last_native_batch = native_batch
                 if self._validate_native_batch(native_batch):
-                    observations = [
-                        env._consume_reset_result(native_batch.lobby_result(index))
-                        for index, env in enumerate(self.envs)
-                    ]
+                    # NativeDecisionBatch owns observations, masks and snapshot
+                    # contexts for every lobby; no per-lobby wrapper expansion.
+                    observations = []
                 else:
                     if len(native_batch) != self.num_envs:
                         raise RuntimeError("LobbyBatchManager retornou quantidade incorreta de resets.")
@@ -137,19 +136,20 @@ class LobbyVectorEnv:
             # the step batch was produced. In that case its current masks no
             # longer belong to this batch, so use the wrapper-owned current rows.
             lobby_done = np.asarray(batch.lobby_done, dtype=np.bool_)
+            current = np.asarray(batch.action_masks)
             if batch.kind == "reset" or not bool(lobby_done.any()):
-                current = np.asarray(batch.action_masks)
-                if all(
-                    getattr(env, "_last_action_masks", None) is not None
-                    and np.shares_memory(
-                        np.asarray(env._last_action_masks), current[index]
-                    )
-                    for index, env in enumerate(self.envs)
-                ):
-                    return current
+                return current
 
-        # Compatibility and auto-reset path. This is not used by the normal
-        # production batch when all lobby snapshots still match the native batch.
+            # Only terminal lobbies crossed an auto-reset boundary. Keep the
+            # nonterminal rows as native views and replace reset rows locally.
+            merged = np.array(current, copy=True)
+            for lobby_index in np.flatnonzero(lobby_done):
+                merged[int(lobby_index)] = self.envs[
+                    int(lobby_index)
+                ].get_packed_action_masks_for_training()
+            return merged
+
+        # Compatibility and item-action ablation path for wrapper-only adapters.
         return np.stack([
             env.get_packed_action_masks_for_training()
             for env in self.envs
