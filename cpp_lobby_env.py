@@ -1175,6 +1175,13 @@ class CppTFTLobbyWrapper:
         self._last_snapshot_metadata = None
         return native_actions, source_decision_snapshot
 
+    def _prepare_batch_step_array(self):
+        """Invalidate wrapper-local revision state for a contiguous native action batch."""
+        source_decision_snapshot = self._last_snapshot_metadata
+        self._last_action_masks = None
+        self._last_snapshot_metadata = None
+        return source_decision_snapshot
+
     def _consume_step_result(self, result, source_decision_snapshot):
         native_snapshot = result.get("native_state_snapshot")
         if native_snapshot is not None and not isinstance(native_snapshot, Mapping):
