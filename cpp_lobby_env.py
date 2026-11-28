@@ -1130,6 +1130,7 @@ class CppTFTLobbyWrapper:
         return sequences
 
     def _consume_reset_result(self, result, *, build_identity_envelopes=True):
+        """Synchronize wrapper state; native batches may defer expanded identity envelopes."""
         # Invalidate the previous pair before asking native code for a new
         # snapshot. If reset raises, callers must not reuse old observations'
         # masks or identity as though they belonged to the attempted reset.
