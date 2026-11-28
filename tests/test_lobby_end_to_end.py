@@ -432,12 +432,12 @@ def test_native_temporal_history_links_delayed_economy_and_resets_by_episode():
     lobby = CppTFTLobbyWrapper(seed=901)
     try:
         lobby.reset(seed=901)
-        # A real purchase creates a board/economy source event. The next nine
-        # PASS decisions must not overwrite that causal anchor.
+        # A real purchase creates a board/economy source event. Complete the
+        # remaining 14 preparation actions so the native round actually resolves.
         first_info = _buy_first_shop_unit(lobby)
         last_info = None
         actions = [[6, 0, 0, 0, 0, 0] for _ in range(8)]
-        for _ in range(9):
+        for _ in range(14):
             _, _, _, last_info = lobby.step(actions)
         assert last_info is not None
         delayed = [event for event in last_info["temporal_events"]
