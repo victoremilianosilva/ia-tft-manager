@@ -1440,8 +1440,8 @@ public:
         // exposed snapshot handle with a lazy mapping; mutating the shared
         // context dictionary would corrupt the pinned native batch owner.
         py::dict result;
-        for (auto key : contexts_[index]) {
-            result[key] = contexts_[index][key];
+        for (auto item : contexts_[index]) {
+            result[item.first] = item.second;
         }
         const auto owner = py::cast(shared_from_this());
         const auto obs_offset = index * kPlayers * observation_dim_;
