@@ -286,7 +286,7 @@ class LobbyVectorEnv:
                 expected_shape = (
                     self.num_envs,
                     self.PLAYERS_PER_LOBBY,
-                    CppTFTLobbyWrapper.ACTION_COMPONENTS,
+                    self.envs[0].ACTION_COMPONENTS,
                 )
                 if actions.shape != expected_shape or actions.dtype not in (np.int64, np.int32):
                     raise ValueError(
@@ -313,7 +313,7 @@ class LobbyVectorEnv:
                     dones = np.array(dones, copy=True)
                     for lobby_index, info in enumerate(infos):
                         env = self.envs[lobby_index]
-                        step_snapshot = CppTFTLobbyWrapper._copy_snapshot_metadata(
+                        step_snapshot = type(env)._copy_snapshot_metadata(
                             info["decision_snapshot"]
                         )
                         info["decision_snapshot"] = step_snapshot
@@ -370,7 +370,7 @@ class LobbyVectorEnv:
                     expected_shape = (
                         self.num_envs,
                         self.PLAYERS_PER_LOBBY,
-                        CppTFTLobbyWrapper.ACTION_COMPONENTS,
+                        self.envs[0].ACTION_COMPONENTS,
                     )
                     if actions.shape != expected_shape or actions.dtype not in (np.int64, np.int32):
                         raise ValueError(
