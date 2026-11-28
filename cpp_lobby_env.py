@@ -432,6 +432,27 @@ class CppTFTLobbyWrapper:
         ]
 
     @classmethod
+    def _as_native_snapshot_mapping(cls, value):
+        if value is None:
+            raise RuntimeError("Snapshot nativo ausente.")
+        if isinstance(value, Mapping):
+            return value
+        return _NativeSnapshotMapping(value)
+
+    @classmethod
+    def _copy_snapshot_metadata(cls, metadata):
+        if not isinstance(metadata, Mapping):
+            raise RuntimeError("Metadados do snapshot nativo inválidos.")
+        copied = dict(metadata)
+        native_snapshot = cls._as_native_snapshot_mapping(
+            copied.get("native_state_snapshot")
+        )
+        copied["native_state_snapshot"] = cls._copy_native_state_snapshot(
+            native_snapshot, copied
+        )
+        return copied
+
+    @classmethod
     def _copy_native_state_snapshot(cls, value, expected_identity):
         if not isinstance(value, Mapping):
             raise RuntimeError("Snapshot nativo estruturado ausente ou inválido.")
