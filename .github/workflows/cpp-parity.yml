@@ -192,7 +192,7 @@ jobs:
 
           # Fetch the exact historical refs; all three profiles run sequentially
           # on this same runner with the same profiler and workload.
-          git fetch --no-tags origin feat/phase-c-573-typed-entity-projection native-decision-batch/589-temporal-history
+          git fetch --no-tags --unshallow origin refs/heads/feat/phase-c-573-typed-entity-projection refs/heads/native-decision-batch/589-temporal-history
           git worktree add --detach "${baseline_dir}" "${BASELINE_SHA}"
           git worktree add --detach "${previous_dir}" "${PREVIOUS_SHA}"
 
