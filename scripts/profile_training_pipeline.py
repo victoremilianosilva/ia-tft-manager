@@ -176,11 +176,13 @@ def install_instrumentation(profiler):
     profiler.wrap(TFTPolicy, "evaluate_actions", "policy.evaluate_actions")
 
     # These are module-level imports used by Trainer.train().
-    profiler.wrap(trainer_module, "build_semantic_batch", "semantic.build_batch")
+    # Production semantic state is projected by the native batch manager.
+    # Time the actual orchestration boundary; the Python player projector is
+    # fixture/fallback-only and is intentionally not required in production.
+    profiler.wrap(trainer_module, "project_semantic_batch",
+                  "semantic.project_batch")
     profiler.wrap(trainer_module, "validate_semantic_batch_alignment",
                   "semantic.validate_alignment")
-    profiler.wrap(semantic_observation, "project_native_player_state",
-                  "semantic.project_player")
     # ActionOutcomeEvents are emitted by the native engine and consumed
     # inside the wrapper; there is no Python module-level builder. Time the
     # actual StepResult consumption/temporal validation boundary instead.
