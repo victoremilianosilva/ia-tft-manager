@@ -1567,37 +1567,20 @@ class Trainer:
                 # 🎭 MÁSCARAS
                 # ====================================================
 
-                # Capture identity for the exact observation/masks used by
-                # this policy decision, before any lobby is advanced.
-                lobby_snapshots = self.vec_env.get_snapshot_metadata()
-                flat_snapshot_metadata = self._expand_lobby_snapshot_metadata(
-                    lobby_snapshots,
-                    self.PLAYERS_PER_LOBBY,
-                    "snapshot da decisão PPO",
-                    include_native_player_state=not self.vec_env.semantic_projection_supported(),
-                )
-                for metadata, observation_hash in zip(
-                    flat_snapshot_metadata,
-                    self._hash_observation_rows(obs),
-                ):
-                    metadata["observation_snapshot_hash"] = observation_hash
-                    metadata["observation_snapshot_hash_algorithm"] = "tft-ppo-observation-row-v1"
-
                 # The previous transition already produced the exact next-state
                 # projection. Reuse it directly; otherwise ask the native batch
                 # for the projection without expanding lobby rows into Python
                 # player dictionaries.
                 if semantic_cache is not None:
-                    semantic_batch = semantic_cache["batch"]
                     ppo_input = semantic_cache["ppo_input"]
                 else:
                     native_payload = self.vec_env.native_ppo_input(
                         self.champion_id_map, self.semantic_state_contract["sha256"]
                     )
                     if native_payload is not None:
-                        semantic_batch = project_semantic_batch(
-                            self.vec_env, flat_snapshot_metadata, self.champion_id_map,
-                            self.semantic_state_contract, lobby_snapshots=lobby_snapshots,
+                        project_semantic_batch(
+                            self.vec_env, None, self.champion_id_map,
+                            self.semantic_state_contract,
                             native_projection=native_payload["semantic_projection"],
                         )
                         ppo_input = NativePPOInputBatch.from_native_payload(
@@ -1605,8 +1588,8 @@ class Trainer:
                         )
                     else:
                         semantic_batch = project_semantic_batch(
-                            self.vec_env, flat_snapshot_metadata, self.champion_id_map,
-                            self.semantic_state_contract, lobby_snapshots=lobby_snapshots,
+                            self.vec_env, None, self.champion_id_map,
+                            self.semantic_state_contract,
                         )
                         ppo_input = NativePPOInputBatch.from_projection(
                             obs,
@@ -1617,52 +1600,20 @@ class Trainer:
                 obs = ppo_input.observations
                 masks = ppo_input.masks
                 semantic_state = ppo_input.semantic_state
-                for metadata, semantic_hash, semantic_identity, entity_identity in zip(
-                    flat_snapshot_metadata, semantic_batch["hashes"], semantic_batch["identities"],
-                    semantic_batch["entity_identity"],
-                ):
-                    metadata["semantic_entity_identity"] = entity_identity
-                    metadata["semantic_identity"] = semantic_identity
-                    metadata["semantic_projection_hash"] = semantic_hash
-                    metadata["semantic_projection_contract_id"] = (
-                        self.semantic_state_contract["contract"]["contract_id"]
-                    )
-                    metadata["semantic_projection_contract_hash"] = (
-                        self.semantic_state_contract["sha256"]
-                    )
-                validate_semantic_batch_alignment(
-                    semantic_batch, flat_snapshot_metadata, self.semantic_state_contract,
-                    self.champion_id_map, reproject=False, verify_catalog=False,
-                )
-                semantic_entities = np.asarray(
-                    semantic_batch["numeric"], dtype=np.float32
-                )[:, SEMANTIC_GLOBAL_FEATURES:SEMANTIC_ITEM_OFFSET].reshape(
-                    -1, SEMANTIC_ENTITY_SLOTS, SEMANTIC_ENTITY_FEATURES
-                )
+                semantic_entities = semantic_state["numeric"][
+                    :, SEMANTIC_GLOBAL_FEATURES:SEMANTIC_ITEM_OFFSET
+                ].reshape(-1, SEMANTIC_ENTITY_SLOTS, SEMANTIC_ENTITY_FEATURES)
                 unknown_semantic_champions = int(
-                    ((semantic_entities[:, :, 0] > 0.5) &
-                     (semantic_entities[:, :, 5] < 0.5)).sum()
+                    (
+                        (semantic_entities[:, :, 0] > 0.5)
+                        & (semantic_entities[:, :, 5] < 0.5)
+                    ).sum().item()
                 )
                 self.writer.add_scalar(
                     "semantic/unknown_occupied_champion_slots",
                     unknown_semantic_champions,
                     update * rollout_steps + step,
                 )
-
-                # Hash the exact post-ablation masks consumed by Actor and
-                # persisted with this action; each player has an independent payload.
-                for metadata, mask_hash in zip(
-                    flat_snapshot_metadata,
-                    self._hash_mask_rows(masks),
-                ):
-                    metadata["mask_snapshot_hash"] = mask_hash
-                    metadata["mask_snapshot_hash_algorithm"] = MASK_SNAPSHOT_HASH_ALGORITHM
-                    metadata["action_contract_id"] = ACTION_CONTRACT_ID
-                    metadata["action_contract_version"] = ACTION_CONTRACT_VERSION
-                    metadata["action_contract_hash"] = ACTION_CONTRACT_HASH
-                    metadata["mask_contract_id"] = MASK_CONTRACT_ID
-                    metadata["mask_contract_version"] = MASK_CONTRACT_VERSION
-                    metadata["mask_contract_hash"] = MASK_CONTRACT_HASH
 
                 # 📊 Quantas opções permaneceram válidas após as máscaras?
                 valid_type_mean = (
@@ -1801,36 +1752,16 @@ class Trainer:
                 # Scope interning to this transition only: a native revision
                 # can be shared between StepResult and next-observation metadata,
                 # but never across different transitions or episodes.
-                transition_native_state_cache = {}
-                flat_result_snapshot_metadata = self._expand_lobby_snapshot_metadata(
-                    [info.get("step_result_snapshot") for info in infos],
-                    self.PLAYERS_PER_LOBBY,
-                    "snapshot de resultado da transição",
-                    native_state_cache=transition_native_state_cache,
-                    include_native_player_state=False,
-                )
-                # Keep native action provenance beside the exact StepResult identity.
-                self._attach_native_action_traces(
-                    flat_result_snapshot_metadata,
-                    infos,
-                    self.PLAYERS_PER_LOBBY,
-                )
-
-                next_lobby_snapshots = [info.get("next_snapshot") for info in infos]
-                flat_next_snapshot_metadata = self._expand_lobby_snapshot_metadata(
-                    next_lobby_snapshots,
-                    self.PLAYERS_PER_LOBBY,
-                    "snapshot da próxima observação",
-                    native_state_cache=transition_native_state_cache,
-                    include_native_player_state=not self.vec_env.semantic_projection_supported(),
+                next_lobby_snapshots = tuple(
+                    info.get("next_snapshot") for info in infos
                 )
                 native_next_payload = self.vec_env.native_ppo_input(
                     self.champion_id_map, self.semantic_state_contract["sha256"]
                 )
                 if native_next_payload is not None:
-                    next_semantic_batch = project_semantic_batch(
-                        self.vec_env, flat_next_snapshot_metadata, self.champion_id_map,
-                        self.semantic_state_contract, lobby_snapshots=next_lobby_snapshots,
+                    project_semantic_batch(
+                        self.vec_env, None, self.champion_id_map,
+                        self.semantic_state_contract,
                         native_projection=native_next_payload["semantic_projection"],
                     )
                     next_ppo_input = NativePPOInputBatch.from_native_payload(
@@ -1838,7 +1769,7 @@ class Trainer:
                     )
                 else:
                     next_semantic_batch = project_semantic_batch(
-                        self.vec_env, flat_next_snapshot_metadata, self.champion_id_map,
+                        self.vec_env, None, self.champion_id_map,
                         self.semantic_state_contract, lobby_snapshots=next_lobby_snapshots,
                     )
                     next_ppo_input = NativePPOInputBatch.from_projection(
@@ -1847,27 +1778,26 @@ class Trainer:
                         next_semantic_batch,
                         self.device,
                     )
-                for metadata, semantic_hash, semantic_identity, entity_identity in zip(
-                    flat_next_snapshot_metadata, next_semantic_batch["hashes"], next_semantic_batch["identities"],
-                    next_semantic_batch["entity_identity"],
-                ):
-                    metadata["semantic_entity_identity"] = entity_identity
-                    metadata["semantic_identity"] = semantic_identity
-                    metadata["semantic_projection_hash"] = semantic_hash
-                    metadata["semantic_projection_contract_id"] = (
-                        self.semantic_state_contract["contract"]["contract_id"]
+                action_contexts = next_ppo_input.action_contexts
+                if not action_contexts:
+                    action_contexts = tuple(
+                        info.get("action_context") for info in infos
                     )
-                    metadata["semantic_projection_contract_hash"] = (
-                        self.semantic_state_contract["sha256"]
-                    )
-                validate_semantic_batch_alignment(
-                    next_semantic_batch, flat_next_snapshot_metadata, self.semantic_state_contract,
-                    self.champion_id_map, reproject=False, verify_catalog=False,
-                )
-                semantic_cache = {
-                    "batch": next_semantic_batch,
-                    "ppo_input": next_ppo_input,
+                native_transition_metadata = {
+                    "contract_id": "tft.native-rollout-transition",
+                    "contract_version": 1,
+                    "decision_input": ppo_input,
+                    "action_contexts": tuple(action_contexts),
+                    "next_input": next_ppo_input,
+                    "next_snapshots": next_lobby_snapshots,
+                    "action_contract_id": ACTION_CONTRACT_ID,
+                    "action_contract_version": ACTION_CONTRACT_VERSION,
+                    "action_contract_hash": ACTION_CONTRACT_HASH,
+                    "mask_contract_id": MASK_CONTRACT_ID,
+                    "mask_contract_version": MASK_CONTRACT_VERSION,
+                    "mask_contract_hash": MASK_CONTRACT_HASH,
                 }
+                semantic_cache = {"ppo_input": next_ppo_input}
 
                 # Resultado final, colocação e duração de cada partida.
                 for lobby_idx, info in enumerate(infos):
@@ -2052,10 +1982,8 @@ class Trainer:
                     masks,
                     trajectory_valid=transition_valid,
                     optimization_valid=transition_valid,
-                    snapshot_metadata=flat_snapshot_metadata,
-                    result_snapshot_metadata=flat_result_snapshot_metadata,
-                    next_snapshot_metadata=flat_next_snapshot_metadata,
                     semantic_state=semantic_state,
+                    native_metadata=native_transition_metadata,
                 )
 
                 # ====================================================
