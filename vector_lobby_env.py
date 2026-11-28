@@ -285,6 +285,65 @@ class LobbyVectorEnv:
                 f"esperava {self.num_envs}."
             )
 
+        if isinstance(actions, np.ndarray) and self.supports_native_action_batch():
+            try:
+                expected_shape = (
+                    self.num_envs,
+                    self.PLAYERS_PER_LOBBY,
+                    CppTFTLobbyWrapper.ACTION_COMPONENTS,
+                )
+                if actions.shape != expected_shape or actions.dtype not in (np.int64, np.int32):
+                    raise ValueError(
+                        f"Native action batch must be int64/int32 {expected_shape}; "
+                        f"received {actions.dtype} {actions.shape}."
+                    )
+                if not actions.flags.c_contiguous:
+                    raise ValueError("Native action batch must be C-contiguous.")
+
+                native_batch = self._batch_manager.step_array(actions)
+                self._last_native_batch = native_batch
+                if not self._validate_native_batch(native_batch):
+                    raise RuntimeError("NativeDecisionBatch returned an invalid step carrier.")
+
+                infos = list(native_batch.lobby_results)
+                observations = np.asarray(native_batch.observations, dtype=np.float32)
+                rewards = np.asarray(native_batch.rewards, dtype=np.float32)
+                dones = np.asarray(native_batch.dones, dtype=np.bool_)
+                lobby_done = np.asarray(native_batch.lobby_done, dtype=np.bool_)
+
+                if bool(lobby_done.any()):
+                    # Only auto-reset boundaries require Python snapshot wrapping.
+                    observations = np.array(observations, copy=True)
+                    dones = np.array(dones, copy=True)
+                    for lobby_index, info in enumerate(infos):
+                        env = self.envs[lobby_index]
+                        step_snapshot = CppTFTLobbyWrapper._copy_snapshot_metadata(
+                            info["decision_snapshot"]
+                        )
+                        info["decision_snapshot"] = step_snapshot
+                        if lobby_done[lobby_index]:
+                            info["lobby_done"] = True
+                            info["finished"] = True
+                            info["step_result_snapshot"] = step_snapshot
+                            info["terminal_snapshot"] = step_snapshot
+                            info["final_state"] = env.get_public_state()
+                            observations[lobby_index] = env.reset()
+                            reset_snapshot = env.get_snapshot_metadata()
+                            info["next_snapshot"] = reset_snapshot
+                            info["reset_info"] = {
+                                "decision_snapshot": reset_snapshot,
+                            }
+                            dones[lobby_index, :] = True
+                        else:
+                            info["next_snapshot"] = step_snapshot
+
+                self._requires_full_reset = False
+                return observations, rewards, dones, infos
+            except Exception:
+                self._requires_full_reset = True
+                self._invalidate_all_wrapper_snapshots()
+                raise
+
         try:
             all_obs = []
             all_rewards = []
