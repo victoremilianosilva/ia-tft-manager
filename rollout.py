@@ -573,14 +573,13 @@ class RolloutBuffer:
             )
 
         if self.ptr > 0:
-            previous_has_identity = (
-                self._metadata_records[0] is not None
-                or self._native_metadata_records[0] is not None
-            )
-            current_has_identity = all(supplied_groups) or native_metadata_present
-            if previous_has_identity != current_has_identity:
+            previous_native = self._native_metadata_records[0] is not None
+            previous_expanded = self._metadata_records[0] is not None
+            current_native = native_metadata_present
+            current_expanded = all(supplied_groups)
+            if previous_native != current_native or previous_expanded != current_expanded:
                 raise ValueError(
-                    "O rollout não pode misturar transições com e sem identidade."
+                    "O rollout não pode misturar modos de identidade nativa e expandida."
                 )
 
         normalized_groups = {}
