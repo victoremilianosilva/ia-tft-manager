@@ -129,6 +129,9 @@ class RolloutBuffer:
         # Compact per-transition sidecar. Each row owns one decision/result/next
         # record; equal result/next envelopes share one owned object.
         self._metadata_records = [None for _ in range(self.num_steps)]
+        # Native transitions retain one lobby-level sidecar with pinned C++
+        # owners; no per-player snapshot dictionaries or deepcopy are created.
+        self._native_metadata_records = [None for _ in range(self.num_steps)]
         # Temporal facts are scalar/compact sidecar rows, not copied snapshots.
         self._temporal_records = [None for _ in range(self.num_steps)]
         self._temporal_seen_by_agent = {}
@@ -300,6 +303,7 @@ class RolloutBuffer:
         semantic_state=None,
         trajectory_valid=None,
         optimization_valid=None,
+        native_metadata=None,
     ):
         """
         Adiciona uma transição de todos os agentes.
