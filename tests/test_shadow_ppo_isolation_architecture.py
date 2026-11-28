@@ -89,7 +89,8 @@ class NativeStrategicPpoContractTests(unittest.TestCase):
     def test_trainer_passes_semantic_state_to_ppo_and_rollout(self):
         self.assertIn("build_semantic_batch(", self.trainer)
         self.assertIn("semantic_state=semantic_state", self.trainer)
-        self.assertIn("semantic_state=next_semantic_state", self.trainer)
+        self.assertIn("next_ppo_input = NativePPOInputBatch.from_", self.trainer)
+        self.assertIn("get_value(native_input=next_ppo_input)", self.trainer)
         self.assertIn("semantic_state=sample_semantic_state", self.trainer)
         self.assertIn("Native PPO rollout requires semantic_state v8", self.rollout)
         self.assertIn("if semantic_state is None:", self.rollout)
