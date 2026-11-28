@@ -1776,9 +1776,6 @@ class Trainer:
                 # Scope interning to this transition only: a native revision
                 # can be shared between StepResult and next-observation metadata,
                 # but never across different transitions or episodes.
-                next_lobby_snapshots = tuple(
-                    info.get("next_snapshot") for info in infos
-                )
                 native_next_payload = self.vec_env.native_ppo_input(
                     self.champion_id_map, self.semantic_state_contract["sha256"]
                 )
@@ -1786,7 +1783,18 @@ class Trainer:
                     next_ppo_input = NativePPOInputBatch.from_native_payload(
                         native_next_payload, self.device
                     )
+                    # Typed per-lobby contexts pin only the native snapshot,
+                    # not the batch's observation/mask/semantic carriers.
+                    next_snapshots = tuple(next_ppo_input.decision_contexts)
+                    action_contexts = NativePPOInputBatch.compact_action_contexts(
+                        next_ppo_input.action_contexts
+                    )
                 else:
+                    # Only auto-reset transitions need the cold snapshot mapping
+                    # fallback; normal steps stay entirely on typed native views.
+                    next_lobby_snapshots = tuple(
+                        info.get("next_snapshot") for info in infos
+                    )
                     next_semantic_batch = project_semantic_batch(
                         self.vec_env, None, self.champion_id_map,
                         self.semantic_state_contract, lobby_snapshots=next_lobby_snapshots,
@@ -1797,10 +1805,9 @@ class Trainer:
                         next_semantic_batch,
                         self.device,
                     )
-                action_contexts = next_ppo_input.action_contexts
-                if not action_contexts:
-                    action_contexts = tuple(
-                        info.get("action_context") for info in infos
+                    next_snapshots = next_lobby_snapshots
+                    action_contexts = NativePPOInputBatch.compact_action_contexts(
+                        tuple(info.get("action_context") for info in infos)
                     )
                 native_transition_metadata = {
                     "contract_id": "tft.native-rollout-transition",
@@ -1819,7 +1826,7 @@ class Trainer:
                     "next_entity_identity": tuple(next_ppo_input.entity_identity),
                     "next_contract_id": next_ppo_input.contract_id,
                     "next_contract_hash": next_ppo_input.contract_hash,
-                    "next_snapshots": next_lobby_snapshots,
+                    "next_snapshots": next_snapshots,
                     "action_contract_id": ACTION_CONTRACT_ID,
                     "action_contract_version": ACTION_CONTRACT_VERSION,
                     "action_contract_hash": ACTION_CONTRACT_HASH,
