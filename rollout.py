@@ -723,8 +723,10 @@ class RolloutBuffer:
                                for anchor in (*decision_anchors, *result_anchors))
                     ):
                         raise ValueError(f"Causal anchors inválidos na transição {index}.")
+                    # Decision anchors belong to the history observed before this
+                    # action. Result anchors may point at facts emitted by this very
+                    # transition, so they must not be classified as prior duplicates.
                     known_temporal_ids.update(decision_anchors)
-                    known_temporal_ids.update(result_anchors)
                     for event_index, event in enumerate(temporal_events):
                         if not isinstance(event, dict):
                             raise TypeError(f"temporal_events[{event_index}] deve ser um dicionário.")
@@ -767,6 +769,9 @@ class RolloutBuffer:
                                 raise ValueError(f"Referência causal temporal inválida na transição {index}.")
                     if action_event["event_id"] not in action_temporal_ids:
                         raise ValueError(f"ActionOutcomeEvent sem referência no histórico temporal da transição {index}.")
+                    if any(anchor not in known_temporal_ids and anchor not in temporal_ids
+                           for anchor in result_anchors):
+                        raise ValueError(f"Causal anchor do resultado sem evento observado na transição {index}.")
                     ordered_temporal_ids = list(prior_temporal_ids)
                     for anchor in (*decision_anchors, *result_anchors):
                         if anchor not in ordered_temporal_ids:
