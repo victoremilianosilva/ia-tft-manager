@@ -179,13 +179,12 @@ class NativePPOInputBatch:
             "action_mask_layout", "action_traces", "action_outcome_events",
             "temporal_events",
         )
-        for lobby_index, context in enumerate(rollout_action_contexts):
+        if rollout_action_contexts:
+            context = rollout_action_contexts[0]
             if not isinstance(context, Mapping) or any(
                 field not in context for field in rollout_context_fields
             ):
-                raise ValueError(
-                    f"Native PPO rollout action context is incomplete for lobby={lobby_index}."
-                )
+                raise ValueError("Native PPO rollout action context is incomplete.")
         semantic_state = dict(base.semantic_state)
         semantic_state["action_contexts"] = action_contexts
         semantic_state["decision_contexts"] = decision_contexts
