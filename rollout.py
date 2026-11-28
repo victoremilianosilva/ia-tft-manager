@@ -508,26 +508,53 @@ class RolloutBuffer:
                 or native_metadata.get("contract_version") != 1
             ):
                 raise ValueError("Unsupported native rollout transition contract.")
-            decision_input = native_metadata.get("decision_input")
-            next_input = native_metadata.get("next_input")
+            decision_identities = native_metadata.get("decision_identities")
+            decision_hashes = native_metadata.get("decision_hashes")
+            decision_entity_identity = native_metadata.get("decision_entity_identity")
+            next_identities = native_metadata.get("next_identities")
+            next_hashes = native_metadata.get("next_hashes")
+            next_entity_identity = native_metadata.get("next_entity_identity")
             action_contexts = native_metadata.get("action_contexts")
             next_snapshots = native_metadata.get("next_snapshots")
             if self.num_envs % 8 != 0:
                 raise ValueError("Native rollout agents must be grouped in complete eight-player lobbies.")
             lobby_count = self.num_envs // 8
-            for name, batch in (("decision_input", decision_input), ("next_input", next_input)):
+            for name, values in (
+                ("decision_identities", decision_identities),
+                ("decision_hashes", decision_hashes),
+                ("decision_entity_identity", decision_entity_identity),
+                ("next_identities", next_identities),
+                ("next_hashes", next_hashes),
+                ("next_entity_identity", next_entity_identity),
+            ):
                 if (
-                    getattr(batch, "contract_id", None) != "tft.ppo.semantic-native-state.v8"
-                    or not isinstance(getattr(batch, "contract_hash", None), str)
-                    or len(batch.contract_hash) != 64
-                    or not isinstance(getattr(batch, "identities", None), Sequence)
-                    or len(batch.identities) != self.num_envs
-                    or not isinstance(getattr(batch, "hashes", None), Sequence)
-                    or len(batch.hashes) != self.num_envs
-                    or not isinstance(getattr(batch, "entity_identity", None), Sequence)
-                    or len(batch.entity_identity) != self.num_envs
+                    not isinstance(values, Sequence)
+                    or isinstance(values, (str, bytes))
+                    or len(values) != self.num_envs
                 ):
-                    raise ValueError(f"Native rollout {name} does not satisfy the semantic v8 row contract.")
+                    raise ValueError(f"Native rollout {name} must contain one compact row per agent.")
+            for name, contract_id, contract_hash in (
+                ("decision", native_metadata.get("decision_contract_id"), native_metadata.get("decision_contract_hash")),
+                ("next", native_metadata.get("next_contract_id"), native_metadata.get("next_contract_hash")),
+            ):
+                if (
+                    contract_id != "tft.ppo.semantic-native-state.v8"
+                    or not isinstance(contract_hash, str)
+                    or len(contract_hash) != 64
+                    or any(character not in "0123456789abcdef" for character in contract_hash.lower())
+                ):
+                    raise ValueError(f"Native rollout {name} semantic contract is invalid.")
+            if (
+                not isinstance(decision_identities[0], Mapping)
+                or not isinstance(next_identities[0], Mapping)
+                or not isinstance(decision_entity_identity[0], Mapping)
+                or not isinstance(next_entity_identity[0], Mapping)
+                or not isinstance(decision_hashes[0], str)
+                or not isinstance(next_hashes[0], str)
+                or len(decision_hashes[0]) != 64
+                or len(next_hashes[0]) != 64
+            ):
+                raise ValueError("Native rollout compact identity/hash samples are invalid.")
             if (
                 not isinstance(action_contexts, Sequence)
                 or isinstance(action_contexts, (str, bytes))
@@ -559,7 +586,7 @@ class RolloutBuffer:
                 raise ValueError("Native rollout action context is incomplete.")
             if not isinstance(next_snapshot, Mapping) or next_snapshot.get("native_state_snapshot") is None:
                 raise ValueError("Native rollout next snapshot has no pinned native owner.")
-            next_identity = next_input.identities[0]
+            next_identity = next_identities[0]
             if not isinstance(next_identity, Mapping):
                 raise TypeError("Native rollout next identity must be a mapping.")
             if (
@@ -1161,14 +1188,16 @@ class RolloutBuffer:
         if native is not None:
             lobby_index = env_index // 8
             player_index = env_index % 8
-            decision_input = native["decision_input"]
-            next_input = native["next_input"]
             return {
                 "native_metadata": native,
                 "lobby_index": lobby_index,
                 "player_index": player_index,
-                "decision_identity": decision_input.identities[env_index],
-                "next_identity": next_input.identities[env_index],
+                "decision_identity": native["decision_identities"][env_index],
+                "decision_hash": native["decision_hashes"][env_index],
+                "decision_entity_identity": native["decision_entity_identity"][env_index],
+                "next_identity": native["next_identities"][env_index],
+                "next_hash": native["next_hashes"][env_index],
+                "next_entity_identity": native["next_entity_identity"][env_index],
                 "action_context": native["action_contexts"][lobby_index],
                 "next_snapshot": native["next_snapshots"][lobby_index],
             }
