@@ -949,6 +949,7 @@ class Trainer:
             self.num_envs, self.PLAYERS_PER_LOBBY, self.ACTION_DIM
         )
 
+    # Compatibility-only; production uses the contiguous native action carrier.
     def _actions_to_lobby_format(
         self,
         actions,
