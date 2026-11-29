@@ -12,7 +12,7 @@ from semantic_observation import (
     semantic_item_state_tensors,
     validate_semantic_state_checkpoint_contract,
 )
-from trainer import project_semantic_batch
+from native_ppo_input import NativePPOInputBatch
 from action_contract import (
     MASK_SHAPES,
     build_action_mask_checkpoint_contract,
@@ -504,7 +504,7 @@ def test_native_semantic_projection_matches_oracle_for_item_inventory_and_shop_r
 
 
 
-def test_native_projection_flows_through_ppo_rollout_and_v8_checkpoint(tmp_path, monkeypatch):
+def test_native_projection_flows_through_ppo_rollout_and_v8_checkpoint(tmp_path):
     root = Path(__file__).resolve().parents[1]
     item_catalog = root / "data" / "itens.json"
     manager = _NativeLobbyBatchManager(1, 7350, "", str(item_catalog))
@@ -519,40 +519,16 @@ def test_native_projection_flows_through_ppo_rollout_and_v8_checkpoint(tmp_path,
         batch_manager=manager,
     )
     try:
-        observations = env.reset(seed=87350)
+        env.reset(seed=87350)
         catalog_map = env.envs[0].get_champion_id_map()
         semantic_contract = build_semantic_state_checkpoint_contract(catalog_map)
-
-        def reject_python_projection(*_args, **_kwargs):
-            raise AssertionError("production native PPO must not use Python semantic reconstruction")
-
-        lobby_snapshots = env.get_snapshot_metadata()
-        semantic_batch = project_semantic_batch(
-            env, catalog_map, semantic_contract, lobby_snapshots=lobby_snapshots,
-        )
-
-        obs = torch.as_tensor(observations.reshape(8, -1), dtype=torch.float32)
-        mask_rows = env.envs[0].get_action_masks()
-        masks = {
-            name: torch.as_tensor(
-                np.stack([row[name] for row in mask_rows]), dtype=torch.bool
-            )
-            for name in MASK_SHAPES
-        }
-        semantic_numeric = torch.from_numpy(semantic_batch["numeric"])
-        semantic_state = {
-            "numeric": semantic_numeric,
-            "items": semantic_item_state_tensors(
-                semantic_numeric,
-                trait_ids=torch.from_numpy(semantic_batch["trait_ids"]),
-            ),
-            "champion_ids": torch.from_numpy(semantic_batch["champion_ids"]),
-            "entity_identity": semantic_batch["entity_identity"],
-            "identities": semantic_batch["identities"],
-            "hashes": semantic_batch["hashes"],
-            "contract_id": semantic_batch["contract_id"],
-            "contract_hash": semantic_batch["contract_hash"],
-        }
+        native_payload = env.native_ppo_input(catalog_map, semantic_contract["sha256"])
+        assert native_payload is not None
+        ppo_input = NativePPOInputBatch.from_native_payload(native_payload, torch.device("cpu"))
+        obs = ppo_input.observations
+        masks = ppo_input.masks
+        semantic_state = ppo_input.semantic_state
+        semantic_numeric = semantic_state["numeric"]
 
         policy = TFTPolicy(
             obs_dim=obs.shape[-1],
