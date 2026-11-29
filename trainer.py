@@ -53,6 +53,10 @@ from reward_contract import (
 )
 from ppo import PPOTrainer, exponential_schedule_value
 from semantic_observation import (
+    SEMANTIC_GLOBAL_FEATURES,
+    SEMANTIC_ITEM_OFFSET,
+    SEMANTIC_ENTITY_SLOTS,
+    SEMANTIC_ENTITY_FEATURES,
     build_semantic_state_checkpoint_contract,
     catalog_identity,
     validate_semantic_state_checkpoint_contract,
