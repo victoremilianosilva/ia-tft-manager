@@ -1005,7 +1005,7 @@ class Trainer:
                     lobby_dones_raw,
                     infos
                 ) = self.vec_env.step(
-                    lobby_actions
+                    lobby_actions, return_observations=False,
                 )
 
                 # Reward/done belong to the Engine step result; next_obs may
@@ -1024,15 +1024,17 @@ class Trainer:
                     # not the batch's observation/mask/semantic carriers.
                     next_snapshots = tuple(next_ppo_input.decision_contexts)
                     # NativeDecisionBatch already compacts factual rollout contexts in C++.
-                    action_contexts = (
-                        next_ppo_input.rollout_action_contexts
-                        or NativePPOInputBatch.compact_action_contexts(
-                            next_ppo_input.action_contexts
+                    action_contexts = next_ppo_input.rollout_action_contexts
+                    if not action_contexts:
+                        raise RuntimeError(
+                            "NativeDecisionBatch must produce compact rollout action contexts."
                         )
-                    )
                 else:
-                    # Only auto-reset transitions need the cold snapshot mapping
-                    # fallback; normal steps stay entirely on typed native views.
+                    # Only terminal auto-reset transitions may use the cold snapshot mapping fallback.
+                    if not any(bool(info.get("lobby_done", False)) for info in infos):
+                        raise RuntimeError("Native PPO input disappeared without a terminal reset boundary.")
+                    if next_obs_raw is None:
+                        raise RuntimeError("Terminal native reset must return observations for semantic projection.")
                     next_lobby_snapshots = tuple(
                         info.get("next_snapshot") for info in infos
                     )
