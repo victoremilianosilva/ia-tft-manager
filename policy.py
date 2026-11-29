@@ -5,6 +5,7 @@ import torch.nn.functional as F
 from torch.distributions import Categorical
 
 from action_contract import (
+    ACTION_DIMS,
     MASK_SHAPES,
     CRITIC_MASK_FEATURE_DIM,
     CRITIC_MASK_EMBED_DIM,
