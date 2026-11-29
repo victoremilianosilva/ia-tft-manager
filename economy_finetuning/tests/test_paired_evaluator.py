@@ -7,12 +7,12 @@ import torch
 
 from economy_finetuning.finetune import _load_checkpoint
 from action_contract import (
+    ACTION_DIMS,
     MASK_SHAPES,
     build_action_mask_checkpoint_contract,
     build_critic_mask_input_checkpoint_contract,
 )
 from reward_contract import build_reward_checkpoint_contract
-from action_contract import ACTION_DIMS
 from policy import TFTPolicy
 from semantic_observation import catalog_identity, build_semantic_state_checkpoint_contract
 from economy_finetuning.paired_evaluator import (
