@@ -24,6 +24,7 @@ from checkpoint_contract import (
 from policy import ACTION_DIMS, TFTPolicy
 from reward_contract import build_reward_checkpoint_contract
 from rollout import RolloutBuffer
+from native_ppo_input import PackedActionMaskViews
 from vector_lobby_env import LobbyVectorEnv
 
 
@@ -558,7 +559,10 @@ def test_native_projection_flows_through_ppo_rollout_and_v8_checkpoint(tmp_path)
             device="cpu", mask_shapes=MASK_SHAPES, require_semantic_state=True,
         )
         rollout.add(
-            obs, actions, logprobs, torch.zeros(8), torch.zeros(8), values, masks,
+            obs, actions, logprobs, torch.zeros(8), torch.zeros(8), values,
+            PackedActionMaskViews(torch.cat(
+                [masks[name].reshape(8, -1) for name in MASK_SHAPES], dim=1
+            )),
             semantic_state=semantic_state,
         )
         minibatch = next(rollout.get_batches(batch_size=8))
