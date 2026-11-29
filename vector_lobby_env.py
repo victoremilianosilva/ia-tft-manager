@@ -267,7 +267,7 @@ class LobbyVectorEnv:
             snapshots.append(dict(getter()) if callable(getter) else None)
         return snapshots
 
-    def step(self, actions):
+    def step(self, actions, *, return_observations=True):
         """
         Entrada:
             actions: [lobby][jogador]
@@ -314,12 +314,16 @@ class LobbyVectorEnv:
                     raise RuntimeError("NativeDecisionBatch returned an invalid step carrier.")
 
                 infos = list(native_batch.lobby_results)
-                observations = np.asarray(native_batch.observations, dtype=np.float32)
                 rewards = np.asarray(native_batch.rewards, dtype=np.float32)
                 dones = np.asarray(native_batch.dones, dtype=np.bool_)
                 lobby_done = np.asarray(native_batch.lobby_done, dtype=np.bool_)
+                terminal_reset = bool(lobby_done.any())
+                observations = (
+                    np.asarray(native_batch.observations, dtype=np.float32)
+                    if return_observations or terminal_reset else None
+                )
 
-                if bool(lobby_done.any()):
+                if terminal_reset:
                     # Only auto-reset boundaries require Python snapshot wrapping.
                     observations = np.array(observations, copy=True)
                     dones = np.array(dones, copy=True)
