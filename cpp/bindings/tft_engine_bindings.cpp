@@ -1410,6 +1410,12 @@ public:
         placement_rewards_ = py::array_t<float>({lobby_count, static_cast<py::ssize_t>(kPlayers)});
         dones_ = py::array_t<bool>({lobby_count, static_cast<py::ssize_t>(kPlayers)});
         lobby_done_ = py::array_t<bool>(lobby_count);
+        terminal_placements_ = py::array_t<std::int32_t>({lobby_count, static_cast<py::ssize_t>(kPlayers)});
+        terminal_ranking_ = py::array_t<std::int32_t>({lobby_count, static_cast<py::ssize_t>(kPlayers)});
+        terminal_rounds_ = py::array_t<std::int32_t>(lobby_count);
+        std::fill(terminal_placements_.mutable_data(), terminal_placements_.mutable_data() + results.size() * kPlayers, -1);
+        std::fill(terminal_ranking_.mutable_data(), terminal_ranking_.mutable_data() + results.size() * kPlayers, -1);
+        std::fill(terminal_rounds_.mutable_data(), terminal_rounds_.mutable_data() + results.size(), -1);
 
         for (std::size_t lobby = 0; lobby < results.size(); ++lobby) {
             auto& row = results[lobby];
@@ -1425,6 +1431,25 @@ public:
             for (std::size_t player = 0; player < kPlayers; ++player)
                 dones_.mutable_data()[offset + player] = row.dones[player] != 0;
             lobby_done_.mutable_data()[lobby] = row.lobby_done;
+            if (row.lobby_done) {
+                terminal_rounds_.mutable_data()[lobby] = static_cast<std::int32_t>(row.round);
+                std::vector<std::pair<std::int32_t, std::int32_t>> ranked_players;
+                ranked_players.reserve(kPlayers);
+                for (const auto& player : row.players) {
+                    if (!player.placement.has_value()) continue;
+                    const auto player_id = player.player_id;
+                    const auto placement = *player.placement;
+                    if (player_id < 0 || player_id >= static_cast<std::int32_t>(kPlayers)
+                        || placement < 1 || placement > static_cast<std::int32_t>(kPlayers)) {
+                        throw std::runtime_error("Terminal placement fora do contrato nativo.");
+                    }
+                    terminal_placements_.mutable_data()[lobby * kPlayers + static_cast<std::size_t>(player_id)] = placement;
+                    ranked_players.emplace_back(placement, player_id);
+                }
+                std::sort(ranked_players.begin(), ranked_players.end());
+                for (std::size_t rank = 0; rank < ranked_players.size(); ++rank)
+                    terminal_ranking_.mutable_data()[lobby * kPlayers + rank] = ranked_players[rank].second;
+            }
             contexts_.push_back(step_to_dict(std::move(row), false));
         }
         make_read_only();
@@ -1442,6 +1467,9 @@ public:
     py::array placement_rewards() const { return placement_rewards_; }
     py::array dones() const { return dones_; }
     py::array lobby_done() const { return lobby_done_; }
+    py::array terminal_placements() const { return terminal_placements_; }
+    py::array terminal_ranking() const { return terminal_ranking_; }
+    py::array terminal_rounds() const { return terminal_rounds_; }
 
     std::shared_ptr<tft::NativeDecisionContext> native_context(std::size_t index) const {
         if (index >= contexts_.size())
@@ -1691,6 +1719,9 @@ private:
             placement_rewards_.attr("setflags")(false);
             dones_.attr("setflags")(false);
             lobby_done_.attr("setflags")(false);
+            terminal_placements_.attr("setflags")(false);
+            terminal_ranking_.attr("setflags")(false);
+            terminal_rounds_.attr("setflags")(false);
         }
     }
 
@@ -1706,6 +1737,9 @@ private:
     py::array_t<float> placement_rewards_;
     py::array_t<bool> dones_;
     py::array_t<bool> lobby_done_;
+    py::array_t<std::int32_t> terminal_placements_;
+    py::array_t<std::int32_t> terminal_ranking_;
+    py::array_t<std::int32_t> terminal_rounds_;
 };
 
 // Native sequential owner of independent complete-lobby Engines.
@@ -2452,6 +2486,9 @@ PYBIND11_MODULE(tft_engine, module) {
         .def_property_readonly("placement_rewards", &NativeDecisionBatch::placement_rewards)
         .def_property_readonly("dones", &NativeDecisionBatch::dones)
         .def_property_readonly("lobby_done", &NativeDecisionBatch::lobby_done)
+        .def_property_readonly("terminal_placements", &NativeDecisionBatch::terminal_placements)
+        .def_property_readonly("terminal_ranking", &NativeDecisionBatch::terminal_ranking)
+        .def_property_readonly("terminal_rounds", &NativeDecisionBatch::terminal_rounds)
         .def("lobby_result", &NativeDecisionBatch::lobby_result, py::arg("index"))
         .def_property_readonly("lobby_results", &NativeDecisionBatch::lobby_results)
         .def("action_context", &NativeDecisionBatch::action_context, py::arg("lobby_index"))
