@@ -216,7 +216,7 @@ def test_native_semantic_projection_matches_oracle_after_physical_duplicate_upgr
 
         actions = [[6, 0, 0, 0, 0, 0] for _ in range(8)]
         actions[0] = [0, 0, 0, 0, 0, 0]
-        env.step([actions])
+        env.step(np.ascontiguousarray([actions], dtype=np.int64))
 
         after = native_engine.get_audit_snapshot()["players"][0]
         upgraded = [
@@ -278,24 +278,16 @@ def test_terminal_auto_reset_next_snapshot_uses_native_semantic_projection():
         env.reset(seed=87311)
         catalog_map = env.envs[0].get_champion_id_map()
         contract = build_semantic_state_checkpoint_contract(catalog_map)
-        wrapper = env.envs[0]
-        consume = wrapper._consume_step_result
-
-        def force_terminal_boundary(result, source_snapshot):
-            observations, rewards, _native_done, info = consume(result, source_snapshot)
-            return observations, rewards, True, info
-
-        wrapper._consume_step_result = force_terminal_boundary
-        # This lifecycle test deliberately synthesizes a terminal boundary at
-        # the wrapper contract. Keep the aggregate manager for the subsequent
-        # native projection-from-snapshots assertion, but use the wrapper step
-        # adapter here so the synthetic terminal signal is the tested source.
-        aggregate_manager = env._batch_manager
-        env._batch_manager = None
-        try:
-            _, _, dones, infos = env.step([[[6, 0, 0, 0, 0, 0] for _ in range(8)]])
-        finally:
-            env._batch_manager = aggregate_manager
+        # Create a genuine terminal boundary in the native Engine instead
+        # of monkeypatching the retired per-lobby wrapper step path.
+        engine = manager.engine(0)
+        for player_id in range(1, 8):
+            assert engine.set_player_alive_for_testing(player_id, False)
+        terminal_actions = np.ascontiguousarray(
+            [[[6, 0, 0, 0, 0, 0] for _ in range(8)]],
+            dtype=np.int64,
+        )
+        _, _, dones, infos = env.step(terminal_actions)
         assert bool(dones.all())
         next_snapshots = [info["next_snapshot"] for info in infos]
         native = env.semantic_projection_from_snapshots(
