@@ -262,12 +262,12 @@ class RolloutBuffer:
         mask_width = 0
         mask_shapes = MASK_SHAPES if mask_shapes is None else mask_shapes
         for name, shape in mask_shapes.items():
-                normalized_shape = tuple(int(dimension) for dimension in shape)
-                if not normalized_shape or any(dimension <= 0 for dimension in normalized_shape):
-                    raise ValueError(f"Invalid action mask shape for '{name}': {normalized_shape}")
-                self._mask_shapes[name] = normalized_shape
-                self._mask_offsets[name] = (mask_width, prod(normalized_shape))
-                mask_width += prod(normalized_shape)
+            normalized_shape = tuple(int(dimension) for dimension in shape)
+            if not normalized_shape or any(dimension <= 0 for dimension in normalized_shape):
+                raise ValueError(f"Invalid action mask shape for '{name}': {normalized_shape}")
+            self._mask_shapes[name] = normalized_shape
+            self._mask_offsets[name] = (mask_width, prod(normalized_shape))
+            mask_width += prod(normalized_shape)
 
         self._mask_buffer = torch.zeros(
             (self.num_steps, self.num_envs, mask_width),
