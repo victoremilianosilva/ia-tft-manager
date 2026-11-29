@@ -1166,7 +1166,8 @@ class TFTPolicy(nn.Module):
         semantic_entities = self._semantic_entity_features(semantic_state, obs)
         device = obs.device
         batch_size = obs.shape[0]
-        player_diagnostics = [[] for _ in range(batch_size)]
+        collect_player_diagnostics = collect_diagnostics or collect_entropy_diagnostics
+        player_diagnostics = [[] for _ in range(batch_size)] if collect_player_diagnostics else None
         bench_candidate_features, shop_candidate_features = self._candidate_features(
             obs, semantic_state, semantic_entities=semantic_entities
         )
@@ -1178,9 +1179,13 @@ class TFTPolicy(nn.Module):
             obs, semantic_state, semantic_entities=semantic_entities
         )
 
-        def record_distribution(name, logits, chosen, row_indices, applied_mask=None):
+        def record_distribution(name, logits, chosen, row_mask, applied_mask=None):
             if not collect_diagnostics and not collect_entropy_diagnostics:
                 return
+            row_indices = (
+                torch.arange(batch_size, device=device)
+                if row_mask is None else torch.where(row_mask)[0]
+            )
             probabilities = torch.softmax(logits, dim=-1).detach()
             selected = chosen.detach().long()
             row_ids = row_indices.detach().long().tolist()
@@ -1260,7 +1265,7 @@ class TFTPolicy(nn.Module):
         type_entropy = type_dist.entropy()
         record_distribution(
             "type", type_logits, action_type,
-            torch.arange(batch_size, device=device),
+            None,
             masks.get("type_mask") if masks is not None else None,
         )
 
@@ -1292,7 +1297,7 @@ class TFTPolicy(nn.Module):
             total_logprob[buy_mask] += dist.log_prob(sampled)
             total_entropy[buy_mask] += dist.entropy()
             record_distribution(
-                "shop_slot", logits, sampled, torch.where(buy_mask)[0],
+                "shop_slot", logits, sampled, buy_mask,
                 masks["shop_mask"][buy_mask] if masks is not None else None,
             )
 
@@ -1319,7 +1324,7 @@ class TFTPolicy(nn.Module):
             total_logprob[move_bench_mask] += dist.log_prob(sampled)
             total_entropy[move_bench_mask] += dist.entropy()
             record_distribution(
-                "bench_slot", logits, sampled, torch.where(move_bench_mask)[0],
+                "bench_slot", logits, sampled, move_bench_mask,
                 self._require_mask(masks, "bench_move_source_mask")[move_bench_mask]
                 if masks is not None else None,
             )
@@ -1350,7 +1355,7 @@ class TFTPolicy(nn.Module):
             total_logprob[move_bench_mask] += dist.log_prob(sampled_target)
             total_entropy[move_bench_mask] += dist.entropy()
             record_distribution(
-                "board_target", logits, sampled_target, torch.where(move_bench_mask)[0],
+                "board_target", logits, sampled_target, move_bench_mask,
                 target_mask if masks is not None else None,
             )
 
@@ -1371,7 +1376,7 @@ class TFTPolicy(nn.Module):
             total_logprob[move_board_mask] += src_dist.log_prob(sampled_source)
             total_entropy[move_board_mask] += src_dist.entropy()
             record_distribution(
-                "board_source", logits, sampled_source, torch.where(move_board_mask)[0],
+                "board_source", logits, sampled_source, move_board_mask,
                 masks["board_source_mask"][move_board_mask] if masks is not None else None,
             )
 
@@ -1407,7 +1412,7 @@ class TFTPolicy(nn.Module):
             total_entropy[move_board_mask] += target_dist.entropy()
             record_distribution(
                 "board_move_target", target_logits, target_sampled,
-                torch.where(move_board_mask)[0],
+                move_board_mask,
                 target_mask if masks is not None else None,
             )
 
@@ -1428,7 +1433,7 @@ class TFTPolicy(nn.Module):
             dist = Categorical(logits=logits)
             total_logprob[equip_item_mask] += dist.log_prob(item_index)
             total_entropy[equip_item_mask] += dist.entropy()
-            record_distribution("item_inventory", logits, item_index, torch.where(equip_item_mask)[0], inventory_mask)
+            record_distribution("item_inventory", logits, item_index, equip_item_mask, inventory_mask)
 
             item_context = F.one_hot(item_index, num_classes=9).to(dtype=conditioned.dtype)
             item_context = F.pad(item_context, (0, 1))
@@ -1452,7 +1457,7 @@ class TFTPolicy(nn.Module):
             target_dist = Categorical(logits=target_logits)
             total_logprob[equip_item_mask] += target_dist.log_prob(target_index)
             total_entropy[equip_item_mask] += target_dist.entropy()
-            record_distribution("item_target", target_logits, target_index, torch.where(equip_item_mask)[0], target_mask)
+            record_distribution("item_target", target_logits, target_index, equip_item_mask, target_mask)
 
         # --- CRAFT AND EQUIP ---
         craft_item_mask = action_type == 8
@@ -1469,7 +1474,7 @@ class TFTPolicy(nn.Module):
             first_dist = Categorical(logits=first_logits)
             total_logprob[craft_item_mask] += first_dist.log_prob(first_index)
             total_entropy[craft_item_mask] += first_dist.entropy()
-            record_distribution("item_component_first", first_logits, first_index, torch.where(craft_item_mask)[0], first_mask)
+            record_distribution("item_component_first", first_logits, first_index, craft_item_mask, first_mask)
 
             first_onehot = F.one_hot(first_index, num_classes=10).to(dtype=conditioned.dtype)
             second_logits = self._item_component_logits(
@@ -1484,7 +1489,7 @@ class TFTPolicy(nn.Module):
             second_dist = Categorical(logits=second_logits)
             total_logprob[craft_item_mask] += second_dist.log_prob(second_index)
             total_entropy[craft_item_mask] += second_dist.entropy()
-            record_distribution("item_component_second", second_logits, second_index, torch.where(craft_item_mask)[0], second_mask)
+            record_distribution("item_component_second", second_logits, second_index, craft_item_mask, second_mask)
 
             second_onehot = F.one_hot(second_index, num_classes=10).to(dtype=conditioned.dtype)
             target_context = torch.cat([first_onehot, second_onehot], dim=-1)
@@ -1508,7 +1513,7 @@ class TFTPolicy(nn.Module):
             target_dist = Categorical(logits=target_logits)
             total_logprob[craft_item_mask] += target_dist.log_prob(target_index)
             total_entropy[craft_item_mask] += target_dist.entropy()
-            record_distribution("item_target", target_logits, target_index, torch.where(craft_item_mask)[0], target_mask)
+            record_distribution("item_target", target_logits, target_index, craft_item_mask, target_mask)
 
         # --- SELL ---
         sell_mask = action_type == 5
@@ -1529,7 +1534,7 @@ class TFTPolicy(nn.Module):
             total_logprob[sell_mask] += dist.log_prob(sampled)
             total_entropy[sell_mask] += dist.entropy()
             record_distribution(
-                "bench_slot", logits, sampled, torch.where(sell_mask)[0],
+                "bench_slot", logits, sampled, sell_mask,
                 masks["bench_source_mask"][sell_mask] if masks is not None else None,
             )
 
