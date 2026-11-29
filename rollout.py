@@ -4,6 +4,7 @@ from math import prod
 import torch
 
 from engine_contracts import PLAYERS_PER_LOBBY
+from action_contract import MASK_SHAPES
 
 from semantic_observation import (
     SEMANTIC_NUMERIC_DIM, SEMANTIC_ENTITY_SLOTS, SEMANTIC_TRAIT_SLOTS,
@@ -259,8 +260,8 @@ class RolloutBuffer:
         self._mask_shapes = {}
         self._mask_offsets = {}
         mask_width = 0
-        if mask_shapes is not None:
-            for name, shape in mask_shapes.items():
+        mask_shapes = MASK_SHAPES if mask_shapes is None else mask_shapes
+        for name, shape in mask_shapes.items():
                 normalized_shape = tuple(int(dimension) for dimension in shape)
                 if not normalized_shape or any(dimension <= 0 for dimension in normalized_shape):
                     raise ValueError(f"Invalid action mask shape for '{name}': {normalized_shape}")
@@ -283,43 +284,6 @@ class RolloutBuffer:
             ].view(self.num_steps, self.num_envs, *self._mask_shapes[name])
             for name, (offset, width) in self._mask_offsets.items()
         }
-
-    def _register_masks(self, new_shapes):
-        """Register late masks in one expansion, preserving collected rows."""
-        normalized = {}
-        for name, shape in new_shapes.items():
-            normalized_shape = tuple(int(dimension) for dimension in shape)
-            if not normalized_shape or any(dimension <= 0 for dimension in normalized_shape):
-                raise ValueError(f"Invalid action mask shape for '{name}': {normalized_shape}")
-            if name in self._mask_shapes:
-                if self._mask_shapes[name] != normalized_shape:
-                    raise ValueError(
-                        f"Shape inválido para máscara '{name}': "
-                        f"recebido={normalized_shape}, esperado={self._mask_shapes[name]}"
-                    )
-                continue
-            normalized[name] = normalized_shape
-
-        if not normalized:
-            return
-
-        old_width = self._mask_buffer.shape[-1]
-        new_width = sum(prod(shape) for shape in normalized.values())
-        expanded = torch.zeros(
-            (self.num_steps, self.num_envs, old_width + new_width),
-            dtype=torch.bool,
-            device=self.device,
-        )
-        if old_width:
-            expanded[..., :old_width].copy_(self._mask_buffer)
-        self._mask_buffer = expanded
-
-        offset = old_width
-        for name, shape in normalized.items():
-            width = prod(shape)
-            self._mask_shapes[name] = shape
-            self._mask_offsets[name] = (offset, width)
-            offset += width
 
     # =================================================================
     # ADD
@@ -619,61 +583,28 @@ class RolloutBuffer:
         # MÁSCARAS
         # ============================================================
 
-        if masks_dict is None:
-            masks_dict = {}
-
         packed_masks = getattr(masks_dict, "packed_tensor", None)
-        if packed_masks is not None:
-            # NativePPOInputBatch exposes the exact packed carrier produced by
-            # C++. Copy the whole row once instead of materializing/converting
-            # twelve named views and issuing twelve segment copies per step.
-            packed_layout = getattr(masks_dict, "packed_shapes", None)
-            expected_layout = tuple(self._mask_shapes.items())
-            if packed_layout != expected_layout:
-                raise ValueError("Packed action-mask layout does not match the Rollout contract.")
-            packed_masks = self._to_tensor(packed_masks, dtype=torch.bool)
-            expected_shape = (self.num_envs, self._mask_buffer.shape[-1])
-            if (
-                packed_masks.dtype != torch.bool
-                or tuple(packed_masks.shape) != expected_shape
-                or not packed_masks.is_contiguous()
-            ):
-                raise ValueError(
-                    f"Packed action masks must be contiguous bool {expected_shape}; "
-                    f"received {packed_masks.dtype} {tuple(packed_masks.shape)}."
-                )
-            self._mask_buffer[self.ptr].copy_(packed_masks)
-        else:
-            # Structured mappings remain only as a compatibility/test adapter;
-            # production NativePPOInputBatch always takes the packed branch.
-            prepared_masks = {}
-            new_mask_shapes = {}
-            for key, mask_tensor in masks_dict.items():
-                mask_tensor = self._to_tensor(mask_tensor, dtype=torch.bool)
-                if mask_tensor.ndim < 2 or mask_tensor.shape[0] != self.num_envs:
-                    raise ValueError(
-                        f"Máscara '{key}' inválida: esperado primeiro eixo "
-                        f"com {self.num_envs} agentes, recebido={tuple(mask_tensor.shape)}"
-                    )
-
-                mask_shape = tuple(mask_tensor.shape[1:])
-                if key in self._mask_shapes and self._mask_shapes[key] != mask_shape:
-                    raise ValueError(
-                        f"Shape inválido para máscara '{key}': "
-                        f"recebido={mask_shape}, esperado={self._mask_shapes[key]}"
-                    )
-                if key not in self._mask_shapes:
-                    new_mask_shapes[key] = mask_shape
-                prepared_masks[key] = mask_tensor
-
-            # Dynamic/fallback callers register all new names in one reallocation.
-            self._register_masks(new_mask_shapes)
-            for key, mask_tensor in prepared_masks.items():
-                mask_shape = self._mask_shapes[key]
-                offset, width = self._mask_offsets[key]
-                self._mask_buffer[self.ptr, :, offset:offset + width].view(
-                    self.num_envs, *mask_shape
-                ).copy_(mask_tensor)
+        if packed_masks is None:
+            raise TypeError(
+                "RolloutBuffer requires the packed native action-mask carrier; "
+                "structured mask mappings are not a production input."
+            )
+        packed_layout = getattr(masks_dict, "packed_shapes", None)
+        expected_layout = tuple(self._mask_shapes.items())
+        if packed_layout != expected_layout:
+            raise ValueError("Packed action-mask layout does not match the Rollout contract.")
+        packed_masks = self._to_tensor(packed_masks, dtype=torch.bool)
+        expected_shape = (self.num_envs, self._mask_buffer.shape[-1])
+        if (
+            packed_masks.dtype != torch.bool
+            or tuple(packed_masks.shape) != expected_shape
+            or not packed_masks.is_contiguous()
+        ):
+            raise ValueError(
+                f"Packed action masks must be contiguous bool {expected_shape}; "
+                f"received {packed_masks.dtype} {tuple(packed_masks.shape)}."
+            )
+        self._mask_buffer[self.ptr].copy_(packed_masks)
 
         # ============================================================
         # PRÓXIMO PASSO
