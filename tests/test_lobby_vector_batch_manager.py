@@ -137,6 +137,14 @@ def test_lobby_vector_batch_path_matches_individual_wrapper_path():
         batch_lobby_done = batch.get_lobby_done_batch(batch_infos)
         individual_lobby_done = individual.get_lobby_done_batch(individual_infos)
         np.testing.assert_array_equal(batch_lobby_done, individual_lobby_done)
+        assert all(
+            isinstance(info.get("rollout_action_context"), dict)
+            and info["rollout_action_context"].get("contract_id") == "tft.engine.action-context"
+            and "action_traces" in info["rollout_action_context"]
+            and "action_outcome_events" in info["rollout_action_context"]
+            and "temporal_events" in info["rollout_action_context"]
+            for info in batch_infos
+        )
         assert np.shares_memory(batch_lobby_done, batch._last_native_batch.lobby_done)
         np.testing.assert_array_equal(
             step_masks, individual.get_packed_action_masks_batch()
