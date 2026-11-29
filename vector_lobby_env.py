@@ -201,15 +201,12 @@ class LobbyVectorEnv:
         if batch.kind == "step" and bool(np.asarray(batch.lobby_done).any()):
             # Auto-reset rows have a different snapshot identity from this step batch.
             return None
-        current_masks = np.asarray(batch.action_masks)
-        if not all(
-            getattr(env, "_last_action_masks", None) is not None
-            and np.shares_memory(np.asarray(env._last_action_masks), current_masks[index])
-            for index, env in enumerate(self.envs)
-        ):
-            # Also detect wrapper-level reset boundaries, including adapters
-            # and lifecycle tests that synthesize a terminal result.
-            return None
+        # Native array steps advance the C++ batch owner directly; the
+        # per-lobby Python wrappers are intentionally not synchronized on this
+        # hot path. Their cached mask views therefore cannot be used to decide
+        # whether the aggregate native snapshot is current. Reset and terminal
+        # auto-reset boundaries are handled by the batch kind/lobby_done checks
+        # above, which are authoritative for this transport.
         return producer(catalog_map, contract_hash)
 
     def supports_native_action_batch(self):
