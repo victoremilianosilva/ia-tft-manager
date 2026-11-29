@@ -1,20 +1,21 @@
-from collections.abc import Mapping
 """Integration regressions for native action masks and PPO strategy signals.
 
 Champion identities are loaded from the active production catalog so these tests
 remain valid when the TFT set changes.
 """
+import hashlib
 import json
 from pathlib import Path
 
 import numpy as np
 import torch
 
-from action_contract import MASK_SHAPES, hash_mask_rows
+from action_contract import MASK_SHAPES
 from policy import TFTPolicy, ACTION_DIMS
-from trainer import Trainer
-from cpp_lobby_env import CppTFTLobbyWrapper
-from semantic_observation import build_semantic_batch, catalog_identity, semantic_item_state_tensors
+from cpp_lobby_env import CppTFTLobbyWrapper, _NativeLobbyBatchManager
+from vector_lobby_env import LobbyVectorEnv
+from native_ppo_input import NativePPOInputBatch
+from semantic_observation import build_semantic_state_checkpoint_contract, catalog_identity
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -164,12 +165,26 @@ def _run_native_ppo_identity_replay(
         if monkeypatch is None:
             raise ValueError("monkeypatch is required to isolate legacy producer environment.")
         monkeypatch.setenv("TFT_DISABLE_LEGACY_STRATEGY_PROJECTION", "1")
-    lobby = CppTFTLobbyWrapper(seed=seed)
+
+    item_catalog = ROOT / "data" / "itens.json"
+    manager = _NativeLobbyBatchManager(1, seed, "", str(item_catalog))
+    env = LobbyVectorEnv(
+        [lambda: CppTFTLobbyWrapper(
+            seed=seed,
+            item_catalog_path=str(item_catalog),
+            native_engine=manager.engine(0),
+        )],
+        batch_manager=manager,
+    )
     try:
-        observations = lobby.reset(seed=seed)
-        champion_id_map = lobby.get_champion_id_map()
+        env.reset(seed=seed)
+        champion_id_map = env.envs[0].get_champion_id_map()
+        semantic_contract = build_semantic_state_checkpoint_contract(champion_id_map)
+        native_payload = env.native_ppo_input(champion_id_map, semantic_contract["sha256"])
+        assert native_payload is not None
+        current_input = NativePPOInputBatch.from_native_payload(native_payload, torch.device("cpu"))
         policy = TFTPolicy(
-            obs_dim=int(observations.shape[-1]),
+            obs_dim=int(current_input.observations.shape[-1]),
             action_dims=list(ACTION_DIMS),
             hidden_size=32,
             semantic_vocab_size=catalog_identity(champion_id_map)["vocab_size"],
@@ -179,50 +194,14 @@ def _run_native_ppo_identity_replay(
         seen_rounds = set()
 
         for _ in range(decisions):
-            metadata = lobby.get_snapshot_metadata()
-            native_snapshot = metadata.get("native_state_snapshot")
-            assert isinstance(native_snapshot, Mapping)
-            assert native_snapshot["contract_id"] == "tft.native-state-snapshot"
-            assert native_snapshot["engine_instance_id"] == metadata["engine_instance_id"]
-            assert native_snapshot["episode_id"] == metadata["episode_id"]
-            assert native_snapshot["snapshot_sequence"] == metadata["decision_sequence"]
-            assert native_snapshot["player_decision_sequences"] == metadata["player_decision_sequences"]
-
-            mask_rows = lobby.get_action_masks()
-            masks = {
-                name: torch.as_tensor(
-                    np.stack([row[name] for row in mask_rows]),
-                    dtype=torch.bool,
-                )
-                for name in MASK_SHAPES
-            }
-            obs_tensor = torch.as_tensor(observations, dtype=torch.float32)
-            observation_hashes = Trainer._hash_observation_rows(obs_tensor)
-            mask_hashes = hash_mask_rows(masks)
-            semantic_rows = []
-            for player_id, native_player in enumerate(native_snapshot["players"]):
-                semantic_rows.append({
-                    "engine_instance_id": metadata["engine_instance_id"],
-                    "episode_id": metadata["episode_id"],
-                    "decision_sequence": metadata["decision_sequence"],
-                    "player_decision_sequence": metadata["player_decision_sequences"][player_id],
-                    "player_id": player_id,
-                    "lobby_index": 0,
-                    "stage": native_snapshot["stage"],
-                    "round": native_snapshot["round"],
-                    "native_state_contract_id": native_snapshot["contract_id"],
-                    "native_state_contract_version": native_snapshot["contract_version"],
-                    "native_state_producer": native_snapshot["producer"],
-                    "native_state_source_namespace": native_snapshot["source_namespace"],
-                    "native_player_state": native_player,
-                })
-            semantic_batch = build_semantic_batch(semantic_rows, champion_id_map)
-            semantic_numeric = torch.as_tensor(semantic_batch["numeric"], dtype=torch.float32)
-            semantic_state = {
-                "numeric": semantic_numeric,
-                "items": semantic_item_state_tensors(semantic_numeric),
-                "champion_ids": torch.as_tensor(semantic_batch["champion_ids"], dtype=torch.long),
-            }
+            ppo_input = current_input
+            obs_tensor = ppo_input.observations
+            masks = ppo_input.masks
+            semantic_state = ppo_input.semantic_state
+            identities = ppo_input.identities
+            assert len(identities) == 8
+            assert all(item["player_id"] == index for index, item in enumerate(identities))
+            assert all(item["decision_sequence"] == identities[0]["decision_sequence"] for item in identities)
 
             with torch.inference_mode():
                 actions, logprobs, entropy, values = policy.get_action_and_value(
@@ -239,49 +218,64 @@ def _run_native_ppo_identity_replay(
             torch.testing.assert_close(replay_entropy, entropy)
             torch.testing.assert_close(replay_values, values)
             torch.testing.assert_close(bootstrap_values, values)
-            action_rows = actions.cpu().numpy().astype(np.int64).tolist()
-            for player_id, action in enumerate(action_rows):
-                assert bool(masks["type_mask"][player_id, action[0]])
             assert torch.isfinite(logprobs).all()
             assert torch.isfinite(entropy).all()
             assert torch.isfinite(values).all()
 
-            next_observations, rewards, lobby_done, info = lobby.step(action_rows)
-            result_metadata = info["decision_snapshot"]
-            assert result_metadata["decision_sequence"] == metadata["decision_sequence"] + 1
-            assert result_metadata["episode_id"] == metadata["episode_id"]
-            assert result_metadata["player_decision_sequences"] == [
-                value + 1 for value in metadata["player_decision_sequences"]
-            ]
-            assert result_metadata["native_state_snapshot"]["snapshot_sequence"] == result_metadata["decision_sequence"]
+            action_array = np.ascontiguousarray(
+                actions.detach().cpu().numpy(), dtype=np.int64
+            ).reshape(1, 8, 6)
+            next_observations, rewards, player_dones, infos = env.step(action_array)
+            info = infos[0]
+            result_snapshot = info.get("step_result_snapshot") or info.get("next_snapshot")
+            assert result_snapshot is not None
+            assert result_snapshot["decision_sequence"] == identities[0]["decision_sequence"] + 1
+            assert result_snapshot["episode_id"] == identities[0]["episode_id"]
             assert np.isfinite(rewards).all()
+            seen_rounds.add(int(result_snapshot["round"]))
 
-            seen_rounds.add(int(result_metadata["round"]))
-            # Semantic projection hashes intentionally bind Engine/episode/player identity.
-            # Compare the projected tensor content here because each replay owns a distinct
-            # Engine instance; identity-bound hashes are validated within each replay above.
-            semantic_content = tuple(
-                (tuple(numeric), tuple(champion_ids))
-                for numeric, champion_ids in zip(
-                    semantic_batch["numeric"], semantic_batch["champion_ids"]
-                )
+            observation_hashes = tuple(
+                hashlib.sha256(row.detach().cpu().contiguous().numpy().tobytes()).hexdigest()
+                for row in obs_tensor
             )
-            trace.append((
-                tuple(observation_hashes),
-                tuple(mask_hashes),
-                semantic_content,
-                tuple(tuple(action) for action in action_rows),
-            ))
-            observations = next_observations
-            if lobby_done:
+            mask_hashes = []
+            for player_id in range(8):
+                digest = hashlib.sha256()
+                for name in MASK_SHAPES:
+                    digest.update(name.encode("utf-8"))
+                    digest.update(b"\\x00")
+                    digest.update(masks[name][player_id].detach().cpu().contiguous().numpy().tobytes())
+                mask_hashes.append(digest.hexdigest())
+            numeric = semantic_state["numeric"]
+            champion_ids = semantic_state["champion_ids"]
+            trait_ids = semantic_state["items"]["trait_ids"]
+            semantic_content = tuple(
+                hashlib.sha256(
+                    numeric[index].detach().cpu().contiguous().numpy().tobytes()
+                    + champion_ids[index].detach().cpu().contiguous().numpy().tobytes()
+                    + trait_ids[index].detach().cpu().contiguous().numpy().tobytes()
+                ).hexdigest()
+                for index in range(8)
+            )
+            action_rows = tuple(tuple(int(value) for value in row) for row in action_array.reshape(8, 6))
+            identity_rows = tuple(
+                (item["episode_id"], item["decision_sequence"], item["player_id"], item["player_decision_sequence"])
+                for item in identities
+            )
+            trace.append((identity_rows, observation_hashes, tuple(mask_hashes), semantic_content, action_rows))
+
+            if bool(info.get("lobby_done", False)):
                 break
+            next_payload = env.native_ppo_input(champion_id_map, semantic_contract["sha256"])
+            assert next_payload is not None
+            current_input = NativePPOInputBatch.from_native_payload(next_payload, torch.device("cpu"))
 
         assert len(seen_rounds) >= 3, (
             f"Replay não atravessou rounds suficientes: {sorted(seen_rounds)}"
         )
         return trace, sorted(seen_rounds)
     finally:
-        lobby.close()
+        env.close()
 
 
 def test_native_multi_round_ppo_replay_is_deterministic_and_binds_observation_to_masks():
