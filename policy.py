@@ -1208,10 +1208,11 @@ class TFTPolicy(nn.Module):
                 # Keep aggregation on-device and per action head. The Trainer
                 # consumes only means, so no row IDs, nested lists or records
                 # need to be materialized in Python.
+                current = entropy_totals.get(name)
                 entropy_totals[name] = (
-                    entropy_nats.sum(),
-                    normalized_entropy.sum(),
-                    entropy_nats.numel(),
+                    entropy_nats.sum() if current is None else current[0] + entropy_nats.sum(),
+                    normalized_entropy.sum() if current is None else current[1] + normalized_entropy.sum(),
+                    entropy_nats.numel() if current is None else current[2] + entropy_nats.numel(),
                 )
 
             if not collect_diagnostics:
