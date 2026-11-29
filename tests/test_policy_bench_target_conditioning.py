@@ -177,8 +177,10 @@ def test_entropy_only_diagnostics_are_compact_and_finite():
     policy, obs = _policy_and_observation()
     with torch.no_grad():
         _, _, _, _, diagnostics = policy.get_action_and_value_with_entropy_diagnostics(obs, masks=_complete_mask_bundle({}, obs.shape[0]))
-    assert diagnostics and diagnostics[0]
-    for record in diagnostics[0]:
-        assert torch.isfinite(torch.tensor(record["entropy_nats"]))
-        assert 0.0 <= record["entropy_normalized"] <= 1.00001
-        assert "probabilities" not in record
+    assert diagnostics
+    for nats_sum, normalized_sum, sample_count in diagnostics.values():
+        assert sample_count > 0
+        assert torch.isfinite(nats_sum)
+        assert torch.isfinite(normalized_sum)
+        normalized_mean = float((normalized_sum / sample_count).item())
+        assert 0.0 <= normalized_mean <= 1.00001
