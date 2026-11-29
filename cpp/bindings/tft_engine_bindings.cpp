@@ -1592,9 +1592,11 @@ public:
         py::list decision_contexts;
         py::list spatial_contexts;
         for (std::size_t lobby = 0; lobby < contexts_.size(); ++lobby) {
-            auto lobby_action_context = action_context(lobby);
-            action_contexts.append(lobby_action_context);
+            // ActionContext is a StepResult fact. Reset batches have no
+            // executed action and therefore publish an empty action-context
+            // collection rather than synthesizing a placeholder mapping.
             if (kind_ == "step") {
+                action_contexts.append(action_context(lobby));
                 rollout_action_contexts.append(rollout_action_context(lobby));
             }
             decision_contexts.append(native_context(lobby));
