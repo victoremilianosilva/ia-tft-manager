@@ -331,7 +331,7 @@ def test_semantic_global_encoder_embeds_trait_identity_and_receives_gradients():
     trait_offset = SEMANTIC_GLOBAL_FEATURES + 29
     semantic["numeric"][0, trait_offset] = 123.0 / SEMANTIC_TRAIT_VOCAB_SIZE
     semantic["numeric"][0, trait_offset + 1] = 456.0 / SEMANTIC_TRAIT_VOCAB_SIZE
-    semantic["items"] = semantic_item_state_tensors(semantic["numeric"])
+    semantic["items"] = semantic_item_views(semantic["numeric"])
 
     latent = policy.encode(obs, semantic_state=semantic)
     latent.square().mean().backward()
@@ -401,7 +401,7 @@ def test_semantic_side_input_changes_actor_and_critic_and_receives_gradients():
     changed_numeric = torch.ones_like(semantic["numeric"])
     changed = {
         "numeric": changed_numeric,
-        "items": semantic_item_state_tensors(changed_numeric),
+        "items": semantic_item_views(changed_numeric),
         "champion_ids": torch.ones_like(semantic["champion_ids"]),
     }
     policy.eval()
@@ -600,7 +600,7 @@ def test_sampling_value_and_action_re_evaluation_share_the_same_semantic_row():
         changed_numeric = torch.ones_like(semantic["numeric"])
         missing_context_value = policy.get_value(obs, masks=masks, semantic_state={
             "numeric": changed_numeric,
-            "items": semantic_item_state_tensors(changed_numeric),
+            "items": semantic_item_views(changed_numeric),
             "champion_ids": torch.ones_like(semantic["champion_ids"]),
         })
 
