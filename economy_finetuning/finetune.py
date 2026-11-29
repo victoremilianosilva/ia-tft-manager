@@ -24,7 +24,6 @@ if str(ROOT) not in sys.path:
 from cpp_lobby_env import CppTFTLobbyWrapper, _NativeLobbyBatchManager
 from vector_lobby_env import LobbyVectorEnv
 from native_ppo_input import NativePPOInputBatch
-from trainer import project_semantic_batch
 from engine_contracts import ActionType, PLAYERS_PER_LOBBY
 from action_contract import MASK_SHAPES
 from policy import TFTPolicy
@@ -385,9 +384,11 @@ def run(args):
                     next_snapshots = [info.get("next_snapshot")]
                     if next_snapshots[0] is None:
                         raise RuntimeError("Terminal auto-reset não publicou snapshot nativo seguinte.")
-                    native_projection = project_semantic_batch(
-                        env, catalog_map, semantic_contract, lobby_snapshots=next_snapshots,
+                    native_projection = env.semantic_projection_from_snapshots(
+                        next_snapshots, catalog_map, semantic_contract["sha256"],
                     )
+                    if native_projection is None:
+                        raise RuntimeError("Native semantic projection is unavailable at terminal auto-reset.")
                     current_input = NativePPOInputBatch.from_projection(
                         next_observations,
                         env.get_packed_action_masks_batch(),
