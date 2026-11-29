@@ -1543,8 +1543,14 @@ public:
             result["placement_rewards"] = std::move(placement_rewards_view);
             result["dones"] = std::move(dones_view);
         }
-        if (kind_ == "step" && !result.contains("action_context"))
-            throw std::runtime_error("Native StepResult sem ActionContext produzido pela Engine.");
+        if (kind_ == "step") {
+            if (!result.contains("action_context"))
+                throw std::runtime_error("Native StepResult sem ActionContext produzido pela Engine.");
+            auto action_context = py::cast<py::dict>(result["action_context"]);
+            // Rebind the nested mask field to the aggregate carrier exposed by
+            // this lobby view; do not retain step_to_dict's per-lobby copy.
+            action_context["action_masks"] = result["action_masks"];
+        }
         return result;
     }
 
