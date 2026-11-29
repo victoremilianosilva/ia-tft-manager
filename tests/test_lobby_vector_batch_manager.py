@@ -297,27 +297,17 @@ def test_batch_terminal_autoreset_keeps_transition_and_next_episode_snapshots_se
     batch = _make_batch_vector(1, 4800, item_catalog)
     try:
         batch.reset(seed=11100)
-        env = batch.envs[0]
-        consume = env._consume_step_result
+        engine = batch._batch_manager.engine(0)
+        # Force a real terminal boundary through the native Engine API. The
+        # batch then exercises the same step_array + auto-reset path as Trainer.
+        for player_id in range(1, 8):
+            assert engine.set_player_alive_for_testing(player_id, False)
 
-        def force_terminal_boundary(result, source_snapshot):
-            obs, rewards, _native_done, info = consume(result, source_snapshot)
-            # Exercise the vector terminal-boundary contract without requiring
-            # a full match simulation in this focused lifecycle test.
-            return obs, rewards, True, info
-
-        env._consume_step_result = force_terminal_boundary
-        # This test targets the wrapper lifecycle adapter, not the native
-        # aggregate step_array fast path (which correctly bypasses wrappers).
-        # Route this one synthetic boundary through the wrapper oracle.
-        native_manager = batch._batch_manager
-        batch._batch_manager = None
-        try:
-            _, rewards, dones, infos = batch.step(_actions(1))
-        finally:
-            batch._batch_manager = native_manager
-        # The wrapper reset is authoritative even if this focused test
-        # synthesizes the terminal boundary before the native batch does.
+        _, rewards, dones, infos = batch.step(
+            np.ascontiguousarray(_actions(1), dtype=np.int64),
+            return_observations=False,
+            return_infos=False,
+        )
         assert batch.native_ppo_input({}, "") is None
         info = infos[0]
         terminal_snapshot = info["step_result_snapshot"]
@@ -335,9 +325,13 @@ def test_batch_terminal_autoreset_keeps_transition_and_next_episode_snapshots_se
         assert terminal_native["temporal_contract_id"] == "tft.engine.temporal-history"
         assert next_native["temporal_events"] == []
         assert next_native["episode_id"] == next_snapshot["episode_id"]
-        current_snapshot = env.get_snapshot_metadata()
+        current_snapshot = batch.envs[0].get_snapshot_metadata()
         assert next_snapshot["decision_sequence"] == current_snapshot["decision_sequence"]
         assert next_snapshot["player_decision_sequences"] == current_snapshot["player_decision_sequences"]
+        placements, ranking, rounds = batch.get_terminal_results_batch()
+        assert sorted(int(value) for value in placements[0] if int(value) > 0) == list(range(1, 9))
+        assert sorted(int(value) for value in ranking[0] if int(value) >= 0) == list(range(8))
+        assert rounds[0] > 0
         assert rewards.shape == (1, 8)
     finally:
         batch.close()
