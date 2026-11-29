@@ -62,7 +62,7 @@ def test_native_ppo_input_batch_preserves_aligned_zero_copy_carriers():
     lobbies = 2
     observations = np.zeros((lobbies, 8, 1), dtype=np.float32)
     packed_masks = np.zeros((lobbies, 8, 1280), dtype=np.bool_)
-    projection = _projection(lobbies)
+    projection = _native_projection(lobbies)
     batch = NativePPOInputBatch.from_projection(
         observations, packed_masks, projection, torch.device("cpu")
     )
@@ -94,14 +94,14 @@ def test_native_ppo_input_batch_rejects_misaligned_mask_contract():
     masks = np.zeros((1, 8, 1279), dtype=np.bool_)
     with pytest.raises(ValueError, match="Native action masks"):
         NativePPOInputBatch.from_projection(
-            observations, masks, _projection(1), torch.device("cpu")
+            observations, masks, _native_projection(1), torch.device("cpu")
         )
 
 
 def test_native_ppo_input_batch_rejects_incomplete_semantic_projection():
     observations = np.zeros((1, 8, 1), dtype=np.float32)
     masks = np.zeros((1, 8, 1280), dtype=np.bool_)
-    projection = _projection(1)
+    projection = _native_projection(1)
     projection["trait_ids"] = np.zeros((8, SEMANTIC_ENTITY_SLOTS), dtype=np.int64)
     with pytest.raises(ValueError, match="semantic trait_ids"):
         NativePPOInputBatch.from_projection(
