@@ -622,35 +622,58 @@ class RolloutBuffer:
         if masks_dict is None:
             masks_dict = {}
 
-        prepared_masks = {}
-        new_mask_shapes = {}
-        for key, mask_tensor in masks_dict.items():
-            mask_tensor = self._to_tensor(mask_tensor, dtype=torch.bool)
-            if mask_tensor.ndim < 2 or mask_tensor.shape[0] != self.num_envs:
+        packed_masks = getattr(masks_dict, "packed_tensor", None)
+        if packed_masks is not None:
+            # NativePPOInputBatch exposes the exact packed carrier produced by
+            # C++. Copy the whole row once instead of materializing/converting
+            # twelve named views and issuing twelve segment copies per step.
+            packed_layout = getattr(masks_dict, "packed_shapes", None)
+            expected_layout = tuple(self._mask_shapes.items())
+            if packed_layout != expected_layout:
+                raise ValueError("Packed action-mask layout does not match the Rollout contract.")
+            packed_masks = self._to_tensor(packed_masks, dtype=torch.bool)
+            expected_shape = (self.num_envs, self._mask_buffer.shape[-1])
+            if (
+                packed_masks.dtype != torch.bool
+                or tuple(packed_masks.shape) != expected_shape
+                or not packed_masks.is_contiguous()
+            ):
                 raise ValueError(
-                    f"Máscara '{key}' inválida: esperado primeiro eixo "
-                    f"com {self.num_envs} agentes, recebido={tuple(mask_tensor.shape)}"
+                    f"Packed action masks must be contiguous bool {expected_shape}; "
+                    f"received {packed_masks.dtype} {tuple(packed_masks.shape)}."
                 )
+            self._mask_buffer[self.ptr].copy_(packed_masks)
+        else:
+            # Structured mappings remain only as a compatibility/test adapter;
+            # production NativePPOInputBatch always takes the packed branch.
+            prepared_masks = {}
+            new_mask_shapes = {}
+            for key, mask_tensor in masks_dict.items():
+                mask_tensor = self._to_tensor(mask_tensor, dtype=torch.bool)
+                if mask_tensor.ndim < 2 or mask_tensor.shape[0] != self.num_envs:
+                    raise ValueError(
+                        f"Máscara '{key}' inválida: esperado primeiro eixo "
+                        f"com {self.num_envs} agentes, recebido={tuple(mask_tensor.shape)}"
+                    )
 
-            mask_shape = tuple(mask_tensor.shape[1:])
-            if key in self._mask_shapes and self._mask_shapes[key] != mask_shape:
-                raise ValueError(
-                    f"Shape inválido para máscara '{key}': "
-                    f"recebido={mask_shape}, esperado={self._mask_shapes[key]}"
-                )
-            if key not in self._mask_shapes:
-                new_mask_shapes[key] = mask_shape
-            prepared_masks[key] = mask_tensor
+                mask_shape = tuple(mask_tensor.shape[1:])
+                if key in self._mask_shapes and self._mask_shapes[key] != mask_shape:
+                    raise ValueError(
+                        f"Shape inválido para máscara '{key}': "
+                        f"recebido={mask_shape}, esperado={self._mask_shapes[key]}"
+                    )
+                if key not in self._mask_shapes:
+                    new_mask_shapes[key] = mask_shape
+                prepared_masks[key] = mask_tensor
 
-        # Dynamic/fallback callers register all new names in one reallocation;
-        # the production path arrives with the complete mask schema predeclared.
-        self._register_masks(new_mask_shapes)
-        for key, mask_tensor in prepared_masks.items():
-            mask_shape = self._mask_shapes[key]
-            offset, width = self._mask_offsets[key]
-            self._mask_buffer[self.ptr, :, offset:offset + width].view(
-                self.num_envs, *mask_shape
-            ).copy_(mask_tensor)
+            # Dynamic/fallback callers register all new names in one reallocation.
+            self._register_masks(new_mask_shapes)
+            for key, mask_tensor in prepared_masks.items():
+                mask_shape = self._mask_shapes[key]
+                offset, width = self._mask_offsets[key]
+                self._mask_buffer[self.ptr, :, offset:offset + width].view(
+                    self.num_envs, *mask_shape
+                ).copy_(mask_tensor)
 
         # ============================================================
         # PRÓXIMO PASSO
