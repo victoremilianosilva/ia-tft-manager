@@ -129,3 +129,95 @@ def test_production_rollout_rejects_missing_semantic_state():
         assert "requires semantic_state v8" in str(exc)
     else:
         raise AssertionError("production rollout must reject a missing semantic state")
+
+
+def test_rollout_packs_all_action_masks_and_minibatch_exposes_shared_views():
+    batch_size = 2
+    buffer = RolloutBuffer(
+        num_steps=1,
+        num_envs=batch_size,
+        obs_dim=4,
+        action_dim=6,
+        device="cpu",
+        mask_shapes=MASK_SHAPES,
+    )
+    masks = {
+        name: torch.zeros((batch_size, *shape), dtype=torch.bool)
+        for name, shape in MASK_SHAPES.items()
+    }
+    masks["type_mask"][:, 6] = True
+    masks["item_component_pair_masks"][:, 2, 7] = True
+    actions = torch.zeros(batch_size, 6, dtype=torch.long)
+    actions[:, 0] = 6
+
+    # Public named masks are views into one rollout allocation.
+    rollout_views = buffer.masks
+    storage_ids = {
+        tensor.untyped_storage().data_ptr()
+        for tensor in rollout_views.values()
+    }
+    assert len(storage_ids) == 1
+    assert next(iter(storage_ids)) == buffer._mask_buffer.untyped_storage().data_ptr()
+
+    buffer.add(
+        torch.zeros(batch_size, 4),
+        actions,
+        torch.zeros(batch_size),
+        torch.zeros(batch_size),
+        torch.zeros(batch_size),
+        torch.zeros(batch_size),
+        masks,
+    )
+
+    batch = next(buffer.get_batches(batch_size=batch_size))
+    batch_masks = batch["masks"]
+    batch_storage_ids = {
+        tensor.untyped_storage().data_ptr()
+        for tensor in batch_masks.values()
+    }
+    assert len(batch_storage_ids) == 1
+    assert batch_masks["type_mask"].shape == (batch_size, 9)
+    assert batch_masks["item_component_pair_masks"].shape == (batch_size, 10, 10)
+
+    for name, expected in masks.items():
+        actual = batch_masks[name]
+        assert sorted(row.contiguous().numpy().tobytes() for row in actual) == sorted(
+            row.contiguous().numpy().tobytes() for row in expected
+        )
+
+
+def test_rollout_dynamic_mask_registration_preserves_previous_packed_rows():
+    buffer = RolloutBuffer(
+        num_steps=2,
+        num_envs=1,
+        obs_dim=2,
+        action_dim=1,
+        device="cpu",
+    )
+
+    def add_step(mask_values):
+        buffer.add(
+            torch.zeros(1, 2),
+            torch.zeros(1, 1, dtype=torch.long),
+            torch.zeros(1),
+            torch.zeros(1),
+            torch.zeros(1),
+            torch.zeros(1),
+            mask_values,
+        )
+
+    add_step({"first": torch.tensor([[True, False]])})
+    add_step({
+        "first": torch.tensor([[False, True]]),
+        "late": torch.tensor([[True, False, True]]),
+    })
+
+    views = buffer.masks
+    assert torch.equal(views["first"][0, 0], torch.tensor([True, False]))
+    assert torch.equal(views["first"][1, 0], torch.tensor([False, True]))
+    assert torch.equal(views["late"][0, 0], torch.tensor([False, False, False]))
+    assert torch.equal(views["late"][1, 0], torch.tensor([True, False, True]))
+    assert len({
+        tensor.untyped_storage().data_ptr()
+        for tensor in views.values()
+    }) == 1
