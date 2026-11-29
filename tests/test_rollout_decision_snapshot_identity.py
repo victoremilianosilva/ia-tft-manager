@@ -224,15 +224,15 @@ def test_rollout_stores_native_transition_metadata_as_one_lobby_sidecar():
     native_metadata = {
         "contract_id": "tft.native-rollout-transition",
         "contract_version": 2,
-        "decision_identities": tuple(decision_input.identities),
-        "decision_hashes": tuple(decision_input.hashes),
-        "decision_entity_identity": tuple(decision_input.entity_identity),
+        "decision_identities": decision_input.identities,
+        "decision_hashes": decision_input.hashes,
+        "decision_entity_identity": decision_input.entity_identity,
         "decision_contract_id": decision_input.contract_id,
         "decision_contract_hash": decision_input.contract_hash,
         "action_contexts": (action_context,),
-        "next_identities": tuple(next_input.identities),
-        "next_hashes": tuple(next_input.hashes),
-        "next_entity_identity": tuple(next_input.entity_identity),
+        "next_identities": next_input.identities,
+        "next_hashes": next_input.hashes,
+        "next_entity_identity": next_input.entity_identity,
         "next_contract_id": next_input.contract_id,
         "next_contract_hash": next_input.contract_hash,
         "next_snapshots": (next_snapshot,),
@@ -260,6 +260,12 @@ def test_rollout_stores_native_transition_metadata_as_one_lobby_sidecar():
     assert buffer.native_metadata_records[0] is native_metadata
     assert "decision_input" not in native_metadata
     assert "next_input" not in native_metadata
+    assert native_metadata["decision_identities"] is decision_input.identities
+    assert native_metadata["decision_hashes"] is decision_input.hashes
+    assert native_metadata["decision_entity_identity"] is decision_input.entity_identity
+    assert native_metadata["next_identities"] is next_input.identities
+    assert native_metadata["next_hashes"] is next_input.hashes
+    assert native_metadata["next_entity_identity"] is next_input.entity_identity
     assert len(native_metadata["decision_identities"]) == 8
     assert len(native_metadata["next_hashes"]) == 8
 
