@@ -93,9 +93,10 @@ class LobbyVectorEnv:
             else:
                 for lobby_index, env in enumerate(self.envs):
                     if seed is None:
-                        result = env.reset(return_observations=return_observations)
                         if return_observations:
-                            observations.append(result)
+                            observations.append(env.reset())
+                        else:
+                            env.reset(return_observations=False)
                     else:
                         if (
                             isinstance(seed, bool)
@@ -104,9 +105,10 @@ class LobbyVectorEnv:
                             or int(seed) + self.num_envs - 1 > 0xFFFFFFFF
                         ):
                             raise ValueError("seed e offsets por lobby devem caber em uint32.")
-                        result = env.reset(seed=int(seed) + lobby_index, return_observations=return_observations)
                         if return_observations:
-                            observations.append(result)
+                            observations.append(env.reset(seed=int(seed) + lobby_index))
+                        else:
+                            env.reset(seed=int(seed) + lobby_index, return_observations=False)
         except Exception:
             # A partial reset cannot restore a known vector boundary. Clear
             # every wrapper, including those not reached by the failing loop.
