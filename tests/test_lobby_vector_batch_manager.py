@@ -307,7 +307,10 @@ def test_batch_terminal_autoreset_keeps_transition_and_next_episode_snapshots_se
             return_observations=False,
             return_infos=False,
         )
-        assert batch.native_ppo_input({}, "") is None
+        # Auto-reset publishes the new reset batch as the current policy input;
+        # terminal transition evidence remains pinned in the returned info.
+        assert batch._last_native_batch.kind == "reset"
+        assert batch.native_ppo_input({}, "") is not None
         info = infos[0]
         terminal_snapshot = info["step_result_snapshot"]
         next_snapshot = info["next_snapshot"]
