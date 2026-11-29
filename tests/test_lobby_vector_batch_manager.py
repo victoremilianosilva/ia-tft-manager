@@ -307,10 +307,12 @@ def test_batch_terminal_autoreset_keeps_transition_and_next_episode_snapshots_se
             return_observations=False,
             return_infos=False,
         )
-        # Auto-reset publishes the new reset batch as the current policy input;
-        # terminal transition evidence remains pinned in the returned info.
-        assert batch._last_native_batch.kind == "reset"
-        assert batch.native_ppo_input({}, "") is not None
+        # The aggregate native carrier remains the terminal step. The
+        # per-lobby wrapper reset snapshots are carried in info for the next
+        # episode; the terminal step carrier must not be reused as policy input.
+        assert batch._last_native_batch.kind == "step"
+        assert bool(np.asarray(batch._last_native_batch.lobby_done).all())
+        assert batch.native_ppo_input({}, "") is None
         info = infos[0]
         terminal_snapshot = info["step_result_snapshot"]
         next_snapshot = info["next_snapshot"]
