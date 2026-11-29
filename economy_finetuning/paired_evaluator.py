@@ -173,13 +173,14 @@ def mirrored_policy_variants(seed: int) -> tuple[list[str], list[str]]:
     return first, second
 
 
-def masks_sha256(raw_masks) -> str:
+def masks_sha256(packed_masks) -> str:
+    views = PackedActionMaskViews(torch.as_tensor(packed_masks, dtype=torch.bool))
     payload = [
         {
-            key: np.asarray(mask[key], dtype=np.uint8).tolist()
-            for key in sorted(mask)
+            key: np.asarray(views[key][index].cpu().numpy(), dtype=np.uint8).tolist()
+            for key in sorted(views)
         }
-        for mask in raw_masks
+        for index in range(len(packed_masks))
     ]
     encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
