@@ -220,7 +220,7 @@ class LobbyVectorEnv:
         """Borrow normalized terminal facts from the native StepResult batch."""
         batch = self._last_native_batch
         if batch is None or getattr(batch, "kind", None) != "step":
-            return None
+            raise RuntimeError("Native terminal results require the current StepResult batch.")
         placements = np.asarray(batch.terminal_placements)
         ranking = np.asarray(batch.terminal_ranking)
         rounds = np.asarray(batch.terminal_rounds)
