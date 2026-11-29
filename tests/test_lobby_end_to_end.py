@@ -89,7 +89,6 @@ def _buy_first_shop_unit(lobby):
     assert legal_slots.size
     actions = [[6, 0, 0, 0, 0, 0] for _ in range(8)]
     actions[0] = [0, int(legal_slots[0]), 0, 0, 0, 0]
-    before_snapshot = lobby._engine.get_audit_snapshot()
     _, _, _, info = lobby.step(actions)
     _assert_native_action_events_are_well_formed(info)
     purchase = info["action_outcome_events"][0]
@@ -150,7 +149,6 @@ def test_native_action_event_covers_item_craft_handler():
 
         actions = [[6, 0, 0, 0, 0, 0] for _ in range(8)]
         actions[0] = [8, int(first[0]), int(second[0]), int(target_slots[0]), 0, 0]
-        before_snapshot = lobby._engine.get_audit_snapshot()
         _, _, _, info = lobby.step(actions)
         _assert_native_action_events_are_well_formed(info)
         event = info["action_outcome_events"][0]
@@ -213,7 +211,6 @@ def test_native_action_event_reports_capacity_noop_without_fabricated_effect():
         # The board has reached level capacity; moving the bench unit to an
         # empty slot is structurally valid but produces an explicit no-op.
         actions[0] = [3, 0, 0, 1, 0, 0]
-        before_snapshot = lobby._engine.get_audit_snapshot()
         _, _, _, info = lobby.step(actions)
         _assert_native_action_events_are_well_formed(info)
         event = info["action_outcome_events"][0]
@@ -243,7 +240,6 @@ def test_native_action_event_tracks_both_entities_in_board_swap():
 
         actions = [[6, 0, 0, 0, 0, 0] for _ in range(8)]
         actions[0] = [4, 0, 0, 0, int(sources[0]), int(destinations[0])]
-        before_snapshot = lobby._engine.get_audit_snapshot()
         _, _, _, info = lobby.step(actions)
         _assert_native_action_events_are_well_formed(info)
         event = info["action_outcome_events"][0]
@@ -269,7 +265,6 @@ def test_native_action_event_covers_anvil_choice_without_unit_target():
         assert options.size == 2
         actions = [[6, 0, 0, 0, 0, 0] for _ in range(8)]
         actions[0] = [7, int(options[1]), 0, 0, 0, 0]
-        before_snapshot = lobby._engine.get_audit_snapshot()
         _, _, _, info = lobby.step(actions)
         _assert_native_action_events_are_well_formed(info)
         event = info["action_outcome_events"][0]
@@ -295,7 +290,6 @@ def test_native_action_event_reports_auto_merge_and_all_consumed_unit_uuids():
 
         actions = [[6, 0, 0, 0, 0, 0] for _ in range(8)]
         actions[0] = [0, 0, 0, 0, 0, 0]
-        before_snapshot = lobby._engine.get_audit_snapshot()
         _, _, _, info = lobby.step(actions)
         _assert_native_action_events_are_well_formed(info)
         event = info["action_outcome_events"][0]
@@ -321,7 +315,6 @@ def test_native_action_event_reports_eliminated_player_pass_only_transition():
         assert sum(masks["type_mask"]) == 1
         assert masks["shop_mask"][0] == 1
         actions = [[6, 0, 0, 0, 0, 0] for _ in range(8)]
-        before_snapshot = lobby._engine.get_audit_snapshot()
         _, _, _, info = lobby.step(actions)
         _assert_native_action_events_are_well_formed(info)
         event = info["action_outcome_events"][0]
@@ -336,7 +329,7 @@ def test_native_action_event_reports_eliminated_player_pass_only_transition():
         lobby.close()
 
 
-def test_native_action_event_oracle_parity_for_deployment_and_sale():
+def test_native_action_event_reports_deployment_and_sale():
     lobby = CppTFTLobbyWrapper(seed=133)
     try:
         lobby.reset(seed=133)
@@ -349,7 +342,6 @@ def test_native_action_event_oracle_parity_for_deployment_and_sale():
         assert targets.size
         actions = [[6, 0, 0, 0, 0, 0] for _ in range(8)]
         actions[0] = [3, 0, source, int(targets[0]), 0, 0]
-        before_snapshot = lobby._engine.get_audit_snapshot()
         _, _, _, deployed = lobby.step(actions)
         _assert_native_action_events_are_well_formed(deployed)
         assert deployed["action_outcome_events"][0]["action_family"] == "deploy"
@@ -361,7 +353,6 @@ def test_native_action_event_oracle_parity_for_deployment_and_sale():
         assert bench_slots.size
         actions = [[6, 0, 0, 0, 0, 0] for _ in range(8)]
         actions[0] = [5, 0, int(bench_slots[0]), 0, 0, 0]
-        before_snapshot = lobby._engine.get_audit_snapshot()
         _, _, _, sold = lobby.step(actions)
         _assert_native_action_events_are_well_formed(sold)
         assert sold["action_outcome_events"][0]["action_family"] == "sale"
@@ -370,7 +361,7 @@ def test_native_action_event_oracle_parity_for_deployment_and_sale():
 
 
 @pytest.mark.parametrize(("action_type", "family"), [(1, "reroll"), (2, "xp_purchase")])
-def test_native_action_event_oracle_parity_for_economic_actions(action_type, family):
+def test_native_action_event_reports_economic_actions(action_type, family):
     lobby = CppTFTLobbyWrapper(seed=134 + action_type)
     try:
         lobby.reset(seed=134 + action_type)
@@ -379,7 +370,6 @@ def test_native_action_event_oracle_parity_for_economic_actions(action_type, fam
         assert bool(masks["type_mask"][action_type])
         actions = [[6, 0, 0, 0, 0, 0] for _ in range(8)]
         actions[0] = [action_type, 0, 0, 0, 0, 0]
-        before_snapshot = lobby._engine.get_audit_snapshot()
         _, _, _, info = lobby.step(actions)
         _assert_native_action_events_are_well_formed(info)
         event = info["action_outcome_events"][0]
