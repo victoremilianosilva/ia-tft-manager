@@ -3,6 +3,7 @@ import torch
 from action_contract import (
     MASK_SHAPES,
 )
+from native_ppo_input import PackedActionMaskViews
 from rollout import RolloutBuffer
 from semantic_fixtures import semantic_item_views
 from semantic_observation import SEMANTIC_ENTITY_SLOTS, SEMANTIC_NUMERIC_DIM
@@ -159,6 +160,11 @@ def test_rollout_packs_all_action_masks_and_minibatch_exposes_shared_views():
     assert len(storage_ids) == 1
     assert next(iter(storage_ids)) == buffer._mask_buffer.untyped_storage().data_ptr()
 
+    packed_masks = torch.cat(
+        [masks[name].reshape(batch_size, -1) for name in MASK_SHAPES],
+        dim=1,
+    )
+    packed_views = PackedActionMaskViews(packed_masks)
     buffer.add(
         torch.zeros(batch_size, 4),
         actions,
@@ -166,8 +172,9 @@ def test_rollout_packs_all_action_masks_and_minibatch_exposes_shared_views():
         torch.zeros(batch_size),
         torch.zeros(batch_size),
         torch.zeros(batch_size),
-        masks,
+        packed_views,
     )
+    assert torch.equal(buffer._mask_buffer[0], packed_masks)
 
     batch = next(buffer.get_batches(batch_size=batch_size))
     batch_masks = batch["masks"]
