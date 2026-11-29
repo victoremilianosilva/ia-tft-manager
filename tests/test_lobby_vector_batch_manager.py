@@ -71,7 +71,7 @@ def test_native_decision_batch_exposes_one_aggregated_ppo_input_contract():
         assert len(payload["spatial_contexts"]) == 2
         assert all(len(players) == 8 for players in payload["spatial_contexts"])
 
-        batch.step(_actions(2))
+        batch.step(np.ascontiguousarray(_actions(2), dtype=np.int64))
         step_payload = batch.native_ppo_input(catalog_map, contract["sha256"])
         assert step_payload["kind"] == "step"
         assert step_payload["rewards"].shape == (2, 8)
@@ -125,49 +125,46 @@ def test_lobby_vector_batch_path_matches_individual_wrapper_path():
     item_catalog = Path(__file__).resolve().parents[1] / "data" / "itens.json"
     count = 2
     batch = _make_batch_vector(count, 1700, item_catalog)
-    individual = LobbyVectorEnv([
-        lambda index=index: CppTFTLobbyWrapper(
-            seed=1700 + index,
-            item_catalog_path=str(item_catalog),
-        )
+    individual_envs = [
+        CppTFTLobbyWrapper(seed=1700 + index, item_catalog_path=str(item_catalog))
         for index in range(count)
-    ])
+    ]
     try:
         batch_obs = batch.reset(seed=9200)
-        individual_obs = individual.reset(seed=9200)
+        individual_obs = np.stack([
+            env.reset(seed=9200 + index) for index, env in enumerate(individual_envs)
+        ])
         np.testing.assert_array_equal(batch_obs, individual_obs)
-        # The production reset result is a pinned view over the aggregate
-        # NativeDecisionBatch carrier, not a stack of per-lobby copies.
         assert np.shares_memory(batch_obs, batch._last_native_batch.observations)
         reset_masks = batch.get_packed_action_masks_batch()
         assert reset_masks.shape == (count, 8, CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH)
         assert np.shares_memory(reset_masks, batch._last_native_batch.action_masks)
-        np.testing.assert_array_equal(
-            reset_masks, individual.get_packed_action_masks_batch()
-        )
+        individual_masks = np.stack([
+            env.get_packed_action_masks_for_training() for env in individual_envs
+        ])
+        np.testing.assert_array_equal(reset_masks, individual_masks)
 
-        actions = _actions(count)
-        individual_actions = _actions(count)
-        # Use the canonical PASS action for every player: the reset fixture
-        # has no guaranteed inventory, components, or board units, so item
-        # equip/craft/move actions would be illegal engine inputs rather than
-        # a valid parity workload. Action-field normalization is covered by
-        # the dedicated native action carrier contract tests.
-        batch_actions = np.asarray(actions, dtype=np.int64)
-        individual_actions = _actions(count)
-        assert batch_actions.flags.c_contiguous
+        batch_actions = np.ascontiguousarray(_actions(count), dtype=np.int64)
+        individual_results = [
+            env.step(_actions(1)[0]) for env in individual_envs
+        ]
         batch_obs, batch_rewards, batch_dones, batch_infos = batch.step(batch_actions)
-        individual_obs, individual_rewards, individual_dones, individual_infos = individual.step(individual_actions)
+        individual_obs = np.stack([result[0] for result in individual_results])
+        individual_rewards = np.stack([result[1] for result in individual_results])
+        individual_infos = [result[3] for result in individual_results]
+        individual_lobby_done = np.asarray([result[2] for result in individual_results], dtype=np.bool_)
+        individual_dones = np.asarray([
+            np.ones(8, dtype=np.bool_) if result[2]
+            else np.asarray([not player["alive"] for player in result[3]["players"]], dtype=np.bool_)
+            for result in individual_results
+        ])
         np.testing.assert_array_equal(batch_obs, individual_obs)
-        # Non-terminal step arrays and masks remain owned by the same aggregate.
         assert np.shares_memory(batch_obs, batch._last_native_batch.observations)
         step_masks = batch.get_packed_action_masks_batch()
         assert np.shares_memory(step_masks, batch._last_native_batch.action_masks)
         np.testing.assert_array_equal(batch_rewards, individual_rewards)
         np.testing.assert_array_equal(batch_dones, individual_dones)
-        batch_lobby_done = batch.get_lobby_done_batch(batch_infos)
-        individual_lobby_done = individual.get_lobby_done_batch(individual_infos)
-        np.testing.assert_array_equal(batch_lobby_done, individual_lobby_done)
+        np.testing.assert_array_equal(batch.get_lobby_done_batch(batch_infos), individual_lobby_done)
         assert all(
             isinstance(info.get("rollout_action_context"), dict)
             and info["rollout_action_context"].get("contract_id") == "tft.engine.action-context"
@@ -181,24 +178,25 @@ def test_lobby_vector_batch_path_matches_individual_wrapper_path():
             and info["action_context"]["temporal_events"] is info["temporal_events"]
             for info in batch_infos
         )
-        assert np.shares_memory(batch_lobby_done, batch._last_native_batch.lobby_done)
+        assert np.shares_memory(batch.get_lobby_done_batch(batch_infos), batch._last_native_batch.lobby_done)
         np.testing.assert_array_equal(
-            step_masks, individual.get_packed_action_masks_batch()
+            step_masks,
+            np.stack([env.get_packed_action_masks_for_training() for env in individual_envs]),
         )
-
-        for lobby_index, (batch_info, individual_info) in enumerate(zip(batch_infos, individual_infos)):
+        for batch_info, individual_info in zip(batch_infos, individual_infos):
             assert np.shares_memory(
                 batch_info["action_context"]["action_masks"],
-                batch._last_native_batch.action_masks[lobby_index],
+                batch._last_native_batch.action_masks[batch_infos.index(batch_info)],
             )
             assert batch_info["round"] == individual_info["round"]
             assert batch_info["stage"] == individual_info["stage"]
-            assert batch_info["step_result_snapshot"]["episode_id"] == individual_info["step_result_snapshot"]["episode_id"]
-            assert batch_info["step_result_snapshot"]["decision_sequence"] == individual_info["step_result_snapshot"]["decision_sequence"]
+            assert batch_info["step_result_snapshot"]["episode_id"] == individual_info["decision_snapshot"]["episode_id"]
+            assert batch_info["step_result_snapshot"]["decision_sequence"] == individual_info["decision_snapshot"]["decision_sequence"]
             assert batch_info["action_trace"] == individual_info["action_trace"]
     finally:
         batch.close()
-        individual.close()
+        for env in individual_envs:
+            env.close()
 
 def test_lobby_vector_batch_reset_failure_invalidates_all_wrappers_and_recovers():
     item_catalog = Path(__file__).resolve().parents[1] / "data" / "itens.json"
@@ -227,12 +225,12 @@ def test_lobby_vector_batch_reset_failure_invalidates_all_wrappers_and_recovers(
                 env.get_snapshot_metadata()
 
         with pytest.raises(RuntimeError, match="estado inconsistente"):
-            batch.step(_actions(2))
+            batch.step(np.ascontiguousarray(_actions(2), dtype=np.int64))
 
         batch._batch_manager = real_manager
         recovered = batch.reset(seed=9500)
         assert recovered.shape[0] == 2
-        assert len(batch.step(_actions(2))[3]) == 2
+        assert len(batch.step(np.ascontiguousarray(_actions(2), dtype=np.int64))[3]) == 2
     finally:
         batch._batch_manager = real_manager
         batch.close()
@@ -362,6 +360,6 @@ def test_lobby_vector_batch_step_preparation_failure_invalidates_every_wrapper()
 
         batch.envs[0]._prepare_batch_step = original_prepare
         assert batch.reset(seed=12200).shape[0] == 2
-        assert len(batch.step(_actions(2))[3]) == 2
+        assert len(batch.step(np.ascontiguousarray(_actions(2), dtype=np.int64))[3]) == 2
     finally:
         batch.close()
