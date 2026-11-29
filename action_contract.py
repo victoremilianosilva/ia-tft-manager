@@ -13,6 +13,7 @@ from collections.abc import Mapping
 
 ACTION_CONTRACT_ID = "tft.ppo-action.v1"
 ACTION_CONTRACT_VERSION = 1
+ACTION_DIMS = [9, 5, 9, 28, 28, 28]
 MASK_CONTRACT_ID = "tft.ppo-action-mask.v1"
 MASK_CONTRACT_VERSION = 1
 CRITIC_MASK_INPUT_CONTRACT_ID = "tft.ppo-critic-mask-input.v1"
@@ -42,7 +43,7 @@ ACTION_CONTRACT_PAYLOAD = {
     "version": ACTION_CONTRACT_VERSION,
     "record": ["type", "shop_slot", "bench_slot", "board_target", "board_source", "board_move_target"],
     "record_dtype": "int64",
-    "base_action_dims": [9, 5, 9, 28, 28, 28],
+    "base_action_dims": list(ACTION_DIMS),
     "argument_head_dimensions": {
         "shop_slot": 5,
         "bench_slot": 9,
