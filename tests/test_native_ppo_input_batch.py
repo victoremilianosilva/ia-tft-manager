@@ -143,6 +143,21 @@ def test_native_ppo_input_batch_preserves_aggregate_context_handles():
     assert len(batch.spatial_contexts[0]) == 8
     assert batch.semantic_state["action_contexts"] is batch.action_contexts
     assert batch.native_payload is payload
+    for name in (
+        "components",
+        "inventory",
+        "recipes",
+        "inventory_target_fit",
+        "recipe_target_fit",
+        "anvil_options",
+    ):
+        native_view = payload["semantic_projection"]["item_blocks"][name]
+        policy_view = batch.semantic_state["items"][name].numpy()
+        assert np.shares_memory(policy_view, native_view)
+    assert np.shares_memory(
+        batch.semantic_state["items"]["anvil_kind_features"].numpy(),
+        payload["semantic_projection"]["item_blocks"]["anvil_state"],
+    )
 
 
 def test_tft_policy_resolves_typed_native_input_as_one_contract():
