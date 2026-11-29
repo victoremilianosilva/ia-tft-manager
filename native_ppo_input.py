@@ -119,13 +119,17 @@ class NativePPOInputBatch:
                 raise TypeError(
                     f"Native PPO {name} must contain {allowed_lengths} lobby rows."
                 )
-        if any(
-            not isinstance(players, Sequence)
-            or isinstance(players, (str, bytes))
-            or len(players) != PLAYERS_PER_LOBBY
-            for players in spatial_contexts
-        ):
-            raise ValueError("Native PPO spatial context must contain eight player handles per lobby.")
+        # The C++ producer emits exactly eight handles for every lobby.
+        # Validate the outer lobby count above and one representative row here;
+        # avoid a Python loop over lobbies on every PPO decision.
+        if spatial_contexts:
+            players = spatial_contexts[0]
+            if (
+                not isinstance(players, Sequence)
+                or isinstance(players, (str, bytes))
+                or len(players) != PLAYERS_PER_LOBBY
+            ):
+                raise ValueError("Native PPO spatial context must contain eight player handles per lobby.")
         if (
             not isinstance(rollout_action_contexts, Sequence)
             or isinstance(rollout_action_contexts, (str, bytes))
