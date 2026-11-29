@@ -1566,8 +1566,26 @@ public:
     }
 
     py::dict action_context(std::size_t index) {
-        const auto row = lobby_result(index);
-        return py::cast<py::dict>(row["action_context"]);
+        if (index >= contexts_.size())
+            throw py::index_error("lobby index fora do NativeDecisionBatch.");
+        const auto& context = contexts_[index];
+        if (!context.contains("action_context"))
+            throw std::runtime_error("Native StepResult sem ActionContext produzido pela Engine.");
+
+        // Preserve the complete ActionContext contract without materializing
+        // the full lobby_result (observations, rewards and snapshot envelopes).
+        py::dict result;
+        for (auto item : py::cast<py::dict>(context["action_context"]))
+            result[item.first] = item.second;
+        const auto owner = py::cast(shared_from_this());
+        const auto mask_offset = index * kPlayers * mask_width_;
+        auto masks_view = py::array_t<bool>(
+            {static_cast<py::ssize_t>(kPlayers), static_cast<py::ssize_t>(mask_width_)},
+            {static_cast<py::ssize_t>(mask_width_ * sizeof(bool)), static_cast<py::ssize_t>(sizeof(bool))},
+            action_masks_.data() + mask_offset, owner);
+        masks_view.attr("setflags")(false);
+        result["action_masks"] = std::move(masks_view);
+        return result;
     }
 
     py::dict rollout_action_context(std::size_t index) {
@@ -1596,10 +1614,7 @@ public:
             // executed action and therefore publish an empty action-context
             // collection rather than synthesizing a placeholder mapping.
             if (kind_ == "step") {
-                const auto& context = contexts_[lobby];
-                if (!context.contains("action_context"))
-                    throw std::runtime_error("Native StepResult sem ActionContext produzido pela Engine.");
-                action_contexts.append(context["action_context"]);
+                action_contexts.append(action_context(lobby));
                 rollout_action_contexts.append(rollout_action_context(lobby));
             }
             decision_contexts.append(native_context(lobby));
