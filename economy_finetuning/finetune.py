@@ -26,6 +26,7 @@ from vector_lobby_env import LobbyVectorEnv
 from native_ppo_input import NativePPOInputBatch
 from trainer import project_semantic_batch
 from engine_contracts import ActionType
+from action_contract import MASK_SHAPES
 from policy import TFTPolicy, ACTION_DIMS
 from ppo import PPOTrainer
 from rollout import RolloutBuffer
