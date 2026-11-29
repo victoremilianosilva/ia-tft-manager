@@ -61,18 +61,6 @@ from semantic_observation import (
 from engine_contracts import ActionType, PLAYERS_PER_LOBBY
 from training_run_manifest import build_training_run_manifest, write_training_run_manifest
 
-def project_semantic_batch(vec_env, catalog_map, contract, lobby_snapshots=None):
-    """Acquire the native semantic projection; typed adapter owns validation and views."""
-    projected = vec_env.semantic_projection(catalog_map, contract["sha256"])
-    if projected is None and lobby_snapshots is not None:
-        snapshot_project = getattr(vec_env, "semantic_projection_from_snapshots", None)
-        if callable(snapshot_project):
-            projected = snapshot_project(lobby_snapshots, catalog_map, contract["sha256"])
-    if projected is None:
-        raise RuntimeError("Native semantic v8 projection is unavailable; Python state reconstruction is forbidden.")
-    return projected
-
-
 def refresh_opgg_meta_catalog() -> None:
     """Refresh at the training entrypoint, never when Trainer is imported or constructed in tests."""
     from pathlib import Path
@@ -1038,9 +1026,10 @@ class Trainer:
                     next_lobby_snapshots = tuple(
                         info.get("next_snapshot") for info in infos
                     )
-                    next_semantic_batch = project_semantic_batch(
-                        self.vec_env, self.champion_id_map,
-                        self.semantic_state_contract, lobby_snapshots=next_lobby_snapshots,
+                    next_semantic_batch = self.vec_env.semantic_projection_from_snapshots(
+                        next_lobby_snapshots,
+                        self.champion_id_map,
+                        self.semantic_state_contract["sha256"],
                     )
                     next_ppo_input = NativePPOInputBatch.from_projection(
                         next_obs_raw,
