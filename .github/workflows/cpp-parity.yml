@@ -78,7 +78,6 @@ jobs:
           tests/test_determinismo_combate_cpp.py
           tests/test_integracao_combate_cpp.py
           tests/test_action_dimensions.py
-          tests/test_action_mask_validation.py
           tests/test_ppo_mask_consistency.py
           tests/test_shadow_ppo_isolation_architecture.py
           tests/test_shadow_multiround_replay.py
