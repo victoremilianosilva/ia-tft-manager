@@ -151,8 +151,13 @@ def test_native_ppo_input_batch_preserves_aggregate_context_handles():
         "anvil_options",
     ):
         native_view = payload["semantic_projection"]["item_blocks"][name]
-        policy_view = batch.semantic_state["items"][name].numpy()
+        policy_tensor = batch.semantic_state["items"][name]
+        policy_view = policy_tensor.numpy()
         assert np.shares_memory(policy_view, native_view)
+        assert (
+            policy_tensor.untyped_storage().data_ptr()
+            == batch.semantic_state["numeric"].untyped_storage().data_ptr()
+        )
     assert np.shares_memory(
         batch.semantic_state["items"]["anvil_kind_features"].numpy(),
         payload["semantic_projection"]["item_blocks"]["anvil_state"],
