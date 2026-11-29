@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 import torch
 
+from action_contract import MASK_SHAPES
 from rollout import RolloutBuffer
 from vector_lobby_env import LobbyVectorEnv
 
@@ -243,6 +244,7 @@ def test_rollout_stores_native_transition_metadata_as_one_lobby_sidecar():
         obs_dim=3,
         action_dim=6,
         device=torch.device("cpu"),
+        mask_shapes=MASK_SHAPES,
     )
 
     buffer.add(
