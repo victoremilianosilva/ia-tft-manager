@@ -295,22 +295,21 @@ class NativePPOInputBatch:
         numeric_tensor = torch.as_tensor(numeric, dtype=torch.float32, device=device)
         champion_tensor = torch.as_tensor(champion_ids, dtype=torch.long, device=device)
         trait_tensor = torch.as_tensor(trait_ids, dtype=torch.long, device=device)
-        # NativeDecisionBatch already exposes these exact v8 regions as
-        # immutable views. Consume those carriers instead of rebuilding
-        # equivalent slices from the aggregate numeric tensor in Python.
-        native_item_views = {
-            name: torch.as_tensor(item_blocks[name], dtype=torch.float32, device=device)
-            .reshape((agent_count,) + tuple(item_blocks[name].shape[2:]))
-            for name in (
-                "components",
-                "inventory",
-                "recipes",
-                "inventory_target_fit",
-                "recipe_target_fit",
-                "anvil_state",
-                "anvil_options",
-            )
-        }
+        # The native blocks above are validated as immutable v8 views over
+        # this carrier. Transfer the aggregate numeric buffer only once, then
+        # expose the same regions as Torch views; moving each block separately
+        # would duplicate host-to-device traffic and storage.
+        native_item_views = {}
+        item_offset = SEMANTIC_ITEM_OFFSET
+        for name, expected_shape in expected_item_shapes.items():
+            inner_shape = expected_shape[2:]
+            width = int(np.prod(inner_shape, dtype=np.int64))
+            native_item_views[name] = numeric_tensor[
+                :, item_offset:item_offset + width
+            ].view((agent_count,) + inner_shape)
+            item_offset += width
+        if item_offset != SEMANTIC_NUMERIC_DIM:
+            raise RuntimeError("Native semantic item blocks do not cover the v8 item region.")
         anvil_state = native_item_views["anvil_state"]
         item_state = {
             "trait_ids": trait_tensor,
