@@ -1038,9 +1038,13 @@ class Trainer:
                         self.device,
                     )
                     next_snapshots = next_lobby_snapshots
-                    action_contexts = NativePPOInputBatch.compact_action_contexts(
-                        tuple(info.get("action_context") for info in infos)
+                    action_contexts = tuple(
+                        info.get("rollout_action_context") for info in infos
                     )
+                    if any(context is None for context in action_contexts):
+                        raise RuntimeError(
+                            "Native StepResult must provide compact rollout action contexts."
+                        )
                 native_transition_metadata = {
                     "contract_id": "tft.native-rollout-transition",
                     "contract_version": 2,
