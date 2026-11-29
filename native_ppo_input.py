@@ -22,7 +22,6 @@ from semantic_observation import (
     SEMANTIC_ITEM_OFFSET,
     SEMANTIC_NUMERIC_DIM,
     SEMANTIC_TRAIT_SLOTS,
-    semantic_item_state_tensors,
 )
 
 
@@ -106,7 +105,6 @@ class NativePPOInputBatch:
             payload.get("action_masks"),
             payload.get("semantic_projection"),
             device,
-            require_item_blocks=True,
         )
         action_contexts = payload.get("action_contexts", ())
         decision_contexts = payload.get("decision_contexts", ())
@@ -173,7 +171,7 @@ class NativePPOInputBatch:
         )
 
     @classmethod
-    def from_projection(cls, observations, packed_masks, projection, device, require_item_blocks=False):
+    def from_projection(cls, observations, packed_masks, projection, device):
         if not isinstance(projection, Mapping):
             raise TypeError("Native PPO projection must be a mapping.")
         if isinstance(observations, torch.Tensor):
@@ -225,8 +223,7 @@ class NativePPOInputBatch:
         numeric = np.asarray(projection.get("numeric"))
         champion_ids = np.asarray(projection.get("champion_ids"))
         trait_ids = np.asarray(projection.get("trait_ids"))
-        if require_item_blocks:
-            expected_item_shapes = {
+        expected_item_shapes = {
                 "components": (lobby_count, PLAYERS_PER_LOBBY, 10),
                 "inventory": (lobby_count, PLAYERS_PER_LOBBY, 9, 17),
                 "recipes": (lobby_count, PLAYERS_PER_LOBBY, 100, 17),
@@ -234,33 +231,33 @@ class NativePPOInputBatch:
                 "recipe_target_fit": (lobby_count, PLAYERS_PER_LOBBY, 100, 37),
                 "anvil_options": (lobby_count, PLAYERS_PER_LOBBY, 9, 11),
                 "anvil_state": (lobby_count, PLAYERS_PER_LOBBY, 3),
-            }
-            item_blocks = projection.get("item_blocks")
-            if not isinstance(item_blocks, Mapping) or set(item_blocks) != set(expected_item_shapes):
-                raise ValueError("Native semantic item block views are incomplete.")
-            if numeric.dtype != np.float32 or numeric.shape != (lobby_count, PLAYERS_PER_LOBBY, SEMANTIC_NUMERIC_DIM):
-                raise ValueError("Native semantic item blocks require the canonical float32 v8 carrier.")
-            for name, expected_shape in expected_item_shapes.items():
-                block = np.asarray(item_blocks[name])
-                inner_shape = expected_shape[2:]
-                expected_inner_strides = tuple(
-                    np.dtype(np.float32).itemsize * int(np.prod(inner_shape[index + 1:], dtype=np.int64))
-                    for index in range(len(inner_shape))
+        }
+        item_blocks = projection.get("item_blocks")
+        if not isinstance(item_blocks, Mapping) or set(item_blocks) != set(expected_item_shapes):
+            raise ValueError("Native semantic item block views are incomplete.")
+        if numeric.dtype != np.float32 or numeric.shape != (lobby_count, PLAYERS_PER_LOBBY, SEMANTIC_NUMERIC_DIM):
+            raise ValueError("Native semantic item blocks require the canonical float32 v8 carrier.")
+        for name, expected_shape in expected_item_shapes.items():
+            block = np.asarray(item_blocks[name])
+            inner_shape = expected_shape[2:]
+            expected_inner_strides = tuple(
+                np.dtype(np.float32).itemsize * int(np.prod(inner_shape[index + 1:], dtype=np.int64))
+                for index in range(len(inner_shape))
+            )
+            flattened = block.reshape((lobby_count * PLAYERS_PER_LOBBY,) + inner_shape) if block.shape == expected_shape else None
+            if (
+                block.dtype != np.float32
+                or block.shape != expected_shape
+                or block.flags.writeable
+                or not np.shares_memory(block, numeric)
+                or block.strides[:2] != numeric.strides[:2]
+                or block.strides[2:] != expected_inner_strides
+                or flattened is None
+                or not np.shares_memory(flattened, numeric)
+            ):
+                raise ValueError(
+                    f"Native semantic item block {name!r} must be a readonly strided view over the v8 carrier."
                 )
-                flattened = block.reshape((lobby_count * PLAYERS_PER_LOBBY,) + inner_shape) if block.shape == expected_shape else None
-                if (
-                    block.dtype != np.float32
-                    or block.shape != expected_shape
-                    or block.flags.writeable
-                    or not np.shares_memory(block, numeric)
-                    or block.strides[:2] != numeric.strides[:2]
-                    or block.strides[2:] != expected_inner_strides
-                    or flattened is None
-                    or not np.shares_memory(flattened, numeric)
-                ):
-                    raise ValueError(
-                        f"Native semantic item block {name!r} must be a readonly strided view over the v8 carrier."
-                    )
         expected_numeric = (agent_count, SEMANTIC_NUMERIC_DIM)
         expected_champions = (agent_count, SEMANTIC_ENTITY_SLOTS)
         expected_traits = (agent_count, SEMANTIC_ENTITY_SLOTS, SEMANTIC_TRAIT_SLOTS)
@@ -309,43 +306,36 @@ class NativePPOInputBatch:
         numeric_tensor = torch.as_tensor(numeric, dtype=torch.float32, device=device)
         champion_tensor = torch.as_tensor(champion_ids, dtype=torch.long, device=device)
         trait_tensor = torch.as_tensor(trait_ids, dtype=torch.long, device=device)
-        if require_item_blocks:
-            # NativeDecisionBatch already exposes these exact v8 regions as
-            # immutable views. Consume those carriers instead of rebuilding
-            # equivalent slices from the aggregate numeric tensor in Python.
-            item_blocks = projection["item_blocks"]
-            native_item_views = {
-                name: torch.as_tensor(item_blocks[name], dtype=torch.float32, device=device)
-                .reshape((agent_count,) + tuple(item_blocks[name].shape[2:]))
-                for name in (
-                    "components",
-                    "inventory",
-                    "recipes",
-                    "inventory_target_fit",
-                    "recipe_target_fit",
-                    "anvil_state",
-                    "anvil_options",
-                )
-            }
-            anvil_state = native_item_views["anvil_state"]
-            item_state = {
-                "trait_ids": trait_tensor,
-                "components": native_item_views["components"],
-                "inventory": native_item_views["inventory"],
-                "recipes": native_item_views["recipes"],
-                "inventory_target_fit": native_item_views["inventory_target_fit"],
-                "recipe_target_fit": native_item_views["recipe_target_fit"],
-                "anvil_pending": anvil_state[:, 0] > 0.5,
-                "anvil_component": anvil_state[:, 1] > 0.5,
-                "anvil_completed_item": anvil_state[:, 2] > 0.5,
-                "anvil_kind_features": anvil_state[:, 1:3],
-                "anvil_options": native_item_views["anvil_options"],
-            }
-        else:
-            # Snapshot-only reset fallback has no native item-block carrier.
-            item_state = semantic_item_state_tensors(
-                numeric_tensor, trait_ids=trait_tensor
+        # NativeDecisionBatch already exposes these exact v8 regions as
+        # immutable views. Consume those carriers instead of rebuilding
+        # equivalent slices from the aggregate numeric tensor in Python.
+        native_item_views = {
+            name: torch.as_tensor(item_blocks[name], dtype=torch.float32, device=device)
+            .reshape((agent_count,) + tuple(item_blocks[name].shape[2:]))
+            for name in (
+                "components",
+                "inventory",
+                "recipes",
+                "inventory_target_fit",
+                "recipe_target_fit",
+                "anvil_state",
+                "anvil_options",
             )
+        }
+        anvil_state = native_item_views["anvil_state"]
+        item_state = {
+            "trait_ids": trait_tensor,
+            "components": native_item_views["components"],
+            "inventory": native_item_views["inventory"],
+            "recipes": native_item_views["recipes"],
+            "inventory_target_fit": native_item_views["inventory_target_fit"],
+            "recipe_target_fit": native_item_views["recipe_target_fit"],
+            "anvil_pending": anvil_state[:, 0] > 0.5,
+            "anvil_component": anvil_state[:, 1] > 0.5,
+            "anvil_completed_item": anvil_state[:, 2] > 0.5,
+            "anvil_kind_features": anvil_state[:, 1:3],
+            "anvil_options": native_item_views["anvil_options"],
+        }
         semantic_state = {
             "numeric": numeric_tensor,
             "items": item_state,
