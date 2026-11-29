@@ -1081,7 +1081,9 @@ class Trainer:
                 }
                 current_ppo_input = next_ppo_input
 
-                # Resultado final, colocação e duração de cada partida.
+                # Terminal facts are normalized by NativeDecisionBatch. The
+                # wrapper fallback reads Engine-authored PlayerInfo fields only;
+                # it never infers placements from reward values.
                 lobby_done_getter = getattr(self.vec_env, "get_lobby_done_batch", None)
                 if callable(lobby_done_getter):
                     lobby_done_flags = lobby_done_getter(infos)
@@ -1091,73 +1093,40 @@ class Trainer:
                         dtype=np.bool_,
                         count=len(infos),
                     )
+                terminal_getter = getattr(self.vec_env, "get_terminal_results_batch", None)
+                terminal_results = terminal_getter() if callable(terminal_getter) else None
                 match_steps += 1
                 for lobby_idx in np.flatnonzero(lobby_done_flags):
                     lobby_idx = int(lobby_idx)
                     info = infos[lobby_idx]
                     completed_matches += 1
-                    final_state = info.get("final_state") or {}
-                    final_players = final_state.get("players", [])
-                    if not isinstance(final_players, list):
-                        final_players = []
 
-                    placements_by_player = {}
-                    for player_idx, player_data in enumerate(final_players):
-                        if not isinstance(player_data, dict):
+                    if terminal_results is not None:
+                        native_placements, native_ranking, native_rounds = terminal_results
+                        placements_row = native_placements[lobby_idx]
+                        ranking_row = native_ranking[lobby_idx]
+                        final_round = int(native_rounds[lobby_idx])
+                        ranked_players = (
+                            (int(player_id), int(placements_row[int(player_id)]))
+                            for player_id in ranking_row
+                            if int(player_id) >= 0
+                        )
+                    else:
+                        # Test/oracle adapters without a NativeDecisionBatch
+                        # expose the same Engine-authored placement facts.
+                        final_state = info.get("final_state") or {}
+                        final_players = info.get("players") or final_state.get("players") or []
+                        final_round = final_state.get("round", info.get("round"))
+                        ranked_players = (
+                            (int(player.get("player_id", player_idx)), int(player["placement"]))
+                            for player_idx, player in enumerate(final_players)
+                            if isinstance(player, dict)
+                            and player.get("placement") is not None
+                        )
+
+                    for player_id, placement in ranked_players:
+                        if not 0 <= player_id < self.PLAYERS_PER_LOBBY:
                             continue
-                        player_id = int(player_data.get("player_id", player_idx))
-                        placement = player_data.get("placement")
-                        try:
-                            placement = int(placement) if placement is not None else None
-                        except (TypeError, ValueError):
-                            placement = None
-                        if placement is not None and 1 <= placement <= self.PLAYERS_PER_LOBBY:
-                            placements_by_player[player_id] = placement
-
-                    ranking = final_state.get("ranking") or info.get("ranking")
-                    if isinstance(ranking, list):
-                        for rank_idx, ranked_player in enumerate(ranking, start=1):
-                            if isinstance(ranked_player, dict):
-                                ranked_player = ranked_player.get("player_id")
-                            try:
-                                player_id = int(ranked_player)
-                            except (TypeError, ValueError):
-                                continue
-                            placements_by_player.setdefault(player_id, rank_idx)
-
-                    placement_rewards = info.get("placement_rewards")
-                    reward_values = None
-                    if isinstance(placement_rewards, dict):
-                        reward_values = {}
-                        for player_id, value in placement_rewards.items():
-                            try:
-                                reward_values[int(player_id)] = float(value)
-                            except (TypeError, ValueError):
-                                continue
-                    elif placement_rewards is not None:
-                        placement_reward_array = np.asarray(
-                            placement_rewards,
-                            dtype=np.float32,
-                        ).reshape(-1)
-                        if (
-                            placement_reward_array.size == self.PLAYERS_PER_LOBBY
-                            and np.any(np.abs(placement_reward_array) > 1e-6)
-                        ):
-                            reward_values = {
-                                idx: float(value)
-                                for idx, value in enumerate(placement_reward_array)
-                            }
-
-                    # Usa placement_rewards apenas como fallback se ranking/placement
-                    # não estiverem disponíveis; não inventa resultados ausentes.
-                    if reward_values:
-                        for player_id, placement_reward in reward_values.items():
-                            if player_id not in placements_by_player and np.isfinite(placement_reward) and -1.001 <= placement_reward <= 1.001:
-                                inferred = int(round((1.0 - placement_reward) * (self.PLAYERS_PER_LOBBY - 1) / 2.0)) + 1
-                                if 1 <= inferred <= self.PLAYERS_PER_LOBBY:
-                                    placements_by_player[player_id] = inferred
-
-                    for player_id, placement in sorted(placements_by_player.items()):
                         if not 1 <= placement <= self.PLAYERS_PER_LOBBY:
                             continue
                         outcome_sample_step += 1
@@ -1171,12 +1140,8 @@ class Trainer:
 
                     self.writer.add_scalar("outcomes/matches_completed", completed_matches, completed_matches)
                     self.writer.add_scalar("outcomes/match_duration_steps", int(match_steps[lobby_idx]), completed_matches)
-                    final_round = final_state.get("round", info.get("round"))
                     if final_round is not None:
-                        try:
-                            self.writer.add_scalar("outcomes/match_duration_rounds", float(final_round), completed_matches)
-                        except (TypeError, ValueError):
-                            pass
+                        self.writer.add_scalar("outcomes/match_duration_rounds", float(final_round), completed_matches)
                     match_steps[lobby_idx] = 0
 
                 # 📊 Captura os contadores reais de todas as lobbies
