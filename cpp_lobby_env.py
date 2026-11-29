@@ -1462,7 +1462,7 @@ class CppTFTLobbyWrapper:
         masks = self._copy_action_masks(
             self._last_action_masks, detach_arrays=detach_arrays
         )
-        if os.environ.get("TFT_ABLATE_ITEM_ACTIONS") == "1":
+        if apply_ablation and os.environ.get("TFT_ABLATE_ITEM_ACTIONS") == "1":
             # Evaluation-only ablation: suppress item equip/transfer and craft
             # actions. Copy only the type mask that is actually modified.
             for player_idx, player_masks in enumerate(masks):
@@ -1504,7 +1504,7 @@ class CppTFTLobbyWrapper:
         """Compatibility mapping API for callers outside the optimized Trainer path."""
         return self._get_action_masks(detach_arrays=False)
 
-    def get_packed_action_masks_for_training(self):
+    def get_packed_action_masks_for_training(self, *, apply_ablation=True):
         """Borrow the native contiguous mask carrier without reconstructing player mappings."""
         if self._last_action_masks is None:
             raise RuntimeError("Execute reset() antes de solicitar action masks.")
