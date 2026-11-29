@@ -1257,7 +1257,7 @@ class CppTFTLobbyWrapper:
         action_rewards = np.asarray(result["action_rewards"], dtype=np.float32)
         combat_rewards = np.asarray(result["combat_rewards"], dtype=np.float32)
         placement_rewards = np.asarray(result["placement_rewards"], dtype=np.float32)
-        action_traces = [dict(item) for item in result["action_traces"]]
+        action_traces = result["action_traces"]
         if not isinstance(source_decision_snapshot, Mapping) or not isinstance(
             source_decision_snapshot.get("native_state_snapshot"), Mapping
         ):
@@ -1281,7 +1281,6 @@ class CppTFTLobbyWrapper:
                 or int(event.get("outcome_player_decision_sequence", -1)) != self._last_snapshot_metadata["player_decision_sequences"][player_id]
             ):
                 raise RuntimeError(f"ActionOutcomeEvent sem identidade/sequência alinhada para player_id={player_id}.")
-        action_outcome_events = [dict(event) for event in action_outcome_events]
         temporal_events = result.get("temporal_events")
         if not isinstance(temporal_events, (list, tuple)):
             raise RuntimeError("Native StepResult sem o fluxo temporal incremental.")
@@ -1321,7 +1320,6 @@ class CppTFTLobbyWrapper:
                     or source_sequence >= observed_sequence
                 ):
                     raise RuntimeError("TemporalEvent atrasado possui referência causal sem sequência válida.")
-        temporal_events = [dict(event) for event in temporal_events]
         retained_snapshot = self._last_snapshot_metadata.get("native_state_snapshot")
         retained_temporal_rows = (
             retained_snapshot.get("temporal_events", [])
@@ -1357,23 +1355,21 @@ class CppTFTLobbyWrapper:
             decision_snapshot=self._last_snapshot_metadata,
             source_decision_snapshot=source_decision_snapshot,
         )
-        action_context = {
-            "contract_id": str(result.get("action_context_contract_id", "")),
-            "contract_version": int(result.get("action_context_contract_version", 0)),
-            "engine_instance_id": self._last_snapshot_metadata["engine_instance_id"],
-            "episode_id": self._last_snapshot_metadata["episode_id"],
-            "decision_sequence": self._last_snapshot_metadata["decision_sequence"],
-            "player_decision_sequences": list(self._last_snapshot_metadata["player_decision_sequences"]),
-            "action_mask_contract_id": str(result.get("action_mask_contract_id", "")),
-            "action_mask_contract_version": int(result.get("action_mask_contract_version", 0)),
-            "action_mask_layout": str(result.get("action_mask_layout", "")),
-            "action_masks": self._last_action_masks,
-            "action_traces": action_traces,
-            "action_outcome_events": action_outcome_events,
-            "temporal_events": temporal_events,
-        }
-        if action_context["contract_id"] != "tft.engine.action-context" or action_context["contract_version"] != 1:
-            raise RuntimeError("Native ActionContext ausente ou incompatível.")
+        action_context = result.get("action_context")
+        if not isinstance(action_context, Mapping):
+            raise RuntimeError("Native StepResult sem o ActionContext produzido pela Engine.")
+        if (
+            action_context.get("contract_id") != "tft.engine.action-context"
+            or action_context.get("contract_version") != 1
+            or action_context.get("engine_instance_id") != self._last_snapshot_metadata["engine_instance_id"]
+            or action_context.get("episode_id") != self._last_snapshot_metadata["episode_id"]
+            or action_context.get("decision_sequence") != self._last_snapshot_metadata["decision_sequence"]
+            or action_context.get("player_decision_sequences") != self._last_snapshot_metadata["player_decision_sequences"]
+            or action_context.get("action_traces") is not result.get("action_traces")
+            or action_context.get("action_outcome_events") is not action_outcome_events
+            or action_context.get("temporal_events") is not temporal_events
+        ):
+            raise RuntimeError("Native ActionContext diverge do StepResult ou possui identidade incompatível.")
         info = {
             "players": player_info,
             "action_context": action_context,
