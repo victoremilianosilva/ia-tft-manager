@@ -265,12 +265,11 @@ class Trainer:
             batch_manager=self._lobby_batch_manager,
         )
         self.vec_env.reset(seed=self.config.seed, return_observations=False)
-        catalog_maps = self.vec_env.env_method("get_champion_id_map")
-        if not catalog_maps or any(not isinstance(item, dict) for item in catalog_maps):
+        canonical_catalog = self.vec_env.envs[0].get_champion_id_map()
+        if not isinstance(canonical_catalog, dict):
             raise RuntimeError("Native champion catalog map is required for semantic PPO projection.")
-        canonical_catalog = catalog_maps[0]
-        if any(item != canonical_catalog for item in catalog_maps[1:]):
-            raise RuntimeError("Vector lobbies expose different champion catalog identities.")
+        # All lobby Engines are created by one NativeLobbyBatchManager with the
+        # same catalog path; fetch the immutable catalog identity once.
         self.champion_id_map = dict(canonical_catalog)
         self.semantic_state_contract = build_semantic_state_checkpoint_contract(
             self.champion_id_map
