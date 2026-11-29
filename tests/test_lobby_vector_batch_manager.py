@@ -297,21 +297,25 @@ def test_batch_terminal_autoreset_keeps_transition_and_next_episode_snapshots_se
     try:
         batch.reset(seed=11100)
         engine = batch._batch_manager.engine(0)
-        # Force a real terminal boundary through the native Engine API. The
-        # batch then exercises the same step_array + auto-reset path as Trainer.
-        # Keep one winner alive. The Engine only finalizes the lobby when
-        # combat resolution observes at most one survivor; marking every
-        # player dead bypasses that production terminalization path.
+
+        # The native Engine cannot advance its schedule with only one survivor:
+        # round advancement is intentionally gated on at least two alive players.
+        # Complete the four opening non-PvP rounds with the full lobby first.
+        for _ in range(4 * 15):
+            batch.step(
+                np.ascontiguousarray(_actions(1), dtype=np.int64),
+                return_observations=False,
+                return_infos=False,
+            )
+            assert not bool(np.asarray(batch._last_native_batch.lobby_done).any())
+
+        # Enter the first PvP round with one survivor. This uses the native
+        # testing seam only to establish the combat outcome; terminalization,
+        # StepResult publication and vector auto-reset remain production paths.
         for player_id in range(1, 8):
             assert engine.set_player_alive_for_testing(player_id, False)
 
-        # The native schedule has four opening non-PvP rounds. Each round
-        # requires 15 actions from every surviving player; the first PvP
-        # resolution therefore occurs after 5 complete preparation rounds.
-        # Eliminated players are already marked round-finished by the native
-        # testing seam, so only the winner consumes these 75 actions.
-        actions_until_first_pvp_resolution = 5 * 15
-        for _ in range(actions_until_first_pvp_resolution):
+        for _ in range(15):
             _, rewards, dones, infos = batch.step(
                 np.ascontiguousarray(_actions(1), dtype=np.int64),
                 return_observations=False,
