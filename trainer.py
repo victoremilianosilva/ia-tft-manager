@@ -1112,9 +1112,8 @@ class Trainer:
                     else:
                         # Test/oracle adapters without a NativeDecisionBatch
                         # expose the same Engine-authored placement facts.
-                        final_state = info.get("final_state") or {}
-                        final_players = info.get("players") or final_state.get("players") or []
-                        final_round = final_state.get("round", info.get("round"))
+                        final_players = info.get("players") or []
+                        final_round = info.get("round")
                         ranked_players = (
                             (int(player.get("player_id", player_idx)), int(player["placement"]))
                             for player_idx, player in enumerate(final_players)
