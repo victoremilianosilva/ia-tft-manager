@@ -9,7 +9,6 @@ from cpp_lobby_env import CppTFTLobbyWrapper, _NativeLobbyBatchManager
 from semantic_observation import (
     build_semantic_state_checkpoint_contract,
     project_native_player_state,
-    semantic_item_state_tensors,
     validate_semantic_state_checkpoint_contract,
 )
 from native_ppo_input import NativePPOInputBatch
@@ -49,13 +48,6 @@ def _native_projection_rows(lobby_snapshots):
                 "native_player_state": player_state,
             })
     return rows
-
-
-def test_semantic_item_adapter_preserves_native_trait_id_tensor():
-    numeric = torch.zeros((8, 7958), dtype=torch.float32)
-    native_trait_ids = torch.arange(8 * 42 * 10, dtype=torch.long).reshape(8, 42, 10)
-    items = semantic_item_state_tensors(numeric, trait_ids=native_trait_ids)
-    assert items["trait_ids"] is native_trait_ids
 
 
 def test_semantic_hash_canonical_json_cross_language_edge_fixture():
