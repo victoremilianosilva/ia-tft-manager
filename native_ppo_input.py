@@ -218,8 +218,8 @@ class NativePPOInputBatch:
                 "recipes": (lobby_count, PLAYERS_PER_LOBBY, 100, 17),
                 "inventory_target_fit": (lobby_count, PLAYERS_PER_LOBBY, 9, 37),
                 "recipe_target_fit": (lobby_count, PLAYERS_PER_LOBBY, 100, 37),
-                "anvil_options": (lobby_count, PLAYERS_PER_LOBBY, 9, 11),
                 "anvil_state": (lobby_count, PLAYERS_PER_LOBBY, 3),
+                "anvil_options": (lobby_count, PLAYERS_PER_LOBBY, 9, 11),
         }
         item_blocks = projection.get("item_blocks")
         if not isinstance(item_blocks, Mapping) or set(item_blocks) != set(expected_item_shapes):
