@@ -309,11 +309,46 @@ class NativePPOInputBatch:
         numeric_tensor = torch.as_tensor(numeric, dtype=torch.float32, device=device)
         champion_tensor = torch.as_tensor(champion_ids, dtype=torch.long, device=device)
         trait_tensor = torch.as_tensor(trait_ids, dtype=torch.long, device=device)
+        if require_item_blocks:
+            # NativeDecisionBatch already exposes these exact v8 regions as
+            # immutable views. Consume those carriers instead of rebuilding
+            # equivalent slices from the aggregate numeric tensor in Python.
+            item_blocks = projection["item_blocks"]
+            native_item_views = {
+                name: torch.as_tensor(item_blocks[name], dtype=torch.float32, device=device)
+                .reshape((agent_count,) + tuple(item_blocks[name].shape[2:]))
+                for name in (
+                    "components",
+                    "inventory",
+                    "recipes",
+                    "inventory_target_fit",
+                    "recipe_target_fit",
+                    "anvil_state",
+                    "anvil_options",
+                )
+            }
+            anvil_state = native_item_views["anvil_state"]
+            item_state = {
+                "trait_ids": trait_tensor,
+                "components": native_item_views["components"],
+                "inventory": native_item_views["inventory"],
+                "recipes": native_item_views["recipes"],
+                "inventory_target_fit": native_item_views["inventory_target_fit"],
+                "recipe_target_fit": native_item_views["recipe_target_fit"],
+                "anvil_pending": anvil_state[:, 0] > 0.5,
+                "anvil_component": anvil_state[:, 1] > 0.5,
+                "anvil_completed_item": anvil_state[:, 2] > 0.5,
+                "anvil_kind_features": anvil_state[:, 1:3],
+                "anvil_options": native_item_views["anvil_options"],
+            }
+        else:
+            # Snapshot-only reset fallback has no native item-block carrier.
+            item_state = semantic_item_state_tensors(
+                numeric_tensor, trait_ids=trait_tensor
+            )
         semantic_state = {
             "numeric": numeric_tensor,
-            "items": semantic_item_state_tensors(
-                numeric_tensor, trait_ids=trait_tensor
-            ),
+            "items": item_state,
             "champion_ids": champion_tensor,
             "entity_identity": entity_identity,
             "identities": identities,
