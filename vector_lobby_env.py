@@ -2,6 +2,8 @@ import os
 
 import numpy as np
 
+from engine_contracts import PLAYERS_PER_LOBBY
+
 
 class LobbyVectorEnv:
     """
@@ -12,7 +14,6 @@ class LobbyVectorEnv:
     compartilhando a mesma TFTPolicy entre todos.
     """
 
-    PLAYERS_PER_LOBBY = 8
 
     def __init__(self, env_fns, *, batch_manager=None):
         self.envs = [make_env() for make_env in env_fns]

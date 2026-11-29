@@ -58,7 +58,7 @@ from semantic_observation import (
     validate_semantic_state_checkpoint_contract,
 )
 
-from engine_contracts import ActionType
+from engine_contracts import ActionType, PLAYERS_PER_LOBBY
 from training_run_manifest import build_training_run_manifest, write_training_run_manifest
 
 def project_semantic_batch(vec_env, catalog_map, contract, lobby_snapshots=None):
@@ -110,7 +110,7 @@ class Trainer:
     # 🏟️ CONFIGURAÇÃO DA LOBBY
     # ================================================================
 
-    PLAYERS_PER_LOBBY = LobbyVectorEnv.PLAYERS_PER_LOBBY
+    PLAYERS_PER_LOBBY = PLAYERS_PER_LOBBY
 
     # ================================================================
     # 🎮 ACTION SPACE

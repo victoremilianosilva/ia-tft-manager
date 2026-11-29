@@ -2,6 +2,8 @@ from collections.abc import Mapping, Sequence
 
 import torch
 
+from engine_contracts import PLAYERS_PER_LOBBY
+
 from semantic_observation import (
     SEMANTIC_NUMERIC_DIM, SEMANTIC_ENTITY_SLOTS, SEMANTIC_TRAIT_SLOTS,
     semantic_item_state_tensors,
@@ -305,7 +307,7 @@ class RolloutBuffer:
 
         Onde:
 
-            num_agents = num_lobbies * 8
+            num_agents = num_lobbies * PLAYERS_PER_LOBBY
         """
         if self.ptr >= self.num_steps:
             raise RuntimeError(
@@ -447,9 +449,9 @@ class RolloutBuffer:
             next_entity_identity = native_metadata.get("next_entity_identity")
             action_contexts = native_metadata.get("action_contexts")
             next_snapshots = native_metadata.get("next_snapshots")
-            if self.num_envs % 8 != 0:
+            if self.num_envs % PLAYERS_PER_LOBBY != 0:
                 raise ValueError("Native rollout agents must be grouped in complete eight-player lobbies.")
-            lobby_count = self.num_envs // 8
+            lobby_count = self.num_envs // PLAYERS_PER_LOBBY
             for name, metadata_rows in (
                 ("decision_identities", decision_identities),
                 ("decision_hashes", decision_hashes),
@@ -510,8 +512,8 @@ class RolloutBuffer:
             outcomes = action_context.get("action_outcome_events")
             temporal_events = action_context.get("temporal_events")
             if (
-                not isinstance(traces, Sequence) or isinstance(traces, (str, bytes)) or len(traces) != 8
-                or not isinstance(outcomes, Sequence) or isinstance(outcomes, (str, bytes)) or len(outcomes) != 8
+                not isinstance(traces, Sequence) or isinstance(traces, (str, bytes)) or len(traces) != PLAYERS_PER_LOBBY
+                or not isinstance(outcomes, Sequence) or isinstance(outcomes, (str, bytes)) or len(outcomes) != PLAYERS_PER_LOBBY
                 or not isinstance(temporal_events, Sequence) or isinstance(temporal_events, (str, bytes))
             ):
                 raise ValueError("Native rollout action context is incomplete.")
@@ -530,7 +532,7 @@ class RolloutBuffer:
                 snapshot_engine_id = getattr(next_snapshot, "engine_instance_id", None)
                 snapshot_episode_id = getattr(next_snapshot, "episode_id", None)
                 snapshot_sequence = getattr(next_snapshot, "snapshot_sequence", None)
-                if getattr(next_snapshot, "player_count", None) != 8:
+                if getattr(next_snapshot, "player_count", None) != PLAYERS_PER_LOBBY:
                     raise ValueError("Native rollout next context must describe eight players.")
             if (
                 snapshot_engine_id != next_identity.get("engine_instance_id")
@@ -641,8 +643,8 @@ class RolloutBuffer:
             raise IndexError("env_index is outside the rollout")
         native = self._native_metadata_records[step_index]
         if native is not None:
-            lobby_index = env_index // 8
-            player_index = env_index % 8
+            lobby_index = env_index // PLAYERS_PER_LOBBY
+            player_index = env_index % PLAYERS_PER_LOBBY
             return {
                 "native_metadata": native,
                 "lobby_index": lobby_index,

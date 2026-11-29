@@ -25,7 +25,7 @@ from cpp_lobby_env import CppTFTLobbyWrapper, _NativeLobbyBatchManager
 from vector_lobby_env import LobbyVectorEnv
 from native_ppo_input import NativePPOInputBatch
 from trainer import project_semantic_batch
-from engine_contracts import ActionType
+from engine_contracts import ActionType, PLAYERS_PER_LOBBY
 from action_contract import MASK_SHAPES
 from policy import TFTPolicy
 from action_contract import ACTION_DIMS
@@ -291,18 +291,18 @@ def run(args):
         decision_path = logs_dir / "decision_trace.jsonl"
         scenario_path = logs_dir / "scenario_results.jsonl"
         update_path = logs_dir / "training_metrics.jsonl"
-        last_done = np.zeros(8, dtype=np.float32)
+        last_done = np.zeros(PLAYERS_PER_LOBBY, dtype=np.float32)
         global_step = 0
         optimizer_steps_total = 0
         selected_scenario_transitions_total = 0
 
         for update in range(1, args.updates + 1):
             rollout = RolloutBuffer(
-                args.rollout_steps, 8, obs_dim, 6, device,
+                args.rollout_steps, PLAYERS_PER_LOBBY, obs_dim, 6, device,
                 mask_shapes=MASK_SHAPES, require_semantic_state=True,
             )
             matched_transitions = 0
-            episode_reward = np.zeros(8, dtype=np.float64)
+            episode_reward = np.zeros(PLAYERS_PER_LOBBY, dtype=np.float64)
 
             for step in range(args.rollout_steps):
                 ppo_input = current_input
@@ -323,7 +323,7 @@ def run(args):
                         semantic_state=semantic_state,
                     )
                 action_array = np.ascontiguousarray(actions.detach().cpu().numpy(), dtype=np.int64)
-                action_batch = np.ascontiguousarray(action_array.reshape(1, 8, 6))
+                action_batch = np.ascontiguousarray(action_array.reshape(1, PLAYERS_PER_LOBBY, 6))
                 reference_array = reference_actions.cpu().numpy().astype(np.int64)
                 candidate_greedy_array = candidate_greedy_actions.cpu().numpy().astype(np.int64)
                 candidate_type_probs = _type_probabilities(policy, obs_tensor, masks, semantic_state)
@@ -331,7 +331,7 @@ def run(args):
 
                 shaped_rewards = []
                 valid = []
-                for player_id in range(8):
+                for player_id in range(PLAYERS_PER_LOBBY):
                     state = decode_semantic_observation(semantic_state, player_id=player_id)
                     action_type = int(action_array[player_id, 0])
                     shaping, matched_ids = shaped_action_reward(

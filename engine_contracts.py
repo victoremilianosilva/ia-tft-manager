@@ -5,6 +5,8 @@ recompensas e estado da partida pertencem à engine C++.
 """
 from enum import IntEnum
 
+PLAYERS_PER_LOBBY = 8
+
 
 class ActionType(IntEnum):
     BUY = 0

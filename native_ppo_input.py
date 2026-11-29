@@ -13,6 +13,7 @@ import numpy as np
 import torch
 
 from action_contract import MASK_SHAPES
+from engine_contracts import PLAYERS_PER_LOBBY
 from cpp_lobby_env import CppTFTLobbyWrapper
 from semantic_observation import (
     SEMANTIC_ENTITY_FEATURES,
@@ -260,18 +261,18 @@ class NativePPOInputBatch:
         trait_ids = np.asarray(projection.get("trait_ids"))
         if require_item_blocks:
             expected_item_shapes = {
-                "components": (lobby_count, 8, 10),
-                "inventory": (lobby_count, 8, 9, 17),
-                "recipes": (lobby_count, 8, 100, 17),
-                "inventory_target_fit": (lobby_count, 8, 9, 37),
-                "recipe_target_fit": (lobby_count, 8, 100, 37),
-                "anvil_options": (lobby_count, 8, 9, 11),
-                "anvil_state": (lobby_count, 8, 3),
+                "components": (lobby_count, PLAYERS_PER_LOBBY, 10),
+                "inventory": (lobby_count, PLAYERS_PER_LOBBY, 9, 17),
+                "recipes": (lobby_count, PLAYERS_PER_LOBBY, 100, 17),
+                "inventory_target_fit": (lobby_count, PLAYERS_PER_LOBBY, 9, 37),
+                "recipe_target_fit": (lobby_count, PLAYERS_PER_LOBBY, 100, 37),
+                "anvil_options": (lobby_count, PLAYERS_PER_LOBBY, 9, 11),
+                "anvil_state": (lobby_count, PLAYERS_PER_LOBBY, 3),
             }
             item_blocks = projection.get("item_blocks")
             if not isinstance(item_blocks, Mapping) or set(item_blocks) != set(expected_item_shapes):
                 raise ValueError("Native semantic item block views are incomplete.")
-            if numeric.dtype != np.float32 or numeric.shape != (lobby_count, 8, SEMANTIC_NUMERIC_DIM):
+            if numeric.dtype != np.float32 or numeric.shape != (lobby_count, PLAYERS_PER_LOBBY, SEMANTIC_NUMERIC_DIM):
                 raise ValueError("Native semantic item blocks require the canonical float32 v8 carrier.")
             for name, expected_shape in expected_item_shapes.items():
                 block = np.asarray(item_blocks[name])
@@ -280,7 +281,7 @@ class NativePPOInputBatch:
                     np.dtype(np.float32).itemsize * int(np.prod(inner_shape[index + 1:], dtype=np.int64))
                     for index in range(len(inner_shape))
                 )
-                flattened = block.reshape((lobby_count * 8,) + inner_shape) if block.shape == expected_shape else None
+                flattened = block.reshape((lobby_count * PLAYERS_PER_LOBBY,) + inner_shape) if block.shape == expected_shape else None
                 if (
                     block.dtype != np.float32
                     or block.shape != expected_shape
@@ -297,11 +298,11 @@ class NativePPOInputBatch:
         expected_numeric = (agent_count, SEMANTIC_NUMERIC_DIM)
         expected_champions = (agent_count, SEMANTIC_ENTITY_SLOTS)
         expected_traits = (agent_count, SEMANTIC_ENTITY_SLOTS, SEMANTIC_TRAIT_SLOTS)
-        if numeric.shape == (lobby_count, 8, SEMANTIC_NUMERIC_DIM):
+        if numeric.shape == (lobby_count, PLAYERS_PER_LOBBY, SEMANTIC_NUMERIC_DIM):
             numeric = numeric.reshape(expected_numeric)
-        if champion_ids.shape == (lobby_count, 8, SEMANTIC_ENTITY_SLOTS):
+        if champion_ids.shape == (lobby_count, PLAYERS_PER_LOBBY, SEMANTIC_ENTITY_SLOTS):
             champion_ids = champion_ids.reshape(expected_champions)
-        if trait_ids.shape == (lobby_count, 8, SEMANTIC_ENTITY_SLOTS, SEMANTIC_TRAIT_SLOTS):
+        if trait_ids.shape == (lobby_count, PLAYERS_PER_LOBBY, SEMANTIC_ENTITY_SLOTS, SEMANTIC_TRAIT_SLOTS):
             trait_ids = trait_ids.reshape(expected_traits)
         for name, value, dtype, shape in (
             ("numeric", numeric, np.float32, expected_numeric),
