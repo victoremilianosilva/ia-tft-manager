@@ -173,7 +173,11 @@ def test_lobby_vector_batch_path_matches_individual_wrapper_path():
             step_masks, individual.get_packed_action_masks_batch()
         )
 
-        for batch_info, individual_info in zip(batch_infos, individual_infos):
+        for lobby_index, (batch_info, individual_info) in enumerate(zip(batch_infos, individual_infos)):
+            assert np.shares_memory(
+                batch_info["action_context"]["action_masks"],
+                batch._last_native_batch.action_masks[lobby_index],
+            )
             assert batch_info["round"] == individual_info["round"]
             assert batch_info["stage"] == individual_info["stage"]
             assert batch_info["step_result_snapshot"]["episode_id"] == individual_info["step_result_snapshot"]["episode_id"]
