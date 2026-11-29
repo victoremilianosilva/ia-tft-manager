@@ -104,7 +104,7 @@ class LobbyVectorEnv:
                 for lobby_index in np.flatnonzero(lobby_done):
                     packed[int(lobby_index)] = self.envs[
                         int(lobby_index)
-                    ].get_packed_action_masks_for_training()
+                    ].get_packed_action_masks_for_training(apply_ablation=False)
 
         if os.environ.get("TFT_ABLATE_ITEM_ACTIONS") == "1":
             # Apply the explicit item-action ablation to the aggregate carrier.
