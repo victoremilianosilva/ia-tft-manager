@@ -301,7 +301,7 @@ def test_batch_terminal_autoreset_keeps_transition_and_next_episode_snapshots_se
         # Force a real terminal boundary through the native Engine API. The
         # batch then exercises the same step_array + auto-reset path as Trainer.
         for player_id in range(1, 8):
-            assert engine.set_player_alive_for_testing(player_id, False)
+            assert engine.set_player_hp_for_testing(player_id, 0.0)
 
         _, rewards, dones, infos = batch.step(
             np.ascontiguousarray(_actions(1), dtype=np.int64),
