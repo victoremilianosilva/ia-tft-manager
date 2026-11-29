@@ -64,7 +64,9 @@ def test_native_decision_batch_exposes_one_aggregated_ppo_input_contract():
         assert np.shares_memory(payload["observations"], batch._last_native_batch.observations)
         assert np.shares_memory(payload["action_masks"], batch._last_native_batch.action_masks)
         assert payload["semantic_projection"]["contract_id"] == "tft.ppo.semantic-native-state.v8"
-        assert len(payload["action_contexts"]) == 2
+        # Reset has no executed action; ActionContext is published only
+        # by the following native StepResult.
+        assert payload["action_contexts"] == []
         assert len(payload["decision_contexts"]) == 2
         assert len(payload["spatial_contexts"]) == 2
         assert all(len(players) == 8 for players in payload["spatial_contexts"])
