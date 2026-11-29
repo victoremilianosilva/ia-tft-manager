@@ -250,24 +250,64 @@ class RolloutBuffer:
         self.valid = self.optimization_valid
 
         # ============================================================
-        # ACTION MASKS
+        # PACKED ACTION MASKS
         # ============================================================
-
-        self.masks = {}
-
+        # Keep every action mask in one bool carrier. Named masks are views
+        # over this storage and are materialized only as lightweight views
+        # when the policy/minibatch interface requests them.
+        self._mask_shapes = {}
+        self._mask_offsets = {}
+        mask_width = 0
         if mask_shapes is not None:
-
             for name, shape in mask_shapes.items():
+                normalized_shape = tuple(int(dimension) for dimension in shape)
+                if not normalized_shape or any(dimension <= 0 for dimension in normalized_shape):
+                    raise ValueError(f"Invalid action mask shape for '{name}': {normalized_shape}")
+                self._mask_shapes[name] = normalized_shape
+                self._mask_offsets[name] = (mask_width, prod(normalized_shape))
+                mask_width += prod(normalized_shape)
 
-                self.masks[name] = torch.zeros(
-                    (
-                        self.num_steps,
-                        self.num_envs,
-                        *shape
-                    ),
-                    dtype=torch.bool,
-                    device=self.device
+        self._mask_buffer = torch.zeros(
+            (self.num_steps, self.num_envs, mask_width),
+            dtype=torch.bool,
+            device=self.device,
+        )
+
+    @property
+    def masks(self):
+        """Named, zero-copy views over the single packed action-mask carrier."""
+        return {
+            name: self._mask_buffer[
+                ..., offset:offset + width
+            ].view(self.num_steps, self.num_envs, *self._mask_shapes[name])
+            for name, (offset, width) in self._mask_offsets.items()
+        }
+
+    def _register_mask(self, name, shape):
+        """Register a late mask without losing already collected transitions."""
+        normalized_shape = tuple(int(dimension) for dimension in shape)
+        if not normalized_shape or any(dimension <= 0 for dimension in normalized_shape):
+            raise ValueError(f"Invalid action mask shape for '{name}': {normalized_shape}")
+        if name in self._mask_shapes:
+            if self._mask_shapes[name] != normalized_shape:
+                raise ValueError(
+                    f"Shape inválido para máscara '{name}': "
+                    f"recebido={normalized_shape}, esperado={self._mask_shapes[name]}"
                 )
+            return
+
+        width = prod(normalized_shape)
+        old_width = self._mask_buffer.shape[-1]
+        expanded = torch.zeros(
+            (self.num_steps, self.num_envs, old_width + width),
+            dtype=torch.bool,
+            device=self.device,
+        )
+        if old_width:
+            expanded[..., :old_width].copy_(self._mask_buffer)
+        self._mask_buffer = expanded
+        self._mask_shapes[name] = normalized_shape
+        self._mask_offsets[name] = (old_width, width)
 
     # =================================================================
     # ADD
@@ -571,52 +611,26 @@ class RolloutBuffer:
             masks_dict = {}
 
         for key, mask_tensor in masks_dict.items():
-
-            mask_tensor = self._to_tensor(
-                mask_tensor,
-                dtype=torch.bool
-            )
-
-            # --------------------------------------------------------
-            # Se a máscara ainda não existe, cria dinamicamente.
-            # --------------------------------------------------------
-
-            if key not in self.masks:
-
-                if mask_tensor.ndim < 2:
-                    raise ValueError(
-                        f"Máscara '{key}' inválida. "
-                        f"Esperado pelo menos 2 dimensões."
-                    )
-
-                self.masks[key] = torch.zeros(
-                    (
-                        self.num_steps,
-                        self.num_envs,
-                        *mask_tensor.shape[1:]
-                    ),
-                    dtype=torch.bool,
-                    device=self.device
+            mask_tensor = self._to_tensor(mask_tensor, dtype=torch.bool)
+            if mask_tensor.ndim < 2 or mask_tensor.shape[0] != self.num_envs:
+                raise ValueError(
+                    f"Máscara '{key}' inválida: esperado primeiro eixo "
+                    f"com {self.num_envs} agentes, recebido={tuple(mask_tensor.shape)}"
                 )
 
-            # --------------------------------------------------------
-            # Validação
-            # --------------------------------------------------------
-
-            expected_shape = (
-                self.num_envs,
-                *self.masks[key].shape[2:]
-            )
-
-            if tuple(mask_tensor.shape) != expected_shape:
-
+            mask_shape = tuple(mask_tensor.shape[1:])
+            if key not in self._mask_shapes:
+                self._register_mask(key, mask_shape)
+            elif self._mask_shapes[key] != mask_shape:
                 raise ValueError(
                     f"Shape inválido para máscara '{key}': "
-                    f"recebido={tuple(mask_tensor.shape)}, "
-                    f"esperado={expected_shape}"
+                    f"recebido={mask_shape}, esperado={self._mask_shapes[key]}"
                 )
 
-            self.masks[key][self.ptr].copy_(mask_tensor)
+            offset, width = self._mask_offsets[key]
+            self._mask_buffer[self.ptr, :, offset:offset + width].view(
+                self.num_envs, *mask_shape
+            ).copy_(mask_tensor)
 
         # ============================================================
         # PRÓXIMO PASSO
@@ -994,13 +1008,9 @@ class RolloutBuffer:
             total_transitions, self.semantic_entity_slots, SEMANTIC_TRAIT_SLOTS
         )
 
-        flat_masks = {
-            key: tensor[:steps].reshape(
-                total_transitions,
-                *tensor.shape[2:]
-            )
-            for key, tensor in self.masks.items()
-        }
+        flat_mask_buffer = self._mask_buffer[:steps].reshape(
+            total_transitions, self._mask_buffer.shape[-1]
+        )
 
         # 📦 Cria mini-lotes apenas com os índices válidos.
         for start in range(0, indices.numel(), batch_size):
@@ -1024,6 +1034,16 @@ class RolloutBuffer:
                 ),
                 "champion_ids": flat_semantic_champion_ids[batch_idx],
             }
+            # Advanced indexing gathers the packed carrier exactly once.
+            # Each named policy mask below is a reshape/slice view of that
+            # minibatch allocation, not another independent tensor copy.
+            packed_mask_batch = flat_mask_buffer[batch_idx]
+            mask_batch = {
+                name: packed_mask_batch[:, offset:offset + width].view(
+                    batch_idx.numel(), *self._mask_shapes[name]
+                )
+                for name, (offset, width) in self._mask_offsets.items()
+            }
             yield {
                 "obs": flat_obs[batch_idx],
                 "actions": flat_actions[batch_idx],
@@ -1032,10 +1052,7 @@ class RolloutBuffer:
                 "returns": flat_returns[batch_idx],
                 "values": flat_values[batch_idx],
                 "semantic_state": semantic_batch,
-                "masks": {
-                    key: value[batch_idx]
-                    for key, value in flat_masks.items()
-                },
+                "masks": mask_batch,
             }
 
     # =================================================================
