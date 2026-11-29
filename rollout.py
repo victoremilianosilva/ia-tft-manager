@@ -284,31 +284,42 @@ class RolloutBuffer:
             for name, (offset, width) in self._mask_offsets.items()
         }
 
-    def _register_mask(self, name, shape):
-        """Register a late mask without losing already collected transitions."""
-        normalized_shape = tuple(int(dimension) for dimension in shape)
-        if not normalized_shape or any(dimension <= 0 for dimension in normalized_shape):
-            raise ValueError(f"Invalid action mask shape for '{name}': {normalized_shape}")
-        if name in self._mask_shapes:
-            if self._mask_shapes[name] != normalized_shape:
-                raise ValueError(
-                    f"Shape inválido para máscara '{name}': "
-                    f"recebido={normalized_shape}, esperado={self._mask_shapes[name]}"
-                )
+    def _register_masks(self, new_shapes):
+        """Register late masks in one expansion, preserving collected rows."""
+        normalized = {}
+        for name, shape in new_shapes.items():
+            normalized_shape = tuple(int(dimension) for dimension in shape)
+            if not normalized_shape or any(dimension <= 0 for dimension in normalized_shape):
+                raise ValueError(f"Invalid action mask shape for '{name}': {normalized_shape}")
+            if name in self._mask_shapes:
+                if self._mask_shapes[name] != normalized_shape:
+                    raise ValueError(
+                        f"Shape inválido para máscara '{name}': "
+                        f"recebido={normalized_shape}, esperado={self._mask_shapes[name]}"
+                    )
+                continue
+            normalized[name] = normalized_shape
+
+        if not normalized:
             return
 
-        width = prod(normalized_shape)
         old_width = self._mask_buffer.shape[-1]
+        new_width = sum(prod(shape) for shape in normalized.values())
         expanded = torch.zeros(
-            (self.num_steps, self.num_envs, old_width + width),
+            (self.num_steps, self.num_envs, old_width + new_width),
             dtype=torch.bool,
             device=self.device,
         )
         if old_width:
             expanded[..., :old_width].copy_(self._mask_buffer)
         self._mask_buffer = expanded
-        self._mask_shapes[name] = normalized_shape
-        self._mask_offsets[name] = (old_width, width)
+
+        offset = old_width
+        for name, shape in normalized.items():
+            width = prod(shape)
+            self._mask_shapes[name] = shape
+            self._mask_offsets[name] = (offset, width)
+            offset += width
 
     # =================================================================
     # ADD
@@ -611,6 +622,8 @@ class RolloutBuffer:
         if masks_dict is None:
             masks_dict = {}
 
+        prepared_masks = {}
+        new_mask_shapes = {}
         for key, mask_tensor in masks_dict.items():
             mask_tensor = self._to_tensor(mask_tensor, dtype=torch.bool)
             if mask_tensor.ndim < 2 or mask_tensor.shape[0] != self.num_envs:
@@ -620,14 +633,20 @@ class RolloutBuffer:
                 )
 
             mask_shape = tuple(mask_tensor.shape[1:])
-            if key not in self._mask_shapes:
-                self._register_mask(key, mask_shape)
-            elif self._mask_shapes[key] != mask_shape:
+            if key in self._mask_shapes and self._mask_shapes[key] != mask_shape:
                 raise ValueError(
                     f"Shape inválido para máscara '{key}': "
                     f"recebido={mask_shape}, esperado={self._mask_shapes[key]}"
                 )
+            if key not in self._mask_shapes:
+                new_mask_shapes[key] = mask_shape
+            prepared_masks[key] = mask_tensor
 
+        # Dynamic/fallback callers register all new names in one reallocation;
+        # the production path arrives with the complete mask schema predeclared.
+        self._register_masks(new_mask_shapes)
+        for key, mask_tensor in prepared_masks.items():
+            mask_shape = self._mask_shapes[key]
             offset, width = self._mask_offsets[key]
             self._mask_buffer[self.ptr, :, offset:offset + width].view(
                 self.num_envs, *mask_shape
