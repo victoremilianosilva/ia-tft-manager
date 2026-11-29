@@ -168,7 +168,7 @@ def test_tft_policy_resolves_typed_native_input_as_one_contract():
     observations = np.zeros((1, 8, 1), dtype=np.float32)
     masks = np.zeros((1, 8, 1280), dtype=np.bool_)
     batch = NativePPOInputBatch.from_projection(
-        observations, masks, _projection(1), torch.device("cpu")
+        observations, masks, _native_projection(1), torch.device("cpu")
     )
 
     resolved_obs, resolved_masks, resolved_semantic = TFTPolicy._resolve_native_ppo_input(
