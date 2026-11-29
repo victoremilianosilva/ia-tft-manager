@@ -1235,7 +1235,8 @@ py::dict step_to_dict(tft::StepResult step, bool include_numeric_transport = tru
     action_context["action_mask_contract_id"] = result["action_mask_contract_id"];
     action_context["action_mask_contract_version"] = result["action_mask_contract_version"];
     action_context["action_mask_layout"] = result["action_mask_layout"];
-    action_context["action_masks"] = result["action_masks"];
+    if (include_numeric_transport)
+        action_context["action_masks"] = result["action_masks"];
     action_context["native_state_snapshot"] = result["native_state_snapshot"];
     action_context["action_traces"] = result["action_traces"];
     action_context["action_outcome_events"] = result["action_outcome_events"];
@@ -1546,10 +1547,13 @@ public:
         if (kind_ == "step") {
             if (!result.contains("action_context"))
                 throw std::runtime_error("Native StepResult sem ActionContext produzido pela Engine.");
-            auto action_context = py::cast<py::dict>(result["action_context"]);
-            // Rebind the nested mask field to the aggregate carrier exposed by
-            // this lobby view; do not retain step_to_dict's per-lobby copy.
+            // Copy only the small mapping, not its payloads, to avoid storing
+            // an array view that owns this NativeDecisionBatch inside itself.
+            py::dict action_context;
+            for (auto item : py::cast<py::dict>(result["action_context"]))
+                action_context[item.first] = item.second;
             action_context["action_masks"] = result["action_masks"];
+            result["action_context"] = std::move(action_context);
         }
         return result;
     }
