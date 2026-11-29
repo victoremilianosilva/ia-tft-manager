@@ -26,8 +26,7 @@ from vector_lobby_env import LobbyVectorEnv
 from native_ppo_input import NativePPOInputBatch
 from trainer import project_semantic_batch
 from engine_contracts import ActionType
-from action_contract import MASK_SHAPES
-from policy import TFTPolicy
+from policy import TFTPolicy, ACTION_DIMS
 from ppo import PPOTrainer
 from rollout import RolloutBuffer
 from economy_finetuning.scenario_generator import (
@@ -35,8 +34,6 @@ from economy_finetuning.scenario_generator import (
 )
 from economy_finetuning.chain_manager import check_scenario, record_training
 from semantic_observation import catalog_identity, build_semantic_state_checkpoint_contract
-
-ACTION_DIMS = [9, 5, 9, 28, 28, 28]
 
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
@@ -323,7 +320,8 @@ def run(args):
                         obs_tensor, masks=masks, deterministic=True,
                         semantic_state=semantic_state,
                     )
-                action_array = np.ascontiguousarray(actions.detach().cpu().numpy(), dtype=np.int64).reshape(1, 8, 6)
+                action_array = np.ascontiguousarray(actions.detach().cpu().numpy(), dtype=np.int64)
+                action_batch = np.ascontiguousarray(action_array.reshape(1, 8, 6))
                 reference_array = reference_actions.cpu().numpy().astype(np.int64)
                 candidate_greedy_array = candidate_greedy_actions.cpu().numpy().astype(np.int64)
                 candidate_type_probs = _type_probabilities(policy, obs_tensor, masks, semantic_state)
@@ -355,7 +353,7 @@ def run(args):
                         "finetuned_type_probabilities": candidate_type_probs[player_id].round(7).tolist(),
                     })
 
-                next_observations, rewards_raw, player_dones_raw, infos = env.step(action_array)
+                next_observations, rewards_raw, player_dones_raw, infos = env.step(action_batch)
                 info = infos[0]
                 lobby_done = bool(info.get("lobby_done", False))
                 rewards = np.asarray(rewards_raw, dtype=np.float32).reshape(-1) + np.asarray(shaped_rewards, dtype=np.float32)
