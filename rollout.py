@@ -934,14 +934,12 @@ class RolloutBuffer:
         self,
         batch_size,
         normalize_advantages=False,
-        include_metadata=False,
     ):
         """
         Gera mini-lotes contendo exclusivamente transições válidas.
 
-        Full snapshot metadata is excluded by default because PPO optimizes
-        only tensor/semantic inputs. Diagnostic callers may opt in; that view
-        reuses buffer-owned rows and must be treated as read-only.
+        Native provenance remains available through native_metadata_records
+        and get_transition_metadata(); minibatches carry only PPO tensors.
         """
 
         if self.ptr <= 0:
@@ -1023,16 +1021,6 @@ class RolloutBuffer:
                     batch_advantages.std(unbiased=False) + 1e-8
                 )
 
-            batch_native_metadata = None
-            if include_metadata and self._native_metadata_records[0] is not None:
-                metadata_indices = tuple(
-                    divmod(int(flat_index), self.num_envs)
-                    for flat_index in batch_idx.detach().cpu().tolist()
-                )
-                batch_native_metadata = tuple(
-                    (self._native_metadata_records[step_index], env_index // PLAYERS_PER_LOBBY, env_index % PLAYERS_PER_LOBBY)
-                    for step_index, env_index in metadata_indices
-                )
             semantic_numeric_batch = flat_semantic_numeric[batch_idx]
             semantic_batch = {
                 "numeric": semantic_numeric_batch,
@@ -1054,7 +1042,6 @@ class RolloutBuffer:
                     key: value[batch_idx]
                     for key, value in flat_masks.items()
                 },
-                "native_metadata": batch_native_metadata,
             }
 
     # =================================================================
