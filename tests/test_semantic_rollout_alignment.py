@@ -48,7 +48,9 @@ def test_rollout_keeps_semantic_projection_aligned_with_each_transition():
         torch.zeros(batch_size),
         torch.zeros(batch_size),
         torch.zeros(batch_size),
-        masks,
+        PackedActionMaskViews(torch.cat(
+            [masks[name].reshape(batch_size, -1) for name in MASK_SHAPES], dim=1
+        )),
         semantic_state=semantic,
     )
 
@@ -95,7 +97,9 @@ def test_rollout_rejects_semantic_projection_shape_and_non_finite_values():
             torch.zeros(1),
             torch.zeros(1),
             torch.zeros(1),
-            masks,
+            PackedActionMaskViews(torch.cat(
+                [masks[name].reshape(1, -1) for name in MASK_SHAPES], dim=1
+            )),
             semantic_state=invalid,
         )
     except ValueError as exc:
@@ -124,7 +128,10 @@ def test_production_rollout_rejects_missing_semantic_state():
     try:
         buffer.add(
             torch.zeros(1, 4), actions, torch.zeros(1), torch.zeros(1),
-            torch.zeros(1), torch.zeros(1), masks,
+            torch.zeros(1), torch.zeros(1),
+            PackedActionMaskViews(torch.cat(
+                [masks[name].reshape(1, -1) for name in MASK_SHAPES], dim=1
+            )),
         )
     except ValueError as exc:
         assert "requires semantic_state v8" in str(exc)
@@ -193,38 +200,3 @@ def test_rollout_packs_all_action_masks_and_minibatch_exposes_shared_views():
         )
 
 
-def test_rollout_dynamic_mask_registration_preserves_previous_packed_rows():
-    buffer = RolloutBuffer(
-        num_steps=2,
-        num_envs=1,
-        obs_dim=2,
-        action_dim=1,
-        device="cpu",
-    )
-
-    def add_step(mask_values):
-        buffer.add(
-            torch.zeros(1, 2),
-            torch.zeros(1, 1, dtype=torch.long),
-            torch.zeros(1),
-            torch.zeros(1),
-            torch.zeros(1),
-            torch.zeros(1),
-            mask_values,
-        )
-
-    add_step({"first": torch.tensor([[True, False]])})
-    add_step({
-        "first": torch.tensor([[False, True]]),
-        "late": torch.tensor([[True, False, True]]),
-    })
-
-    views = buffer.masks
-    assert torch.equal(views["first"][0, 0], torch.tensor([True, False]))
-    assert torch.equal(views["first"][1, 0], torch.tensor([False, True]))
-    assert torch.equal(views["late"][0, 0], torch.tensor([False, False, False]))
-    assert torch.equal(views["late"][1, 0], torch.tensor([True, False, True]))
-    assert len({
-        tensor.untyped_storage().data_ptr()
-        for tensor in views.values()
-    }) == 1
