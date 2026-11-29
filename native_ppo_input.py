@@ -16,9 +16,7 @@ from action_contract import MASK_SHAPES
 from cpp_lobby_env import CppTFTLobbyWrapper
 from engine_contracts import PLAYERS_PER_LOBBY
 from semantic_observation import (
-    SEMANTIC_ENTITY_FEATURES,
     SEMANTIC_ENTITY_SLOTS,
-    SEMANTIC_GLOBAL_FEATURES,
     SEMANTIC_ITEM_OFFSET,
     SEMANTIC_NUMERIC_DIM,
     SEMANTIC_TRAIT_SLOTS,
@@ -81,15 +79,7 @@ class NativePPOInputBatch:
     action_contexts: Sequence[object] = ()
     decision_contexts: Sequence[object] = ()
     spatial_contexts: Sequence[object] = ()
-    native_payload: Mapping | None = None
     rollout_action_contexts: Sequence[Mapping] = ()
-
-    @classmethod
-    def from_native_batch(cls, native_batch, catalog_map, contract_hash, device):
-        producer = getattr(native_batch, "ppo_input", None)
-        if not callable(producer):
-            raise TypeError("NativeDecisionBatch does not expose the PPO input contract.")
-        return cls.from_native_payload(producer(catalog_map, contract_hash), device)
 
     @classmethod
     def from_native_payload(cls, payload, device):
@@ -166,7 +156,6 @@ class NativePPOInputBatch:
             action_contexts=action_contexts,
             decision_contexts=decision_contexts,
             spatial_contexts=spatial_contexts,
-            native_payload=payload,
             rollout_action_contexts=rollout_action_contexts,
         )
 
@@ -357,9 +346,3 @@ class NativePPOInputBatch:
             contract_hash=contract_hash,
         )
 
-    @property
-    def semantic_entities(self):
-        numeric = self.semantic_state["numeric"]
-        return numeric[:, SEMANTIC_GLOBAL_FEATURES:SEMANTIC_ITEM_OFFSET].reshape(
-            -1, SEMANTIC_ENTITY_SLOTS, SEMANTIC_ENTITY_FEATURES
-        )
