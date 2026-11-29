@@ -1079,47 +1079,25 @@ class Trainer:
                 }
                 current_ppo_input = next_ppo_input
 
-                # Terminal facts are normalized by NativeDecisionBatch. The
-                # wrapper fallback reads Engine-authored PlayerInfo fields only;
-                # it never infers placements from reward values.
-                lobby_done_getter = getattr(self.vec_env, "get_lobby_done_batch", None)
-                if callable(lobby_done_getter):
-                    lobby_done_flags = lobby_done_getter(infos)
-                else:
-                    lobby_done_flags = np.fromiter(
-                        (bool(info.get("lobby_done", False)) for info in infos),
-                        dtype=np.bool_,
-                        count=len(infos),
-                    )
-                terminal_getter = getattr(self.vec_env, "get_terminal_results_batch", None)
-                terminal_results = terminal_getter() if callable(terminal_getter) else None
+                lobby_done_flags = self.vec_env.get_lobby_done_batch(infos)
+                terminal_results = self.vec_env.get_terminal_results_batch()
+                if terminal_results is None:
+                    raise RuntimeError("Trainer requires normalized terminal results from NativeDecisionBatch.")
                 match_steps += 1
                 for lobby_idx in np.flatnonzero(lobby_done_flags):
                     lobby_idx = int(lobby_idx)
                     info = infos[lobby_idx]
                     completed_matches += 1
 
-                    if terminal_results is not None:
-                        native_placements, native_ranking, native_rounds = terminal_results
-                        placements_row = native_placements[lobby_idx]
-                        ranking_row = native_ranking[lobby_idx]
-                        final_round = int(native_rounds[lobby_idx])
-                        ranked_players = (
-                            (int(player_id), int(placements_row[int(player_id)]))
-                            for player_id in ranking_row
-                            if int(player_id) >= 0
-                        )
-                    else:
-                        # Test/oracle adapters without a NativeDecisionBatch
-                        # expose the same Engine-authored placement facts.
-                        final_players = info.get("players") or []
-                        final_round = info.get("round")
-                        ranked_players = (
-                            (int(player.get("player_id", player_idx)), int(player["placement"]))
-                            for player_idx, player in enumerate(final_players)
-                            if isinstance(player, dict)
-                            and player.get("placement") is not None
-                        )
+                    native_placements, native_ranking, native_rounds = terminal_results
+                    placements_row = native_placements[lobby_idx]
+                    ranking_row = native_ranking[lobby_idx]
+                    final_round = int(native_rounds[lobby_idx])
+                    ranked_players = (
+                        (int(player_id), int(placements_row[int(player_id)]))
+                        for player_id in ranking_row
+                        if int(player_id) >= 0
+                    )
 
                     for player_id, placement in ranked_players:
                         if not 0 <= player_id < self.PLAYERS_PER_LOBBY:
@@ -1144,15 +1122,7 @@ class Trainer:
                 # 📊 Captura os contadores reais de todas as lobbies
                 # One native batch call aggregates all lobby counters in C++;
                 # the Trainer no longer dispatches a Python wrapper call per lobby.
-                metrics_getter = getattr(self.vec_env, "get_anti_loop_metrics", None)
-                if callable(metrics_getter):
-                    anti_loop_totals = metrics_getter()
-                else:
-                    # Lightweight test/oracle vector adapters only.
-                    anti_loop_totals = {}
-                    for lobby_metrics in self.vec_env.env_method("get_anti_loop_metrics"):
-                        for key, value in lobby_metrics.items():
-                            anti_loop_totals[key] = anti_loop_totals.get(key, 0) + value
+                anti_loop_totals = self.vec_env.get_anti_loop_metrics()
 
                 # ====================================================
                 # 👀 NEXT OBS
