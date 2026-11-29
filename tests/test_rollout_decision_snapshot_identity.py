@@ -179,6 +179,23 @@ def _native_rollout_ppo_input(decision_sequence):
         "contract_id": "tft.ppo.semantic-native-state.v8",
         "contract_hash": "b" * 64,
     }
+    fields = (
+        ("components", 10, (10,)),
+        ("inventory", 9 * 17, (9, 17)),
+        ("recipes", 100 * 17, (100, 17)),
+        ("inventory_target_fit", 9 * 37, (9, 37)),
+        ("recipe_target_fit", 100 * 37, (100, 37)),
+        ("anvil_state", 3, (3,)),
+        ("anvil_options", 9 * 11, (9, 11)),
+    )
+    offset = 1960
+    blocks = {}
+    for name, width, shape in fields:
+        view = projection["numeric"][..., offset:offset + width].reshape((1, 8) + shape)
+        view.setflags(write=False)
+        blocks[name] = view
+        offset += width
+    projection["item_blocks"] = blocks
     return NativePPOInputBatch.from_projection(
         np.zeros((1, 8, 3), dtype=np.float32),
         np.zeros((1, 8, 1280), dtype=np.bool_),
