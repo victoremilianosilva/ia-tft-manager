@@ -1085,7 +1085,6 @@ class Trainer:
                 match_steps += 1
                 for lobby_idx in np.flatnonzero(lobby_done_flags):
                     lobby_idx = int(lobby_idx)
-                    info = infos[lobby_idx]
                     completed_matches += 1
 
                     native_placements, native_ranking, native_rounds = terminal_results
