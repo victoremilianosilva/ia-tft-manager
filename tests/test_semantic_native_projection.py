@@ -521,6 +521,22 @@ def test_native_projection_flows_through_ppo_rollout_and_v8_checkpoint(tmp_path)
         masks = ppo_input.masks
         semantic_state = ppo_input.semantic_state
         semantic_numeric = semantic_state["numeric"]
+        native_item_blocks = native_payload["semantic_projection"]["item_blocks"]
+        for name in (
+            "components",
+            "inventory",
+            "recipes",
+            "inventory_target_fit",
+            "recipe_target_fit",
+            "anvil_options",
+        ):
+            assert np.shares_memory(
+                semantic_state["items"][name].numpy(), native_item_blocks[name]
+            )
+        assert np.shares_memory(
+            semantic_state["items"]["anvil_kind_features"].numpy(),
+            native_item_blocks["anvil_state"],
+        )
 
         policy = TFTPolicy(
             obs_dim=obs.shape[-1],
