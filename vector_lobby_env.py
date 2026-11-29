@@ -267,7 +267,7 @@ class LobbyVectorEnv:
             snapshots.append(dict(getter()) if callable(getter) else None)
         return snapshots
 
-    def step(self, actions, *, return_observations=True):
+    def step(self, actions, *, return_observations=True, return_infos=True):
         """
         Entrada:
             actions: [lobby][jogador]
@@ -313,11 +313,17 @@ class LobbyVectorEnv:
                 if not self._validate_native_batch(native_batch):
                     raise RuntimeError("NativeDecisionBatch returned an invalid step carrier.")
 
-                infos = list(native_batch.lobby_results)
                 rewards = np.asarray(native_batch.rewards, dtype=np.float32)
                 dones = np.asarray(native_batch.dones, dtype=np.bool_)
                 lobby_done = np.asarray(native_batch.lobby_done, dtype=np.bool_)
                 terminal_reset = bool(lobby_done.any())
+                # The PPO hot path consumes typed native carriers directly.
+                # Materialize per-lobby Python info mappings only for public
+                # callers or terminal boundaries that require reset evidence.
+                infos = (
+                    list(native_batch.lobby_results)
+                    if return_infos or terminal_reset else []
+                )
                 observations = (
                     np.asarray(native_batch.observations, dtype=np.float32)
                     if return_observations or terminal_reset else None
