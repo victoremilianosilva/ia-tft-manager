@@ -90,6 +90,24 @@ def test_native_decision_batch_exposes_one_aggregated_ppo_input_contract():
         batch.close()
 
 
+def test_native_ppo_step_skips_per_lobby_info_materialization():
+    item_catalog = Path(__file__).resolve().parents[1] / "data" / "itens.json"
+    batch = _make_batch_vector(2, 1600, item_catalog)
+    try:
+        batch.reset(seed=9250)
+        _, rewards, dones, infos = batch.step(
+            _actions(2),
+            return_observations=False,
+            return_infos=False,
+        )
+        assert infos == []
+        assert rewards.shape == (2, 8)
+        assert dones.shape == (2, 8)
+        assert batch.get_lobby_done_batch(infos).shape == (2,)
+    finally:
+        batch.close()
+
+
 def test_lobby_vector_batch_path_matches_individual_wrapper_path():
     item_catalog = Path(__file__).resolve().parents[1] / "data" / "itens.json"
     count = 2
