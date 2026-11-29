@@ -296,7 +296,7 @@ class _NativeSnapshotMapping(Mapping):
 class CppTFTLobbyWrapper:
     """Python adapter around one native C++ lobby containing eight players."""
 
-    PLAYERS_PER_LOBBY = 8
+    PLAYERS_PER_LOBBY = PLAYERS_PER_LOBBY
     ACTION_COMPONENTS = 6
 
     def __init__(self, seed: int | None = None, catalog_path: str | None = None, item_catalog_path: str | None = None, *, native_engine=None):

@@ -587,7 +587,7 @@ class Trainer:
     # ================================================================
 
     def _actions_to_native_batch(self, actions, action_array=None):
-        """Shape the policy tensor as one contiguous [lobby, 8, 6] native carrier."""
+        """Shape the policy tensor as one contiguous [lobby, PLAYERS_PER_LOBBY, 6] native carrier."""
         values = (
             action_array
             if action_array is not None
@@ -619,11 +619,11 @@ class Trainer:
         """
         Converte:
 
-            (num_lobbies, 8)
+            (num_lobbies, self.PLAYERS_PER_LOBBY)
 
         para:
 
-            (num_lobbies * 8,)
+            (num_lobbies * self.PLAYERS_PER_LOBBY,)
         """
 
         values = np.asarray(

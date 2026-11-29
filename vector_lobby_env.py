@@ -15,6 +15,8 @@ class LobbyVectorEnv:
     """
 
 
+    PLAYERS_PER_LOBBY = PLAYERS_PER_LOBBY
+
     def __init__(self, env_fns, *, batch_manager=None):
         self.envs = [make_env() for make_env in env_fns]
         self.num_envs = len(self.envs)

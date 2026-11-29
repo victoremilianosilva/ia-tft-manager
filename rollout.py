@@ -1030,7 +1030,7 @@ class RolloutBuffer:
                     for flat_index in batch_idx.detach().cpu().tolist()
                 )
                 batch_native_metadata = tuple(
-                    (self._native_metadata_records[step_index], env_index // 8, env_index % 8)
+                    (self._native_metadata_records[step_index], env_index // PLAYERS_PER_LOBBY, env_index % PLAYERS_PER_LOBBY)
                     for step_index, env_index in metadata_indices
                 )
             semantic_numeric_batch = flat_semantic_numeric[batch_idx]

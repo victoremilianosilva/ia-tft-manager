@@ -14,7 +14,6 @@ import torch
 
 from action_contract import MASK_SHAPES
 from engine_contracts import PLAYERS_PER_LOBBY
-from cpp_lobby_env import CppTFTLobbyWrapper
 from semantic_observation import (
     SEMANTIC_ENTITY_FEATURES,
     SEMANTIC_ENTITY_SLOTS,
@@ -146,7 +145,7 @@ class NativePPOInputBatch:
         decision_contexts = payload.get("decision_contexts", ())
         spatial_contexts = payload.get("spatial_contexts", ())
         rollout_action_contexts = payload.get("rollout_action_contexts", ())
-        lobby_count = base.observations.shape[0] // CppTFTLobbyWrapper.PLAYERS_PER_LOBBY
+        lobby_count = base.observations.shape[0] // PLAYERS_PER_LOBBY
         for name, values in (
             ("action_contexts", action_contexts),
             ("decision_contexts", decision_contexts),
