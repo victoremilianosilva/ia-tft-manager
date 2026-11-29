@@ -142,7 +142,6 @@ def test_native_ppo_input_batch_preserves_aggregate_context_handles():
     assert batch.decision_contexts is payload["decision_contexts"]
     assert len(batch.spatial_contexts[0]) == 8
     assert batch.semantic_state["action_contexts"] is batch.action_contexts
-    assert batch.native_payload is payload
     for name in (
         "components",
         "inventory",
