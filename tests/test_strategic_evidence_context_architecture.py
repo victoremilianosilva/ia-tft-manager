@@ -116,7 +116,7 @@ for field in (
 ):
     assert field in semantic
 assert "build_semantic_batch(" not in trainer
-assert "def project_semantic_batch(" in trainer
+assert "def project_semantic_batch(" not in trainer
 assert "NativePPOInputBatch.from_native_payload" in trainer
 assert "current_ppo_input = next_ppo_input" in trainer
 assert "native_metadata=native_transition_metadata" in trainer
