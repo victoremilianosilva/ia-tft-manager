@@ -22,7 +22,6 @@ from semantic_observation import (
 )
 
 
-ACTION_DIMS = [9, 5, 9, 28, 28, 28]
 LEGACY_ACTION_DIMS = [7, 5, 9, 28, 28, 28]
 
 class TFTPolicy(nn.Module):
