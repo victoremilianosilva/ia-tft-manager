@@ -225,7 +225,9 @@ def _run_native_ppo_identity_replay(
             action_array = np.ascontiguousarray(
                 actions.detach().cpu().numpy(), dtype=np.int64
             ).reshape(1, 8, 6)
-            next_observations, rewards, player_dones, infos = env.step(action_array)
+            next_observations, rewards, player_dones, infos = env.step(
+                action_array, return_observations=False,
+            )
             info = infos[0]
             result_snapshot = info.get("step_result_snapshot") or info.get("next_snapshot")
             assert result_snapshot is not None
