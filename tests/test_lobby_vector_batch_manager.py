@@ -309,11 +309,13 @@ def test_batch_terminal_autoreset_keeps_transition_and_next_episode_snapshots_se
             )
             assert not bool(np.asarray(batch._last_native_batch.lobby_done).any())
 
-        # Enter the first PvP round with one survivor. This uses the native
-        # testing seam only to establish the combat outcome; terminalization,
-        # StepResult publication and vector auto-reset remain production paths.
+        # Enter the first PvP round with all players still alive, but make
+        # seven players terminal through the combat HP path. The combat
+        # resolver then performs real elimination bookkeeping and assigns
+        # every placement before StepResult publishes terminal results.
+        assert engine.set_player_hp_for_testing(0, 1_000_000.0)
         for player_id in range(1, 8):
-            assert engine.set_player_alive_for_testing(player_id, False)
+            assert engine.set_player_hp_for_testing(player_id, 0.0)
 
         for _ in range(15):
             _, rewards, dones, infos = batch.step(
