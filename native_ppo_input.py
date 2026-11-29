@@ -185,7 +185,7 @@ class NativePPOInputBatch:
                 field not in context for field in rollout_context_fields
             ):
                 raise ValueError("Native PPO rollout action context is incomplete.")
-        semantic_state = dict(base.semantic_state)
+        semantic_state = base.semantic_state
         semantic_state["action_contexts"] = action_contexts
         semantic_state["decision_contexts"] = decision_contexts
         semantic_state["spatial_contexts"] = spatial_contexts
