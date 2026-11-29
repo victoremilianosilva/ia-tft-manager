@@ -40,7 +40,8 @@ from semantic_observation import (
     SEMANTIC_POLICY_STATE_KEYS,
     semantic_policy_state_keys,
 )
-from economy_finetuning.finetune import ACTION_DIMS, _actions_to_native, _flatten_masks
+from action_contract import ACTION_DIMS
+from native_ppo_input import PackedActionMaskViews
 
 
 def file_sha256(path: Path) -> str:
@@ -278,9 +279,12 @@ def run_match(policies_by_player, policy_variants, seed: int, max_steps: int, de
         actions = [Counter() for _ in range(8)]
         final_info = None
         for step in range(max_steps):
-            raw_masks = env.get_action_masks()
+            packed_masks = env.get_packed_action_masks_for_training()
+            packed_mask_tensor = torch.as_tensor(
+                packed_masks, dtype=torch.bool, device=device
+            )
             if step == 0:
-                initial_masks_sha256 = masks_sha256(raw_masks)
+                initial_masks_sha256 = masks_sha256(packed_masks)
             snapshot = env.get_snapshot_metadata()
             native = snapshot.get("native_state_snapshot") if isinstance(snapshot, dict) else None
             native_players = native.get("players") if isinstance(native, dict) else None
@@ -333,7 +337,9 @@ def run_match(policies_by_player, policy_variants, seed: int, max_steps: int, de
             for player_id, policy in enumerate(policies_by_player):
                 policy_groups.setdefault(id(policy), (policy, []))[1].append(player_id)
             for policy, player_ids in policy_groups.values():
-                mask_subset = _flatten_masks([raw_masks[i] for i in player_ids], device)
+                mask_subset = PackedActionMaskViews(
+                    packed_mask_tensor.index_select(0, row_indices)
+                )
                 obs_subset = torch.as_tensor(
                     obs[player_ids], dtype=torch.float32, device=device
                 )
@@ -356,7 +362,7 @@ def run_match(policies_by_player, policy_variants, seed: int, max_steps: int, de
                 action_array[player_ids] = selected.cpu().numpy().astype(np.int64)
             for player_id, row in enumerate(action_array):
                 actions[player_id][ActionType(int(row[0])).name] += 1
-            obs, rewards, done, info = env.step(_actions_to_native(action_array))
+            obs, rewards, done, info = env.step(action_array.tolist())
             totals += np.asarray(rewards, dtype=np.float64)
             if done:
                 final_info = env.get_public_state()
