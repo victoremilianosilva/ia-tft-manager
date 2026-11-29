@@ -13,6 +13,7 @@ import numpy as np
 import torch
 
 from action_contract import MASK_SHAPES
+from cpp_lobby_env import CppTFTLobbyWrapper
 from engine_contracts import PLAYERS_PER_LOBBY
 from semantic_observation import (
     SEMANTIC_ENTITY_FEATURES,
