@@ -106,13 +106,18 @@ class NativePPOInputBatch:
             ("decision_contexts", decision_contexts),
             ("spatial_contexts", spatial_contexts),
         ):
+            allowed_lengths = (
+                (0, lobby_count)
+                if name == "action_contexts" and payload.get("kind") == "reset"
+                else (lobby_count,)
+            )
             if (
                 not isinstance(values, Sequence)
                 or isinstance(values, (str, bytes))
-                or len(values) != lobby_count
+                or len(values) not in allowed_lengths
             ):
                 raise TypeError(
-                    f"Native PPO {name} must contain exactly {lobby_count} lobby rows."
+                    f"Native PPO {name} must contain {allowed_lengths} lobby rows."
                 )
         if any(
             not isinstance(players, Sequence)
