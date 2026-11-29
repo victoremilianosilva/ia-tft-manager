@@ -1455,7 +1455,7 @@ class CppTFTLobbyWrapper:
         cls._copy_action_masks(masks)
         return masks
 
-    def _get_action_masks(self, *, detach_arrays):
+    def _get_action_masks(self, *, detach_arrays, apply_ablation=True):
         if self._last_action_masks is None:
             raise RuntimeError("Execute reset() antes de solicitar action masks.")
 
@@ -1522,7 +1522,7 @@ class CppTFTLobbyWrapper:
                 f"dtype={packed.dtype}, shape={packed.shape}, esperado bool{expected_shape}."
             )
 
-        if os.environ.get("TFT_ABLATE_ITEM_ACTIONS") == "1":
+        if apply_ablation and os.environ.get("TFT_ABLATE_ITEM_ACTIONS") == "1":
             # The first nine packed values are the type mask. Copy only when
             # this explicit evaluation ablation changes those values.
             packed = packed.copy()
