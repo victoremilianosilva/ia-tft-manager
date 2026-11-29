@@ -29,6 +29,7 @@ from vector_lobby_env import LobbyVectorEnv
 
 from policy import TFTPolicy
 from action_contract import (
+    ACTION_DIMS,
     MASK_SHAPES,
     ACTION_CONTRACT_ID, ACTION_CONTRACT_VERSION, ACTION_CONTRACT_HASH,
     MASK_CONTRACT_ID, MASK_CONTRACT_VERSION, MASK_CONTRACT_HASH,
@@ -109,22 +110,15 @@ class Trainer:
     # 🏟️ CONFIGURAÇÃO DA LOBBY
     # ================================================================
 
-    PLAYERS_PER_LOBBY = 8
+    PLAYERS_PER_LOBBY = LobbyVectorEnv.PLAYERS_PER_LOBBY
 
     # ================================================================
     # 🎮 ACTION SPACE
     # ================================================================
 
-    ACTION_DIMS = [
-        9,   # type
-        5,   # shop_slot
-        9,   # bench_slot
-        28,  # board_target
-        28,  # board_source
-        28   # board_move_target
-    ]
+    ACTION_DIMS = ACTION_DIMS
 
-    ACTION_DIM = 6
+    ACTION_DIM = len(ACTION_DIMS)
 
     # ================================================================
     # 🎭 MASK SHAPES
