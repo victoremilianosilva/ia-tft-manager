@@ -107,6 +107,13 @@ def test_native_ppo_step_skips_per_lobby_info_materialization():
         assert rewards.shape == (2, 8)
         assert dones.shape == (2, 8)
         assert batch.get_lobby_done_batch(infos).shape == (2,)
+        terminal_results = batch.get_terminal_results_batch()
+        assert terminal_results is not None
+        placements, ranking, rounds = terminal_results
+        assert placements.shape == (2, 8) and placements.dtype == np.int32
+        assert ranking.shape == (2, 8) and ranking.dtype == np.int32
+        assert rounds.shape == (2,) and rounds.dtype == np.int32
+        assert not np.shares_memory(placements, rewards)
     finally:
         batch.close()
 
