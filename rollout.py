@@ -543,12 +543,6 @@ class RolloutBuffer:
                 )
             ):
                 raise ValueError("Native rollout next context does not match its PPO identity.")
-        if any(supplied_groups) and not all(supplied_groups):
-            raise ValueError(
-                "Identidade da decisão, resultado e próxima observação devem ser "
-                "armazenadas juntas."
-            )
-
         if self.ptr > 0 and (self._native_metadata_records[0] is not None) != native_metadata_present:
             raise ValueError("O rollout não pode misturar transições com e sem metadata nativa.")
 
