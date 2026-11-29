@@ -1558,6 +1558,11 @@ public:
         return py::cast<py::dict>(row["action_context"]);
     }
 
+    py::dict rollout_action_context(std::size_t index) {
+        if (index >= contexts_.size()) throw py::index_error("lobby index fora do NativeDecisionBatch.");
+        return py::cast<py::dict>(contexts_[index]["rollout_action_context"]);
+    }
+
     // One aggregate boundary for policy inputs and the complete auxiliary
     // decision context. Numeric carriers remain pinned views; cold-path
     // context handles retain their native snapshot ownership.
@@ -1578,23 +1583,7 @@ public:
             auto lobby_action_context = action_context(lobby);
             action_contexts.append(lobby_action_context);
             if (kind_ == "step") {
-                // Build the rollout-only factual sidecar in the native binding.
-                // Exclude masks and snapshot/context owners already retained by
-                // the typed PPO batch, avoiding a Python per-lobby compaction.
-                py::dict compact_context;
-                compact_context["contract_id"] = lobby_action_context["contract_id"];
-                compact_context["contract_version"] = lobby_action_context["contract_version"];
-                compact_context["engine_instance_id"] = lobby_action_context["engine_instance_id"];
-                compact_context["episode_id"] = lobby_action_context["episode_id"];
-                compact_context["decision_sequence"] = lobby_action_context["decision_sequence"];
-                compact_context["player_decision_sequences"] = lobby_action_context["player_decision_sequences"];
-                compact_context["action_mask_contract_id"] = lobby_action_context["action_mask_contract_id"];
-                compact_context["action_mask_contract_version"] = lobby_action_context["action_mask_contract_version"];
-                compact_context["action_mask_layout"] = lobby_action_context["action_mask_layout"];
-                compact_context["action_traces"] = lobby_action_context["action_traces"];
-                compact_context["action_outcome_events"] = lobby_action_context["action_outcome_events"];
-                compact_context["temporal_events"] = lobby_action_context["temporal_events"];
-                rollout_action_contexts.append(std::move(compact_context));
+                rollout_action_contexts.append(rollout_action_context(lobby));
             }
             decision_contexts.append(native_context(lobby));
             py::list player_spatial_contexts;
