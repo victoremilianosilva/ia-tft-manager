@@ -337,13 +337,13 @@ def run_match(policies_by_player, policy_variants, seed: int, max_steps: int, de
             for player_id, policy in enumerate(policies_by_player):
                 policy_groups.setdefault(id(policy), (policy, []))[1].append(player_id)
             for policy, player_ids in policy_groups.values():
+                row_indices = torch.as_tensor(player_ids, dtype=torch.long, device=device)
                 mask_subset = PackedActionMaskViews(
                     packed_mask_tensor.index_select(0, row_indices)
                 )
                 obs_subset = torch.as_tensor(
                     obs[player_ids], dtype=torch.float32, device=device
                 )
-                row_indices = torch.as_tensor(player_ids, dtype=torch.long, device=device)
                 semantic_numeric_subset = semantic_numeric.index_select(0, row_indices)
                 semantic_state_subset = {
                     "numeric": semantic_numeric_subset,
