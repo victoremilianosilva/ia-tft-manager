@@ -22,7 +22,7 @@ The payload contains:
 | Field | Native producer | Contract | Python buffer | Consumer |
 |---|---|---|---|---|
 | Observations | `NativeDecisionBatch` | `tft.native-ppo-input` v1 | CPU tensor view | `TFTPolicy.encode` |
-| Packed masks | `NativeDecisionBatch` | `tft.action-masks.packed` v1 | Strided boolean tensor views | Actor heads and Critic mask encoder |
+| Packed masks | `NativeDecisionBatch` | `tft.action-masks.packed` v1 | One packed Rollout carrier; named minibatch views | Actor heads and Critic mask encoder |
 | Numeric semantic features | `SemanticProjectionV8` | `tft.ppo.semantic-native-state` v8 | CPU tensor view | Semantic/global encoders |
 | Champion IDs | `SemanticProjectionV8` | Semantic v8 | CPU int64 tensor view | Champion embedding |
 | Trait IDs | `SemanticProjectionV8` | Semantic v8 | CPU int64 tensor view | Trait embedding |
@@ -62,9 +62,13 @@ The payload contains:
 ## Current rollout boundary
 
 The policy path accepts the aggregate typed input and native context handles.
-Rollout copies policy tensors into its training-owned buffers and retains only
-compact per-agent identity/hash/entity-provenance rows plus one action-context
-and next-snapshot owner per lobby. It does not retain either full
+Rollout copies policy tensors into its training-owned buffers. For masks,
+the native packed carrier is copied with one contiguous operation per
+transition; it is not expanded into twelve named tensors or copied through
+twelve separate segment operations. Named mask views are exposed only when a
+PPO minibatch requests them. Rollout retains only compact
+identity/hash/entity-provenance rows plus one action-context and next-snapshot
+owner per lobby. It does not retain either full
 `NativePPOInputBatch` object, so decision/next observation and mask carriers are
 not pinned for the entire rollout a second time. Terminal result evidence and
 post-auto-reset next-snapshot evidence remain distinct.
