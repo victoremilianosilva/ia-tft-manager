@@ -936,20 +936,18 @@ class Trainer:
                 # Sample entropy diagnostics every ten rollout steps to avoid
                 # CPU synchronization/logging overhead on every action batch.
                 if head_entropy_diagnostics:
-                    entropy_by_head = {}
-                    for player_records in head_entropy_diagnostics:
-                        for record in player_records:
-                            bucket = entropy_by_head.setdefault(record["head"], [[], []])
-                            bucket[0].append(float(record["entropy_nats"]))
-                            bucket[1].append(float(record["entropy_normalized"]))
                     entropy_step = update * rollout_steps + step
-                    for head, (nats, normalized) in entropy_by_head.items():
-                        if nats:
+                    for head, (nats_sum, normalized_sum, sample_count) in head_entropy_diagnostics.items():
+                        if sample_count:
                             self.writer.add_scalar(
-                                f"policy_entropy/{head}_nats", float(np.mean(nats)), entropy_step
+                                f"policy_entropy/{head}_nats",
+                                float((nats_sum / sample_count).item()),
+                                entropy_step,
                             )
                             self.writer.add_scalar(
-                                f"policy_entropy/{head}_normalized", float(np.mean(normalized)), entropy_step
+                                f"policy_entropy/{head}_normalized",
+                                float((normalized_sum / sample_count).item()),
+                                entropy_step,
                             )
 
                 # ====================================================
