@@ -356,11 +356,6 @@ class LobbyVectorEnv:
                             info["finished"] = True
                             info["step_result_snapshot"] = step_snapshot
                             info["terminal_snapshot"] = step_snapshot
-                            info["final_state"] = {
-                                "players": info.get("players", []),
-                                "round": info.get("round"),
-                                "stage": info.get("stage"),
-                            }
                             observations[lobby_index] = env.reset()
                             reset_snapshot = env.get_snapshot_metadata()
                             info["next_snapshot"] = reset_snapshot
@@ -474,16 +469,6 @@ class LobbyVectorEnv:
                 if step_result_snapshot is not None:
                     step_result_snapshot = dict(step_result_snapshot)
                 info["step_result_snapshot"] = step_result_snapshot
-
-                if lobby_done:
-                    # StepResult already owns the final PlayerInfo placements
-                    # and round. Do not query PublicState after the transition:
-                    # that would re-read mutable Engine state after auto-reset.
-                    info["final_state"] = {
-                        "players": info.get("players", []),
-                        "round": info.get("round"),
-                        "stage": info.get("stage"),
-                    }
 
                 obs = np.asarray(obs, dtype=np.float32)
 
