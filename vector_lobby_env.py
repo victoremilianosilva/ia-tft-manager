@@ -21,19 +21,18 @@ class LobbyVectorEnv:
         self.envs = [make_env() for make_env in env_fns]
         self.num_envs = len(self.envs)
         self._requires_full_reset = False
-        self._batch_manager = batch_manager
-        self._last_native_batch = None
-        self._native_array_batch_active = False
-
         if self.num_envs == 0:
             raise ValueError("É necessário criar pelo menos uma lobby.")
+        if batch_manager is None:
+            raise ValueError("LobbyVectorEnv requires the native LobbyBatchManager.")
+        self._batch_manager = batch_manager
+        self._last_native_batch = None
 
     def _validate_native_batch(self, native_batch):
         """Validate the single native batch without rebuilding a list of lobby dicts."""
         contract_id = getattr(native_batch, "contract_id", None)
         if contract_id is None:
-            # Keep Python fixture managers usable; production C++ always returns v1.
-            return False
+            raise RuntimeError("LobbyVectorEnv requires the native NativeDecisionBatch contract.")
         if contract_id != "tft.native-decision-batch":
             raise RuntimeError(f"Contrato nativo desconhecido: {contract_id!r}")
         if int(native_batch.contract_version) != 1:
@@ -59,78 +58,36 @@ class LobbyVectorEnv:
                 invalidate()
 
     def reset(self, seed=None, *, return_observations=True):
-        """Reset every lobby; optionally skip materializing the Python observation carrier."""
-        observations = []
+        """Reset all native Engines and borrow the aggregate observation carrier."""
+        if seed is not None and (
+            isinstance(seed, bool)
+            or not isinstance(seed, (int, np.integer))
+            or not 0 <= int(seed) <= 0xFFFFFFFF
+            or int(seed) + self.num_envs - 1 > 0xFFFFFFFF
+        ):
+            raise ValueError("seed e offsets por lobby devem caber em uint32.")
         try:
-            if self._batch_manager is not None:
-                if seed is not None and (
-                    isinstance(seed, bool)
-                    or not isinstance(seed, (int, np.integer))
-                    or not 0 <= int(seed) <= 0xFFFFFFFF
-                    or int(seed) + self.num_envs - 1 > 0xFFFFFFFF
-                ):
-                    raise ValueError("seed e offsets por lobby devem caber em uint32.")
-                native_batch = self._batch_manager.reset(seed=seed)
-                self._last_native_batch = native_batch
-                if self._validate_native_batch(native_batch):
-                    # Keep the aggregate observation/mask carriers as the
-                    # production path. Populate only the wrapper's reset-boundary
-                    # compatibility handles; PPO consumes the aggregate batch.
-                    for index, env in enumerate(self.envs):
-                        env._consume_reset_result(
-                            native_batch.lobby_result(index),
-                            build_identity_envelopes=False,
-                            return_observations=return_observations,
-                        )
-                    observations = []
-                else:
-                    if len(native_batch) != self.num_envs:
-                        raise RuntimeError("LobbyBatchManager retornou quantidade incorreta de resets.")
-                    observations = [
-                        env._consume_reset_result(result, return_observations=return_observations)
-                        for env, result in zip(self.envs, native_batch)
-                    ]
-            else:
-                for lobby_index, env in enumerate(self.envs):
-                    if seed is None:
-                        if return_observations:
-                            observations.append(env.reset())
-                        else:
-                            env.reset(return_observations=False)
-                    else:
-                        if (
-                            isinstance(seed, bool)
-                            or not isinstance(seed, (int, np.integer))
-                            or not 0 <= int(seed) <= 0xFFFFFFFF
-                            or int(seed) + self.num_envs - 1 > 0xFFFFFFFF
-                        ):
-                            raise ValueError("seed e offsets por lobby devem caber em uint32.")
-                        if return_observations:
-                            observations.append(env.reset(seed=int(seed) + lobby_index))
-                        else:
-                            env.reset(seed=int(seed) + lobby_index, return_observations=False)
+            native_batch = self._batch_manager.reset(seed=seed)
+            if not self._validate_native_batch(native_batch):
+                raise RuntimeError("LobbyBatchManager retornou um NativeDecisionBatch invalido.")
+            self._last_native_batch = native_batch
+            # Wrapper state is reset-boundary bookkeeping only. PPO consumes
+            # the single native aggregate carrier, never these per-lobby rows.
+            for index, env in enumerate(self.envs):
+                env._consume_reset_result(
+                    native_batch.lobby_result(index),
+                    build_identity_envelopes=False,
+                    return_observations=return_observations,
+                )
         except Exception:
-            # A partial reset cannot restore a known vector boundary. Clear
-            # every wrapper, including those not reached by the failing loop.
             self._invalidate_all_wrapper_snapshots()
             self._requires_full_reset = True
             raise
 
-        if not return_observations:
-            stacked_observations = None
-        elif self._last_native_batch is not None and self._validate_native_batch(self._last_native_batch):
-            # Borrow the native aggregate carrier; no per-lobby stack is created.
-            stacked_observations = np.asarray(self._last_native_batch.observations)
-        else:
-            try:
-                stacked_observations = np.stack(observations).astype(np.float32, copy=False)
-            except Exception:
-                self._requires_full_reset = True
-                raise
-
         self._requires_full_reset = False
-        self._native_array_batch_active = False
-        return stacked_observations
+        if not return_observations:
+            return None
+        return np.asarray(native_batch.observations)
 
     def get_packed_action_masks_batch(self):
         """Borrow the aggregate [lobby, player, packed-mask] buffer when revisions match."""
@@ -345,8 +302,7 @@ class LobbyVectorEnv:
                             info["next_snapshot"] = step_snapshot
 
                 self._requires_full_reset = False
-                self._native_array_batch_active = True
-                return observations, rewards, dones, infos
+                        return observations, rewards, dones, infos
             except Exception:
                 self._requires_full_reset = True
                 self._invalidate_all_wrapper_snapshots()
