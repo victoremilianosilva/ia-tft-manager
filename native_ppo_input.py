@@ -50,6 +50,16 @@ class PackedActionMaskViews(Mapping):
         self._packed = packed
         self._batch_size = int(packed.shape[0])
 
+    @property
+    def packed_tensor(self):
+        """Borrow the contiguous carrier for direct Rollout ingestion."""
+        return self._packed
+
+    @property
+    def packed_shapes(self):
+        """Ordered field layout matching the packed native carrier."""
+        return tuple((name, tuple(shape)) for name, shape in MASK_SHAPES.items())
+
     def __getitem__(self, name):
         try:
             start, end, shape = self._offsets[name]
