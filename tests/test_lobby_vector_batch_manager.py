@@ -97,8 +97,9 @@ def test_native_ppo_step_skips_per_lobby_info_materialization():
     batch = _make_batch_vector(2, 1600, item_catalog)
     try:
         batch.reset(seed=9250)
+        native_actions = np.ascontiguousarray(_actions(2), dtype=np.int64)
         _, rewards, dones, infos = batch.step(
-            _actions(2),
+            native_actions,
             return_observations=False,
             return_infos=False,
         )
