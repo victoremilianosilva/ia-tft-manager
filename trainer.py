@@ -993,7 +993,9 @@ class Trainer:
                     lobby_dones_raw,
                     infos
                 ) = self.vec_env.step(
-                    lobby_actions, return_observations=False,
+                    lobby_actions,
+                    return_observations=False,
+                    return_infos=False,
                 )
 
                 # Reward/done belong to the Engine step result; next_obs may
