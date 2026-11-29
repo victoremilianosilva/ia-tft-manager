@@ -355,7 +355,9 @@ def run(args):
                         "finetuned_type_probabilities": candidate_type_probs[player_id].round(7).tolist(),
                     })
 
-                next_observations, rewards_raw, player_dones_raw, infos = env.step(action_batch)
+                next_observations, rewards_raw, player_dones_raw, infos = env.step(
+                    action_batch, return_observations=False,
+                )
                 info = infos[0]
                 lobby_done = bool(info.get("lobby_done", False))
                 rewards = np.asarray(rewards_raw, dtype=np.float32).reshape(-1) + np.asarray(shaped_rewards, dtype=np.float32)
@@ -378,6 +380,8 @@ def run(args):
                 if next_payload is not None:
                     current_input = NativePPOInputBatch.from_native_payload(next_payload, device)
                 else:
+                    if not lobby_done or next_observations is None:
+                        raise RuntimeError("Native PPO input disappeared without terminal reset observations.")
                     next_snapshots = [info.get("next_snapshot")]
                     if next_snapshots[0] is None:
                         raise RuntimeError("Terminal auto-reset não publicou snapshot nativo seguinte.")
