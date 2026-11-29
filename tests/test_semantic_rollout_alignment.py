@@ -4,7 +4,8 @@ from action_contract import (
     MASK_SHAPES,
 )
 from rollout import RolloutBuffer
-from semantic_observation import SEMANTIC_ENTITY_SLOTS, SEMANTIC_NUMERIC_DIM, semantic_item_state_tensors
+from semantic_fixtures import semantic_item_views
+from semantic_observation import SEMANTIC_ENTITY_SLOTS, SEMANTIC_NUMERIC_DIM
 
 
 def test_rollout_keeps_semantic_projection_aligned_with_each_transition():
@@ -30,7 +31,7 @@ def test_rollout_keeps_semantic_projection_aligned_with_each_transition():
     semantic_numeric[:, 70 + 29] = native_trait_ids[:, 0, 0].float() / 65536.0
     semantic = {
         "numeric": semantic_numeric,
-        "items": semantic_item_state_tensors(
+        "items": semantic_item_views(
             semantic_numeric, trait_ids=native_trait_ids
         ),
         "champion_ids": torch.arange(
