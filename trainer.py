@@ -1285,15 +1285,16 @@ class Trainer:
                         episode_returns[agent_idx] = 0.0
                         episode_active[agent_idx] = False
 
-                # Quando a lobby termina, todos os oito jogadores iniciam
-                # um novo episódio na próxima partida.
-                for lobby_idx, info in enumerate(infos):
-                    if info.get("lobby_done", False):
-                        start_idx = lobby_idx * self.PLAYERS_PER_LOBBY
-                        end_idx = start_idx + self.PLAYERS_PER_LOBBY
-
-                        episode_active[start_idx:end_idx] = True
-                        episode_returns[start_idx:end_idx] = 0.0
+                # Terminal lobby rows reactivate together; no per-lobby
+                # Python metadata loop is needed for episode bookkeeping.
+                episode_active_by_lobby = episode_active.reshape(
+                    self.num_envs, self.PLAYERS_PER_LOBBY
+                )
+                episode_returns_by_lobby = episode_returns.reshape(
+                    self.num_envs, self.PLAYERS_PER_LOBBY
+                )
+                episode_active_by_lobby[lobby_done_flags] = True
+                episode_returns_by_lobby[lobby_done_flags] = 0.0
 
             # ========================================================
             # 🧮 BOOTSTRAP VALUE
