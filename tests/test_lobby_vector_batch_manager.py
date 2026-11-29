@@ -299,14 +299,23 @@ def test_batch_terminal_autoreset_keeps_transition_and_next_episode_snapshots_se
         engine = batch._batch_manager.engine(0)
         # Force a real terminal boundary through the native Engine API. The
         # batch then exercises the same step_array + auto-reset path as Trainer.
-        for player_id in range(8):
+        # Keep one winner alive. The Engine only finalizes the lobby when
+        # combat resolution observes at most one survivor; marking every
+        # player dead bypasses that production terminalization path.
+        for player_id in range(1, 8):
             assert engine.set_player_alive_for_testing(player_id, False)
 
-        _, rewards, dones, infos = batch.step(
-            np.ascontiguousarray(_actions(1), dtype=np.int64),
-            return_observations=False,
-            return_infos=False,
-        )
+        for _ in range(32):
+            _, rewards, dones, infos = batch.step(
+                np.ascontiguousarray(_actions(1), dtype=np.int64),
+                return_observations=False,
+                return_infos=False,
+            )
+            if bool(np.asarray(batch._last_native_batch.lobby_done).any()):
+                break
+        else:
+            pytest.fail("Native Engine did not reach a terminal PvP boundary")
+
         # The aggregate native carrier remains the terminal step. The
         # per-lobby wrapper reset snapshots are carried in info for the next
         # episode; the terminal step carrier must not be reused as policy input.
