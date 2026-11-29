@@ -288,7 +288,7 @@ class Trainer:
         if dummy_obs.ndim != 3:
             raise ValueError(
                 "Esperava observações no formato "
-                "(num_lobbies, 8, obs_dim), "
+                "(num_lobbies, PLAYERS_PER_LOBBY, obs_dim), "
                 f"recebi {dummy_obs.shape}"
             )
 
