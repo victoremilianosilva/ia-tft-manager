@@ -1223,6 +1223,25 @@ py::dict step_to_dict(tft::StepResult step, bool include_numeric_transport = tru
     }
     result["temporal_events"] = std::move(temporal_events);
 
+    // The complete action context is owned by the Engine boundary. Both
+    // direct-lobby and aggregate-batch adapters consume this exact contract.
+    py::dict action_context;
+    action_context["contract_id"] = result["action_context_contract_id"];
+    action_context["contract_version"] = result["action_context_contract_version"];
+    action_context["engine_instance_id"] = result["engine_instance_id"];
+    action_context["episode_id"] = result["episode_id"];
+    action_context["decision_sequence"] = result["decision_sequence"];
+    action_context["player_decision_sequences"] = result["player_decision_sequences"];
+    action_context["action_mask_contract_id"] = result["action_mask_contract_id"];
+    action_context["action_mask_contract_version"] = result["action_mask_contract_version"];
+    action_context["action_mask_layout"] = result["action_mask_layout"];
+    action_context["action_masks"] = result["action_masks"];
+    action_context["native_state_snapshot"] = result["native_state_snapshot"];
+    action_context["action_traces"] = result["action_traces"];
+    action_context["action_outcome_events"] = result["action_outcome_events"];
+    action_context["temporal_events"] = result["temporal_events"];
+    result["action_context"] = std::move(action_context);
+
     // Compact factual sidecar is produced at the native boundary so terminal
     // auto-reset never rebuilds rollout provenance in Python.
     py::dict rollout_action_context;
