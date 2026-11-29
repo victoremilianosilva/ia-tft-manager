@@ -1377,6 +1377,7 @@ class CppTFTLobbyWrapper:
         info = {
             "players": player_info,
             "action_context": action_context,
+            "rollout_action_context": result.get("rollout_action_context"),
             "action_trace": action_traces,
             "decision_snapshot": copy.deepcopy(self._last_snapshot_metadata),
             "round": int(result.get("round", 0)),
