@@ -239,13 +239,7 @@ class LobbyVectorEnv:
             if values.dtype != np.bool_ or values.shape != (len(self.envs),):
                 raise RuntimeError("Native lobby-done carrier is misaligned with the vector batch.")
             return values
-        if infos is None or len(infos) != len(self.envs):
-            raise ValueError("Per-lobby infos are required when no native batch is available.")
-        return np.fromiter(
-            (bool(info.get("lobby_done", False)) for info in infos),
-            dtype=np.bool_,
-            count=len(infos),
-        )
+        raise RuntimeError("Native lobby-done carrier is unavailable; reset and step through LobbyBatchManager.")
 
     def get_anti_loop_metrics(self):
         """Return lobby-wide anti-loop counters through one native batch call."""
@@ -253,23 +247,7 @@ class LobbyVectorEnv:
         if callable(native_getter):
             return dict(native_getter())
 
-        # Lightweight test/oracle adapters have no aggregate native manager.
-        # Production uses the single C++ aggregation above.
-        totals = {}
-        for env in self.envs:
-            getter = getattr(env, "get_anti_loop_metrics", None)
-            if not callable(getter):
-                continue
-            for key, value in getter().items():
-                totals[key] = totals.get(key, 0) + value
-        return totals
-
-    def env_method(self, method_name, *args, **kwargs):
-        """Mantém compatibilidade com as chamadas do Trainer."""
-        return [
-            getattr(env, method_name)(*args, **kwargs)
-            for env in self.envs
-        ]
+        raise RuntimeError("Native anti-loop metrics are unavailable without LobbyBatchManager.")
 
     def get_snapshot_metadata(self):
         """Retorna a identidade do snapshot atualmente exposto por cada lobby."""
