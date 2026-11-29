@@ -18,6 +18,8 @@ import sys
 
 import numpy as np
 
+from engine_contracts import PLAYERS_PER_LOBBY
+
 from decision_identity import build_player_identity_envelopes
 from reward_audit import RewardAuditLedger
 from immutable_snapshot import FrozenDict, FrozenList, freeze_snapshot
