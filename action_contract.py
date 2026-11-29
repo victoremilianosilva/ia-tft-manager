@@ -10,7 +10,6 @@ import json
 from math import prod
 from collections.abc import Mapping
 
-import torch
 
 ACTION_CONTRACT_ID = "tft.ppo-action.v1"
 ACTION_CONTRACT_VERSION = 1
@@ -155,46 +154,3 @@ def validate_critic_mask_input_checkpoint_contract(manifest: Mapping) -> None:
             "critic_mask_input_contract incompatível: "
             f"esperado {expected}, recebido {manifest}."
         )
-
-
-mask_row: Mapping, mask_shapes: Mapping = MASK_SHAPES) -> str:
-    if not isinstance(mask_row, Mapping) or set(mask_row) != set(mask_shapes):
-        raise ValueError("Snapshot de masks deve conter exatamente os campos do contrato.")
-    digest = hashlib.sha256()
-    digest.update(b"tft-action-mask-snapshot-v1\\x00")
-    for name, shape in mask_shapes.items():
-        row = mask_row[name]
-        if not isinstance(row, torch.Tensor):
-            raise TypeError(f"Máscara '{name}' deve ser torch.Tensor.")
-        if row.dtype != torch.bool:
-            raise TypeError(f"Máscara '{name}' deve usar torch.bool.")
-        if tuple(row.shape) != tuple(shape):
-            raise ValueError(f"Shape inválido para máscara '{name}': {tuple(row.shape)}; esperado {tuple(shape)}.")
-        canonical = row.detach().to(device="cpu").contiguous()
-        digest.update(name.encode("utf-8"))
-        digest.update(b"\\x00")
-        digest.update(",".join(str(dim) for dim in shape).encode("ascii"))
-        digest.update(b"\\x00")
-        digest.update(canonical.numpy().tobytes(order="C"))
-    return digest.hexdigest()
-
-def hash_mask_rows(masks: Mapping, mask_shapes: Mapping = MASK_SHAPES) -> list[str]:
-    if not isinstance(masks, Mapping) or set(masks) != set(mask_shapes):
-        raise ValueError("Batch de masks deve conter exatamente os campos do contrato.")
-    batch_size = None
-    for name, shape in mask_shapes.items():
-        tensor = masks[name]
-        if not isinstance(tensor, torch.Tensor):
-            raise TypeError(f"Máscara '{name}' deve ser torch.Tensor.")
-        if tensor.dtype != torch.bool:
-            raise TypeError(f"Máscara '{name}' deve usar torch.bool.")
-        if tensor.ndim != len(shape) + 1 or tuple(tensor.shape[1:]) != tuple(shape):
-            raise ValueError(f"Shape inválido para batch de máscara '{name}': {tuple(tensor.shape)}.")
-        if batch_size is None:
-            batch_size = int(tensor.shape[0])
-        elif int(tensor.shape[0]) != batch_size:
-            raise ValueError("Batch de masks desalinhado durante o hash.")
-    return [
-        hash_mask_row({name: masks[name][index] for name in mask_shapes}, mask_shapes)
-        for index in range(batch_size or 0)
-    ]
