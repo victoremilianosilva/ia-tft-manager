@@ -3,7 +3,8 @@ import torch
 
 from action_contract import MASK_SHAPES
 from policy import ACTION_DIMS, TFTPolicy
-from semantic_observation import SEMANTIC_ENTITY_FEATURES, SEMANTIC_ENTITY_SLOTS, SEMANTIC_GLOBAL_FEATURES, SEMANTIC_ITEM_OFFSET, SEMANTIC_NUMERIC_DIM, SEMANTIC_TRAIT_VOCAB_SIZE, semantic_item_state_tensors
+from semantic_fixtures import semantic_item_views
+from semantic_observation import SEMANTIC_ENTITY_FEATURES, SEMANTIC_ENTITY_SLOTS, SEMANTIC_GLOBAL_FEATURES, SEMANTIC_ITEM_OFFSET, SEMANTIC_NUMERIC_DIM, SEMANTIC_TRAIT_VOCAB_SIZE
 
 
 def _batch(batch_size=2):
@@ -25,7 +26,7 @@ def _batch(batch_size=2):
     semantic_numeric = torch.zeros(batch_size, SEMANTIC_NUMERIC_DIM, dtype=torch.float32)
     semantic = {
         "numeric": semantic_numeric,
-        "items": semantic_item_state_tensors(semantic_numeric),
+        "items": semantic_item_views(semantic_numeric),
         "champion_ids": torch.zeros(batch_size, SEMANTIC_ENTITY_SLOTS, dtype=torch.long),
     }
     return obs, masks, semantic
