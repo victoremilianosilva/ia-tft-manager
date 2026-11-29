@@ -1016,8 +1016,11 @@ class Trainer:
                     )
                     # Typed per-lobby contexts pin only the native snapshot,
                     # not the batch's observation/mask/semantic carriers.
-                    next_snapshots = tuple(next_ppo_input.decision_contexts)
-                    # NativeDecisionBatch already compacts factual rollout contexts in C++.
+                    # Retain the producer-owned lobby sequences directly. The
+                    # NativeDecisionBatch payload is transition-scoped and immutable;
+                    # wrapping these sequences in tuple() would allocate duplicate
+                    # containers without copying or strengthening their native ownership.
+                    next_snapshots = next_ppo_input.decision_contexts
                     action_contexts = next_ppo_input.rollout_action_contexts
                     if not action_contexts:
                         raise RuntimeError(
@@ -1057,15 +1060,15 @@ class Trainer:
                     # Keep only compact provenance. Rollout already owns
                     # the policy tensors; retaining either PPO input object
                     # would also pin duplicate observation/mask/feature carriers.
-                    "decision_identities": tuple(ppo_input.identities),
-                    "decision_hashes": tuple(ppo_input.hashes),
-                    "decision_entity_identity": tuple(ppo_input.entity_identity),
+                    "decision_identities": ppo_input.identities,
+                    "decision_hashes": ppo_input.hashes,
+                    "decision_entity_identity": ppo_input.entity_identity,
                     "decision_contract_id": ppo_input.contract_id,
                     "decision_contract_hash": ppo_input.contract_hash,
-                    "action_contexts": tuple(action_contexts),
-                    "next_identities": tuple(next_ppo_input.identities),
-                    "next_hashes": tuple(next_ppo_input.hashes),
-                    "next_entity_identity": tuple(next_ppo_input.entity_identity),
+                    "action_contexts": action_contexts,
+                    "next_identities": next_ppo_input.identities,
+                    "next_hashes": next_ppo_input.hashes,
+                    "next_entity_identity": next_ppo_input.entity_identity,
                     "next_contract_id": next_ppo_input.contract_id,
                     "next_contract_hash": next_ppo_input.contract_hash,
                     "next_snapshots": next_snapshots,
