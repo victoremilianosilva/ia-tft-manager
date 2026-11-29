@@ -336,19 +336,14 @@ def test_batch_terminal_autoreset_keeps_transition_and_next_episode_snapshots_se
     finally:
         batch.close()
 
-def test_lobby_vector_batch_step_preparation_failure_invalidates_every_wrapper():
+def test_native_action_batch_validation_failure_invalidates_every_wrapper():
     item_catalog = Path(__file__).resolve().parents[1] / "data" / "itens.json"
     batch = _make_batch_vector(2, 5700, item_catalog)
     try:
         batch.reset(seed=12100)
-        original_prepare = batch.envs[0]._prepare_batch_step
-
-        def fail_preparation(actions):
-            raise RuntimeError("synthetic action preparation failure")
-
-        batch.envs[0]._prepare_batch_step = fail_preparation
-        with pytest.raises(RuntimeError, match="interrompido durante step"):
-            batch.step(_actions(2))
+        invalid_actions = np.zeros((2, 8, 5), dtype=np.int64)
+        with pytest.raises(ValueError, match="Native action batch must"):
+            batch.step(invalid_actions)
 
         for env in batch.envs:
             with pytest.raises(RuntimeError, match="Execute reset"):
@@ -357,9 +352,8 @@ def test_lobby_vector_batch_step_preparation_failure_invalidates_every_wrapper()
                 env.get_snapshot_metadata()
 
         with pytest.raises(RuntimeError, match="estado inconsistente"):
-            batch.step(_actions(2))
+            batch.step(np.ascontiguousarray(_actions(2), dtype=np.int64))
 
-        batch.envs[0]._prepare_batch_step = original_prepare
         assert batch.reset(seed=12200).shape[0] == 2
         assert len(batch.step(np.ascontiguousarray(_actions(2), dtype=np.int64))[3]) == 2
     finally:
