@@ -299,7 +299,7 @@ def test_batch_terminal_autoreset_keeps_transition_and_next_episode_snapshots_se
         engine = batch._batch_manager.engine(0)
         # Force a real terminal boundary through the native Engine API. The
         # batch then exercises the same step_array + auto-reset path as Trainer.
-        for player_id in range(1, 8):
+        for player_id in range(8):
             assert engine.set_player_alive_for_testing(player_id, False)
 
         _, rewards, dones, infos = batch.step(
