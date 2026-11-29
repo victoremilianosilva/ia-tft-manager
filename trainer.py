@@ -5,7 +5,6 @@ import torch.optim as optim
 import numpy as np
 import os
 import json
-import hashlib
 import random
 from pathlib import Path
 
@@ -32,7 +31,6 @@ from vector_lobby_env import LobbyVectorEnv
 from policy import TFTPolicy
 from action_contract import (
     MASK_SHAPES,
-    MASK_SNAPSHOT_HASH_ALGORITHM,
     ACTION_CONTRACT_ID, ACTION_CONTRACT_VERSION, ACTION_CONTRACT_HASH,
     MASK_CONTRACT_ID, MASK_CONTRACT_VERSION, MASK_CONTRACT_HASH,
     build_action_mask_checkpoint_contract,
@@ -530,30 +528,6 @@ class Trainer:
         )
 
     # ================================================================
-    @staticmethod
-    def _hash_observation_rows(observations):
-        """Hash each exact float32 observation row independently and deterministically."""
-        if not isinstance(observations, torch.Tensor) or observations.ndim != 2:
-            raise TypeError("Observations para correlação devem ser tensor [batch, features].")
-        if observations.dtype != torch.float32:
-            raise TypeError("Observations para correlação devem usar torch.float32.")
-        rows = observations.detach().to(device="cpu").contiguous().numpy()
-        shape_identity = f"{rows.shape[1]}:float32".encode("ascii")
-        hashes = []
-        for row in rows:
-            digest = hashlib.sha256()
-            digest.update(b"tft-ppo-observation-row-v1\\x00")
-            digest.update(shape_identity)
-            digest.update(b"\\x00")
-            digest.update(row.tobytes(order="C"))
-            hashes.append(digest.hexdigest())
-        return hashes
-
-
-    # ================================================================
-    # 🎭 FLATTEN MASKS
-    # ================================================================
-
     # ================================================================
     # AUDITAR AÇÃO ESCOLHIDA CONTRA AS MÁSCARAS
     # ================================================================

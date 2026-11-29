@@ -16,7 +16,6 @@ ACTION_CONTRACT_ID = "tft.ppo-action.v1"
 ACTION_CONTRACT_VERSION = 1
 MASK_CONTRACT_ID = "tft.ppo-action-mask.v1"
 MASK_CONTRACT_VERSION = 1
-MASK_SNAPSHOT_HASH_ALGORITHM = "tft-action-mask-snapshot-v1"
 CRITIC_MASK_INPUT_CONTRACT_ID = "tft.ppo-critic-mask-input.v1"
 CRITIC_MASK_INPUT_CONTRACT_VERSION = 1
 MASK_SHAPES = {
@@ -158,7 +157,7 @@ def validate_critic_mask_input_checkpoint_contract(manifest: Mapping) -> None:
         )
 
 
-def hash_mask_row(mask_row: Mapping, mask_shapes: Mapping = MASK_SHAPES) -> str:
+mask_row: Mapping, mask_shapes: Mapping = MASK_SHAPES) -> str:
     if not isinstance(mask_row, Mapping) or set(mask_row) != set(mask_shapes):
         raise ValueError("Snapshot de masks deve conter exatamente os campos do contrato.")
     digest = hashlib.sha256()
