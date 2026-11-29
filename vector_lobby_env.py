@@ -216,6 +216,21 @@ class LobbyVectorEnv:
             and callable(getattr(self._batch_manager, "step_array", None))
         )
 
+    def get_terminal_results_batch(self):
+        """Borrow normalized terminal facts from the native StepResult batch."""
+        batch = self._last_native_batch
+        if batch is None or getattr(batch, "kind", None) != "step":
+            return None
+        placements = np.asarray(batch.terminal_placements)
+        ranking = np.asarray(batch.terminal_ranking)
+        rounds = np.asarray(batch.terminal_rounds)
+        expected = (len(self.envs), self.PLAYERS_PER_LOBBY)
+        if placements.shape != expected or ranking.shape != expected or rounds.shape != (len(self.envs),):
+            raise RuntimeError("Native terminal-result carriers are misaligned with the vector batch.")
+        if placements.dtype != np.int32 or ranking.dtype != np.int32 or rounds.dtype != np.int32:
+            raise TypeError("Native terminal-result carriers must use int32.")
+        return placements, ranking, rounds
+
     def get_lobby_done_batch(self, infos=None):
         """Expose one lobby-done flag per row from the native step carrier."""
         batch = self._last_native_batch
