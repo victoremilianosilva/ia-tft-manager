@@ -356,7 +356,11 @@ class LobbyVectorEnv:
                             info["finished"] = True
                             info["step_result_snapshot"] = step_snapshot
                             info["terminal_snapshot"] = step_snapshot
-                            info["final_state"] = env.get_public_state()
+                            info["final_state"] = {
+                                "players": info.get("players", []),
+                                "round": info.get("round"),
+                                "stage": info.get("stage"),
+                            }
                             observations[lobby_index] = env.reset()
                             reset_snapshot = env.get_snapshot_metadata()
                             info["next_snapshot"] = reset_snapshot
