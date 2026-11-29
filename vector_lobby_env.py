@@ -428,13 +428,18 @@ class LobbyVectorEnv:
                         for index, (env, result) in enumerate(zip(self.envs, native_batch))
                     ]
             else:
+                # The wrapper path owns a new per-lobby transition. Any previous
+                # aggregate carrier (typically the reset batch) is no longer the
+                # current snapshot and must not be exposed to native PPO consumers.
+                self._last_native_batch = None
                 step_results = [
                     env.step(lobby_actions)
                     for env, lobby_actions in zip(self.envs, actions)
                 ]
 
-            materialize_rows = not native_batch_aligned or bool(
-                np.asarray(self._last_native_batch.lobby_done).any()
+            materialize_rows = not native_batch_aligned or (
+                self._last_native_batch is not None
+                and bool(np.asarray(self._last_native_batch.lobby_done).any())
             )
             for lobby_index, (env, (obs, rewards, lobby_done, info)) in enumerate(
                 zip(self.envs, step_results)
