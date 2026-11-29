@@ -1,4 +1,3 @@
-from collections.abc import Mapping
 
 import torch
 import torch.optim as optim
@@ -53,12 +52,6 @@ from reward_contract import (
 )
 from ppo import PPOTrainer, exponential_schedule_value
 from semantic_observation import (
-    SEMANTIC_ENTITY_FEATURES,
-    SEMANTIC_ENTITY_SLOTS,
-    SEMANTIC_TRAIT_SLOTS,
-    SEMANTIC_GLOBAL_FEATURES,
-    SEMANTIC_ITEM_OFFSET,
-    semantic_item_state_tensors,
     build_semantic_state_checkpoint_contract,
     catalog_identity,
     validate_semantic_state_checkpoint_contract,
@@ -77,22 +70,6 @@ def project_semantic_batch(vec_env, catalog_map, contract, lobby_snapshots=None)
     if projected is None:
         raise RuntimeError("Native semantic v8 projection is unavailable; Python state reconstruction is forbidden.")
     return projected
-
-
-def slice_batch_structure(value, selection):
-    """Slice every tensor leaf in a nested semantic batch structure."""
-    if isinstance(value, dict):
-        return {
-            key: slice_batch_structure(child, selection)
-            for key, child in value.items()
-        }
-    if isinstance(value, torch.Tensor):
-        return value[selection]
-    raise TypeError(
-        "Semantic batch structures may contain only dictionaries and tensors; "
-        f"received {type(value).__name__}."
-    )
-
 
 
 def refresh_opgg_meta_catalog() -> None:
@@ -1354,101 +1331,6 @@ class Trainer:
             )
             self.writer.add_scalar("charts/entropy_coef", self.ppo.ent_coef, update)
             self.writer.add_scalar("training/entropy_schedule_progress", entropy_progress, update)
-
-            # ========================================================
-            # 📊 ENTROPY SAMPLE
-            # ========================================================
-
-            with torch.no_grad():
-
-                # ----------------------------------------------------
-                # Selecionar somente transições válidas
-                # ----------------------------------------------------
-
-                valid_indices = torch.nonzero(
-                    rollout.optimization_valid[:rollout.ptr].reshape(-1),
-                    as_tuple=False,
-                ).squeeze(-1)
-
-                if valid_indices.numel() > 0:
-
-                    sample_obs = (
-                        rollout.obs[:rollout.ptr]
-                        .reshape(
-                            -1,
-                            rollout.obs.shape[-1]
-                        )[valid_indices]
-                    )
-
-                    sample_actions = (
-                        rollout.actions[:rollout.ptr]
-                        .reshape(
-                            -1,
-                            rollout.actions.shape[-1]
-                        )[valid_indices]
-                    )
-
-                    sample_masks = {
-                        k: v[:rollout.ptr].reshape(
-                            -1,
-                            *v.shape[2:]
-                        )[valid_indices]
-                        for k, v in rollout.masks.items()
-                    }
-                    sample_semantic_numeric = rollout.semantic_numeric[:rollout.ptr].reshape(
-                        -1, rollout.semantic_numeric_dim
-                    )[valid_indices]
-                    sample_semantic_state = {
-                        "numeric": sample_semantic_numeric,
-                        "items": semantic_item_state_tensors(
-                            sample_semantic_numeric,
-                            trait_ids=rollout.semantic_trait_ids[:rollout.ptr].reshape(
-                                -1, rollout.semantic_entity_slots, SEMANTIC_TRAIT_SLOTS
-                            )[valid_indices],
-                        ),
-                        "champion_ids": rollout.semantic_champion_ids[:rollout.ptr].reshape(
-                            -1, rollout.semantic_entity_slots
-                        )[valid_indices],
-                    }
-
-                    # ------------------------------------------------
-                    # Limitar a amostra às primeiras 256 transições
-                    # válidas, não às primeiras 256 posições do buffer.
-                    # ------------------------------------------------
-
-                    sample_size = min(
-                        256,
-                        sample_obs.shape[0]
-                    )
-
-                    sample_obs = sample_obs[:sample_size]
-                    sample_actions = sample_actions[:sample_size]
-
-                    sample_masks = {
-                        k: v[:sample_size]
-                        for k, v in sample_masks.items()
-                    }
-                    sample_semantic_state = slice_batch_structure(
-                        sample_semantic_state,
-                        slice(0, sample_size),
-                    )
-
-                    (
-                        _,
-                        entropy_sample,
-                        _
-                    ) = self.policy.evaluate_actions(
-                        sample_obs,
-                        sample_actions,
-                        masks=sample_masks,
-                        semantic_state=sample_semantic_state,
-                    )
-
-                    self.writer.add_scalar(
-                        "entropy/total_mean",
-                        entropy_sample.mean().item(),
-                        update
-                    )
 
             # ========================================================
             # 🧠 PPO UPDATE
