@@ -12,7 +12,7 @@ from semantic_observation import (
     semantic_item_state_tensors,
     validate_semantic_state_checkpoint_contract,
 )
-from trainer import Trainer, project_semantic_batch
+from trainer import project_semantic_batch
 from action_contract import (
     MASK_SHAPES,
     build_action_mask_checkpoint_contract,
@@ -26,6 +26,29 @@ from policy import ACTION_DIMS, TFTPolicy
 from reward_contract import build_reward_checkpoint_contract
 from rollout import RolloutBuffer
 from vector_lobby_env import LobbyVectorEnv
+
+
+def _native_projection_rows(lobby_snapshots):
+    """Test-only oracle adapter; production PPO never expands lobby snapshots."""
+    rows = []
+    for lobby_index, snapshot in enumerate(lobby_snapshots):
+        native = snapshot["native_state_snapshot"]
+        for player_id, player_state in enumerate(native["players"]):
+            rows.append({
+                "engine_instance_id": snapshot["engine_instance_id"],
+                "episode_id": snapshot["episode_id"],
+                "decision_sequence": snapshot["decision_sequence"],
+                "player_decision_sequence": snapshot["player_decision_sequences"][player_id],
+                "player_id": player_id,
+                "lobby_index": lobby_index,
+                "round": snapshot["round"],
+                "native_state_contract_id": native["contract_id"],
+                "native_state_contract_version": native["contract_version"],
+                "native_state_producer": native["producer"],
+                "native_state_source_namespace": native["source_namespace"],
+                "native_player_state": player_state,
+            })
+    return rows
 
 
 def test_semantic_item_adapter_preserves_native_trait_id_tensor():
@@ -73,15 +96,7 @@ def test_native_semantic_v8_projection_matches_python_oracle_exactly():
         catalog_map = env.envs[0].get_champion_id_map()
         contract = build_semantic_state_checkpoint_contract(catalog_map)
         lobby_snapshots = env.get_snapshot_metadata()
-        metadata_rows = Trainer._expand_lobby_snapshot_metadata(
-            lobby_snapshots, 8, "native semantic fast-path test",
-            include_native_player_state=False,
-        )
-        assert all("native_player_state" not in row for row in metadata_rows)
-        assert all(row["native_state_contract_id"] == "tft.native-state-snapshot" for row in metadata_rows)
-        oracle_rows = Trainer._expand_lobby_snapshot_metadata(
-            lobby_snapshots, 8, "native semantic parity oracle"
-        )
+        oracle_rows = _native_projection_rows(lobby_snapshots)
         native = env._last_native_batch.semantic_projection(
             catalog_map, contract["sha256"]
         )
@@ -225,9 +240,7 @@ def test_native_semantic_projection_matches_oracle_after_physical_duplicate_upgr
         native = env._last_native_batch.semantic_projection(
             catalog_map, contract["sha256"]
         )
-        oracle_rows = Trainer._expand_lobby_snapshot_metadata(
-            snapshots, 8, "physical duplicate semantic parity oracle"
-        )
+        oracle_rows = _native_projection_rows(snapshots)
         oracle = [
             project_native_player_state(row, catalog_map)
             for row in oracle_rows
@@ -294,14 +307,7 @@ def test_terminal_auto_reset_next_snapshot_uses_native_semantic_projection():
         native = env.semantic_projection_from_snapshots(
             next_snapshots, catalog_map, contract["sha256"]
         )
-        compact_rows = Trainer._expand_lobby_snapshot_metadata(
-            next_snapshots, 8, "terminal native semantic fast path",
-            include_native_player_state=False,
-        )
-        assert all("native_player_state" not in row for row in compact_rows)
-        oracle_rows = Trainer._expand_lobby_snapshot_metadata(
-            next_snapshots, 8, "terminal semantic parity oracle"
-        )
+        oracle_rows = _native_projection_rows(next_snapshots)
         oracle = [
             project_native_player_state(row, catalog_map)
             for row in oracle_rows
@@ -372,9 +378,7 @@ def test_native_semantic_projection_matches_oracle_with_equipped_item_state():
         native = env._last_native_batch.semantic_projection(
             catalog_map, contract["sha256"]
         )
-        oracle_rows = Trainer._expand_lobby_snapshot_metadata(
-            snapshots, 8, "equipped-item semantic parity oracle"
-        )
+        oracle_rows = _native_projection_rows(snapshots)
         oracle = [
             project_native_player_state(row, catalog_map)
             for row in oracle_rows
@@ -456,9 +460,7 @@ def test_native_semantic_projection_matches_oracle_for_item_inventory_and_shop_r
         native = env._last_native_batch.semantic_projection(
             catalog_map, contract["sha256"]
         )
-        oracle_rows = Trainer._expand_lobby_snapshot_metadata(
-            snapshots, 8, "item inventory and shop revision parity oracle"
-        )
+        oracle_rows = _native_projection_rows(snapshots)
         oracle = [
             project_native_player_state(row, catalog_map)
             for row in oracle_rows
@@ -524,15 +526,9 @@ def test_native_projection_flows_through_ppo_rollout_and_v8_checkpoint(tmp_path,
         def reject_python_projection(*_args, **_kwargs):
             raise AssertionError("production native PPO must not use Python semantic reconstruction")
 
-        monkeypatch.setattr("trainer.build_semantic_batch", reject_python_projection)
         lobby_snapshots = env.get_snapshot_metadata()
-        metadata_rows = Trainer._expand_lobby_snapshot_metadata(
-            lobby_snapshots, 8, "native PPO/rollout/checkpoint integration",
-            include_native_player_state=False,
-        )
         semantic_batch = project_semantic_batch(
-            env, metadata_rows, catalog_map, semantic_contract,
-            lobby_snapshots=lobby_snapshots,
+            env, catalog_map, semantic_contract, lobby_snapshots=lobby_snapshots,
         )
 
         obs = torch.as_tensor(observations.reshape(8, -1), dtype=torch.float32)
