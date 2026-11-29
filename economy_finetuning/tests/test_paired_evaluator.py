@@ -12,7 +12,8 @@ from action_contract import (
     build_critic_mask_input_checkpoint_contract,
 )
 from reward_contract import build_reward_checkpoint_contract
-from policy import ACTION_DIMS, TFTPolicy
+from action_contract import ACTION_DIMS
+from policy import TFTPolicy
 from semantic_observation import catalog_identity, build_semantic_state_checkpoint_contract
 from economy_finetuning.paired_evaluator import (
     aggregate_mirrored_runs,
@@ -26,15 +27,13 @@ from economy_finetuning.paired_evaluator import (
 
 class PairedEvaluatorTests(unittest.TestCase):
     def test_action_mask_hash_is_stable_and_detects_mask_changes(self):
-        masks = [
-            {"type_mask": [1, 0, 1], "bench_mask": [0, 1]},
-            {"type_mask": [0, 1, 0], "bench_mask": [1, 0]},
-        ]
+        packed_width = sum(int(np.prod(shape)) for shape in MASK_SHAPES.values())
+        masks = np.zeros((2, packed_width), dtype=np.bool_)
+        masks[0, 0] = True
+        masks[1, 1] = True
         self.assertEqual(masks_sha256(masks), masks_sha256(masks))
-        changed = [
-            {"type_mask": [1, 0, 1], "bench_mask": [0, 1]},
-            {"type_mask": [0, 1, 1], "bench_mask": [1, 0]},
-        ]
+        changed = masks.copy()
+        changed[1, 2] = True
         self.assertNotEqual(masks_sha256(masks), masks_sha256(changed))
 
     def test_terminal_ranking_and_fresh_audit_board_metrics_are_joined(self):
