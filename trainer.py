@@ -1278,19 +1278,21 @@ class Trainer:
                 # 📊 EPISODE LOG — UM REGISTRO POR EPISÓDIO
                 # ============================================================
 
-                for agent_idx, done in enumerate(player_dones_np):
-                    if done and episode_active[agent_idx]:
-                        ret = float(episode_returns[agent_idx])
-
-                        self.writer.add_scalar(
-                            "charts/episode_return",
-                            ret,
-                            len(episode_history),
-                        )
-
-                        episode_history.append(ret)
-                        episode_returns[agent_idx] = 0.0
-                        episode_active[agent_idx] = False
+                completed_agent_indices = np.flatnonzero(
+                    np.asarray(player_dones_np, dtype=np.bool_) & episode_active
+                )
+                for agent_idx in completed_agent_indices:
+                    agent_idx = int(agent_idx)
+                    ret = float(episode_returns[agent_idx])
+                    self.writer.add_scalar(
+                        "charts/episode_return",
+                        ret,
+                        len(episode_history),
+                    )
+                    episode_history.append(ret)
+                if completed_agent_indices.size:
+                    episode_returns[completed_agent_indices] = 0.0
+                    episode_active[completed_agent_indices] = False
 
                 # Terminal lobby rows reactivate together; no per-lobby
                 # Python metadata loop is needed for episode bookkeeping.
