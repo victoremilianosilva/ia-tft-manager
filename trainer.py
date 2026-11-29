@@ -68,7 +68,7 @@ from engine_contracts import ActionType
 from training_run_manifest import build_training_run_manifest, write_training_run_manifest
 
 def project_semantic_batch(vec_env, catalog_map, contract, lobby_snapshots=None):
-    """Return the Engine-owned semantic v8 projection without Python reconstruction."""
+    """Acquire the native semantic projection; typed adapter owns validation and views."""
     projected = vec_env.semantic_projection(catalog_map, contract["sha256"])
     if projected is None and lobby_snapshots is not None:
         snapshot_project = getattr(vec_env, "semantic_projection_from_snapshots", None)
@@ -76,35 +76,7 @@ def project_semantic_batch(vec_env, catalog_map, contract, lobby_snapshots=None)
             projected = snapshot_project(lobby_snapshots, catalog_map, contract["sha256"])
     if projected is None:
         raise RuntimeError("Native semantic v8 projection is unavailable; Python state reconstruction is forbidden.")
-    numeric = np.asarray(projected["numeric"])
-    champion_ids = np.asarray(projected["champion_ids"])
-    if numeric.dtype != np.float32 or not numeric.flags.c_contiguous:
-        raise RuntimeError("Native semantic numeric buffer must be contiguous float32.")
-    if champion_ids.dtype != np.int64 or not champion_ids.flags.c_contiguous:
-        raise RuntimeError("Native semantic champion ID buffer must be contiguous int64.")
-    if numeric.ndim != 3 or numeric.shape[1:] != (8, 7958):
-        raise RuntimeError(f"Native semantic numeric shape is invalid: {numeric.shape}")
-    if champion_ids.shape != (numeric.shape[0], 8, 42):
-        raise RuntimeError(f"Native semantic champion ID shape is invalid: {champion_ids.shape}")
-    trait_ids = np.asarray(projected.get("trait_ids"))
-    if trait_ids.dtype != np.int64 or trait_ids.shape != (numeric.shape[0], 8, 42, 10) or not trait_ids.flags.c_contiguous or trait_ids.flags.writeable:
-        raise RuntimeError("Native semantic trait IDs must be readonly contiguous int64 with shape [lobby, 8, 42, 10].")
-    expected_item_shapes = {"components": (numeric.shape[0], 8, 10), "inventory": (numeric.shape[0], 8, 9, 17), "recipes": (numeric.shape[0], 8, 100, 17), "inventory_target_fit": (numeric.shape[0], 8, 9, 37), "recipe_target_fit": (numeric.shape[0], 8, 100, 37), "anvil_options": (numeric.shape[0], 8, 9, 11), "anvil_state": (numeric.shape[0], 8, 3)}
-    source_blocks = projected.get("item_blocks")
-    if not isinstance(source_blocks, Mapping) or set(source_blocks) != set(expected_item_shapes):
-        raise RuntimeError("Native semantic item block views are incomplete.")
-    item_blocks = {}
-    for name, expected_shape in expected_item_shapes.items():
-        block = np.asarray(source_blocks[name])
-        inner_shape = expected_shape[2:]
-        expected_inner_strides = tuple(np.dtype(np.float32).itemsize * int(np.prod(inner_shape[index + 1:], dtype=np.int64)) for index in range(len(inner_shape)))
-        if block.dtype != np.float32 or block.shape != expected_shape or block.flags.writeable or not np.shares_memory(block, numeric) or block.strides[0] != numeric.strides[0] or block.strides[1] != numeric.strides[1] or block.strides[2:] != expected_inner_strides:
-            raise RuntimeError(f"Native semantic item block {name!r} must be a readonly float32 strided view over the v8 carrier.")
-        flattened = block.reshape((numeric.shape[0] * 8,) + expected_shape[2:])
-        if not np.shares_memory(flattened, numeric):
-            raise RuntimeError(f"Native semantic item block {name!r} cannot be flattened without copying the v8 carrier.")
-        item_blocks[name] = flattened
-    return {"numeric": numeric.reshape(-1, numeric.shape[-1]), "champion_ids": champion_ids.reshape(-1, champion_ids.shape[-1]), "trait_ids": trait_ids.reshape(-1, 42, 10), "item_blocks": item_blocks, "identities": projected["identities"], "hashes": projected["hashes"], "entity_identity": projected["entity_identity"], "contract_id": projected["contract_id"], "contract_hash": projected["contract_hash"]}
+    return projected
 
 
 def slice_batch_structure(value, selection):
