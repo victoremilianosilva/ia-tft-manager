@@ -191,7 +191,7 @@ class FakeNativeLobby:
         self.decision_sequence += 1
         self.round = 3
         self.player_decision_sequences = [value + 1 for value in self.player_decision_sequences]
-        return {
+        result = {
             "observations": np.full((8, 4), 2, dtype=np.float32),
             "rewards": np.zeros(8, dtype=np.float32),
             "action_rewards": np.zeros(8, dtype=np.float32),
@@ -299,6 +299,23 @@ class FakeNativeLobby:
             ],
             "events": [],
         }
+        result["action_context"] = {
+            "contract_id": "tft.engine.action-context",
+            "contract_version": 1,
+            "engine_instance_id": result["engine_instance_id"],
+            "episode_id": result["episode_id"],
+            "decision_sequence": result["decision_sequence"],
+            "player_decision_sequences": result["player_decision_sequences"],
+            "action_mask_contract_id": result["action_mask_contract_id"],
+            "action_mask_contract_version": result["action_mask_contract_version"],
+            "action_mask_layout": result["action_mask_layout"],
+            "action_masks": result["action_masks"],
+            "native_state_snapshot": result["native_state_snapshot"],
+            "action_traces": result["action_traces"],
+            "action_outcome_events": result["action_outcome_events"],
+            "temporal_events": result["temporal_events"],
+        }
+        return result
 
     def get_action_masks(self):
         self.mask_reads += 1
