@@ -1222,6 +1222,23 @@ py::dict step_to_dict(tft::StepResult step, bool include_numeric_transport = tru
         temporal_events.append(std::move(row));
     }
     result["temporal_events"] = std::move(temporal_events);
+
+    // Compact factual sidecar is produced at the native boundary so terminal
+    // auto-reset never rebuilds rollout provenance in Python.
+    py::dict rollout_action_context;
+    rollout_action_context["contract_id"] = result["action_context_contract_id"];
+    rollout_action_context["contract_version"] = result["action_context_contract_version"];
+    rollout_action_context["engine_instance_id"] = result["engine_instance_id"];
+    rollout_action_context["episode_id"] = result["episode_id"];
+    rollout_action_context["decision_sequence"] = result["decision_sequence"];
+    rollout_action_context["player_decision_sequences"] = result["player_decision_sequences"];
+    rollout_action_context["action_mask_contract_id"] = result["action_mask_contract_id"];
+    rollout_action_context["action_mask_contract_version"] = result["action_mask_contract_version"];
+    rollout_action_context["action_mask_layout"] = result["action_mask_layout"];
+    rollout_action_context["action_traces"] = result["action_traces"];
+    rollout_action_context["action_outcome_events"] = result["action_outcome_events"];
+    rollout_action_context["temporal_events"] = result["temporal_events"];
+    result["rollout_action_context"] = std::move(rollout_action_context);
     result["events"] = step.events;
 
     return result;
