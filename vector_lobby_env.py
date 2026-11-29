@@ -90,35 +90,39 @@ class LobbyVectorEnv:
         return np.asarray(native_batch.observations)
 
     def get_packed_action_masks_batch(self):
-        """Borrow the aggregate [lobby, player, packed-mask] buffer when revisions match."""
+        """Borrow native packed masks, replacing only terminal auto-reset rows."""
         batch = self._last_native_batch
-        if (
-            batch is not None
-            and self._validate_native_batch(batch)
-            and os.environ.get("TFT_ABLATE_ITEM_ACTIONS") != "1"
-        ):
-            # A terminal lobby is reset by the Python lifecycle adapter after
-            # the step batch was produced. In that case its current masks no
-            # longer belong to this batch, so use the wrapper-owned current rows.
+        if batch is None or not self._validate_native_batch(batch):
+            raise RuntimeError("Packed action masks require the current NativeDecisionBatch.")
+        packed = np.asarray(batch.action_masks)
+        if batch.kind == "step":
             lobby_done = np.asarray(batch.lobby_done, dtype=np.bool_)
-            current = np.asarray(batch.action_masks)
-            if batch.kind == "reset" or not bool(lobby_done.any()):
-                return current
+            if lobby_done.any():
+                # Only reset rows changed identity after the StepResult. Keep
+                # every nonterminal row as a view into the native batch.
+                packed = np.array(packed, copy=True)
+                for lobby_index in np.flatnonzero(lobby_done):
+                    packed[int(lobby_index)] = self.envs[
+                        int(lobby_index)
+                    ].get_packed_action_masks_for_training()
 
-            # Only terminal lobbies crossed an auto-reset boundary. Keep the
-            # nonterminal rows as native views and replace reset rows locally.
-            merged = np.array(current, copy=True)
-            for lobby_index in np.flatnonzero(lobby_done):
-                merged[int(lobby_index)] = self.envs[
-                    int(lobby_index)
-                ].get_packed_action_masks_for_training()
-            return merged
+        if os.environ.get("TFT_ABLATE_ITEM_ACTIONS") == "1":
+            # Apply the explicit item-action ablation to the aggregate carrier.
+            # The only special case is a mandatory anvil choice (type 7).
+            packed = np.array(packed, copy=True)
+            type_masks = packed[..., :9]
+            legal_counts = type_masks.sum(axis=-1)
+            mandatory_anvil = (legal_counts == 1) & type_masks[..., 7]
+            type_masks[..., 7] &= mandatory_anvil
+            type_masks[..., 8] = False
+            if not type_masks.any(axis=-1).all():
+                raise RuntimeError(
+                    "A ablação de ações de item removeu todas as ações legais "
+                    "de um snapshot nativo; nenhuma ação substituta será inventada."
+                )
 
-        # Compatibility and item-action ablation path for wrapper-only adapters.
-        return np.stack([
-            env.get_packed_action_masks_for_training()
-            for env in self.envs
-        ]).astype(np.bool_, copy=False)
+        packed.flags.writeable = False
+        return packed
 
     def semantic_projection_supported(self):
         """Whether the native manager can project any pinned snapshot, including auto-reset rows."""
