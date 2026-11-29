@@ -1596,7 +1596,10 @@ public:
             // executed action and therefore publish an empty action-context
             // collection rather than synthesizing a placeholder mapping.
             if (kind_ == "step") {
-                action_contexts.append(action_context(lobby));
+                const auto& context = contexts_[lobby];
+                if (!context.contains("action_context"))
+                    throw std::runtime_error("Native StepResult sem ActionContext produzido pela Engine.");
+                action_contexts.append(context["action_context"]);
                 rollout_action_contexts.append(rollout_action_context(lobby));
             }
             decision_contexts.append(native_context(lobby));
