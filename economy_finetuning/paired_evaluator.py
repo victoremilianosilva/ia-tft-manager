@@ -359,10 +359,10 @@ def run_match(policies_by_player, policy_variants, seed: int, max_steps: int, de
                         obs_subset, masks=mask_subset, deterministic=True,
                         semantic_state=semantic_state_subset,
                     )
-                action_array[player_ids] = selected.cpu().numpy().astype(np.int64)
+                action_array[player_ids] = selected.cpu().numpy()
             for player_id, row in enumerate(action_array):
                 actions[player_id][ActionType(int(row[0])).name] += 1
-            obs, rewards, done, info = env.step(action_array.tolist())
+            obs, rewards, done, info = env.step(action_array)
             totals += np.asarray(rewards, dtype=np.float64)
             if done:
                 final_info = env.get_public_state()
