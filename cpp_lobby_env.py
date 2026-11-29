@@ -1505,45 +1505,12 @@ class CppTFTLobbyWrapper:
         return self._get_action_masks(detach_arrays=False)
 
     def get_packed_action_masks_for_training(self):
-        """Borrow the contiguous native mask matrix without rebuilding player dictionaries."""
+        """Borrow the native contiguous mask carrier without reconstructing player mappings."""
         if self._last_action_masks is None:
             raise RuntimeError("Execute reset() antes de solicitar action masks.")
-
         packed = self._last_action_masks
         if not isinstance(packed, np.ndarray):
-            # Legacy fixtures/engines remain supported, but production native
-            # results use the packed branch and never materialize these mappings.
-            players = self._copy_action_masks(packed, detach_arrays=False)
-            packed = np.empty(
-                (self.PLAYERS_PER_LOBBY, self._PACKED_ACTION_MASK_WIDTH),
-                dtype=np.bool_,
-            )
-            for player_index, player_masks in enumerate(players):
-                offset = 0
-                for key, shape in self._PACKED_ACTION_MASK_LAYOUT:
-                    width = int(np.prod(shape))
-                    raw_mask = np.asarray(player_masks[key])
-                    if raw_mask.shape != shape:
-                        raise RuntimeError(
-                            f"Máscara legada '{key}' inválida para jogador {player_index}: "
-                            f"shape={raw_mask.shape}, esperado={shape}."
-                        )
-                    if not (
-                        np.issubdtype(raw_mask.dtype, np.bool_)
-                        or np.issubdtype(raw_mask.dtype, np.number)
-                    ):
-                        raise TypeError(f"Máscara legada '{key}' possui dtype inválido.")
-                    if not np.issubdtype(raw_mask.dtype, np.bool_):
-                        if not np.all(np.isfinite(raw_mask)) or not np.all(
-                            (raw_mask == 0) | (raw_mask == 1)
-                        ):
-                            raise ValueError(
-                                f"Máscara legada '{key}' deve conter somente valores finitos 0/1."
-                            )
-                    packed[player_index, offset:offset + width] = raw_mask.astype(
-                        np.bool_, copy=False
-                    ).reshape(-1)
-                    offset += width
+            raise TypeError("Training action masks must arrive from NativeDecisionBatch as a packed array.")
 
         expected_shape = (
             self.PLAYERS_PER_LOBBY,
@@ -1559,21 +1526,16 @@ class CppTFTLobbyWrapper:
             # The first nine packed values are the type mask. Copy only when
             # this explicit evaluation ablation changes those values.
             packed = packed.copy()
-            for player_idx in range(self.PLAYERS_PER_LOBBY):
-                type_mask = packed[player_idx, :9]
-                legal_types = np.flatnonzero(type_mask)
-                mandatory_anvil_choice = (
-                    len(legal_types) == 1 and int(legal_types[0]) == 7
+            type_masks = packed[:, :9]
+            legal_counts = type_masks.sum(axis=1)
+            mandatory_anvil = (legal_counts == 1) & type_masks[:, 7]
+            type_masks[:, 7] &= mandatory_anvil
+            type_masks[:, 8] = False
+            if not type_masks.any(axis=1).all():
+                raise RuntimeError(
+                    "A ablação de ações de item removeu todas as ações legais "
+                    "do snapshot nativo; nenhuma ação substituta será inventada."
                 )
-                if not mandatory_anvil_choice:
-                    type_mask[7] = False
-                    type_mask[8] = False
-                if not bool(type_mask.any()):
-                    raise RuntimeError(
-                        "A ablação de ações de item removeu todas as ações legais "
-                        f"do snapshot nativo para o jogador {player_idx}; "
-                        "nenhuma ação substituta será inventada."
-                    )
 
         packed.flags.writeable = False
         return packed
