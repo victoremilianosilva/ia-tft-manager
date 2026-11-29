@@ -1,4 +1,5 @@
 import torch
+import pytest
 
 from action_contract import (
     MASK_SHAPES,
@@ -200,3 +201,28 @@ def test_rollout_packs_all_action_masks_and_minibatch_exposes_shared_views():
         )
 
 
+
+
+def test_rollout_rejects_structured_mask_mapping():
+    buffer = RolloutBuffer(
+        num_steps=1,
+        num_envs=1,
+        obs_dim=4,
+        action_dim=6,
+        device="cpu",
+        mask_shapes=MASK_SHAPES,
+    )
+    masks = {
+        name: torch.zeros((1, *shape), dtype=torch.bool)
+        for name, shape in MASK_SHAPES.items()
+    }
+    with pytest.raises(TypeError, match="packed native action-mask carrier"):
+        buffer.add(
+            torch.zeros(1, 4),
+            torch.zeros(1, 6, dtype=torch.long),
+            torch.zeros(1),
+            torch.zeros(1),
+            torch.zeros(1),
+            torch.zeros(1),
+            masks,
+        )
