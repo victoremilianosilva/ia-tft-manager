@@ -349,7 +349,7 @@ def test_native_semantic_projection_matches_oracle_with_equipped_item_state():
         assert native_engine.add_completed_item_for_testing(0, item_id)
         actions = [[6, 0, 0, 0, 0, 0] for _ in range(8)]
         actions[0] = [7, 0, 28 + starter_slot, 0, 0, 0]
-        env.step([actions])
+        env.step(np.ascontiguousarray([actions], dtype=np.int64))
 
         after = native_engine.get_audit_snapshot()["players"][0]
         assert after["item_inventory"] == []
@@ -439,7 +439,7 @@ def test_native_semantic_projection_matches_oracle_for_item_inventory_and_shop_r
         assert after_player["shop_offer_revisions"] != before_revision
 
         # Publish a fresh NativeDecisionBatch after direct authoritative test hooks.
-        env.step([[[6, 0, 0, 0, 0, 0] for _ in range(8)]])
+        env.step(np.ascontiguousarray([[[6, 0, 0, 0, 0, 0] for _ in range(8)]], dtype=np.int64))
         snapshots = env.get_snapshot_metadata()
         catalog_map = env.envs[0].get_champion_id_map()
         contract = build_semantic_state_checkpoint_contract(catalog_map)
