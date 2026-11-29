@@ -161,6 +161,11 @@ def test_lobby_vector_batch_path_matches_individual_wrapper_path():
             and "action_traces" in info["rollout_action_context"]
             and "action_outcome_events" in info["rollout_action_context"]
             and "temporal_events" in info["rollout_action_context"]
+            and isinstance(info.get("action_context"), dict)
+            and info["action_context"].get("contract_id") == "tft.engine.action-context"
+            and info["action_context"]["action_traces"] is info["action_trace"]
+            and info["action_context"]["action_outcome_events"] is info["action_outcome_events"]
+            and info["action_context"]["temporal_events"] is info["temporal_events"]
             for info in batch_infos
         )
         assert np.shares_memory(batch_lobby_done, batch._last_native_batch.lobby_done)
