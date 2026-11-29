@@ -272,7 +272,7 @@ class Trainer:
             env_fns,
             batch_manager=self._lobby_batch_manager,
         )
-        dummy_obs = self.vec_env.reset(seed=self.config.seed)
+        self.vec_env.reset(seed=self.config.seed, return_observations=False)
         catalog_maps = self.vec_env.env_method("get_champion_id_map")
         if not catalog_maps or any(not isinstance(item, dict) for item in catalog_maps):
             raise RuntimeError("Native champion catalog map is required for semantic PPO projection.")
@@ -285,17 +285,20 @@ class Trainer:
         )
         self.semantic_vocab_size = catalog_identity(self.champion_id_map)["vocab_size"]
 
-        if dummy_obs.ndim != 3:
-            raise ValueError(
-                "Esperava observações no formato "
-                "(num_lobbies, PLAYERS_PER_LOBBY, obs_dim), "
-                f"recebi {dummy_obs.shape}"
-            )
-
-        self.obs_dim = dummy_obs.shape[-1]
-
+        initial_native_payload = self.vec_env.native_ppo_input(
+            self.champion_id_map, self.semantic_state_contract["sha256"]
+        )
+        if initial_native_payload is None:
+            raise RuntimeError("Native PPO input is required immediately after the aggregate reset.")
+        self._pending_initial_ppo_input = NativePPOInputBatch.from_native_payload(
+            initial_native_payload, self.device
+        )
+        self.obs_dim = int(self._pending_initial_ppo_input.observations.shape[-1])
+        vector_observation_shape = (
+            self.num_envs, self.PLAYERS_PER_LOBBY, self.obs_dim,
+        )
         print(f"📐 Observation dim: {self.obs_dim}")
-        print(f"📐 Vec observation shape: {dummy_obs.shape}")
+        print(f"📐 Vec observation shape: {vector_observation_shape}")
 
         # ============================================================
         # 🧠 POLICY
@@ -720,14 +723,18 @@ class Trainer:
         # 🔄 RESET
         # ============================================================
 
-        self.vec_env.reset()
-        initial_native_payload = self.vec_env.native_ppo_input(
-            self.champion_id_map, self.semantic_state_contract["sha256"]
-        )
-        if initial_native_payload is None:
-            raise RuntimeError("Native PPO input is required immediately after the aggregate reset.")
-        current_ppo_input = NativePPOInputBatch.from_native_payload(initial_native_payload, self.device)
-        obs = current_ppo_input.observations
+        current_ppo_input = self._pending_initial_ppo_input
+        self._pending_initial_ppo_input = None
+        if current_ppo_input is None:
+            self.vec_env.reset(return_observations=False)
+            initial_native_payload = self.vec_env.native_ppo_input(
+                self.champion_id_map, self.semantic_state_contract["sha256"]
+            )
+            if initial_native_payload is None:
+                raise RuntimeError("Native PPO input is required immediately after the aggregate reset.")
+            current_ppo_input = NativePPOInputBatch.from_native_payload(
+                initial_native_payload, self.device
+            )
 
         # ============================================================
         # DONE INDIVIDUAL

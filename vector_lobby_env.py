@@ -58,8 +58,8 @@ class LobbyVectorEnv:
             if callable(invalidate):
                 invalidate()
 
-    def reset(self, seed=None):
-        """Reset every lobby; a supplied seed is deterministically offset per lobby."""
+    def reset(self, seed=None, *, return_observations=True):
+        """Reset every lobby; optionally skip materializing the Python observation carrier."""
         observations = []
         try:
             if self._batch_manager is not None:
@@ -80,19 +80,22 @@ class LobbyVectorEnv:
                         env._consume_reset_result(
                             native_batch.lobby_result(index),
                             build_identity_envelopes=False,
+                            return_observations=return_observations,
                         )
                     observations = []
                 else:
                     if len(native_batch) != self.num_envs:
                         raise RuntimeError("LobbyBatchManager retornou quantidade incorreta de resets.")
                     observations = [
-                        env._consume_reset_result(result)
+                        env._consume_reset_result(result, return_observations=return_observations)
                         for env, result in zip(self.envs, native_batch)
                     ]
             else:
                 for lobby_index, env in enumerate(self.envs):
                     if seed is None:
-                        observations.append(env.reset())
+                        result = env.reset(return_observations=return_observations)
+                        if return_observations:
+                            observations.append(result)
                     else:
                         if (
                             isinstance(seed, bool)
@@ -101,7 +104,9 @@ class LobbyVectorEnv:
                             or int(seed) + self.num_envs - 1 > 0xFFFFFFFF
                         ):
                             raise ValueError("seed e offsets por lobby devem caber em uint32.")
-                        observations.append(env.reset(seed=int(seed) + lobby_index))
+                        result = env.reset(seed=int(seed) + lobby_index, return_observations=return_observations)
+                        if return_observations:
+                            observations.append(result)
         except Exception:
             # A partial reset cannot restore a known vector boundary. Clear
             # every wrapper, including those not reached by the failing loop.
@@ -109,18 +114,14 @@ class LobbyVectorEnv:
             self._requires_full_reset = True
             raise
 
-        # The native aggregate owns one contiguous [lobby, player, feature]
-        # observation carrier. Keep that view pinned instead of stacking eight
-        # per-lobby views into a second allocation.
-        if self._last_native_batch is not None and self._validate_native_batch(self._last_native_batch):
+        if not return_observations:
+            stacked_observations = None
+        elif self._last_native_batch is not None and self._validate_native_batch(self._last_native_batch):
+            # Borrow the native aggregate carrier; no per-lobby stack is created.
             stacked_observations = np.asarray(self._last_native_batch.observations)
         else:
-            # Building the vector batch is part of reset success. If stacking
-            # fails, callers must not continue with partially reset lobbies.
             try:
-                stacked_observations = np.stack(observations).astype(
-                    np.float32, copy=False
-                )
+                stacked_observations = np.stack(observations).astype(np.float32, copy=False)
             except Exception:
                 self._requires_full_reset = True
                 raise

@@ -177,7 +177,7 @@ def _run_native_ppo_identity_replay(
         batch_manager=manager,
     )
     try:
-        env.reset(seed=seed)
+        env.reset(seed=seed, return_observations=False)
         champion_id_map = env.envs[0].get_champion_id_map()
         semantic_contract = build_semantic_state_checkpoint_contract(champion_id_map)
         native_payload = env.native_ppo_input(champion_id_map, semantic_contract["sha256"])

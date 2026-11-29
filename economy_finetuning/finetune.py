@@ -198,7 +198,7 @@ def run(args):
     )
     writer = None
     try:
-        env.reset(seed=args.seed)
+        env.reset(seed=args.seed, return_observations=False)
         catalog_map = env.envs[0].get_champion_id_map()
         semantic_contract = build_semantic_state_checkpoint_contract(catalog_map)
         initial_payload = env.native_ppo_input(catalog_map, semantic_contract["sha256"])

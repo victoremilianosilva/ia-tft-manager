@@ -1129,7 +1129,7 @@ class CppTFTLobbyWrapper:
             sequences.append(int(value))
         return sequences
 
-    def _consume_reset_result(self, result, *, build_identity_envelopes=True):
+    def _consume_reset_result(self, result, *, build_identity_envelopes=True, return_observations=True):
         """Synchronize wrapper state; native batches may defer expanded identity envelopes."""
         # Invalidate the previous pair before asking native code for a new
         # snapshot. If reset raises, callers must not reuse old observations'
@@ -1166,7 +1166,9 @@ class CppTFTLobbyWrapper:
             self._last_snapshot_metadata["engine_instance_id"],
             self._last_snapshot_metadata["episode_id"],
         )
-        return np.asarray(result["observations"], dtype=np.float32)
+        if return_observations:
+            return np.asarray(result["observations"], dtype=np.float32)
+        return None
 
     def _invalidate_current_snapshot(self):
         """Prevent consumers from reusing masks/metadata after a reset attempt."""
@@ -1174,9 +1176,11 @@ class CppTFTLobbyWrapper:
         self._last_snapshot_metadata = None
         self._last_dones = np.zeros(self.PLAYERS_PER_LOBBY, dtype=np.bool_)
 
-    def reset(self, seed: int | None = None):
+    def reset(self, seed: int | None = None, *, return_observations: bool = True):
         self._invalidate_current_snapshot()
-        return self._consume_reset_result(self._engine.reset(seed))
+        return self._consume_reset_result(
+            self._engine.reset(seed), return_observations=return_observations,
+        )
 
     def _prepare_batch_step(self, actions):
         """Execute one lobby action batch, optionally gated by a wall-clock preparation timer."""
