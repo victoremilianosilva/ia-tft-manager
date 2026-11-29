@@ -80,6 +80,7 @@ class LobbyVectorEnv:
                     return_observations=return_observations,
                 )
         except Exception:
+            self._last_native_batch = None
             self._invalidate_all_wrapper_snapshots()
             self._requires_full_reset = True
             raise
@@ -308,6 +309,7 @@ class LobbyVectorEnv:
                 self._requires_full_reset = False
                         return observations, rewards, dones, infos
             except Exception:
+                self._last_native_batch = None
                 self._requires_full_reset = True
                 self._invalidate_all_wrapper_snapshots()
                 raise
