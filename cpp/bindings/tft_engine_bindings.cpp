@@ -1543,25 +1543,8 @@ public:
             result["placement_rewards"] = std::move(placement_rewards_view);
             result["dones"] = std::move(dones_view);
         }
-        py::dict action_context;
-        action_context["contract_id"] = "tft.engine.action-context";
-        action_context["contract_version"] = 1;
-        action_context["engine_instance_id"] = result["engine_instance_id"];
-        action_context["episode_id"] = result["episode_id"];
-        action_context["decision_sequence"] = result["decision_sequence"];
-        action_context["player_decision_sequences"] = result["player_decision_sequences"];
-        action_context["action_mask_contract_id"] = "tft.action-masks.packed";
-        action_context["action_mask_contract_version"] = 1;
-        action_context["action_mask_layout"] = "type,shop,bench_source,board_target,board_source,board_move_target,bench_move_source,bench_to_board_target,item_inventory,item_component_first,item_component_pair,item_target";
-        action_context["action_masks"] = result["action_masks"];
-        action_context["native_state_snapshot"] = result["native_state_snapshot"];
-        if (kind_ == "step") {
-            action_context["action_traces"] = result["action_traces"];
-            action_context["action_outcome_events"] = result["action_outcome_events"];
-            action_context["temporal_events"] = result["temporal_events"];
-            action_context["native_decision_context"] = native_context(index);
-        }
-        result["action_context"] = std::move(action_context);
+        if (kind_ == "step" && !result.contains("action_context"))
+            throw std::runtime_error("Native StepResult sem ActionContext produzido pela Engine.");
         return result;
     }
 
