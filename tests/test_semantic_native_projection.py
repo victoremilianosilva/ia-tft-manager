@@ -41,6 +41,7 @@ def _native_projection_rows(lobby_snapshots):
                 "player_id": player_id,
                 "lobby_index": lobby_index,
                 "round": snapshot["round"],
+                "stage": snapshot["stage"],
                 "native_state_contract_id": native["contract_id"],
                 "native_state_contract_version": native["contract_version"],
                 "native_state_producer": native["producer"],
