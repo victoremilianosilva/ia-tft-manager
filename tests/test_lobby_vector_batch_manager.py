@@ -238,35 +238,41 @@ def test_lobby_vector_batch_reset_failure_invalidates_all_wrappers_and_recovers(
 
 def test_lobby_vector_batch_parity_includes_reward_provenance_and_action_events():
     item_catalog = Path(__file__).resolve().parents[1] / "data" / "itens.json"
-    batch = _make_batch_vector(2, 3700, item_catalog)
-    individual = LobbyVectorEnv([
-        lambda index=index: CppTFTLobbyWrapper(
-            seed=3700 + index,
-            item_catalog_path=str(item_catalog),
-        )
-        for index in range(2)
-    ])
+    count = 2
+    batch = _make_batch_vector(count, 3700, item_catalog)
+    individual_envs = [
+        CppTFTLobbyWrapper(seed=3700 + index, item_catalog_path=str(item_catalog))
+        for index in range(count)
+    ]
     try:
         batch.reset(seed=10100)
-        individual.reset(seed=10100)
-        actions = _actions(2)
-        _, batch_rewards, batch_dones, batch_infos = batch.step(actions)
-        _, single_rewards, single_dones, single_infos = individual.step(actions)
+        for index, env in enumerate(individual_envs):
+            env.reset(seed=10100 + index)
+        native_actions = np.ascontiguousarray(_actions(count), dtype=np.int64)
+        individual_results = [env.step(_actions(1)[0]) for env in individual_envs]
+        _, batch_rewards, batch_dones, batch_infos = batch.step(native_actions)
+        single_rewards = np.stack([result[1] for result in individual_results])
+        single_dones = np.asarray([
+            np.ones(8, dtype=np.bool_) if result[2]
+            else np.asarray([not player["alive"] for player in result[3]["players"]], dtype=np.bool_)
+            for result in individual_results
+        ])
+        single_infos = [result[3] for result in individual_results]
 
         np.testing.assert_array_equal(batch_rewards, single_rewards)
         np.testing.assert_array_equal(batch_dones, single_dones)
         engine_ids = [info["step_result_snapshot"]["engine_instance_id"] for info in batch_infos]
-        assert len(set(engine_ids)) == 2
+        assert len(set(engine_ids)) == count
         all_temporal_ids = set()
         for batch_info, single_info in zip(batch_infos, single_infos):
             for field in ("round", "stage", "lobby_done", "action_trace", "events", "temporal_events"):
                 assert _without_instance_identifiers(batch_info[field]) == _without_instance_identifiers(single_info[field])
             for field in ("action_rewards", "combat_rewards", "placement_rewards"):
                 np.testing.assert_array_equal(batch_info[field], single_info[field])
-            assert batch_info["step_result_snapshot"]["episode_id"] == single_info["step_result_snapshot"]["episode_id"]
-            assert batch_info["step_result_snapshot"]["decision_sequence"] == single_info["step_result_snapshot"]["decision_sequence"]
-            assert batch_info["next_snapshot"]["episode_id"] == single_info["next_snapshot"]["episode_id"]
-            assert batch_info["next_snapshot"]["decision_sequence"] == single_info["next_snapshot"]["decision_sequence"]
+            assert batch_info["step_result_snapshot"]["episode_id"] == single_info["decision_snapshot"]["episode_id"]
+            assert batch_info["step_result_snapshot"]["decision_sequence"] == single_info["decision_snapshot"]["decision_sequence"]
+            assert batch_info["next_snapshot"]["episode_id"] == single_info["decision_snapshot"]["episode_id"]
+            assert batch_info["next_snapshot"]["decision_sequence"] == single_info["decision_snapshot"]["decision_sequence"]
             assert _without_instance_identifiers(batch_info["action_outcome_events"]) == _without_instance_identifiers(single_info["action_outcome_events"])
             temporal_ids = {event["event_id"] for event in batch_info["temporal_events"]}
             assert len(temporal_ids) == len(batch_info["temporal_events"])
@@ -283,7 +289,8 @@ def test_lobby_vector_batch_parity_includes_reward_provenance_and_action_events(
             assert _without_instance_identifiers(batch_info["reward_audit"]["player_rewards"]) == _without_instance_identifiers(single_info["reward_audit"]["player_rewards"])
     finally:
         batch.close()
-        individual.close()
+        for env in individual_envs:
+            env.close()
 
 def test_batch_terminal_autoreset_keeps_transition_and_next_episode_snapshots_separate():
     item_catalog = Path(__file__).resolve().parents[1] / "data" / "itens.json"
