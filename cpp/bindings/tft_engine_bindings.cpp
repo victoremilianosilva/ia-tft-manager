@@ -1447,8 +1447,13 @@ public:
                     ranked_players.emplace_back(placement, player_id);
                 }
                 std::sort(ranked_players.begin(), ranked_players.end());
-                for (std::size_t rank = 0; rank < ranked_players.size(); ++rank)
+                if (ranked_players.size() != kPlayers)
+                    throw std::runtime_error("Terminal StepResult deve conter as oito colocacoes nativas.");
+                for (std::size_t rank = 0; rank < ranked_players.size(); ++rank) {
+                    if (ranked_players[rank].first != static_cast<std::int32_t>(rank + 1))
+                        throw std::runtime_error("Terminal placements devem formar uma permutacao de 1 a 8.");
                     terminal_ranking_.mutable_data()[lobby * kPlayers + rank] = ranked_players[rank].second;
+                }
             }
             contexts_.push_back(step_to_dict(std::move(row), false));
         }
