@@ -305,7 +305,13 @@ def test_batch_terminal_autoreset_keeps_transition_and_next_episode_snapshots_se
         for player_id in range(1, 8):
             assert engine.set_player_alive_for_testing(player_id, False)
 
-        for _ in range(32):
+        # The native schedule has four opening non-PvP rounds. Each round
+        # requires 15 actions from every surviving player; the first PvP
+        # resolution therefore occurs after 5 complete preparation rounds.
+        # Eliminated players are already marked round-finished by the native
+        # testing seam, so only the winner consumes these 75 actions.
+        actions_until_first_pvp_resolution = 5 * 15
+        for _ in range(actions_until_first_pvp_resolution):
             _, rewards, dones, infos = batch.step(
                 np.ascontiguousarray(_actions(1), dtype=np.int64),
                 return_observations=False,
