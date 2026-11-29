@@ -307,7 +307,7 @@ class LobbyVectorEnv:
                             info["next_snapshot"] = step_snapshot
 
                 self._requires_full_reset = False
-                        return observations, rewards, dones, infos
+                return observations, rewards, dones, infos
             except Exception:
                 self._last_native_batch = None
                 self._requires_full_reset = True
