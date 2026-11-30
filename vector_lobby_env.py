@@ -3,7 +3,6 @@ import os
 import numpy as np
 
 from engine_contracts import PLAYERS_PER_LOBBY
-from decision_identity import build_player_identity_envelopes
 
 
 class LobbyVectorEnv:
@@ -117,35 +116,6 @@ class LobbyVectorEnv:
 
         packed.flags.writeable = False
         return packed
-
-    def semantic_projection_supported(self):
-        """Whether the native manager can project any pinned snapshot, including auto-reset rows."""
-        return (
-            self._batch_manager is not None
-            and callable(getattr(self._batch_manager, "semantic_projection_from_snapshots", None))
-        )
-
-    def semantic_projection_from_snapshots(self, lobby_snapshots, catalog_map, contract_hash):
-        """Project a set of independently pinned lobby snapshots in one C++ call."""
-        if not self.semantic_projection_supported():
-            return None
-        return self._batch_manager.semantic_projection_from_snapshots(
-            lobby_snapshots, catalog_map, contract_hash
-        )
-
-    def semantic_projection_available(self):
-        """Whether the latest native batch exposes a projectable next-state snapshot."""
-        batch = self._last_native_batch
-        if batch is None or not callable(getattr(batch, "semantic_projection", None)):
-            return False
-        return True
-
-    def semantic_projection(self, catalog_map, contract_hash):
-        """Project the latest immutable native batch without rebuilding Python player rows."""
-        batch = self._last_native_batch
-        if not self.semantic_projection_available():
-            return None
-        return batch.semantic_projection(catalog_map, contract_hash)
 
     def native_ppo_input(self, catalog_map, contract_hash):
         """Return transition action facts paired with the native next-state PPO carriers."""
