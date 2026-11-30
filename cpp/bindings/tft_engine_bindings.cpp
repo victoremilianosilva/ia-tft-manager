@@ -1562,7 +1562,7 @@ public:
     std::shared_ptr<tft::NativeDecisionContext> native_context(std::size_t index) const {
         if (index >= contexts_.size())
             throw py::index_error("lobby index fora do NativeDecisionBatch.");
-        const auto& handle = py::cast<const NativeAuditSnapshotHandle&>(
+        const auto handle = py::cast<NativeAuditSnapshotHandle>(
             contexts_[index]["native_state_snapshot"]);
         return std::make_shared<tft::NativeDecisionContext>(handle.shared_snapshot());
     }
@@ -1571,7 +1571,7 @@ public:
         NativeSemanticSnapshots snapshots;
         snapshots.reserve(contexts_.size());
         for (const auto& context : contexts_) {
-            const auto& handle = py::cast<const NativeAuditSnapshotHandle&>(
+            const auto handle = py::cast<NativeAuditSnapshotHandle>(
                 context["native_state_snapshot"]);
             snapshots.push_back(handle.shared_snapshot());
         }
