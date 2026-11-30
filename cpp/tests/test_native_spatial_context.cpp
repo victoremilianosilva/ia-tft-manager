@@ -21,4 +21,24 @@ int main(){
  auto invalid=std::make_shared<tft::AuditSnapshot>(*s);invalid->contract_version=8;
  bool rejected=false;try{tft::NativeSpatialContext z(invalid,0);}catch(const std::invalid_argument&){rejected=true;}
  assert(rejected);
+
+ // Every native context shares the same snapshot identity gate.
+ auto missing_engine=std::make_shared<tft::AuditSnapshot>(*s);
+ missing_engine->engine_instance_id.clear();
+ bool missing_engine_rejected=false;
+ try { tft::NativeSpatialContext z(missing_engine,0); }
+ catch(const std::invalid_argument&) { missing_engine_rejected=true; }
+ assert(missing_engine_rejected);
+ auto missing_sequence=std::make_shared<tft::AuditSnapshot>(*s);
+ missing_sequence->snapshot_sequence=0;
+ bool missing_sequence_rejected=false;
+ try { tft::NativeSpatialContext z(missing_sequence,0); }
+ catch(const std::invalid_argument&) { missing_sequence_rejected=true; }
+ assert(missing_sequence_rejected);
+ auto wrong_player=std::make_shared<tft::AuditSnapshot>(*s);
+ wrong_player->players[1].player_id=0;
+ bool wrong_player_rejected=false;
+ try { tft::NativeSpatialContext z(wrong_player,0); }
+ catch(const std::invalid_argument&) { wrong_player_rejected=true; }
+ assert(wrong_player_rejected);
 }
