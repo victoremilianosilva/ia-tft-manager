@@ -324,8 +324,6 @@ class NativePPOInputBatch:
             "inventory_target_fit": native_item_views["inventory_target_fit"],
             "recipe_target_fit": native_item_views["recipe_target_fit"],
             "anvil_pending": anvil_state[:, 0] > 0.5,
-            "anvil_component": anvil_state[:, 1] > 0.5,
-            "anvil_completed_item": anvil_state[:, 2] > 0.5,
             "anvil_kind_features": anvil_state[:, 1:3],
             "anvil_options": native_item_views["anvil_options"],
         }
