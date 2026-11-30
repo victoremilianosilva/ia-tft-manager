@@ -64,9 +64,9 @@ def test_native_decision_batch_exposes_one_aggregated_ppo_input_contract():
         assert np.shares_memory(payload["observations"], batch._last_native_batch.observations)
         assert np.shares_memory(payload["action_masks"], batch._last_native_batch.action_masks)
         assert payload["semantic_projection"]["contract_id"] == "tft.ppo.semantic-native-state.v8"
-        # Reset has no executed action; ActionContext is published only
-        # by the following native StepResult.
-        assert payload["action_contexts"] == []
+        # The PPO payload does not retain the full ActionContext mapping;
+        # it exposes only the compact rollout carrier after a StepResult.
+        assert "action_contexts" not in payload
         assert len(payload["decision_contexts"]) == 2
         assert "spatial_contexts" not in payload
         # Spatial wrappers are created only for callers that need them; the
@@ -89,8 +89,7 @@ def test_native_decision_batch_exposes_one_aggregated_ppo_input_contract():
             batch._last_native_batch.action_masks,
             batch._last_native_batch.transition.action_masks,
         )
-        assert len(step_payload["action_contexts"]) == 2
-        assert all("temporal_events" in context for context in step_payload["action_contexts"])
+        assert "action_contexts" not in step_payload
         compact_contexts = step_payload["rollout_action_contexts"]
         assert len(compact_contexts) == 2
         assert all(
