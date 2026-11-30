@@ -39,16 +39,18 @@ class PackedActionMaskViews(Mapping):
     every decision. Each requested mask is a view into the same packed owner.
     """
 
-    __slots__ = ("_packed", "_batch_size")
+    __slots__ = ("_packed", "_batch_size", "_views")
 
     _offsets = {}
+    _indices = {}
     _cursor = 0
-    for _name, _shape in MASK_SHAPES.items():
+    for _index, (_name, _shape) in enumerate(MASK_SHAPES.items()):
         _width = int(np.prod(_shape))
         _offsets[_name] = (_cursor, _cursor + _width, tuple(_shape))
+        _indices[_name] = _index
         _cursor += _width
     _packed_width = _cursor
-    del _name, _shape, _width, _cursor
+    del _index, _name, _shape, _width, _cursor
 
     def __init__(self, packed: torch.Tensor):
         if not isinstance(packed, torch.Tensor) or packed.dtype != torch.bool or packed.ndim != 2:
@@ -57,6 +59,7 @@ class PackedActionMaskViews(Mapping):
             raise ValueError("Packed native mask width does not match the action contract.")
         self._packed = packed
         self._batch_size = int(packed.shape[0])
+        self._views = [None] * len(self._offsets)
 
     @property
     def packed_tensor(self):
@@ -71,9 +74,14 @@ class PackedActionMaskViews(Mapping):
     def __getitem__(self, name):
         try:
             start, end, shape = self._offsets[name]
+            index = self._indices[name]
         except KeyError:
             raise KeyError(name) from None
-        return self._packed[:, start:end].view(self._batch_size, *shape)
+        view = self._views[index]
+        if view is None:
+            view = self._packed[:, start:end].view(self._batch_size, *shape)
+            self._views[index] = view
+        return view
 
     def __iter__(self):
         return iter(MASK_SHAPES)
