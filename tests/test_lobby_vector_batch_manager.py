@@ -68,10 +68,13 @@ def test_native_decision_batch_exposes_one_aggregated_ppo_input_contract():
         # it exposes only the compact rollout carrier after a StepResult.
         assert "action_contexts" not in payload
         assert len(payload["decision_contexts"]) == 2
+        assert type(payload["decision_contexts"]).__name__ == "NativeDecisionContextBatch"
         assert "spatial_contexts" not in payload
-        # Spatial wrappers are created only for callers that need them; the
-        # decision context retains the exact native snapshot owner.
-        spatial = payload["decision_contexts"][0].spatial_context(0)
+        # Lobby wrappers are lazy: indexing one context does not build the
+        # remaining wrappers, and the selected context retains the native owner.
+        context = payload["decision_contexts"][0]
+        assert context.player_count == 8
+        spatial = context.spatial_context(0)
         assert spatial.contract_id == "tft.native-spatial-context"
         assert spatial.player_index == 0
 
@@ -124,6 +127,7 @@ def test_native_trainer_reset_skips_per_lobby_wrapper_snapshot_expansion():
         assert payload["kind"] == "reset"
         assert payload["observations"].shape[:2] == (2, 8)
         assert len(payload["decision_contexts"]) == 2
+        assert type(payload["decision_contexts"]).__name__ == "NativeDecisionContextBatch"
         assert all(env._last_snapshot_metadata is None for env in batch.envs)
     finally:
         batch.close()
