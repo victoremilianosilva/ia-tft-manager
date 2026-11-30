@@ -86,7 +86,6 @@ class NativePPOInputBatch:
     entity_identity: Sequence[Mapping]
     contract_id: str
     contract_hash: str
-    action_contexts: Sequence[object] = ()
     decision_contexts: Sequence[object] = ()
     rollout_action_contexts: Sequence[Mapping] = ()
 
@@ -105,27 +104,17 @@ class NativePPOInputBatch:
             payload.get("semantic_projection"),
             device,
         )
-        action_contexts = payload.get("action_contexts", ())
         decision_contexts = payload.get("decision_contexts", ())
         rollout_action_contexts = payload.get("rollout_action_contexts", ())
         lobby_count = base.observations.shape[0] // PLAYERS_PER_LOBBY
-        for name, values in (
-            ("action_contexts", action_contexts),
-            ("decision_contexts", decision_contexts),
+        if (
+            not isinstance(decision_contexts, Sequence)
+            or isinstance(decision_contexts, (str, bytes))
+            or len(decision_contexts) != lobby_count
         ):
-            allowed_lengths = (
-                (0, lobby_count)
-                if name == "action_contexts" and payload.get("kind") == "reset"
-                else (lobby_count,)
+            raise TypeError(
+                "Native PPO decision contexts must contain one row per lobby."
             )
-            if (
-                not isinstance(values, Sequence)
-                or isinstance(values, (str, bytes))
-                or len(values) not in allowed_lengths
-            ):
-                raise TypeError(
-                    f"Native PPO {name} must contain {allowed_lengths} lobby rows."
-                )
         if (
             not isinstance(rollout_action_contexts, Sequence)
             or isinstance(rollout_action_contexts, (str, bytes))
@@ -155,7 +144,6 @@ class NativePPOInputBatch:
             entity_identity=base.entity_identity,
             contract_id=base.contract_id,
             contract_hash=base.contract_hash,
-            action_contexts=action_contexts,
             decision_contexts=decision_contexts,
             rollout_action_contexts=rollout_action_contexts,
         )
