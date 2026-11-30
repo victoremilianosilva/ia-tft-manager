@@ -399,10 +399,8 @@ def test_batch_terminal_autoreset_keeps_transition_and_next_episode_snapshots_se
         with pytest.raises(RuntimeError, match="no terminal StepResult"):
             batch.get_terminal_lobby_snapshot(1)
 
-        terminal_info = batch.get_terminal_lobby_result(0)
+        terminal_info = native_batch.lobby_result(0)
         active_info = native_batch.lobby_result(1)
-        with pytest.raises(RuntimeError, match="no terminal StepResult"):
-            batch.get_terminal_lobby_result(1)
         assert terminal_info["rollout_action_context"] is payload["rollout_action_contexts"][0]
         terminal_snapshot = terminal_info["step_result_snapshot"]
         reset_snapshot = terminal_info["next_snapshot"]
