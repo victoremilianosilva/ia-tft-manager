@@ -116,12 +116,18 @@ class NativePPOInputBatch:
             raise TypeError(
                 "Native PPO decision contexts must be an indexed carrier with one row per lobby."
             )
+        payload_kind = payload.get("kind")
+        if payload_kind not in ("reset", "step"):
+            raise ValueError("Native PPO payload kind must be reset or step.")
+        expected_action_context_rows = lobby_count if payload_kind == "step" else 0
         if (
             not isinstance(rollout_action_contexts, Sequence)
             or isinstance(rollout_action_contexts, (str, bytes))
-            or len(rollout_action_contexts) != lobby_count
+            or len(rollout_action_contexts) != expected_action_context_rows
         ):
-            raise TypeError("Native PPO rollout action contexts must contain one row per lobby.")
+            raise TypeError(
+                "Native PPO rollout action contexts must match the payload transition kind."
+            )
         rollout_context_fields = (
             "contract_id", "contract_version", "engine_instance_id",
             "episode_id", "decision_sequence", "player_decision_sequences",
