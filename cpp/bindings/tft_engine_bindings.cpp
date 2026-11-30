@@ -1392,9 +1392,9 @@ py::dict anti_loop_to_dict(
 
 
 
-// Versioned aggregate transport. Structured cold-path context remains pinned
-// per lobby for compatibility; all fixed-shape numeric PPO carriers live in
-// contiguous [lobby, player, ...] arrays owned by this batch object.
+// Versioned aggregate transport. Full inspection context is materialized on
+// demand; compact rollout records have an independent indexed owner, while
+// fixed-shape numeric PPO carriers live in contiguous native arrays.
 class NativeDecisionBatch;
 
 class NativeDecisionContextBatch {
@@ -1404,6 +1404,20 @@ public:
     std::shared_ptr<tft::NativeDecisionContext> at(std::size_t lobby) const;
 private:
     std::shared_ptr<NativeDecisionBatch> owner_;
+};
+
+class NativeRolloutActionContextBatch {
+public:
+    explicit NativeRolloutActionContextBatch(std::vector<py::dict> contexts)
+        : contexts_(std::move(contexts)) {}
+    std::size_t size() const noexcept { return contexts_.size(); }
+    py::dict at(std::size_t lobby) const {
+        if (lobby >= contexts_.size())
+            throw py::index_error("lobby index fora do NativeRolloutActionContextBatch.");
+        return contexts_[lobby];
+    }
+private:
+    std::vector<py::dict> contexts_;
 };
 
 class NativeDecisionBatch : public std::enable_shared_from_this<NativeDecisionBatch> {
@@ -1697,9 +1711,24 @@ public:
         return result;
     }
 
-    py::dict rollout_action_context(std::size_t index) {
+    py::dict rollout_action_context(std::size_t index) const {
         if (index >= contexts_.size()) throw py::index_error("lobby index fora do NativeDecisionBatch.");
         return py::cast<py::dict>(contexts_[index]["rollout_action_context"]);
+    }
+
+    std::shared_ptr<NativeRolloutActionContextBatch> rollout_action_context_batch() const {
+        if (kind_ != "step")
+            throw std::runtime_error("Rollout action contexts require a StepResult batch.");
+        std::vector<py::dict> compact_contexts;
+        compact_contexts.reserve(contexts_.size());
+        for (const auto& context : contexts_) {
+            if (!context.contains("rollout_action_context"))
+                throw std::runtime_error("Native StepResult sem contexto compacto de Rollout.");
+            compact_contexts.push_back(
+                py::cast<py::dict>(context["rollout_action_context"]));
+        }
+        return std::make_shared<NativeRolloutActionContextBatch>(
+            std::move(compact_contexts));
     }
 
     // One aggregate boundary for policy inputs and the complete auxiliary
@@ -1714,15 +1743,10 @@ public:
         result["action_masks"] = action_masks_;
         result["semantic_projection"] = semantic_projection(catalog_map, contract_hash);
 
-        py::list rollout_action_contexts;
-        for (std::size_t lobby = 0; lobby < contexts_.size(); ++lobby) {
-            // The compact rollout context is a StepResult fact. Reset
-            // batches have no executed action and omit that carrier entirely.
-            if (kind_ == "step")
-                rollout_action_contexts.append(rollout_action_context(lobby));
-        }
+        // The indexed owner retains only compact per-lobby records; it does
+        // not retain this batch or its full native snapshots.
         if (kind_ == "step")
-            result["rollout_action_contexts"] = std::move(rollout_action_contexts);
+            result["rollout_action_contexts"] = rollout_action_context_batch();
         // Keep the full native contexts available as a lazy indexed carrier.
         // Individual NativeDecisionContext wrappers are created only when a
         // consumer explicitly indexes this sequence.
@@ -1867,11 +1891,7 @@ public:
     py::dict ppo_input(const py::dict& catalog_map, const std::string& contract_hash) {
         py::dict result = next_state_->ppo_input(catalog_map, contract_hash);
         result["kind"] = "step";
-        py::list rollout_action_contexts;
-        for (std::size_t lobby = 0; lobby < size(); ++lobby) {
-            rollout_action_contexts.append(transition_->rollout_action_context(lobby));
-        }
-        result["rollout_action_contexts"] = std::move(rollout_action_contexts);
+        result["rollout_action_contexts"] = transition_->rollout_action_context_batch();
         result["rewards"] = transition_->rewards();
         result["action_rewards"] = transition_->action_rewards();
         result["combat_rewards"] = transition_->combat_rewards();
@@ -2634,6 +2654,11 @@ PYBIND11_MODULE(tft_engine, module) {
         module, "NativeDecisionContextBatch")
         .def("__len__", &NativeDecisionContextBatch::size)
         .def("__getitem__", &NativeDecisionContextBatch::at, py::arg("lobby_index"));
+
+    py::class_<NativeRolloutActionContextBatch, std::shared_ptr<NativeRolloutActionContextBatch>>(
+        module, "NativeRolloutActionContextBatch")
+        .def("__len__", &NativeRolloutActionContextBatch::size)
+        .def("__getitem__", &NativeRolloutActionContextBatch::at, py::arg("lobby_index"));
 
     py::class_<NativeDecisionBatch, std::shared_ptr<NativeDecisionBatch>>(module, "NativeDecisionBatch")
         .def_property_readonly("contract_id", [](const NativeDecisionBatch&) { return "tft.native-decision-batch"; })

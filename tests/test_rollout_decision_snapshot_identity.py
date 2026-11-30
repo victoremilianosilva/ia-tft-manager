@@ -108,6 +108,7 @@ def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot
         player_count = 8
 
     next_snapshot = FakeNativeDecisionContext()
+    action_contexts = (action_context,)
     native_metadata = {
         "contract_id": "tft.native-rollout-transition",
         "contract_version": 2,
@@ -116,7 +117,7 @@ def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot
         "decision_entity_identity": decision_input.entity_identity,
         "decision_contract_id": decision_input.contract_id,
         "decision_contract_hash": decision_input.contract_hash,
-        "action_contexts": (action_context,),
+        "action_contexts": action_contexts,
         "next_identities": next_input.identities,
         "next_hashes": next_input.hashes,
         "next_entity_identity": next_input.entity_identity,
@@ -158,6 +159,7 @@ def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot
     assert retained["next_entity_identity"] is next_input.entity_identity
     assert len(retained["decision_identities"]) == 8
     assert len(retained["next_hashes"]) == 8
+    assert retained["action_contexts"] is action_contexts
     assert retained["action_contexts"][0] is action_context
     assert retained["action_contexts"][0]["engine_instance_id"] == "engine-native"
     assert retained["action_contexts"][0]["episode_id"] == 7

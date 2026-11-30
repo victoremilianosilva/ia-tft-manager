@@ -87,7 +87,7 @@ class NativePPOInputBatch:
     contract_id: str
     contract_hash: str
     decision_contexts: object = ()
-    rollout_action_contexts: Sequence[Mapping] = ()
+    rollout_action_contexts: object = ()
 
     @classmethod
     def from_native_payload(cls, payload, device):
@@ -121,8 +121,9 @@ class NativePPOInputBatch:
             raise ValueError("Native PPO payload kind must be reset or step.")
         expected_action_context_rows = lobby_count if payload_kind == "step" else 0
         if (
-            not isinstance(rollout_action_contexts, Sequence)
-            or isinstance(rollout_action_contexts, (str, bytes))
+            isinstance(rollout_action_contexts, (str, bytes))
+            or not hasattr(rollout_action_contexts, "__len__")
+            or not hasattr(rollout_action_contexts, "__getitem__")
             or len(rollout_action_contexts) != expected_action_context_rows
         ):
             raise TypeError(

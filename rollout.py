@@ -470,8 +470,9 @@ class RolloutBuffer:
             ):
                 raise ValueError("Native rollout compact identity/hash samples are invalid.")
             if (
-                not isinstance(action_contexts, Sequence)
-                or isinstance(action_contexts, (str, bytes))
+                isinstance(action_contexts, (str, bytes))
+                or not hasattr(action_contexts, "__len__")
+                or not hasattr(action_contexts, "__getitem__")
                 or len(action_contexts) != lobby_count
                 or isinstance(next_snapshots, (str, bytes))
                 or not hasattr(next_snapshots, "__len__")
@@ -529,7 +530,9 @@ class RolloutBuffer:
             # context (no masks or full snapshot). Retain its immutable payload
             # objects directly; rebuilding one Python dict per lobby duplicates
             # keys/references without adding validation or provenance.
-            retained_action_contexts = tuple(action_contexts)
+            # Retain the indexed native carrier directly. It owns only compact
+            # records, avoiding a Python tuple and any full-batch snapshot pin.
+            retained_action_contexts = action_contexts
             self._native_metadata_records[self.ptr] = {
                 "contract_id": native_metadata["contract_id"],
                 "contract_version": native_metadata["contract_version"],

@@ -94,7 +94,9 @@ def test_native_decision_batch_exposes_one_aggregated_ppo_input_contract():
         )
         assert "action_contexts" not in step_payload
         compact_contexts = step_payload["rollout_action_contexts"]
+        assert type(compact_contexts).__name__ == "NativeRolloutActionContextBatch"
         assert len(compact_contexts) == 2
+        assert compact_contexts[0] is batch._last_native_batch.rollout_action_context(0)
         assert all(
             "action_traces" in context
             and "action_outcome_events" in context
