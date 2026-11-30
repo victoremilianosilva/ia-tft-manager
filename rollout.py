@@ -543,8 +543,6 @@ class RolloutBuffer:
                 snapshot_engine_id = next_snapshot.get("engine_instance_id")
                 snapshot_episode_id = next_snapshot.get("episode_id")
                 snapshot_sequence = next_snapshot.get("decision_sequence")
-                if len(next_snapshot.get("players", ())) != PLAYERS_PER_LOBBY:
-                    raise ValueError("Native rollout next snapshot must describe eight players.")
             else:
                 # The indexed native context carrier creates a typed wrapper only
                 # for the lobby inspected here; other lobby wrappers stay unmaterialized.
