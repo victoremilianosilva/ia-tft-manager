@@ -220,7 +220,7 @@ def test_lobby_vector_batch_path_matches_individual_wrapper_path():
             and "temporal_events" in info["rollout_action_context"]
             and isinstance(info.get("action_context"), dict)
             and info["action_context"].get("contract_id") == "tft.engine.action-context"
-            and info["action_context"]["action_traces"] is info["action_trace"]
+            and info["action_context"]["action_traces"] is info["action_traces"]
             and info["action_context"]["action_outcome_events"] is info["action_outcome_events"]
             and info["action_context"]["temporal_events"] is info["temporal_events"]
             for info in batch_infos
@@ -239,7 +239,7 @@ def test_lobby_vector_batch_path_matches_individual_wrapper_path():
             assert batch_info["stage"] == individual_info["stage"]
             assert batch_info["step_result_snapshot"]["episode_id"] == individual_info["decision_snapshot"]["episode_id"]
             assert batch_info["step_result_snapshot"]["decision_sequence"] == individual_info["decision_snapshot"]["decision_sequence"]
-            assert batch_info["action_trace"] == individual_info["action_trace"]
+            assert batch_info["action_traces"] == individual_info["action_trace"]
     finally:
         batch.close()
         for env in individual_envs:
@@ -312,8 +312,9 @@ def test_lobby_vector_batch_parity_includes_reward_provenance_and_action_events(
         assert len(set(engine_ids)) == count
         all_temporal_ids = set()
         for batch_info, single_info in zip(batch_infos, single_infos):
-            for field in ("round", "stage", "lobby_done", "action_trace", "events", "temporal_events"):
+            for field in ("round", "stage", "lobby_done", "events", "temporal_events"):
                 assert _without_instance_identifiers(batch_info[field]) == _without_instance_identifiers(single_info[field])
+            assert _without_instance_identifiers(batch_info["action_traces"]) == _without_instance_identifiers(single_info["action_trace"])
             for field in ("action_rewards", "combat_rewards", "placement_rewards"):
                 np.testing.assert_array_equal(batch_info[field], single_info[field])
             assert batch_info["step_result_snapshot"]["episode_id"] == single_info["decision_snapshot"]["episode_id"]
