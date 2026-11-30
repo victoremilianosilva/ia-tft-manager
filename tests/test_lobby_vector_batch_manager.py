@@ -314,7 +314,7 @@ def test_lobby_vector_batch_parity_includes_reward_provenance_and_action_events(
         for batch_info, single_info in zip(batch_infos, single_infos):
             for field in ("round", "stage", "lobby_done", "events", "temporal_events"):
                 assert _without_instance_identifiers(batch_info[field]) == _without_instance_identifiers(single_info[field])
-            assert _without_instance_identifiers(batch_info["action_traces"]) == _without_instance_identifiers(single_info["action_trace"])
+            assert _without_instance_identifiers(batch_info["action_traces"]) == _without_instance_identifiers(single_info["action_traces"])
             for field in ("action_rewards", "combat_rewards", "placement_rewards"):
                 np.testing.assert_array_equal(batch_info[field], single_info[field])
             assert batch_info["step_result_snapshot"]["episode_id"] == single_info["decision_snapshot"]["episode_id"]

@@ -481,7 +481,7 @@ def test_step_masks_are_taken_from_same_native_snapshot(monkeypatch):
         assert done is False
         assert all(mask["type_mask"][2] for mask in masks)
         assert all(not mask["type_mask"][8] for mask in masks)
-        assert len(info["action_trace"]) == 8
+        assert len(info["action_traces"]) == 8
         assert len(info["action_outcome_events"]) == 8
         assert info["action_outcome_events"][0]["contract_id"] == "tft.engine.action-outcome-event"
         assert info["action_outcome_events"][0]["action_family"] == "pass"
@@ -500,7 +500,7 @@ def test_step_masks_are_taken_from_same_native_snapshot(monkeypatch):
             "handler_applied": True,
             "status_reason": "applied",
         }
-        assert info["action_trace"][0] == {
+        assert info["action_traces"][0] == {
             "player_id": 0,
             "requested_action": [6, 0, 0, 0, 0, 0],
             "effective_action": [6, 0, 0, 0, 0, 0],
