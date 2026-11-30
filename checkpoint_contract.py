@@ -9,7 +9,6 @@ import hashlib
 import json
 from collections.abc import Mapping
 
-CHECKPOINT_LINEAGE_V1_ID = "tft.ppo-checkpoint-lineage.v1"
 CHECKPOINT_LINEAGE_ID = "tft.ppo-checkpoint-lineage.v2"
 CHECKPOINT_LINEAGE_VERSION = 2
 NATIVE_PPO_INPUT_CONTRACT_ID = "tft.native-ppo-input"
@@ -111,7 +110,7 @@ def validate_checkpoint_lineage_integrity(manifest: Mapping) -> None:
     if not isinstance(manifest, Mapping):
         raise TypeError("checkpoint_contract deve ser um mapping.")
     manifest_version = manifest.get("manifest_version")
-    if type(manifest_version) is not int or manifest_version not in (1, 2):
+    if type(manifest_version) is not int or manifest_version != CHECKPOINT_LINEAGE_VERSION:
         raise ValueError("checkpoint_contract manifest version is unsupported.")
     payload = manifest.get("contract")
     if not isinstance(payload, Mapping):
@@ -141,51 +140,6 @@ def validate_checkpoint_lineage_contract(
         native_ppo_input_contract,
     )
     if dict(manifest) == expected:
-        return
-
-    historical_payload = manifest.get("contract", {})
-    expected_components = expected["contract"]["components"]
-    expected_legacy_components = {
-        key: value for key, value in expected_components.items()
-        if key != "native_ppo_input_contract"
-    }
-    historical_signature = historical_payload.get("policy_state_signature", [])
-    expected_signature = expected["contract"]["policy_state_signature"]
-    historical_without_retired_flat = [
-        row for row in historical_signature
-        if not str(row.get("name", "")).startswith("global_mlp.")
-    ]
-    if (
-        manifest.get("manifest_version") == 1
-        and historical_payload.get("version") == 1
-        and historical_payload.get("contract_id") == CHECKPOINT_LINEAGE_V1_ID
-        and historical_payload.get("compatibility") == expected["contract"]["compatibility"]
-        and historical_payload.get("components") == expected_legacy_components
-        and (
-            historical_signature == expected_signature
-            or historical_without_retired_flat == expected_signature
-        )
-    ):
-        # Explicit v1 -> v2 transport-only migration. Neural and component
-        # semantics are unchanged; the new transport contract is adopted on
-        # the next checkpoint save, never silently inferred from tensor shape.
-        return
-
-    # The semantic-v6 policy no longer owns the retired positional global MLP.
-    # Historical manifests remain immutable and hash-validated above; accept
-    # them only when their sole structural difference is those unused weights.
-    historical_payload = manifest.get("contract", {})
-    expected_payload = expected["contract"]
-    historical_signature = historical_payload.get("policy_state_signature", [])
-    expected_signature = expected_payload.get("policy_state_signature", [])
-    historical_without_retired_flat = [
-        row for row in historical_signature
-        if not str(row.get("name", "")).startswith("global_mlp.")
-    ]
-    if (
-        historical_payload.get("components") == expected_payload["components"]
-        and historical_without_retired_flat == expected_signature
-    ):
         return
 
     raise ValueError(
