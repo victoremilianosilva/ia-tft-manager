@@ -16,9 +16,10 @@ The payload contains:
 - semantic-state v8 projection, including numeric features, champion/trait
   IDs, stable row identities, physical entity identities and projection hashes;
 - one compact rollout ActionContext per lobby from the transition on step
-  batches, plus one NativeDecisionContext per lobby from the next state; the
-  full ActionContext remains available through explicit transition accessors
-  but is not duplicated into the PPO payload;
+  batches, plus an indexed lazy carrier for NativeDecisionContext handles from
+  the next state; each typed wrapper is created only when a lobby is explicitly
+  indexed. The full ActionContext remains available through explicit transition
+  accessors but is not duplicated into the PPO payload;
 - no eager spatial wrappers in the PPO payload; a `NativeSpatialContext` is created on demand from its lobby's `NativeDecisionContext`, sharing the immutable snapshot owner;
 - for step batches, reward components, player dones and lobby-done flags.
 
@@ -77,8 +78,12 @@ The payload contains:
 
 ## Current rollout boundary
 
-The policy path accepts the aggregate typed input and native context handles.
-Rollout copies policy tensors into its training-owned buffers. For masks,
+The policy path accepts the aggregate typed input and a lazy indexed carrier
+for native context handles. Rollout indexes only the context needed to validate
+the aligned next-state identity; other lobby wrappers are never materialized
+unless an explicit consumer requests them. The underlying native batch owner
+remains pinned by the carrier. Rollout copies policy tensors into its
+training-owned buffers. For masks,
 the native packed carrier is copied with one contiguous operation per
 transition; it is not expanded into twelve named tensors or copied through
 twelve separate segment operations. Named mask views are exposed only when a
