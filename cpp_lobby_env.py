@@ -41,7 +41,11 @@ for _build_dir in reversed(_CPP_BUILD_DIRS):
         sys.path.insert(0, str(_build_dir))
 
 try:
-    from tft_engine import TFTLobby as _NativeTFTLobby, LobbyBatchManager as _NativeLobbyBatchManager
+    from tft_engine import (
+        TFTLobby as _NativeTFTLobby,
+        LobbyBatchManager as _NativeLobbyBatchManager,
+        NativeSemanticCatalog as _NativeSemanticCatalog,
+    )
 except ImportError as exc:
     raise ImportError(
         "Não foi possível importar tft_engine. "
