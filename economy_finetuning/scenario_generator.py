@@ -176,7 +176,11 @@ def decode_semantic_observations(semantic_state) -> list[dict[str, Any]]:
         if not isinstance(identity, dict):
             raise ValueError("semantic scenario identity row is invalid")
         player_id = identity.get("player_id")
-        if isinstance(player_id, bool) or not isinstance(player_id, int):
+        if (
+            isinstance(player_id, bool)
+            or not isinstance(player_id, int)
+            or not 0 <= player_id < 8
+        ):
             raise ValueError("semantic scenario player identity is invalid")
         hp, gold, level, stage, round_number, win_streak, loss_streak = (
             float(value) for value in values
