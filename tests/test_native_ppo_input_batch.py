@@ -113,7 +113,7 @@ def test_native_ppo_input_batch_preserves_aggregate_context_handles():
     payload = {
         "contract_id": "tft.native-ppo-input",
         "contract_version": 1,
-        "kind": "reset",
+        "kind": "step",
         "observations": np.zeros((1, 8, 1), dtype=np.float32),
         "action_masks": np.zeros((1, 8, 1280), dtype=np.bool_),
         "semantic_projection": _native_projection(1),
@@ -181,7 +181,7 @@ def test_native_ppo_input_accepts_lazy_indexed_decision_context_carrier():
     payload = {
         "contract_id": "tft.native-ppo-input",
         "contract_version": 1,
-        "kind": "reset",
+        "kind": "step",
         "observations": np.zeros((2, 8, 1), dtype=np.float32),
         "action_masks": np.zeros((2, 8, 1280), dtype=np.bool_),
         "semantic_projection": _native_projection(2),
