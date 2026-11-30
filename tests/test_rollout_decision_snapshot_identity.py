@@ -145,6 +145,28 @@ def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot
         native_metadata=native_metadata,
     )
 
+    mismatched_metadata = dict(native_metadata)
+    mismatched_metadata["decision_contract_hash"] = "0" * 64
+    rejected_buffer = RolloutBuffer(
+        num_steps=1,
+        num_envs=8,
+        obs_dim=1,
+        action_dim=6,
+        device=torch.device("cpu"),
+    )
+    with pytest.raises(ValueError, match="decision contract does not match"):
+        rejected_buffer.add(
+            obs=decision_input.observations,
+            actions=torch.zeros((8, 6), dtype=torch.long),
+            logprobs=torch.zeros(8),
+            rewards=torch.zeros(8),
+            dones=torch.zeros(8),
+            values=torch.zeros(8),
+            masks_dict=decision_input.masks,
+            semantic_state=decision_input.semantic_state,
+            native_metadata=mismatched_metadata,
+        )
+
     next_snapshot_ref = weakref.ref(next_snapshot)
     retained = buffer.get_transition_metadata(0, 0)["native_metadata"]
     assert retained is not native_metadata

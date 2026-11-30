@@ -427,6 +427,11 @@ class RolloutBuffer:
                 or native_metadata.get("contract_version") != 2
             ):
                 raise ValueError("Unsupported native rollout transition contract.")
+            if (
+                native_metadata.get("decision_contract_id") != semantic_state.get("contract_id")
+                or native_metadata.get("decision_contract_hash") != semantic_state.get("contract_hash")
+            ):
+                raise ValueError("Native rollout decision contract does not match its semantic-state carrier.")
             decision_identities = native_metadata.get("decision_identities")
             decision_hashes = native_metadata.get("decision_hashes")
             decision_entity_identity = native_metadata.get("decision_entity_identity")
