@@ -1874,6 +1874,9 @@ public:
         result["next_snapshot"] = next["decision_snapshot"];
         if (py::cast<bool>(result["lobby_done"])) {
             result["terminal_snapshot"] = result["step_result_snapshot"];
+            py::dict reset_info;
+            reset_info["decision_snapshot"] = next["decision_snapshot"];
+            result["reset_info"] = std::move(reset_info);
             result["finished"] = true;
         }
         return result;

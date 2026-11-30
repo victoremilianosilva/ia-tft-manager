@@ -383,6 +383,7 @@ def test_batch_terminal_autoreset_keeps_transition_and_next_episode_snapshots_se
         assert terminal_info["lobby_done"] is True
         assert terminal_snapshot["snapshot_kind"] == "step"
         assert reset_snapshot["snapshot_kind"] == "reset"
+        assert terminal_info["reset_info"]["decision_snapshot"]["episode_id"] == reset_snapshot["episode_id"]
         assert terminal_snapshot["episode_id"] != reset_snapshot["episode_id"]
         assert terminal_snapshot["decision_sequence"] > 0
         terminal_native = terminal_snapshot["native_state_snapshot"]
