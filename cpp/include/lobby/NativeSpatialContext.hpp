@@ -37,9 +37,6 @@ public:
  const std::array<std::int32_t,kBoardSlots>& catalog_id_buffer() const noexcept{return catalog_id_buffer_;}
  const std::array<std::int32_t,kBoardSlots>& role_buffer() const noexcept{return role_buffer_;}
  const std::array<std::array<float,5>,kBoardSlots>& stats_buffer() const noexcept{return stats_buffer_;}
- const std::array<std::string,kBoardSlots>& uuid_buffer() const noexcept{return uuid_buffer_;}
- const std::array<std::string,kBoardSlots>& champion_id_buffer() const noexcept{return champion_id_buffer_;}
- const std::array<std::vector<std::string>,kBoardSlots>& trait_buffer() const noexcept{return trait_buffer_;}
  const std::vector<NativeSpatialRelation>& relations() const noexcept{return relations_;}
  const AuditPlayerSnapshot& metrics() const noexcept{return snapshot_->players[player_index_];}
 private:
@@ -54,18 +51,17 @@ private:
    const auto& u=p.board[s]; rows_buffer_[s]=static_cast<std::int32_t>(s/columns_);
    columns_buffer_[s]=static_cast<std::int32_t>(s%columns_); occupancy_buffer_[s]=u.occupied?1:0;
    catalog_id_buffer_[s]=u.champion_internal_id; role_buffer_[s]=u.occupied?u.role:-1;
-   uuid_buffer_[s]=u.uuid; champion_id_buffer_[s]=u.champion_id; trait_buffer_[s]=u.trait_names;
    stats_buffer_[s]={static_cast<float>(u.attack_damage),static_cast<float>(u.attack_speed),
     static_cast<float>(u.max_health),static_cast<float>(u.armor),static_cast<float>(u.magic_resist)};
   }
   // Same bounded rectangular 8-neighbor relation used by BoardEvaluation; not TFT hex adjacency/facing.
   constexpr int dirs[8][2]={{-1,-1},{-1,0},{-1,1},{0,-1},{0,1},{1,-1},{1,0},{1,1}};
   for(std::size_t a=0;a<kBoardSlots;++a){
-   if(!occupancy_buffer_[a]||uuid_buffer_[a].empty())continue;
+   if(!occupancy_buffer_[a]||p.board[a].uuid.empty())continue;
    for(const auto& d:dirs){
     int r=rows_buffer_[a]+d[0],c=columns_buffer_[a]+d[1]; if(r<0||r>=4||c<0||c>=7)continue;
     auto b=static_cast<std::size_t>(r*7+c);
-    if(b<=a||!occupancy_buffer_[b]||uuid_buffer_[b].empty())continue;
+    if(b<=a||!occupancy_buffer_[b]||p.board[b].uuid.empty())continue;
     relations_.push_back({static_cast<std::uint8_t>(a),static_cast<std::uint8_t>(b),SpatialRelationKind::RectangularNeighbor});
     if(frontline(role_buffer_[a])&&backline(role_buffer_[b])&&rows_buffer_[a]<rows_buffer_[b])
      relations_.push_back({static_cast<std::uint8_t>(a),static_cast<std::uint8_t>(b),SpatialRelationKind::FrontlineSupportsBackline});
@@ -82,8 +78,6 @@ private:
  std::array<std::int32_t,kBoardSlots> columns_buffer_{},catalog_id_buffer_{},role_buffer_{};
  std::array<std::uint8_t,kBoardSlots> occupancy_buffer_{};
  std::array<std::array<float,5>,kBoardSlots> stats_buffer_{};
- std::array<std::string,kBoardSlots> uuid_buffer_{},champion_id_buffer_{};
- std::array<std::vector<std::string>,kBoardSlots> trait_buffer_{};
  std::vector<NativeSpatialRelation> relations_;
 };
 }
