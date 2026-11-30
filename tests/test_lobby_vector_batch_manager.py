@@ -192,8 +192,12 @@ def test_lobby_vector_batch_path_matches_individual_wrapper_path():
         ])
         np.testing.assert_array_equal(batch_obs, individual_obs)
         assert np.shares_memory(batch_obs, batch._last_native_batch.observations)
+        # With no terminal lobby, NativeAutoResetBatch must alias the
+        # transition carriers instead of allocating/copying a second batch.
+        assert np.shares_memory(batch_obs, batch._last_native_batch.transition.observations)
         step_masks = batch.get_packed_action_masks_batch()
         assert np.shares_memory(step_masks, batch._last_native_batch.action_masks)
+        assert np.shares_memory(step_masks, batch._last_native_batch.transition.action_masks)
         np.testing.assert_array_equal(batch_rewards, individual_rewards)
         np.testing.assert_array_equal(batch_dones, individual_dones)
         np.testing.assert_array_equal(batch.get_lobby_done_batch(batch_infos), individual_lobby_done)
