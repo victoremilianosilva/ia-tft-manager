@@ -145,6 +145,7 @@ def run(args):
             f"Cenário não treinável ou inexistente: {args.scenario}. "
             "Escolha um ID marcado como TREINÁVEL em SCENARIOS.md."
         )
+    selected_scenario_index = SCENARIOS.index(selected_scenario)
     random.seed(args.seed)
     np.random.seed(args.seed)
     torch.manual_seed(args.seed)
@@ -411,7 +412,7 @@ def run(args):
                 current_input = next_input
 
                 if lobby_done:
-                    terminal_info = env._last_native_batch.lobby_result(0)
+                    terminal_info = env.get_terminal_lobby_snapshot(0)
                     _write_jsonl(scenario_path, {
                         "update": update, "step": global_step, "seed": args.seed,
                         "episode_rewards": episode_reward.tolist(),
