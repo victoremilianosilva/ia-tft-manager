@@ -205,10 +205,14 @@ class LobbyVectorEnv:
                 if getattr(batch, "contract_id", None) == "tft.native-auto-reset-batch"
                 else batch
             )
-            return [
-                dict(state_batch.lobby_result(index)["decision_snapshot"])
-                for index in range(self.num_envs)
-            ]
+            snapshots = []
+            for index, env in enumerate(self.envs):
+                metadata = type(env)._copy_snapshot_metadata(
+                    state_batch.lobby_result(index)["decision_snapshot"]
+                )
+                metadata["player_identity_envelopes"] = build_player_identity_envelopes(metadata)
+                snapshots.append(metadata)
+            return snapshots
         snapshots = []
         for env in self.envs:
             getter = getattr(env, "get_snapshot_metadata", None)
@@ -266,30 +270,14 @@ class LobbyVectorEnv:
 
                 rewards = np.asarray(native_batch.rewards, dtype=np.float32)
                 dones = np.asarray(native_batch.dones, dtype=np.bool_)
-                lobby_done = np.asarray(native_batch.lobby_done, dtype=np.bool_)
-                terminal_reset = bool(lobby_done.any())
-                # NativeAutoResetBatch already aligns next-state observations,
-                # masks and contexts. Materialize mappings only for public info
-                # callers or a terminal boundary that explicitly needs evidence.
-                infos = (
-                    list(native_batch.lobby_results)
-                    if return_infos or terminal_reset else []
-                )
+                # NativeAutoResetBatch aligns next-state observations, masks
+                # and contexts in C++. The Trainer hot path never materializes
+                # per-lobby mappings or synchronizes wrapper snapshots.
+                infos = list(native_batch.lobby_results) if return_infos else []
                 observations = (
                     np.asarray(native_batch.observations, dtype=np.float32)
-                    if return_observations or terminal_reset else None
+                    if return_observations else None
                 )
-
-                if terminal_reset:
-                    # Engines were reset in C++; synchronize wrapper metadata
-                    # without invoking a second Python-side Engine reset.
-                    for lobby_index in np.flatnonzero(lobby_done):
-                        next_result = native_batch.next_state.lobby_result(int(lobby_index))
-                        self.envs[int(lobby_index)]._consume_reset_result(
-                            next_result,
-                            build_identity_envelopes=False,
-                            return_observations=False,
-                        )
 
                 self._requires_full_reset = False
                 return observations, rewards, dones, infos

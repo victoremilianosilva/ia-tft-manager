@@ -75,6 +75,14 @@ def test_native_decision_batch_exposes_one_aggregated_ppo_input_contract():
         step_payload = batch.native_ppo_input(catalog_map, contract["sha256"])
         assert step_payload["kind"] == "step"
         assert step_payload["rewards"].shape == (2, 8)
+        assert np.shares_memory(
+            batch._last_native_batch.observations,
+            batch._last_native_batch.transition.observations,
+        )
+        assert np.shares_memory(
+            batch._last_native_batch.action_masks,
+            batch._last_native_batch.transition.action_masks,
+        )
         assert len(step_payload["action_contexts"]) == 2
         assert all("temporal_events" in context for context in step_payload["action_contexts"])
         compact_contexts = step_payload["rollout_action_contexts"]

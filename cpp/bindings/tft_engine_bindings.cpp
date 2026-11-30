@@ -1469,6 +1469,30 @@ public:
             || terminal_rows.size() != transition.size()) {
             throw std::invalid_argument("Native next-state batch requires aligned StepResult/reset rows.");
         }
+        const bool has_terminal_rows = std::any_of(
+            terminal_rows.begin(), terminal_rows.end(),
+            [](std::uint8_t value) { return value != 0; }
+        );
+        if (!has_terminal_rows) {
+            // The common path is zero-copy: next-state numeric carriers are
+            // the exact StepResult buffers, and immutable snapshot mappings
+            // are shared rather than rebuilt.
+            for (const auto& reset : reset_results) {
+                if (reset.has_value())
+                    throw std::invalid_argument("Nonterminal batch cannot publish a ResetResult.");
+            }
+            observation_dim_ = transition.observation_dim_;
+            mask_width_ = transition.mask_width_;
+            observations_ = transition.observations_;
+            action_masks_ = transition.action_masks_;
+            for (std::size_t lobby = 0; lobby < transition.size(); ++lobby) {
+                contexts_.push_back(transition.contexts_[lobby]);
+                snapshot_kinds_.push_back("step");
+            }
+            make_read_only();
+            return;
+        }
+
         initialize_layout(transition.size(), transition.observation_dim_);
         const auto row_width = kPlayers * observation_dim_;
         const auto mask_row_width = kPlayers * mask_width_;
@@ -1481,9 +1505,8 @@ public:
                 validate_observation(reset.observations, reset.observation_dim);
                 std::copy(reset.observations.begin(), reset.observations.end(), observation_destination);
                 copy_masks(lobby, reset.action_masks);
-                auto context = reset_to_dict(std::move(reset), false);
-                context["_snapshot_kind"] = "reset";
-                contexts_.push_back(std::move(context));
+                contexts_.push_back(reset_to_dict(std::move(reset), false));
+                snapshot_kinds_.push_back("reset");
             } else {
                 if (reset_results[lobby].has_value())
                     throw std::invalid_argument("Nonterminal lobby cannot publish a ResetResult.");
@@ -1491,11 +1514,8 @@ public:
                     row_width, observation_destination);
                 std::copy_n(transition.action_masks_.data() + lobby * mask_row_width,
                     mask_row_width, action_masks_.mutable_data() + lobby * mask_row_width);
-                py::dict context;
-                for (auto item : transition.contexts_[lobby])
-                    context[item.first] = item.second;
-                context["_snapshot_kind"] = "step";
-                contexts_.push_back(std::move(context));
+                contexts_.push_back(transition.contexts_[lobby]);
+                snapshot_kinds_.push_back("step");
             }
         }
         make_read_only();
@@ -1583,9 +1603,8 @@ public:
         snapshot_metadata["stage"] = result.contains("stage")
             ? result["stage"]
             : (native_snapshot.contains("stage") ? native_snapshot["stage"] : py::int_(1));
-        snapshot_metadata["snapshot_kind"] = result.contains("_snapshot_kind")
-            ? py::cast<std::string>(result["_snapshot_kind"]) : kind_;
-        if (result.contains("_snapshot_kind")) result.attr("pop")("_snapshot_kind");
+        snapshot_metadata["snapshot_kind"] = snapshot_kinds_.empty()
+            ? kind_ : snapshot_kinds_[index];
         snapshot_metadata["native_state_snapshot"] = result["native_state_snapshot"];
         result["decision_snapshot"] = snapshot_metadata;
         result["next_snapshot"] = snapshot_metadata;
@@ -1775,6 +1794,7 @@ private:
 
     std::string kind_;
     std::vector<py::dict> contexts_;
+    std::vector<std::string> snapshot_kinds_;
     std::size_t observation_dim_{0};
     std::size_t mask_width_{0};
     py::array_t<float> observations_;
