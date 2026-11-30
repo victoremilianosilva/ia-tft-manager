@@ -9,6 +9,7 @@
 int main() {
     using tft::AuditSnapshot;
     using tft::semantic_v8::project_player;
+    using tft::semantic_v8::Projection;
 
     AuditSnapshot snapshot;
     snapshot.engine_instance_id = "semantic-projection-test-engine";
@@ -73,7 +74,16 @@ int main() {
     player.pending_anvil_option_features[0][0] = 0.65f;
 
     const std::map<std::string, std::int32_t> catalog{{"TFT_TestChampion", 7}};
-    const auto projection = project_player(snapshot, 0, 0, catalog);
+    struct TestProjection : Projection {
+        std::vector<double> numeric;
+    };
+    const auto project_for_test = [&](const AuditSnapshot& input) {
+        TestProjection result;
+        result.numeric.reserve(7958);
+        static_cast<Projection&>(result) = project_player(input, 0, 0, catalog, result.numeric);
+        return result;
+    };
+    const auto projection = project_for_test(snapshot);
 
     const auto close = [](double actual, double expected) { return std::abs(actual - expected) < 1e-6; };
 
@@ -105,23 +115,23 @@ int main() {
     const auto original_hash = projection.sha256;
     auto changed = snapshot;
     changed.players[0].strategic_state.unit_priorities[0].priority = 60;
-    const auto changed_projection = project_player(changed, 0, 0, catalog);
+    const auto changed_projection = project_for_test(changed);
     assert(close(changed_projection.numeric[109], 0.6));
     assert(changed_projection.sha256 != original_hash);
 
     auto changed_pivot = snapshot;
     changed_pivot.players[0].strategic_state.pivot_candidate_identity = "pivot:alternative";
-    const auto changed_pivot_projection = project_player(changed_pivot, 0, 0, catalog);
+    const auto changed_pivot_projection = project_for_test(changed_pivot);
     assert(changed_pivot_projection.sha256 != original_hash);
 
     auto changed_direction = snapshot;
     changed_direction.players[0].strategic_state.direction_identity = "direction:alternative";
-    const auto changed_direction_projection = project_player(changed_direction, 0, 0, catalog);
+    const auto changed_direction_projection = project_for_test(changed_direction);
     assert(changed_direction_projection.sha256 != original_hash);
 
     auto changed_item = snapshot;
     changed_item.players[0].item_inventory_features[0][0] = 0.75f;
-    const auto changed_item_projection = project_player(changed_item, 0, 0, catalog);
+    const auto changed_item_projection = project_for_test(changed_item);
     assert(close(changed_item_projection.numeric[1970], 0.75));
     assert(changed_item_projection.sha256 != original_hash);
 
@@ -142,7 +152,7 @@ int main() {
     unknown.players[0].strategic_state.lineup_entry_unit_ids.clear();
     unknown.players[0].strategic_state.planner_outputs_valid = false;
     unknown.players[0].strategic_state.planner_output_sequence = 0;
-    const auto unknown_projection = project_player(unknown, 0, 0, catalog);
+    const auto unknown_projection = project_for_test(unknown);
     assert(unknown_projection.champion_ids[0] == 0);
     assert(close(unknown_projection.numeric[70 + 5], 0.0));
 
@@ -153,7 +163,7 @@ int main() {
     boundary.players[0].board[0].max_health = 3000.0;
     boundary.players[0].board[0].armor = 200.0;
     boundary.players[0].board[0].magic_resist = 200.0;
-    const auto boundary_projection = project_player(boundary, 0, 0, catalog);
+    const auto boundary_projection = project_for_test(boundary);
     assert(close(boundary_projection.numeric[93], 1.0));
     assert(close(boundary_projection.numeric[94], 1.0));
     assert(close(boundary_projection.numeric[95], 1.0));
@@ -162,7 +172,8 @@ int main() {
 
     const auto rejects = [&](AuditSnapshot invalid) {
         try {
-            (void)project_player(invalid, 0, 0, catalog);
+            std::vector<double> numeric;
+            (void)project_player(invalid, 0, 0, catalog, numeric);
         } catch (const std::runtime_error&) {
             return true;
         }
