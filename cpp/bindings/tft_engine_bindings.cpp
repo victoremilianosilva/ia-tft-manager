@@ -953,6 +953,73 @@ private:
     const std::string semantic_contract_hash_;
 };
 
+struct NativeSemanticIdentityRow {
+    std::string engine_instance_id;
+    std::uint64_t episode_id{0};
+    std::uint64_t decision_sequence{0};
+    std::uint64_t player_decision_sequence{0};
+    std::int32_t player_id{-1};
+    std::int32_t round{0};
+    std::int64_t lobby_index{0};
+};
+
+class NativeSemanticIdentityRows {
+public:
+    explicit NativeSemanticIdentityRows(std::vector<NativeSemanticIdentityRow> rows)
+        : rows_(std::move(rows)) {}
+    std::size_t size() const noexcept { return rows_.size(); }
+    py::dict at(py::ssize_t index) const {
+        if (index < 0) index += static_cast<py::ssize_t>(rows_.size());
+        if (index < 0 || index >= static_cast<py::ssize_t>(rows_.size()))
+            throw py::index_error();
+        const auto& row = rows_[static_cast<std::size_t>(index)];
+        py::dict result;
+        result["engine_instance_id"] = row.engine_instance_id;
+        result["episode_id"] = row.episode_id;
+        result["decision_sequence"] = row.decision_sequence;
+        result["player_decision_sequence"] = row.player_decision_sequence;
+        result["player_id"] = row.player_id;
+        result["round"] = row.round;
+        result["lobby_index"] = row.lobby_index;
+        return result;
+    }
+private:
+    std::vector<NativeSemanticIdentityRow> rows_;
+};
+
+struct NativeSemanticEntityIdentityRow {
+    std::array<bool, 42> occupied{};
+    std::array<std::string, 42> unit_uuids{};
+    std::array<std::uint64_t, 5> shop_offer_revisions{};
+};
+
+class NativeSemanticEntityIdentityRows {
+public:
+    explicit NativeSemanticEntityIdentityRows(std::vector<NativeSemanticEntityIdentityRow> rows)
+        : rows_(std::move(rows)) {}
+    std::size_t size() const noexcept { return rows_.size(); }
+    py::dict at(py::ssize_t index) const {
+        if (index < 0) index += static_cast<py::ssize_t>(rows_.size());
+        if (index < 0 || index >= static_cast<py::ssize_t>(rows_.size()))
+            throw py::index_error();
+        const auto& row = rows_[static_cast<std::size_t>(index)];
+        py::dict result;
+        py::tuple occupied(42), unit_uuids(42), shop_revisions(5);
+        for (std::size_t slot = 0; slot < 42; ++slot) {
+            occupied[slot] = row.occupied[slot];
+            unit_uuids[slot] = row.unit_uuids[slot];
+        }
+        for (std::size_t slot = 0; slot < 5; ++slot)
+            shop_revisions[slot] = row.shop_offer_revisions[slot];
+        result["occupied"] = std::move(occupied);
+        result["unit_uuids"] = std::move(unit_uuids);
+        result["shop_offer_revisions"] = std::move(shop_revisions);
+        return result;
+    }
+private:
+    std::vector<NativeSemanticEntityIdentityRow> rows_;
+};
+
 py::dict semantic_projection_from_native_snapshots(
     const NativeSemanticSnapshots& snapshots,
     const std::map<std::string, std::int32_t>& catalog,
@@ -973,8 +1040,10 @@ py::dict semantic_projection_from_native_snapshots(
     auto* champion_data = champion_ids.mutable_data();
     auto* trait_data = trait_ids.mutable_data();
     py::list hashes;
-    py::list identities;
-    py::list entity_identity;
+    std::vector<NativeSemanticIdentityRow> identities;
+    std::vector<NativeSemanticEntityIdentityRow> entity_identity;
+    identities.reserve(static_cast<std::size_t>(lobby_count) * tft::kPlayersPerLobby);
+    entity_identity.reserve(static_cast<std::size_t>(lobby_count) * tft::kPlayersPerLobby);
     std::string item_catalog_hash;
     std::vector<double> numeric_scratch;
     numeric_scratch.reserve(numeric_dim);
@@ -999,28 +1068,20 @@ py::dict semantic_projection_from_native_snapshots(
             }
             hashes.append(projected.sha256);
 
-            py::dict identity;
-            identity["engine_instance_id"] = snapshot.engine_instance_id;
-            identity["episode_id"] = snapshot.episode_id;
-            identity["decision_sequence"] = snapshot.snapshot_sequence;
-            identity["player_decision_sequence"] = snapshot.player_decision_sequences[player];
-            identity["player_id"] = snapshot.players[player].player_id;
-            identity["round"] = snapshot.round;
-            identity["lobby_index"] = lobby_index;
-            identities.append(std::move(identity));
-
-            py::dict physical;
-            py::tuple occupied(42), unit_uuids(42), shop_revisions(5);
-            for (std::size_t slot = 0; slot < 42; ++slot) {
-                occupied[slot] = projected.occupied[slot];
-                unit_uuids[slot] = projected.unit_uuids[slot];
-            }
-            for (std::size_t slot = 0; slot < 5; ++slot)
-                shop_revisions[slot] = projected.shop_offer_revisions[slot];
-            physical["occupied"] = std::move(occupied);
-            physical["unit_uuids"] = std::move(unit_uuids);
-            physical["shop_offer_revisions"] = std::move(shop_revisions);
-            entity_identity.append(std::move(physical));
+            identities.push_back(NativeSemanticIdentityRow{
+                snapshot.engine_instance_id,
+                snapshot.episode_id,
+                snapshot.snapshot_sequence,
+                snapshot.player_decision_sequences[player],
+                snapshot.players[player].player_id,
+                snapshot.round,
+                static_cast<std::int64_t>(lobby_index)
+            });
+            entity_identity.push_back(NativeSemanticEntityIdentityRow{
+                projected.occupied,
+                projected.unit_uuids,
+                projected.shop_offer_revisions
+            });
 
             if (item_catalog_hash.empty()) item_catalog_hash = projected.item_catalog_sha256;
             else if (item_catalog_hash != projected.item_catalog_sha256)
@@ -1101,8 +1162,8 @@ py::dict semantic_projection_from_native_snapshots(
     result["champion_ids"] = std::move(champion_ids);
     result["trait_ids"] = std::move(trait_ids);
     result["hashes"] = std::move(hashes);
-    result["identities"] = std::move(identities);
-    result["entity_identity"] = std::move(entity_identity);
+    result["identities"] = std::make_shared<NativeSemanticIdentityRows>(std::move(identities));
+    result["entity_identity"] = std::make_shared<NativeSemanticEntityIdentityRows>(std::move(entity_identity));
     if (item_catalog_hash.empty()) result["item_catalog_sha256"] = py::none();
     else result["item_catalog_sha256"] = item_catalog_hash;
     result["contract_id"] = "tft.ppo.semantic-native-state.v8";
@@ -2736,6 +2797,12 @@ PYBIND11_MODULE(tft_engine, module) {
         .def("__len__", &NativeRolloutActionContextBatch::size)
         .def("__getitem__", &NativeRolloutActionContextBatch::at, py::arg("lobby_index"));
 
+    py::class_<NativeSemanticIdentityRows, std::shared_ptr<NativeSemanticIdentityRows>>(module, "NativeSemanticIdentityRows")
+        .def("__len__", &NativeSemanticIdentityRows::size)
+        .def("__getitem__", &NativeSemanticIdentityRows::at);
+    py::class_<NativeSemanticEntityIdentityRows, std::shared_ptr<NativeSemanticEntityIdentityRows>>(module, "NativeSemanticEntityIdentityRows")
+        .def("__len__", &NativeSemanticEntityIdentityRows::size)
+        .def("__getitem__", &NativeSemanticEntityIdentityRows::at);
     py::class_<NativeSemanticCatalog, std::shared_ptr<NativeSemanticCatalog>>(module, "NativeSemanticCatalog")
         .def(py::init<const py::dict&, const std::string&, const std::string&>(),
             py::arg("catalog_map"), py::arg("catalog_fingerprint"), py::arg("semantic_contract_hash"))
