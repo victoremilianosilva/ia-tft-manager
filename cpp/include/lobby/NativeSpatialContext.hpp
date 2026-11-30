@@ -11,14 +11,14 @@
 
 namespace tft {
 
-enum class SpatialRelationKind : std::uint8_t {
+enum class SpatialRelationKind : std::int32_t {
     RectangularNeighbor = 1,
     FrontlineSupportsBackline = 2
 };
 
 struct NativeSpatialRelation {
-    std::uint8_t source_slot{0};
-    std::uint8_t target_slot{0};
+    std::int32_t source_slot{0};
+    std::int32_t target_slot{0};
     SpatialRelationKind kind{SpatialRelationKind::RectangularNeighbor};
 };
 
@@ -123,8 +123,8 @@ private:
                 }
 
                 relations_.push_back({
-                    static_cast<std::uint8_t>(source),
-                    static_cast<std::uint8_t>(target),
+                    static_cast<std::int32_t>(source),
+                    static_cast<std::int32_t>(target),
                     SpatialRelationKind::RectangularNeighbor
                 });
                 if (frontline(role_buffer_[source]) &&
@@ -139,8 +139,8 @@ private:
                            backline(role_buffer_[source]) &&
                            rows_buffer_[target] < rows_buffer_[source]) {
                     relations_.push_back({
-                        static_cast<std::uint8_t>(target),
-                        static_cast<std::uint8_t>(source),
+                        static_cast<std::int32_t>(target),
+                        static_cast<std::int32_t>(source),
                         SpatialRelationKind::FrontlineSupportsBackline
                     });
                 }
