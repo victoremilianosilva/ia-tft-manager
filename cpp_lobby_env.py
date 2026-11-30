@@ -405,13 +405,14 @@ class CppTFTLobbyWrapper:
                 "Buffer compacto de action masks inválido: "
                 f"dtype={packed.dtype}, shape={packed.shape}, esperado bool{expected_shape}."
             )
+        owned = packed.copy()
         normalized = []
         for player_index in range(CppTFTLobbyWrapper.PLAYERS_PER_LOBBY):
             offset = 0
             player_masks = {}
             for key, shape in CppTFTLobbyWrapper._PACKED_ACTION_MASK_LAYOUT:
                 width = int(np.prod(shape))
-                player_masks[key] = packed[player_index, offset:offset + width].reshape(shape).copy()
+                player_masks[key] = owned[player_index, offset:offset + width].reshape(shape)
                 offset += width
             if offset != CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH:
                 raise RuntimeError("Layout compacto de action masks incompatível.")
