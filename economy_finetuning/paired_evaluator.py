@@ -88,6 +88,7 @@ def validate_evaluation_checkpoint_contracts(payload: dict, catalog_map: dict) -
         raise ValueError("Checkpoint deve conter os pesos completos do Critic mask encoder.")
     status["critic_mask_input"] = "validated"
 
+    reward_contract = payload["reward_contract"]
     validate_reward_checkpoint_contract(reward_contract)
     status["reward"] = "validated"
 
@@ -95,6 +96,7 @@ def validate_evaluation_checkpoint_contracts(payload: dict, catalog_map: dict) -
     expected_keys = SEMANTIC_POLICY_STATE_KEYS
     if semantic_keys != expected_keys:
         raise ValueError("Checkpoint deve conter o encoder semântico completo da política nativa.")
+    semantic_contract = payload["semantic_state_contract"]
     validate_semantic_state_checkpoint_contract(semantic_contract, catalog_map)
     status["semantic_state"] = "validated"
     return status
@@ -103,13 +105,13 @@ def validate_evaluation_checkpoint_contracts(payload: dict, catalog_map: dict) -
 def load_policy(checkpoint_path: Path, obs_dim: int, device, catalog_map: dict):
     payload = torch.load(checkpoint_path, map_location=device, weights_only=False)
     contract_status = validate_evaluation_checkpoint_contracts(payload, catalog_map)
-    state = payload.get("policy", payload)
+    state = payload["policy"]
     policy = TFTPolicy(
         obs_dim, ACTION_DIMS,
         semantic_vocab_size=catalog_identity(catalog_map)["vocab_size"],
         require_semantic_state=True,
     ).to(device)
-    policy.load_compatible_state_dict(state)
+    policy.load_state_dict(state, strict=True)
     policy.eval()
     return policy, contract_status
 
