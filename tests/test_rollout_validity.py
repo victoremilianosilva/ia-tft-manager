@@ -16,6 +16,32 @@ def _buffer(num_steps, num_envs):
     return buffer
 
 
+def test_gae_reuses_preallocated_returns_storage():
+    buffer = _buffer(num_steps=2, num_envs=2)
+    buffer.rewards[:] = torch.tensor([[1.0, 2.0], [3.0, 4.0]])
+    buffer.values.zero_()
+    buffer.dones.zero_()
+    buffer.trajectory_valid.fill_(True)
+    buffer.optimization_valid.fill_(True)
+    returns_storage = buffer.returns
+
+    buffer.compute_returns_and_advantages(
+        next_value=torch.zeros(2),
+        next_done=torch.zeros(2),
+        gamma=1.0,
+        gae_lambda=1.0,
+    )
+
+    assert buffer.returns is returns_storage
+    torch.testing.assert_close(
+        buffer.returns,
+        torch.tensor([[4.0, 6.0], [3.0, 4.0]]),
+    )
+    buffer.reset()
+    assert buffer.returns is returns_storage
+    assert not buffer.returns.any()
+
+
 def test_invalid_transition_does_not_leak_advantage_to_previous_valid_step():
     buffer = _buffer(num_steps=2, num_envs=1)
     buffer.rewards[:, 0] = torch.tensor([0.0, 100.0])
