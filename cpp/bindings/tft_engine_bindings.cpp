@@ -903,11 +903,11 @@ private:
     mutable py::object frozen_envelope_cache_;
 };
 
-py::dict semantic_projection_from_snapshot_mappings(
-    const py::sequence& snapshot_mappings,
-    const py::dict& catalog_map,
-    const std::string& contract_hash,
-    py::object batch_owner = py::none()
+using NativeSemanticSnapshots =
+    std::vector<std::shared_ptr<const tft::AuditSnapshot>>;
+
+std::map<std::string, std::int32_t> semantic_catalog_from_mapping(
+    const py::dict& catalog_map
 ) {
     std::map<std::string, std::int32_t> catalog;
     for (const auto& entry : catalog_map) {
@@ -915,9 +915,17 @@ py::dict semantic_projection_from_snapshot_mappings(
         const auto id = py::cast<std::int32_t>(entry.second);
         catalog.emplace(name, id);
     }
+    return catalog;
+}
 
+py::dict semantic_projection_from_native_snapshots(
+    const NativeSemanticSnapshots& snapshots,
+    const std::map<std::string, std::int32_t>& catalog,
+    const std::string& contract_hash,
+    py::object batch_owner = py::none()
+) {
     constexpr std::size_t numeric_dim = 7958;
-    const auto lobby_count = static_cast<py::ssize_t>(py::len(snapshot_mappings));
+    const auto lobby_count = static_cast<py::ssize_t>(snapshots.size());
     if (lobby_count <= 0) throw py::value_error("semantic projection requires at least one native snapshot");
     py::array_t<float> numeric({lobby_count, static_cast<py::ssize_t>(tft::kPlayersPerLobby),
         static_cast<py::ssize_t>(numeric_dim)});
@@ -935,11 +943,8 @@ py::dict semantic_projection_from_snapshot_mappings(
     std::string item_catalog_hash;
 
     for (py::ssize_t lobby_index = 0; lobby_index < lobby_count; ++lobby_index) {
-        py::object snapshot_mapping =
-            py::reinterpret_borrow<py::object>(snapshot_mappings[lobby_index]);
-        py::object native_handle = py::getattr(snapshot_mapping, "_handle", snapshot_mapping);
-        auto handle = native_handle.cast<NativeAuditSnapshotHandle>();
-        const auto& snapshot = handle.snapshot();
+        const auto& snapshot = *snapshots[static_cast<std::size_t>(lobby_index)];
+
         for (std::size_t player = 0; player < tft::kPlayersPerLobby; ++player) {
             auto projected = tft::semantic_v8::project_player(
                 snapshot, static_cast<std::size_t>(lobby_index), player, catalog);
@@ -1065,6 +1070,28 @@ py::dict semantic_projection_from_snapshot_mappings(
     result["contract_hash"] = contract_hash;
     return result;
 }
+
+
+py::dict semantic_projection_from_snapshot_mappings(
+    const py::sequence& snapshot_mappings,
+    const py::dict& catalog_map,
+    const std::string& contract_hash,
+    py::object batch_owner = py::none()
+) {
+    NativeSemanticSnapshots snapshots;
+    const auto lobby_count = py::len(snapshot_mappings);
+    snapshots.reserve(static_cast<std::size_t>(lobby_count));
+    for (py::ssize_t lobby = 0; lobby < lobby_count; ++lobby) {
+        py::object mapping = py::reinterpret_borrow<py::object>(snapshot_mappings[lobby]);
+        py::object native_handle = py::getattr(mapping, "_handle", mapping);
+        const auto handle = native_handle.cast<NativeAuditSnapshotHandle>();
+        snapshots.push_back(handle.shared_snapshot());
+    }
+    const auto catalog = semantic_catalog_from_mapping(catalog_map);
+    return semantic_projection_from_native_snapshots(
+        snapshots, catalog, contract_hash, std::move(batch_owner));
+}
+
 
 py::dict reset_to_dict(tft::ResetResult reset, bool include_numeric_transport = true) {
     py::dict result;
@@ -1558,12 +1585,16 @@ public:
     }
 
     py::dict semantic_projection(const py::dict& catalog_map, const std::string& contract_hash) {
-        py::list snapshot_mappings;
-        for (const auto& context : contexts_)
-            snapshot_mappings.append(context["native_state_snapshot"]);
-        return semantic_projection_from_snapshot_mappings(
-            snapshot_mappings, catalog_map, contract_hash,
-            py::cast(shared_from_this()));
+        NativeSemanticSnapshots snapshots;
+        snapshots.reserve(contexts_.size());
+        for (const auto& context : contexts_) {
+            const auto& handle = py::cast<const NativeAuditSnapshotHandle&>(
+                context["native_state_snapshot"]);
+            snapshots.push_back(handle.shared_snapshot());
+        }
+        const auto catalog = semantic_catalog_from_mapping(catalog_map);
+        return semantic_projection_from_native_snapshots(
+            snapshots, catalog, contract_hash, py::cast(shared_from_this()));
     }
 
     py::dict lobby_result(std::size_t index) {
@@ -2057,18 +2088,24 @@ public:
         const py::dict& catalog_map,
         const std::string& contract_hash
     ) const {
-        py::list snapshot_mappings;
-        for (py::ssize_t lobby = 0; lobby < py::len(lobby_envelopes); ++lobby) {
+        NativeSemanticSnapshots snapshots;
+        const auto lobby_count = py::len(lobby_envelopes);
+        snapshots.reserve(static_cast<std::size_t>(lobby_count));
+        for (py::ssize_t lobby = 0; lobby < lobby_count; ++lobby) {
             py::object envelope = py::reinterpret_borrow<py::object>(lobby_envelopes[lobby]);
             if (!py::isinstance<py::dict>(envelope))
                 throw py::type_error("each semantic lobby snapshot must be a mapping");
             py::dict row = py::reinterpret_borrow<py::dict>(envelope);
             if (!row.contains("native_state_snapshot"))
                 throw py::value_error("lobby snapshot is missing native_state_snapshot");
-            snapshot_mappings.append(row["native_state_snapshot"]);
+            py::object native_handle = py::getattr(row["native_state_snapshot"], "_handle",
+                row["native_state_snapshot"]);
+            const auto handle = native_handle.cast<NativeAuditSnapshotHandle>();
+            snapshots.push_back(handle.shared_snapshot());
         }
-        return semantic_projection_from_snapshot_mappings(
-            snapshot_mappings, catalog_map, contract_hash);
+        const auto catalog = semantic_catalog_from_mapping(catalog_map);
+        return semantic_projection_from_native_snapshots(
+            snapshots, catalog, contract_hash);
     }
 
     TFTEngine& engine(std::size_t index) {
