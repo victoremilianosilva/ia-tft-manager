@@ -71,7 +71,7 @@ def test_diagnostics_do_not_change_deterministic_actions_or_values():
 
 
 def test_diagnostics_do_not_consume_extra_rng_in_stochastic_mode():
-    policy, obs, masks = _fixture()
+    policy, obs, masks, semantic_state = _fixture()
     torch.manual_seed(9912)
     with torch.inference_mode():
         normal = policy.get_action_and_value(obs, masks=masks, deterministic=False, semantic_state=semantic_state)
