@@ -328,6 +328,7 @@ class Trainer:
                 "training_resume_contract",
                 "checkpoint_contract",
                 "training_run_manifest",
+                "native_ppo_input_contract",
             )
             missing_fields = [name for name in required_fields if name not in checkpoint]
             if missing_fields:
@@ -342,17 +343,8 @@ class Trainer:
             validate_semantic_state_checkpoint_contract(
                 checkpoint["semantic_state_contract"], self.champion_id_map
             )
-            if "native_ppo_input_contract" in checkpoint:
-                native_ppo_input_contract = checkpoint["native_ppo_input_contract"]
-                validate_native_ppo_input_contract(native_ppo_input_contract)
-            else:
-                # Explicit transport-only migration for immutable lineage v1
-                # checkpoints. Neural/action/semantic contracts remain exact.
-                if checkpoint["checkpoint_contract"].get("manifest_version") != 1:
-                    raise RuntimeError(
-                        "Checkpoint v2 sem native_ppo_input_contract explícito."
-                    )
-                native_ppo_input_contract = build_native_ppo_input_contract()
+            native_ppo_input_contract = checkpoint["native_ppo_input_contract"]
+            validate_native_ppo_input_contract(native_ppo_input_contract)
             validate_checkpoint_lineage_contract(
                 checkpoint["checkpoint_contract"],
                 self.policy.state_dict(),
