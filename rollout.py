@@ -643,11 +643,6 @@ class RolloutBuffer:
 
         self.ptr += 1
 
-    @property
-    def native_metadata_records(self):
-        """Compact audit sidecars without retaining next-state snapshot owners."""
-        return tuple(self._native_metadata_records[:self.ptr])
-
     def get_transition_metadata(self, step_index, env_index):
         """Recover audit provenance without expanding native lobby rows per player."""
         if not 0 <= step_index < self.ptr:
@@ -950,8 +945,8 @@ class RolloutBuffer:
         """
         Gera mini-lotes contendo exclusivamente transições válidas.
 
-        Native provenance remains available through native_metadata_records
-        and get_transition_metadata(); minibatches carry only PPO tensors.
+        Native provenance remains available through get_transition_metadata();
+        minibatches carry only PPO tensors.
         """
 
         if self.ptr <= 0:
