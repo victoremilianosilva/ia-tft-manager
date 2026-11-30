@@ -624,6 +624,39 @@ class Trainer:
             raise RuntimeError(f"{name} flattening unexpectedly copied the native carrier.")
         return flattened
 
+    def _build_checkpoint_payload(self, update):
+        """Build one exact, versioned checkpoint payload for every save boundary."""
+        policy_state = self.policy.state_dict()
+        action_mask_contract = build_action_mask_checkpoint_contract()
+        critic_mask_contract = build_critic_mask_input_checkpoint_contract()
+        reward_contract = build_reward_checkpoint_contract()
+        native_input_contract = build_native_ppo_input_contract()
+        return {
+            "policy": policy_state,
+            "optimizer": self.optimizer.state_dict(),
+            "scheduler": self.scheduler.state_dict(),
+            "update": int(update),
+            "training_config": self.config.to_dict(),
+            "scheduler_type": "cosine_clamped",
+            "action_mask_contract": action_mask_contract,
+            "critic_mask_input_contract": critic_mask_contract,
+            "semantic_state_contract": self.semantic_state_contract,
+            "native_ppo_input_contract": native_input_contract,
+            "reward_contract": reward_contract,
+            "training_resume_contract": build_training_resume_contract(
+                self.config.to_dict()
+            ),
+            "training_run_manifest": self.training_run_manifest,
+            "checkpoint_contract": build_checkpoint_lineage_contract(
+                policy_state,
+                action_mask_contract,
+                critic_mask_contract,
+                self.semantic_state_contract,
+                reward_contract,
+                native_input_contract,
+            ),
+        }
+
     # ================================================================
     # 🏋️ TRAIN
     # ================================================================
@@ -1494,41 +1527,8 @@ class Trainer:
             if update % 40 == 0:
 
                 torch.save(
-                    {
-                        "policy":
-                            self.policy.state_dict(),
-
-                        "optimizer":
-                            self.optimizer.state_dict(),
-
-                        "scheduler":
-                            self.scheduler.state_dict(),
-
-                        "update":
-                            update,
-                        "training_config":
-                            self.config.to_dict(),
-                        "scheduler_type":
-                            "cosine_clamped",
-                        "action_mask_contract":
-                            build_action_mask_checkpoint_contract(),
-                        "critic_mask_input_contract":
-                            build_critic_mask_input_checkpoint_contract(),
-                        "semantic_state_contract": self.semantic_state_contract,
-                        "native_ppo_input_contract": build_native_ppo_input_contract(),
-                        "reward_contract": build_reward_checkpoint_contract(),
-                        "training_resume_contract": build_training_resume_contract(self.config.to_dict()),
-                        "training_run_manifest": self.training_run_manifest,
-                        "checkpoint_contract": build_checkpoint_lineage_contract(
-                            self.policy.state_dict(),
-                            build_action_mask_checkpoint_contract(),
-                            build_critic_mask_input_checkpoint_contract(),
-                            self.semantic_state_contract,
-                            build_reward_checkpoint_contract(),
-                            build_native_ppo_input_contract(),
-                        ),
-                    },
-                    self.config.checkpoint_path
+                    self._build_checkpoint_payload(update),
+                    self.config.checkpoint_path,
                 )
 
                 print(
@@ -1554,29 +1554,7 @@ class Trainer:
 
         # Salva o último update mesmo quando não for múltiplo de 40.
         torch.save(
-            {
-                "policy": self.policy.state_dict(),
-                "optimizer": self.optimizer.state_dict(),
-                "scheduler": self.scheduler.state_dict(),
-                "update": end - 1,
-                "training_config": self.config.to_dict(),
-                "scheduler_type": "cosine_clamped",
-                "action_mask_contract": build_action_mask_checkpoint_contract(),
-                "critic_mask_input_contract": build_critic_mask_input_checkpoint_contract(),
-                "semantic_state_contract": self.semantic_state_contract,
-                "native_ppo_input_contract": build_native_ppo_input_contract(),
-                "reward_contract": build_reward_checkpoint_contract(),
-                "training_resume_contract": build_training_resume_contract(self.config.to_dict()),
-                "training_run_manifest": self.training_run_manifest,
-                "checkpoint_contract": build_checkpoint_lineage_contract(
-                    self.policy.state_dict(),
-                    build_action_mask_checkpoint_contract(),
-                    build_critic_mask_input_checkpoint_contract(),
-                    self.semantic_state_contract,
-                    build_reward_checkpoint_contract(),
-                    build_native_ppo_input_contract(),
-                ),
-            },
+            self._build_checkpoint_payload(end - 1),
             self.config.checkpoint_path,
         )
         print(f"💾 Checkpoint final salvo | update={end - 1}")
