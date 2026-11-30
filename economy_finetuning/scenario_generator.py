@@ -26,7 +26,6 @@ class ScenarioSpec:
     level_max: float = 10.0
     hp_min: float = 1.0
     hp_max: float = 100.0
-    strategies: tuple[int, ...] = ()
     trainable: bool = False
     objective: str = "monitor"
     reward_buy_xp: float = 0.0
@@ -55,8 +54,6 @@ class ScenarioSpec:
 
     def to_dict(self) -> dict[str, Any]:
         value = asdict(self)
-        # Historical selectors remain load-compatible but are not used by v6 matching.
-        value["strategies"] = []
         value["player_ids"] = list(self.player_ids)
         value["trainable_heads"] = list(self.trainable_heads)
         return value
@@ -73,58 +70,80 @@ SCENARIOS: tuple[ScenarioSpec, ...] = (
         "critical_hp_high_gold",
         "HP crítico / reserva alta",
         "Treino histórico preservado: escolher compra útil, XP, roll ou PASS sob pressão real de vida.",
-        3, 7, 50, 250, 1, 10, 0, 30, (), True,
-        "historico_estabilizacao_com_reward_nativo", reward_mode="native",
+        stage_min=3, stage_max=7, gold_min=50, gold_max=250,
+        level_min=1, level_max=10, hp_min=0, hp_max=30,
+        trainable=True,
+        objective="historico_estabilizacao_com_reward_nativo",
+        reward_mode="native",
     ),
     ScenarioSpec(
         "late_game_high_gold_underleveled",
         "Fim de jogo / reserva alta / nível baixo",
         "Treino histórico preservado: converter reserva em força sem gastar indiscriminadamente.",
-        4, 5, 60, 250, 1, 7.99, 30.01, 100, (), True,
-        "historico_conversao_tardia_com_reward_nativo",
+        stage_min=4, stage_max=5, gold_min=60, gold_max=250,
+        level_min=1, level_max=7.99, hp_min=30.01, hp_max=100,
+        trainable=True,
+        objective="historico_conversao_tardia_com_reward_nativo",
         round_min=23, round_max=30, reward_mode="native",
     ),
     ScenarioSpec(
         "econ_gold_reserve",
         "Reserva de ouro abaixo de 50",
         "Proteger breakpoints de juros até 50, mas comprar pares, upgrades e peças de composição com valor real.",
-        1, 7, 0, 49.99, 1, 10, 1, 100, (), True,
-        "preservar_juros_e_comprar_unidades_uteis", reward_mode="native",
+        stage_min=1, stage_max=7, gold_min=0, gold_max=49.99,
+        level_min=1, level_max=10, hp_min=1, hp_max=100,
+        trainable=True,
+        objective="preservar_juros_e_comprar_unidades_uteis",
+        reward_mode="native",
     ),
     ScenarioSpec(
         "econ_surplus_strong_board",
         "Excedente de ouro com tabuleiro forte",
         "Com board forte, converter apenas o excedente acima de 50 em XP; manter compra útil como prioridade quando houver oportunidade.",
-        3, 7, 50.01, 250, 1, 10, 1, 100, (), True,
-        "upar_com_excedente_sem_quebrar_reserva", reward_mode="native",
+        stage_min=3, stage_max=7, gold_min=50.01, gold_max=250,
+        level_min=1, level_max=10, hp_min=1, hp_max=100,
+        trainable=True,
+        objective="upar_com_excedente_sem_quebrar_reserva",
+        reward_mode="native",
     ),
     ScenarioSpec(
         "stabilize_weak_board",
         "Tabuleiro fraco sob pressão",
         "Com board fraco e sob pressão, gastar seletivamente em XP, roll melhorado e peças que fortaleçam o board.",
-        2, 7, 0, 250, 1, 10, 1, 65, (), True,
-        "estabilizar_board_com_gasto_seletivo", reward_mode="native",
+        stage_min=2, stage_max=7, gold_min=0, gold_max=250,
+        level_min=1, level_max=10, hp_min=1, hp_max=65,
+        trainable=True,
+        objective="estabilizar_board_com_gasto_seletivo",
+        reward_mode="native",
     ),
     ScenarioSpec(
         "fast8_strong_board",
         "Tabuleiro forte / nível abaixo de 8",
         "Combinar economia, board forte e XP; não ativar FAST8 com tabuleiro fraco.",
-        3, 7, 0, 250, 6, 7.99, 38.01, 100, (), True,
-        "fast8_com_board_forte", reward_mode="native",
+        stage_min=3, stage_max=7, gold_min=0, gold_max=250,
+        level_min=6, level_max=7.99, hp_min=38.01, hp_max=100,
+        trainable=True,
+        objective="fast8_com_board_forte",
+        reward_mode="native",
     ),
     ScenarioSpec(
         "all_in_emergency",
         "HP crítico / recursos disponíveis",
         "Em HP crítico, gastar o ouro restante em compras, roll melhorado, XP e implantação para tentar estabilizar imediatamente.",
-        3, 7, 0, 250, 1, 10, 0, 25, (), True,
-        "all_in_para_sobreviver", reward_mode="native",
+        stage_min=3, stage_max=7, gold_min=0, gold_max=250,
+        level_min=1, level_max=10, hp_min=0, hp_max=25,
+        trainable=True,
+        objective="all_in_para_sobreviver",
+        reward_mode="native",
     ),
     ScenarioSpec(
         "slowroll_winstreak",
         "Progresso de upgrade / winstreak",
         "Padrão do exemplo Kha'Zix: buscar cópias úteis e gastar controladamente em nível, peças e implantação para prolongar a winstreak.",
-        3, 4, 30, 250, 5, 6.99, 38.01, 100, (), True,
-        "slowroll_com_winstreak_e_gasto_controlado",
+        stage_min=3, stage_max=4, gold_min=30, gold_max=250,
+        level_min=5, level_max=6.99, hp_min=38.01, hp_max=100,
+        trainable=True,
+        objective="slowroll_com_winstreak_e_gasto_controlado",
         win_streak_min=2, reward_mode="native",
     ),
 )

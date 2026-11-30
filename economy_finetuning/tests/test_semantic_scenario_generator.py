@@ -42,13 +42,14 @@ def test_finetuning_scenarios_decode_authoritative_semantic_global_facts():
     assert "strategy" not in state
 
 
-def test_scenario_matching_does_not_depend_on_legacy_strategy_selectors():
+def test_scenario_catalog_contains_only_active_matching_fields():
     state = decode_semantic_observations(_semantic_batch())[0]
     reserve_scenario = next(item for item in SCENARIOS if item.scenario_id == "econ_gold_reserve")
+    exported = reserve_scenario.to_dict()
 
-    assert reserve_scenario.strategies == ()
     assert reserve_scenario.matches(state)
-    assert reserve_scenario.to_dict()["strategies"] == []
+    assert "strategies" not in exported
+    assert exported["player_ids"] == []
 
 
 def test_semantic_scenario_decoder_rejects_nonfinite_or_misaligned_rows():
