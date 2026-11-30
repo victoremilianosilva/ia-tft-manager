@@ -941,15 +941,19 @@ py::dict semantic_projection_from_native_snapshots(
     py::list identities;
     py::list entity_identity;
     std::string item_catalog_hash;
+    std::vector<double> numeric_scratch;
+    numeric_scratch.reserve(numeric_dim);
 
     for (py::ssize_t lobby_index = 0; lobby_index < lobby_count; ++lobby_index) {
         const auto& snapshot = *snapshots[static_cast<std::size_t>(lobby_index)];
 
         for (std::size_t player = 0; player < tft::kPlayersPerLobby; ++player) {
             auto projected = tft::semantic_v8::project_player(
-                snapshot, static_cast<std::size_t>(lobby_index), player, catalog);
+                snapshot, static_cast<std::size_t>(lobby_index), player, catalog, numeric_scratch);
             const auto row = static_cast<std::size_t>(lobby_index) * tft::kPlayersPerLobby + player;
-            std::transform(projected.numeric.begin(), projected.numeric.end(),
+            if (numeric_scratch.size() != numeric_dim)
+                throw std::runtime_error("semantic numeric scratch buffer dimension mismatch");
+            std::transform(numeric_scratch.begin(), numeric_scratch.end(),
                 numeric_data + row * numeric_dim,
                 [](double value) { return static_cast<float>(value); });
             std::copy(projected.champion_ids.begin(), projected.champion_ids.end(),
