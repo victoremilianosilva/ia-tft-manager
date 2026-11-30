@@ -540,7 +540,7 @@ class PPOTrainer:
             # SELF-PLAY / ROLLOUT
             # --------------------------------------------------------
 
-            valid_mask = rollout.optimization_valid[:rollout.ptr]
+            valid_mask = rollout.trajectory_valid[:rollout.ptr]
 
             valid_rewards = (
                 rollout.rewards[:rollout.ptr][valid_mask]
