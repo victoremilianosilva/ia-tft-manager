@@ -572,13 +572,9 @@ class Trainer:
     # 🎮 ACTIONS → DICTS
     # ================================================================
 
-    def _actions_to_native_batch(self, actions, action_array=None):
-        """Shape the policy tensor as one contiguous [lobby, PLAYERS_PER_LOBBY, 6] native carrier."""
-        values = (
-            action_array
-            if action_array is not None
-            else actions.detach().cpu().numpy()
-        )
+    def _actions_to_native_batch(self, actions, action_indices):
+        """Shape the already-exported policy indices as one contiguous native lobby carrier."""
+        values = action_indices
         expected_shape = (self.num_agents, self.ACTION_DIM)
         if not isinstance(values, np.ndarray) or values.shape != expected_shape:
             raise ValueError(
@@ -969,7 +965,7 @@ class Trainer:
                 # 🎮 CONVERTER PARA LOBBIES
                 # ====================================================
 
-                lobby_actions = self._actions_to_native_batch(actions, action_array=action_np)
+                lobby_actions = self._actions_to_native_batch(actions, action_indices=action_np)
 
                 # ====================================================
                 # 🏟️ EXECUTAR LOBBIES
