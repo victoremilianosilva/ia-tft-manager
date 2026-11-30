@@ -39,6 +39,7 @@ The payload contains:
 | Strategic/economic/temporal context | `NativeAutoResetBatch::next_state` | `tft.native-state-snapshot` + `tft.engine.temporal-history` | Owner-backed NativeDecisionContext | Explicit cold-path context access and audit |
 | Positional relationships | `NativeDecisionContext::spatial_context(player_index)` | `tft.native-spatial-context` v1 | Lazy owner-backed handle, created only on explicit spatial access | Spatial consumers and audit |
 | Reward components and dones | `NativeAutoResetBatch::transition` / `StepResult` | Native step result | Contiguous arrays, then rollout tensors | Reward audit and GAE |
+| Terminal placements, ranking and terminal snapshot | `NativeAutoResetBatch::transition` | Terminal result arrays + StepResult snapshot | `int32[L, 8]` arrays and an on-demand lobby result | Trainer outcome metrics and paired evaluation |
 
 ## Ownership and conversion rules
 
@@ -68,8 +69,9 @@ The payload contains:
   terminal results, while `next_state` supplies the next policy observations,
   masks and contexts. Mixed terminal/nonterminal lobbies remain aligned.
 - The Python Trainer hot path requests no per-lobby infos and performs no
-  wrapper reset or snapshot reconstruction at terminal boundaries. Explicit
-  compatibility callers may request lobby mappings from the composite batch.
+  wrapper reset or snapshot reconstruction at terminal boundaries. Cold-path
+  inspection consumers may request a single lobby mapping from the composite
+  batch; this is not an alternate training transport.
 - PPO actions cross the vector boundary only as one contiguous `[lobby, 8, 6]`
   int64 carrier. `LobbyBatchManager::step_array_autoreset` validates and
   decodes it through the native step path, then resets only terminal Engines
@@ -128,3 +130,21 @@ count/bytes, and the exact tensor payload bytes copied into RolloutBuffer.
 only the final result against 589 and 573-1, with a 10% wall/step regression
 gate. Native heap samples are live allocator measurements, not a count of
 every allocation performed internally by the Engine.
+
+
+## Paired evaluation consumer
+
+The economic paired evaluator uses the same `NativePPOInputBatch` boundary
+as training for reset and every step. It groups the eight player rows by policy
+once, then gathers the corresponding observation, packed-mask and already
+prepared semantic item tensors for deterministic policy inference. It does not
+call the Python semantic projector, expand player snapshots or rebuild item
+features.
+
+When a lobby terminates, the evaluator reads its terminal placements/ranking
+and requests only that lobby's terminal StepResult. Board metrics come from
+the StepResult's `step_result_snapshot.native_state_snapshot`; the separate
+`next_snapshot` is the auto-reset episode and must never be used as the
+completed match result. Active lobbies cannot be queried through the terminal
+result accessor. This inspection path is cold and does not change the
+Trainer's `return_infos=False` hot path.

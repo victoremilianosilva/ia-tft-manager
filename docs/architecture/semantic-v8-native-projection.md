@@ -44,7 +44,7 @@ Canonical JSON uses sorted object keys, compact separators and UTF-8 strings wit
 
 The Trainer requires native projection whenever the vector environment advertises native support. If the native producer is unavailable or returns an invalid carrier, production fails closed; it does not fall back to `project_native_player_state` or `build_semantic_batch`.
 
-The Python projector remains as a test oracle and compatibility/reference implementation. It is not part of the production native hot path. Python still performs lightweight boundary validation and rollout metadata bookkeeping; loops over native players and entity slots remain in C++ and are not described as eliminated globally.
+The Python projector remains only as a test oracle/reference implementation. It is not a runtime compatibility path and is not part of the production native hot path. Python still performs lightweight boundary validation and rollout metadata bookkeeping; loops over native players and entity slots remain in C++ and are not described as eliminated globally.
 
 ## Compatibility
 
