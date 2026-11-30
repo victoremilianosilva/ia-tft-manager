@@ -1134,7 +1134,7 @@ class Trainer:
                 )
                 dones_by_lobby = player_dones_np.reshape(
                     self.num_envs, self.PLAYERS_PER_LOBBY
-)
+                )
                 # Vectorized lifecycle update: terminal lobbies reactivate all
                 # rows; otherwise only newly eliminated players are disabled.
                 active_by_lobby[lobby_done_flags] = True
