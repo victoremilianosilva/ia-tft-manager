@@ -66,14 +66,16 @@ def _load_checkpoint(path: Path, obs_dim: int, device: torch.device, catalog_map
     checkpoint = torch.load(path, map_location=device, weights_only=False)
     from economy_finetuning.paired_evaluator import validate_evaluation_checkpoint_contracts
     validate_evaluation_checkpoint_contracts(checkpoint, catalog_map)
-    state = checkpoint.get("policy", checkpoint)
+    state = checkpoint.get("policy")
+    if not isinstance(state, dict) or not state:
+        raise ValueError("Checkpoint de fine-tuning deve conter policy no formato nativo atual.")
     policy = TFTPolicy(
         obs_dim, ACTION_DIMS,
         semantic_vocab_size=catalog_identity(catalog_map)["vocab_size"],
         require_semantic_state=True,
     ).to(device)
-    migrated = policy.load_compatible_state_dict(state)
-    return checkpoint, policy, migrated
+    policy.load_state_dict(state, strict=True)
+    return checkpoint, policy
 
 
 def _type_probabilities(policy, observations, masks, semantic_state):
@@ -205,7 +207,7 @@ def run(args):
             raise RuntimeError("Native PPO input indisponível após o reset agregado.")
         current_input = NativePPOInputBatch.from_native_payload(initial_payload, device)
         obs_dim = int(current_input.observations.shape[-1])
-        original_checkpoint, policy, migrated = _load_checkpoint(
+        original_checkpoint, policy = _load_checkpoint(
             checkpoint_path, obs_dim, device, catalog_map
         )
         original_policy = copy.deepcopy(policy).eval()
@@ -261,7 +263,6 @@ def run(args):
                 "min_scenario_transitions": args.min_scenario_transitions,
                 "device": str(device),
             },
-            "checkpoint_migrated": bool(migrated),
             "observation_dim": obs_dim,
             "action_dims": ACTION_DIMS,
             "trainable_parameters": trainable_names,
