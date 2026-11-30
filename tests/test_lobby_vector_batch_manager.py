@@ -239,7 +239,7 @@ def test_lobby_vector_batch_path_matches_individual_wrapper_path():
             assert batch_info["stage"] == individual_info["stage"]
             assert batch_info["step_result_snapshot"]["episode_id"] == individual_info["next_snapshot"]["episode_id"]
             assert batch_info["step_result_snapshot"]["decision_sequence"] == individual_info["next_snapshot"]["decision_sequence"]
-            assert batch_info["action_traces"] == individual_info["action_trace"]
+            assert batch_info["action_traces"] == individual_info["action_traces"]
     finally:
         batch.close()
         for env in individual_envs:
