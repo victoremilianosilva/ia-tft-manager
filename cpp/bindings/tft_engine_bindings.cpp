@@ -1307,6 +1307,35 @@ py::dict public_state_to_dict(const tft::PublicState& state) {
 }
 
 
+void accumulate_anti_loop_metrics(
+    tft::AntiLoopMetrics& total,
+    const tft::AntiLoopMetrics& value
+) {
+    total.execution_attempts += value.execution_attempts;
+    total.execution_blocks += value.execution_blocks;
+    total.blocked_reverse += value.blocked_reverse;
+    total.blocked_oscillation += value.blocked_oscillation;
+    total.blocked_explicit += value.blocked_explicit;
+    total.blocked_bench_board_loop += value.blocked_bench_board_loop;
+    total.blocked_cycle += value.blocked_cycle;
+    total.board_moves_executed += value.board_moves_executed;
+    total.bench_to_board_executed += value.bench_to_board_executed;
+    total.mask_board_move_candidates += value.mask_board_move_candidates;
+    total.mask_board_move_valid += value.mask_board_move_valid;
+    total.mask_board_move_blocked_anti_loop += value.mask_board_move_blocked_anti_loop;
+    total.mask_board_move_blocked_seen_state += value.mask_board_move_blocked_seen_state;
+    total.mask_bench_move_candidates += value.mask_bench_move_candidates;
+    total.mask_bench_move_valid += value.mask_bench_move_valid;
+    total.mask_bench_move_blocked_anti_loop += value.mask_bench_move_blocked_anti_loop;
+    total.mask_bench_move_blocked_seen_state += value.mask_bench_move_blocked_seen_state;
+    total.mask_blocked_reverse += value.mask_blocked_reverse;
+    total.mask_blocked_oscillation += value.mask_blocked_oscillation;
+    total.mask_blocked_explicit += value.mask_blocked_explicit;
+    total.mask_blocked_bench_board_loop += value.mask_blocked_bench_board_loop;
+    total.mask_blocked_cycle += value.mask_blocked_cycle;
+}
+
+
 py::dict anti_loop_to_dict(
     const std::array<
         tft::AntiLoopMetrics,
@@ -2088,20 +2117,13 @@ public:
 
     py::dict anti_loop_metrics() const {
         ensure_open();
-        py::dict aggregate;
+        std::array<tft::AntiLoopMetrics, tft::kPlayersPerLobby> aggregate{};
         for (const auto& engine : engines_) {
-            const py::dict lobby_metrics = anti_loop_to_dict(engine->get_anti_loop_metrics());
-            for (const auto item : lobby_metrics) {
-                const auto key = py::cast<std::string>(item.first);
-                const py::str py_key(key);
-                const auto value = py::cast<std::uint64_t>(item.second);
-                const auto previous = aggregate.contains(py_key)
-                    ? py::cast<std::uint64_t>(aggregate[py_key])
-                    : std::uint64_t{0};
-                aggregate[py_key] = previous + value;
-            }
+            const auto lobby_metrics = engine->get_anti_loop_metrics();
+            for (std::size_t player = 0; player < tft::kPlayersPerLobby; ++player)
+                accumulate_anti_loop_metrics(aggregate[player], lobby_metrics[player]);
         }
-        return aggregate;
+        return anti_loop_to_dict(aggregate);
     }
 
     TFTEngine& engine(std::size_t index) {
