@@ -64,7 +64,12 @@ def test_native_decision_batch_exposes_one_aggregated_ppo_input_contract():
 
         catalog_map = batch.envs[0].get_champion_id_map()
         contract = build_semantic_state_checkpoint_contract(catalog_map)
-        payload = batch.native_ppo_input(_native_catalog(catalog_map, contract))
+        native_catalog = _native_catalog(catalog_map, contract)
+        assert native_catalog.catalog_fingerprint == catalog_identity(catalog_map)["sha256"]
+        assert native_catalog.semantic_contract_hash == contract["sha256"]
+        with pytest.raises(ValueError, match="fingerprint"):
+            _NativeSemanticCatalog(catalog_map, "0" * 64, contract["sha256"])
+        payload = batch.native_ppo_input(native_catalog)
 
         assert payload["contract_id"] == "tft.native-ppo-input"
         assert payload["contract_version"] == 1
@@ -87,7 +92,7 @@ def test_native_decision_batch_exposes_one_aggregated_ppo_input_contract():
         assert spatial.player_index == 0
 
         batch.step(np.ascontiguousarray(_actions(2), dtype=np.int64))
-        step_payload = batch.native_ppo_input(_native_catalog(catalog_map, contract))
+        step_payload = batch.native_ppo_input(native_catalog)
         assert step_payload["kind"] == "step"
         assert not hasattr(batch._last_native_batch, "native_spatial_context")
         assert "spatial_contexts" not in step_payload
