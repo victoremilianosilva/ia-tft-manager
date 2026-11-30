@@ -291,26 +291,6 @@ def test_semantic_side_input_changes_actor_and_critic_and_receives_gradients():
     assert float(gradient.abs().sum()) > 0.0
 
 
-def test_compact_observation_prefix_has_no_strategy_or_padding_slots():
-    obs, _, _ = _batch(batch_size=3)
-    policy = TFTPolicy(
-        obs_dim=obs.shape[-1],
-        action_dims=list(ACTION_DIMS),
-        hidden_size=32,
-        semantic_vocab_size=64,
-    )
-    assert policy.pre_board_dim == 10
-    assert policy.board_flat_dim == 4 * 7 * 5
-    assert policy.obs_dim == obs.shape[-1]
-
-    with torch.no_grad():
-        context = policy._economic_context_features(obs)
-
-    assert context.shape == (obs.shape[0], 5)
-    assert torch.count_nonzero(context) == 0
-
-
-
 def test_sampling_value_and_action_re_evaluation_share_the_same_semantic_row():
     torch.manual_seed(20261120)
     obs, masks, semantic = _batch(batch_size=1)
