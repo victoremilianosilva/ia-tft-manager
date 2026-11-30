@@ -1444,9 +1444,9 @@ class CppTFTLobbyWrapper:
             raise RuntimeError("Execute reset() antes de solicitar action masks.")
 
         masks = self._copy_action_masks(self._last_action_masks)
-        if apply_ablation and os.environ.get("TFT_ABLATE_ITEM_ACTIONS") == "1":
+        if os.environ.get("TFT_ABLATE_ITEM_ACTIONS") == "1":
             # Evaluation-only ablation: suppress item equip/transfer and craft
-            # actions. Copy only the type mask that is actually modified.
+            # actions in the detached viewer masks.
             for player_idx, player_masks in enumerate(masks):
                 type_mask = player_masks["type_mask"]
                 legal_types = np.flatnonzero(type_mask)
