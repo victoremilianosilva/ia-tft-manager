@@ -392,46 +392,31 @@ class CppTFTLobbyWrapper:
     _PACKED_ACTION_MASK_WIDTH = 1280
 
     @staticmethod
-    def _copy_action_masks(masks, *, detach_arrays=False):
-        """Normalize either the packed native buffer or legacy mapping fixtures."""
-        if isinstance(masks, np.ndarray):
-            packed = np.asarray(masks)
-            expected_shape = (
-                CppTFTLobbyWrapper.PLAYERS_PER_LOBBY,
-                CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH,
+    def _copy_action_masks(packed):
+        """Materialize detached viewer masks from the canonical packed native buffer."""
+        if not isinstance(packed, np.ndarray):
+            raise TypeError("Action masks must arrive as the packed native NumPy carrier.")
+        expected_shape = (
+            CppTFTLobbyWrapper.PLAYERS_PER_LOBBY,
+            CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH,
+        )
+        if packed.dtype != np.bool_ or packed.shape != expected_shape:
+            raise RuntimeError(
+                "Buffer compacto de action masks inválido: "
+                f"dtype={packed.dtype}, shape={packed.shape}, esperado bool{expected_shape}."
             )
-            if packed.dtype != np.bool_ or packed.shape != expected_shape:
-                raise RuntimeError(
-                    "Buffer compacto de action masks inválido: "
-                    f"dtype={packed.dtype}, shape={packed.shape}, esperado bool{expected_shape}."
-                )
-            normalized = []
-            for player_index in range(CppTFTLobbyWrapper.PLAYERS_PER_LOBBY):
-                offset = 0
-                player_masks = {}
-                for key, shape in CppTFTLobbyWrapper._PACKED_ACTION_MASK_LAYOUT:
-                    width = int(np.prod(shape))
-                    view = packed[player_index, offset:offset + width].reshape(shape)
-                    player_masks[key] = view.copy() if detach_arrays else view
-                    offset += width
-                if offset != CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH:
-                    raise RuntimeError("Layout compacto de action masks incompatível.")
-                normalized.append(player_masks)
-            return normalized
-
-        if masks is None or len(masks) != CppTFTLobbyWrapper.PLAYERS_PER_LOBBY:
-            raise RuntimeError("Snapshot nativo sem as oito action masks esperadas.")
-        return [
-            {
-                key: (
-                    np.asarray(value, dtype=np.bool_).copy()
-                    if detach_arrays
-                    else np.asarray(value, dtype=np.bool_)
-                )
-                for key, value in player.items()
-            }
-            for player in masks
-        ]
+        normalized = []
+        for player_index in range(CppTFTLobbyWrapper.PLAYERS_PER_LOBBY):
+            offset = 0
+            player_masks = {}
+            for key, shape in CppTFTLobbyWrapper._PACKED_ACTION_MASK_LAYOUT:
+                width = int(np.prod(shape))
+                player_masks[key] = packed[player_index, offset:offset + width].reshape(shape).copy()
+                offset += width
+            if offset != CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH:
+                raise RuntimeError("Layout compacto de action masks incompatível.")
+            normalized.append(player_masks)
+        return normalized
 
     @classmethod
     def _as_native_snapshot_mapping(cls, value):
@@ -1442,35 +1427,28 @@ class CppTFTLobbyWrapper:
     @classmethod
     def _validate_action_masks_payload(cls, masks):
         """Validate the native mask boundary without expanding packed buffers."""
-        if isinstance(masks, np.ndarray):
-            expected = (cls.PLAYERS_PER_LOBBY, cls._PACKED_ACTION_MASK_WIDTH)
-            if masks.dtype != np.bool_ or masks.shape != expected:
-                raise RuntimeError(
-                    "Buffer compacto de action masks inválido: "
-                    f"dtype={masks.dtype}, shape={masks.shape}, esperado bool{expected}."
-                )
-            masks.flags.writeable = False
-            return masks
-        # Keep legacy fixtures/adapters supported through the structured path.
-        cls._copy_action_masks(masks)
+        if not isinstance(masks, np.ndarray):
+            raise TypeError("Action masks must arrive as the packed native NumPy carrier.")
+        expected = (cls.PLAYERS_PER_LOBBY, cls._PACKED_ACTION_MASK_WIDTH)
+        if masks.dtype != np.bool_ or masks.shape != expected:
+            raise RuntimeError(
+                "Buffer compacto de action masks inválido: "
+                f"dtype={masks.dtype}, shape={masks.shape}, esperado bool{expected}."
+            )
+        masks.flags.writeable = False
         return masks
 
-    def _get_action_masks(self, *, detach_arrays, apply_ablation=True):
+    def get_action_masks(self):
+        """Return detached named masks for Viewer and explicit inspection."""
         if self._last_action_masks is None:
             raise RuntimeError("Execute reset() antes de solicitar action masks.")
 
-        masks = self._copy_action_masks(
-            self._last_action_masks, detach_arrays=detach_arrays
-        )
+        masks = self._copy_action_masks(self._last_action_masks)
         if apply_ablation and os.environ.get("TFT_ABLATE_ITEM_ACTIONS") == "1":
             # Evaluation-only ablation: suppress item equip/transfer and craft
             # actions. Copy only the type mask that is actually modified.
             for player_idx, player_masks in enumerate(masks):
-                type_mask = (
-                    player_masks["type_mask"]
-                    if detach_arrays
-                    else player_masks["type_mask"].copy()
-                )
+                type_mask = player_masks["type_mask"]
                 legal_types = np.flatnonzero(type_mask)
                 mandatory_anvil_choice = (
                     len(legal_types) == 1 and int(legal_types[0]) == 7
@@ -1486,23 +1464,7 @@ class CppTFTLobbyWrapper:
                     )
                 player_masks["type_mask"] = type_mask
 
-        if not detach_arrays:
-            # The pybind arrays are Python-owned snapshots. Keep their buffers
-            # alive through the returned references and forbid consumer mutation;
-            # a later step replaces the wrapper's references, never overwrites
-            # these arrays.
-            for player_masks in masks:
-                for value in player_masks.values():
-                    value.flags.writeable = False
         return masks
-
-    def get_action_masks(self):
-        """Return detached masks for callers that may retain or mutate them."""
-        return self._get_action_masks(detach_arrays=True)
-
-    def get_action_masks_for_training(self):
-        """Compatibility mapping API for callers outside the optimized Trainer path."""
-        return self._get_action_masks(detach_arrays=False)
 
     def get_packed_action_masks_for_training(self, *, apply_ablation=True):
         """Borrow the native contiguous mask carrier without reconstructing player mappings."""
