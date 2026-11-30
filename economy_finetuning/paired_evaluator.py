@@ -17,7 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from cpp_lobby_env import CppTFTLobbyWrapper
+from cpp_lobby_env import CppTFTLobbyWrapper, _NativeLobbyBatchManager
+from vector_lobby_env import LobbyVectorEnv
 from engine_contracts import ActionType
 from policy import TFTPolicy
 from action_contract import (
@@ -33,15 +34,13 @@ from reward_contract import (
 from semantic_observation import (
     build_semantic_state_checkpoint_contract,
     catalog_identity,
-    build_semantic_batch,
     semantic_item_state_tensors,
-    validate_semantic_batch_alignment,
     validate_semantic_state_checkpoint_contract,
     SEMANTIC_POLICY_STATE_KEYS,
     semantic_policy_state_keys,
 )
 from action_contract import ACTION_DIMS
-from native_ppo_input import PackedActionMaskViews
+from native_ppo_input import NativePPOInputBatch, PackedActionMaskViews
 
 
 def file_sha256(path: Path) -> str:
@@ -224,108 +223,102 @@ def compare_final_metrics(original_metrics, tuned_metrics):
 
 
 def run_match(policies_by_player, policy_variants, seed: int, max_steps: int, device, catalog_map):
-    """Run one 4-vs-4 lobby. Policy assignment is mirrored in the paired run."""
+    """Run one mirrored 4v4 lobby using the native PPO decision carrier."""
     if len(policies_by_player) != 8 or len(policy_variants) != 8:
         raise ValueError("A lobby requires exactly eight player policies and variants.")
-    env = CppTFTLobbyWrapper(seed=seed)
+
+    item_catalog_path = str(ROOT / "data" / "itens.json")
+    manager = _NativeLobbyBatchManager(1, int(seed), "", item_catalog_path)
+    env = LobbyVectorEnv(
+        [
+            lambda: CppTFTLobbyWrapper(
+                seed=seed,
+                item_catalog_path=item_catalog_path,
+                native_engine=manager.engine(0),
+            )
+        ],
+        batch_manager=manager,
+    )
     try:
-        obs = env.reset(seed=seed)
+        semantic_contract = build_semantic_state_checkpoint_contract(catalog_map)
+        env.reset(seed=seed, return_observations=False)
+        initial_payload = env.native_ppo_input(catalog_map, semantic_contract["sha256"])
+        if initial_payload is None:
+            raise RuntimeError("Paired evaluation requires the native reset PPO carrier.")
+        current_input = NativePPOInputBatch.from_native_payload(initial_payload, device)
+
+        initial_observation = current_input.observations.detach().cpu().numpy()
         initial_observation_sha256 = hashlib.sha256(
-            np.asarray(obs, dtype=np.float32).tobytes()
+            np.asarray(initial_observation, dtype=np.float32).tobytes()
         ).hexdigest()
-        initial_masks_sha256 = None
+        initial_packed_masks = current_input.masks.packed_tensor.detach().cpu().numpy()
+        initial_masks_sha256 = masks_sha256(initial_packed_masks)
+
         totals = np.zeros(8, dtype=np.float64)
         actions = [Counter() for _ in range(8)]
-        final_info = None
+        grouped_policies = {}
+        for player_id, policy in enumerate(policies_by_player):
+            grouped_policies.setdefault(id(policy), (policy, []))[1].append(player_id)
+        policy_groups = [
+            (
+                policy,
+                player_ids,
+                torch.as_tensor(player_ids, dtype=torch.long, device=device),
+            )
+            for policy, player_ids in grouped_policies.values()
+        ]
+
         for step in range(max_steps):
-            packed_masks = env.get_packed_action_masks_for_training()
-            packed_mask_tensor = torch.as_tensor(
-                packed_masks, dtype=torch.bool, device=device
-            )
-            if step == 0:
-                initial_masks_sha256 = masks_sha256(packed_masks)
-            snapshot = env.get_snapshot_metadata()
-            native = snapshot.get("native_state_snapshot") if isinstance(snapshot, dict) else None
-            native_players = native.get("players") if isinstance(native, dict) else None
-            if not isinstance(native_players, list) or len(native_players) != 8:
-                raise RuntimeError("Paired evaluation requires all eight native semantic player snapshots.")
-            metadata_rows = []
-            for player_id, native_player in enumerate(native_players):
-                strategic = native_player.get("strategic_state") if isinstance(native_player, dict) else None
-                player_sequence = strategic.get("player_decision_sequence") if isinstance(strategic, dict) else None
-                if isinstance(player_sequence, bool) or not isinstance(player_sequence, int) or player_sequence < 0:
-                    raise RuntimeError(f"Missing native decision sequence for paired-evaluation player {player_id}.")
-                metadata_rows.append({
-                    "engine_instance_id": snapshot.get("engine_instance_id"),
-                    "episode_id": snapshot.get("episode_id"),
-                    "decision_sequence": snapshot.get("decision_sequence"),
-                    "player_decision_sequence": player_sequence,
-                    "player_id": player_id,
-                    "lobby_index": 0,
-                    "stage": snapshot.get("stage"),
-                    "round": snapshot.get("round"),
-                    "native_state_contract_id": native.get("contract_id"),
-                    "native_state_contract_version": native.get("contract_version"),
-                    "native_state_producer": native.get("producer"),
-                    "native_state_source_namespace": native.get("source_namespace"),
-                    "native_player_state": native_player,
-                })
-            semantic_batch = build_semantic_batch(metadata_rows, catalog_map)
-            semantic_contract = build_semantic_state_checkpoint_contract(catalog_map)
-            for metadata, semantic_hash, semantic_identity in zip(
-                metadata_rows, semantic_batch["hashes"], semantic_batch["identities"]
-            ):
-                metadata["semantic_identity"] = semantic_identity
-                metadata["semantic_projection_hash"] = semantic_hash
-                metadata["semantic_projection_contract_id"] = (
-                    semantic_contract["contract"]["contract_id"]
-                )
-                metadata["semantic_projection_contract_hash"] = semantic_contract["sha256"]
-            validate_semantic_batch_alignment(
-                semantic_batch, metadata_rows, semantic_contract, catalog_map
-            )
-            semantic_numeric = torch.as_tensor(
-                semantic_batch["numeric"], dtype=torch.float32, device=device
-            )
-            semantic_champion_ids = torch.as_tensor(
-                semantic_batch["champion_ids"], dtype=torch.long, device=device
-            )
             action_array = np.zeros((8, len(ACTION_DIMS)), dtype=np.int64)
-            # Batch the four agents controlled by each policy.
-            policy_groups = {}
-            for player_id, policy in enumerate(policies_by_player):
-                policy_groups.setdefault(id(policy), (policy, []))[1].append(player_id)
-            for policy, player_ids in policy_groups.values():
-                row_indices = torch.as_tensor(player_ids, dtype=torch.long, device=device)
+            semantic_state = current_input.semantic_state
+            for policy, player_ids, row_indices in policy_groups:
                 mask_subset = PackedActionMaskViews(
-                    packed_mask_tensor.index_select(0, row_indices)
+                    current_input.masks.packed_tensor.index_select(0, row_indices)
                 )
-                obs_subset = torch.as_tensor(
-                    obs[player_ids], dtype=torch.float32, device=device
+                obs_subset = current_input.observations.index_select(0, row_indices)
+                semantic_numeric_subset = semantic_state["numeric"].index_select(
+                    0, row_indices
                 )
-                semantic_numeric_subset = semantic_numeric.index_select(0, row_indices)
                 semantic_state_subset = {
                     "numeric": semantic_numeric_subset,
-                    "items": semantic_item_state_tensors(semantic_numeric_subset),
-                    "champion_ids": semantic_champion_ids.index_select(0, row_indices),
-                    "identities": [semantic_batch["identities"][i] for i in player_ids],
-                    "hashes": [semantic_batch["hashes"][i] for i in player_ids],
-                    "contract_id": semantic_batch["contract_id"],
-                    "contract_hash": semantic_batch["contract_hash"],
+                    "items": semantic_item_state_tensors(
+                        semantic_numeric_subset,
+                        semantic_state["items"]["trait_ids"].index_select(0, row_indices),
+                    ),
+                    "champion_ids": semantic_state["champion_ids"].index_select(
+                        0, row_indices
+                    ),
+                    "entity_identity": [
+                        semantic_state["entity_identity"][index] for index in player_ids
+                    ],
+                    "identities": [
+                        semantic_state["identities"][index] for index in player_ids
+                    ],
+                    "hashes": [semantic_state["hashes"][index] for index in player_ids],
+                    "contract_id": current_input.contract_id,
+                    "contract_hash": current_input.contract_hash,
                 }
                 with torch.no_grad():
                     selected, _, _, _ = policy.get_action_and_value(
-                        obs_subset, masks=mask_subset, deterministic=True,
+                        obs_subset,
+                        masks=mask_subset,
+                        deterministic=True,
                         semantic_state=semantic_state_subset,
                     )
-                action_array[player_ids] = selected.cpu().numpy()
+                action_array[player_ids] = selected.detach().cpu().numpy()
+
             for player_id, row in enumerate(action_array):
                 actions[player_id][ActionType(int(row[0])).name] += 1
-            obs, rewards, done, info = env.step(action_array)
-            totals += np.asarray(rewards, dtype=np.float64)
-            if done:
-                final_info = env.get_public_state()
-                final_audit = env.get_audit_snapshot()
+
+            _, rewards, _, _ = env.step(
+                action_array.reshape(1, 8, len(ACTION_DIMS)),
+                return_observations=False,
+                return_infos=False,
+            )
+            totals += np.asarray(rewards, dtype=np.float64).reshape(-1)
+            if bool(env.get_lobby_done_batch()[0]):
+                final_info = env.envs[0].get_public_state()
+                final_audit = env.envs[0].get_audit_snapshot()
                 final_metrics = extract_final_metrics(final_info, final_audit)
                 for metric in final_metrics:
                     metric["policy_variant"] = policy_variants[metric["player_id"]]
@@ -338,8 +331,14 @@ def run_match(policies_by_player, policy_variants, seed: int, max_steps: int, de
                     "action_counts": [dict(counter) for counter in actions],
                     "final_metrics": final_metrics,
                 }
-        final_info = env.get_public_state()
-        final_audit = env.get_audit_snapshot()
+
+            next_payload = env.native_ppo_input(catalog_map, semantic_contract["sha256"])
+            if next_payload is None:
+                raise RuntimeError("Paired evaluation lost its native StepResult PPO carrier.")
+            current_input = NativePPOInputBatch.from_native_payload(next_payload, device)
+
+        final_info = env.envs[0].get_public_state()
+        final_audit = env.envs[0].get_audit_snapshot()
         final_metrics = extract_final_metrics(final_info, final_audit)
         for metric in final_metrics:
             metric["policy_variant"] = policy_variants[metric["player_id"]]
