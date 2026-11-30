@@ -10,26 +10,12 @@ import cpp_lobby_env
 
 
 def make_masks(marker):
-    keys = {
-        "type_mask": (9,),
-        "shop_mask": (5,),
-        "bench_source_mask": (9,),
-        "board_target_mask": (28,),
-        "board_source_mask": (28,),
-        "board_move_target_masks": (28, 28),
-        "bench_move_source_mask": (9,),
-        "bench_to_board_target_masks": (9, 28),
-        "item_inventory_mask": (9,),
-        "item_component_first_mask": (10,),
-        "item_component_pair_masks": (10, 10),
-        "item_target_mask": (37,),
-    }
-    masks = []
-    for player in range(8):
-        item = {key: np.zeros(shape, dtype=np.bool_) for key, shape in keys.items()}
-        item["type_mask"][marker] = True
-        masks.append(item)
-    return masks
+    packed = np.zeros(
+        (8, cpp_lobby_env.CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH),
+        dtype=np.bool_,
+    )
+    packed[:, marker] = True
+    return packed
 
 
 class FakeNativeLobby:
@@ -326,7 +312,7 @@ class FakeNativeLobby:
         pass
 
 
-def test_packed_native_action_masks_expand_as_zero_copy_views():
+def test_packed_native_action_masks_expand_as_detached_viewer_masks():
     layout = cpp_lobby_env.CppTFTLobbyWrapper._PACKED_ACTION_MASK_LAYOUT
     width = cpp_lobby_env.CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH
     packed = np.zeros((8, width), dtype=np.bool_)
@@ -347,11 +333,9 @@ def test_packed_native_action_masks_expand_as_zero_copy_views():
     for player_index, player in enumerate(normalized):
         for key, _shape in layout:
             assert np.array_equal(player[key], expected[player_index][key])
-            assert np.shares_memory(player[key], packed)
+            assert not np.shares_memory(player[key], packed)
 
-    detached = cpp_lobby_env.CppTFTLobbyWrapper._copy_action_masks(
-        packed, detach_arrays=True
-    )
+    detached = cpp_lobby_env.CppTFTLobbyWrapper._copy_action_masks(packed)
     assert not np.shares_memory(detached[0]["type_mask"], packed)
 
 
@@ -1051,25 +1035,6 @@ def test_wrapper_retains_python_owned_native_snapshot_without_deepcopy():
     assert validated is snapshot
 
 
-def test_wrapper_normalizes_owned_native_masks_without_copying_arrays():
-    masks = make_masks(3)
-
-    normalized = cpp_lobby_env.CppTFTLobbyWrapper._copy_action_masks(masks)
-
-    assert normalized is not masks
-    assert normalized[0] is not masks[0]
-    for key, original in masks[0].items():
-        assert normalized[0][key] is original
-        assert normalized[0][key].dtype == np.bool_
-
-    # Public reads remain detached from the wrapper's cached mask arrays.
-    wrapper = object.__new__(cpp_lobby_env.CppTFTLobbyWrapper)
-    wrapper._last_action_masks = normalized
-    exposed = wrapper.get_action_masks()
-    exposed[0]["type_mask"][3] = False
-    assert wrapper._last_action_masks[0]["type_mask"][3]
-
-
 
 def test_published_step_snapshot_isolated_and_source_survives_later_steps(monkeypatch):
     monkeypatch.setattr(cpp_lobby_env, "_NativeTFTLobby", FakeNativeLobby)
@@ -1285,36 +1250,6 @@ def test_native_binding_pins_snapshot_and_defers_unused_combat_rows():
         lobby.close()
 
 
-
-def test_training_action_masks_borrow_read_only_snapshot_buffers(monkeypatch):
-    monkeypatch.delenv("TFT_ABLATE_ITEM_ACTIONS", raising=False)
-    wrapper = cpp_lobby_env.CppTFTLobbyWrapper.__new__(
-        cpp_lobby_env.CppTFTLobbyWrapper
-    )
-    wrapper._last_action_masks = make_masks(2)
-
-    borrowed = wrapper.get_action_masks_for_training()
-    original_type_mask = wrapper._last_action_masks[0]["type_mask"]
-
-    assert borrowed[0]["type_mask"] is original_type_mask
-    assert not borrowed[0]["type_mask"].flags.writeable
-
-    detached = wrapper.get_action_masks()
-    for key in borrowed[0]:
-        np.testing.assert_array_equal(
-            borrowed[0][key], detached[0][key]
-        )
-
-    # The public API remains detached and safe for mutable consumers.
-    assert detached[0]["type_mask"] is not original_type_mask
-    detached[0]["type_mask"][2] = False
-    assert original_type_mask[2]
-
-    # A later decision replaces the wrapper's reference without overwriting
-    # buffers retained by a consumer of the previous decision.
-    wrapper._last_action_masks = make_masks(3)
-    assert borrowed[0]["type_mask"][2]
-    assert wrapper.get_action_masks_for_training()[0]["type_mask"][3]
 
 def test_packed_training_mask_api_borrows_single_read_only_buffer(monkeypatch):
     monkeypatch.delenv("TFT_ABLATE_ITEM_ACTIONS", raising=False)
