@@ -845,17 +845,10 @@ class Trainer:
                 semantic_entities = semantic_state["numeric"][
                     :, SEMANTIC_GLOBAL_FEATURES:SEMANTIC_ITEM_OFFSET
                 ].reshape(-1, SEMANTIC_ENTITY_SLOTS, SEMANTIC_ENTITY_FEATURES)
-                unknown_semantic_champions = int(
-                    (
-                        (semantic_entities[:, :, 0] > 0.5)
-                        & (semantic_entities[:, :, 5] < 0.5)
-                    ).sum().item()
-                )
-                self.writer.add_scalar(
-                    "semantic/unknown_occupied_champion_slots",
-                    unknown_semantic_champions,
-                    update * rollout_steps + step,
-                )
+                unknown_semantic_champions = (
+                    (semantic_entities[:, :, 0] > 0.5)
+                    & (semantic_entities[:, :, 5] < 0.5)
+                ).sum()
 
                 # 📊 Quantas opções permaneceram válidas após as máscaras?
                 valid_type_mean = (
@@ -885,13 +878,19 @@ class Trainer:
                 # Transfer the three scalar diagnostics to the host together,
                 # avoiding three separate device synchronizations per step.
                 mask_metric_values = torch.stack((
+                    unknown_semantic_champions.to(dtype=valid_type_mean.dtype),
                     valid_type_mean,
                     valid_board_move_mean,
                     valid_bench_move_mean,
                 )).detach().cpu().tolist()
-                mask_valid_type_sum += mask_metric_values[0]
-                mask_valid_board_move_sum += mask_metric_values[1]
-                mask_valid_bench_move_sum += mask_metric_values[2]
+                self.writer.add_scalar(
+                    "semantic/unknown_occupied_champion_slots",
+                    int(mask_metric_values[0]),
+                    update * rollout_steps + step,
+                )
+                mask_valid_type_sum += mask_metric_values[1]
+                mask_valid_board_move_sum += mask_metric_values[2]
+                mask_valid_bench_move_sum += mask_metric_values[3]
 
                 mask_samples += 1
 
@@ -924,16 +923,27 @@ class Trainer:
                 # CPU synchronization/logging overhead on every action batch.
                 if head_entropy_diagnostics:
                     entropy_step = update * rollout_steps + step
-                    for head, (nats_sum, normalized_sum, sample_count) in head_entropy_diagnostics.items():
-                        if sample_count:
+                    entropy_rows = [
+                        (head, nats_sum, normalized_sum, sample_count)
+                        for head, (nats_sum, normalized_sum, sample_count)
+                        in head_entropy_diagnostics.items()
+                        if sample_count
+                    ]
+                    if entropy_rows:
+                        entropy_values = torch.stack([
+                            value
+                            for _, nats_sum, normalized_sum, _ in entropy_rows
+                            for value in (nats_sum, normalized_sum)
+                        ]).detach().cpu().tolist()
+                        for index, (head, _, _, sample_count) in enumerate(entropy_rows):
                             self.writer.add_scalar(
                                 f"policy_entropy/{head}_nats",
-                                float((nats_sum / sample_count).item()),
+                                entropy_values[index * 2] / sample_count,
                                 entropy_step,
                             )
                             self.writer.add_scalar(
                                 f"policy_entropy/{head}_normalized",
-                                float((normalized_sum / sample_count).item()),
+                                entropy_values[index * 2 + 1] / sample_count,
                                 entropy_step,
                             )
 
