@@ -1704,7 +1704,6 @@ public:
         py::list action_contexts;
         py::list rollout_action_contexts;
         py::list decision_contexts;
-        py::list spatial_contexts;
         for (std::size_t lobby = 0; lobby < contexts_.size(); ++lobby) {
             // ActionContext is a StepResult fact. Reset batches have no
             // executed action and therefore publish an empty action-context
@@ -1713,18 +1712,15 @@ public:
                 action_contexts.append(action_context(lobby));
                 rollout_action_contexts.append(rollout_action_context(lobby));
             }
+            // Spatial contexts are available lazily from each decision
+            // context. Do not eagerly allocate eight Python wrappers per lobby
+            // when the current PPO/rollout path only needs decision identity.
             decision_contexts.append(native_context(lobby));
-            py::list player_spatial_contexts;
-            for (std::size_t player = 0; player < kPlayers; ++player) {
-                player_spatial_contexts.append(native_spatial_context(lobby, player));
-            }
-            spatial_contexts.append(std::move(player_spatial_contexts));
         }
         result["action_contexts"] = std::move(action_contexts);
         if (kind_ == "step")
             result["rollout_action_contexts"] = std::move(rollout_action_contexts);
         result["decision_contexts"] = std::move(decision_contexts);
-        result["spatial_contexts"] = std::move(spatial_contexts);
         if (kind_ == "step") {
             result["rewards"] = rewards_;
             result["action_rewards"] = action_rewards_;
@@ -2544,6 +2540,9 @@ PYBIND11_MODULE(tft_engine, module) {
             return result;
         }, py::arg("player_index"))
         .def_property_readonly("player_count", &tft::NativeDecisionContext::player_count)
+        .def("spatial_context", [](std::shared_ptr<tft::NativeDecisionContext> context, std::size_t player_index) {
+            return std::make_shared<tft::NativeSpatialContext>(context->snapshot_owner(), player_index);
+        }, py::arg("player_index"))
         .def_property_readonly("temporal_history_availability", &tft::NativeDecisionContext::temporal_history_availability)
         .def_property_readonly("temporal_events", [](const tft::NativeDecisionContext& context) {
             py::list result;
