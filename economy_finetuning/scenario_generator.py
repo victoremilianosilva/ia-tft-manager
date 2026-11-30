@@ -130,34 +130,6 @@ SCENARIOS: tuple[ScenarioSpec, ...] = (
 )
 
 
-def decode_observation(observation, player_id: int | None = None) -> dict[str, Any]:
-    """Decode only stable, documented core observation fields."""
-    obs = observation.tolist() if hasattr(observation, "tolist") else list(observation)
-    if len(obs) < 10:
-        raise ValueError(f"Observação compacta curta para cenário econômico: {len(obs)} < 10")
-    hp = max(0.0, min(100.0, float(obs[0]) * 100.0))
-    gold = max(0.0, float(obs[1]) * 50.0)
-    level = max(1.0, min(10.0, float(obs[2]) * 9.0))
-    round_fraction = max(0.0, min(0.999, float(obs[6])))
-    round_number = max(1.0, min(42.0, 10.0 * round_fraction / (1.0 - round_fraction)))
-    if round_number <= 4:
-        stage = 1
-    else:
-        stage = min(7, 2 + int((round_number - 5) // 7))
-    # The compact factual prefix no longer contains StrategyInfo. Never infer
-    # a legacy strategy from board/global offsets that now belong to other data.
-    return {
-        "hp": hp,
-        "gold": gold,
-        "level": level,
-        "stage": stage,
-        "round_number": round_number,
-        "win_streak": max(0.0, float(obs[4]) * 10.0),
-        "loss_streak": max(0.0, float(obs[5]) * 10.0),
-        "player_id": int(player_id) if player_id is not None else -1,
-    }
-
-
 def decode_semantic_observations(semantic_state) -> list[dict[str, Any]]:
     """Decode only the v8 scenario features, transferring one compact batch view."""
     if (
@@ -177,32 +149,25 @@ def decode_semantic_observations(semantic_state) -> list[dict[str, Any]]:
     else:
         rows = np.asarray(numeric)
         if rows.ndim != 2 or rows.shape[1] != SEMANTIC_NUMERIC_DIM:
-            raise ValueError("semantic scenario rows are shorter than the v8 global feature prefix")
+            raise ValueError("semantic scenario numeric carrier has an incompatible v8 width")
         rows = rows[:, :17]
     scenario_values = rows[:, (0, 5, 6, 15, 16, 8, 9)]
     if not np.issubdtype(scenario_values.dtype, np.number) or not np.isfinite(scenario_values).all():
         raise ValueError("semantic scenario rows contain non-finite or non-numeric global features")
 
-    identities = semantic_state.get("identities", [])
-    metadata_rows = semantic_state.get("snapshot_metadata", [])
-    if identities and (not isinstance(identities, (list, tuple)) or len(identities) != len(rows)):
-        raise ValueError("semantic scenario identity rows are misaligned")
-    if metadata_rows and (
-        not isinstance(metadata_rows, (list, tuple)) or len(metadata_rows) != len(rows)
+    identities = semantic_state.get("identities")
+    if (
+        not isinstance(identities, (list, tuple))
+        or len(identities) != len(rows)
     ):
-        raise ValueError("semantic scenario metadata rows are misaligned")
+        raise ValueError("semantic scenario identity rows are missing or misaligned")
 
     states = []
     for row_index, values in enumerate(scenario_values):
-        if metadata_rows:
-            identity = metadata_rows[row_index]
-        elif identities:
-            identity = identities[row_index]
-        else:
-            identity = {}
-        if identity and not isinstance(identity, dict):
+        identity = identities[row_index]
+        if not isinstance(identity, dict):
             raise ValueError("semantic scenario identity row is invalid")
-        player_id = identity.get("player_id", row_index % 8) if identity else row_index % 8
+        player_id = identity.get("player_id")
         if isinstance(player_id, bool) or not isinstance(player_id, int):
             raise ValueError("semantic scenario player identity is invalid")
         hp, gold, level, stage, round_number, win_streak, loss_streak = (
@@ -221,25 +186,6 @@ def decode_semantic_observations(semantic_state) -> list[dict[str, Any]]:
     return states
 
 
-def decode_semantic_observation(semantic_state, player_id: int | None = None) -> dict[str, Any]:
-    """Decode one scenario row from the authoritative semantic-state v8 projection."""
-    states = decode_semantic_observations(semantic_state)
-    if player_id is None:
-        return states[0]
-    if isinstance(player_id, bool) or not isinstance(player_id, int):
-        raise ValueError("semantic scenario player index is invalid")
-    metadata_rows = semantic_state.get("snapshot_metadata", [])
-    if metadata_rows:
-        matching_rows = [
-            index for index, state in enumerate(states)
-            if state["player_id"] == player_id
-        ]
-        if len(matching_rows) != 1:
-            raise ValueError("semantic scenario player identity is missing or ambiguous")
-        return states[matching_rows[0]]
-    if not 0 <= player_id < len(states):
-        raise ValueError("semantic scenario player index is outside the v8 batch")
-    return states[player_id]
 
 
 def matching_scenarios(state: dict[str, Any]) -> list[ScenarioSpec]:

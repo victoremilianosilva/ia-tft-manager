@@ -2,7 +2,6 @@ import numpy as np
 import torch
 
 from economy_finetuning.scenario_generator import (
-    decode_semantic_observation,
     decode_semantic_observations,
 )
 from semantic_observation import SEMANTIC_NUMERIC_DIM
@@ -35,4 +34,3 @@ def test_scenario_decoder_transfers_only_v8_global_prefix_for_whole_batch():
     assert states[0]["win_streak"] == 3.0
     assert states[0]["loss_streak"] == 2.0
     assert states[7]["player_id"] == 7
-    assert decode_semantic_observation(semantic_state, player_id=3) == states[3]
