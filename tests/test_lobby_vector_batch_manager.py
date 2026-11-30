@@ -210,7 +210,7 @@ def test_lobby_vector_batch_path_matches_individual_wrapper_path():
         for lobby_index, (batch_info, individual_info) in enumerate(zip(batch_infos, individual_infos)):
             assert np.shares_memory(
                 batch_info["action_context"]["action_masks"],
-                batch._last_native_batch.action_masks[lobby_index],
+                batch._last_native_batch.transition.action_masks[lobby_index],
             )
             assert batch_info["round"] == individual_info["round"]
             assert batch_info["stage"] == individual_info["stage"]
@@ -354,13 +354,17 @@ def test_batch_terminal_autoreset_keeps_transition_and_next_episode_snapshots_se
         assert native_batch.contract_id == "tft.native-auto-reset-batch"
         assert native_batch.transition.kind == "step"
         assert native_batch.next_state.kind == "next_state"
-        payload = batch.native_ppo_input({}, "")
+        catalog_map = batch.envs[0].get_champion_id_map()
+        contract = build_semantic_state_checkpoint_contract(catalog_map)
+        payload = batch.native_ppo_input(catalog_map, contract["sha256"])
         assert payload is not None
         assert payload["kind"] == "step"
         assert len(payload["decision_contexts"]) == 2
         assert len(payload["rollout_action_contexts"]) == 2
 
-        terminal_info, active_info = infos
+        assert infos == []
+        terminal_info = native_batch.lobby_result(0)
+        active_info = native_batch.lobby_result(1)
         terminal_snapshot = terminal_info["step_result_snapshot"]
         reset_snapshot = terminal_info["next_snapshot"]
         active_step_snapshot = active_info["step_result_snapshot"]
@@ -384,7 +388,7 @@ def test_batch_terminal_autoreset_keeps_transition_and_next_episode_snapshots_se
         assert active_next_snapshot["snapshot_kind"] == "step"
         assert active_step_snapshot["episode_id"] == active_next_snapshot["episode_id"]
         assert active_step_snapshot["decision_sequence"] == active_next_snapshot["decision_sequence"]
-        current_snapshot = batch.envs[0].get_snapshot_metadata()
+        current_snapshot = batch.get_snapshot_metadata()[0]
         assert reset_snapshot["decision_sequence"] == current_snapshot["decision_sequence"]
         assert reset_snapshot["player_decision_sequences"] == current_snapshot["player_decision_sequences"]
         placements, ranking, rounds = batch.get_terminal_results_batch()

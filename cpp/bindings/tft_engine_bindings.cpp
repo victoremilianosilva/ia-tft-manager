@@ -1991,7 +1991,7 @@ public:
 
     std::shared_ptr<NativeAutoResetBatch> step_array_autoreset(const py::array& batch_actions) {
         auto transition = step_array(batch_actions);
-        const auto done_array = py::array_t<bool>(transition->lobby_done());
+        const auto done_array = py::cast<py::array_t<bool>>(transition->lobby_done());
         const auto* done_values = done_array.data();
         std::vector<std::uint8_t> terminal_rows(engines_.size(), 0);
         std::vector<std::optional<tft::ResetResult>> reset_results(engines_.size());

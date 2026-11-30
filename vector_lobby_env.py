@@ -93,7 +93,7 @@ class LobbyVectorEnv:
         return np.asarray(native_batch.observations)
 
     def get_packed_action_masks_batch(self):
-        """Borrow native packed masks, replacing only terminal auto-reset rows."""
+        """Borrow the native packed masks for the aligned next decision state."""
         batch = self._last_native_batch
         if batch is None or not self._validate_native_batch(batch):
             raise RuntimeError("Packed action masks require the current NativeDecisionBatch.")
@@ -133,7 +133,7 @@ class LobbyVectorEnv:
         )
 
     def semantic_projection_available(self):
-        """Whether the latest vector snapshot is owned by a projectable native batch."""
+        """Whether the latest native batch exposes a projectable next-state snapshot."""
         batch = self._last_native_batch
         if batch is None or not callable(getattr(batch, "semantic_projection", None)):
             return False
@@ -147,24 +147,20 @@ class LobbyVectorEnv:
         return batch.semantic_projection(catalog_map, contract_hash)
 
     def native_ppo_input(self, catalog_map, contract_hash):
-        """Return one aggregate policy/context payload when the native revision is current."""
+        """Return transition action facts paired with the native next-state PPO carriers."""
         batch = self._last_native_batch
         producer = getattr(batch, "ppo_input", None) if batch is not None else None
         if not callable(producer) or os.environ.get("TFT_ABLATE_ITEM_ACTIONS") == "1":
             return None
-        # Native array steps advance the C++ batch owner directly; the
-        # per-lobby Python wrappers are intentionally not synchronized on this
-        # hot path. Their cached mask views therefore cannot be used to decide
-        # whether the aggregate native snapshot is current. Reset and terminal
-        # auto-reset boundaries are handled by the batch kind/lobby_done checks
-        # above, which are authoritative for this transport.
+        # NativeAutoResetBatch keeps transition provenance and next-state
+        # identity in separate native owners, including mixed terminal rows.
         return producer(catalog_map, contract_hash)
 
     def supports_native_action_batch(self):
         """Whether the vector can submit one contiguous action carrier to C++."""
         return (
             self._batch_manager is not None
-            and callable(getattr(self._batch_manager, "step_array", None))
+            and callable(getattr(self._batch_manager, "step_array_autoreset", None))
         )
 
     def get_terminal_results_batch(self):
@@ -201,7 +197,18 @@ class LobbyVectorEnv:
         raise RuntimeError("Native anti-loop metrics are unavailable without LobbyBatchManager.")
 
     def get_snapshot_metadata(self):
-        """Retorna a identidade do snapshot atualmente exposto por cada lobby."""
+        """Materialize current native snapshot metadata only for explicit compatibility callers."""
+        batch = self._last_native_batch
+        if batch is not None:
+            state_batch = (
+                batch.next_state
+                if getattr(batch, "contract_id", None) == "tft.native-auto-reset-batch"
+                else batch
+            )
+            return [
+                dict(state_batch.lobby_result(index)["decision_snapshot"])
+                for index in range(self.num_envs)
+            ]
         snapshots = []
         for env in self.envs:
             getter = getattr(env, "get_snapshot_metadata", None)
