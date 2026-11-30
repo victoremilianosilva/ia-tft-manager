@@ -140,7 +140,7 @@ def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot
     )
 
     next_snapshot_ref = weakref.ref(next_snapshot)
-    retained = buffer.native_metadata_records[0]
+    retained = buffer.get_transition_metadata(0, 0)["native_metadata"]
     assert retained is not native_metadata
     assert "next_snapshots" not in retained
     assert "decision_input" not in retained
@@ -171,4 +171,5 @@ def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot
     assert next_snapshot_ref() is None
 
     buffer.reset()
-    assert buffer.native_metadata_records == ()
+    with pytest.raises(IndexError, match="step_index"):
+        buffer.get_transition_metadata(0, 0)
