@@ -64,6 +64,9 @@ public:
     const std::array<std::int32_t, kBoardSlots>& role_buffer() const noexcept { return role_buffer_; }
     const std::array<std::array<float, 5>, kBoardSlots>& stats_buffer() const noexcept { return stats_buffer_; }
     const std::vector<NativeSpatialRelation>& relations() const noexcept { return relations_; }
+    const std::int32_t* empty_relations_data() const noexcept {
+        return &empty_relations_sentinel_;
+    }
     const AuditPlayerSnapshot& metrics() const noexcept { return snapshot_->players[player_index_]; }
 
 private:
@@ -131,8 +134,8 @@ private:
                     backline(role_buffer_[target]) &&
                     rows_buffer_[source] < rows_buffer_[target]) {
                     relations_.push_back({
-                        static_cast<std::uint8_t>(source),
-                        static_cast<std::uint8_t>(target),
+                        static_cast<std::int32_t>(source),
+                        static_cast<std::int32_t>(target),
                         SpatialRelationKind::FrontlineSupportsBackline
                     });
                 } else if (frontline(role_buffer_[target]) &&
@@ -163,6 +166,8 @@ private:
     std::array<std::uint8_t, kBoardSlots> occupancy_buffer_{};
     std::array<std::array<float, 5>, kBoardSlots> stats_buffer_{};
     std::vector<NativeSpatialRelation> relations_;
+    // Non-null, context-owned storage lets empty NumPy views retain this owner.
+    std::int32_t empty_relations_sentinel_{0};
 };
 
 } // namespace tft
