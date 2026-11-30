@@ -608,7 +608,9 @@ class Trainer:
     def _flatten_vector(
         self,
         values,
-        name
+        name,
+        *,
+        dtype=np.float32,
     ):
         """
         Converte:
@@ -620,10 +622,7 @@ class Trainer:
             (num_lobbies * self.PLAYERS_PER_LOBBY,)
         """
 
-        values = np.asarray(
-            values,
-            dtype=np.float32
-        )
+        values = np.asarray(values, dtype=dtype)
 
         expected_shape = (
             self.num_envs,
@@ -1122,7 +1121,8 @@ class Trainer:
                 player_dones_np = (
                     self._flatten_vector(
                         lobby_dones_raw,
-                        "player_dones"
+                        "player_dones",
+                        dtype=np.bool_,
                     )
                 )
 
@@ -1134,7 +1134,7 @@ class Trainer:
                 )
                 dones_by_lobby = player_dones_np.reshape(
                     self.num_envs, self.PLAYERS_PER_LOBBY
-                ).astype(np.bool_, copy=False)
+)
                 # Vectorized lifecycle update: terminal lobbies reactivate all
                 # rows; otherwise only newly eliminated players are disabled.
                 active_by_lobby[lobby_done_flags] = True
