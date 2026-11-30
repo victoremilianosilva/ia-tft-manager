@@ -2616,7 +2616,7 @@ PYBIND11_MODULE(tft_engine, module) {
         .def("player_sequence_availability", &tft::NativeDecisionContext::player_sequence_availability)
         .def("strategic_availability", &tft::NativeDecisionContext::strategic_availability)
         .def("item_inventory_availability", &tft::NativeDecisionContext::item_inventory_availability)
-        .def("pending_anvil_availability", &tft::NativeDecisionContext::pending_anvil_availability)
+        .def("pending_anvil_availability", &tft::NativeDecisionContext::pending_anvil_availability);
 
     py::class_<NativeDecisionBatch, std::shared_ptr<NativeDecisionBatch>>(module, "NativeDecisionBatch")
         .def_property_readonly("contract_id", [](const NativeDecisionBatch&) { return "tft.native-decision-batch"; })
