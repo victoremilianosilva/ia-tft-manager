@@ -197,12 +197,14 @@ def test_training_resume_contract_rejects_tampered_manifest():
 def test_trainer_persists_and_requires_training_resume_contract():
     from pathlib import Path
     source = (Path(__file__).resolve().parents[1] / "trainer.py").read_text(encoding="utf-8")
-    assert source.count('"training_resume_contract": build_training_resume_contract(self.config.to_dict())') == 2
+    assert source.count("def _build_checkpoint_payload(") == 1
+    assert source.count('"training_resume_contract": build_training_resume_contract(') == 1
     assert "TFT_ALLOW_TRAINING_CONFIG_WARM_START" not in source
     assert "TFT_WARM_START_OUTPUT_CHECKPOINT" not in source
     assert '"warm_start_source":' not in source
     assert "validate_training_resume_contract(" in source
-    assert source.count('"training_resume_contract": build_training_resume_contract(self.config.to_dict())') == 2
+    assert source.count("def _build_checkpoint_payload(") == 1
+    assert source.count('"training_resume_contract": build_training_resume_contract(') == 1
 
 
 
