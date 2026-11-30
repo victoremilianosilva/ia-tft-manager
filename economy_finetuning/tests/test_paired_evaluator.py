@@ -150,11 +150,11 @@ class PairedEvaluatorTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_evaluation_checkpoint_contracts(incompatible, catalog)
 
-    def test_evaluation_rejects_unversioned_checkpoint_without_explicit_opt_in(self):
-        with self.assertRaisesRegex(ValueError, "Action/Mask Contract"):
+    def test_evaluation_rejects_checkpoint_without_native_contracts(self):
+        with self.assertRaisesRegex(ValueError, "campos ausentes"):
             validate_evaluation_checkpoint_contracts({"policy": {}}, {"TFT_TestChampion": 17})
 
-    def test_paired_evaluation_rejects_legacy_checkpoint_without_explicit_v6_warm_start(self):
+    def test_paired_evaluation_rejects_checkpoint_without_semantic_contract(self):
         payload = {
             "action_mask_contract": build_action_mask_checkpoint_contract(),
             "critic_mask_input_contract": build_critic_mask_input_checkpoint_contract(),
@@ -164,7 +164,7 @@ class PairedEvaluatorTests(unittest.TestCase):
                 "critic_mask_encoder.bias": object(),
             },
         }
-        with self.assertRaisesRegex(ValueError, "semantic_state v6"):
+        with self.assertRaisesRegex(ValueError, "campos ausentes"):
             validate_evaluation_checkpoint_contracts(payload, {"TFT_TestChampion": 17})
 
     def test_compare_final_metrics_uses_finetuned_minus_original(self):
