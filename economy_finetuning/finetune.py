@@ -28,7 +28,6 @@ from native_ppo_input import (
     build_native_rollout_transition_metadata,
 )
 from engine_contracts import ActionType, PLAYERS_PER_LOBBY
-from action_contract import MASK_SHAPES
 from policy import TFTPolicy
 from action_contract import ACTION_DIMS
 from ppo import PPOTrainer
@@ -301,7 +300,6 @@ def run(args):
         for update in range(1, args.updates + 1):
             rollout = RolloutBuffer(
                 args.rollout_steps, PLAYERS_PER_LOBBY, obs_dim, 6, device,
-                mask_shapes=MASK_SHAPES, require_semantic_state=True,
             )
             matched_transitions = 0
             episode_reward = np.zeros(PLAYERS_PER_LOBBY, dtype=np.float64)
