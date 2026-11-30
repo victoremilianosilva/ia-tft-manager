@@ -5,6 +5,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from cpp_lobby_env import CppTFTLobbyWrapper
 from economy_finetuning.finetune import _load_checkpoint
 from action_contract import (
     ACTION_DIMS,
@@ -21,6 +22,7 @@ from economy_finetuning.paired_evaluator import (
     extract_final_metrics,
     masks_sha256,
     mirrored_policy_variants,
+    run_match,
     validate_evaluation_checkpoint_contracts,
 )
 
@@ -117,6 +119,39 @@ class PairedEvaluatorTests(unittest.TestCase):
         self.assertEqual(first_a.count("finetuned"), 4)
         self.assertEqual(first_b.count("finetuned"), 4)
         self.assertNotEqual(first_a, next_a)
+
+    def test_paired_match_consumes_native_ppo_carrier(self):
+        class PassPolicy:
+            def get_action_and_value(self, observations, *, masks, deterministic, semantic_state):
+                actions = torch.zeros(
+                    (observations.shape[0], len(ACTION_DIMS)),
+                    dtype=torch.long,
+                    device=observations.device,
+                )
+                actions[:, 0] = 6
+                return actions, None, None, None
+
+        probe = CppTFTLobbyWrapper(seed=4317)
+        try:
+            catalog_map = probe.get_champion_id_map()
+        finally:
+            probe.close()
+
+        result = run_match(
+            [PassPolicy() for _ in range(8)],
+            ["original"] * 8,
+            seed=4317,
+            max_steps=1,
+            device=torch.device("cpu"),
+            catalog_map=catalog_map,
+        )
+
+        self.assertFalse(result["completed"])
+        self.assertEqual(result["steps"], 1)
+        self.assertEqual(len(result["total_rewards"]), 8)
+        self.assertEqual(len(result["action_counts"]), 8)
+        self.assertEqual(len(result["initial_observation_sha256"]), 64)
+        self.assertEqual(len(result["initial_masks_sha256"]), 64)
 
     def test_evaluation_requires_matching_action_reward_and_semantic_contracts(self):
         catalog = {"TFT_TestChampion": 17}
