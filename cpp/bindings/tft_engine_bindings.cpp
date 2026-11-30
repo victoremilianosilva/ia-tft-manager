@@ -2066,31 +2066,6 @@ public:
         return aggregate;
     }
 
-    py::dict semantic_projection_from_snapshots(
-        const py::sequence& lobby_envelopes,
-        const py::dict& catalog_map,
-        const std::string& contract_hash
-    ) const {
-        NativeSemanticSnapshots snapshots;
-        const auto lobby_count = py::len(lobby_envelopes);
-        snapshots.reserve(static_cast<std::size_t>(lobby_count));
-        for (py::ssize_t lobby = 0; lobby < lobby_count; ++lobby) {
-            py::object envelope = py::reinterpret_borrow<py::object>(lobby_envelopes[lobby]);
-            if (!py::isinstance<py::dict>(envelope))
-                throw py::type_error("each semantic lobby snapshot must be a mapping");
-            py::dict row = py::reinterpret_borrow<py::dict>(envelope);
-            if (!row.contains("native_state_snapshot"))
-                throw py::value_error("lobby snapshot is missing native_state_snapshot");
-            py::object native_handle = py::getattr(row["native_state_snapshot"], "_handle",
-                row["native_state_snapshot"]);
-            const auto handle = native_handle.cast<NativeAuditSnapshotHandle>();
-            snapshots.push_back(handle.shared_snapshot());
-        }
-        const auto catalog = semantic_catalog_from_mapping(catalog_map);
-        return semantic_projection_from_native_snapshots(
-            snapshots, catalog, contract_hash);
-    }
-
     TFTEngine& engine(std::size_t index) {
         ensure_open();
         if (index >= engines_.size()) throw py::index_error("lobby index fora do intervalo.");
@@ -2738,7 +2713,6 @@ PYBIND11_MODULE(tft_engine, module) {
         .def("step", &NativeLobbyBatchManager::step, py::arg("actions"))
         .def("step_array", &NativeLobbyBatchManager::step_array, py::arg("actions"))
         .def("step_array_autoreset", &NativeLobbyBatchManager::step_array_autoreset, py::arg("actions"))
-        .def("semantic_projection_from_snapshots", &NativeLobbyBatchManager::semantic_projection_from_snapshots,
             py::arg("lobby_snapshots"), py::arg("catalog_map"), py::arg("contract_hash"))
         .def("anti_loop_metrics", &NativeLobbyBatchManager::anti_loop_metrics)
         .def_property_readonly("lobby_count", &NativeLobbyBatchManager::lobby_count)
