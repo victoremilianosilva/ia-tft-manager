@@ -1546,17 +1546,6 @@ public:
         return std::make_shared<tft::NativeDecisionContext>(handle.shared_snapshot());
     }
 
-    std::shared_ptr<tft::NativeSpatialContext> native_spatial_context(
-        std::size_t lobby_index, std::size_t player_index
-    ) const {
-        if (lobby_index >= contexts_.size())
-            throw py::index_error("lobby index fora do NativeDecisionBatch.");
-        const auto& handle = py::cast<const NativeAuditSnapshotHandle&>(
-            contexts_[lobby_index]["native_state_snapshot"]);
-        return std::make_shared<tft::NativeSpatialContext>(
-            handle.shared_snapshot(), player_index);
-    }
-
     py::dict semantic_projection(const py::dict& catalog_map, const std::string& contract_hash) {
         py::list snapshot_mappings;
         for (const auto& context : contexts_)
@@ -1838,9 +1827,6 @@ public:
     }
     std::shared_ptr<tft::NativeDecisionContext> native_context(std::size_t lobby) const {
         return next_state_->native_context(lobby);
-    }
-    std::shared_ptr<tft::NativeSpatialContext> native_spatial_context(std::size_t lobby, std::size_t player) const {
-        return next_state_->native_spatial_context(lobby, player);
     }
     py::dict action_context(std::size_t lobby) { return transition_->action_context(lobby); }
     py::dict rollout_action_context(std::size_t lobby) { return transition_->rollout_action_context(lobby); }
@@ -2675,8 +2661,6 @@ PYBIND11_MODULE(tft_engine, module) {
         .def("semantic_projection", &NativeDecisionBatch::semantic_projection, py::arg("catalog_map"), py::arg("contract_hash"))
         .def("ppo_input", &NativeDecisionBatch::ppo_input, py::arg("catalog_map"), py::arg("contract_hash"))
         .def("native_context", &NativeDecisionBatch::native_context, py::arg("lobby_index"))
-        .def("native_spatial_context", &NativeDecisionBatch::native_spatial_context,
-             py::arg("lobby_index"), py::arg("player_index"))
         .def("__len__", &NativeDecisionBatch::size)
         .def("__getitem__", &NativeDecisionBatch::lobby_result);
 
@@ -2712,7 +2696,6 @@ PYBIND11_MODULE(tft_engine, module) {
         .def("semantic_projection", &NativeAutoResetBatch::semantic_projection, py::arg("catalog_map"), py::arg("contract_hash"))
         .def("ppo_input", &NativeAutoResetBatch::ppo_input, py::arg("catalog_map"), py::arg("contract_hash"))
         .def("native_context", &NativeAutoResetBatch::native_context, py::arg("lobby_index"))
-        .def("native_spatial_context", &NativeAutoResetBatch::native_spatial_context, py::arg("lobby_index"), py::arg("player_index"))
         .def("__len__", &NativeAutoResetBatch::size)
         .def("__getitem__", &NativeAutoResetBatch::lobby_result);
 
