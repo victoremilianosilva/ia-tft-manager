@@ -36,15 +36,15 @@ def test_reward_checkpoint_contract_rejects_missing_manifest():
 
 
 
-def test_trainer_binds_reward_contract_and_requires_explicit_legacy_opt_in():
+def test_trainer_requires_exact_versioned_reward_contract_without_legacy_opt_in():
     from pathlib import Path
 
     source = (
         Path(__file__).resolve().parents[1] / "trainer.py"
     ).read_text(encoding="utf-8")
-    assert 'saved_reward_contract = checkpoint.get("reward_contract")' in source
-    assert "TFT_ALLOW_UNVERSIONED_REWARD_CHECKPOINT" in source
-    assert "and not legacy_reward_checkpoint" in source
+    assert 'validate_reward_checkpoint_contract(checkpoint["reward_contract"])' in source
+    assert "TFT_ALLOW_UNVERSIONED_REWARD_CHECKPOINT" not in source
+    assert "legacy_reward_checkpoint" not in source
     assert source.count(
         '"reward_contract": build_reward_checkpoint_contract()'
     ) == 2
