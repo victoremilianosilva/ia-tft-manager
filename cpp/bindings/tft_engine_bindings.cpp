@@ -910,13 +910,48 @@ std::map<std::string, std::int32_t> semantic_catalog_from_mapping(
     const py::dict& catalog_map
 ) {
     std::map<std::string, std::int32_t> catalog;
+    std::set<std::int32_t> observed_ids;
     for (const auto& entry : catalog_map) {
         const auto name = py::cast<std::string>(entry.first);
         const auto id = py::cast<std::int32_t>(entry.second);
+        if (name.empty() || id < 0 || !observed_ids.insert(id).second)
+            throw std::invalid_argument("Native semantic catalog contains invalid or duplicate identities.");
         catalog.emplace(name, id);
     }
+    if (catalog.empty())
+        throw std::invalid_argument("Native semantic catalog cannot be empty.");
     return catalog;
 }
+
+class NativeSemanticCatalog {
+public:
+    NativeSemanticCatalog(
+        const py::dict& catalog_map,
+        const std::string& expected_catalog_fingerprint,
+        const std::string& semantic_contract_hash
+    )
+        : catalog_(semantic_catalog_from_mapping(catalog_map)),
+          catalog_fingerprint_(expected_catalog_fingerprint),
+          semantic_contract_hash_(semantic_contract_hash) {
+        if (catalog_fingerprint_.size() != 64 || semantic_contract_hash_.size() != 64)
+            throw std::invalid_argument("Native semantic catalog requires versioned SHA-256 identities.");
+        tft::semantic_v8::json canonical = tft::semantic_v8::json::object();
+        for (const auto& [name, id] : catalog_)
+            canonical[name] = id;
+        const auto actual = tft::semantic::sha256_hex(canonical.dump(-1, ' ', false));
+        if (actual != catalog_fingerprint_)
+            throw std::invalid_argument("Native semantic catalog fingerprint does not match its entries.");
+    }
+
+    const std::map<std::string, std::int32_t>& entries() const noexcept { return catalog_; }
+    const std::string& catalog_fingerprint() const noexcept { return catalog_fingerprint_; }
+    const std::string& semantic_contract_hash() const noexcept { return semantic_contract_hash_; }
+
+private:
+    const std::map<std::string, std::int32_t> catalog_;
+    const std::string catalog_fingerprint_;
+    const std::string semantic_contract_hash_;
+};
 
 py::dict semantic_projection_from_native_snapshots(
     const NativeSemanticSnapshots& snapshots,
@@ -1627,7 +1662,7 @@ public:
         return std::make_shared<tft::NativeDecisionContext>(handle.shared_snapshot());
     }
 
-    py::dict semantic_projection(const py::dict& catalog_map, const std::string& contract_hash) {
+    py::dict semantic_projection(const NativeSemanticCatalog& catalog) {
         NativeSemanticSnapshots snapshots;
         snapshots.reserve(contexts_.size());
         for (const auto& context : contexts_) {
@@ -1635,9 +1670,9 @@ public:
                 context["native_state_snapshot"]);
             snapshots.push_back(handle.shared_snapshot());
         }
-        const auto catalog = semantic_catalog_from_mapping(catalog_map);
         return semantic_projection_from_native_snapshots(
-            snapshots, catalog, contract_hash, py::cast(shared_from_this()));
+            snapshots, catalog.entries(), catalog.semantic_contract_hash(),
+            py::cast(shared_from_this()));
     }
 
     py::dict terminal_snapshot(std::size_t index) const {
@@ -1783,14 +1818,14 @@ public:
     // One aggregate boundary for policy inputs and the complete auxiliary
     // decision context. Numeric carriers remain pinned views; cold-path
     // context handles retain their native snapshot ownership.
-    py::dict ppo_input(const py::dict& catalog_map, const std::string& contract_hash) {
+    py::dict ppo_input(const NativeSemanticCatalog& catalog) {
         py::dict result;
         result["contract_id"] = "tft.native-ppo-input";
         result["contract_version"] = 1;
         result["kind"] = kind_;
         result["observations"] = observations_;
         result["action_masks"] = action_masks_;
-        result["semantic_projection"] = semantic_projection(catalog_map, contract_hash);
+        result["semantic_projection"] = semantic_projection(catalog);
 
         // The indexed owner retains only compact per-lobby records; it does
         // not retain this batch or its full native snapshots.
@@ -1930,16 +1965,16 @@ public:
     py::array terminal_rounds() const { return transition_->terminal_rounds(); }
     std::shared_ptr<NativeDecisionBatch> transition() const { return transition_; }
     std::shared_ptr<NativeDecisionBatch> next_state() const { return next_state_; }
-    py::dict semantic_projection(const py::dict& catalog_map, const std::string& contract_hash) {
-        return next_state_->semantic_projection(catalog_map, contract_hash);
+    py::dict semantic_projection(const NativeSemanticCatalog& catalog) {
+        return next_state_->semantic_projection(catalog);
     }
     std::shared_ptr<tft::NativeDecisionContext> native_context(std::size_t lobby) const {
         return next_state_->native_context(lobby);
     }
     py::dict action_context(std::size_t lobby) { return transition_->action_context(lobby); }
     py::dict rollout_action_context(std::size_t lobby) { return transition_->rollout_action_context(lobby); }
-    py::dict ppo_input(const py::dict& catalog_map, const std::string& contract_hash) {
-        py::dict result = next_state_->ppo_input(catalog_map, contract_hash);
+    py::dict ppo_input(const NativeSemanticCatalog& catalog) {
+        py::dict result = next_state_->ppo_input(catalog);
         result["kind"] = "step";
         result["rollout_action_contexts"] = transition_->rollout_action_context_batch();
         result["rewards"] = transition_->rewards();
@@ -2701,6 +2736,12 @@ PYBIND11_MODULE(tft_engine, module) {
         .def("__len__", &NativeRolloutActionContextBatch::size)
         .def("__getitem__", &NativeRolloutActionContextBatch::at, py::arg("lobby_index"));
 
+    py::class_<NativeSemanticCatalog, std::shared_ptr<NativeSemanticCatalog>>(module, "NativeSemanticCatalog")
+        .def(py::init<const py::dict&, const std::string&, const std::string&>(),
+            py::arg("catalog_map"), py::arg("catalog_fingerprint"), py::arg("semantic_contract_hash"))
+        .def_property_readonly("catalog_fingerprint", &NativeSemanticCatalog::catalog_fingerprint)
+        .def_property_readonly("semantic_contract_hash", &NativeSemanticCatalog::semantic_contract_hash);
+
     py::class_<NativeDecisionBatch, std::shared_ptr<NativeDecisionBatch>>(module, "NativeDecisionBatch")
         .def_property_readonly("contract_id", [](const NativeDecisionBatch&) { return "tft.native-decision-batch"; })
         .def_property_readonly("contract_version", [](const NativeDecisionBatch&) { return NativeDecisionBatch::kContractVersion; })
@@ -2728,8 +2769,8 @@ PYBIND11_MODULE(tft_engine, module) {
         .def("lobby_result", &NativeDecisionBatch::lobby_result, py::arg("index"))
         .def_property_readonly("lobby_results", &NativeDecisionBatch::lobby_results)
         .def("action_context", &NativeDecisionBatch::action_context, py::arg("lobby_index"))
-        .def("semantic_projection", &NativeDecisionBatch::semantic_projection, py::arg("catalog_map"), py::arg("contract_hash"))
-        .def("ppo_input", &NativeDecisionBatch::ppo_input, py::arg("catalog_map"), py::arg("contract_hash"))
+        .def("semantic_projection", &NativeDecisionBatch::semantic_projection, py::arg("catalog"))
+        .def("ppo_input", &NativeDecisionBatch::ppo_input, py::arg("catalog"))
         .def("native_context", &NativeDecisionBatch::native_context, py::arg("lobby_index"))
         .def("__len__", &NativeDecisionBatch::size)
         .def("__getitem__", &NativeDecisionBatch::lobby_result);
@@ -2764,8 +2805,8 @@ PYBIND11_MODULE(tft_engine, module) {
         .def_property_readonly("lobby_results", &NativeAutoResetBatch::lobby_results)
         .def("action_context", &NativeAutoResetBatch::action_context, py::arg("lobby_index"))
         .def("rollout_action_context", &NativeAutoResetBatch::rollout_action_context, py::arg("lobby_index"))
-        .def("semantic_projection", &NativeAutoResetBatch::semantic_projection, py::arg("catalog_map"), py::arg("contract_hash"))
-        .def("ppo_input", &NativeAutoResetBatch::ppo_input, py::arg("catalog_map"), py::arg("contract_hash"))
+        .def("semantic_projection", &NativeAutoResetBatch::semantic_projection, py::arg("catalog"))
+        .def("ppo_input", &NativeAutoResetBatch::ppo_input, py::arg("catalog"))
         .def("native_context", &NativeAutoResetBatch::native_context, py::arg("lobby_index"))
         .def("__len__", &NativeAutoResetBatch::size)
         .def("__getitem__", &NativeAutoResetBatch::lobby_result);
