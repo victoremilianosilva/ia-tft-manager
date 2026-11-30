@@ -188,7 +188,6 @@ def _run_native_ppo_identity_replay(
             action_dims=list(ACTION_DIMS),
             hidden_size=32,
             semantic_vocab_size=catalog_identity(champion_id_map)["vocab_size"],
-            require_semantic_state=True,
         ).eval()
         trace = []
         seen_rounds = set()
