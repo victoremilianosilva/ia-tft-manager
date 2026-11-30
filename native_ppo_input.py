@@ -88,7 +88,6 @@ class NativePPOInputBatch:
     contract_hash: str
     action_contexts: Sequence[object] = ()
     decision_contexts: Sequence[object] = ()
-    spatial_contexts: Sequence[object] = ()
     rollout_action_contexts: Sequence[Mapping] = ()
 
     @classmethod
@@ -108,13 +107,11 @@ class NativePPOInputBatch:
         )
         action_contexts = payload.get("action_contexts", ())
         decision_contexts = payload.get("decision_contexts", ())
-        spatial_contexts = payload.get("spatial_contexts", ())
         rollout_action_contexts = payload.get("rollout_action_contexts", ())
         lobby_count = base.observations.shape[0] // PLAYERS_PER_LOBBY
         for name, values in (
             ("action_contexts", action_contexts),
             ("decision_contexts", decision_contexts),
-            ("spatial_contexts", spatial_contexts),
         ):
             allowed_lengths = (
                 (0, lobby_count)
@@ -129,17 +126,6 @@ class NativePPOInputBatch:
                 raise TypeError(
                     f"Native PPO {name} must contain {allowed_lengths} lobby rows."
                 )
-        # The C++ producer emits exactly eight handles for every lobby.
-        # Validate the outer lobby count above and one representative row here;
-        # avoid a Python loop over lobbies on every PPO decision.
-        if spatial_contexts:
-            players = spatial_contexts[0]
-            if (
-                not isinstance(players, Sequence)
-                or isinstance(players, (str, bytes))
-                or len(players) != PLAYERS_PER_LOBBY
-            ):
-                raise ValueError("Native PPO spatial context must contain eight player handles per lobby.")
         if (
             not isinstance(rollout_action_contexts, Sequence)
             or isinstance(rollout_action_contexts, (str, bytes))
@@ -171,7 +157,6 @@ class NativePPOInputBatch:
             contract_hash=base.contract_hash,
             action_contexts=action_contexts,
             decision_contexts=decision_contexts,
-            spatial_contexts=spatial_contexts,
             rollout_action_contexts=rollout_action_contexts,
         )
 
