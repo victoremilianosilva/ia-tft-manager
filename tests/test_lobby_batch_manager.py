@@ -134,6 +134,7 @@ def test_lobby_batch_manager_publishes_one_versioned_contiguous_batch():
         assert reset_batch.observations.flags.c_contiguous
         assert reset_batch.action_masks.flags.c_contiguous
         native_context = reset_batch.native_context(0)
+        assert not hasattr(reset_batch, "native_spatial_context")
         first_engine_instance_id = native_context.engine_instance_id
         first_episode_id = native_context.episode_id
         assert isinstance(native_context, native.NativeDecisionContext)
