@@ -34,7 +34,7 @@ from action_contract import ACTION_DIMS
 from ppo import PPOTrainer
 from rollout import RolloutBuffer
 from economy_finetuning.scenario_generator import (
-    SCENARIOS, decode_semantic_observation, matching_scenarios, shaped_action_reward,
+    SCENARIOS, decode_semantic_observations, matching_scenarios, shaped_action_reward,
 )
 from economy_finetuning.chain_manager import check_scenario, record_training
 from semantic_observation import catalog_identity, build_semantic_state_checkpoint_contract
@@ -334,8 +334,10 @@ def run(args):
 
                 shaped_rewards = []
                 valid = []
-                for player_id in range(PLAYERS_PER_LOBBY):
-                    state = decode_semantic_observation(semantic_state, player_id=player_id)
+                scenario_states = decode_semantic_observations(semantic_state)
+                if len(scenario_states) != PLAYERS_PER_LOBBY:
+                    raise RuntimeError("Native scenario batch must contain exactly eight player rows.")
+                for player_id, state in enumerate(scenario_states):
                     action_type = int(action_array[player_id, 0])
                     shaping, matched_ids = shaped_action_reward(
                         state, action_type, selected_scenario_id=selected_scenario.scenario_id
