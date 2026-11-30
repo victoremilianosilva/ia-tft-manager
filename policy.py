@@ -294,7 +294,7 @@ class TFTPolicy(nn.Module):
         if not isinstance(item_state, Mapping):
             raise ValueError("native semantic item state is missing")
         expected = {
-            "components": (obs.shape[0], 10),
+            "components": (obs.shape[0], self.item_component_feature_dim),
             "inventory": (obs.shape[0], 9, self.item_semantic_feature_dim),
             "recipes": (obs.shape[0], 100, self.item_semantic_feature_dim),
             "inventory_target_fit": (obs.shape[0], 9, 37),
@@ -530,23 +530,16 @@ class TFTPolicy(nn.Module):
 
     @staticmethod
     def _mask_logits(logits, mask):
-        """🛡️ Valida máscaras antes de criar uma distribuição."""
-        mask = torch.as_tensor(mask, device=logits.device)
-
+        """Apply a validated native boolean mask to one policy distribution."""
+        if not isinstance(mask, torch.Tensor) or mask.dtype != torch.bool:
+            raise TypeError("Policy logits require a native torch.bool action mask.")
+        if mask.device != logits.device:
+            raise ValueError("Policy logits and action mask must share the same device.")
         if mask.shape != logits.shape:
             raise ValueError(
                 f"Shape de máscara inválido: {tuple(mask.shape)}; "
                 f"esperado: {tuple(logits.shape)}"
             )
-
-        if mask.dtype != torch.bool:
-            if mask.is_floating_point() and not torch.isfinite(mask).all():
-                raise ValueError("A máscara contém NaN ou infinito.")
-
-            if not ((mask == 0) | (mask == 1)).all():
-                raise ValueError("A máscara deve conter somente 0 e 1.")
-
-            mask = mask.bool()
 
         # 🚫 Não permitir distribuições sem nenhuma opção válida.
         invalid_rows = ~mask.any(dim=-1)
@@ -649,7 +642,7 @@ class TFTPolicy(nn.Module):
     def _validate_semantic_state_finite(semantic_state, obs):
         """Check floating semantic inputs once at the policy call boundary."""
         if not isinstance(semantic_state, Mapping):
-            raise TypeError("native semantic_state v8 is required by TFTPolicy")
+            raise ValueError("native semantic_state v8 is required by TFTPolicy")
         numeric = semantic_state.get("numeric")
         if not isinstance(numeric, torch.Tensor) or tuple(numeric.shape) != (obs.shape[0], SEMANTIC_NUMERIC_DIM):
             raise ValueError("semantic numeric input is missing or misaligned")
