@@ -571,7 +571,14 @@ class RolloutBuffer:
                 {
                     "contract_id": context["contract_id"],
                     "contract_version": context["contract_version"],
-                    "action_traces": context.get("action_traces", context.get("action_trace")),
+                    "engine_instance_id": context["engine_instance_id"],
+                    "episode_id": context["episode_id"],
+                    "decision_sequence": context["decision_sequence"],
+                    "player_decision_sequences": context["player_decision_sequences"],
+                    "action_mask_contract_id": context["action_mask_contract_id"],
+                    "action_mask_contract_version": context["action_mask_contract_version"],
+                    "action_mask_layout": context["action_mask_layout"],
+                    "action_traces": context["action_traces"],
                     "action_outcome_events": context["action_outcome_events"],
                     "temporal_events": context["temporal_events"],
                 }
