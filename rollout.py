@@ -248,8 +248,6 @@ class RolloutBuffer:
             device=self.device,
         )
         self.optimization_valid = torch.zeros_like(self.trajectory_valid)
-        # Backwards-compatible alias for historical PPO batch eligibility.
-        self.valid = self.optimization_valid
 
         # ============================================================
         # PACKED ACTION MASKS
@@ -298,7 +296,6 @@ class RolloutBuffer:
         dones,
         values,
         masks_dict,
-        valid=None,
         semantic_state=None,
         trajectory_valid=None,
         optimization_valid=None,
@@ -332,10 +329,6 @@ class RolloutBuffer:
                 f"num_steps={self.num_steps}"
             )
 
-        if valid is not None and optimization_valid is not None:
-            raise ValueError("Use valid (legado) ou optimization_valid, não ambos.")
-        if optimization_valid is None:
-            optimization_valid = valid
         if optimization_valid is None:
             optimization_valid = torch.ones(
                 self.num_envs, dtype=torch.bool, device=self.device
