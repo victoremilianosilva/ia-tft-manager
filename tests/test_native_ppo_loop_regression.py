@@ -12,7 +12,7 @@ import torch
 
 from action_contract import MASK_SHAPES
 from policy import TFTPolicy, ACTION_DIMS
-from cpp_lobby_env import CppTFTLobbyWrapper, _NativeLobbyBatchManager
+from cpp_lobby_env import CppTFTLobbyWrapper, _NativeLobbyBatchManager, _NativeSemanticCatalog
 from vector_lobby_env import LobbyVectorEnv
 from native_ppo_input import NativePPOInputBatch
 from semantic_observation import build_semantic_state_checkpoint_contract, catalog_identity
@@ -180,7 +180,13 @@ def _run_native_ppo_identity_replay(
         env.reset(seed=seed, return_observations=False)
         champion_id_map = env.envs[0].get_champion_id_map()
         semantic_contract = build_semantic_state_checkpoint_contract(champion_id_map)
-        native_payload = env.native_ppo_input(champion_id_map, semantic_contract["sha256"])
+        catalog_identity_data = catalog_identity(champion_id_map)
+        native_catalog = _NativeSemanticCatalog(
+            champion_id_map,
+            catalog_identity_data["sha256"],
+            semantic_contract["sha256"],
+        )
+        native_payload = env.native_ppo_input(native_catalog)
         assert native_payload is not None
         current_input = NativePPOInputBatch.from_native_payload(native_payload, torch.device("cpu"))
         policy = TFTPolicy(
@@ -266,7 +272,7 @@ def _run_native_ppo_identity_replay(
 
             if bool(info.get("lobby_done", False)):
                 break
-            next_payload = env.native_ppo_input(champion_id_map, semantic_contract["sha256"])
+            next_payload = env.native_ppo_input(native_catalog)
             assert next_payload is not None
             current_input = NativePPOInputBatch.from_native_payload(next_payload, torch.device("cpu"))
 
