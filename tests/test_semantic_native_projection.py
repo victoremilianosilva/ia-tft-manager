@@ -537,7 +537,6 @@ def test_native_projection_flows_through_ppo_rollout_and_v8_checkpoint(tmp_path)
             action_dims=list(ACTION_DIMS),
             hidden_size=32,
             semantic_vocab_size=max(catalog_map.values()) + 2,
-            require_semantic_state=True,
         )
         actions, logprobs, entropy, values = policy.get_action_and_value(
             obs, masks=masks, deterministic=True, semantic_state=semantic_state
@@ -613,7 +612,6 @@ def test_native_projection_flows_through_ppo_rollout_and_v8_checkpoint(tmp_path)
             action_dims=list(ACTION_DIMS),
             hidden_size=32,
             semantic_vocab_size=max(catalog_map.values()) + 2,
-            require_semantic_state=True,
         )
         restored_policy.load_state_dict(restored_checkpoint["policy"], strict=True)
         validate_checkpoint_lineage_contract(
