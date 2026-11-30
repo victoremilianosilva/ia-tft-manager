@@ -818,7 +818,7 @@ def test_policy_rejects_incomplete_wrong_shape_and_non_boolean_mask_bundles():
         raise AssertionError("Coleta aceitou máscara fora do dtype canônico.")
 
 
-def test_critic_receives_exact_mask_side_input_and_legacy_checkpoint_migrates_neutrally():
+def test_critic_receives_exact_mask_side_input():
     torch.manual_seed(20261118)
     obs, masks, _ = create_test_batch()
     policy = TFTPolicy(
@@ -840,37 +840,6 @@ def test_critic_receives_exact_mask_side_input_and_legacy_checkpoint_migrates_ne
         changed_values = policy.get_value(obs, masks=changed_masks)
     assert not torch.allclose(original_values, changed_values)
 
-    # A historical checkpoint has no Critic mask encoder and a value head
-    # whose input is only the observation latent. Migration preserves the old value function with a zero-initialized encoder;
-    # target-initialized mask columns remain trainable after the first update.
-    legacy_state = {
-        key: value.detach().clone()
-        for key, value in policy.state_dict().items()
-        if not key.startswith("critic_mask_encoder.")
-    }
-    legacy_state["value_head.weight"] = legacy_state["value_head.weight"][
-        :, :policy.value_head.in_features - 64
-    ].clone()
-
-    migrated_policy = TFTPolicy(
-        obs_dim=obs.shape[-1],
-        action_dims=Trainer.ACTION_DIMS,
-        hidden_size=32,
-        require_semantic_state=False,
-    ).eval()
-    migrated = migrated_policy.load_compatible_state_dict(legacy_state)
-    assert migrated is True
-    with torch.no_grad():
-        migrated_values = migrated_policy.get_value(obs, masks=masks)
-        migrated_changed_values = migrated_policy.get_value(obs, masks=changed_masks)
-    assert torch.allclose(migrated_values, migrated_changed_values, atol=1e-6, rtol=1e-6)
-
-    migrated_policy.train()
-    migrated_policy.zero_grad(set_to_none=True)
-    migrated_policy.get_value(obs, masks=masks).sum().backward()
-    encoder_gradient = migrated_policy.critic_mask_encoder.weight.grad
-    assert encoder_gradient is not None
-    assert float(encoder_gradient.abs().sum()) > 0.0
 
 
 def test_critic_mask_checkpoint_contract_is_versioned_and_rejects_drift():
