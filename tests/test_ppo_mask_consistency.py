@@ -429,6 +429,7 @@ def test_ppo_compute_loss_with_conditional_masks():
         advantages=advantages,
         returns=returns,
         masks=masks,
+        semantic_state=_empty_semantic_state(batch_size),
     )
 
     loss = result[0]
