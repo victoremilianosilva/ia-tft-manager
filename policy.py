@@ -246,10 +246,10 @@ class TFTPolicy(nn.Module):
             ],
             dim=-1,
         )
-        global_features = self.semantic_encoder[0:2](semantic_input)
-        combined = torch.cat([cnn_features, global_features], dim=-1)
+        semantic_hidden = self.semantic_encoder[0:2](semantic_input)
+        combined = torch.cat([cnn_features, semantic_hidden], dim=-1)
         latent = self.fusion(combined)
-        return latent + self.semantic_encoder(semantic_input)
+        return latent + self.semantic_encoder[2](semantic_hidden)
 
     @staticmethod
     def _semantic_entity_features(semantic_state, obs):
