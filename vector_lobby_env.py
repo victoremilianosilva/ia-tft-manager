@@ -30,9 +30,7 @@ class LobbyVectorEnv:
 
     def _validate_native_batch(self, native_batch):
         """Validate the single native batch without rebuilding a list of lobby dicts."""
-        contract_id = getattr(native_batch, "contract_id", None)
-        if contract_id is None:
-            raise RuntimeError("LobbyVectorEnv requires the native NativeDecisionBatch contract.")
+        contract_id = native_batch.contract_id
         if contract_id not in ("tft.native-decision-batch", "tft.native-auto-reset-batch"):
             raise RuntimeError(f"Contrato nativo desconhecido: {contract_id!r}")
         if int(native_batch.contract_version) != 1:
@@ -53,9 +51,7 @@ class LobbyVectorEnv:
 
     def _invalidate_all_wrapper_snapshots(self):
         for env in self.envs:
-            invalidate = getattr(env, "_invalidate_current_snapshot", None)
-            if callable(invalidate):
-                invalidate()
+            env._invalidate_current_snapshot()
 
     def reset(self, seed=None, *, return_observations=True):
         """Reset all native Engines and borrow the aggregate observation carrier."""
@@ -73,7 +69,6 @@ class LobbyVectorEnv:
             self._last_native_batch = native_batch
             # The Trainer consumes the aggregate native carrier directly.
             # Do not expand per-lobby wrapper snapshots on its hot reset path;
-            # compatibility callers that need wrapper state use the public reset path.
             if return_observations:
                 for index, env in enumerate(self.envs):
                     env._consume_reset_result(
@@ -120,29 +115,21 @@ class LobbyVectorEnv:
     def native_ppo_input(self, catalog_map, contract_hash):
         """Return transition action facts paired with the native next-state PPO carriers."""
         batch = self._last_native_batch
-        producer = getattr(batch, "ppo_input", None) if batch is not None else None
-        if not callable(producer):
-            return None
+        if batch is None:
+            raise RuntimeError("Native PPO input requires the current native batch.")
         # NativeAutoResetBatch keeps transition provenance and next-state
         # identity in separate native owners, including mixed terminal rows.
-        payload = producer(catalog_map, contract_hash)
+        payload = batch.ppo_input(catalog_map, contract_hash)
         if os.environ.get("TFT_ABLATE_ITEM_ACTIONS") == "1":
             # Preserve native contexts and semantic projection; replace only
             # the packed legality carrier with the explicit ablation view.
             payload["action_masks"] = self.get_packed_action_masks_batch()
         return payload
 
-    def supports_native_action_batch(self):
-        """Whether the vector can submit one contiguous action carrier to C++."""
-        return (
-            self._batch_manager is not None
-            and callable(getattr(self._batch_manager, "step_array_autoreset", None))
-        )
-
     def get_terminal_results_batch(self):
         """Borrow normalized terminal facts from the native StepResult batch."""
         batch = self._last_native_batch
-        if batch is None or getattr(batch, "kind", None) != "step":
+        if batch is None or batch.kind != "step":
             raise RuntimeError("Native terminal results require the current StepResult batch.")
         placements = np.asarray(batch.terminal_placements)
         ranking = np.asarray(batch.terminal_ranking)
@@ -154,7 +141,7 @@ class LobbyVectorEnv:
             raise TypeError("Native terminal-result carriers must use int32.")
         return placements, ranking, rounds
 
-    def get_lobby_done_batch(self, infos=None):
+    def get_lobby_done_batch(self):
         """Expose one lobby-done flag per row from the native step carrier."""
         batch = self._last_native_batch
         if batch is not None:
@@ -166,34 +153,7 @@ class LobbyVectorEnv:
 
     def get_anti_loop_metrics(self):
         """Return lobby-wide anti-loop counters through one native batch call."""
-        native_getter = getattr(self._batch_manager, "anti_loop_metrics", None)
-        if callable(native_getter):
-            return dict(native_getter())
-
-        raise RuntimeError("Native anti-loop metrics are unavailable without LobbyBatchManager.")
-
-    def get_snapshot_metadata(self):
-        """Materialize current native snapshot metadata only for explicit compatibility callers."""
-        batch = self._last_native_batch
-        if batch is not None:
-            state_batch = (
-                batch.next_state
-                if getattr(batch, "contract_id", None) == "tft.native-auto-reset-batch"
-                else batch
-            )
-            snapshots = []
-            for index, env in enumerate(self.envs):
-                metadata = type(env)._copy_snapshot_metadata(
-                    state_batch.lobby_result(index)["decision_snapshot"]
-                )
-                metadata["player_identity_envelopes"] = build_player_identity_envelopes(metadata)
-                snapshots.append(metadata)
-            return snapshots
-        snapshots = []
-        for env in self.envs:
-            getter = getattr(env, "get_snapshot_metadata", None)
-            snapshots.append(dict(getter()) if callable(getter) else None)
-        return snapshots
+        return dict(self._batch_manager.anti_loop_metrics())
 
     def step(self, actions, *, return_observations=True, return_infos=True):
         """
@@ -221,7 +181,7 @@ class LobbyVectorEnv:
                 f"esperava {self.num_envs}."
             )
 
-        if isinstance(actions, np.ndarray) and self.supports_native_action_batch():
+        if isinstance(actions, np.ndarray):
             try:
                 expected_shape = (
                     self.num_envs,
@@ -236,10 +196,7 @@ class LobbyVectorEnv:
                 if not actions.flags.c_contiguous:
                     raise ValueError("Native action batch must be C-contiguous.")
 
-                native_step = getattr(self._batch_manager, "step_array_autoreset", None)
-                if not callable(native_step):
-                    raise RuntimeError("Native LobbyBatchManager lacks the auto-reset batch contract.")
-                native_batch = native_step(actions)
+                native_batch = self._batch_manager.step_array_autoreset(actions)
                 self._last_native_batch = native_batch
                 if not self._validate_native_batch(native_batch):
                     raise RuntimeError("NativeDecisionBatch returned an invalid step carrier.")
@@ -273,10 +230,4 @@ class LobbyVectorEnv:
         )
 
     def close(self):
-        if self._batch_manager is not None:
-            self._batch_manager.close()
-            return
-        for env in self.envs:
-            close_method = getattr(env, "close", None)
-            if callable(close_method):
-                close_method()
+        self._batch_manager.close()
