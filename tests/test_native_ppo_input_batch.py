@@ -245,8 +245,11 @@ def test_packed_action_mask_views_are_lazy_contract_mapping_over_one_owner():
 
     assert set(masks) == set(MASK_SHAPES)
     assert len(masks) == len(MASK_SHAPES)
-    assert masks["type_mask"].shape == (16, 9)
-    assert masks["type_mask"][3, 0]
+    type_view = masks["type_mask"]
+    assert type_view.shape == (16, 9)
+    assert type_view[3, 0]
+    assert masks["type_mask"] is type_view
+    assert masks._views.count(None) == len(MASK_SHAPES) - 1
     assert masks["shop_mask"].shape == (16, 5)
     assert masks["bench_source_mask"].shape == (16, 9)
     assert masks["type_mask"].untyped_storage().data_ptr() == packed.untyped_storage().data_ptr()
