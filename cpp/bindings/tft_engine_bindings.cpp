@@ -1690,7 +1690,6 @@ public:
         result["action_masks"] = action_masks_;
         result["semantic_projection"] = semantic_projection(catalog_map, contract_hash);
 
-        py::list action_contexts;
         py::list rollout_action_contexts;
         py::list decision_contexts;
         for (std::size_t lobby = 0; lobby < contexts_.size(); ++lobby) {
@@ -1698,7 +1697,6 @@ public:
             // executed action and therefore publish an empty action-context
             // collection rather than synthesizing a placeholder mapping.
             if (kind_ == "step") {
-                action_contexts.append(action_context(lobby));
                 rollout_action_contexts.append(rollout_action_context(lobby));
             }
             // Spatial contexts are available lazily from each decision
@@ -1706,7 +1704,6 @@ public:
             // when the current PPO/rollout path only needs decision identity.
             decision_contexts.append(native_context(lobby));
         }
-        result["action_contexts"] = std::move(action_contexts);
         if (kind_ == "step")
             result["rollout_action_contexts"] = std::move(rollout_action_contexts);
         result["decision_contexts"] = std::move(decision_contexts);
@@ -1833,13 +1830,10 @@ public:
     py::dict ppo_input(const py::dict& catalog_map, const std::string& contract_hash) {
         py::dict result = next_state_->ppo_input(catalog_map, contract_hash);
         result["kind"] = "step";
-        py::list action_contexts;
         py::list rollout_action_contexts;
         for (std::size_t lobby = 0; lobby < size(); ++lobby) {
-            action_contexts.append(transition_->action_context(lobby));
             rollout_action_contexts.append(transition_->rollout_action_context(lobby));
         }
-        result["action_contexts"] = std::move(action_contexts);
         result["rollout_action_contexts"] = std::move(rollout_action_contexts);
         result["rewards"] = transition_->rewards();
         result["action_rewards"] = transition_->action_rewards();
