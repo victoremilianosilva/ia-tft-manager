@@ -594,7 +594,7 @@ def test_evaluation_artifact_writer_rejects_missing_or_mismatched_manifest(tmp_p
         write_paired_evaluation_artifacts(result, manifest, tmp_path / "mismatch")
 
 
-def test_paired_evaluator_requires_trait_embedding_for_semantic_v6_checkpoint():
+def test_paired_evaluator_requires_complete_native_semantic_encoder():
     from action_contract import (
         CRITIC_MASK_FEATURE_DIM,
         CRITIC_MASK_EMBED_DIM,
@@ -632,5 +632,5 @@ def test_paired_evaluator_requires_trait_embedding_for_semantic_v6_checkpoint():
         key: value for key, value in state.items()
         if key != "semantic_trait_embedding.weight"
     }
-    with pytest.raises(ValueError, match="encoder semântico parcial"):
+    with pytest.raises(ValueError, match="encoder semântico completo"):
         validate_evaluation_checkpoint_contracts(incomplete, catalog_map)
