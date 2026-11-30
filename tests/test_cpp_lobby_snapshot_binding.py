@@ -507,13 +507,13 @@ def test_step_masks_are_taken_from_same_native_snapshot(monkeypatch):
             "handler_applied": True,
             "status_reason": "applied",
         }
-        metadata = info["decision_snapshot"]
+        metadata = info["next_snapshot"]
         assert metadata["engine_instance_id"] == f"fake-engine-{id(lobby._engine)}"
         assert metadata["episode_id"] == 1
         assert metadata["decision_sequence"] == 2
         assert metadata["player_decision_sequences"] == [2] * 8
         assert metadata["native_state_snapshot"]["snapshot_sequence"] == 2
-        assert lobby.get_snapshot_metadata() == info["decision_snapshot"]
+        assert lobby.get_snapshot_metadata() == info["next_snapshot"]
         assert lobby._engine.mask_reads == 0
     finally:
         lobby.close()
@@ -1045,7 +1045,7 @@ def test_published_step_snapshot_isolated_and_source_survives_later_steps(monkey
         _, _, _, first_info = lobby.step(
             [[6, 0, 0, 0, 0, 0] for _ in range(8)]
         )
-        first_snapshot = first_info["decision_snapshot"]
+        first_snapshot = first_info["next_snapshot"]
         first_snapshot["native_state_snapshot"]["players"][0]["board"].clear()
 
         retained = lobby.get_snapshot_metadata()
@@ -1058,7 +1058,7 @@ def test_published_step_snapshot_isolated_and_source_survives_later_steps(monkey
         second_event = second_info["action_outcome_events"][0]
         assert second_event["source_player_decision_sequence"] == 2
         assert second_event["outcome_player_decision_sequence"] == 3
-        assert second_info["decision_snapshot"]["decision_sequence"] == 3
+        assert second_info["next_snapshot"]["decision_sequence"] == 3
         assert second_info["reward_audit"]["decision_sequence"] == 3
     finally:
         lobby.close()
@@ -1245,7 +1245,7 @@ def test_native_binding_pins_snapshot_and_defers_unused_combat_rows():
         assert "combat_damage_events" in full_audit
         assert "combat_attack_events" in full_audit
         assert "combat_death_events" in full_audit
-        assert info["decision_snapshot"]["decision_sequence"] > source_sequence
+        assert info["next_snapshot"]["decision_sequence"] > source_sequence
     finally:
         lobby.close()
 

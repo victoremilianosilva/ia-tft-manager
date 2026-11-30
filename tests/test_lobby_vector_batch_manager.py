@@ -237,8 +237,8 @@ def test_lobby_vector_batch_path_matches_individual_wrapper_path():
             )
             assert batch_info["round"] == individual_info["round"]
             assert batch_info["stage"] == individual_info["stage"]
-            assert batch_info["step_result_snapshot"]["episode_id"] == individual_info["decision_snapshot"]["episode_id"]
-            assert batch_info["step_result_snapshot"]["decision_sequence"] == individual_info["decision_snapshot"]["decision_sequence"]
+            assert batch_info["step_result_snapshot"]["episode_id"] == individual_info["next_snapshot"]["episode_id"]
+            assert batch_info["step_result_snapshot"]["decision_sequence"] == individual_info["next_snapshot"]["decision_sequence"]
             assert batch_info["action_traces"] == individual_info["action_trace"]
     finally:
         batch.close()
@@ -317,10 +317,10 @@ def test_lobby_vector_batch_parity_includes_reward_provenance_and_action_events(
             assert _without_instance_identifiers(batch_info["action_traces"]) == _without_instance_identifiers(single_info["action_traces"])
             for field in ("action_rewards", "combat_rewards", "placement_rewards"):
                 np.testing.assert_array_equal(batch_info[field], single_info[field])
-            assert batch_info["step_result_snapshot"]["episode_id"] == single_info["decision_snapshot"]["episode_id"]
-            assert batch_info["step_result_snapshot"]["decision_sequence"] == single_info["decision_snapshot"]["decision_sequence"]
-            assert batch_info["next_snapshot"]["episode_id"] == single_info["decision_snapshot"]["episode_id"]
-            assert batch_info["next_snapshot"]["decision_sequence"] == single_info["decision_snapshot"]["decision_sequence"]
+            assert batch_info["step_result_snapshot"]["episode_id"] == single_info["next_snapshot"]["episode_id"]
+            assert batch_info["step_result_snapshot"]["decision_sequence"] == single_info["next_snapshot"]["decision_sequence"]
+            assert batch_info["next_snapshot"]["episode_id"] == single_info["next_snapshot"]["episode_id"]
+            assert batch_info["next_snapshot"]["decision_sequence"] == single_info["next_snapshot"]["decision_sequence"]
             assert _without_instance_identifiers(batch_info["action_outcome_events"]) == _without_instance_identifiers(single_info["action_outcome_events"])
             temporal_ids = {event["event_id"] for event in batch_info["temporal_events"]}
             assert len(temporal_ids) == len(batch_info["temporal_events"])

@@ -52,7 +52,7 @@ def test_native_lobby_adapter_executes_a_step():
             if event["event_type"] == "action_outcome"
         }
         assert {event["event_id"] for event in info["action_outcome_events"]} == action_temporal
-        snapshot = info["decision_snapshot"]["native_state_snapshot"]
+        snapshot = info["next_snapshot"]["native_state_snapshot"]
         assert snapshot["temporal_contract_id"] == "tft.engine.temporal-history"
         assert snapshot["temporal_contract_version"] == 1
         assert snapshot["contract_version"] == 7
@@ -77,7 +77,7 @@ def test_native_lobby_adapter_executes_a_step():
             assert event["action_type"] == 6
             assert event["handler_applied"] is True
             assert event["status_reason"] == "applied"
-            assert event["outcome_player_decision_sequence"] == info["decision_snapshot"]["player_decision_sequences"][player_id]
+            assert event["outcome_player_decision_sequence"] == info["next_snapshot"]["player_decision_sequences"][player_id]
     finally:
         lobby.close()
 
@@ -410,7 +410,7 @@ def test_native_temporal_history_links_delayed_economy_and_resets_by_episode():
         assert any(event["event_type"] == "round_transition" and event["scope"] == "lobby"
                    for event in last_info["temporal_events"])
 
-        old_episode = last_info["decision_snapshot"]["episode_id"]
+        old_episode = last_info["next_snapshot"]["episode_id"]
         lobby.reset(seed=902)
         reset_snapshot = lobby._engine.get_audit_snapshot()
         assert reset_snapshot["episode_id"] == old_episode + 1
@@ -433,7 +433,7 @@ def test_native_temporal_history_is_bounded_and_expires_old_rounds():
             if done:
                 break
         assert last_info is not None
-        snapshot = last_info["decision_snapshot"]["native_state_snapshot"]
+        snapshot = last_info["next_snapshot"]["native_state_snapshot"]
         history = snapshot["temporal_events"]
         assert len(history) <= snapshot["temporal_retention_events"] == 256
         assert snapshot["temporal_history_complete"] is False

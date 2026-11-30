@@ -1363,7 +1363,7 @@ class CppTFTLobbyWrapper:
             "action_context": action_context,
             "rollout_action_context": result.get("rollout_action_context"),
             "action_traces": action_traces,
-            "decision_snapshot": copy.deepcopy(self._last_snapshot_metadata),
+            "next_snapshot": copy.deepcopy(self._last_snapshot_metadata),
             "round": int(result.get("round", 0)),
             "stage": int(result.get("stage", 1)),
             "lobby_done": bool(result.get("lobby_done", False)),
