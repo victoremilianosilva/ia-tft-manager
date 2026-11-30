@@ -900,10 +900,23 @@ class RolloutBuffer:
     # BATCHES
     # =================================================================
 
+    def optimization_indices(self):
+        """Return the flat eligible-transition indices for the current rollout."""
+        if self.ptr <= 0:
+            raise RuntimeError(
+                "Não é possível gerar batches: RolloutBuffer está vazio."
+            )
+        return torch.nonzero(
+            self.optimization_valid[:self.ptr].reshape(-1),
+            as_tuple=False,
+        ).squeeze(-1)
+
     def get_batches(
         self,
         batch_size,
         normalize_advantages=False,
+        *,
+        valid_indices=None,
     ):
         """
         Gera mini-lotes contendo exclusivamente transições válidas.
@@ -917,14 +930,23 @@ class RolloutBuffer:
                 "Não é possível gerar batches: RolloutBuffer está vazio."
             )
 
+        if batch_size <= 0:
+            raise ValueError("batch_size deve ser > 0.")
+
         steps = self.ptr
         total_transitions = steps * self.num_envs
 
-        # 🔎 Seleciona apenas experiências válidas.
-        valid_indices = torch.nonzero(
-            self.optimization_valid[:steps].reshape(-1),
-            as_tuple=False,
-        ).squeeze(-1)
+        # Resolve eligibility once per PPO update; each epoch still draws a
+        # fresh permutation of this immutable index set.
+        if valid_indices is None:
+            valid_indices = self.optimization_indices()
+        elif (
+            not isinstance(valid_indices, torch.Tensor)
+            or valid_indices.dtype != torch.long
+            or valid_indices.device != self.device
+            or valid_indices.ndim != 1
+        ):
+            raise TypeError("valid_indices must be a one-dimensional device-local int64 tensor.")
 
         if valid_indices.numel() == 0:
             return
