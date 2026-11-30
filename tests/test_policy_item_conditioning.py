@@ -1,9 +1,12 @@
 import torch
 
 from policy import TFTPolicy
+from semantic_fixtures import semantic_policy_state
+
+ACTION_DIMS = [9, 5, 9, 28, 28, 28]
+
 
 def _complete_mask_bundle(masks, batch_size, device="cpu"):
-    """Build full native mask snapshots for focused Policy unit fixtures."""
     shapes = {
         "type_mask": (9,), "shop_mask": (5,), "bench_source_mask": (9,),
         "board_target_mask": (28,), "board_source_mask": (28,),
@@ -16,49 +19,35 @@ def _complete_mask_bundle(masks, batch_size, device="cpu"):
         key: torch.zeros((batch_size, *shape), dtype=torch.bool, device=device)
         for key, shape in shapes.items()
     }
-    # PASS is the safe neutral action for fixture rows that do not target a branch.
     result["type_mask"][:, 6] = True
-    for key, value in masks.items():
-        result[key] = value
+    result.update(masks)
     return result
 
 
-
-ACTION_DIMS = [9, 5, 9, 28, 28, 28]
-
-
-def _policy_with_native_item_block():
-    hidden = 64
-    candidate_dim = (ACTION_DIMS[2] + ACTION_DIMS[1]) * 6
-    item_dim = 10 + 9 * 17 + 100 * 17 + 37 * 17 + (9 + 100) * 37
-    anvil_dim = 3 + 9 * 11
-    obs_dim = 10 + 4 * 7 * 5 + anvil_dim + item_dim + candidate_dim
-    policy = TFTPolicy(obs_dim=obs_dim, action_dims=ACTION_DIMS, hidden_size=hidden, require_semantic_state=False)
-    return policy, torch.zeros(1, obs_dim)
+def _policy_with_native_item_state():
+    policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=64)
+    obs = torch.zeros(1, 1, dtype=torch.float32)
+    semantic = semantic_policy_state(1)
+    return policy, obs, semantic
 
 
-def test_item_observation_exposes_components_inventory_recipes_and_all_targets():
-    policy, obs = _policy_with_native_item_block()
-    candidate_dim = policy.candidate_observation_dim
-    item_dim = policy.item_state_observation_dim
-    start = obs.shape[-1] - candidate_dim - item_dim
-    obs[0, start] = 0.5  # component count feature
-    anvil_start = start - policy.item_anvil_observation_dim
-    obs[0, anvil_start + 3] = 0.3  # first anvil option semantic feature
-    obs[0, start + 10] = 0.75  # first bag item semantic feature
-    recipe_start = start + 10 + 9 * 17
-    obs[0, recipe_start + 4 * 17 + 2] = 0.6  # recipe [0,4], AP feature
-    target_start = recipe_start + 100 * 17
-    obs[0, target_start + 28 * 17 + 4 + 1] = 1.0  # first bench target role
-    inventory_fit_start = target_start + 37 * 17
-    recipe_fit_start = inventory_fit_start + 9 * 37
-    obs[0, inventory_fit_start + 2 * 37 + 4] = 0.7
-    obs[0, recipe_fit_start + 5 * 37 + 6] = 0.8
+def test_native_item_state_exposes_components_inventory_recipes_and_all_targets():
+    policy, obs, semantic = _policy_with_native_item_state()
+    item_state = semantic["items"]
+    entities = semantic["numeric"][:, 70:70 + 42 * 45].view(1, 42, 45)
+
+    item_state["components"][0, 0] = 0.5
+    item_state["anvil_options"][0, 0, 0] = 0.3
+    item_state["inventory"][0, 0, 0] = 0.75
+    item_state["recipes"][0, 4, 2] = 0.6
+    entities[0, 28, 12 + 5] = 1.0
+    item_state["inventory_target_fit"][0, 2, 4] = 0.7
+    item_state["recipe_target_fit"][0, 5, 6] = 0.8
 
     (
         components, inventory, recipes, targets,
         inventory_target_fit, recipe_target_fit, anvil_options, pending_anvil, anvil_kind_features,
-    ) = policy._item_state_features(obs)
+    ) = policy._item_state_features(obs, semantic_state=semantic)
 
     assert components.shape == (1, 10)
     assert inventory.shape == (1, 9, 17)
@@ -76,12 +65,12 @@ def test_item_observation_exposes_components_inventory_recipes_and_all_targets()
     assert torch.isclose(recipe_target_fit[0, 5, 6], torch.tensor(0.8), atol=1e-6)
     assert torch.isclose(anvil_options[0, 0, 0], torch.tensor(0.3), atol=1e-6)
     assert pending_anvil.tolist() == [False]
-    assert policy.encode(obs).shape == (1, 64)
+    assert policy.encode(obs, semantic_state=semantic).shape == (1, 64)
 
 
 def test_item_target_scorer_uses_each_candidates_role_and_position_features():
-    policy, _ = _policy_with_native_item_block()
-    conditioned = torch.zeros(1, 64 + ACTION_DIMS[0] * 0 + 9)
+    policy, _, _ = _policy_with_native_item_state()
+    conditioned = torch.zeros(1, 64 + ACTION_DIMS[0])
     target_context = torch.zeros(1, 20)
     item_features = torch.zeros(1, 17)
     target_features = torch.zeros(1, 37, 17)
@@ -94,15 +83,15 @@ def test_item_target_scorer_uses_each_candidates_role_and_position_features():
         first.weight.zero_()
         first.bias.zero_()
         target_feature_start = conditioned.shape[-1] + target_context.shape[-1] + item_features.shape[-1]
-        first.weight[0, target_feature_start + 1] = 0.2  # board/bench location
-        first.weight[0, target_feature_start + 5] = 1.0  # role one-hot
+        first.weight[0, target_feature_start + 1] = 0.2
+        first.weight[0, target_feature_start + 5] = 1.0
         last.weight.zero_()
         last.bias.zero_()
         last.weight[0, 0] = 1.0
-        target_features[0, 0, 1] = 1.0  # board
-        target_features[0, 0, 5] = 0.1  # role score
-        target_features[0, 1, 2] = 1.0  # bench
-        target_features[0, 1, 5] = 0.9  # role score
+        target_features[0, 0, 1] = 1.0
+        target_features[0, 0, 5] = 0.1
+        target_features[0, 1, 2] = 1.0
+        target_features[0, 1, 5] = 0.9
 
     logits = policy._item_target_logits(
         conditioned, target_context, item_features, target_features,
@@ -112,7 +101,7 @@ def test_item_target_scorer_uses_each_candidates_role_and_position_features():
 
 
 def test_target_scorer_uses_exact_item_to_unit_compatibility():
-    policy, _ = _policy_with_native_item_block()
+    policy, _, _ = _policy_with_native_item_state()
     conditioned = torch.zeros(1, 64 + ACTION_DIMS[0])
     target_context = torch.zeros(1, 20)
     item_features = torch.zeros(1, 17)
@@ -127,7 +116,7 @@ def test_target_scorer_uses_exact_item_to_unit_compatibility():
         policy.item_target_head.bias.zero_()
         first.weight.zero_()
         first.bias.zero_()
-        first.weight[0, -1] = 1.0  # exact item-to-target fit scalar
+        first.weight[0, -1] = 1.0
         last.weight.zero_()
         last.bias.zero_()
         last.weight[0, 0] = 1.0
@@ -140,7 +129,7 @@ def test_target_scorer_uses_exact_item_to_unit_compatibility():
 
 
 def test_inventory_candidate_scorer_uses_item_semantics():
-    policy, _ = _policy_with_native_item_block()
+    policy, _, _ = _policy_with_native_item_state()
     conditioned = torch.zeros(1, 64 + ACTION_DIMS[0])
     inventory_features = torch.zeros(1, 9, 17)
     inventory_features[0, 0, 0] = 0.1
@@ -165,7 +154,7 @@ def test_inventory_candidate_scorer_uses_item_semantics():
 
 
 def test_inventory_choice_uses_best_available_item_target_fit():
-    policy, _ = _policy_with_native_item_block()
+    policy, _, _ = _policy_with_native_item_state()
     conditioned = torch.zeros(1, 64 + ACTION_DIMS[0])
     inventory_features = torch.zeros(1, 9, 17)
     target_fit = torch.zeros(1, 9, 37)
@@ -178,7 +167,7 @@ def test_inventory_choice_uses_best_available_item_target_fit():
         policy.item_inventory_head.bias.zero_()
         first.weight.zero_()
         first.bias.zero_()
-        first.weight[0, -2] = 1.0  # maximum compatibility with any target
+        first.weight[0, -2] = 1.0
         last.weight.zero_()
         last.bias.zero_()
         last.weight[0, 0] = 1.0
@@ -191,10 +180,10 @@ def test_inventory_choice_uses_best_available_item_target_fit():
 
 
 def test_anvil_candidate_scorer_uses_anvil_option_features():
-    policy, _ = _policy_with_native_item_block()
+    policy, _, _ = _policy_with_native_item_state()
     conditioned = torch.zeros(1, 64 + ACTION_DIMS[0])
     inventory_features = torch.zeros(1, 9, 17)
-    inventory_features[0, 0, 0] = 1.0  # deliberately attractive bag feature
+    inventory_features[0, 0, 0] = 1.0
     anvil_features = torch.zeros(1, 9, 11)
     anvil_features[0, 1, 0] = 0.2
     anvil_features[0, 2, 0] = 0.9
@@ -221,58 +210,57 @@ def test_anvil_candidate_scorer_uses_anvil_option_features():
 
 
 def test_item_sampling_and_ppo_replay_use_identical_conditioned_distributions():
-    policy, obs = _policy_with_native_item_block()
+    policy, obs, semantic = _policy_with_native_item_state()
     type_mask = torch.zeros(1, 9, dtype=torch.bool)
     type_mask[0, 7] = True
     inventory_mask = torch.zeros(1, 9, dtype=torch.bool)
     inventory_mask[0, 0] = True
     target_mask = torch.zeros(1, 37, dtype=torch.bool)
     target_mask[0, 0] = True
-    masks = {
+    masks = _complete_mask_bundle({
         "type_mask": type_mask,
         "item_inventory_mask": inventory_mask,
         "item_target_mask": target_mask,
-    }
-    masks = _complete_mask_bundle(masks, obs.shape[0])
+    }, obs.shape[0])
     actions, sampled_logprob, _, _ = policy.get_action_and_value(
-        obs, masks=masks, deterministic=True
+        obs, masks=masks, deterministic=True, semantic_state=semantic
     )
-    replay_logprob, _, _ = policy.evaluate_actions(obs, actions, masks)
+    replay_logprob, _, _ = policy.evaluate_actions(
+        obs, actions, masks, semantic_state=semantic
+    )
     assert actions[0, 0].item() == 7
     assert torch.allclose(sampled_logprob, replay_logprob, atol=1e-6, rtol=1e-6)
 
 
 def test_anvil_option_sampling_and_ppo_replay_use_anvil_context():
-    policy, obs = _policy_with_native_item_block()
-    anvil_index = (
-        obs.shape[-1] - policy.candidate_observation_dim
-        - policy.item_state_observation_dim - policy.item_anvil_observation_dim
-    )
-    obs[0, anvil_index] = 1.0
-    obs[0, anvil_index + 3 + 11] = 0.8
+    policy, obs, semantic = _policy_with_native_item_state()
+    semantic["items"]["anvil_pending"][0] = True
+    semantic["items"]["anvil_kind_features"][0] = torch.tensor([1.0, 0.0])
+    semantic["items"]["anvil_options"][0, 1, 0] = 0.8
     type_mask = torch.zeros(1, 9, dtype=torch.bool)
     type_mask[0, 7] = True
     inventory_mask = torch.zeros(1, 9, dtype=torch.bool)
     inventory_mask[0, 1] = True
     target_mask = torch.zeros(1, 37, dtype=torch.bool)
-    target_mask[0, 0] = True  # forced target-head sentinel for anvil choice
-    masks = {
+    target_mask[0, 0] = True
+    masks = _complete_mask_bundle({
         "type_mask": type_mask,
         "item_inventory_mask": inventory_mask,
         "item_target_mask": target_mask,
-    }
-    masks = _complete_mask_bundle(masks, obs.shape[0])
+    }, obs.shape[0])
     actions, sampled_logprob, _, _ = policy.get_action_and_value(
-        obs, masks=masks, deterministic=True
+        obs, masks=masks, deterministic=True, semantic_state=semantic
     )
-    replay_logprob, _, _ = policy.evaluate_actions(obs, actions, masks)
+    replay_logprob, _, _ = policy.evaluate_actions(
+        obs, actions, masks, semantic_state=semantic
+    )
     assert actions[0, 0].item() == 7
     assert actions[0, 1].item() == 1
     assert torch.allclose(sampled_logprob, replay_logprob, atol=1e-6, rtol=1e-6)
 
 
 def test_craft_sampling_and_ppo_replay_use_same_recipe_target_context():
-    policy, obs = _policy_with_native_item_block()
+    policy, obs, semantic = _policy_with_native_item_state()
     type_mask = torch.zeros(1, 9, dtype=torch.bool)
     type_mask[0, 8] = True
     first_mask = torch.zeros(1, 10, dtype=torch.bool)
@@ -281,17 +269,18 @@ def test_craft_sampling_and_ppo_replay_use_same_recipe_target_context():
     pair_mask[0, 0, 1] = True
     target_mask = torch.zeros(1, 37, dtype=torch.bool)
     target_mask[0, 0] = True
-    masks = {
+    masks = _complete_mask_bundle({
         "type_mask": type_mask,
         "item_component_first_mask": first_mask,
         "item_component_pair_masks": pair_mask,
         "item_target_mask": target_mask,
-    }
-    masks = _complete_mask_bundle(masks, obs.shape[0])
+    }, obs.shape[0])
     actions, sampled_logprob, _, _ = policy.get_action_and_value(
-        obs, masks=masks, deterministic=True
+        obs, masks=masks, deterministic=True, semantic_state=semantic
     )
-    replay_logprob, _, _ = policy.evaluate_actions(obs, actions, masks)
+    replay_logprob, _, _ = policy.evaluate_actions(
+        obs, actions, masks, semantic_state=semantic
+    )
     assert actions[0, 0].item() == 8
     assert actions[0, 1].item() == 0
     assert actions[0, 2].item() == 1
