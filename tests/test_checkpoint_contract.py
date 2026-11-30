@@ -127,15 +127,17 @@ def test_trainer_persists_lineage_for_periodic_and_final_checkpoints():
     source = (
         Path(__file__).resolve().parents[1] / "trainer.py"
     ).read_text(encoding="utf-8")
+    assert source.count("def _build_checkpoint_payload(") == 1
+    assert source.count("self._build_checkpoint_payload(") == 2
     assert source.count(
         '"checkpoint_contract": build_checkpoint_lineage_contract('
-    ) == 2
-    assert source.count('"training_run_manifest": self.training_run_manifest') == 2
+    ) == 1
+    assert source.count('"training_run_manifest": self.training_run_manifest') == 1
     assert "TFT_ALLOW_UNVERSIONED_CHECKPOINT_LINEAGE" not in source
     assert 'self.policy.load_state_dict(checkpoint["policy"], strict=True)' in source
     assert "self.start_update = 1" in source
     assert "validate_checkpoint_lineage_contract(" in source
-    assert source.count('"native_ppo_input_contract": build_native_ppo_input_contract()') == 2
+    assert '"native_ppo_input_contract": native_input_contract' in source
 
 
 
