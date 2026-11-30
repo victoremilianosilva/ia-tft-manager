@@ -82,33 +82,31 @@ def test_diagnostics_do_not_consume_extra_rng_in_stochastic_mode():
         assert torch.equal(expected, actual)
 
 
-def test_viewer_validates_critic_mask_checkpoint_identity_without_breaking_legacy():
+def test_viewer_requires_current_critic_mask_checkpoint_identity():
     import pytest
     from action_contract import build_critic_mask_input_checkpoint_contract
     from viewer.session import _validate_critic_mask_checkpoint_payload
 
-    legacy_state = {"value_head.weight": torch.zeros(1, 32)}
-    _validate_critic_mask_checkpoint_payload({}, legacy_state)
-
-    new_state = {
+    state = {
         "value_head.weight": torch.zeros(1, 96),
         "critic_mask_encoder.weight": torch.zeros(64, 1280),
         "critic_mask_encoder.bias": torch.zeros(64),
     }
     contract = build_critic_mask_input_checkpoint_contract()
     _validate_critic_mask_checkpoint_payload(
-        {"critic_mask_input_contract": contract}, new_state
+        {"critic_mask_input_contract": contract}, state
     )
 
-    with pytest.raises(ValueError, match="sem critic_mask_input_contract"):
-        _validate_critic_mask_checkpoint_payload({}, new_state)
+    with pytest.raises(ValueError, match="obrigatório"):
+        _validate_critic_mask_checkpoint_payload({}, state)
     with pytest.raises(ValueError, match="não contém"):
         _validate_critic_mask_checkpoint_payload(
-            {"critic_mask_input_contract": contract}, legacy_state
+            {"critic_mask_input_contract": contract},
+            {"value_head.weight": torch.zeros(1, 96)},
         )
 
 
-def test_viewer_validates_semantic_projection_contract_and_catalog_identity():
+def test_viewer_requires_complete_semantic_projection_and_exact_catalog_identity():
     import pytest
     from semantic_observation import build_semantic_state_checkpoint_contract
     from viewer.session import _validate_semantic_checkpoint_payload
@@ -126,13 +124,11 @@ def test_viewer_validates_semantic_projection_contract_and_catalog_identity():
     _validate_semantic_checkpoint_payload(
         {"semantic_state_contract": contract}, state, catalog
     )
-    with pytest.raises(ValueError, match="semantic_state_contract"):
+    with pytest.raises(ValueError, match="obrigatório"):
         _validate_semantic_checkpoint_payload({}, state, catalog)
-    with pytest.raises(ValueError, match="Viewer exige checkpoint semântico v6"):
-        _validate_semantic_checkpoint_payload({}, {}, catalog)
     partial_state = dict(state)
     partial_state.pop("semantic_encoder.2.bias")
-    with pytest.raises(ValueError, match="parcial"):
+    with pytest.raises(ValueError, match="completo"):
         _validate_semantic_checkpoint_payload(
             {"semantic_state_contract": contract}, partial_state, catalog
         )
