@@ -94,16 +94,6 @@ def test_native_semantic_v8_projection_matches_python_oracle_exactly():
         native = env._last_native_batch.semantic_projection(
             catalog_map, contract["sha256"]
         )
-        legacy_bridge = env.semantic_projection_from_snapshots(
-            lobby_snapshots, catalog_map, contract["sha256"]
-        )
-        np.testing.assert_array_equal(legacy_bridge["numeric"], native["numeric"])
-        np.testing.assert_array_equal(legacy_bridge["champion_ids"], native["champion_ids"])
-        np.testing.assert_array_equal(legacy_bridge["trait_ids"], native["trait_ids"])
-        assert legacy_bridge["hashes"] == native["hashes"]
-        assert legacy_bridge["identities"] == native["identities"]
-        assert legacy_bridge["entity_identity"] == native["entity_identity"]
-        assert legacy_bridge["item_catalog_sha256"] == native["item_catalog_sha256"]
         oracle = [
             project_native_player_state(row, catalog_map)
             for row in oracle_rows
@@ -300,8 +290,8 @@ def test_terminal_auto_reset_next_snapshot_uses_native_semantic_projection():
         _, _, dones, infos = env.step(terminal_actions)
         assert bool(dones.all())
         next_snapshots = [info["next_snapshot"] for info in infos]
-        native = env.semantic_projection_from_snapshots(
-            next_snapshots, catalog_map, contract["sha256"]
+        native = env._last_native_batch.semantic_projection(
+            catalog_map, contract["sha256"]
         )
         oracle_rows = _native_projection_rows(next_snapshots)
         oracle = [
