@@ -1693,9 +1693,8 @@ public:
         py::list rollout_action_contexts;
         py::list decision_contexts;
         for (std::size_t lobby = 0; lobby < contexts_.size(); ++lobby) {
-            // ActionContext is a StepResult fact. Reset batches have no
-            // executed action and therefore publish an empty action-context
-            // collection rather than synthesizing a placeholder mapping.
+            // The compact rollout context is a StepResult fact. Reset
+            // batches have no executed action and omit that carrier entirely.
             if (kind_ == "step") {
                 rollout_action_contexts.append(rollout_action_context(lobby));
             }
