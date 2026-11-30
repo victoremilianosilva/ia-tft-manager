@@ -1112,7 +1112,7 @@ class Trainer:
                 # ====================================================
 
                 player_dones_np = (
-                    self._flatten_vector(
+                    self._flatten_native_agent_vector(
                         lobby_dones_raw,
                         "player_dones",
                         dtype=np.bool_,
