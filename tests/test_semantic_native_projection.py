@@ -128,8 +128,8 @@ def test_native_semantic_v8_projection_matches_python_oracle_exactly():
             native["trait_ids"].reshape(8, 42, 10), expected_trait_ids
         )
         assert native["hashes"] == [row["sha256"] for row in oracle]
-        assert native["identities"] == [row["identity"] for row in oracle]
-        assert native["entity_identity"] == [
+        assert list(native["identities"]) == [row["identity"] for row in oracle]
+        assert list(native["entity_identity"]) == [
             row["entity_identity"] for row in oracle
         ]
         assert native["item_catalog_sha256"] == oracle[0]["item_state_identity"]["item_catalog_sha256"]
@@ -261,8 +261,8 @@ def test_native_semantic_projection_matches_oracle_after_physical_duplicate_upgr
             native["champion_ids"].reshape(8, -1), expected_champion_ids
         )
         assert native["hashes"] == [row["sha256"] for row in oracle]
-        assert native["identities"] == [row["identity"] for row in oracle]
-        assert native["entity_identity"] == [
+        assert list(native["identities"]) == [row["identity"] for row in oracle]
+        assert list(native["entity_identity"]) == [
             row["entity_identity"] for row in oracle
         ]
     finally:
@@ -324,7 +324,7 @@ def test_terminal_auto_reset_next_snapshot_uses_native_semantic_projection():
             native["trait_ids"].reshape(8, 42, 10), expected_trait_ids
         )
         assert native["hashes"] == [row["sha256"] for row in oracle]
-        assert native["identities"] == [row["identity"] for row in oracle]
+        assert list(native["identities"]) == [row["identity"] for row in oracle]
     finally:
         env.close()
 
@@ -391,8 +391,8 @@ def test_native_semantic_projection_matches_oracle_with_equipped_item_state():
             native["champion_ids"].reshape(8, -1), expected_champion_ids
         )
         assert native["hashes"] == [row["sha256"] for row in oracle]
-        assert native["identities"] == [row["identity"] for row in oracle]
-        assert native["entity_identity"] == [
+        assert list(native["identities"]) == [row["identity"] for row in oracle]
+        assert list(native["entity_identity"]) == [
             row["entity_identity"] for row in oracle
         ]
     finally:
@@ -468,8 +468,8 @@ def test_native_semantic_projection_matches_oracle_for_item_inventory_and_shop_r
             native["numeric"].reshape(8, -1), expected_numeric
         )
         assert native["hashes"] == [row["sha256"] for row in oracle]
-        assert native["identities"] == [row["identity"] for row in oracle]
-        assert native["entity_identity"] == [
+        assert list(native["identities"]) == [row["identity"] for row in oracle]
+        assert list(native["entity_identity"]) == [
             row["entity_identity"] for row in oracle
         ]
         assert native["entity_identity"][0]["shop_offer_revisions"] == tuple(
