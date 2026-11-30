@@ -158,6 +158,27 @@ def test_board_evaluation_metrics_are_direct_inputs_to_semantic_encoder():
     torch.testing.assert_close(captured[0][:, 54:70], metrics)
 
 
+def test_semantic_encoder_reuses_its_hidden_projection_once():
+    obs, _, semantic = _batch(batch_size=2)
+    policy = TFTPolicy(
+        obs_dim=obs.shape[-1],
+        action_dims=list(ACTION_DIMS),
+        hidden_size=32,
+        semantic_vocab_size=64,
+    ).eval()
+    calls = []
+    handle = policy.semantic_encoder[0].register_forward_hook(
+        lambda _module, _args, output: calls.append(output.detach().clone())
+    )
+    with torch.no_grad():
+        encoded = policy.encode(obs, semantic_state=semantic)
+    handle.remove()
+
+    assert len(calls) == 1
+    assert encoded.shape == (2, 32)
+    assert torch.isfinite(encoded).all()
+
+
 def test_native_semantic_global_encoder_produces_finite_features():
     torch.manual_seed(20261118)
     obs, masks, semantic = _batch()
