@@ -1173,7 +1173,7 @@ class Trainer:
                 # ============================================================
 
                 completed_agent_indices = np.flatnonzero(
-                    np.asarray(player_dones_np, dtype=np.bool_) & episode_active
+                    player_dones_np & episode_active
                 )
                 for agent_idx in completed_agent_indices:
                     agent_idx = int(agent_idx)
