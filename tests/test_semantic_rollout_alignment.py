@@ -130,8 +130,8 @@ def test_production_rollout_rejects_missing_semantic_state():
                 [masks[name].reshape(1, -1) for name in MASK_SHAPES], dim=1
             )),
         )
-    except ValueError as exc:
-        assert "requires semantic_state v8" in str(exc)
+    except TypeError as exc:
+        assert "semantic-state v8 mapping" in str(exc)
     else:
         raise AssertionError("production rollout must reject a missing semantic state")
 
@@ -168,6 +168,14 @@ def test_rollout_packs_all_action_masks_and_minibatch_exposes_shared_views():
         dim=1,
     )
     packed_views = PackedActionMaskViews(packed_masks)
+    semantic_numeric = torch.zeros((batch_size, SEMANTIC_NUMERIC_DIM), dtype=torch.float32)
+    semantic_state = {
+        "numeric": semantic_numeric,
+        "champion_ids": torch.zeros(
+            (batch_size, SEMANTIC_ENTITY_SLOTS), dtype=torch.long
+        ),
+        "items": semantic_item_views(semantic_numeric),
+    }
     buffer.add(
         torch.zeros(batch_size, 4),
         actions,
@@ -176,6 +184,7 @@ def test_rollout_packs_all_action_masks_and_minibatch_exposes_shared_views():
         torch.zeros(batch_size),
         torch.zeros(batch_size),
         packed_views,
+        semantic_state=semantic_state,
     )
     assert torch.equal(buffer._mask_buffer[0], packed_masks)
 
@@ -210,6 +219,14 @@ def test_rollout_rejects_structured_mask_mapping():
         name: torch.zeros((1, *shape), dtype=torch.bool)
         for name, shape in MASK_SHAPES.items()
     }
+    semantic_numeric = torch.zeros((1, SEMANTIC_NUMERIC_DIM), dtype=torch.float32)
+    semantic_state = {
+        "numeric": semantic_numeric,
+        "champion_ids": torch.zeros(
+            (1, SEMANTIC_ENTITY_SLOTS), dtype=torch.long
+        ),
+        "items": semantic_item_views(semantic_numeric),
+    }
     with pytest.raises(TypeError, match="packed native action-mask carrier"):
         buffer.add(
             torch.zeros(1, 4),
@@ -219,4 +236,5 @@ def test_rollout_rejects_structured_mask_mapping():
             torch.zeros(1),
             torch.zeros(1),
             masks,
+            semantic_state=semantic_state,
         )
