@@ -164,6 +164,38 @@ def test_native_ppo_input_batch_preserves_aggregate_context_handles():
     )
 
 
+
+def test_native_ppo_input_accepts_lazy_indexed_decision_context_carrier():
+    class LazyContexts:
+        def __init__(self):
+            self.accessed = []
+
+        def __len__(self):
+            return 2
+
+        def __getitem__(self, index):
+            self.accessed.append(index)
+            return f"context-{index}"
+
+    contexts = LazyContexts()
+    payload = {
+        "contract_id": "tft.native-ppo-input",
+        "contract_version": 1,
+        "kind": "reset",
+        "observations": np.zeros((2, 8, 1), dtype=np.float32),
+        "action_masks": np.zeros((2, 8, 1280), dtype=np.bool_),
+        "semantic_projection": _native_projection(2),
+        "decision_contexts": contexts,
+    }
+
+    batch = NativePPOInputBatch.from_native_payload(payload, torch.device("cpu"))
+
+    assert batch.decision_contexts is contexts
+    assert contexts.accessed == []
+    assert batch.decision_contexts[1] == "context-1"
+    assert contexts.accessed == [1]
+
+
 def test_tft_policy_resolves_typed_native_input_as_one_contract():
     observations = np.zeros((1, 8, 1), dtype=np.float32)
     masks = np.zeros((1, 8, 1280), dtype=np.bool_)
