@@ -311,6 +311,10 @@ class PPOTrainer:
         # ============================================================
 
         rollout.normalize_advantages()
+        # Eligibility does not change during an update. Resolve it once;
+        # get_batches retains per-epoch reshuffling without rescanning the
+        # full rollout validity matrix on every epoch.
+        valid_indices = rollout.optimization_indices()
 
         # ============================================================
         # MÉTRICAS
@@ -349,6 +353,7 @@ class PPOTrainer:
             for batch in rollout.get_batches(
                 batch_size=batch_size,
                 normalize_advantages=False,
+                valid_indices=valid_indices,
             ):
                 attempted_batches += 1
 
