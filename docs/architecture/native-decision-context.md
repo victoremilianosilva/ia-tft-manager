@@ -27,8 +27,19 @@ The Python binding exposes:
 - `NativeDecisionBatch.native_context(lobby_index)`;
 - context identity/provenance and shared pool;
 - `player(index)` for one player at a time;
-- `trait_counts(player_index)` with explicit scopes;
+- temporal-history and anti-loop-history accessors;
 - strategic, item-inventory and pending-anvil availability classifiers.
+
+The context handle itself is lightweight and owner-backed. Accessors that
+return structured Python values are explicit cold-path operations: `shared_pool`
+materializes the champion-pool mapping, `player(index)` materializes one full
+player mapping (including nested strategic, board, bench, shop and item data),
+`temporal_events` materializes event mappings, and `anti_loop_history(index)`
+materializes the selected player's history mappings. They are not part of the
+Trainer/PPO hot path, which retains the typed context handle and reads only its
+identity/provenance scalars when validating the aligned next state. Do not
+replace these APIs with eager per-lobby/per-player serialization; consumers
+that need full audit detail should request it explicitly.
 
 Player item arrays returned from the context are pinned to the context owner, so they remain valid while the returned views retain that owner. The context does not expose mutable references.
 
