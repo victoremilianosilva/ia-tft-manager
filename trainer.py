@@ -20,7 +20,11 @@ from rich.progress import (
 
 from training_config import TrainingConfig, cosine_lr_factor
 
-from cpp_lobby_env import CppTFTLobbyWrapper, _NativeLobbyBatchManager
+from cpp_lobby_env import (
+    CppTFTLobbyWrapper,
+    _NativeLobbyBatchManager,
+    _NativeSemanticCatalog,
+)
 from native_ppo_input import (
     NativePPOInputBatch,
     build_native_rollout_transition_metadata,
@@ -275,10 +279,16 @@ class Trainer:
         self.semantic_state_contract = build_semantic_state_checkpoint_contract(
             self.champion_id_map
         )
-        self.semantic_vocab_size = catalog_identity(self.champion_id_map)["vocab_size"]
+        catalog_identity_data = catalog_identity(self.champion_id_map)
+        self.semantic_vocab_size = catalog_identity_data["vocab_size"]
+        self.native_semantic_catalog = _NativeSemanticCatalog(
+            self.champion_id_map,
+            catalog_identity_data["sha256"],
+            self.semantic_state_contract["sha256"],
+        )
 
         initial_native_payload = self.vec_env.native_ppo_input(
-            self.champion_id_map, self.semantic_state_contract["sha256"]
+            self.native_semantic_catalog
         )
         if initial_native_payload is None:
             raise RuntimeError("Native PPO input is required immediately after the aggregate reset.")
@@ -729,7 +739,7 @@ class Trainer:
         if current_ppo_input is None:
             self.vec_env.reset(return_observations=False)
             initial_native_payload = self.vec_env.native_ppo_input(
-                self.champion_id_map, self.semantic_state_contract["sha256"]
+                self.native_semantic_catalog
             )
             if initial_native_payload is None:
                 raise RuntimeError("Native PPO input is required immediately after the aggregate reset.")
@@ -1024,7 +1034,7 @@ class Trainer:
                 # can be shared between StepResult and next-observation metadata,
                 # but never across different transitions or episodes.
                 native_next_payload = self.vec_env.native_ppo_input(
-                    self.champion_id_map, self.semantic_state_contract["sha256"]
+                    self.native_semantic_catalog
                 )
                 if native_next_payload is None:
                     raise RuntimeError(
