@@ -1408,16 +1408,20 @@ private:
 
 class NativeRolloutActionContextBatch {
 public:
-    explicit NativeRolloutActionContextBatch(std::vector<py::dict> contexts)
-        : contexts_(std::move(contexts)) {}
-    std::size_t size() const noexcept { return contexts_.size(); }
+    explicit NativeRolloutActionContextBatch(
+        std::shared_ptr<const std::vector<py::dict>> contexts)
+        : contexts_(std::move(contexts)) {
+        if (!contexts_)
+            throw std::invalid_argument("NativeRolloutActionContextBatch requires owned contexts.");
+    }
+    std::size_t size() const noexcept { return contexts_->size(); }
     py::dict at(std::size_t lobby) const {
-        if (lobby >= contexts_.size())
+        if (lobby >= contexts_->size())
             throw py::index_error("lobby index fora do NativeRolloutActionContextBatch.");
-        return contexts_[lobby];
+        return (*contexts_)[lobby];
     }
 private:
-    std::vector<py::dict> contexts_;
+    std::shared_ptr<const std::vector<py::dict>> contexts_;
 };
 
 class NativeDecisionBatch : public std::enable_shared_from_this<NativeDecisionBatch> {
@@ -1454,6 +1458,8 @@ public:
         terminal_placements_ = py::array_t<std::int32_t>({lobby_count, static_cast<py::ssize_t>(kPlayers)});
         terminal_ranking_ = py::array_t<std::int32_t>({lobby_count, static_cast<py::ssize_t>(kPlayers)});
         terminal_rounds_ = py::array_t<std::int32_t>(lobby_count);
+        rollout_action_contexts_ = std::make_shared<std::vector<py::dict>>();
+        rollout_action_contexts_->reserve(results.size());
         std::fill(terminal_placements_.mutable_data(), terminal_placements_.mutable_data() + results.size() * kPlayers, -1);
         std::fill(terminal_ranking_.mutable_data(), terminal_ranking_.mutable_data() + results.size() * kPlayers, -1);
         std::fill(terminal_rounds_.mutable_data(), terminal_rounds_.mutable_data() + results.size(), -1);
@@ -1496,7 +1502,13 @@ public:
                     terminal_ranking_.mutable_data()[lobby * kPlayers + rank] = ranked_players[rank].second;
                 }
             }
-            contexts_.push_back(step_to_dict(std::move(row), false, false));
+            py::dict context = step_to_dict(std::move(row), false, false);
+            if (!context.contains("rollout_action_context"))
+                throw std::runtime_error("Native StepResult sem contexto compacto de Rollout.");
+            rollout_action_contexts_->push_back(
+                py::cast<py::dict>(context["rollout_action_context"]));
+            context.attr("pop")("rollout_action_context");
+            contexts_.push_back(std::move(context));
         }
         make_read_only();
     }
@@ -1668,11 +1680,11 @@ public:
             result["dones"] = std::move(dones_view);
         }
         if (kind_ == "step") {
-            // Materialize the full contract only for this explicit cold-path
-            // result. The stored batch row contains no duplicate full mapping.
+            // Materialize full inspection context only on this cold path.
             py::dict action_context = action_context_from_step_result(result);
             action_context["action_masks"] = result["action_masks"];
             result["action_context"] = std::move(action_context);
+            result["rollout_action_context"] = rollout_action_context(index);
         }
         return result;
     }
@@ -1706,23 +1718,16 @@ public:
     }
 
     py::dict rollout_action_context(std::size_t index) const {
-        if (index >= contexts_.size()) throw py::index_error("lobby index fora do NativeDecisionBatch.");
-        return py::cast<py::dict>(contexts_[index]["rollout_action_context"]);
+        if (kind_ != "step" || !rollout_action_contexts_
+            || index >= rollout_action_contexts_->size())
+            throw py::index_error("lobby index fora do NativeDecisionBatch de StepResult.");
+        return (*rollout_action_contexts_)[index];
     }
 
     std::shared_ptr<NativeRolloutActionContextBatch> rollout_action_context_batch() const {
-        if (kind_ != "step")
+        if (kind_ != "step" || !rollout_action_contexts_)
             throw std::runtime_error("Rollout action contexts require a StepResult batch.");
-        std::vector<py::dict> compact_contexts;
-        compact_contexts.reserve(contexts_.size());
-        for (const auto& context : contexts_) {
-            if (!context.contains("rollout_action_context"))
-                throw std::runtime_error("Native StepResult sem contexto compacto de Rollout.");
-            compact_contexts.push_back(
-                py::cast<py::dict>(context["rollout_action_context"]));
-        }
-        return std::make_shared<NativeRolloutActionContextBatch>(
-            std::move(compact_contexts));
+        return std::make_shared<NativeRolloutActionContextBatch>(rollout_action_contexts_);
     }
 
     // One aggregate boundary for policy inputs and the complete auxiliary
@@ -1816,6 +1821,7 @@ private:
 
     std::string kind_;
     std::vector<py::dict> contexts_;
+    std::shared_ptr<std::vector<py::dict>> rollout_action_contexts_;
     std::vector<std::string> snapshot_kinds_;
     std::size_t observation_dim_{0};
     std::size_t mask_width_{0};
