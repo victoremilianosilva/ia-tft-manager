@@ -548,7 +548,7 @@ def test_native_projection_flows_through_ppo_rollout_and_v8_checkpoint(tmp_path)
 
         rollout = RolloutBuffer(
             num_steps=1, num_envs=8, obs_dim=obs.shape[-1], action_dim=6,
-            device="cpu", mask_shapes=MASK_SHAPES, require_semantic_state=True,
+            device="cpu",
         )
         rollout.add(
             obs, actions, logprobs, torch.zeros(8), torch.zeros(8), values,
