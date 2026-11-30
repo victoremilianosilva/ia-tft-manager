@@ -20,7 +20,10 @@ from rich.progress import (
 from training_config import TrainingConfig, cosine_lr_factor
 
 from cpp_lobby_env import CppTFTLobbyWrapper, _NativeLobbyBatchManager
-from native_ppo_input import NativePPOInputBatch
+from native_ppo_input import (
+    NativePPOInputBatch,
+    build_native_rollout_transition_metadata,
+)
 
 from torch.utils.tensorboard import SummaryWriter
 
@@ -997,39 +1000,11 @@ class Trainer:
                 next_ppo_input = NativePPOInputBatch.from_native_payload(
                     native_next_payload, self.device
                 )
-                # Decision contexts belong to the aligned next state; rollout
-                # action contexts remain facts from the immutable transition.
-                next_snapshots = next_ppo_input.decision_contexts
-                action_contexts = next_ppo_input.rollout_action_contexts
-                if not action_contexts:
-                    raise RuntimeError(
-                        "NativeAutoResetBatch must produce compact rollout action contexts."
-                    )
-                native_transition_metadata = {
-                    "contract_id": "tft.native-rollout-transition",
-                    "contract_version": 2,
-                    # Keep only compact provenance. Rollout already owns
-                    # the policy tensors; retaining either PPO input object
-                    # would also pin duplicate observation/mask/feature carriers.
-                    "decision_identities": ppo_input.identities,
-                    "decision_hashes": ppo_input.hashes,
-                    "decision_entity_identity": ppo_input.entity_identity,
-                    "decision_contract_id": ppo_input.contract_id,
-                    "decision_contract_hash": ppo_input.contract_hash,
-                    "action_contexts": action_contexts,
-                    "next_identities": next_ppo_input.identities,
-                    "next_hashes": next_ppo_input.hashes,
-                    "next_entity_identity": next_ppo_input.entity_identity,
-                    "next_contract_id": next_ppo_input.contract_id,
-                    "next_contract_hash": next_ppo_input.contract_hash,
-                    "next_snapshots": next_snapshots,
-                    "action_contract_id": ACTION_CONTRACT_ID,
-                    "action_contract_version": ACTION_CONTRACT_VERSION,
-                    "action_contract_hash": ACTION_CONTRACT_HASH,
-                    "mask_contract_id": MASK_CONTRACT_ID,
-                    "mask_contract_version": MASK_CONTRACT_VERSION,
-                    "mask_contract_hash": MASK_CONTRACT_HASH,
-                }
+                # Retain only the compact native transition provenance; the
+                # helper keeps Trainer and economic fine-tuning on one contract.
+                native_transition_metadata = build_native_rollout_transition_metadata(
+                    ppo_input, next_ppo_input
+                )
                 current_ppo_input = next_ppo_input
 
                 lobby_done_flags = self.vec_env.get_lobby_done_batch()

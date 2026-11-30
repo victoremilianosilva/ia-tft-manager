@@ -23,7 +23,10 @@ if str(ROOT) not in sys.path:
 
 from cpp_lobby_env import CppTFTLobbyWrapper, _NativeLobbyBatchManager
 from vector_lobby_env import LobbyVectorEnv
-from native_ppo_input import NativePPOInputBatch
+from native_ppo_input import (
+    NativePPOInputBatch,
+    build_native_rollout_transition_metadata,
+)
 from engine_contracts import ActionType, PLAYERS_PER_LOBBY
 from action_contract import MASK_SHAPES
 from policy import TFTPolicy
@@ -355,54 +358,47 @@ def run(args):
                         "finetuned_type_probabilities": candidate_type_probs[player_id].round(7).tolist(),
                     })
 
-                next_observations, rewards_raw, player_dones_raw, infos = env.step(
-                    action_batch, return_observations=False,
+                _, rewards_raw, player_dones_raw, _ = env.step(
+                    action_batch, return_observations=False, return_infos=False,
                 )
-                info = infos[0]
-                lobby_done = bool(info.get("lobby_done", False))
+                lobby_done = bool(env.get_lobby_done_batch()[0])
                 rewards = np.asarray(rewards_raw, dtype=np.float32).reshape(-1) + np.asarray(shaped_rewards, dtype=np.float32)
                 dones = np.asarray(player_dones_raw, dtype=np.float32).reshape(-1)
                 episode_reward += rewards
                 matched_transitions += int(sum(valid))
                 selected_scenario_transitions_total += int(sum(valid))
 
+                next_payload = env.native_ppo_input(catalog_map, semantic_contract["sha256"])
+                if next_payload is None:
+                    raise RuntimeError("Native auto-reset PPO input carrier is required after every step.")
+                next_input = NativePPOInputBatch.from_native_payload(next_payload, device)
+                native_transition_metadata = build_native_rollout_transition_metadata(
+                    ppo_input, next_input
+                )
                 rollout.add(
-                    obs_tensor, torch.as_tensor(action_array, dtype=torch.long, device=device),
-                    logprobs, torch.as_tensor(rewards, dtype=torch.float32, device=device),
-                    torch.as_tensor(dones, dtype=torch.float32, device=device), values,
-                    masks, valid=torch.as_tensor(valid, dtype=torch.bool, device=device),
+                    obs_tensor,
+                    torch.as_tensor(action_array, dtype=torch.long, device=device),
+                    logprobs,
+                    torch.as_tensor(rewards, dtype=torch.float32, device=device),
+                    torch.as_tensor(dones, dtype=torch.float32, device=device),
+                    values,
+                    masks,
+                    trajectory_valid=torch.ones(PLAYERS_PER_LOBBY, dtype=torch.bool, device=device),
+                    optimization_valid=torch.as_tensor(valid, dtype=torch.bool, device=device),
                     semantic_state=semantic_state,
+                    native_metadata=native_transition_metadata,
                 )
                 last_done = dones
                 global_step += 1
-
-                next_payload = env.native_ppo_input(catalog_map, semantic_contract["sha256"])
-                if next_payload is not None:
-                    current_input = NativePPOInputBatch.from_native_payload(next_payload, device)
-                else:
-                    if not lobby_done or next_observations is None:
-                        raise RuntimeError("Native PPO input disappeared without terminal reset observations.")
-                    next_snapshots = [info.get("next_snapshot")]
-                    if next_snapshots[0] is None:
-                        raise RuntimeError("Terminal auto-reset não publicou snapshot nativo seguinte.")
-                    native_projection = env.semantic_projection_from_snapshots(
-                        next_snapshots, catalog_map, semantic_contract["sha256"],
-                    )
-                    if native_projection is None:
-                        raise RuntimeError("Native semantic projection is unavailable at terminal auto-reset.")
-                    current_input = NativePPOInputBatch.from_projection(
-                        next_observations,
-                        env.get_packed_action_masks_batch(),
-                        native_projection,
-                        device,
-                    )
+                current_input = next_input
 
                 if lobby_done:
+                    terminal_info = env._last_native_batch.lobby_result(0)
                     _write_jsonl(scenario_path, {
                         "update": update, "step": global_step, "seed": args.seed,
                         "episode_rewards": episode_reward.tolist(),
                         "scenario_matches": total_matches,
-                        "terminal_state": info.get("final_state", info.get("players", [])),
+                        "terminal_state": terminal_info["players"],
                     })
                     # LobbyVectorEnv already auto-resets terminal lobbies.
                     episode_reward.fill(0.0)

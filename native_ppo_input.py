@@ -12,7 +12,15 @@ from collections.abc import Mapping, Sequence
 import numpy as np
 import torch
 
-from action_contract import MASK_SHAPES
+from action_contract import (
+    ACTION_CONTRACT_HASH,
+    ACTION_CONTRACT_ID,
+    ACTION_CONTRACT_VERSION,
+    MASK_CONTRACT_HASH,
+    MASK_CONTRACT_ID,
+    MASK_CONTRACT_VERSION,
+    MASK_SHAPES,
+)
 from cpp_lobby_env import CppTFTLobbyWrapper
 from engine_contracts import PLAYERS_PER_LOBBY
 from semantic_observation import (
@@ -342,3 +350,49 @@ class NativePPOInputBatch:
             contract_hash=contract_hash,
         )
 
+
+
+def build_native_rollout_transition_metadata(
+    decision_input: NativePPOInputBatch,
+    next_input: NativePPOInputBatch,
+) -> dict:
+    """Pair one decision carrier with the native StepResult and next-state carriers."""
+    if not isinstance(decision_input, NativePPOInputBatch) or not isinstance(
+        next_input, NativePPOInputBatch
+    ):
+        raise TypeError("Native rollout metadata requires two NativePPOInputBatch values.")
+    if (
+        decision_input.contract_id != next_input.contract_id
+        or decision_input.contract_hash != next_input.contract_hash
+        or decision_input.contract_id != "tft.ppo.semantic-native-state.v8"
+    ):
+        raise ValueError("Native rollout decision and next-state contracts must match.")
+    lobby_count = len(next_input.decision_contexts)
+    rollout_action_contexts = next_input.rollout_action_contexts
+    if lobby_count <= 0 or len(rollout_action_contexts) != lobby_count:
+        raise ValueError("Native StepResult must provide one compact action context per lobby.")
+    if len(decision_input.identities) != len(next_input.identities):
+        raise ValueError("Native rollout decision and next-state player rows must align.")
+
+    return {
+        "contract_id": "tft.native-rollout-transition",
+        "contract_version": 2,
+        "decision_identities": decision_input.identities,
+        "decision_hashes": decision_input.hashes,
+        "decision_entity_identity": decision_input.entity_identity,
+        "decision_contract_id": decision_input.contract_id,
+        "decision_contract_hash": decision_input.contract_hash,
+        "action_contexts": rollout_action_contexts,
+        "next_identities": next_input.identities,
+        "next_hashes": next_input.hashes,
+        "next_entity_identity": next_input.entity_identity,
+        "next_contract_id": next_input.contract_id,
+        "next_contract_hash": next_input.contract_hash,
+        "next_snapshots": next_input.decision_contexts,
+        "action_contract_id": ACTION_CONTRACT_ID,
+        "action_contract_version": ACTION_CONTRACT_VERSION,
+        "action_contract_hash": ACTION_CONTRACT_HASH,
+        "mask_contract_id": MASK_CONTRACT_ID,
+        "mask_contract_version": MASK_CONTRACT_VERSION,
+        "mask_contract_hash": MASK_CONTRACT_HASH,
+    }

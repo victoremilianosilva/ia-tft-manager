@@ -3,7 +3,11 @@ import pytest
 import torch
 
 from action_contract import MASK_SHAPES
-from native_ppo_input import NativePPOInputBatch, PackedActionMaskViews
+from native_ppo_input import (
+    NativePPOInputBatch,
+    PackedActionMaskViews,
+    build_native_rollout_transition_metadata,
+)
 from policy import TFTPolicy
 from semantic_observation import (
     SEMANTIC_ENTITY_SLOTS,
@@ -256,3 +260,59 @@ def test_packed_action_mask_views_reject_invalid_carrier():
         PackedActionMaskViews(torch.zeros((8, 1280), dtype=torch.float32))
     with pytest.raises(ValueError, match="width"):
         PackedActionMaskViews(torch.zeros((8, 1279), dtype=torch.bool))
+
+
+def test_native_rollout_transition_metadata_uses_aligned_native_carriers():
+    observations = np.zeros((1, 8, 1), dtype=np.float32)
+    packed_masks = np.zeros((1, 8, 1280), dtype=np.bool_)
+    projection = _native_projection(1)
+    decision = NativePPOInputBatch.from_native_payload(
+        {
+            "contract_id": "tft.native-ppo-input",
+            "contract_version": 1,
+            "kind": "reset",
+            "observations": observations,
+            "action_masks": packed_masks,
+            "semantic_projection": projection,
+            "decision_contexts": (object(),),
+        },
+        torch.device("cpu"),
+    )
+    action_context = {
+        "contract_id": "tft.engine.action-context",
+        "contract_version": 1,
+        "engine_instance_id": "engine-native",
+        "episode_id": 3,
+        "decision_sequence": 2,
+        "player_decision_sequences": [2] * 8,
+        "action_mask_contract_id": "tft.action-masks.packed",
+        "action_mask_contract_version": 1,
+        "action_mask_layout": "native-layout",
+        "action_traces": [{} for _ in range(8)],
+        "action_outcome_events": [{} for _ in range(8)],
+        "temporal_events": [],
+    }
+    next_input = NativePPOInputBatch.from_native_payload(
+        {
+            "contract_id": "tft.native-ppo-input",
+            "contract_version": 1,
+            "kind": "step",
+            "observations": observations,
+            "action_masks": packed_masks,
+            "semantic_projection": projection,
+            "decision_contexts": (object(),),
+            "rollout_action_contexts": (action_context,),
+        },
+        torch.device("cpu"),
+    )
+
+    metadata = build_native_rollout_transition_metadata(decision, next_input)
+
+    assert metadata["contract_id"] == "tft.native-rollout-transition"
+    assert metadata["contract_version"] == 2
+    assert metadata["decision_identities"] is decision.identities
+    assert metadata["next_identities"] is next_input.identities
+    assert metadata["action_contexts"] is next_input.rollout_action_contexts
+    assert metadata["next_snapshots"] is next_input.decision_contexts
+    assert metadata["action_contract_id"] == "tft.ppo-action.v1"
+    assert metadata["mask_contract_id"] == "tft.ppo-action-mask.v1"
