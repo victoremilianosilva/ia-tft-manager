@@ -229,8 +229,7 @@ def _run_native_ppo_identity_replay(
                 action_array, return_observations=False,
             )
             info = infos[0]
-            result_snapshot = info.get("step_result_snapshot") or info.get("next_snapshot")
-            assert result_snapshot is not None
+            result_snapshot = info["step_result_snapshot"]
             assert result_snapshot["decision_sequence"] == identities[0]["decision_sequence"] + 1
             assert result_snapshot["episode_id"] == identities[0]["episode_id"]
             assert np.isfinite(rewards).all()
