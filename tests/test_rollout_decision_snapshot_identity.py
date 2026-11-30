@@ -82,7 +82,10 @@ def _native_rollout_ppo_input(decision_sequence):
     )
 
 
-def test_rollout_stores_native_transition_metadata_as_one_lobby_sidecar():
+def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot():
+    import gc
+    import weakref
+
     decision_input = _native_rollout_ppo_input(10)
     next_input = _native_rollout_ppo_input(11)
     action_context = {
@@ -136,26 +139,36 @@ def test_rollout_stores_native_transition_metadata_as_one_lobby_sidecar():
         native_metadata=native_metadata,
     )
 
-    assert buffer.native_metadata_records[0] is native_metadata
-    assert "decision_input" not in native_metadata
-    assert "next_input" not in native_metadata
-    assert native_metadata["decision_identities"] is decision_input.identities
-    assert native_metadata["decision_hashes"] is decision_input.hashes
-    assert native_metadata["decision_entity_identity"] is decision_input.entity_identity
-    assert native_metadata["next_identities"] is next_input.identities
-    assert native_metadata["next_hashes"] is next_input.hashes
-    assert native_metadata["next_entity_identity"] is next_input.entity_identity
-    assert len(native_metadata["decision_identities"]) == 8
-    assert len(native_metadata["next_hashes"]) == 8
+    next_snapshot_ref = weakref.ref(next_snapshot)
+    retained = buffer.native_metadata_records[0]
+    assert retained is not native_metadata
+    assert "next_snapshots" not in retained
+    assert "decision_input" not in retained
+    assert "next_input" not in retained
+    assert retained["decision_identities"] is decision_input.identities
+    assert retained["decision_hashes"] is decision_input.hashes
+    assert retained["decision_entity_identity"] is decision_input.entity_identity
+    assert retained["next_identities"] is next_input.identities
+    assert retained["next_hashes"] is next_input.hashes
+    assert retained["next_entity_identity"] is next_input.entity_identity
+    assert len(retained["decision_identities"]) == 8
+    assert len(retained["next_hashes"]) == 8
+    assert retained["action_contexts"][0] is not action_context
+    assert retained["action_contexts"][0]["action_outcome_events"] is action_context["action_outcome_events"]
+    assert retained["action_contexts"][0]["temporal_events"] is action_context["temporal_events"]
 
     transition = buffer.get_transition_metadata(0, 3)
-    assert transition["native_metadata"] is native_metadata
+    assert transition["native_metadata"] is retained
     assert transition["lobby_index"] == 0
     assert transition["player_index"] == 3
-    assert transition["decision_identity"] is native_metadata["decision_identities"][3]
-    assert transition["next_identity"] is native_metadata["next_identities"][3]
-    assert transition["action_context"] is action_context
-    assert transition["next_snapshot"] is next_snapshot
+    assert transition["decision_identity"] is retained["decision_identities"][3]
+    assert transition["next_identity"] is retained["next_identities"][3]
+    assert transition["action_context"]["action_outcome_events"] is action_context["action_outcome_events"]
+    assert "next_snapshot" not in transition
+
+    del native_metadata, next_snapshot
+    gc.collect()
+    assert next_snapshot_ref() is None
 
     buffer.reset()
     assert buffer.native_metadata_records == ()
