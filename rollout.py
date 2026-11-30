@@ -79,10 +79,6 @@ class RolloutBuffer:
         obs_dim,
         action_dim,
         device,
-        mask_shapes=None,
-        semantic_numeric_dim=SEMANTIC_NUMERIC_DIM,
-        semantic_entity_slots=SEMANTIC_ENTITY_SLOTS,
-        require_semantic_state=False,
     ):
         self.device = device
 
@@ -109,11 +105,8 @@ class RolloutBuffer:
 
         self.obs_dim = int(obs_dim)
         self.action_dim = int(action_dim)
-        self.semantic_numeric_dim = int(semantic_numeric_dim)
-        self.semantic_entity_slots = int(semantic_entity_slots)
-        self.require_semantic_state = bool(require_semantic_state)
-        if self.semantic_numeric_dim <= 0 or self.semantic_entity_slots <= 0:
-            raise ValueError("semantic projection dimensions must be positive")
+        self.semantic_numeric_dim = SEMANTIC_NUMERIC_DIM
+        self.semantic_entity_slots = SEMANTIC_ENTITY_SLOTS
 
         self.total_transitions = (
             self.num_steps * self.num_envs
@@ -255,17 +248,15 @@ class RolloutBuffer:
         # Keep every action mask in one bool carrier. Named masks are views
         # over this storage and are materialized only as lightweight views
         # when the policy/minibatch interface requests them.
-        self._mask_shapes = {}
+        self._mask_shapes = {
+            name: tuple(shape) for name, shape in MASK_SHAPES.items()
+        }
         self._mask_offsets = {}
         mask_width = 0
-        mask_shapes = MASK_SHAPES if mask_shapes is None else mask_shapes
-        for name, shape in mask_shapes.items():
-            normalized_shape = tuple(int(dimension) for dimension in shape)
-            if not normalized_shape or any(dimension <= 0 for dimension in normalized_shape):
-                raise ValueError(f"Invalid action mask shape for '{name}': {normalized_shape}")
-            self._mask_shapes[name] = normalized_shape
-            self._mask_offsets[name] = (mask_width, prod(normalized_shape))
-            mask_width += prod(normalized_shape)
+        for name, shape in self._mask_shapes.items():
+            width = prod(shape)
+            self._mask_offsets[name] = (mask_width, width)
+            mask_width += width
 
         self._mask_buffer = torch.zeros(
             (self.num_steps, self.num_envs, mask_width),
@@ -400,43 +391,24 @@ class RolloutBuffer:
         )
         native_metadata_present = native_metadata is not None
 
-        if semantic_state is None:
-            if self.require_semantic_state:
-                raise ValueError("Native PPO rollout requires semantic_state v8 for every transition.")
-            semantic_numeric = torch.zeros(
-                (self.num_envs, self.semantic_numeric_dim),
-                dtype=torch.float32,
-                device=self.device,
-            )
-            semantic_champion_ids = torch.zeros(
-                (self.num_envs, self.semantic_entity_slots),
-                dtype=torch.long,
-                device=self.device,
-            )
-            semantic_trait_ids = torch.zeros(
-                (self.num_envs, self.semantic_entity_slots, SEMANTIC_TRAIT_SLOTS),
-                dtype=torch.long,
-                device=self.device,
-            )
-        else:
-            if not isinstance(semantic_state, dict):
-                raise TypeError("semantic_state must be a mapping")
-            semantic_numeric = self._to_tensor(semantic_state.get("numeric"), dtype=torch.float32)
-            semantic_champion_ids = self._to_tensor(semantic_state.get("champion_ids"), dtype=torch.long)
-            if tuple(semantic_numeric.shape) != (self.num_envs, self.semantic_numeric_dim):
-                raise ValueError("semantic numeric batch has an incompatible shape")
-            if tuple(semantic_champion_ids.shape) != (self.num_envs, self.semantic_entity_slots):
-                raise ValueError("semantic champion ID batch has an incompatible shape")
-            if not torch.isfinite(semantic_numeric).all():
-                raise ValueError("semantic numeric batch contains NaN or infinity")
-            if semantic_champion_ids.numel() and (semantic_champion_ids < 0).any():
-                raise ValueError("semantic champion IDs must be non-negative")
-            item_state = semantic_state.get("items")
-            if not isinstance(item_state, Mapping):
-                raise ValueError("semantic item/anvil tensors are required for native rollout rows")
-            semantic_trait_ids = self._to_tensor(item_state.get("trait_ids"), dtype=torch.long)
-            if tuple(semantic_trait_ids.shape) != (self.num_envs, self.semantic_entity_slots, SEMANTIC_TRAIT_SLOTS):
-                raise ValueError("semantic trait IDs have an incompatible shape")
+        if not isinstance(semantic_state, Mapping):
+            raise TypeError("Native PPO rollout requires a semantic-state v8 mapping.")
+        semantic_numeric = self._to_tensor(semantic_state.get("numeric"), dtype=torch.float32)
+        semantic_champion_ids = self._to_tensor(semantic_state.get("champion_ids"), dtype=torch.long)
+        if tuple(semantic_numeric.shape) != (self.num_envs, self.semantic_numeric_dim):
+            raise ValueError("semantic numeric batch has an incompatible shape")
+        if tuple(semantic_champion_ids.shape) != (self.num_envs, self.semantic_entity_slots):
+            raise ValueError("semantic champion ID batch has an incompatible shape")
+        if not torch.isfinite(semantic_numeric).all():
+            raise ValueError("semantic numeric batch contains NaN or infinity")
+        if semantic_champion_ids.numel() and (semantic_champion_ids < 0).any():
+            raise ValueError("semantic champion IDs must be non-negative")
+        item_state = semantic_state.get("items")
+        if not isinstance(item_state, Mapping):
+            raise ValueError("semantic item/anvil tensors are required for native rollout rows")
+        semantic_trait_ids = self._to_tensor(item_state.get("trait_ids"), dtype=torch.long)
+        if tuple(semantic_trait_ids.shape) != (self.num_envs, self.semantic_entity_slots, SEMANTIC_TRAIT_SLOTS):
+            raise ValueError("semantic trait IDs have an incompatible shape")
 
         self.semantic_numeric[self.ptr].copy_(semantic_numeric)
         self.semantic_champion_ids[self.ptr].copy_(semantic_champion_ids)
