@@ -1901,8 +1901,7 @@ public:
         result["action_masks"] = next["action_masks"];
         result["step_result_snapshot"] = result["snapshot_metadata"];
         result["next_snapshot"] = next["snapshot_metadata"];
-        if (py::cast<bool>(result["lobby_done"]))
-            result["reset_snapshot"] = next["snapshot_metadata"];
+        // next_snapshot is the reset snapshot for terminal rows; no second alias is emitted.
         return result;
     }
     py::list lobby_results() {
