@@ -34,7 +34,6 @@ from reward_contract import (
 from semantic_observation import (
     build_semantic_state_checkpoint_contract,
     catalog_identity,
-    semantic_item_state_tensors,
     validate_semantic_state_checkpoint_contract,
     SEMANTIC_POLICY_STATE_KEYS,
     semantic_policy_state_keys,
@@ -276,15 +275,12 @@ def run_match(policies_by_player, policy_variants, seed: int, max_steps: int, de
                     current_input.masks.packed_tensor.index_select(0, row_indices)
                 )
                 obs_subset = current_input.observations.index_select(0, row_indices)
-                semantic_numeric_subset = semantic_state["numeric"].index_select(
-                    0, row_indices
-                )
                 semantic_state_subset = {
-                    "numeric": semantic_numeric_subset,
-                    "items": semantic_item_state_tensors(
-                        semantic_numeric_subset,
-                        semantic_state["items"]["trait_ids"].index_select(0, row_indices),
-                    ),
+                    "numeric": semantic_state["numeric"].index_select(0, row_indices),
+                    "items": {
+                        name: tensor.index_select(0, row_indices)
+                        for name, tensor in semantic_state["items"].items()
+                    },
                     "champion_ids": semantic_state["champion_ids"].index_select(
                         0, row_indices
                     ),
