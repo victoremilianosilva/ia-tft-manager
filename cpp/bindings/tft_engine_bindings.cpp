@@ -1380,6 +1380,17 @@ py::dict anti_loop_to_dict(
 // Versioned aggregate transport. Structured cold-path context remains pinned
 // per lobby for compatibility; all fixed-shape numeric PPO carriers live in
 // contiguous [lobby, player, ...] arrays owned by this batch object.
+class NativeDecisionBatch;
+
+class NativeDecisionContextBatch {
+public:
+    explicit NativeDecisionContextBatch(std::shared_ptr<NativeDecisionBatch> owner);
+    std::size_t size() const noexcept;
+    std::shared_ptr<tft::NativeDecisionContext> at(std::size_t lobby) const;
+private:
+    std::shared_ptr<NativeDecisionBatch> owner_;
+};
+
 class NativeDecisionBatch : public std::enable_shared_from_this<NativeDecisionBatch> {
 public:
     static constexpr std::uint32_t kContractVersion = 1;
@@ -1691,21 +1702,19 @@ public:
         result["semantic_projection"] = semantic_projection(catalog_map, contract_hash);
 
         py::list rollout_action_contexts;
-        py::list decision_contexts;
         for (std::size_t lobby = 0; lobby < contexts_.size(); ++lobby) {
             // The compact rollout context is a StepResult fact. Reset
             // batches have no executed action and omit that carrier entirely.
-            if (kind_ == "step") {
+            if (kind_ == "step")
                 rollout_action_contexts.append(rollout_action_context(lobby));
-            }
-            // Spatial contexts are available lazily from each decision
-            // context. Do not eagerly allocate eight Python wrappers per lobby
-            // when the current PPO/rollout path only needs decision identity.
-            decision_contexts.append(native_context(lobby));
         }
         if (kind_ == "step")
             result["rollout_action_contexts"] = std::move(rollout_action_contexts);
-        result["decision_contexts"] = std::move(decision_contexts);
+        // Keep the full native contexts available as a lazy indexed carrier.
+        // Individual NativeDecisionContext wrappers are created only when a
+        // consumer explicitly indexes this sequence.
+        result["decision_contexts"] = std::make_shared<NativeDecisionContextBatch>(
+            shared_from_this());
         if (kind_ == "step") {
             result["rewards"] = rewards_;
             result["action_rewards"] = action_rewards_;
@@ -1791,6 +1800,22 @@ private:
     py::array_t<std::int32_t> terminal_ranking_;
     py::array_t<std::int32_t> terminal_rounds_;
 };
+
+
+NativeDecisionContextBatch::NativeDecisionContextBatch(
+    std::shared_ptr<NativeDecisionBatch> owner)
+    : owner_(std::move(owner)) {
+    if (!owner_) throw std::invalid_argument("NativeDecisionContextBatch requires an owner.");
+}
+
+std::size_t NativeDecisionContextBatch::size() const noexcept {
+    return owner_->size();
+}
+
+std::shared_ptr<tft::NativeDecisionContext> NativeDecisionContextBatch::at(
+    std::size_t lobby) const {
+    return owner_->native_context(lobby);
+}
 
 class NativeAutoResetBatch {
 public:
@@ -2610,6 +2635,11 @@ PYBIND11_MODULE(tft_engine, module) {
         .def("strategic_availability", &tft::NativeDecisionContext::strategic_availability)
         .def("item_inventory_availability", &tft::NativeDecisionContext::item_inventory_availability)
         .def("pending_anvil_availability", &tft::NativeDecisionContext::pending_anvil_availability);
+
+    py::class_<NativeDecisionContextBatch, std::shared_ptr<NativeDecisionContextBatch>>(
+        module, "NativeDecisionContextBatch")
+        .def("__len__", &NativeDecisionContextBatch::size)
+        .def("__getitem__", &NativeDecisionContextBatch::at, py::arg("lobby_index"));
 
     py::class_<NativeDecisionBatch, std::shared_ptr<NativeDecisionBatch>>(module, "NativeDecisionBatch")
         .def_property_readonly("contract_id", [](const NativeDecisionBatch&) { return "tft.native-decision-batch"; })
