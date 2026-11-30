@@ -2438,16 +2438,16 @@ PYBIND11_MODULE(tft_engine, module) {
             result.attr("setflags")(false); return result;
         })
         .def_property_readonly("unit_uuids", [](const tft::NativeSpatialContext& context) {
-            py::list result; for (const auto& value : context.uuid_buffer()) result.append(value);
+            py::list result; for (const auto& unit : context.metrics().board) result.append(unit.uuid);
             return result;
         })
         .def_property_readonly("champion_ids", [](const tft::NativeSpatialContext& context) {
-            py::list result; for (const auto& value : context.champion_id_buffer()) result.append(value);
+            py::list result; for (const auto& unit : context.metrics().board) result.append(unit.champion_id);
             return result;
         })
         .def_property_readonly("unit_traits", [](const tft::NativeSpatialContext& context) {
             py::list result;
-            for (const auto& traits : context.trait_buffer()) result.append(py::cast(traits));
+            for (const auto& unit : context.metrics().board) result.append(py::cast(unit.trait_names));
             return result;
         })
         .def_property_readonly("relations", [](const tft::NativeSpatialContext& context) {
