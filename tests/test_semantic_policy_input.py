@@ -3,44 +3,28 @@ import torch
 
 from action_contract import MASK_SHAPES
 from policy import ACTION_DIMS, TFTPolicy
-from semantic_fixtures import semantic_item_views
+from semantic_fixtures import semantic_item_views, semantic_policy_state
 from semantic_observation import SEMANTIC_ENTITY_FEATURES, SEMANTIC_ENTITY_SLOTS, SEMANTIC_GLOBAL_FEATURES, SEMANTIC_ITEM_OFFSET, SEMANTIC_NUMERIC_DIM, SEMANTIC_TRAIT_VOCAB_SIZE
 
 
 def _batch(batch_size=2):
-    # Native production layout: core + board + anvil/item blocks + candidate tail.
-    item_semantic = 17
-    item_target = 17
-    item_global = 10 + 9 * item_semantic + 100 * item_semantic + 37 * item_target
-    item_compatibility = (9 + 100) * 37
-    item_state = item_global + item_compatibility
-    anvil = 3 + 9 * 11
-    candidate = (9 + 5) * 6
-    obs_dim = 10 + 4 * 7 * 5 + anvil + item_state + candidate
-    obs = torch.zeros(batch_size, obs_dim, dtype=torch.float32)
+    obs = torch.zeros(batch_size, 1, dtype=torch.float32)
     masks = {
         name: torch.zeros((batch_size, *shape), dtype=torch.bool)
         for name, shape in MASK_SHAPES.items()
     }
     masks["type_mask"][:, 6] = True
-    semantic_numeric = torch.zeros(batch_size, SEMANTIC_NUMERIC_DIM, dtype=torch.float32)
-    semantic = {
-        "numeric": semantic_numeric,
-        "items": semantic_item_views(semantic_numeric),
-        "champion_ids": torch.zeros(batch_size, SEMANTIC_ENTITY_SLOTS, dtype=torch.long),
-    }
-    return obs, masks, semantic
+    return obs, masks, semantic_policy_state(batch_size)
 
 
 
-def test_native_carrier_rejects_legacy_policy_fallback():
-    with pytest.raises(ValueError, match="neutral carrier"):
+def test_policy_rejects_flat_observation_dimensions():
+    with pytest.raises(ValueError, match="one-scalar carrier"):
         TFTPolicy(
-            obs_dim=1,
+            obs_dim=64,
             action_dims=list(ACTION_DIMS),
             hidden_size=32,
             semantic_vocab_size=64,
-            require_semantic_state=False,
         )
 
 
@@ -52,10 +36,9 @@ def test_strict_semantic_policy_uses_only_neutral_observation_carrier():
         action_dims=list(ACTION_DIMS),
         hidden_size=32,
         semantic_vocab_size=64,
-        require_semantic_state=True,
     ).eval()
 
-    assert isinstance(policy.global_mlp, torch.nn.Identity)
+    assert not hasattr(policy, "global_mlp")
     assert not any(key.startswith("global_mlp.") for key in policy.state_dict())
 
     first = policy.encode(carrier, semantic_state=semantic)
@@ -65,12 +48,13 @@ def test_strict_semantic_policy_uses_only_neutral_observation_carrier():
 
 def test_policy_defaults_to_native_semantic_state():
     policy = TFTPolicy(
-        obs_dim=64,
+        obs_dim=1,
         action_dims=list(ACTION_DIMS),
         hidden_size=32,
         semantic_vocab_size=64,
     )
-    assert policy.require_semantic_state is True
+    assert policy.obs_dim == 1
+    assert not hasattr(policy, "require_semantic_state")
 
 
 def test_native_policy_checkpoint_roundtrip_is_strict():
@@ -80,14 +64,12 @@ def test_native_policy_checkpoint_roundtrip_is_strict():
         action_dims=list(ACTION_DIMS),
         hidden_size=32,
         semantic_vocab_size=64,
-        require_semantic_state=True,
     )
     restored = TFTPolicy(
         obs_dim=obs.shape[-1],
         action_dims=list(ACTION_DIMS),
         hidden_size=32,
         semantic_vocab_size=64,
-        require_semantic_state=True,
     )
     restored.load_state_dict(policy.state_dict(), strict=True)
     for name, tensor in policy.state_dict().items():
@@ -231,7 +213,7 @@ def test_native_policy_fails_closed_when_semantic_state_is_missing():
     obs, masks, semantic = _batch(batch_size=1)
     policy = TFTPolicy(
         obs_dim=obs.shape[-1], action_dims=list(ACTION_DIMS),
-        hidden_size=32, semantic_vocab_size=64, require_semantic_state=True,
+        hidden_size=32, semantic_vocab_size=64,
     )
     with pytest.raises(ValueError, match="semantic_state v8"):
         policy.get_value(obs, masks=masks)
@@ -334,7 +316,7 @@ def test_sampling_value_and_action_re_evaluation_share_the_same_semantic_row():
     obs, masks, semantic = _batch(batch_size=1)
     policy = TFTPolicy(
         obs_dim=obs.shape[-1], action_dims=list(ACTION_DIMS),
-        hidden_size=32, semantic_vocab_size=64, require_semantic_state=True,
+        hidden_size=32, semantic_vocab_size=64,
     ).eval()
     with torch.no_grad():
         policy.semantic_encoder[0].weight.fill_(0.001)
@@ -379,7 +361,7 @@ def test_policy_rejects_non_finite_semantic_state_at_call_boundary():
     obs, masks, semantic = _batch(batch_size=1)
     policy = TFTPolicy(
         obs_dim=obs.shape[-1], action_dims=list(ACTION_DIMS),
-        hidden_size=32, semantic_vocab_size=64, require_semantic_state=True,
+        hidden_size=32, semantic_vocab_size=64,
     ).eval()
     semantic["numeric"][0, 0] = float("nan")
     with pytest.raises(ValueError, match="semantic numeric input contains NaN or infinity"):
@@ -391,7 +373,7 @@ def test_policy_reuses_entity_projection_across_encoder_candidate_and_item_paths
     obs, masks, semantic = _batch(batch_size=1)
     policy = TFTPolicy(
         obs_dim=obs.shape[-1], action_dims=list(ACTION_DIMS),
-        hidden_size=32, semantic_vocab_size=64, require_semantic_state=True,
+        hidden_size=32, semantic_vocab_size=64,
     ).eval()
     original = policy._semantic_entity_features
     calls = {"count": 0}
@@ -414,7 +396,7 @@ def test_repeated_projection_reference_preserves_policy_outputs_and_ppo_loss(mon
     obs, masks, semantic = _batch(batch_size=1)
     policy = TFTPolicy(
         obs_dim=obs.shape[-1], action_dims=list(ACTION_DIMS),
-        hidden_size=32, semantic_vocab_size=64, require_semantic_state=True,
+        hidden_size=32, semantic_vocab_size=64,
     ).eval()
 
     with torch.no_grad():
