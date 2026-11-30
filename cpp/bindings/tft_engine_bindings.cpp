@@ -2461,7 +2461,7 @@ PYBIND11_MODULE(tft_engine, module) {
             static_assert(offsetof(tft::NativeSpatialRelation, kind) == 2 * sizeof(std::int32_t));
             const auto& values = context->relations();
             const auto* data = values.empty()
-                ? nullptr
+                ? context->empty_relations_data()
                 : reinterpret_cast<const std::int32_t*>(values.data());
             py::array_t<std::int32_t> result(
                 {static_cast<py::ssize_t>(values.size()), static_cast<py::ssize_t>(3)},
