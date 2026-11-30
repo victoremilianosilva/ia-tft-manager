@@ -15,6 +15,10 @@ The payload contains:
   rows for terminal lobbies);
 - semantic-state v8 projection, including numeric features, champion/trait
   IDs, stable row identities, physical entity identities and projection hashes;
+  the production `NativeDecisionBatch` path projects directly from its native
+  `AuditSnapshot` owners, without building an intermediate Python snapshot list;
+  the legacy `LobbyBatchManager` envelope API remains a cold compatibility
+  bridge and extracts native snapshot handles before entering the same projector;
 - one compact rollout ActionContext per lobby from the transition on step
   batches, plus an indexed lazy carrier for NativeDecisionContext handles from
   the next state; each typed wrapper is created only when a lobby is explicitly
