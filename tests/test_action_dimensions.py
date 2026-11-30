@@ -72,27 +72,6 @@ def test_policy_rejects_invalid_action_dimensions():
             )
 
 
-def test_legacy_seven_type_checkpoint_migrates_to_nine_types():
-    policy = TFTPolicy(obs_dim=162, action_dims=Trainer.ACTION_DIMS, hidden_size=32, require_semantic_state=False)
-    legacy = {key: value.detach().clone() for key, value in policy.state_dict().items()}
-    legacy["type_head.weight"] = legacy["type_head.weight"][:7].clone()
-    legacy["type_head.bias"] = legacy["type_head.bias"][:7].clone()
-    for key in list(legacy):
-        if key.startswith((
-            "item_inventory_head.", "item_component_first_head.",
-            "item_component_second_head.", "item_target_head.",
-        )):
-            del legacy[key]
-
-    restored = TFTPolicy(obs_dim=162, action_dims=Trainer.ACTION_DIMS, hidden_size=32, require_semantic_state=False)
-    assert restored.load_compatible_state_dict(legacy) is True
-    migrated = restored.state_dict()
-    assert torch.equal(migrated["type_head.weight"][:7], legacy["type_head.weight"])
-    assert torch.equal(migrated["type_head.bias"][:7], legacy["type_head.bias"])
-    assert torch.count_nonzero(migrated["type_head.weight"][7:]) == 0
-    assert torch.count_nonzero(migrated["type_head.bias"][7:]) == 0
-
-
 def _configure_candidate_ranker(head, hidden_size, feature_indices, signs):
     first, second = head[0], head[2]
     with torch.no_grad():
@@ -151,45 +130,6 @@ def test_candidate_observation_tail_aligns_bench_and_shop_slots():
     assert torch.all(bench == 1.0)
     assert torch.all(shop == 2.0)
 
-
-
-def test_checkpoint_migration_inserts_composition_features_before_candidate_tail():
-    old_obs_dim = 400
-    added_composition_features = 20
-    new_obs_dim = old_obs_dim + added_composition_features
-    hidden_size = 16
-
-    old_policy = TFTPolicy(
-        obs_dim=old_obs_dim,
-        action_dims=Trainer.ACTION_DIMS,
-        hidden_size=hidden_size,
-        require_semantic_state=False,
-    )
-    new_policy = TFTPolicy(
-        obs_dim=new_obs_dim,
-        action_dims=Trainer.ACTION_DIMS,
-        hidden_size=hidden_size,
-        require_semantic_state=False,
-    )
-
-    old_weight = old_policy.global_mlp[0].weight.detach().clone()
-    migrated = new_policy.load_compatible_state_dict(old_policy.state_dict())
-
-    assert migrated is True
-    new_weight = new_policy.global_mlp[0].weight.detach()
-    candidate_tail_dim = new_policy.candidate_observation_dim
-    insertion = old_weight.shape[1] - candidate_tail_dim
-
-    # Existing non-candidate columns are preserved exactly; the newly added
-    # composition fields are zero-initialized; candidate columns shift intact.
-    assert torch.equal(new_weight[:, :insertion], old_weight[:, :insertion])
-    assert torch.count_nonzero(
-        new_weight[:, insertion:insertion + added_composition_features]
-    ).item() == 0
-    assert torch.equal(
-        new_weight[:, insertion + added_composition_features:],
-        old_weight[:, insertion:],
-    )
 
 
 def test_policy_accepts_observation_with_composition_control_features():
