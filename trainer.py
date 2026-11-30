@@ -125,7 +125,6 @@ class Trainer:
     def __init__(
         self,
         num_envs=None,
-        use_subprocess=True,
         item_catalog_path=None,
         config=None,
     ):
@@ -196,8 +195,6 @@ class Trainer:
         if self.num_envs <= 0:
             raise ValueError("num_envs/num_lobbies deve ser > 0.")
         self.config.num_lobbies = self.num_envs
-
-        self.use_subprocess = use_subprocess
 
         self.num_agents = (
             self.num_envs
