@@ -106,7 +106,7 @@ def build_checkpoint_lineage_contract(
 
 
 def validate_checkpoint_lineage_integrity(manifest: Mapping) -> None:
-    """Validate a historical lineage's own digest before an explicit component migration."""
+    """Validate the current lineage digest before exact runtime comparison."""
     if not isinstance(manifest, Mapping):
         raise TypeError("checkpoint_contract deve ser um mapping.")
     manifest_version = manifest.get("manifest_version")
