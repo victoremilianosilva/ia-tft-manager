@@ -241,7 +241,7 @@ def test_native_semantic_projection_matches_oracle_after_physical_duplicate_upgr
         catalog_map = env.envs[0].get_champion_id_map()
         contract = build_semantic_state_checkpoint_contract(catalog_map)
         native = env._last_native_batch.semantic_projection(
-            catalog_map, contract["sha256"]
+            _native_catalog(catalog_map, contract)
         )
         oracle_rows = _native_projection_rows(snapshots)
         oracle = [
@@ -300,7 +300,7 @@ def test_terminal_auto_reset_next_snapshot_uses_native_semantic_projection():
         assert bool(dones.all())
         next_snapshots = [info["next_snapshot"] for info in infos]
         native = env._last_native_batch.semantic_projection(
-            catalog_map, contract["sha256"]
+            _native_catalog(catalog_map, contract)
         )
         oracle_rows = _native_projection_rows(next_snapshots)
         oracle = [
@@ -371,7 +371,7 @@ def test_native_semantic_projection_matches_oracle_with_equipped_item_state():
         catalog_map = env.envs[0].get_champion_id_map()
         contract = build_semantic_state_checkpoint_contract(catalog_map)
         native = env._last_native_batch.semantic_projection(
-            catalog_map, contract["sha256"]
+            _native_catalog(catalog_map, contract)
         )
         oracle_rows = _native_projection_rows(snapshots)
         oracle = [
@@ -453,7 +453,7 @@ def test_native_semantic_projection_matches_oracle_for_item_inventory_and_shop_r
         catalog_map = env.envs[0].get_champion_id_map()
         contract = build_semantic_state_checkpoint_contract(catalog_map)
         native = env._last_native_batch.semantic_projection(
-            catalog_map, contract["sha256"]
+            _native_catalog(catalog_map, contract)
         )
         oracle_rows = _native_projection_rows(snapshots)
         oracle = [
