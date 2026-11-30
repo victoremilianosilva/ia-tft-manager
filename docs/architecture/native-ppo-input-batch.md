@@ -152,3 +152,61 @@ the StepResult; no next-state snapshot, observations, masks or full ActionContex
 are materialized. Active lobbies cannot be queried through the terminal
 snapshot accessor. This inspection path is cold and does not change the
 Trainer's `return_infos=False` hot path.
+
+
+## Trainer/PPO audit follow-up — 2026-11-30
+
+The post-cutover audit added the following production-path changes without
+changing the semantic-state v8, action, reward, or checkpoint contracts:
+
+- LobbyVectorEnv now validates native observation/mask dtypes and, on StepResult,
+  exact reward/done shapes, dtypes and contiguity. It exposes the native reward
+  and done arrays directly; no dtype-coercion copy is performed at this boundary.
+- Trainer flattens reward/done carriers only after checking their native dtype,
+  shape and contiguity. The flatten must share memory with the source carrier;
+  unexpected copies are rejected instead of silently accepted.
+- The C++ batch manager aggregates anti-loop counters as native
+  AntiLoopMetrics values across Engines and players, then materializes one
+  Python result mapping. It no longer creates and re-aggregates a Python mapping
+  for each lobby.
+- LobbyVectorEnv returns that already-created aggregate mapping directly,
+  without an additional dict copy.
+- PackedActionMaskViews memoizes each requested named tensor view in a compact
+  indexed cache. Repeated policy access reuses the same view over the one packed
+  carrier; no per-player mask mappings or duplicate mask storage are introduced.
+- TFTPolicy.encode now computes the semantic encoder's first projection once
+  and reuses its hidden result for both fusion and the residual output.
+- RolloutBuffer writes GAE returns into its preallocated tensor instead of
+  replacing it with a newly allocated sum tensor. Reset continues to reuse the
+  same storage.
+- Trainer episode-return telemetry now retains only the latest 100 returns and
+  uses a monotonic episode counter, rather than growing an unbounded history.
+- Periodic and final checkpoint saves share one builder, so the same exact
+  lineage, transport, reward and resume contracts are serialized at both save
+  boundaries.
+- Removed two unused boolean tensors derived from the anvil-state carrier;
+  the consumed anvil_pending and two-value anvil_kind_features remain.
+
+### Remaining audit targets
+
+The cutover still has two concrete conversion candidates that are not marked
+complete:
+
+1. NativeDecisionBatch::semantic_projection reparses the Python champion
+   catalog mapping into a native ordered map for each batch projection. A
+   manager-lifetime typed catalog owner could remove this repeated parse, but
+   must bind the catalog fingerprint and semantic contract hash to the owner
+   before changing the boundary.
+2. The semantic binding still materializes compact per-player identity and
+   entity-identity Python sidecar rows. They are not full player-state
+   reconstructions, and Rollout retains them as provenance, but a typed
+   owner-backed sidecar remains a possible next step if it preserves exact
+   UUID/revision identity and hash parity.
+
+The checkpoint path is strict: missing or incompatible transport/reward/
+semantic/lineage contracts are rejected. No legacy runtime adapter or
+unversioned checkpoint fallback is reintroduced.
+
+No benchmark was run as part of this audit follow-up. End-to-end profiling
+remains reserved for the final #590 validation after code, tests and CI are
+complete.
