@@ -119,7 +119,7 @@ class NativePPOInputBatch:
         if (
             not isinstance(rollout_action_contexts, Sequence)
             or isinstance(rollout_action_contexts, (str, bytes))
-            or (rollout_action_contexts and len(rollout_action_contexts) != lobby_count)
+            or len(rollout_action_contexts) != lobby_count
         ):
             raise TypeError("Native PPO rollout action contexts must contain one row per lobby.")
         rollout_context_fields = (
