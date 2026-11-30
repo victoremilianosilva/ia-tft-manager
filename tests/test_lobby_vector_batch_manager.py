@@ -317,71 +317,81 @@ def test_lobby_vector_batch_parity_includes_reward_provenance_and_action_events(
 
 def test_batch_terminal_autoreset_keeps_transition_and_next_episode_snapshots_separate():
     item_catalog = Path(__file__).resolve().parents[1] / "data" / "itens.json"
-    batch = _make_batch_vector(1, 4800, item_catalog)
+    batch = _make_batch_vector(2, 4800, item_catalog)
     try:
         batch.reset(seed=11100)
-        engine = batch._batch_manager.engine(0)
+        terminal_engine = batch._batch_manager.engine(0)
 
-        # The native Engine cannot advance its schedule with only one survivor:
-        # round advancement is intentionally gated on at least two alive players.
-        # Complete the four opening non-PvP rounds with the full lobby first.
+        # Both lobbies advance through the opening rounds in lockstep.
         for _ in range(4 * 15):
             batch.step(
-                np.ascontiguousarray(_actions(1), dtype=np.int64),
+                np.ascontiguousarray(_actions(2), dtype=np.int64),
                 return_observations=False,
                 return_infos=False,
             )
             assert not bool(np.asarray(batch._last_native_batch.lobby_done).any())
 
-        # Enter the first PvP round with all players still alive, but make
-        # seven players terminal through the combat HP path. The combat
-        # resolver then performs real elimination bookkeeping and assigns
-        # every placement before StepResult publishes terminal results.
-        assert engine.set_player_hp_for_testing(0, 1_000_000.0)
+        # Force only lobby zero to finish through the real combat elimination path.
+        assert terminal_engine.set_player_hp_for_testing(0, 1_000_000.0)
         for player_id in range(1, 8):
-            assert engine.set_player_hp_for_testing(player_id, 0.0)
+            assert terminal_engine.set_player_hp_for_testing(player_id, 0.0)
 
         for _ in range(15):
             _, rewards, dones, infos = batch.step(
-                np.ascontiguousarray(_actions(1), dtype=np.int64),
+                np.ascontiguousarray(_actions(2), dtype=np.int64),
                 return_observations=False,
                 return_infos=False,
             )
-            if bool(np.asarray(batch._last_native_batch.lobby_done).any()):
+            lobby_done = np.asarray(batch._last_native_batch.lobby_done)
+            if bool(lobby_done[0]):
                 break
         else:
             pytest.fail("Native Engine did not reach a terminal PvP boundary")
 
-        # The aggregate native carrier remains the terminal step. The
-        # per-lobby wrapper reset snapshots are carried in info for the next
-        # episode; the terminal step carrier must not be reused as policy input.
-        assert batch._last_native_batch.kind == "step"
-        assert bool(np.asarray(batch._last_native_batch.lobby_done).all())
-        assert batch.native_ppo_input({}, "") is None
-        info = infos[0]
-        terminal_snapshot = info["step_result_snapshot"]
-        next_snapshot = info["next_snapshot"]
+        native_batch = batch._last_native_batch
+        assert native_batch.kind == "step"
+        np.testing.assert_array_equal(native_batch.lobby_done, np.asarray([True, False]))
+        assert native_batch.contract_id == "tft.native-auto-reset-batch"
+        assert native_batch.transition.kind == "step"
+        assert native_batch.next_state.kind == "next_state"
+        payload = batch.native_ppo_input({}, "")
+        assert payload is not None
+        assert payload["kind"] == "step"
+        assert len(payload["decision_contexts"]) == 2
+        assert len(payload["rollout_action_contexts"]) == 2
 
-        assert bool(dones.all())
-        assert info["lobby_done"] is True
+        terminal_info, active_info = infos
+        terminal_snapshot = terminal_info["step_result_snapshot"]
+        reset_snapshot = terminal_info["next_snapshot"]
+        active_step_snapshot = active_info["step_result_snapshot"]
+        active_next_snapshot = active_info["next_snapshot"]
+
+        assert bool(dones[0].all())
+        assert not bool(dones[1].any())
+        assert terminal_info["lobby_done"] is True
         assert terminal_snapshot["snapshot_kind"] == "step"
-        assert next_snapshot["snapshot_kind"] == "reset"
-        assert terminal_snapshot["episode_id"] != next_snapshot["episode_id"]
+        assert reset_snapshot["snapshot_kind"] == "reset"
+        assert terminal_snapshot["episode_id"] != reset_snapshot["episode_id"]
         assert terminal_snapshot["decision_sequence"] > 0
         terminal_native = terminal_snapshot["native_state_snapshot"]
-        next_native = next_snapshot["native_state_snapshot"]
+        reset_native = reset_snapshot["native_state_snapshot"]
         assert terminal_native["temporal_events"]
         assert terminal_native["temporal_contract_id"] == "tft.engine.temporal-history"
-        assert next_native["temporal_events"] == []
-        assert next_native["episode_id"] == next_snapshot["episode_id"]
+        assert reset_native["temporal_events"] == []
+        assert reset_native["episode_id"] == reset_snapshot["episode_id"]
+        assert active_info["lobby_done"] is False
+        assert active_step_snapshot["snapshot_kind"] == "step"
+        assert active_next_snapshot["snapshot_kind"] == "step"
+        assert active_step_snapshot["episode_id"] == active_next_snapshot["episode_id"]
+        assert active_step_snapshot["decision_sequence"] == active_next_snapshot["decision_sequence"]
         current_snapshot = batch.envs[0].get_snapshot_metadata()
-        assert next_snapshot["decision_sequence"] == current_snapshot["decision_sequence"]
-        assert next_snapshot["player_decision_sequences"] == current_snapshot["player_decision_sequences"]
+        assert reset_snapshot["decision_sequence"] == current_snapshot["decision_sequence"]
+        assert reset_snapshot["player_decision_sequences"] == current_snapshot["player_decision_sequences"]
         placements, ranking, rounds = batch.get_terminal_results_batch()
         assert sorted(int(value) for value in placements[0] if int(value) > 0) == list(range(1, 9))
         assert sorted(int(value) for value in ranking[0] if int(value) >= 0) == list(range(8))
         assert rounds[0] > 0
-        assert rewards.shape == (1, 8)
+        assert rewards.shape == (2, 8)
     finally:
         batch.close()
 

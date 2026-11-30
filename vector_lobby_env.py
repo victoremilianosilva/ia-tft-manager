@@ -33,7 +33,7 @@ class LobbyVectorEnv:
         contract_id = getattr(native_batch, "contract_id", None)
         if contract_id is None:
             raise RuntimeError("LobbyVectorEnv requires the native NativeDecisionBatch contract.")
-        if contract_id != "tft.native-decision-batch":
+        if contract_id not in ("tft.native-decision-batch", "tft.native-auto-reset-batch"):
             raise RuntimeError(f"Contrato nativo desconhecido: {contract_id!r}")
         if int(native_batch.contract_version) != 1:
             raise RuntimeError(
@@ -98,16 +98,6 @@ class LobbyVectorEnv:
         if batch is None or not self._validate_native_batch(batch):
             raise RuntimeError("Packed action masks require the current NativeDecisionBatch.")
         packed = np.asarray(batch.action_masks)
-        if batch.kind == "step":
-            lobby_done = np.asarray(batch.lobby_done, dtype=np.bool_)
-            if lobby_done.any():
-                # Only reset rows changed identity after the StepResult. Keep
-                # every nonterminal row as a view into the native batch.
-                packed = np.array(packed, copy=True)
-                for lobby_index in np.flatnonzero(lobby_done):
-                    packed[int(lobby_index)] = self.envs[
-                        int(lobby_index)
-                    ].get_packed_action_masks_for_training(apply_ablation=False)
 
         if os.environ.get("TFT_ABLATE_ITEM_ACTIONS") == "1":
             # Apply the explicit item-action ablation to the aggregate carrier.
@@ -147,7 +137,7 @@ class LobbyVectorEnv:
         batch = self._last_native_batch
         if batch is None or not callable(getattr(batch, "semantic_projection", None)):
             return False
-        return not (batch.kind == "step" and bool(np.asarray(batch.lobby_done).any()))
+        return True
 
     def semantic_projection(self, catalog_map, contract_hash):
         """Project the latest immutable native batch without rebuilding Python player rows."""
@@ -161,9 +151,6 @@ class LobbyVectorEnv:
         batch = self._last_native_batch
         producer = getattr(batch, "ppo_input", None) if batch is not None else None
         if not callable(producer) or os.environ.get("TFT_ABLATE_ITEM_ACTIONS") == "1":
-            return None
-        if batch.kind == "step" and bool(np.asarray(batch.lobby_done).any()):
-            # Auto-reset rows have a different snapshot identity from this step batch.
             return None
         # Native array steps advance the C++ batch owner directly; the
         # per-lobby Python wrappers are intentionally not synchronized on this
@@ -262,7 +249,10 @@ class LobbyVectorEnv:
                 if not actions.flags.c_contiguous:
                     raise ValueError("Native action batch must be C-contiguous.")
 
-                native_batch = self._batch_manager.step_array(actions)
+                native_step = getattr(self._batch_manager, "step_array_autoreset", None)
+                if not callable(native_step):
+                    raise RuntimeError("Native LobbyBatchManager lacks the auto-reset batch contract.")
+                native_batch = native_step(actions)
                 self._last_native_batch = native_batch
                 if not self._validate_native_batch(native_batch):
                     raise RuntimeError("NativeDecisionBatch returned an invalid step carrier.")
@@ -271,9 +261,9 @@ class LobbyVectorEnv:
                 dones = np.asarray(native_batch.dones, dtype=np.bool_)
                 lobby_done = np.asarray(native_batch.lobby_done, dtype=np.bool_)
                 terminal_reset = bool(lobby_done.any())
-                # The PPO hot path consumes typed native carriers directly.
-                # Materialize per-lobby Python info mappings only for public
-                # callers or terminal boundaries that require reset evidence.
+                # NativeAutoResetBatch already aligns next-state observations,
+                # masks and contexts. Materialize mappings only for public info
+                # callers or a terminal boundary that explicitly needs evidence.
                 infos = (
                     list(native_batch.lobby_results)
                     if return_infos or terminal_reset else []
@@ -284,29 +274,15 @@ class LobbyVectorEnv:
                 )
 
                 if terminal_reset:
-                    # Only auto-reset boundaries require Python snapshot wrapping.
-                    observations = np.array(observations, copy=True)
-                    dones = np.array(dones, copy=True)
-                    for lobby_index, info in enumerate(infos):
-                        env = self.envs[lobby_index]
-                        step_snapshot = type(env)._copy_snapshot_metadata(
-                            info["decision_snapshot"]
+                    # Engines were reset in C++; synchronize wrapper metadata
+                    # without invoking a second Python-side Engine reset.
+                    for lobby_index in np.flatnonzero(lobby_done):
+                        next_result = native_batch.next_state.lobby_result(int(lobby_index))
+                        self.envs[int(lobby_index)]._consume_reset_result(
+                            next_result,
+                            build_identity_envelopes=False,
+                            return_observations=False,
                         )
-                        info["decision_snapshot"] = step_snapshot
-                        if lobby_done[lobby_index]:
-                            info["lobby_done"] = True
-                            info["finished"] = True
-                            info["step_result_snapshot"] = step_snapshot
-                            info["terminal_snapshot"] = step_snapshot
-                            observations[lobby_index] = env.reset()
-                            reset_snapshot = env.get_snapshot_metadata()
-                            info["next_snapshot"] = reset_snapshot
-                            info["reset_info"] = {
-                                "decision_snapshot": reset_snapshot,
-                            }
-                            dones[lobby_index, :] = True
-                        else:
-                            info["next_snapshot"] = step_snapshot
 
                 self._requires_full_reset = False
                 return observations, rewards, dones, infos
