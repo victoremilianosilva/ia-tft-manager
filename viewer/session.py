@@ -238,7 +238,6 @@ class ViewerSession:
         self.lobby = CppTFTLobbyWrapper(seed=int(seed), catalog_path=str(CATALOG))
         self.obs = self.lobby.reset(seed=int(seed))
         self.champion_id_map = self.lobby.get_champion_id_map()
-        _validate_semantic_checkpoint_payload(payload, state_dict, self.champion_id_map)
         self.semantic_state_contract = (
             build_semantic_state_checkpoint_contract(self.champion_id_map)
         )
