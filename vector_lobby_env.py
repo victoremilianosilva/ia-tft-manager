@@ -3,6 +3,7 @@ import os
 import numpy as np
 
 from engine_contracts import PLAYERS_PER_LOBBY
+from decision_identity import build_player_identity_envelopes
 
 
 class LobbyVectorEnv:
@@ -150,11 +151,16 @@ class LobbyVectorEnv:
         """Return transition action facts paired with the native next-state PPO carriers."""
         batch = self._last_native_batch
         producer = getattr(batch, "ppo_input", None) if batch is not None else None
-        if not callable(producer) or os.environ.get("TFT_ABLATE_ITEM_ACTIONS") == "1":
+        if not callable(producer):
             return None
         # NativeAutoResetBatch keeps transition provenance and next-state
         # identity in separate native owners, including mixed terminal rows.
-        return producer(catalog_map, contract_hash)
+        payload = producer(catalog_map, contract_hash)
+        if os.environ.get("TFT_ABLATE_ITEM_ACTIONS") == "1":
+            # Preserve native contexts and semantic projection; replace only
+            # the packed legality carrier with the explicit ablation view.
+            payload["action_masks"] = self.get_packed_action_masks_batch()
+        return payload
 
     def supports_native_action_batch(self):
         """Whether the vector can submit one contiguous action carrier to C++."""

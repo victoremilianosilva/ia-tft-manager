@@ -407,6 +407,33 @@ def test_batch_terminal_autoreset_keeps_transition_and_next_episode_snapshots_se
     finally:
         batch.close()
 
+def test_native_ppo_input_keeps_native_payload_when_item_actions_are_ablated(monkeypatch):
+    item_catalog = Path(__file__).resolve().parents[1] / "data" / "itens.json"
+    batch = _make_batch_vector(1, 5800, item_catalog)
+    try:
+        batch.reset(seed=12300)
+        catalog_map = batch.envs[0].get_champion_id_map()
+        contract = build_semantic_state_checkpoint_contract(catalog_map)
+        monkeypatch.setenv("TFT_ABLATE_ITEM_ACTIONS", "1")
+
+        payload = batch.native_ppo_input(catalog_map, contract["sha256"])
+        assert payload is not None
+        assert payload["kind"] == "reset"
+        packed = np.asarray(payload["action_masks"])
+        assert packed.dtype == np.bool_
+        assert packed.shape == (
+            1, 8, CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH
+        )
+        type_masks = packed[..., :9]
+        assert not type_masks[..., 8].any()
+        mandatory_anvil = (type_masks.sum(axis=-1) == 1) & type_masks[..., 7]
+        np.testing.assert_array_equal(type_masks[..., 7], mandatory_anvil)
+        assert np.shares_memory(payload["observations"], batch._last_native_batch.observations)
+        assert not np.shares_memory(payload["action_masks"], batch._last_native_batch.action_masks)
+    finally:
+        batch.close()
+
+
 def test_native_action_batch_validation_failure_invalidates_every_wrapper():
     item_catalog = Path(__file__).resolve().parents[1] / "data" / "itens.json"
     batch = _make_batch_vector(2, 5700, item_catalog)

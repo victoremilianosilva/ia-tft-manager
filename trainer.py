@@ -989,7 +989,7 @@ class Trainer:
                 # ====================================================
 
                 (
-                    next_obs_raw,
+                    _next_obs_raw,
                     rewards_raw,
                     lobby_dones_raw,
                     infos
@@ -1007,50 +1007,21 @@ class Trainer:
                 native_next_payload = self.vec_env.native_ppo_input(
                     self.champion_id_map, self.semantic_state_contract["sha256"]
                 )
-                if native_next_payload is not None:
-                    next_ppo_input = NativePPOInputBatch.from_native_payload(
-                        native_next_payload, self.device
+                if native_next_payload is None:
+                    raise RuntimeError(
+                        "Trainer requires the native auto-reset PPO input carrier."
                     )
-                    # Typed per-lobby contexts pin only the native snapshot,
-                    # not the batch's observation/mask/semantic carriers.
-                    # Retain the producer-owned lobby sequences directly. The
-                    # NativeDecisionBatch payload is transition-scoped and immutable;
-                    # wrapping these sequences in tuple() would allocate duplicate
-                    # containers without copying or strengthening their native ownership.
-                    next_snapshots = next_ppo_input.decision_contexts
-                    action_contexts = next_ppo_input.rollout_action_contexts
-                    if not action_contexts:
-                        raise RuntimeError(
-                            "NativeDecisionBatch must produce compact rollout action contexts."
-                        )
-                else:
-                    # Only terminal auto-reset transitions may use the cold snapshot mapping fallback.
-                    if not any(bool(info.get("lobby_done", False)) for info in infos):
-                        raise RuntimeError("Native PPO input disappeared without a terminal reset boundary.")
-                    if next_obs_raw is None:
-                        raise RuntimeError("Terminal native reset must return observations for semantic projection.")
-                    next_lobby_snapshots = tuple(
-                        info.get("next_snapshot") for info in infos
+                next_ppo_input = NativePPOInputBatch.from_native_payload(
+                    native_next_payload, self.device
+                )
+                # Decision contexts belong to the aligned next state; rollout
+                # action contexts remain facts from the immutable transition.
+                next_snapshots = next_ppo_input.decision_contexts
+                action_contexts = next_ppo_input.rollout_action_contexts
+                if not action_contexts:
+                    raise RuntimeError(
+                        "NativeAutoResetBatch must produce compact rollout action contexts."
                     )
-                    next_semantic_batch = self.vec_env.semantic_projection_from_snapshots(
-                        next_lobby_snapshots,
-                        self.champion_id_map,
-                        self.semantic_state_contract["sha256"],
-                    )
-                    next_ppo_input = NativePPOInputBatch.from_projection(
-                        next_obs_raw,
-                        self.vec_env.get_packed_action_masks_batch(),
-                        next_semantic_batch,
-                        self.device,
-                    )
-                    next_snapshots = next_lobby_snapshots
-                    action_contexts = tuple(
-                        info.get("rollout_action_context") for info in infos
-                    )
-                    if any(context is None for context in action_contexts):
-                        raise RuntimeError(
-                            "Native StepResult must provide compact rollout action contexts."
-                        )
                 native_transition_metadata = {
                     "contract_id": "tft.native-rollout-transition",
                     "contract_version": 2,
