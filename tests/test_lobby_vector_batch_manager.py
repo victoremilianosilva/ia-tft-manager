@@ -105,7 +105,13 @@ def test_native_decision_batch_exposes_one_aggregated_ppo_input_contract():
             and "native_state_snapshot" not in context
             for context in compact_contexts
         )
-        assert batch.get_anti_loop_metrics() == batch._batch_manager.anti_loop_metrics()
+        expected_anti_loop_metrics = {}
+        for env in batch.envs:
+            for name, value in env._engine.get_anti_loop_metrics().items():
+                expected_anti_loop_metrics[name] = (
+                    expected_anti_loop_metrics.get(name, 0) + value
+                )
+        assert batch.get_anti_loop_metrics() == expected_anti_loop_metrics
     finally:
         batch.close()
 
