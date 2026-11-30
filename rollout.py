@@ -103,7 +103,9 @@ class RolloutBuffer:
 
         self.num_envs = int(num_envs)
 
-        self.obs_dim = int(obs_dim)
+        if isinstance(obs_dim, bool) or int(obs_dim) != 1 or obs_dim != 1:
+            raise ValueError("Native PPO RolloutBuffer observations must use the [batch, 1] carrier.")
+        self.obs_dim = 1
         self.action_dim = int(action_dim)
         self.semantic_numeric_dim = SEMANTIC_NUMERIC_DIM
         self.semantic_entity_slots = SEMANTIC_ENTITY_SLOTS

@@ -7,7 +7,9 @@ from action_contract import (
 from native_ppo_input import PackedActionMaskViews
 from rollout import RolloutBuffer
 from semantic_fixtures import semantic_item_views
-from semantic_observation import SEMANTIC_ENTITY_SLOTS, SEMANTIC_NUMERIC_DIM
+from semantic_observation import (
+    SEMANTIC_ENTITY_SLOTS, SEMANTIC_NUMERIC_DIM, SEMANTIC_STATE_CONTRACT_ID
+)
 
 
 def test_rollout_keeps_semantic_projection_aligned_with_each_transition():
@@ -15,7 +17,7 @@ def test_rollout_keeps_semantic_projection_aligned_with_each_transition():
     buffer = RolloutBuffer(
         num_steps=1,
         num_envs=batch_size,
-        obs_dim=4,
+        obs_dim=1,
         action_dim=6,
         device="cpu",
     )
@@ -31,6 +33,7 @@ def test_rollout_keeps_semantic_projection_aligned_with_each_transition():
     native_trait_ids[:, 0, 0] = torch.tensor([1234, 4321])
     semantic_numeric[:, 70 + 29] = native_trait_ids[:, 0, 0].float() / 65536.0
     semantic = {
+        "contract_id": SEMANTIC_STATE_CONTRACT_ID,
         "numeric": semantic_numeric,
         "items": semantic_item_views(
             semantic_numeric, trait_ids=native_trait_ids
@@ -42,7 +45,7 @@ def test_rollout_keeps_semantic_projection_aligned_with_each_transition():
     actions = torch.zeros(batch_size, 6, dtype=torch.long)
     actions[:, 0] = 6
     buffer.add(
-        torch.zeros(batch_size, 4),
+        torch.zeros(batch_size, 1),
         actions,
         torch.zeros(batch_size),
         torch.zeros(batch_size),
@@ -73,7 +76,7 @@ def test_rollout_rejects_semantic_projection_shape_and_non_finite_values():
     buffer = RolloutBuffer(
         num_steps=1,
         num_envs=1,
-        obs_dim=4,
+        obs_dim=1,
         action_dim=6,
         device="cpu",
     )
@@ -82,15 +85,18 @@ def test_rollout_rejects_semantic_projection_shape_and_non_finite_values():
         for name, shape in MASK_SHAPES.items()
     }
     masks["type_mask"][:, 6] = True
+    invalid_numeric = torch.full((1, SEMANTIC_NUMERIC_DIM), float("nan"))
     invalid = {
-        "numeric": torch.full((1, SEMANTIC_NUMERIC_DIM), float("nan")),
+        "contract_id": SEMANTIC_STATE_CONTRACT_ID,
+        "numeric": invalid_numeric,
         "champion_ids": torch.zeros((1, SEMANTIC_ENTITY_SLOTS), dtype=torch.long),
+        "items": semantic_item_views(invalid_numeric),
     }
     try:
         actions = torch.zeros(1, 6, dtype=torch.long)
         actions[:, 0] = 6
         buffer.add(
-            torch.zeros(1, 4),
+            torch.zeros(1, 1),
             actions,
             torch.zeros(1),
             torch.zeros(1),
@@ -110,7 +116,7 @@ def test_production_rollout_rejects_missing_semantic_state():
     buffer = RolloutBuffer(
         num_steps=1,
         num_envs=1,
-        obs_dim=4,
+        obs_dim=1,
         action_dim=6,
         device="cpu",
     )
@@ -124,14 +130,14 @@ def test_production_rollout_rejects_missing_semantic_state():
 
     try:
         buffer.add(
-            torch.zeros(1, 4), actions, torch.zeros(1), torch.zeros(1),
+            torch.zeros(1, 1), actions, torch.zeros(1), torch.zeros(1),
             torch.zeros(1), torch.zeros(1),
             PackedActionMaskViews(torch.cat(
                 [masks[name].reshape(1, -1) for name in MASK_SHAPES], dim=1
             )),
         )
-    except TypeError as exc:
-        assert "semantic-state v8 mapping" in str(exc)
+    except ValueError as exc:
+        assert "semantic-state v8 contract" in str(exc)
     else:
         raise AssertionError("production rollout must reject a missing semantic state")
 
@@ -141,7 +147,7 @@ def test_rollout_packs_all_action_masks_and_minibatch_exposes_shared_views():
     buffer = RolloutBuffer(
         num_steps=1,
         num_envs=batch_size,
-        obs_dim=4,
+        obs_dim=1,
         action_dim=6,
         device="cpu",
     )
@@ -170,6 +176,7 @@ def test_rollout_packs_all_action_masks_and_minibatch_exposes_shared_views():
     packed_views = PackedActionMaskViews(packed_masks)
     semantic_numeric = torch.zeros((batch_size, SEMANTIC_NUMERIC_DIM), dtype=torch.float32)
     semantic_state = {
+        "contract_id": SEMANTIC_STATE_CONTRACT_ID,
         "numeric": semantic_numeric,
         "champion_ids": torch.zeros(
             (batch_size, SEMANTIC_ENTITY_SLOTS), dtype=torch.long
@@ -177,7 +184,7 @@ def test_rollout_packs_all_action_masks_and_minibatch_exposes_shared_views():
         "items": semantic_item_views(semantic_numeric),
     }
     buffer.add(
-        torch.zeros(batch_size, 4),
+        torch.zeros(batch_size, 1),
         actions,
         torch.zeros(batch_size),
         torch.zeros(batch_size),
@@ -211,7 +218,7 @@ def test_rollout_rejects_structured_mask_mapping():
     buffer = RolloutBuffer(
         num_steps=1,
         num_envs=1,
-        obs_dim=4,
+        obs_dim=1,
         action_dim=6,
         device="cpu",
     )
@@ -221,6 +228,7 @@ def test_rollout_rejects_structured_mask_mapping():
     }
     semantic_numeric = torch.zeros((1, SEMANTIC_NUMERIC_DIM), dtype=torch.float32)
     semantic_state = {
+        "contract_id": SEMANTIC_STATE_CONTRACT_ID,
         "numeric": semantic_numeric,
         "champion_ids": torch.zeros(
             (1, SEMANTIC_ENTITY_SLOTS), dtype=torch.long
@@ -229,7 +237,7 @@ def test_rollout_rejects_structured_mask_mapping():
     }
     with pytest.raises(TypeError, match="packed native action-mask carrier"):
         buffer.add(
-            torch.zeros(1, 4),
+            torch.zeros(1, 1),
             torch.zeros(1, 6, dtype=torch.long),
             torch.zeros(1),
             torch.zeros(1),

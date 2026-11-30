@@ -128,7 +128,7 @@ def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot
     buffer = RolloutBuffer(
         num_steps=1,
         num_envs=8,
-        obs_dim=3,
+        obs_dim=1,
         action_dim=6,
         device=torch.device("cpu"),
     )
