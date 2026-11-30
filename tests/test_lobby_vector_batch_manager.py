@@ -3,9 +3,17 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from cpp_lobby_env import CppTFTLobbyWrapper, _NativeLobbyBatchManager
+from cpp_lobby_env import CppTFTLobbyWrapper, _NativeLobbyBatchManager, _NativeSemanticCatalog
 from vector_lobby_env import LobbyVectorEnv
-from semantic_observation import build_semantic_state_checkpoint_contract
+from semantic_observation import build_semantic_state_checkpoint_contract, catalog_identity
+
+
+
+def _native_catalog(catalog_map, contract):
+    identity = catalog_identity(catalog_map)
+    return _NativeSemanticCatalog(
+        catalog_map, identity["sha256"], contract["sha256"]
+    )
 
 
 def _actions(lobbies):
@@ -56,7 +64,7 @@ def test_native_decision_batch_exposes_one_aggregated_ppo_input_contract():
 
         catalog_map = batch.envs[0].get_champion_id_map()
         contract = build_semantic_state_checkpoint_contract(catalog_map)
-        payload = batch.native_ppo_input(catalog_map, contract["sha256"])
+        payload = batch.native_ppo_input(_native_catalog(catalog_map, contract))
 
         assert payload["contract_id"] == "tft.native-ppo-input"
         assert payload["contract_version"] == 1
