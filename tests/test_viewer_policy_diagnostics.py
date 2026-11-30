@@ -2,6 +2,7 @@
 import torch
 
 from policy import TFTPolicy
+from semantic_fixtures import semantic_policy_state
 
 def _complete_mask_bundle(masks, batch_size, device="cpu"):
     """Build full native mask snapshots for focused Policy unit fixtures."""
@@ -27,8 +28,9 @@ def _complete_mask_bundle(masks, batch_size, device="cpu"):
 
 def _fixture():
     torch.manual_seed(781)
-    policy = TFTPolicy(obs_dim=162, action_dims=[9, 5, 9, 28, 28, 28], hidden_size=64, require_semantic_state=False)
-    obs = torch.randn(2, 162)
+    policy = TFTPolicy(obs_dim=1, action_dims=[9, 5, 9, 28, 28, 28], hidden_size=64)
+    obs = torch.zeros(2, 1, dtype=torch.float32)
+    semantic_state = semantic_policy_state(2)
     masks = {
         "type_mask": torch.zeros(2, 9, dtype=torch.bool),
         "shop_mask": torch.ones(2, 5, dtype=torch.bool),
@@ -42,16 +44,16 @@ def _fixture():
     masks = _complete_mask_bundle(masks, obs.shape[0])
     masks["type_mask"][0, 0] = True  # BUY
     masks["type_mask"][1, 4] = True  # MOVE_BOARD
-    return policy.eval(), obs, masks
+    return policy.eval(), obs, masks, semantic_state
 
 
 def test_diagnostics_do_not_change_deterministic_actions_or_values():
-    policy, obs, masks = _fixture()
+    policy, obs, masks, semantic_state = _fixture()
     weights_before = {name: value.detach().clone() for name, value in policy.state_dict().items()}
     with torch.inference_mode():
-        normal = policy.get_action_and_value(obs, masks=masks, deterministic=True)
+        normal = policy.get_action_and_value(obs, masks=masks, deterministic=True, semantic_state=semantic_state)
         diagnostic = policy.get_action_and_value_with_diagnostics(
-            obs, masks=masks, deterministic=True
+            obs, masks=masks, deterministic=True, semantic_state=semantic_state
         )
     for expected, actual in zip(normal, diagnostic[:4]):
         assert torch.equal(expected, actual)
@@ -72,11 +74,11 @@ def test_diagnostics_do_not_consume_extra_rng_in_stochastic_mode():
     policy, obs, masks = _fixture()
     torch.manual_seed(9912)
     with torch.inference_mode():
-        normal = policy.get_action_and_value(obs, masks=masks, deterministic=False)
+        normal = policy.get_action_and_value(obs, masks=masks, deterministic=False, semantic_state=semantic_state)
     torch.manual_seed(9912)
     with torch.inference_mode():
         diagnostic = policy.get_action_and_value_with_diagnostics(
-            obs, masks=masks, deterministic=False
+            obs, masks=masks, deterministic=False, semantic_state=semantic_state
         )
     for expected, actual in zip(normal, diagnostic[:4]):
         assert torch.equal(expected, actual)
@@ -161,7 +163,6 @@ def test_viewer_accepts_only_a_complete_native_checkpoint_lineage():
         action_dims=[9, 5, 9, 28, 28, 28],
         hidden_size=32,
         semantic_vocab_size=catalog_identity(catalog)["vocab_size"],
-        require_semantic_state=True,
     )
     state = policy.state_dict()
     action_contract = build_action_mask_checkpoint_contract()
