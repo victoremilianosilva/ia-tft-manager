@@ -84,6 +84,7 @@ public:
     }
 
     const AuditSnapshot& snapshot() const noexcept { return *snapshot_; }
+    std::shared_ptr<const AuditSnapshot> snapshot_owner() const noexcept { return snapshot_; }
     const AuditSharedPoolSnapshot& shared_pool() const noexcept {
         return snapshot_->shared_pool;
     }
