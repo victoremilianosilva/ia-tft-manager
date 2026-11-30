@@ -18,7 +18,6 @@ def test_rollout_keeps_semantic_projection_aligned_with_each_transition():
         obs_dim=4,
         action_dim=6,
         device="cpu",
-        mask_shapes=MASK_SHAPES,
     )
     masks = {
         name: torch.zeros((batch_size, *shape), dtype=torch.bool)
@@ -116,7 +115,6 @@ def test_production_rollout_rejects_missing_semantic_state():
         action_dim=6,
         device="cpu",
         mask_shapes=MASK_SHAPES,
-        require_semantic_state=True,
     )
     masks = {
         name: torch.zeros((1, *shape), dtype=torch.bool)
