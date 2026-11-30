@@ -87,7 +87,7 @@ def test_native_decision_batch_exposes_one_aggregated_ppo_input_contract():
         assert spatial.player_index == 0
 
         batch.step(np.ascontiguousarray(_actions(2), dtype=np.int64))
-        step_payload = batch.native_ppo_input(catalog_map, contract["sha256"])
+        step_payload = batch.native_ppo_input(_native_catalog(catalog_map, contract))
         assert step_payload["kind"] == "step"
         assert not hasattr(batch._last_native_batch, "native_spatial_context")
         assert "spatial_contexts" not in step_payload
@@ -139,7 +139,7 @@ def test_native_trainer_reset_skips_per_lobby_wrapper_snapshot_expansion():
 
         catalog_map = batch.envs[0].get_champion_id_map()
         contract = build_semantic_state_checkpoint_contract(catalog_map)
-        payload = batch.native_ppo_input(catalog_map, contract["sha256"])
+        payload = batch.native_ppo_input(_native_catalog(catalog_map, contract))
         assert payload["kind"] == "reset"
         assert payload["observations"].shape[:2] == (2, 8)
         assert len(payload["decision_contexts"]) == 2
@@ -412,8 +412,8 @@ def test_batch_terminal_autoreset_keeps_transition_and_next_episode_snapshots_se
         assert native_batch.next_state.kind == "next_state"
         catalog_map = batch.envs[0].get_champion_id_map()
         contract = build_semantic_state_checkpoint_contract(catalog_map)
-        payload = batch.native_ppo_input(catalog_map, contract["sha256"])
-        repeated_payload = batch.native_ppo_input(catalog_map, contract["sha256"])
+        payload = batch.native_ppo_input(_native_catalog(catalog_map, contract))
+        repeated_payload = batch.native_ppo_input(_native_catalog(catalog_map, contract))
         assert payload is not None
         assert payload["kind"] == "step"
         assert len(payload["decision_contexts"]) == 2
@@ -484,7 +484,7 @@ def test_native_ppo_input_keeps_native_payload_when_item_actions_are_ablated(mon
         contract = build_semantic_state_checkpoint_contract(catalog_map)
         monkeypatch.setenv("TFT_ABLATE_ITEM_ACTIONS", "1")
 
-        payload = batch.native_ppo_input(catalog_map, contract["sha256"])
+        payload = batch.native_ppo_input(_native_catalog(catalog_map, contract))
         assert payload is not None
         assert payload["kind"] == "reset"
         packed = np.asarray(payload["action_masks"])
