@@ -969,8 +969,6 @@ class Trainer:
                 # 🎮 CONVERTER PARA LOBBIES
                 # ====================================================
 
-                if not self.vec_env.supports_native_action_batch():
-                    raise RuntimeError("Trainer requires the native contiguous action-batch transport.")
                 lobby_actions = self._actions_to_native_batch(actions, action_array=action_np)
 
                 # ====================================================
