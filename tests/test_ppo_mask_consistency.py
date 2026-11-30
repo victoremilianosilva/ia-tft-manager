@@ -93,7 +93,7 @@ def test_collection_and_evaluation_logprobs_match():
                 obs,
                 masks=masks,
                 deterministic=True,
-            , semantic_state=_empty_semantic_state(obs.shape[0]))
+            semantic_state=_empty_semantic_state(obs.shape[0]))
         )
 
         evaluated_logprobs, entropy, evaluated_values = (
@@ -101,7 +101,7 @@ def test_collection_and_evaluation_logprobs_match():
                 obs,
                 actions,
                 masks=masks,
-            , semantic_state=_empty_semantic_state(obs.shape[0]))
+            semantic_state=_empty_semantic_state(obs.shape[0]))
         )
 
     # Todos os caminhos de ação planejados foram exercitados.
@@ -142,7 +142,7 @@ def test_sampled_actions_respect_masks():
             obs,
             masks=masks,
             deterministic=False,
-        , semantic_state=_empty_semantic_state(obs.shape[0]))
+        semantic_state=_empty_semantic_state(obs.shape[0]))
 
     assert actions[:, 0].tolist() == expected_types
 
@@ -299,7 +299,7 @@ def test_nontrivial_masked_logprobs_match_collection_and_evaluation():
                 obs,
                 masks=masks,
                 deterministic=True,
-            , semantic_state=_empty_semantic_state(obs.shape[0]))
+            semantic_state=_empty_semantic_state(obs.shape[0]))
         )
 
         evaluated_logprobs, entropy, _ = policy.evaluate_actions(
@@ -409,7 +409,7 @@ def test_ppo_compute_loss_with_conditional_masks():
             obs,
             masks=masks,
             deterministic=True,
-        , semantic_state=_empty_semantic_state(obs.shape[0]))
+        semantic_state=_empty_semantic_state(obs.shape[0]))
     )
 
     batch_size = obs.shape[0]
@@ -486,7 +486,7 @@ def test_sampled_actions_are_valid_and_numerically_stable():
                     obs,
                     masks=masks,
                     deterministic=False,
-                , semantic_state=_empty_semantic_state(obs.shape[0]))
+                semantic_state=_empty_semantic_state(obs.shape[0]))
             )
 
             # 📊 Nenhum resultado numérico inválido.
@@ -559,7 +559,7 @@ def test_full_ppo_update_with_conditional_masks():
                 obs,
                 masks=masks,
                 deterministic=True,
-            , semantic_state=_empty_semantic_state(obs.shape[0]))
+            semantic_state=_empty_semantic_state(obs.shape[0]))
         )
 
     rollout = RolloutBuffer(
@@ -648,7 +648,7 @@ def test_evaluate_actions_rejects_masked_action():
             obs,
             masks=masks,
             deterministic=True,
-        , semantic_state=_empty_semantic_state(obs.shape[0]))
+        semantic_state=_empty_semantic_state(obs.shape[0]))
 
     # 🛒 O slot 2 é permitido; o slot 1 não.
     actions[0, 1] = 1
