@@ -172,7 +172,12 @@ def test_lobby_batch_manager_publishes_one_versioned_contiguous_batch():
         assert spatial.catalog_id_buffer().shape == (28,)
         assert spatial.role_buffer().shape == (28,)
         assert spatial.stats_buffer().shape == (28, 5)
-        assert spatial.relations.shape[1] == 3
+        relations = spatial.relations
+        assert relations.shape[1] == 3
+        assert relations.dtype == np.int32
+        assert relations.flags.c_contiguous
+        assert not relations.flags.writeable
+        assert relations.base is not None
         assert not spatial.row_buffer().flags.writeable
         assert not spatial.stats_buffer().flags.writeable
         assert len(spatial.unit_uuids) == 28
