@@ -147,14 +147,14 @@ def test_native_ppo_step_skips_per_lobby_info_materialization():
         assert infos == []
         assert rewards.shape == (2, 8)
         assert dones.shape == (2, 8)
-        assert batch.get_lobby_done_batch(infos).shape == (2,)
+        assert batch.get_lobby_done_batch().shape == (2,)
         terminal_results = batch.get_terminal_results_batch()
         assert terminal_results is not None
         placements, ranking, rounds = terminal_results
         assert placements.shape == (2, 8) and placements.dtype == np.int32
         assert ranking.shape == (2, 8) and ranking.dtype == np.int32
         assert rounds.shape == (2,) and rounds.dtype == np.int32
-        if not batch.get_lobby_done_batch(infos).any():
+        if not batch.get_lobby_done_batch().any():
             assert np.all(placements == -1)
             assert np.all(ranking == -1)
             assert np.all(rounds == -1)
