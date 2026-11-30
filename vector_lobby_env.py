@@ -45,8 +45,20 @@ class LobbyVectorEnv:
             raise RuntimeError(f"Shape de observations do NativeDecisionBatch invalido: {observations.shape}")
         if masks.ndim != 3 or masks.shape[:2] != (self.num_envs, self.PLAYERS_PER_LOBBY):
             raise RuntimeError(f"Shape de action_masks do NativeDecisionBatch invalido: {masks.shape}")
+        if observations.dtype != np.float32 or masks.dtype != np.bool_:
+            raise TypeError("NativeDecisionBatch observations/masks must preserve float32/bool dtypes.")
         if not observations.flags.c_contiguous or not masks.flags.c_contiguous:
             raise RuntimeError("Buffers numericos do NativeDecisionBatch devem ser contiguos.")
+        if native_batch.kind == "step":
+            rewards = np.asarray(native_batch.rewards)
+            dones = np.asarray(native_batch.dones)
+            expected = (self.num_envs, self.PLAYERS_PER_LOBBY)
+            if rewards.dtype != np.float32 or rewards.shape != expected:
+                raise TypeError("Native StepResult rewards must be float32 [lobby, player].")
+            if dones.dtype != np.bool_ or dones.shape != expected:
+                raise TypeError("Native StepResult dones must be bool [lobby, player].")
+            if not rewards.flags.c_contiguous or not dones.flags.c_contiguous:
+                raise RuntimeError("Native StepResult reward/done carriers must be contiguous.")
         return True
 
     def _invalidate_all_wrapper_snapshots(self):
@@ -220,8 +232,8 @@ class LobbyVectorEnv:
                 if not self._validate_native_batch(native_batch):
                     raise RuntimeError("NativeDecisionBatch returned an invalid step carrier.")
 
-                rewards = np.asarray(native_batch.rewards, dtype=np.float32)
-                dones = np.asarray(native_batch.dones, dtype=np.bool_)
+                rewards = np.asarray(native_batch.rewards)
+                dones = np.asarray(native_batch.dones)
                 # NativeAutoResetBatch aligns next-state observations, masks
                 # and contexts in C++. The Trainer hot path never materializes
                 # per-lobby mappings or synchronizes wrapper snapshots.
