@@ -864,10 +864,7 @@ class RolloutBuffer:
             # RETURNS
             # ========================================================
 
-            self.returns = (
-                self.advantages
-                + self.values
-            )
+            torch.add(self.advantages, self.values, out=self.returns)
 
     # =================================================================
     # NORMALIZE ADVANTAGES
