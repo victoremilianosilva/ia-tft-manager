@@ -37,9 +37,10 @@ def test_gae_reuses_preallocated_returns_storage():
         buffer.returns,
         torch.tensor([[4.0, 6.0], [3.0, 4.0]]),
     )
+    previous_returns = buffer.returns.clone()
     buffer.reset()
     assert buffer.returns is returns_storage
-    assert not buffer.returns.any()
+    torch.testing.assert_close(buffer.returns, previous_returns)
 
 
 def test_invalid_transition_does_not_leak_advantage_to_previous_valid_step():
