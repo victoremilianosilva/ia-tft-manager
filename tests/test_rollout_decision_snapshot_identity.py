@@ -74,7 +74,7 @@ def _native_rollout_ppo_input(decision_sequence):
         offset += width
     projection["item_blocks"] = blocks
     return NativePPOInputBatch.from_projection(
-        np.zeros((1, 8, 3), dtype=np.float32),
+        np.zeros((1, 8, 1), dtype=np.float32),
         np.zeros((1, 8, 1280), dtype=np.bool_),
         projection,
         torch.device("cpu"),
