@@ -8,6 +8,20 @@ from policy import TFTPolicy
 from trainer import Trainer
 from rollout import RolloutBuffer
 from native_ppo_input import PackedActionMaskViews
+from semantic_observation import SEMANTIC_NUMERIC_DIM, SEMANTIC_ENTITY_SLOTS, SEMANTIC_TRAIT_SLOTS
+
+
+def _empty_semantic_state(batch_size):
+    return {
+        "numeric": torch.zeros((batch_size, SEMANTIC_NUMERIC_DIM), dtype=torch.float32),
+        "champion_ids": torch.zeros((batch_size, SEMANTIC_ENTITY_SLOTS), dtype=torch.long),
+        "items": {
+            "trait_ids": torch.zeros(
+                (batch_size, SEMANTIC_ENTITY_SLOTS, SEMANTIC_TRAIT_SLOTS),
+                dtype=torch.long,
+            )
+        },
+    }
 
 
 def create_test_batch():
@@ -565,7 +579,6 @@ def test_full_ppo_update_with_conditional_masks():
         obs_dim=obs.shape[-1],
         action_dim=actions.shape[-1],
         device="cpu",
-        mask_shapes=MASK_SHAPES,
     )
 
     rewards = torch.arange(
@@ -585,6 +598,7 @@ def test_full_ppo_update_with_conditional_masks():
         masks_dict=PackedActionMaskViews(torch.cat(
             [masks[name].reshape(batch_size, -1) for name in MASK_SHAPES], dim=1
         )),
+        semantic_state=_empty_semantic_state(batch_size),
     )
 
     rollout.compute_returns_and_advantages(
@@ -690,7 +704,6 @@ def test_item_masks_survive_rollout_and_ppo_minibatch_evaluation():
         obs_dim=162,
         action_dim=Trainer.ACTION_DIM,
         device="cpu",
-        mask_shapes=Trainer.MASK_SHAPES,
     )
     rollout.add(
         obs,
@@ -702,7 +715,8 @@ def test_item_masks_survive_rollout_and_ppo_minibatch_evaluation():
         PackedActionMaskViews(torch.cat(
             [masks[name].reshape(2, -1) for name in MASK_SHAPES], dim=1
         )),
-        valid=torch.ones(2, dtype=torch.bool),
+        semantic_state=_empty_semantic_state(2),
+        optimization_valid=torch.ones(2, dtype=torch.bool),
     )
 
     batch = next(rollout.get_batches(batch_size=2))
