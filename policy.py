@@ -33,7 +33,7 @@ class TFTPolicy(nn.Module):
                 f"Dimensões de ação inválidas: {action_dims}. "
                 f"Esperado: {ACTION_DIMS}"
             )
-        if isinstance(obs_dim, bool) or int(obs_dim) != 1:
+        if isinstance(obs_dim, bool) or int(obs_dim) != 1 or obs_dim != 1:
             raise ValueError(
                 "Native PPO observations are a one-scalar carrier; "
                 "all decision features must come from semantic-state v8."
@@ -68,9 +68,9 @@ class TFTPolicy(nn.Module):
 
         # --- Cabeças de Decisão Autorregressivas ---
         self.type_head = nn.Linear(hidden_size, action_dims[0])
-        # The native observation ends with 9 bench + 5 shop candidate records,
-        # each with 6 factual/action-conditioning features. Shared per-slot scorers make
-        # each action logit depend on that candidate, not only its slot index.
+        # Bench and shop candidates are projected from the native semantic entity
+        # records. Shared per-slot scorers condition each action logit on its
+        # factual candidate features, not only its slot index.
         self.shop_head = nn.Sequential(
             nn.Linear(hidden_size + self.num_action_types + self.candidate_feature_dim, 256),
             nn.ReLU(),
@@ -91,8 +91,8 @@ class TFTPolicy(nn.Module):
             hidden_size + self.num_action_types + action_dims[4], action_dims[5]
         )
         # Item operations share the same action type distribution and six-value
-        # action record, but use conditional argument heads so legacy shop/move
-        # argument heads retain their original dimensions.
+        # action record, but use conditional argument heads while preserving the
+        # canonical shop/move action argument dimensions.
         self.item_inventory_head = nn.Linear(hidden_size + self.num_action_types, 9)
         self.item_component_first_head = nn.Linear(hidden_size + self.num_action_types, 10)
         self.item_component_second_head = nn.Linear(
@@ -103,7 +103,8 @@ class TFTPolicy(nn.Module):
         )
         # Slot-local semantic scorers let item actions compare the actual item,
         # component, recipe and target rather than learning arbitrary slot IDs.
-        # Their final layers start at zero to preserve legacy checkpoint logits.
+        # Their final layers start at zero so candidate features contribute
+        # neutrally at initialization and are learned through PPO updates.
         self.item_inventory_candidate_head = nn.Sequential(
             nn.Linear(hidden_size + self.num_action_types + self.item_semantic_feature_dim + 2, 64),
             nn.ReLU(),
@@ -137,8 +138,8 @@ class TFTPolicy(nn.Module):
             nn.init.zeros_(candidate_head[-1].weight)
             nn.init.zeros_(candidate_head[-1].bias)
         # The Critic receives the exact decision-correlated mask bundle through
-        # an independent side input. Zero initialization preserves legacy value
-        # predictions while allowing the new lineage to learn mask relevance.
+        # an independent side input. Zero initialization starts with a neutral
+        # mask contribution while allowing PPO to learn mask relevance.
         self.critic_mask_encoder = nn.Linear(
             CRITIC_MASK_FEATURE_DIM, CRITIC_MASK_EMBED_DIM
         )
@@ -147,8 +148,8 @@ class TFTPolicy(nn.Module):
         self.value_head = nn.Linear(hidden_size + CRITIC_MASK_EMBED_DIM, 1)
 
         # Native semantic state is an independent, versioned side input. A
-        # zero-initialized final layer preserves historical logits/values while
-        # allowing PPO gradients to train the new semantic path.
+        # zero-initialized final layer starts with a neutral semantic residual
+        # while allowing PPO gradients to train the native feature path.
         if isinstance(semantic_vocab_size, bool) or int(semantic_vocab_size) < 2:
             raise ValueError("semantic_vocab_size must be an integer >= 2")
         self.semantic_id_embedding = nn.Embedding(
@@ -250,7 +251,7 @@ class TFTPolicy(nn.Module):
     @staticmethod
     def _semantic_entity_features(semantic_state, obs):
         if not isinstance(semantic_state, Mapping):
-            raise TypeError("native semantic_state v8 is required by TFTPolicy")
+            raise ValueError("native semantic_state v8 is required by TFTPolicy")
         numeric = semantic_state.get("numeric")
         expected = (obs.shape[0], SEMANTIC_NUMERIC_DIM)
         if not isinstance(numeric, torch.Tensor) or tuple(numeric.shape) != expected:
@@ -436,7 +437,7 @@ class TFTPolicy(nn.Module):
             if obs is None:
                 raise ValueError("Policy requires observations or a NativePPOInputBatch.")
             if not isinstance(semantic_state, Mapping):
-                raise TypeError("Explicit policy tensors require native semantic_state v8.")
+                raise ValueError("Explicit policy tensors require native semantic_state v8.")
             return obs, masks, semantic_state
         if obs is not None or masks is not None or semantic_state is not None:
             raise ValueError("Pass native_input or explicit policy tensors, not both.")

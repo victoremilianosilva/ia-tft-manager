@@ -220,7 +220,7 @@ def test_native_policy_fails_closed_when_semantic_state_is_missing():
     assert torch.isfinite(policy.get_value(obs, masks=masks, semantic_state=semantic)).all()
 
 
-def test_native_semantic_consumers_ignore_legacy_flat_board_item_and_candidate_blocks():
+def test_policy_consumers_ignore_neutral_carrier_value():
     obs, _, semantic = _batch(batch_size=2)
     policy = TFTPolicy(
         obs_dim=obs.shape[-1], action_dims=list(ACTION_DIMS),
