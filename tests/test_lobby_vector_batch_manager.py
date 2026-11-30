@@ -381,14 +381,17 @@ def test_batch_terminal_autoreset_keeps_transition_and_next_episode_snapshots_se
         catalog_map = batch.envs[0].get_champion_id_map()
         contract = build_semantic_state_checkpoint_contract(catalog_map)
         payload = batch.native_ppo_input(catalog_map, contract["sha256"])
+        repeated_payload = batch.native_ppo_input(catalog_map, contract["sha256"])
         assert payload is not None
         assert payload["kind"] == "step"
         assert len(payload["decision_contexts"]) == 2
         assert len(payload["rollout_action_contexts"]) == 2
+        assert payload["rollout_action_contexts"][0] is repeated_payload["rollout_action_contexts"][0]
 
         assert infos == []
         terminal_info = native_batch.lobby_result(0)
         active_info = native_batch.lobby_result(1)
+        assert terminal_info["rollout_action_context"] is payload["rollout_action_contexts"][0]
         terminal_snapshot = terminal_info["step_result_snapshot"]
         reset_snapshot = terminal_info["next_snapshot"]
         active_step_snapshot = active_info["step_result_snapshot"]
