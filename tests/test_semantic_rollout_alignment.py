@@ -76,7 +76,6 @@ def test_rollout_rejects_semantic_projection_shape_and_non_finite_values():
         obs_dim=4,
         action_dim=6,
         device="cpu",
-        mask_shapes=MASK_SHAPES,
     )
     masks = {
         name: torch.zeros((1, *shape), dtype=torch.bool)
@@ -114,7 +113,6 @@ def test_production_rollout_rejects_missing_semantic_state():
         obs_dim=4,
         action_dim=6,
         device="cpu",
-        mask_shapes=MASK_SHAPES,
     )
     masks = {
         name: torch.zeros((1, *shape), dtype=torch.bool)
@@ -146,7 +144,6 @@ def test_rollout_packs_all_action_masks_and_minibatch_exposes_shared_views():
         obs_dim=4,
         action_dim=6,
         device="cpu",
-        mask_shapes=MASK_SHAPES,
     )
     masks = {
         name: torch.zeros((batch_size, *shape), dtype=torch.bool)
@@ -208,7 +205,6 @@ def test_rollout_rejects_structured_mask_mapping():
         obs_dim=4,
         action_dim=6,
         device="cpu",
-        mask_shapes=MASK_SHAPES,
     )
     masks = {
         name: torch.zeros((1, *shape), dtype=torch.bool)
