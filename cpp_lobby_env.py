@@ -1214,6 +1214,9 @@ class CppTFTLobbyWrapper:
                 "Native StepResult sem os componentes/proveniência exigidos "
                 "pelo RewardAuditLedger."
             )
+        player_info = result["players"]
+        if not isinstance(player_info, (list, tuple)) or len(player_info) != self.PLAYERS_PER_LOBBY:
+            raise RuntimeError("Native StepResult deve fornecer os oito estados factuais dos jogadores.")
         action_rewards = np.asarray(result["action_rewards"], dtype=np.float32)
         combat_rewards = np.asarray(result["combat_rewards"], dtype=np.float32)
         placement_rewards = np.asarray(result["placement_rewards"], dtype=np.float32)
