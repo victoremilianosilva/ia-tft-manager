@@ -71,14 +71,16 @@ class LobbyVectorEnv:
             if not self._validate_native_batch(native_batch):
                 raise RuntimeError("LobbyBatchManager retornou um NativeDecisionBatch invalido.")
             self._last_native_batch = native_batch
-            # Wrapper state is reset-boundary bookkeeping only. PPO consumes
-            # the single native aggregate carrier, never these per-lobby rows.
-            for index, env in enumerate(self.envs):
-                env._consume_reset_result(
-                    native_batch.lobby_result(index),
-                    build_identity_envelopes=False,
-                    return_observations=return_observations,
-                )
+            # The Trainer consumes the aggregate native carrier directly.
+            # Do not expand per-lobby wrapper snapshots on its hot reset path;
+            # wrappers are synchronized lazily only for compatibility callers.
+            if return_observations:
+                for index, env in enumerate(self.envs):
+                    env._consume_reset_result(
+                        native_batch.lobby_result(index),
+                        build_identity_envelopes=False,
+                        return_observations=True,
+                    )
         except Exception:
             self._last_native_batch = None
             self._invalidate_all_wrapper_snapshots()
