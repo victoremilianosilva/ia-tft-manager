@@ -153,7 +153,8 @@ def test_lobby_batch_manager_publishes_one_versioned_contiguous_batch():
         assert all(not slot["occupied"] for slot in context_player["board"])
         assert isinstance(native_context.trait_counts(0), list)
         assert native_context.provenance(0)["player_decision_sequence"] == reset_batch.lobby_result(0)["player_decision_sequences"][0]
-        spatial = reset_batch.native_spatial_context(0, 0)
+        spatial = native_context.spatial_context(0)
+        assert isinstance(spatial, native.NativeSpatialContext)
         assert isinstance(spatial, native.NativeSpatialContext)
         assert spatial.contract_id == "tft.native-spatial-context"
         assert spatial.contract_version == 1
