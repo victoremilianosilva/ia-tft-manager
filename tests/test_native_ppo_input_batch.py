@@ -133,14 +133,13 @@ def test_native_ppo_input_batch_preserves_aggregate_context_handles():
             "temporal_events": [],
         }],
         "decision_contexts": [object()],
-        "spatial_contexts": [[object() for _ in range(8)]],
     }
     batch = NativePPOInputBatch.from_native_payload(payload, torch.device("cpu"))
 
     assert batch.action_contexts == payload["action_contexts"]
     assert batch.rollout_action_contexts is payload["rollout_action_contexts"]
     assert batch.decision_contexts is payload["decision_contexts"]
-    assert len(batch.spatial_contexts[0]) == 8
+    assert not hasattr(batch, "spatial_contexts")
     assert "action_contexts" not in batch.semantic_state
     assert "decision_contexts" not in batch.semantic_state
     assert "spatial_contexts" not in batch.semantic_state
