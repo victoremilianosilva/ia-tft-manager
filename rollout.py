@@ -508,8 +508,9 @@ class RolloutBuffer:
                 not isinstance(action_contexts, Sequence)
                 or isinstance(action_contexts, (str, bytes))
                 or len(action_contexts) != lobby_count
-                or not isinstance(next_snapshots, Sequence)
                 or isinstance(next_snapshots, (str, bytes))
+                or not hasattr(next_snapshots, "__len__")
+                or not hasattr(next_snapshots, "__getitem__")
                 or len(next_snapshots) != lobby_count
             ):
                 raise ValueError("Native rollout sidecar must contain one action/next-snapshot row per lobby.")
@@ -542,9 +543,11 @@ class RolloutBuffer:
                 snapshot_engine_id = next_snapshot.get("engine_instance_id")
                 snapshot_episode_id = next_snapshot.get("episode_id")
                 snapshot_sequence = next_snapshot.get("decision_sequence")
+                if len(next_snapshot.get("players", ())) != PLAYERS_PER_LOBBY:
+                    raise ValueError("Native rollout next snapshot must describe eight players.")
             else:
-                # The normal production path retains a typed NativeDecisionContext,
-                # not a Python-expanded snapshot mapping or its PPO batch owner.
+                # The indexed native context carrier creates a typed wrapper only
+                # for the lobby inspected here; other lobby wrappers stay unmaterialized.
                 snapshot_engine_id = getattr(next_snapshot, "engine_instance_id", None)
                 snapshot_episode_id = getattr(next_snapshot, "episode_id", None)
                 snapshot_sequence = getattr(next_snapshot, "snapshot_sequence", None)
