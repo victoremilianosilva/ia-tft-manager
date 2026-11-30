@@ -18,6 +18,7 @@ from semantic_observation import (
     SEMANTIC_NUMERIC_DIM,
     SEMANTIC_TRAIT_SLOTS,
     SEMANTIC_TRAIT_VOCAB_SIZE,
+    SEMANTIC_STATE_CONTRACT_ID,
 )
 
 
@@ -89,6 +90,7 @@ def semantic_policy_state(batch_size, device="cpu"):
         device=device,
     )
     return {
+        "contract_id": SEMANTIC_STATE_CONTRACT_ID,
         "numeric": numeric,
         "champion_ids": champion_ids,
         "items": semantic_item_views(numeric),

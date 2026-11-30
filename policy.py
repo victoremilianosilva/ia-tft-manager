@@ -20,6 +20,7 @@ from semantic_observation import (
     SEMANTIC_TRAIT_SLOTS,
     SEMANTIC_TRAIT_VOCAB_SIZE,
     SEMANTIC_TRAIT_EMBED_DIM,
+    SEMANTIC_STATE_CONTRACT_ID,
 )
 
 
@@ -252,8 +253,11 @@ class TFTPolicy(nn.Module):
 
     @staticmethod
     def _semantic_entity_features(semantic_state, obs):
-        if not isinstance(semantic_state, Mapping):
-            raise ValueError("native semantic_state v8 is required by TFTPolicy")
+        if (
+            not isinstance(semantic_state, Mapping)
+            or semantic_state.get("contract_id") != SEMANTIC_STATE_CONTRACT_ID
+        ):
+            raise ValueError("TFTPolicy requires the native semantic-state v8 contract.")
         if not isinstance(obs, torch.Tensor) or obs.ndim != 2 or obs.shape[-1] != 1:
             raise ValueError("Native PPO observations must be a [batch, 1] neutral carrier.")
         numeric = semantic_state.get("numeric")
@@ -647,8 +651,11 @@ class TFTPolicy(nn.Module):
         """Check floating semantic inputs once at the policy call boundary."""
         if not isinstance(obs, torch.Tensor) or obs.ndim != 2 or obs.shape[-1] != 1:
             raise ValueError("Native PPO observations must be a [batch, 1] neutral carrier.")
-        if not isinstance(semantic_state, Mapping):
-            raise ValueError("native semantic_state v8 is required by TFTPolicy")
+        if (
+            not isinstance(semantic_state, Mapping)
+            or semantic_state.get("contract_id") != SEMANTIC_STATE_CONTRACT_ID
+        ):
+            raise ValueError("TFTPolicy requires the native semantic-state v8 contract.")
         numeric = semantic_state.get("numeric")
         if not isinstance(numeric, torch.Tensor) or tuple(numeric.shape) != (obs.shape[0], SEMANTIC_NUMERIC_DIM):
             raise ValueError("semantic numeric input is missing or misaligned")

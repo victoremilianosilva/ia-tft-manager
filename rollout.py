@@ -8,7 +8,7 @@ from action_contract import MASK_SHAPES
 
 from semantic_observation import (
     SEMANTIC_NUMERIC_DIM, SEMANTIC_ENTITY_SLOTS, SEMANTIC_TRAIT_SLOTS,
-    semantic_item_state_tensors,
+    SEMANTIC_STATE_CONTRACT_ID, semantic_item_state_tensors,
 )
 
 
@@ -391,8 +391,11 @@ class RolloutBuffer:
         )
         native_metadata_present = native_metadata is not None
 
-        if not isinstance(semantic_state, Mapping):
-            raise TypeError("Native PPO rollout requires a semantic-state v8 mapping.")
+        if (
+            not isinstance(semantic_state, Mapping)
+            or semantic_state.get("contract_id") != SEMANTIC_STATE_CONTRACT_ID
+        ):
+            raise ValueError("Native PPO rollout requires the semantic-state v8 contract.")
         semantic_numeric = self._to_tensor(semantic_state.get("numeric"), dtype=torch.float32)
         semantic_champion_ids = self._to_tensor(semantic_state.get("champion_ids"), dtype=torch.long)
         if tuple(semantic_numeric.shape) != (self.num_envs, self.semantic_numeric_dim):
@@ -982,6 +985,7 @@ class RolloutBuffer:
 
             semantic_numeric_batch = flat_semantic_numeric[batch_idx]
             semantic_batch = {
+                "contract_id": SEMANTIC_STATE_CONTRACT_ID,
                 "numeric": semantic_numeric_batch,
                 "items": semantic_item_state_tensors(
                     semantic_numeric_batch,

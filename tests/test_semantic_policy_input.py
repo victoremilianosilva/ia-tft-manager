@@ -18,6 +18,20 @@ def _batch(batch_size=2):
 
 
 
+def test_policy_rejects_semantic_state_from_another_contract_version():
+    obs, masks, semantic = _batch(batch_size=1)
+    policy = TFTPolicy(
+        obs_dim=1,
+        action_dims=list(ACTION_DIMS),
+        hidden_size=32,
+        semantic_vocab_size=64,
+    )
+    incompatible = dict(semantic)
+    incompatible["contract_id"] = "tft.ppo.semantic-native-state.v7"
+    with pytest.raises(ValueError, match="semantic-state v8 contract"):
+        policy.get_value(obs, masks=masks, semantic_state=incompatible)
+
+
 def test_policy_rejects_flat_observation_dimensions():
     with pytest.raises(ValueError, match="one-scalar carrier"):
         TFTPolicy(
