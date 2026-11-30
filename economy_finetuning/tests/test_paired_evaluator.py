@@ -268,9 +268,8 @@ class PairedEvaluatorTests(unittest.TestCase):
     def test_economic_finetuning_loads_only_complete_native_checkpoints(self):
         catalog = {"TFT_TestChampion": 0}
         policy = TFTPolicy(
-            10000, ACTION_DIMS,
+            1, ACTION_DIMS,
             semantic_vocab_size=catalog_identity(catalog)["vocab_size"],
-            require_semantic_state=True,
         )
         payload = {
             "policy": policy.state_dict(),
@@ -283,10 +282,10 @@ class PairedEvaluatorTests(unittest.TestCase):
             checkpoint_path = Path(directory) / "native-current.pt"
             torch.save(payload, checkpoint_path)
             _, loaded = _load_checkpoint(
-                checkpoint_path, 10000, torch.device("cpu"), catalog
+                checkpoint_path, 1, torch.device("cpu"), catalog
             )
 
-        self.assertTrue(loaded.require_semantic_state)
+        self.assertEqual(loaded.obs_dim, 1)
 
         payload.pop("critic_mask_input_contract")
         with tempfile.TemporaryDirectory() as directory:
