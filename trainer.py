@@ -1040,7 +1040,7 @@ class Trainer:
                 }
                 current_ppo_input = next_ppo_input
 
-                lobby_done_flags = self.vec_env.get_lobby_done_batch(infos)
+                lobby_done_flags = self.vec_env.get_lobby_done_batch()
                 terminal_results = self.vec_env.get_terminal_results_batch()
                 if terminal_results is None:
                     raise RuntimeError("Trainer requires normalized terminal results from NativeDecisionBatch.")
