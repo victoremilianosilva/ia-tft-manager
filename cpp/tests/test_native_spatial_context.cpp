@@ -2,7 +2,12 @@
 #include <memory>
 #include "lobby/NativeSpatialContext.hpp"
 int main(){
- auto s=std::make_shared<tft::AuditSnapshot>(); auto& p=s->players[0];
+ auto s=std::make_shared<tft::AuditSnapshot>();
+ s->engine_instance_id="spatial-test-engine";s->snapshot_sequence=1;
+ s->shared_pool.contract_id="tft.shared-champion-pool-snapshot";
+ s->shared_pool.contract_version=2;
+ for(std::size_t i=0;i<tft::kPlayersPerLobby;++i)s->players[i].player_id=static_cast<std::int32_t>(i);
+ auto& p=s->players[0];
  auto& a=p.board[1];a.occupied=true;a.uuid="tank-a";a.champion_internal_id=10;a.role=0;a.attack_damage=40;a.trait_names={"Frontline","Trait_A"};
  auto& b=p.board[8];b.occupied=true;b.uuid="carry-b";b.champion_internal_id=11;b.role=1;
  auto& c=p.board[9];c.occupied=true;c.uuid="carry-c";c.champion_internal_id=11;c.role=1;
@@ -13,4 +18,7 @@ int main(){
  if(r.source_slot==1&&r.target_slot==8&&r.kind==tft::SpatialRelationKind::FrontlineSupportsBackline)f=true;}
  assert(n&&f);auto bad=std::make_shared<tft::AuditSnapshot>(*s);bad->board_geometry_id="hex";
  tft::NativeSpatialContext y(bad,0);assert(y.availability()==tft::ContextAvailability::Incompatible&&y.relations().empty());
+ auto invalid=std::make_shared<tft::AuditSnapshot>(*s);invalid->contract_version=8;
+ bool rejected=false;try{tft::NativeSpatialContext z(invalid,0);}catch(const std::invalid_argument&){rejected=true;}
+ assert(rejected);
 }
