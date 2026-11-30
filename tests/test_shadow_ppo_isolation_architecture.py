@@ -91,7 +91,7 @@ class NativeStrategicPpoContractTests(unittest.TestCase):
         self.assertNotIn("project_semantic_batch", self.trainer)
         self.assertIn("self.vec_env.native_ppo_input(", self.trainer)
         self.assertIn("NativePPOInputBatch.from_native_payload", self.trainer)
-        self.assertIn("self.vec_env.supports_native_action_batch()", self.trainer)
+        self.assertNotIn("supports_native_action_batch", self.trainer)
         self.assertIn("current_ppo_input = next_ppo_input", self.trainer)
         self.assertIn("semantic_state=semantic_state", self.trainer)
         self.assertIn("next_ppo_input = NativePPOInputBatch.from_", self.trainer)
@@ -99,7 +99,7 @@ class NativeStrategicPpoContractTests(unittest.TestCase):
         self.assertNotIn("sample_semantic_state", self.trainer)
         self.assertNotIn("self.policy.evaluate_actions(", self.trainer)
         self.assertIn("Native PPO rollout requires a semantic-state v8 mapping", self.rollout)
-        self.assertIn("if semantic_state is None:", self.rollout)
+        self.assertIn("if not isinstance(semantic_state, Mapping)", self.rollout)
         self.assertIn("self.semantic_numeric[self.ptr].copy_", self.rollout)
 
     def test_policy_uses_native_semantic_encoder(self):
