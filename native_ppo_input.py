@@ -86,7 +86,7 @@ class NativePPOInputBatch:
     entity_identity: Sequence[Mapping]
     contract_id: str
     contract_hash: str
-    decision_contexts: Sequence[object] = ()
+    decision_contexts: object = ()
     rollout_action_contexts: Sequence[Mapping] = ()
 
     @classmethod
@@ -108,12 +108,13 @@ class NativePPOInputBatch:
         rollout_action_contexts = payload.get("rollout_action_contexts", ())
         lobby_count = base.observations.shape[0] // PLAYERS_PER_LOBBY
         if (
-            not isinstance(decision_contexts, Sequence)
-            or isinstance(decision_contexts, (str, bytes))
+            isinstance(decision_contexts, (str, bytes))
+            or not hasattr(decision_contexts, "__len__")
+            or not hasattr(decision_contexts, "__getitem__")
             or len(decision_contexts) != lobby_count
         ):
             raise TypeError(
-                "Native PPO decision contexts must contain one row per lobby."
+                "Native PPO decision contexts must be an indexed carrier with one row per lobby."
             )
         if (
             not isinstance(rollout_action_contexts, Sequence)
