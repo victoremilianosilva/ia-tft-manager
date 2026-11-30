@@ -9,6 +9,8 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import Any
 
+import numpy as np
+
 @dataclass(frozen=True)
 class ScenarioSpec:
     scenario_id: str
