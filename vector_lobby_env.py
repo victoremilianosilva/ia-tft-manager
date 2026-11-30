@@ -73,7 +73,7 @@ class LobbyVectorEnv:
             self._last_native_batch = native_batch
             # The Trainer consumes the aggregate native carrier directly.
             # Do not expand per-lobby wrapper snapshots on its hot reset path;
-            # wrappers are synchronized lazily only for compatibility callers.
+            # compatibility callers that need wrapper state use the public reset path.
             if return_observations:
                 for index, env in enumerate(self.envs):
                     env._consume_reset_result(
