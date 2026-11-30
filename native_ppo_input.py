@@ -31,6 +31,23 @@ from semantic_observation import (
 )
 
 
+class _NativeIndexedRows(Sequence):
+    """Python Sequence facade over a C++ owner that materializes rows on demand."""
+
+    __slots__ = ("_owner",)
+
+    def __init__(self, owner):
+        if not hasattr(owner, "__len__") or not hasattr(owner, "__getitem__"):
+            raise TypeError("Native semantic rows must expose indexed access.")
+        self._owner = owner
+
+    def __len__(self):
+        return len(self._owner)
+
+    def __getitem__(self, index):
+        return self._owner[index]
+
+
 class PackedActionMaskViews(Mapping):
     """Lazy Mapping over the single native packed mask tensor.
 
@@ -288,8 +305,21 @@ class NativePPOInputBatch:
             ("hashes", hashes),
             ("entity_identity", entity_identity),
         ):
-            if not isinstance(values, Sequence) or isinstance(values, (str, bytes)) or len(values) != agent_count:
-                raise ValueError(f"Native semantic {name} must contain one row per player.")
+            if (
+                isinstance(values, (str, bytes))
+                or not hasattr(values, "__len__")
+                or not hasattr(values, "__getitem__")
+                or len(values) != agent_count
+            ):
+                raise ValueError(f"Native semantic {name} must contain one indexed row per player.")
+            if not isinstance(values, Sequence):
+                values = _NativeIndexedRows(values)
+                if name == "identities":
+                    identities = values
+                elif name == "entity_identity":
+                    entity_identity = values
+                else:
+                    hashes = values
         contract_id = projection.get("contract_id")
         contract_hash = projection.get("contract_hash")
         if contract_id != "tft.ppo.semantic-native-state.v8":
