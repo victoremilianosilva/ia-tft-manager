@@ -74,3 +74,22 @@ def semantic_item_views(numeric, trait_ids=None):
         "anvil_kind_features": anvil_state[:, 1:3],
         "anvil_options": anvil_options,
     }
+
+
+def semantic_policy_state(batch_size, device="cpu"):
+    """Create the complete policy-facing v8 tensors for native-path unit tests."""
+    numeric = torch.zeros(
+        (batch_size, SEMANTIC_NUMERIC_DIM),
+        dtype=torch.float32,
+        device=device,
+    )
+    champion_ids = torch.zeros(
+        (batch_size, SEMANTIC_ENTITY_SLOTS),
+        dtype=torch.long,
+        device=device,
+    )
+    return {
+        "numeric": numeric,
+        "champion_ids": champion_ids,
+        "items": semantic_item_views(numeric),
+    }
