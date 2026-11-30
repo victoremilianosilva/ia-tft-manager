@@ -1,7 +1,7 @@
 import unittest
 
 from economy_finetuning.scenario_generator import (
-    SCENARIOS, decode_observation, matching_scenarios,
+    SCENARIOS, matching_scenarios,
 )
 
 
@@ -21,21 +21,16 @@ class ScenarioGeneratorTests(unittest.TestCase):
         ids = tuple(item.scenario_id for item in SCENARIOS)
         self.assertEqual(ids, self.EXPECTED_CURRICULUM)
         self.assertTrue(all(item.trainable for item in SCENARIOS))
-        self.assertTrue(all(item.reward_mode == "native" for item in SCENARIOS))
-
-    def test_decodes_documented_core_fields(self):
-        obs = [0.75, 1.2, 6 / 9, 0, 0, 0, 0.5] + [0.0] * 3 + [0, 0, 1, 0, 0, 0, 0]
-        state = decode_observation(obs)
-        self.assertAlmostEqual(state["hp"], 75.0)
-        self.assertAlmostEqual(state["gold"], 60.0)
-        self.assertAlmostEqual(state["level"], 6.0)
-        self.assertNotIn("strategy", state)
-        self.assertNotIn("strategy_name", state)
+        for item in SCENARIOS:
+            exported = item.to_dict()
+            self.assertFalse({
+                "strategies", "reward_mode", "reward_buy_xp", "reward_pass", "reward_roll"
+            }.intersection(exported))
 
     def test_critical_hp_scenario_matches_factual_hp_gold_and_stage(self):
         state = {
             "hp": 20, "gold": 90, "level": 6, "stage": 4,
-            "round_number": 21, "strategy": 2,
+            "round_number": 21,
         }
         ids = {item.scenario_id for item in matching_scenarios(state)}
         self.assertIn("critical_hp_high_gold", ids)
@@ -43,7 +38,7 @@ class ScenarioGeneratorTests(unittest.TestCase):
     def test_slowroll_winstreak_requires_winstreak_and_level_window(self):
         state = {
             "hp": 80, "gold": 60, "level": 6, "stage": 4,
-            "round_number": 19, "strategy": 3, "win_streak": 2,
+            "round_number": 19, "win_streak": 2,
         }
         ids = {item.scenario_id for item in matching_scenarios(state)}
         self.assertIn("slowroll_winstreak", ids)
@@ -51,14 +46,11 @@ class ScenarioGeneratorTests(unittest.TestCase):
         ids = {item.scenario_id for item in matching_scenarios(state)}
         self.assertNotIn("slowroll_winstreak", ids)
 
-    def test_econ_gold_reserve_is_factual_and_independent_of_legacy_strategy(self):
+    def test_econ_gold_reserve_matches_factual_economy_fields(self):
         state = {
             "hp": 70, "gold": 40, "level": 7, "stage": 4,
-            "round_number": 19, "strategy": 0,
+            "round_number": 19,
         }
-        ids = {item.scenario_id for item in matching_scenarios(state)}
-        self.assertIn("econ_gold_reserve", ids)
-        state["strategy"] = 2
         ids = {item.scenario_id for item in matching_scenarios(state)}
         self.assertIn("econ_gold_reserve", ids)
 

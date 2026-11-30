@@ -34,7 +34,7 @@ from action_contract import ACTION_DIMS
 from ppo import PPOTrainer
 from rollout import RolloutBuffer
 from economy_finetuning.scenario_generator import (
-    SCENARIOS, decode_semantic_observations, matching_scenarios, shaped_action_reward,
+    SCENARIOS, decode_semantic_observations, matching_scenarios,
 )
 from economy_finetuning.chain_manager import check_scenario, record_training
 from semantic_observation import catalog_identity, build_semantic_state_checkpoint_contract
@@ -332,17 +332,15 @@ def run(args):
                 candidate_type_probs = _type_probabilities(policy, obs_tensor, masks, semantic_state)
                 reference_type_probs = _type_probabilities(original_policy, obs_tensor, masks, semantic_state)
 
-                shaped_rewards = []
                 valid = []
                 scenario_states = decode_semantic_observations(semantic_state)
                 if len(scenario_states) != PLAYERS_PER_LOBBY:
                     raise RuntimeError("Native scenario batch must contain exactly eight player rows.")
                 for player_id, state in enumerate(scenario_states):
                     action_type = int(action_array[player_id, 0])
-                    shaping, matched_ids = shaped_action_reward(
-                        state, action_type, selected_scenario_id=selected_scenario.scenario_id
-                    )
-                    shaped_rewards.append(shaping)
+                    matched_ids = [
+                        scenario.scenario_id for scenario in matching_scenarios(state)
+                    ]
                     trainable_match = selected_scenario.matches(state)
                     valid.append(trainable_match)
                     for scenario_id in matched_ids:
@@ -364,7 +362,7 @@ def run(args):
                     action_batch, return_observations=False, return_infos=False,
                 )
                 lobby_done = bool(env.get_lobby_done_batch()[0])
-                rewards = np.asarray(rewards_raw, dtype=np.float32).reshape(-1) + np.asarray(shaped_rewards, dtype=np.float32)
+                rewards = np.asarray(rewards_raw, dtype=np.float32).reshape(-1)
                 dones = np.asarray(player_dones_raw, dtype=np.float32).reshape(-1)
                 episode_reward += rewards
                 matched_transitions += int(sum(valid))

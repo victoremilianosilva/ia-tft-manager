@@ -28,15 +28,11 @@ class ScenarioSpec:
     hp_max: float = 100.0
     trainable: bool = False
     objective: str = "monitor"
-    reward_buy_xp: float = 0.0
-    reward_pass: float = 0.0
-    reward_roll: float = 0.0
     player_ids: tuple[int, ...] = ()
     win_streak_min: int = 0
     round_min: float = 1.0
     round_max: float = 42.0
     requires_candidate_semantics: bool = False
-    reward_mode: str = "shaped"
     trainable_heads: tuple[str, ...] = ("type_head", "value_head")
 
     def matches(self, state: dict[str, Any]) -> bool:
@@ -74,7 +70,6 @@ SCENARIOS: tuple[ScenarioSpec, ...] = (
         level_min=1, level_max=10, hp_min=0, hp_max=30,
         trainable=True,
         objective="historico_estabilizacao_com_reward_nativo",
-        reward_mode="native",
     ),
     ScenarioSpec(
         "late_game_high_gold_underleveled",
@@ -84,7 +79,7 @@ SCENARIOS: tuple[ScenarioSpec, ...] = (
         level_min=1, level_max=7.99, hp_min=30.01, hp_max=100,
         trainable=True,
         objective="historico_conversao_tardia_com_reward_nativo",
-        round_min=23, round_max=30, reward_mode="native",
+        round_min=23, round_max=30,
     ),
     ScenarioSpec(
         "econ_gold_reserve",
@@ -144,7 +139,7 @@ SCENARIOS: tuple[ScenarioSpec, ...] = (
         level_min=5, level_max=6.99, hp_min=38.01, hp_max=100,
         trainable=True,
         objective="slowroll_com_winstreak_e_gasto_controlado",
-        win_streak_min=2, reward_mode="native",
+        win_streak_min=2,
     ),
 )
 
@@ -214,27 +209,3 @@ def matching_scenarios(state: dict[str, Any]) -> list[ScenarioSpec]:
 def scenario_catalog() -> list[dict[str, Any]]:
     return [scenario.to_dict() for scenario in SCENARIOS]
 
-
-def shaped_action_reward(
-    state: dict[str, Any], action_type: int, selected_scenario_id: str | None = None
-) -> tuple[float, list[str]]:
-    """Return shaping for exactly one selected scenario; retain all matches for audit."""
-    matched = matching_scenarios(state)
-    trainable = [
-        scenario for scenario in matched
-        if scenario.trainable and scenario.reward_mode == "shaped" and (
-            selected_scenario_id is None or scenario.scenario_id == selected_scenario_id
-        )
-    ]
-    rewards = []
-    for scenario in trainable:
-        if action_type == 2:       # BUY_XP
-            rewards.append(scenario.reward_buy_xp)
-        elif action_type == 6:     # PASS
-            rewards.append(scenario.reward_pass)
-        elif action_type == 1:     # REROLL
-            rewards.append(scenario.reward_roll)
-    # Scenarios overlap by design; use the strongest single matching signal
-    # rather than summing bonuses and accidentally magnifying reward shaping.
-    reward = max(rewards, key=lambda value: abs(value)) if rewards else 0.0
-    return float(max(-0.08, min(0.08, reward))), [item.scenario_id for item in matched]
