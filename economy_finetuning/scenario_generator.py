@@ -11,6 +11,8 @@ from typing import Any
 
 import numpy as np
 
+from semantic_observation import SEMANTIC_NUMERIC_DIM, SEMANTIC_STATE_CONTRACT_ID
+
 @dataclass(frozen=True)
 class ScenarioSpec:
     scenario_id: str
@@ -158,18 +160,23 @@ def decode_observation(observation, player_id: int | None = None) -> dict[str, A
 
 def decode_semantic_observations(semantic_state) -> list[dict[str, Any]]:
     """Decode only the v8 scenario features, transferring one compact batch view."""
-    numeric = semantic_state.get("numeric") if isinstance(semantic_state, dict) else None
+    if (
+        not isinstance(semantic_state, dict)
+        or semantic_state.get("contract_id") != SEMANTIC_STATE_CONTRACT_ID
+    ):
+        raise ValueError("economic scenarios require the native semantic-state v8 contract")
+    numeric = semantic_state.get("numeric")
     if numeric is None:
         raise ValueError("semantic scenario input must contain v8 numeric rows")
     if hasattr(numeric, "detach"):
-        if getattr(numeric, "ndim", None) != 2 or numeric.shape[1] < 17:
-            raise ValueError("semantic scenario rows are shorter than the v8 global feature prefix")
+        if getattr(numeric, "ndim", None) != 2 or numeric.shape[1] != SEMANTIC_NUMERIC_DIM:
+            raise ValueError("semantic scenario numeric carrier has an incompatible v8 width")
         # Slice before the device transfer: scenario matching needs only the
         # first 17 global features, not entity/item state for every player.
         rows = numeric[:, :17].detach().cpu().numpy()
     else:
         rows = np.asarray(numeric)
-        if rows.ndim != 2 or rows.shape[1] < 17:
+        if rows.ndim != 2 or rows.shape[1] != SEMANTIC_NUMERIC_DIM:
             raise ValueError("semantic scenario rows are shorter than the v8 global feature prefix")
         rows = rows[:, :17]
     scenario_values = rows[:, (0, 5, 6, 15, 16, 8, 9)]

@@ -20,6 +20,8 @@ def test_scenario_decoder_transfers_only_v8_global_prefix_for_whole_batch():
     semantic_state = {
         "numeric": torch.as_tensor(numeric),
         "identities": [{"player_id": player_id} for player_id in range(8)],
+        "contract_id": "tft.ppo.semantic-native-state.v8",
+        "contract_hash": "1" * 64,
     }
 
     states = decode_semantic_observations(semantic_state)
