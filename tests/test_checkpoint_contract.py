@@ -121,6 +121,37 @@ def test_checkpoint_lineage_rejects_missing_or_malformed_manifest():
         validate_checkpoint_lineage_contract(None, *inputs)
 
 
+def test_trainer_checkpoint_payload_uses_one_exact_contract_snapshot():
+    from types import SimpleNamespace
+    from trainer import Trainer
+
+    policy_state = {"policy.weight": torch.zeros((2, 3), dtype=torch.float32)}
+    semantic_contract = {"contract": {"contract_id": "semantic-v8"}, "sha256": "a" * 64}
+    trainer = Trainer.__new__(Trainer)
+    trainer.policy = SimpleNamespace(state_dict=lambda: policy_state)
+    trainer.optimizer = SimpleNamespace(state_dict=lambda: {"optimizer": "state"})
+    trainer.scheduler = SimpleNamespace(state_dict=lambda: {"scheduler": "state"})
+    trainer.config = SimpleNamespace(to_dict=lambda: {"seed": 123})
+    trainer.semantic_state_contract = semantic_contract
+    trainer.training_run_manifest = {"identity_sha256": "b" * 64}
+
+    payload = trainer._build_checkpoint_payload(41)
+
+    assert payload["policy"] is policy_state
+    assert payload["update"] == 41
+    assert payload["semantic_state_contract"] is semantic_contract
+    assert payload["native_ppo_input_contract"] == build_native_ppo_input_contract()
+    validate_checkpoint_lineage_contract(
+        payload["checkpoint_contract"],
+        policy_state,
+        payload["action_mask_contract"],
+        payload["critic_mask_input_contract"],
+        semantic_contract,
+        payload["reward_contract"],
+        payload["native_ppo_input_contract"],
+    )
+
+
 def test_trainer_persists_lineage_for_periodic_and_final_checkpoints():
     from pathlib import Path
 
