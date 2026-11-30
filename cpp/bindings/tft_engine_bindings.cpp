@@ -1099,7 +1099,27 @@ py::dict reset_to_dict(tft::ResetResult reset, bool include_numeric_transport = 
     return result;
 }
 
-py::dict step_to_dict(tft::StepResult step, bool include_numeric_transport = true) {
+py::dict action_context_from_step_result(const py::dict& step_result) {
+    py::dict action_context;
+    action_context["contract_id"] = step_result["action_context_contract_id"];
+    action_context["contract_version"] = step_result["action_context_contract_version"];
+    action_context["engine_instance_id"] = step_result["engine_instance_id"];
+    action_context["episode_id"] = step_result["episode_id"];
+    action_context["decision_sequence"] = step_result["decision_sequence"];
+    action_context["player_decision_sequences"] = step_result["player_decision_sequences"];
+    action_context["action_mask_contract_id"] = step_result["action_mask_contract_id"];
+    action_context["action_mask_contract_version"] = step_result["action_mask_contract_version"];
+    action_context["action_mask_layout"] = step_result["action_mask_layout"];
+    if (step_result.contains("action_masks"))
+        action_context["action_masks"] = step_result["action_masks"];
+    action_context["native_state_snapshot"] = step_result["native_state_snapshot"];
+    action_context["action_traces"] = step_result["action_traces"];
+    action_context["action_outcome_events"] = step_result["action_outcome_events"];
+    action_context["temporal_events"] = step_result["temporal_events"];
+    return action_context;
+}
+
+py::dict step_to_dict(tft::StepResult step, bool include_numeric_transport = true, bool include_full_action_context = true) {
     py::dict result;
     result["action_context_contract_id"] = "tft.engine.action-context";
     result["action_context_contract_version"] = 1;
@@ -1234,25 +1254,10 @@ py::dict step_to_dict(tft::StepResult step, bool include_numeric_transport = tru
     }
     result["temporal_events"] = std::move(temporal_events);
 
-    // The complete action context is owned by the Engine boundary. Both
-    // direct-lobby and aggregate-batch adapters consume this exact contract.
-    py::dict action_context;
-    action_context["contract_id"] = result["action_context_contract_id"];
-    action_context["contract_version"] = result["action_context_contract_version"];
-    action_context["engine_instance_id"] = result["engine_instance_id"];
-    action_context["episode_id"] = result["episode_id"];
-    action_context["decision_sequence"] = result["decision_sequence"];
-    action_context["player_decision_sequences"] = result["player_decision_sequences"];
-    action_context["action_mask_contract_id"] = result["action_mask_contract_id"];
-    action_context["action_mask_contract_version"] = result["action_mask_contract_version"];
-    action_context["action_mask_layout"] = result["action_mask_layout"];
-    if (include_numeric_transport)
-        action_context["action_masks"] = result["action_masks"];
-    action_context["native_state_snapshot"] = result["native_state_snapshot"];
-    action_context["action_traces"] = result["action_traces"];
-    action_context["action_outcome_events"] = result["action_outcome_events"];
-    action_context["temporal_events"] = result["temporal_events"];
-    result["action_context"] = std::move(action_context);
+    // Aggregate batches retain only the compact Rollout sidecar. The full
+    // ActionContext is assembled when an inspection/wrapper consumer asks for it.
+    if (include_full_action_context)
+        result["action_context"] = action_context_from_step_result(result);
 
     // Compact factual sidecar is produced at the native boundary so terminal
     // auto-reset never rebuilds rollout provenance in Python.
@@ -1477,7 +1482,7 @@ public:
                     terminal_ranking_.mutable_data()[lobby * kPlayers + rank] = ranked_players[rank].second;
                 }
             }
-            contexts_.push_back(step_to_dict(std::move(row), false));
+            contexts_.push_back(step_to_dict(std::move(row), false, false));
         }
         make_read_only();
     }
@@ -1655,13 +1660,9 @@ public:
             result["dones"] = std::move(dones_view);
         }
         if (kind_ == "step") {
-            if (!result.contains("action_context"))
-                throw std::runtime_error("Native StepResult sem ActionContext produzido pela Engine.");
-            // Copy only the small mapping, not its payloads, to avoid storing
-            // an array view that owns this NativeDecisionBatch inside itself.
-            py::dict action_context;
-            for (auto item : py::cast<py::dict>(result["action_context"]))
-                action_context[item.first] = item.second;
+            // Materialize the full contract only for this explicit cold-path
+            // result. The stored batch row contains no duplicate full mapping.
+            py::dict action_context = action_context_from_step_result(result);
             action_context["action_masks"] = result["action_masks"];
             result["action_context"] = std::move(action_context);
         }
@@ -1679,14 +1680,12 @@ public:
         if (index >= contexts_.size())
             throw py::index_error("lobby index fora do NativeDecisionBatch.");
         const auto& context = contexts_[index];
-        if (!context.contains("action_context"))
-            throw std::runtime_error("Native StepResult sem ActionContext produzido pela Engine.");
+        if (kind_ != "step")
+            throw std::runtime_error("ActionContext exige um NativeDecisionBatch de StepResult.");
 
-        // Preserve the complete ActionContext contract without materializing
-        // the full lobby_result (observations, rewards and snapshot envelopes).
-        py::dict result;
-        for (auto item : py::cast<py::dict>(context["action_context"]))
-            result[item.first] = item.second;
+        // Build the complete contract on demand without materializing
+        // lobby_result (observations, rewards and snapshot envelopes).
+        py::dict result = action_context_from_step_result(context);
         const auto owner = py::cast(shared_from_this());
         const auto mask_offset = index * kPlayers * mask_width_;
         auto masks_view = py::array_t<bool>(
