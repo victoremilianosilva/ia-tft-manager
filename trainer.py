@@ -5,6 +5,7 @@ import numpy as np
 import os
 import json
 import random
+from collections import deque
 from pathlib import Path
 
 from rich.console import Console
@@ -738,7 +739,8 @@ class Trainer:
             dtype=np.bool_,
         )
 
-        episode_history = []
+        episode_return_window = deque(maxlen=100)
+        episode_count = 0
 
         print(
             f"🚀 Iniciando treinamento em "
@@ -792,7 +794,7 @@ class Trainer:
             end
         ):
 
-            anti_loop_start_totals = dict(anti_loop_totals)
+            anti_loop_start_totals = anti_loop_totals
             mask_audit_counts = {
                 "actions_checked": 0,
                 "type_invalid": 0,
@@ -979,7 +981,7 @@ class Trainer:
                     _next_obs_raw,
                     rewards_raw,
                     lobby_dones_raw,
-                    infos
+                    _
                 ) = self.vec_env.step(
                     lobby_actions,
                     return_observations=False,
@@ -1148,9 +1150,10 @@ class Trainer:
                     self.writer.add_scalar(
                         "charts/episode_return",
                         ret,
-                        len(episode_history),
+                        episode_count,
                     )
-                    episode_history.append(ret)
+                    episode_count += 1
+                    episode_return_window.append(ret)
                 if completed_agent_indices.size:
                     episode_returns[completed_agent_indices] = 0.0
                     episode_active[completed_agent_indices] = False
@@ -1433,13 +1436,11 @@ class Trainer:
             # 📈 EPISODE RETURN
             # ========================================================
 
-            if len(episode_history) > 0:
+            if episode_return_window:
 
                 self.writer.add_scalar(
                     "charts/episode_return_mean_100",
-                    np.mean(
-                        episode_history[-100:]
-                    ),
+                    sum(episode_return_window) / len(episode_return_window),
                     update
                 )
 
