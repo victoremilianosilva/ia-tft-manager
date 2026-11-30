@@ -73,7 +73,7 @@ def test_native_decision_batch_exposes_one_aggregated_ppo_input_contract():
         # decision context retains the exact native snapshot owner.
         spatial = payload["decision_contexts"][0].spatial_context(0)
         assert spatial.contract_id == "tft.native-spatial-context"
-        assert spatial.player_id == 0
+        assert spatial.player_index == 0
 
         batch.step(np.ascontiguousarray(_actions(2), dtype=np.int64))
         step_payload = batch.native_ppo_input(catalog_map, contract["sha256"])
