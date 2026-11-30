@@ -2450,17 +2450,27 @@ PYBIND11_MODULE(tft_engine, module) {
             for (const auto& unit : context.metrics().board) result.append(py::cast(unit.trait_names));
             return result;
         })
-        .def_property_readonly("relations", [](const tft::NativeSpatialContext& context) {
-            py::array_t<std::int32_t> result(py::array::ShapeContainer{
-                static_cast<py::ssize_t>(context.relations().size()), static_cast<py::ssize_t>(3)});
-            auto out = result.mutable_unchecked<2>();
-            for (std::size_t i = 0; i < context.relations().size(); ++i) {
-                const auto& relation = context.relations()[i];
-                out(static_cast<py::ssize_t>(i), 0) = relation.source_slot;
-                out(static_cast<py::ssize_t>(i), 1) = relation.target_slot;
-                out(static_cast<py::ssize_t>(i), 2) = static_cast<std::int32_t>(relation.kind);
-            }
-            result.attr("setflags")(false); return result;
+        .def_property_readonly("relations", [](std::shared_ptr<tft::NativeSpatialContext> context) {
+            // NativeSpatialRelation is exactly three contiguous int32 fields.
+            // Expose the existing immutable vector directly; the Python array
+            // retains the context as its owner and therefore cannot outlive it.
+            static_assert(sizeof(tft::NativeSpatialRelation) == 3 * sizeof(std::int32_t));
+            static_assert(offsetof(tft::NativeSpatialRelation, source_slot) == 0);
+            static_assert(offsetof(tft::NativeSpatialRelation, target_slot) == sizeof(std::int32_t));
+            static_assert(offsetof(tft::NativeSpatialRelation, kind) == 2 * sizeof(std::int32_t));
+            const auto& values = context->relations();
+            const auto* data = values.empty()
+                ? nullptr
+                : reinterpret_cast<const std::int32_t*>(values.data());
+            py::array_t<std::int32_t> result(
+                {static_cast<py::ssize_t>(values.size()), static_cast<py::ssize_t>(3)},
+                {static_cast<py::ssize_t>(3 * sizeof(std::int32_t)),
+                 static_cast<py::ssize_t>(sizeof(std::int32_t))},
+                data,
+                py::cast(context)
+            );
+            result.attr("setflags")(false);
+            return result;
         })
         .def_property_readonly("board_metrics", [](const tft::NativeSpatialContext& context) {
             const auto& p = context.metrics(); py::dict result;
