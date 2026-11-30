@@ -397,6 +397,12 @@ def test_batch_terminal_autoreset_keeps_transition_and_next_episode_snapshots_se
         assert bool(dones[0].all())
         assert not bool(dones[1].any())
         assert terminal_info["lobby_done"] is True
+        assert "snapshot_metadata" not in terminal_info
+        assert "decision_snapshot" not in terminal_info
+        assert "terminal_snapshot" not in terminal_info
+        assert "reset_info" not in terminal_info
+        assert "finished" not in terminal_info
+        assert "action_trace" not in terminal_info
         assert terminal_snapshot["snapshot_kind"] == "step"
         assert reset_snapshot["snapshot_kind"] == "reset"
         assert terminal_info["next_snapshot"]["episode_id"] == reset_snapshot["episode_id"]
