@@ -17,8 +17,6 @@ The payload contains:
   IDs, stable row identities, physical entity identities and projection hashes;
   the production `NativeDecisionBatch` path projects directly from its native
   `AuditSnapshot` owners, without building an intermediate Python snapshot list;
-  the legacy `LobbyBatchManager` envelope API remains a cold compatibility
-  bridge and extracts native snapshot handles before entering the same projector;
 - one compact rollout ActionContext per lobby from the transition on step
   batches, plus an indexed lazy carrier for NativeDecisionContext handles from
   the next state; each typed wrapper is created only when a lobby is explicitly
@@ -110,13 +108,10 @@ The checkpoint lineage is version 2 and includes the independently hashed
 observations, masks and auxiliary native context handles cross the C++/Python
 boundary; it does not alter the neural feature schema or policy tensor shapes.
 
-Historical lineage-v1 checkpoints are accepted only through an explicit
-transport-only migration: their own manifest digest must validate, all prior
-action-mask, critic-mask, semantic-state and reward contracts must match
-exactly, and the policy signature must match (apart from the already retired
-`global_mlp.*` weights). A missing transport contract is rejected for
-lineage-v2 checkpoints. The next checkpoint save writes lineage v2 and the
-explicit native transport contract.
+Only lineage-v2 checkpoints with the explicit native transport contract
+are accepted. Historical lineage-v1 manifests and checkpoints containing
+retired `global_mlp.*` policy weights are rejected; the Trainer does not
+infer missing transport metadata or adapt obsolete policy structures.
 
 ## Final performance validation
 
