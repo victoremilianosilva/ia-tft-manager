@@ -32,9 +32,7 @@ from policy import TFTPolicy
 from action_contract import ACTION_DIMS
 from ppo import PPOTrainer
 from rollout import RolloutBuffer
-from economy_finetuning.scenario_generator import (
-    SCENARIOS, decode_semantic_observations, matching_scenarios,
-)
+from economy_finetuning.scenario_generator import SCENARIOS, scenario_match_matrix
 from economy_finetuning.chain_manager import check_scenario, record_training
 from semantic_observation import catalog_identity, build_semantic_state_checkpoint_contract
 
@@ -329,30 +327,52 @@ def run(args):
                 candidate_type_probs = _type_probabilities(policy, obs_tensor, masks, semantic_state)
                 reference_type_probs = _type_probabilities(original_policy, obs_tensor, masks, semantic_state)
 
-                valid = []
-                scenario_states = decode_semantic_observations(semantic_state)
-                if len(scenario_states) != PLAYERS_PER_LOBBY:
-                    raise RuntimeError("Native scenario batch must contain exactly eight player rows.")
-                for player_id, state in enumerate(scenario_states):
-                    action_type = int(action_array[player_id, 0])
+                scenario_features, scenario_matches = scenario_match_matrix(semantic_state)
+                scenario_log_payload = torch.cat(
+                    (
+                        scenario_features,
+                        scenario_matches.T.to(dtype=scenario_features.dtype),
+                    ),
+                    dim=1,
+                ).detach().cpu().numpy()
+                scenario_feature_rows = scenario_log_payload[:, :7]
+                scenario_match_rows = scenario_log_payload[:, 7:].astype(np.bool_, copy=False)
+                valid = scenario_match_rows[:, selected_scenario_index]
+                scenario_match_counts = scenario_match_rows.sum(axis=0)
+                for scenario_index, scenario in enumerate(SCENARIOS):
+                    scenario_id = scenario.scenario_id
+                    total_matches[scenario_id] += int(scenario_match_counts[scenario_index])
+                    action_type_counts = np.bincount(
+                        action_array[scenario_match_rows[:, scenario_index], 0],
+                        minlength=ACTION_DIMS[0],
+                    )
+                    for action_type_index in np.flatnonzero(action_type_counts):
+                        action_name = ActionType(int(action_type_index)).name
+                        action_counts[scenario_id][action_name] = (
+                            action_counts[scenario_id].get(action_name, 0)
+                            + int(action_type_counts[action_type_index])
+                        )
+
+                identities = semantic_state["identities"]
+                for player_row in range(PLAYERS_PER_LOBBY):
+                    identity = identities[player_row]
+                    if not isinstance(identity, dict):
+                        raise RuntimeError("Native scenario identity row is invalid.")
+                    player_id = int(identity["player_id"])
                     matched_ids = [
-                        scenario.scenario_id for scenario in matching_scenarios(state)
+                        SCENARIOS[int(index)].scenario_id
+                        for index in np.flatnonzero(scenario_match_rows[player_row])
                     ]
-                    trainable_match = selected_scenario.matches(state)
-                    valid.append(trainable_match)
-                    for scenario_id in matched_ids:
-                        total_matches[scenario_id] += 1
-                        action_name = ActionType(action_type).name
-                        action_counts[scenario_id][action_name] = action_counts[scenario_id].get(action_name, 0) + 1
                     _write_jsonl(decision_path, {
                         "step": global_step, "update": update, "lobby_seed": args.seed,
-                        "player_id": player_id, "state": state,
+                        "player_id": player_id,
+                        "semantic_global_features": scenario_feature_rows[player_row].tolist(),
                         "scenario_ids": matched_ids,
-                        "original_action": reference_array[player_id].tolist(),
-                        "finetuned_action": candidate_greedy_array[player_id].tolist(),
-                        "training_action": action_type,
-                        "original_type_probabilities": reference_type_probs[player_id].round(7).tolist(),
-                        "finetuned_type_probabilities": candidate_type_probs[player_id].round(7).tolist(),
+                        "original_action": reference_array[player_row].tolist(),
+                        "finetuned_action": candidate_greedy_array[player_row].tolist(),
+                        "training_action": int(action_array[player_row, 0]),
+                        "original_type_probabilities": reference_type_probs[player_row].round(7).tolist(),
+                        "finetuned_type_probabilities": candidate_type_probs[player_row].round(7).tolist(),
                     })
 
                 _, rewards_raw, player_dones_raw, _ = env.step(
@@ -362,8 +382,9 @@ def run(args):
                 rewards = np.asarray(rewards_raw, dtype=np.float32).reshape(-1)
                 dones = np.asarray(player_dones_raw, dtype=np.float32).reshape(-1)
                 episode_reward += rewards
-                matched_transitions += int(sum(valid))
-                selected_scenario_transitions_total += int(sum(valid))
+                matched_count = int(np.count_nonzero(valid))
+                matched_transitions += matched_count
+                selected_scenario_transitions_total += matched_count
 
                 next_payload = env.native_ppo_input(catalog_map, semantic_contract["sha256"])
                 if next_payload is None:
