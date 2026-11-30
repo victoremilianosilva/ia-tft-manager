@@ -136,3 +136,61 @@ def test_viewer_requires_complete_semantic_projection_and_exact_catalog_identity
         _validate_semantic_checkpoint_payload(
             {"semantic_state_contract": contract}, state, {"TFT_Example": 8}
         )
+
+
+def test_viewer_accepts_only_a_complete_native_checkpoint_lineage():
+    import pytest
+    from action_contract import (
+        build_action_mask_checkpoint_contract,
+        build_critic_mask_input_checkpoint_contract,
+    )
+    from checkpoint_contract import (
+        build_checkpoint_lineage_contract,
+        build_native_ppo_input_contract,
+    )
+    from reward_contract import build_reward_checkpoint_contract
+    from semantic_observation import (
+        build_semantic_state_checkpoint_contract,
+        catalog_identity,
+    )
+    from viewer.session import _validate_viewer_checkpoint_payload
+
+    catalog = {"TFT_Example": 7}
+    policy = TFTPolicy(
+        obs_dim=1,
+        action_dims=[9, 5, 9, 28, 28, 28],
+        hidden_size=32,
+        semantic_vocab_size=catalog_identity(catalog)["vocab_size"],
+        require_semantic_state=True,
+    )
+    state = policy.state_dict()
+    action_contract = build_action_mask_checkpoint_contract()
+    critic_contract = build_critic_mask_input_checkpoint_contract()
+    semantic_contract = build_semantic_state_checkpoint_contract(catalog)
+    native_contract = build_native_ppo_input_contract()
+    reward_contract = build_reward_checkpoint_contract()
+    payload = {
+        "policy": state,
+        "action_mask_contract": action_contract,
+        "critic_mask_input_contract": critic_contract,
+        "semantic_state_contract": semantic_contract,
+        "native_ppo_input_contract": native_contract,
+        "reward_contract": reward_contract,
+        "checkpoint_contract": build_checkpoint_lineage_contract(
+            state,
+            action_contract,
+            critic_contract,
+            semantic_contract,
+            reward_contract,
+            native_contract,
+        ),
+    }
+
+    _validate_viewer_checkpoint_payload(payload, state, catalog, policy.state_dict())
+
+    incomplete = dict(payload)
+    incomplete.pop("native_ppo_input_contract")
+    with pytest.raises(ValueError, match="native_ppo_input_contract"):
+        _validate_viewer_checkpoint_payload(
+            incomplete, state, catalog, policy.state_dict()
+        )
