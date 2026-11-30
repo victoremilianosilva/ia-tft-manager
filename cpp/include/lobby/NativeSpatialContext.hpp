@@ -14,6 +14,7 @@ public:
  explicit NativeSpatialContext(std::shared_ptr<const AuditSnapshot> snapshot, std::size_t player_index)
   : snapshot_(std::move(snapshot)), player_index_(player_index) {
   if (!snapshot_) throw std::invalid_argument("NativeSpatialContext requires an owned snapshot");
+  validate_native_context_snapshot(*snapshot_);
   if (player_index_ >= kPlayersPerLobby) throw std::out_of_range("spatial player index out of range");
   build();
  }
