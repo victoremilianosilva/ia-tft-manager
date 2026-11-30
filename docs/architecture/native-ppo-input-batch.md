@@ -73,7 +73,7 @@ The payload contains:
 - PPO actions cross the vector boundary only as one contiguous `[lobby, 8, 6]`
   int64 carrier. `LobbyBatchManager::step_array_autoreset` validates and
   decodes it through the native step path, then resets only terminal Engines
-  in C++; the Trainer rejects adapters without this composite transport.
+  in C++; `LobbyVectorEnv` requires this native manager and exposes no adapter fallback.
 - Lobby completion flags and player-done rows are read from the native batch.
   Active-agent updates are vectorized, and anti-loop counters are aggregated
   once in the C++ batch manager rather than dispatched through each wrapper.
