@@ -190,6 +190,45 @@ def extract_final_metrics(final_state, audit_snapshot=None):
     return metrics
 
 
+def extract_terminal_metrics(vector_env, lobby_index: int):
+    """Read final metrics from the terminal StepResult, never the auto-reset state."""
+    terminal_result = vector_env.get_terminal_lobby_result(lobby_index)
+    placements, rankings, _ = vector_env.get_terminal_results_batch()
+    placements = np.asarray(placements)
+    rankings = np.asarray(rankings)
+    expected = (vector_env.num_envs, 8)
+    if placements.shape != expected or rankings.shape != expected:
+        raise RuntimeError("Native terminal ranking carriers are misaligned.")
+    if placements.dtype != np.int32 or rankings.dtype != np.int32:
+        raise TypeError("Native terminal ranking carriers must use int32.")
+
+    player_placements = placements[lobby_index]
+    ranking = rankings[lobby_index]
+    if (
+        sorted(int(value) for value in player_placements) != list(range(1, 9))
+        or sorted(int(value) for value in ranking) != list(range(8))
+    ):
+        raise RuntimeError("Native terminal placements/ranking are not complete permutations.")
+    expected_placements = np.empty(8, dtype=np.int32)
+    for rank, player_id in enumerate(ranking):
+        expected_placements[int(player_id)] = rank + 1
+    if not np.array_equal(expected_placements, player_placements):
+        raise RuntimeError("Native terminal placements and ranking disagree.")
+
+    step_snapshot = terminal_result.get("step_result_snapshot")
+    if not isinstance(step_snapshot, dict):
+        raise RuntimeError("Terminal StepResult snapshot metadata is missing.")
+    snapshot_handle = step_snapshot.get("native_state_snapshot")
+    if snapshot_handle is None or not callable(getattr(snapshot_handle, "to_dict", None)):
+        raise RuntimeError("Terminal native audit snapshot handle is missing.")
+    terminal_state = {
+        "finished": True,
+        "ranking": [int(player_id) for player_id in ranking],
+        "players": terminal_result.get("players"),
+    }
+    return extract_final_metrics(terminal_state, snapshot_handle.to_dict())
+
+
 def _metric_delta(original, tuned, key):
     a, b = original.get(key), tuned.get(key)
     if a is None or b is None:
@@ -313,9 +352,7 @@ def run_match(policies_by_player, policy_variants, seed: int, max_steps: int, de
             )
             totals += np.asarray(rewards, dtype=np.float64).reshape(-1)
             if bool(env.get_lobby_done_batch()[0]):
-                final_info = env.envs[0].get_public_state()
-                final_audit = env.envs[0].get_audit_snapshot()
-                final_metrics = extract_final_metrics(final_info, final_audit)
+                final_metrics = extract_terminal_metrics(env, 0)
                 for metric in final_metrics:
                     metric["policy_variant"] = policy_variants[metric["player_id"]]
                 return {

@@ -23,6 +23,7 @@ from economy_finetuning.paired_evaluator import (
     masks_sha256,
     mirrored_policy_variants,
     run_match,
+    extract_terminal_metrics,
     validate_evaluation_checkpoint_contracts,
 )
 
@@ -119,6 +120,50 @@ class PairedEvaluatorTests(unittest.TestCase):
         self.assertEqual(first_a.count("finetuned"), 4)
         self.assertEqual(first_b.count("finetuned"), 4)
         self.assertNotEqual(first_a, next_a)
+
+    def test_terminal_metrics_use_transition_snapshot_not_auto_reset_snapshot(self):
+        class SnapshotHandle:
+            def to_dict(self):
+                return {"players": [
+                    {"player_id": 0, "board_power": 77, "board_quality_score": 0.81},
+                ]}
+
+        class NativeBatch:
+            num_envs = 1
+
+            def get_terminal_lobby_result(self, lobby_index):
+                assert lobby_index == 0
+                return {
+                    "players": [
+                        {"player_id": player_id, "placement": None, "hp": 30 + player_id,
+                         "gold": 40, "level": 7}
+                        for player_id in range(8)
+                    ],
+                    "step_result_snapshot": {
+                        "snapshot_kind": "step",
+                        "native_state_snapshot": SnapshotHandle(),
+                    },
+                    "next_snapshot": {
+                        "snapshot_kind": "reset",
+                        "native_state_snapshot": {"players": [
+                            {"player_id": 0, "board_power": 999, "board_quality_score": 0.99},
+                        ]},
+                    },
+                }
+
+            def get_terminal_results_batch(self):
+                return (
+                    np.asarray([[1, 2, 3, 4, 5, 6, 7, 8]], dtype=np.int32),
+                    np.asarray([[0, 1, 2, 3, 4, 5, 6, 7]], dtype=np.int32),
+                    np.asarray([30], dtype=np.int32),
+                )
+
+        metrics = extract_terminal_metrics(NativeBatch(), 0)
+        player_zero = next(row for row in metrics if row["player_id"] == 0)
+        self.assertEqual(player_zero["placement"], 1)
+        self.assertEqual(player_zero["hp"], 30.0)
+        self.assertEqual(player_zero["board_power"], 77.0)
+        self.assertEqual(player_zero["board_quality_score"], 0.81)
 
     def test_paired_match_consumes_native_ppo_carrier(self):
         class PassPolicy:
