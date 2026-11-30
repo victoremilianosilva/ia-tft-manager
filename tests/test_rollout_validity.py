@@ -161,3 +161,19 @@ def test_terminal_done_disables_bootstrap_even_with_valid_next_state():
         next_state_valid=torch.tensor([True]), gamma=1.0, gae_lambda=1.0,
     )
     assert buffer.advantages[0, 0].item() == 1.0
+
+def test_optimization_indices_are_flat_and_stable_for_an_update():
+    buffer = _buffer(num_steps=2, num_envs=3)
+    buffer.optimization_valid[:] = torch.tensor(
+        [[True, False, True], [False, True, False]]
+    )
+
+    indices = buffer.optimization_indices()
+
+    assert indices.dtype == torch.long
+    assert indices.device == buffer.device
+    assert indices.tolist() == [0, 2, 4]
+    # The caller can reuse the same eligibility set across epochs while
+    # get_batches independently reshuffles it for each epoch.
+    assert buffer.optimization_indices().tolist() == indices.tolist()
+
