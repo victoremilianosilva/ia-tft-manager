@@ -2713,7 +2713,6 @@ PYBIND11_MODULE(tft_engine, module) {
         .def("step", &NativeLobbyBatchManager::step, py::arg("actions"))
         .def("step_array", &NativeLobbyBatchManager::step_array, py::arg("actions"))
         .def("step_array_autoreset", &NativeLobbyBatchManager::step_array_autoreset, py::arg("actions"))
-            py::arg("lobby_snapshots"), py::arg("catalog_map"), py::arg("contract_hash"))
         .def("anti_loop_metrics", &NativeLobbyBatchManager::anti_loop_metrics)
         .def_property_readonly("lobby_count", &NativeLobbyBatchManager::lobby_count)
         .def_property_readonly("engine_instance_ids", &NativeLobbyBatchManager::engine_instance_ids)
