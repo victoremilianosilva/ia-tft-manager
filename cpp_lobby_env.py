@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from types import SimpleNamespace
 import copy
 import os
 import sys
@@ -316,14 +315,9 @@ class CppTFTLobbyWrapper:
             "" if catalog_path is None else str(catalog_path),
             str(resolved_item_catalog),
         )
-        self._last_dones = np.zeros(self.PLAYERS_PER_LOBBY, dtype=np.bool_)
         self._last_action_masks = None
         self._last_snapshot_metadata = None
         self._reward_audit_ledger = RewardAuditLedger()
-        self._players = [
-            SimpleNamespace(player_id=i, alive=True, eliminated=False)
-            for i in range(self.PLAYERS_PER_LOBBY)
-        ]
         self._closed = False
 
     def grant_item_component(self, player_id: int, component_id: str) -> bool:
@@ -333,11 +327,6 @@ class CppTFTLobbyWrapper:
     def grant_completed_item(self, player_id: int, item_id: str) -> bool:
         """Forward a completed-item armory/loot event into the native player state."""
         return bool(self._engine.grant_completed_item(int(player_id), str(item_id)))
-
-    @property
-    def players(self):
-        """Compatibility view used by LobbyVectorEnv; state remains in C++."""
-        return self._players
 
     @staticmethod
     def _normalize_action(action):
@@ -1128,11 +1117,6 @@ class CppTFTLobbyWrapper:
         if native_snapshot is not None and not isinstance(native_snapshot, Mapping):
             native_snapshot = _NativeSnapshotMapping(native_snapshot)
             result["native_state_snapshot"] = native_snapshot
-        self._last_dones = np.zeros(self.PLAYERS_PER_LOBBY, dtype=np.bool_)
-        self._players = [
-            SimpleNamespace(player_id=i, alive=True, eliminated=False)
-            for i in range(self.PLAYERS_PER_LOBBY)
-        ]
         self._last_action_masks = self._validate_action_masks_payload(result.get("action_masks"))
         self._last_snapshot_metadata = {
             "engine_instance_id": str(result["engine_instance_id"]),
@@ -1162,7 +1146,6 @@ class CppTFTLobbyWrapper:
         """Prevent consumers from reusing masks/metadata after a reset attempt."""
         self._last_action_masks = None
         self._last_snapshot_metadata = None
-        self._last_dones = np.zeros(self.PLAYERS_PER_LOBBY, dtype=np.bool_)
 
     def reset(self, seed: int | None = None, *, return_observations: bool = True):
         self._invalidate_current_snapshot()
@@ -1205,7 +1188,6 @@ class CppTFTLobbyWrapper:
 
         observations = np.asarray(result["observations"], dtype=np.float32)
         rewards = np.asarray(result["rewards"], dtype=np.float32)
-        self._last_dones = np.asarray(result["dones"], dtype=np.bool_)
         self._last_action_masks = self._validate_action_masks_payload(result.get("action_masks"))
         self._last_snapshot_metadata = {
             "engine_instance_id": str(result["engine_instance_id"]),
@@ -1222,16 +1204,6 @@ class CppTFTLobbyWrapper:
         self._last_snapshot_metadata["native_state_snapshot"] = self._copy_native_state_snapshot(
             result.get("native_state_snapshot"), self._last_snapshot_metadata
         )
-        player_info = result.get("players", [])
-        self._players = [
-            SimpleNamespace(
-                player_id=int(player.get("player_id", idx)),
-                alive=bool(player.get("alive", False)),
-                eliminated=bool(player.get("eliminated", False)),
-            )
-            for idx, player in enumerate(player_info)
-        ]
-
         # Reward component arrays are mandatory for the audit contract. Falling
         # back to the combined reward would fabricate component provenance.
         if not all(key in result for key in (
