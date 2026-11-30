@@ -172,6 +172,22 @@ def test_native_ppo_step_skips_per_lobby_info_materialization():
         batch.close()
 
 
+def test_vector_env_returns_native_anti_loop_mapping_without_copying():
+    from vector_lobby_env import LobbyVectorEnv
+
+    metrics = {"execution_attempts": 17, "execution_blocks": 3}
+
+    class MetricsOwner:
+        @staticmethod
+        def anti_loop_metrics():
+            return metrics
+
+    vector = LobbyVectorEnv.__new__(LobbyVectorEnv)
+    vector._batch_manager = MetricsOwner()
+
+    assert vector.get_anti_loop_metrics() is metrics
+
+
 def test_lobby_vector_batch_path_matches_individual_wrapper_path():
     item_catalog = Path(__file__).resolve().parents[1] / "data" / "itens.json"
     count = 2
