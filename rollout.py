@@ -518,7 +518,7 @@ class RolloutBuffer:
                 or action_context.get("contract_version") != 1
             ):
                 raise ValueError("Native rollout action context has an unsupported contract.")
-            traces = action_context.get("action_traces", action_context.get("action_trace"))
+            traces = action_context.get("action_traces")
             outcomes = action_context.get("action_outcome_events")
             temporal_events = action_context.get("temporal_events")
             if (
@@ -530,26 +530,18 @@ class RolloutBuffer:
             next_identity = next_identities[0]
             if not isinstance(next_identity, Mapping):
                 raise TypeError("Native rollout next identity must be a mapping.")
-            if isinstance(next_snapshot, Mapping):
-                if next_snapshot.get("native_state_snapshot") is None:
-                    raise ValueError("Native rollout next snapshot has no pinned native owner.")
-                snapshot_engine_id = next_snapshot.get("engine_instance_id")
-                snapshot_episode_id = next_snapshot.get("episode_id")
-                snapshot_sequence = next_snapshot.get("decision_sequence")
-            else:
-                # The indexed native context carrier creates a typed wrapper only
-                # for the lobby inspected here; other lobby wrappers stay unmaterialized.
-                snapshot_engine_id = getattr(next_snapshot, "engine_instance_id", None)
-                snapshot_episode_id = getattr(next_snapshot, "episode_id", None)
-                snapshot_sequence = getattr(next_snapshot, "snapshot_sequence", None)
-                if getattr(next_snapshot, "player_count", None) != PLAYERS_PER_LOBBY:
-                    raise ValueError("Native rollout next context must describe eight players.")
+            # The indexed native context carrier materializes only the
+            # lobby inspected here; all identity fields come from its typed wrapper.
+            snapshot_engine_id = next_snapshot.engine_instance_id
+            snapshot_episode_id = next_snapshot.episode_id
+            snapshot_sequence = next_snapshot.snapshot_sequence
+            if next_snapshot.player_count != PLAYERS_PER_LOBBY:
+                raise ValueError("Native rollout next context must describe eight players.")
             if (
                 snapshot_engine_id != next_identity.get("engine_instance_id")
                 or snapshot_episode_id != next_identity.get("episode_id")
                 or (
-                    snapshot_sequence is not None
-                    and snapshot_sequence != next_identity.get("decision_sequence")
+                    snapshot_sequence != next_identity.get("decision_sequence")
                 )
             ):
                 raise ValueError("Native rollout next context does not match its PPO identity.")
