@@ -410,9 +410,9 @@ def test_batch_terminal_autoreset_keeps_transition_and_next_episode_snapshots_se
         assert active_next_snapshot["snapshot_kind"] == "step"
         assert active_step_snapshot["episode_id"] == active_next_snapshot["episode_id"]
         assert active_step_snapshot["decision_sequence"] == active_next_snapshot["decision_sequence"]
-        current_snapshot = batch.envs[0].get_snapshot_metadata()
-        assert reset_snapshot["decision_sequence"] == current_snapshot["decision_sequence"]
-        assert reset_snapshot["player_decision_sequences"] == current_snapshot["player_decision_sequences"]
+        reset_decision_snapshot = terminal_info["reset_info"]["decision_snapshot"]
+        assert reset_snapshot["decision_sequence"] == reset_decision_snapshot["decision_sequence"]
+        assert reset_snapshot["player_decision_sequences"] == reset_decision_snapshot["player_decision_sequences"]
         placements, ranking, rounds = batch.get_terminal_results_batch()
         assert sorted(int(value) for value in placements[0] if int(value) > 0) == list(range(1, 9))
         assert sorted(int(value) for value in ranking[0] if int(value) >= 0) == list(range(8))
