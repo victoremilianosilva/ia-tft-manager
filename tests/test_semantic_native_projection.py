@@ -5,11 +5,12 @@ import json
 import numpy as np
 import torch
 
-from cpp_lobby_env import CppTFTLobbyWrapper, _NativeLobbyBatchManager
+from cpp_lobby_env import CppTFTLobbyWrapper, _NativeLobbyBatchManager, _NativeSemanticCatalog
 from semantic_observation import (
     build_semantic_state_checkpoint_contract,
     project_native_player_state,
     validate_semantic_state_checkpoint_contract,
+    catalog_identity,
 )
 from native_ppo_input import NativePPOInputBatch
 from action_contract import (
@@ -26,6 +27,14 @@ from reward_contract import build_reward_checkpoint_contract
 from rollout import RolloutBuffer
 from native_ppo_input import PackedActionMaskViews
 from vector_lobby_env import LobbyVectorEnv
+
+
+
+def _native_catalog(catalog_map, contract):
+    identity = catalog_identity(catalog_map)
+    return _NativeSemanticCatalog(
+        catalog_map, identity["sha256"], contract["sha256"]
+    )
 
 
 def _native_projection_rows(lobby_snapshots):
@@ -92,7 +101,7 @@ def test_native_semantic_v8_projection_matches_python_oracle_exactly():
         lobby_snapshots = [row["snapshot_metadata"] for row in env._last_native_batch.lobby_results]
         oracle_rows = _native_projection_rows(lobby_snapshots)
         native = env._last_native_batch.semantic_projection(
-            catalog_map, contract["sha256"]
+            _native_catalog(catalog_map, contract)
         )
         oracle = [
             project_native_player_state(row, catalog_map)
@@ -508,7 +517,7 @@ def test_native_projection_flows_through_ppo_rollout_and_v8_checkpoint(tmp_path)
         env.reset(seed=87350)
         catalog_map = env.envs[0].get_champion_id_map()
         semantic_contract = build_semantic_state_checkpoint_contract(catalog_map)
-        native_payload = env.native_ppo_input(catalog_map, semantic_contract["sha256"])
+        native_payload = env.native_ppo_input(_native_catalog(catalog_map, semantic_contract))
         assert native_payload is not None
         ppo_input = NativePPOInputBatch.from_native_payload(native_payload, torch.device("cpu"))
         obs = ppo_input.observations
