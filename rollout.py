@@ -563,10 +563,41 @@ class RolloutBuffer:
             raise ValueError("O rollout não pode misturar transições com e sem metadata nativa.")
 
         if native_metadata_present:
-            # Native batches and their handles are immutable/owner-pinned.
-            # Retain one lobby-level reference instead of expanding/copying
-            # eight player mappings or deep-copying snapshot payloads.
-            self._native_metadata_records[self.ptr] = native_metadata
+            # Keep immutable audit provenance, but do not pin the full next-state
+            # NativeDecisionContext for the lifetime of the rollout. Its identity
+            # was validated above; the per-player identity/hash data below is
+            # sufficient to correlate this transition after the owner is released.
+            retained_action_contexts = tuple(
+                {
+                    "contract_id": context["contract_id"],
+                    "contract_version": context["contract_version"],
+                    "action_traces": context.get("action_traces", context.get("action_trace")),
+                    "action_outcome_events": context["action_outcome_events"],
+                    "temporal_events": context["temporal_events"],
+                }
+                for context in action_contexts
+            )
+            self._native_metadata_records[self.ptr] = {
+                "contract_id": native_metadata["contract_id"],
+                "contract_version": native_metadata["contract_version"],
+                "decision_identities": decision_identities,
+                "decision_hashes": decision_hashes,
+                "decision_entity_identity": decision_entity_identity,
+                "decision_contract_id": native_metadata["decision_contract_id"],
+                "decision_contract_hash": native_metadata["decision_contract_hash"],
+                "action_contexts": retained_action_contexts,
+                "next_identities": next_identities,
+                "next_hashes": next_hashes,
+                "next_entity_identity": next_entity_identity,
+                "next_contract_id": native_metadata["next_contract_id"],
+                "next_contract_hash": native_metadata["next_contract_hash"],
+                "action_contract_id": native_metadata.get("action_contract_id"),
+                "action_contract_version": native_metadata.get("action_contract_version"),
+                "action_contract_hash": native_metadata.get("action_contract_hash"),
+                "mask_contract_id": native_metadata.get("mask_contract_id"),
+                "mask_contract_version": native_metadata.get("mask_contract_version"),
+                "mask_contract_hash": native_metadata.get("mask_contract_hash"),
+            }
 
         # ============================================================
         # SALVAR
@@ -614,7 +645,7 @@ class RolloutBuffer:
 
     @property
     def native_metadata_records(self):
-        """Compact, owner-pinned transition sidecars; intentionally not deep-copied."""
+        """Compact audit sidecars without retaining next-state snapshot owners."""
         return tuple(self._native_metadata_records[:self.ptr])
 
     def get_transition_metadata(self, step_index, env_index):
@@ -638,7 +669,6 @@ class RolloutBuffer:
                 "next_hash": native["next_hashes"][env_index],
                 "next_entity_identity": native["next_entity_identity"][env_index],
                 "action_context": native["action_contexts"][lobby_index],
-                "next_snapshot": native["next_snapshots"][lobby_index],
             }
     # =================================================================
     # TENSOR HELPER
