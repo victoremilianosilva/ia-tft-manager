@@ -30,7 +30,6 @@ inline constexpr std::size_t kTraitSlots = 10;
 inline constexpr std::uint32_t kTraitVocab = 65536;
 
 struct Projection {
-    std::vector<double> numeric;
     std::array<std::int64_t, kEntitySlots> champion_ids{};
     std::array<std::array<std::int64_t, kTraitSlots>, kEntitySlots> trait_ids{};
     std::array<bool, kEntitySlots> occupied{};
@@ -124,7 +123,8 @@ inline Projection project_player(
     const AuditSnapshot& snapshot,
     std::size_t lobby_index,
     std::size_t player_index,
-    const std::map<std::string, std::int32_t>& catalog
+    const std::map<std::string, std::int32_t>& catalog,
+    std::vector<double>& numeric
 ) {
     if (player_index >= kPlayersPerLobby) throw std::out_of_range("semantic player index");
     const auto& state = snapshot.players[player_index];
@@ -274,6 +274,7 @@ inline Projection project_player(
     }
 
     Projection result;
+    numeric.clear();
     std::unordered_set<std::int32_t> target = selected;
     target.insert(entry.begin(), entry.end());
     target.insert(deferred.begin(), deferred.end());
@@ -293,8 +294,8 @@ inline Projection project_player(
     const auto placement = state.placement.value_or(0);
     const auto level = std::max(state.level, 0);
 
-    auto& g = result.numeric;
-    g.reserve(7958);
+    auto& g = numeric;
+
     g.push_back(static_cast<double>(state.hp / 100.0));
     g.push_back(static_cast<double>(state.damage_taken / 100.0));
     g.push_back(state.alive ? 1.0f : 0.0f);
