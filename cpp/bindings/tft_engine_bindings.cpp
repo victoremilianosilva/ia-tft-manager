@@ -1072,27 +1072,6 @@ py::dict semantic_projection_from_native_snapshots(
 }
 
 
-py::dict semantic_projection_from_snapshot_mappings(
-    const py::sequence& snapshot_mappings,
-    const py::dict& catalog_map,
-    const std::string& contract_hash,
-    py::object batch_owner = py::none()
-) {
-    NativeSemanticSnapshots snapshots;
-    const auto lobby_count = py::len(snapshot_mappings);
-    snapshots.reserve(static_cast<std::size_t>(lobby_count));
-    for (py::ssize_t lobby = 0; lobby < lobby_count; ++lobby) {
-        py::object mapping = py::reinterpret_borrow<py::object>(snapshot_mappings[lobby]);
-        py::object native_handle = py::getattr(mapping, "_handle", mapping);
-        const auto handle = native_handle.cast<NativeAuditSnapshotHandle>();
-        snapshots.push_back(handle.shared_snapshot());
-    }
-    const auto catalog = semantic_catalog_from_mapping(catalog_map);
-    return semantic_projection_from_native_snapshots(
-        snapshots, catalog, contract_hash, std::move(batch_owner));
-}
-
-
 py::dict reset_to_dict(tft::ResetResult reset, bool include_numeric_transport = true) {
     py::dict result;
 
