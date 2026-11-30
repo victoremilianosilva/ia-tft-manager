@@ -187,7 +187,7 @@ class PairedEvaluatorTests(unittest.TestCase):
         self.assertAlmostEqual(delta["board_structural_score_delta"], 0.15)
 
 
-    def test_economic_finetuning_loads_only_complete_semantic_v6_checkpoints(self):
+    def test_economic_finetuning_loads_only_complete_native_checkpoints(self):
         catalog = {"TFT_TestChampion": 0}
         policy = TFTPolicy(
             10000, ACTION_DIMS,
@@ -202,14 +202,20 @@ class PairedEvaluatorTests(unittest.TestCase):
             "semantic_state_contract": build_semantic_state_checkpoint_contract(catalog),
         }
         with tempfile.TemporaryDirectory() as directory:
-            checkpoint_path = Path(directory) / "semantic-v6.pt"
+            checkpoint_path = Path(directory) / "native-current.pt"
             torch.save(payload, checkpoint_path)
-            _, loaded, migrated = _load_checkpoint(
+            _, loaded = _load_checkpoint(
                 checkpoint_path, 10000, torch.device("cpu"), catalog
             )
 
-        self.assertFalse(migrated)
         self.assertTrue(loaded.require_semantic_state)
+
+        payload.pop("critic_mask_input_contract")
+        with tempfile.TemporaryDirectory() as directory:
+            checkpoint_path = Path(directory) / "incomplete-native.pt"
+            torch.save(payload, checkpoint_path)
+            with self.assertRaisesRegex(ValueError, "campos ausentes"):
+                _load_checkpoint(checkpoint_path, 10000, torch.device("cpu"), catalog)
 
 
 if __name__ == "__main__":
