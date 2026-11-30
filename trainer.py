@@ -595,41 +595,33 @@ class Trainer:
     # 📊 REWARDS → FLAT
     # ================================================================
 
-    def _flatten_vector(
+    def _flatten_native_agent_vector(
         self,
         values,
         name,
         *,
-        dtype=np.float32,
+        dtype,
     ):
-        """
-        Converte:
-
-            (num_lobbies, self.PLAYERS_PER_LOBBY)
-
-        para:
-
-            (num_lobbies * self.PLAYERS_PER_LOBBY,)
-        """
-
-        values = np.asarray(values, dtype=dtype)
-
-        expected_shape = (
-            self.num_envs,
-            self.PLAYERS_PER_LOBBY
-        )
-
-        if values.shape != expected_shape:
-
-            raise ValueError(
-                f"{name} possui shape "
-                f"{values.shape}, "
-                f"esperado {expected_shape}"
+        """Flatten a validated native [lobby, player] carrier without copying."""
+        if not isinstance(values, np.ndarray):
+            raise TypeError(f"{name} must remain a native NumPy carrier.")
+        if values.dtype != np.dtype(dtype):
+            raise TypeError(
+                f"{name} must preserve native dtype {np.dtype(dtype)}; received {values.dtype}."
             )
 
-        return values.reshape(
-            self.num_agents
-        )
+        expected_shape = (self.num_envs, self.PLAYERS_PER_LOBBY)
+        if values.shape != expected_shape:
+            raise ValueError(
+                f"{name} has shape {values.shape}; expected {expected_shape}."
+            )
+        if not values.flags.c_contiguous:
+            raise ValueError(f"{name} native carrier must be C-contiguous.")
+
+        flattened = values.reshape(self.num_agents)
+        if not np.shares_memory(flattened, values):
+            raise RuntimeError(f"{name} flattening unexpectedly copied the native carrier.")
+        return flattened
 
     # ================================================================
     # 🏋️ TRAIN
@@ -1070,7 +1062,7 @@ class Trainer:
                 # ====================================================
 
                 rewards_np = (
-                    self._flatten_vector(
+                    self._flatten_native_agent_vector(
                         rewards_raw,
                         "rewards"
                     )
