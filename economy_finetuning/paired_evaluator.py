@@ -17,7 +17,11 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from cpp_lobby_env import CppTFTLobbyWrapper, _NativeLobbyBatchManager
+from cpp_lobby_env import (
+    CppTFTLobbyWrapper,
+    _NativeLobbyBatchManager,
+    _NativeSemanticCatalog,
+)
 from vector_lobby_env import LobbyVectorEnv
 from engine_contracts import ActionType
 from policy import TFTPolicy
@@ -277,8 +281,13 @@ def run_match(policies_by_player, policy_variants, seed: int, max_steps: int, de
     )
     try:
         semantic_contract = build_semantic_state_checkpoint_contract(catalog_map)
+        native_catalog = _NativeSemanticCatalog(
+            catalog_map,
+            catalog_identity(catalog_map)["sha256"],
+            semantic_contract["sha256"],
+        )
         env.reset(seed=seed, return_observations=False)
-        initial_payload = env.native_ppo_input(catalog_map, semantic_contract["sha256"])
+        initial_payload = env.native_ppo_input(native_catalog)
         if initial_payload is None:
             raise RuntimeError("Paired evaluation requires the native reset PPO carrier.")
         current_input = NativePPOInputBatch.from_native_payload(initial_payload, device)
@@ -363,7 +372,7 @@ def run_match(policies_by_player, policy_variants, seed: int, max_steps: int, de
                     "final_metrics": final_metrics,
                 }
 
-            next_payload = env.native_ppo_input(catalog_map, semantic_contract["sha256"])
+            next_payload = env.native_ppo_input(native_catalog)
             if next_payload is None:
                 raise RuntimeError("Paired evaluation lost its native StepResult PPO carrier.")
             current_input = NativePPOInputBatch.from_native_payload(next_payload, device)
