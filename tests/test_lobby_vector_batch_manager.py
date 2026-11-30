@@ -209,7 +209,7 @@ def test_lobby_vector_batch_path_matches_individual_wrapper_path():
         assert np.shares_memory(step_masks, batch._last_native_batch.transition.action_masks)
         np.testing.assert_array_equal(batch_rewards, individual_rewards)
         np.testing.assert_array_equal(batch_dones, individual_dones)
-        np.testing.assert_array_equal(batch.get_lobby_done_batch(batch_infos), individual_lobby_done)
+        np.testing.assert_array_equal(batch.get_lobby_done_batch(), individual_lobby_done)
         assert all(
             isinstance(info.get("rollout_action_context"), dict)
             and info["rollout_action_context"].get("contract_id") == "tft.engine.action-context"
@@ -223,7 +223,7 @@ def test_lobby_vector_batch_path_matches_individual_wrapper_path():
             and info["action_context"]["temporal_events"] is info["temporal_events"]
             for info in batch_infos
         )
-        assert np.shares_memory(batch.get_lobby_done_batch(batch_infos), batch._last_native_batch.lobby_done)
+        assert np.shares_memory(batch.get_lobby_done_batch(), batch._last_native_batch.lobby_done)
         np.testing.assert_array_equal(
             step_masks,
             np.stack([env.get_packed_action_masks_for_training() for env in individual_envs]),
@@ -265,7 +265,7 @@ def test_lobby_vector_batch_reset_failure_invalidates_all_wrappers_and_recovers(
 
         for env in batch.envs:
             with pytest.raises(RuntimeError, match="Execute reset"):
-                env.get_action_masks_for_training()
+                env.get_packed_action_masks_for_training()
             with pytest.raises(RuntimeError, match="Execute reset"):
                 env.get_snapshot_metadata()
 
@@ -459,7 +459,7 @@ def test_native_action_batch_validation_failure_invalidates_every_wrapper():
 
         for env in batch.envs:
             with pytest.raises(RuntimeError, match="Execute reset"):
-                env.get_action_masks_for_training()
+                env.get_packed_action_masks_for_training()
             with pytest.raises(RuntimeError, match="Execute reset"):
                 env.get_snapshot_metadata()
 
