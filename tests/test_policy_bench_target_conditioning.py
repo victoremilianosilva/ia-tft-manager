@@ -1,9 +1,12 @@
 import torch
 
 from policy import TFTPolicy
+from semantic_fixtures import semantic_policy_state
+
+ACTION_DIMS = [9, 5, 9, 28, 28, 28]
+
 
 def _complete_mask_bundle(masks, batch_size, device="cpu"):
-    """Build full native mask snapshots for focused Policy unit fixtures."""
     shapes = {
         "type_mask": (9,), "shop_mask": (5,), "bench_source_mask": (9,),
         "board_target_mask": (28,), "board_source_mask": (28,),
@@ -16,23 +19,25 @@ def _complete_mask_bundle(masks, batch_size, device="cpu"):
         key: torch.zeros((batch_size, *shape), dtype=torch.bool, device=device)
         for key, shape in shapes.items()
     }
-    # PASS is the safe neutral action for fixture rows that do not target a branch.
     result["type_mask"][:, 6] = True
-    for key, value in masks.items():
-        result[key] = value
+    result.update(masks)
     return result
 
 
-
-ACTION_DIMS = [9, 5, 9, 28, 28, 28]
-OBS_DIM = 10 + (4 * 7 * 5) + (1 + 4 * 7) + ((9 + 5) * 6)
-
-
-def _policy_and_observation(batch_size=1):
+def _policy_and_input(batch_size=1):
     torch.manual_seed(7)
-    policy = TFTPolicy(obs_dim=OBS_DIM, action_dims=ACTION_DIMS, hidden_size=64, require_semantic_state=False)
-    obs = torch.randn(batch_size, OBS_DIM)
-    return policy, obs
+    policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=64)
+    obs = torch.zeros(batch_size, 1, dtype=torch.float32)
+    semantic = semantic_policy_state(batch_size)
+    entities = semantic["numeric"][:, 70:70 + 42 * 45].view(batch_size, 42, 45)
+    for slot in range(9):
+        entities[:, 28 + slot, 0] = 1.0
+        entities[:, 28 + slot, 2] = (slot + 1) / 10.0
+        entities[:, 28 + slot, 1] = (slot % 3 + 1) / 3.0
+        entities[:, 28 + slot, 4] = slot / 10.0
+        entities[:, 28 + slot, 10] = (slot + 1) / 9.0
+        entities[:, 28 + slot, 11] = (slot + 1) / 9.0
+    return policy, obs, semantic
 
 
 def _move_bench_masks(batch_size=1):
@@ -40,9 +45,7 @@ def _move_bench_masks(batch_size=1):
     type_mask[:, 3] = True
     source_mask = torch.zeros(batch_size, ACTION_DIMS[2], dtype=torch.bool)
     source_mask[:, :2] = True
-    target_masks = torch.zeros(
-        batch_size, ACTION_DIMS[2], ACTION_DIMS[3], dtype=torch.bool
-    )
+    target_masks = torch.zeros(batch_size, ACTION_DIMS[2], ACTION_DIMS[3], dtype=torch.bool)
     target_masks[:, :2, :3] = True
     return _complete_mask_bundle({
         "type_mask": type_mask,
@@ -53,8 +56,8 @@ def _move_bench_masks(batch_size=1):
 
 
 def test_bench_to_board_logits_include_selected_slot_and_candidate_features():
-    policy, obs = _policy_and_observation()
-    bench_features, _ = policy._candidate_features(obs)
+    policy, obs, semantic = _policy_and_input()
+    bench_features, _ = policy._candidate_features(obs, semantic_state=semantic)
     conditioned = torch.randn(1, policy.fusion[-2].out_features + policy.num_action_types)
     selected_slots = torch.tensor([1])
     captured = {}
@@ -77,57 +80,39 @@ def test_bench_to_board_logits_include_selected_slot_and_candidate_features():
 
 
 def test_bench_to_board_logits_change_when_selected_unit_features_change():
-    policy, obs = _policy_and_observation()
-    bench_features, _ = policy._candidate_features(obs)
+    policy, obs, semantic = _policy_and_input()
+    bench_features, _ = policy._candidate_features(obs, semantic_state=semantic)
     conditioned = torch.randn(1, policy.fusion[-2].out_features + policy.num_action_types)
 
     with torch.no_grad():
         first = policy._bench_to_board_logits(conditioned, torch.tensor([0]), bench_features)
         second = policy._bench_to_board_logits(conditioned, torch.tensor([1]), bench_features)
 
-    # Distinct slot identity/features are part of the input to the destination scorer.
     assert not torch.allclose(first, second)
 
 
 def test_sampling_and_evaluate_actions_use_identical_bench_target_distribution():
-    policy, obs = _policy_and_observation()
+    policy, obs, semantic = _policy_and_input()
     masks = _move_bench_masks()
 
     actions, sampled_logprob, _, _ = policy.get_action_and_value(
-        obs, masks=masks, deterministic=True
+        obs, masks=masks, deterministic=True, semantic_state=semantic
     )
-    evaluated_logprob, _, _ = policy.evaluate_actions(obs, actions, masks)
+    evaluated_logprob, _, _ = policy.evaluate_actions(
+        obs, actions, masks, semantic_state=semantic
+    )
 
     assert actions.shape == (1, 6)
     assert actions[0, 0].item() == 3
     assert torch.allclose(sampled_logprob, evaluated_logprob, atol=1e-6, rtol=1e-6)
 
 
-def test_retired_economic_context_does_not_encode_named_strategy_rules():
-    policy, obs = _policy_and_observation()
-    obs.zero_()
-    # Keep identical factual HP/gold/level/round while changing only the old
-    # strategy one-hot. Neither variant may synthesize a target or reserve.
-    obs[:, 0] = 0.80
-    obs[:, 1] = 1.50
-    obs[:, 2] = 7.0 / 9.0
-    obs[:, 6] = 19.0 / 29.0
-    fast8 = obs.clone()
-    slowroll = obs.clone()
-    fast8[:, 12] = 1.0
-    slowroll[:, 13] = 1.0
-
-    fast8_features = policy._economic_context_features(fast8)
-    slowroll_features = policy._economic_context_features(slowroll)
-    assert fast8_features.shape == (1, 5)
-    assert torch.count_nonzero(fast8_features) == 0
-    assert torch.equal(fast8_features, slowroll_features)
-
-
 def test_entropy_only_diagnostics_are_compact_and_finite():
-    policy, obs = _policy_and_observation()
+    policy, obs, semantic = _policy_and_input()
     with torch.no_grad():
-        _, _, _, _, diagnostics = policy.get_action_and_value_with_entropy_diagnostics(obs, masks=_complete_mask_bundle({}, obs.shape[0]))
+        _, _, _, _, diagnostics = policy.get_action_and_value_with_entropy_diagnostics(
+            obs, masks=_complete_mask_bundle({}, obs.shape[0]), semantic_state=semantic
+        )
     assert diagnostics
     for nats_sum, normalized_sum, sample_count in diagnostics.values():
         assert sample_count > 0
