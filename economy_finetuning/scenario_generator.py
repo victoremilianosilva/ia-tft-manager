@@ -57,9 +57,8 @@ class ScenarioSpec:
 
 # The scenarios below are explicit acceptance targets discussed for this
 # project. They are matched against real observations emitted by the C++ engine.
-# Only scenarios with a conservative, unambiguous action-level shaping signal
-# are trainable. Monitor-only cases remain visible in the audit and are not
-# assigned invented rewards.
+# Scenarios are matched against factual economic conditions. Fine-tuning uses
+# the native Engine reward; this module does not synthesize action rewards.
 SCENARIOS: tuple[ScenarioSpec, ...] = (
     # Historical runs: keep their IDs and checkpoints in the approval chain.
     ScenarioSpec(
@@ -89,7 +88,6 @@ SCENARIOS: tuple[ScenarioSpec, ...] = (
         level_min=1, level_max=10, hp_min=1, hp_max=100,
         trainable=True,
         objective="preservar_juros_e_comprar_unidades_uteis",
-        reward_mode="native",
     ),
     ScenarioSpec(
         "econ_surplus_strong_board",
@@ -99,7 +97,6 @@ SCENARIOS: tuple[ScenarioSpec, ...] = (
         level_min=1, level_max=10, hp_min=1, hp_max=100,
         trainable=True,
         objective="upar_com_excedente_sem_quebrar_reserva",
-        reward_mode="native",
     ),
     ScenarioSpec(
         "stabilize_weak_board",
@@ -109,7 +106,6 @@ SCENARIOS: tuple[ScenarioSpec, ...] = (
         level_min=1, level_max=10, hp_min=1, hp_max=65,
         trainable=True,
         objective="estabilizar_board_com_gasto_seletivo",
-        reward_mode="native",
     ),
     ScenarioSpec(
         "fast8_strong_board",
@@ -119,7 +115,6 @@ SCENARIOS: tuple[ScenarioSpec, ...] = (
         level_min=6, level_max=7.99, hp_min=38.01, hp_max=100,
         trainable=True,
         objective="fast8_com_board_forte",
-        reward_mode="native",
     ),
     ScenarioSpec(
         "all_in_emergency",
@@ -129,7 +124,6 @@ SCENARIOS: tuple[ScenarioSpec, ...] = (
         level_min=1, level_max=10, hp_min=0, hp_max=25,
         trainable=True,
         objective="all_in_para_sobreviver",
-        reward_mode="native",
     ),
     ScenarioSpec(
         "slowroll_winstreak",
