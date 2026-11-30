@@ -15,8 +15,10 @@ The payload contains:
   rows for terminal lobbies);
 - semantic-state v8 projection, including numeric features, champion/trait
   IDs, stable row identities, physical entity identities and projection hashes;
-- one ActionContext per lobby from the transition and one NativeDecisionContext
-  per lobby from the next state;
+- one compact rollout ActionContext per lobby from the transition on step
+  batches, plus one NativeDecisionContext per lobby from the next state; the
+  full ActionContext remains available through explicit transition accessors
+  but is not duplicated into the PPO payload;
 - no eager spatial wrappers in the PPO payload; a `NativeSpatialContext` is created on demand from its lobby's `NativeDecisionContext`, sharing the immutable snapshot owner;
 - for step batches, reward components, player dones and lobby-done flags.
 
@@ -30,8 +32,8 @@ The payload contains:
 | Champion IDs | `SemanticProjectionV8` | Semantic v8 | CPU int64 tensor view | Champion embedding |
 | Trait IDs | `SemanticProjectionV8` | Semantic v8 | CPU int64 tensor view | Trait embedding |
 | Entity identity and projection hashes | `SemanticProjectionV8` | Semantic v8 provenance | Compact identity sidecar | Rollout validation and audit |
-| ActionContext and action events | `NativeAutoResetBatch::transition` | ActionContext v1 / ActionOutcomeEvent v1 | Pinned native context | Action provenance and audit |
-| Strategic/economic/temporal context | `NativeAutoResetBatch::next_state` | `tft.native-state-snapshot` + `tft.engine.temporal-history` | Pinned native context | Auxiliary context and audit |
+| Compact rollout ActionContext and events | `NativeAutoResetBatch::transition` | ActionContext v1 / ActionOutcomeEvent v1 | Compact per-lobby mapping | Rollout validation and provenance audit |
+| Strategic/economic/temporal context | `NativeAutoResetBatch::next_state` | `tft.native-state-snapshot` + `tft.engine.temporal-history` | Owner-backed NativeDecisionContext | Explicit cold-path context access and audit |
 | Positional relationships | `NativeDecisionContext::spatial_context(player_index)` | `tft.native-spatial-context` v1 | Lazy owner-backed handle, created only on explicit spatial access | Spatial consumers and audit |
 | Reward components and dones | `NativeAutoResetBatch::transition` / `StepResult` | Native step result | Contiguous arrays, then rollout tensors | Reward audit and GAE |
 
@@ -80,16 +82,17 @@ Rollout copies policy tensors into its training-owned buffers. For masks,
 the native packed carrier is copied with one contiguous operation per
 transition; it is not expanded into twelve named tensors or copied through
 twelve separate segment operations. Named mask views are exposed only when a
-PPO minibatch requests them. Rollout retains only compact
-identity/hash/entity-provenance rows plus one action-context and next-snapshot
-owner per lobby. It does not retain either full
-`NativePPOInputBatch` object, so decision/next observation and mask carriers are
-not pinned for the entire rollout a second time. Terminal result evidence and
-post-auto-reset next-snapshot evidence remain distinct.
+PPO minibatch requests them. Rollout retains the compact transition action context and identity/hash/
+entity-provenance rows. It validates the next-state NativeDecisionContext
+against the next PPO identity, then releases that context instead of pinning
+the snapshot owner for the lifetime of the rollout. It does not retain either
+full `NativePPOInputBatch` object, so decision/next observation and mask
+carriers are not pinned for the entire rollout a second time. Terminal result
+evidence and post-auto-reset next-state identity remain distinct.
 
 ### Production removal boundary
 
-The production Trainer passes the native transition sidecar directly to `RolloutBuffer.add`; it does not expand lobby snapshots into eight Python metadata dictionaries or attach Engine action events by rebuilding player rows. C++ emits the rollout-only compact ActionContext alongside the full policy context, so the Trainer does not perform per-lobby Python compaction. The Trainer no longer contains the Python snapshot-expansion, action-trace attachment, mask-hash, mask-flattening, list/dict action-transport, or terminal semantic-projection fallback paths. The native PPO payload remains available when item-action ablation is enabled: only the packed mask carrier is copied and modified, while semantic and identity contexts remain native. Tests exercise mixed terminal/nonterminal auto-reset, the zero-copy nonterminal path, typed `NativePPOInputBatch`, packed mask views, and the compact RolloutBuffer sidecar. The initial reset and all ordinary steps reuse the current typed native PPO batch, including across update boundaries. On aggregate native reset, wrapper identity envelopes are deferred and materialized only when the compatibility snapshot API is explicitly requested.
+The production Trainer passes the native transition sidecar directly to `RolloutBuffer.add`; it does not expand lobby snapshots into eight Python metadata dictionaries or attach Engine action events by rebuilding player rows. C++ emits only the rollout-only compact ActionContext in the PPO payload, so the Trainer does not perform per-lobby Python compaction. The full ActionContext remains available through explicit transition accessors and is not retained by the policy adapter. The Trainer no longer contains the Python snapshot-expansion, action-trace attachment, mask-hash, mask-flattening, list/dict action-transport, or terminal semantic-projection fallback paths. The native PPO payload remains available when item-action ablation is enabled: only the packed mask carrier is copied and modified, while semantic and identity contexts remain native. Tests exercise mixed terminal/nonterminal auto-reset, the zero-copy nonterminal path, typed `NativePPOInputBatch`, packed mask views, and the compact RolloutBuffer sidecar. The initial reset and all ordinary steps reuse the current typed native PPO batch, including across update boundaries. On aggregate native reset, wrapper identity envelopes are deferred and materialized only when the compatibility snapshot API is explicitly requested.
 
 ## Checkpoint transport lineage
 
