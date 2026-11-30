@@ -188,7 +188,7 @@ def test_semantic_contract_change_rejects_legacy_checkpoint_without_warm_start()
 
 
 
-def test_historical_lineage_integrity_can_be_checked_without_claiming_compatibility():
+def test_checkpoint_lineage_integrity_rejects_tampering_before_runtime_comparison():
     inputs = _inputs()
     manifest = build_checkpoint_lineage_contract(*inputs)
     validate_checkpoint_lineage_integrity(manifest)
