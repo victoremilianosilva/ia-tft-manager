@@ -185,6 +185,23 @@ def test_native_ppo_input_accepts_lazy_indexed_decision_context_carrier():
         "observations": np.zeros((2, 8, 1), dtype=np.float32),
         "action_masks": np.zeros((2, 8, 1280), dtype=np.bool_),
         "semantic_projection": _native_projection(2),
+        "rollout_action_contexts": [
+            {
+                "contract_id": "tft.engine.action-context",
+                "contract_version": 1,
+                "engine_instance_id": f"engine-{lobby}",
+                "episode_id": 1,
+                "decision_sequence": 2,
+                "player_decision_sequences": [2] * 8,
+                "action_mask_contract_id": "tft.action-masks.packed",
+                "action_mask_contract_version": 1,
+                "action_mask_layout": "packed-v1",
+                "action_traces": [{} for _ in range(8)],
+                "action_outcome_events": [{} for _ in range(8)],
+                "temporal_events": [],
+            }
+            for lobby in range(2)
+        ],
         "decision_contexts": contexts,
     }
 
