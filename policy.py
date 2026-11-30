@@ -213,7 +213,9 @@ class TFTPolicy(nn.Module):
             raise ValueError("semantic champion ID is outside the checkpoint catalog vocabulary")
         embedded_ids = self.semantic_id_embedding(champion_ids).reshape(obs.shape[0], -1)
 
-        item_state = semantic_state["items"]
+        item_state = semantic_state.get("items")
+        if not isinstance(item_state, Mapping):
+            raise ValueError("native semantic item state is missing")
         trait_ids = item_state.get("trait_ids")
         if (
             not isinstance(trait_ids, torch.Tensor)
@@ -252,6 +254,8 @@ class TFTPolicy(nn.Module):
     def _semantic_entity_features(semantic_state, obs):
         if not isinstance(semantic_state, Mapping):
             raise ValueError("native semantic_state v8 is required by TFTPolicy")
+        if not isinstance(obs, torch.Tensor) or obs.ndim != 2 or obs.shape[-1] != 1:
+            raise ValueError("Native PPO observations must be a [batch, 1] neutral carrier.")
         numeric = semantic_state.get("numeric")
         expected = (obs.shape[0], SEMANTIC_NUMERIC_DIM)
         if not isinstance(numeric, torch.Tensor) or tuple(numeric.shape) != expected:
@@ -641,6 +645,8 @@ class TFTPolicy(nn.Module):
     @staticmethod
     def _validate_semantic_state_finite(semantic_state, obs):
         """Check floating semantic inputs once at the policy call boundary."""
+        if not isinstance(obs, torch.Tensor) or obs.ndim != 2 or obs.shape[-1] != 1:
+            raise ValueError("Native PPO observations must be a [batch, 1] neutral carrier.")
         if not isinstance(semantic_state, Mapping):
             raise ValueError("native semantic_state v8 is required by TFTPolicy")
         numeric = semantic_state.get("numeric")
