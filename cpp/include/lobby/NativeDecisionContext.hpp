@@ -85,7 +85,9 @@ public:
     std::size_t player_count() const noexcept { return kPlayersPerLobby; }
 
     ContextProvenance provenance(std::size_t player_index) const {
-        const auto& state = player(player_index);
+        if (player_index >= kPlayersPerLobby) {
+            throw std::out_of_range("NativeDecisionContext player index out of range");
+        }
         return ContextProvenance{
             snapshot_->producer,
             snapshot_->source_namespace,
