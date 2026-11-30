@@ -1096,7 +1096,8 @@ class Trainer:
                 rewards_np = (
                     self._flatten_native_agent_vector(
                         rewards_raw,
-                        "rewards"
+                        "rewards",
+                        dtype=np.float32,
                     )
                 )
 
