@@ -274,7 +274,6 @@ inline Projection project_player(
     }
 
     Projection result;
-    result.numeric.reserve(7958);
     std::unordered_set<std::int32_t> target = selected;
     target.insert(entry.begin(), entry.end());
     target.insert(deferred.begin(), deferred.end());
