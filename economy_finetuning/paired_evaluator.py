@@ -64,83 +64,39 @@ def repository_commit() -> str | None:
 
 
 def validate_evaluation_checkpoint_contracts(payload: dict, catalog_map: dict) -> dict:
-    """Fail closed on semantic checkpoint drift; legacy weights require explicit opt-in."""
+    """Accept only complete checkpoints from the current native PPO lineage."""
     if not isinstance(payload, dict):
         raise TypeError("Checkpoint de avaliação deve ser um mapping.")
 
+    required = ("policy", "action_mask_contract", "critic_mask_input_contract", "reward_contract", "semantic_state_contract")
+    missing = [field for field in required if field not in payload]
+    if missing:
+        raise ValueError("Checkpoint fora do contrato nativo atual; campos ausentes: " + ", ".join(missing))
     status = {}
-    action_contract = payload.get("action_mask_contract")
-    if action_contract is None:
-        allow_legacy = os.environ.get(
-            "TFT_ALLOW_UNVERSIONED_ACTION_MASK_CHECKPOINT", ""
-        ).strip().lower() in {"1", "true", "yes"}
-        if not allow_legacy:
-            raise ValueError(
-                "Checkpoint sem Action/Mask Contract versionado. "
-                "Para avaliação somente de pesos legados, defina "
-                "TFT_ALLOW_UNVERSIONED_ACTION_MASK_CHECKPOINT=1."
-            )
-        status["action_mask"] = "unversioned_weights_only_opt_in"
-    else:
-        validate_action_mask_checkpoint_contract(action_contract)
-        status["action_mask"] = "validated"
+    validate_action_mask_checkpoint_contract(payload["action_mask_contract"])
+    status["action_mask"] = "validated"
 
-    state = payload.get("policy", payload)
+    state = payload["policy"]
+    if not isinstance(state, dict) or not state:
+        raise ValueError("Checkpoint deve conter policy como state_dict nativo.")
     critic_mask_keys = {
         key for key in state if key.startswith("critic_mask_encoder.")
     }
     critic_mask_contract = payload.get("critic_mask_input_contract")
-    if critic_mask_contract is None:
-        if critic_mask_keys:
-            raise ValueError(
-                "Checkpoint contém pesos do Critic mask encoder sem critic_mask_input_contract."
-            )
-        status["critic_mask_input"] = "not_present"
-    else:
-        validate_critic_mask_input_checkpoint_contract(critic_mask_contract)
-        if not critic_mask_keys:
-            raise ValueError(
-                "Checkpoint declara critic_mask_input_contract sem pesos do encoder."
-            )
-        status["critic_mask_input"] = "validated"
+    validate_critic_mask_input_checkpoint_contract(critic_mask_contract)
+    if critic_mask_keys != {"critic_mask_encoder.weight", "critic_mask_encoder.bias"}:
+        raise ValueError("Checkpoint deve conter os pesos completos do Critic mask encoder.")
+    status["critic_mask_input"] = "validated"
 
-    reward_contract = payload.get("reward_contract")
-    if reward_contract is None:
-        allow_legacy = os.environ.get(
-            "TFT_ALLOW_UNVERSIONED_REWARD_CHECKPOINT", ""
-        ).strip().lower() in {"1", "true", "yes"}
-        if not allow_legacy:
-            raise ValueError(
-                "Checkpoint sem Reward Contract versionado. "
-                "Para avaliação somente de pesos legados, defina "
-                "TFT_ALLOW_UNVERSIONED_REWARD_CHECKPOINT=1."
-            )
-        status["reward"] = "unversioned_weights_only_opt_in"
-    else:
-        validate_reward_checkpoint_contract(reward_contract)
-        status["reward"] = "validated"
+    validate_reward_checkpoint_contract(reward_contract)
+    status["reward"] = "validated"
 
     semantic_keys = semantic_policy_state_keys(state)
     expected_keys = SEMANTIC_POLICY_STATE_KEYS
-    if semantic_keys and semantic_keys != expected_keys:
-        raise ValueError("Checkpoint contém um encoder semântico parcial.")
-    semantic_contract = payload.get("semantic_state_contract")
-    if semantic_contract is None:
-        if semantic_keys:
-            raise ValueError(
-                "Checkpoint contém pesos semânticos sem semantic_state_contract."
-            )
-        raise ValueError(
-            "Checkpoint sem semantic_state v6 não pode ser usado em avaliação/finetuning; "
-            "execute o warm-start explícito e gere uma nova linhagem."
-        )
-    else:
-        validate_semantic_state_checkpoint_contract(semantic_contract, catalog_map)
-        if not semantic_keys:
-            raise ValueError(
-                "Checkpoint declara semantic_state_contract sem pesos do encoder semântico."
-            )
-        status["semantic_state"] = "validated"
+    if semantic_keys != expected_keys:
+        raise ValueError("Checkpoint deve conter o encoder semântico completo da política nativa.")
+    validate_semantic_state_checkpoint_contract(semantic_contract, catalog_map)
+    status["semantic_state"] = "validated"
     return status
 
 
