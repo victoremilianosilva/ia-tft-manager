@@ -525,23 +525,11 @@ class RolloutBuffer:
             # NativeDecisionContext for the lifetime of the rollout. Its identity
             # was validated above; the per-player identity/hash data below is
             # sufficient to correlate this transition after the owner is released.
-            retained_action_contexts = tuple(
-                {
-                    "contract_id": context["contract_id"],
-                    "contract_version": context["contract_version"],
-                    "engine_instance_id": context["engine_instance_id"],
-                    "episode_id": context["episode_id"],
-                    "decision_sequence": context["decision_sequence"],
-                    "player_decision_sequences": context["player_decision_sequences"],
-                    "action_mask_contract_id": context["action_mask_contract_id"],
-                    "action_mask_contract_version": context["action_mask_contract_version"],
-                    "action_mask_layout": context["action_mask_layout"],
-                    "action_traces": context["action_traces"],
-                    "action_outcome_events": context["action_outcome_events"],
-                    "temporal_events": context["temporal_events"],
-                }
-                for context in action_contexts
-            )
+            # The native producer already supplies the compact rollout-only
+            # context (no masks or full snapshot). Retain its immutable payload
+            # objects directly; rebuilding one Python dict per lobby duplicates
+            # keys/references without adding validation or provenance.
+            retained_action_contexts = tuple(action_contexts)
             self._native_metadata_records[self.ptr] = {
                 "contract_id": native_metadata["contract_id"],
                 "contract_version": native_metadata["contract_version"],
