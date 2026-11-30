@@ -92,6 +92,30 @@ def test_native_decision_batch_exposes_one_aggregated_ppo_input_contract():
         batch.close()
 
 
+def test_native_trainer_reset_skips_per_lobby_wrapper_snapshot_expansion():
+    item_catalog = Path(__file__).resolve().parents[1] / "data" / "itens.json"
+    batch = _make_batch_vector(2, 1600, item_catalog)
+    try:
+        assert batch.reset(seed=9225, return_observations=False) is None
+        assert all(env._last_snapshot_metadata is None for env in batch.envs)
+
+        packed_masks = batch.get_packed_action_masks_batch()
+        assert packed_masks.shape == (
+            2, 8, CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH
+        )
+        assert np.shares_memory(packed_masks, batch._last_native_batch.action_masks)
+
+        catalog_map = batch.envs[0].get_champion_id_map()
+        contract = build_semantic_state_checkpoint_contract(catalog_map)
+        payload = batch.native_ppo_input(catalog_map, contract["sha256"])
+        assert payload["kind"] == "reset"
+        assert payload["observations"].shape[:2] == (2, 8)
+        assert len(payload["decision_contexts"]) == 2
+        assert all(env._last_snapshot_metadata is None for env in batch.envs)
+    finally:
+        batch.close()
+
+
 def test_native_ppo_step_skips_per_lobby_info_materialization():
     item_catalog = Path(__file__).resolve().parents[1] / "data" / "itens.json"
     batch = _make_batch_vector(2, 1600, item_catalog)
