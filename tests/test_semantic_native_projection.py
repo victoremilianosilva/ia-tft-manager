@@ -89,7 +89,7 @@ def test_native_semantic_v8_projection_matches_python_oracle_exactly():
         env.reset(seed=87310)
         catalog_map = env.envs[0].get_champion_id_map()
         contract = build_semantic_state_checkpoint_contract(catalog_map)
-        lobby_snapshots = [row["decision_snapshot"] for row in env._last_native_batch.lobby_results]
+        lobby_snapshots = [row["snapshot_metadata"] for row in env._last_native_batch.lobby_results]
         oracle_rows = _native_projection_rows(lobby_snapshots)
         native = env._last_native_batch.semantic_projection(
             catalog_map, contract["sha256"]
@@ -228,7 +228,7 @@ def test_native_semantic_projection_matches_oracle_after_physical_duplicate_upgr
         assert len(upgraded) == 1
         assert upgraded[0]["uuid"] in physical_uuids
 
-        snapshots = [row["decision_snapshot"] for row in env._last_native_batch.lobby_results]
+        snapshots = [row["step_result_snapshot"] for row in env._last_native_batch.lobby_results]
         catalog_map = env.envs[0].get_champion_id_map()
         contract = build_semantic_state_checkpoint_contract(catalog_map)
         native = env._last_native_batch.semantic_projection(
@@ -358,7 +358,7 @@ def test_native_semantic_projection_matches_oracle_with_equipped_item_state():
             for row in after["equipped_items"]
         )
 
-        snapshots = [row["decision_snapshot"] for row in env._last_native_batch.lobby_results]
+        snapshots = [row["step_result_snapshot"] for row in env._last_native_batch.lobby_results]
         catalog_map = env.envs[0].get_champion_id_map()
         contract = build_semantic_state_checkpoint_contract(catalog_map)
         native = env._last_native_batch.semantic_projection(
@@ -440,7 +440,7 @@ def test_native_semantic_projection_matches_oracle_for_item_inventory_and_shop_r
 
         # Publish a fresh NativeDecisionBatch after direct authoritative test hooks.
         env.step(np.ascontiguousarray([[[6, 0, 0, 0, 0, 0] for _ in range(8)]], dtype=np.int64))
-        snapshots = [row["decision_snapshot"] for row in env._last_native_batch.lobby_results]
+        snapshots = [row["step_result_snapshot"] for row in env._last_native_batch.lobby_results]
         catalog_map = env.envs[0].get_champion_id_map()
         contract = build_semantic_state_checkpoint_contract(catalog_map)
         native = env._last_native_batch.semantic_projection(
