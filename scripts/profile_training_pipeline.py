@@ -376,7 +376,7 @@ def main():
         })
 
         init_start = time.perf_counter()
-        trainer = Trainer(num_envs=lobby_count, use_subprocess=False)
+        trainer = Trainer(num_envs=lobby_count)
         init_ms = (time.perf_counter() - init_start) * 1000.0
         # Instrument the exact optimizer instance owned by PPO. Older baseline
         # revisions expose it only through PPO; current revisions share it on Trainer.
