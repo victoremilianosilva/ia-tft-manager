@@ -282,6 +282,7 @@ def test_semantic_side_input_changes_actor_and_critic_and_receives_gradients():
 
     changed_numeric = torch.ones_like(semantic["numeric"])
     changed = {
+        "contract_id": semantic["contract_id"],
         "numeric": changed_numeric,
         "items": semantic_item_views(changed_numeric),
         "champion_ids": torch.ones_like(semantic["champion_ids"]),
@@ -334,6 +335,7 @@ def test_sampling_value_and_action_re_evaluation_share_the_same_semantic_row():
         )
         changed_numeric = torch.ones_like(semantic["numeric"])
         missing_context_value = policy.get_value(obs, masks=masks, semantic_state={
+            "contract_id": semantic["contract_id"],
             "numeric": changed_numeric,
             "items": semantic_item_views(changed_numeric),
             "champion_ids": torch.ones_like(semantic["champion_ids"]),
