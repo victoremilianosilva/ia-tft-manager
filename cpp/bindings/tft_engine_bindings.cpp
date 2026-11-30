@@ -1640,13 +1640,7 @@ public:
         snapshot_metadata["snapshot_kind"] = snapshot_kinds_.empty()
             ? kind_ : snapshot_kinds_[index];
         snapshot_metadata["native_state_snapshot"] = result["native_state_snapshot"];
-        result["decision_snapshot"] = snapshot_metadata;
-        result["next_snapshot"] = snapshot_metadata;
-        result["step_result_snapshot"] = snapshot_metadata;
-        if (result.contains("action_traces"))
-            result["action_trace"] = result["action_traces"];
-        if (result.contains("lobby_done"))
-            result["finished"] = result["lobby_done"];
+        result["snapshot_metadata"] = std::move(snapshot_metadata);
         if (kind_ == "step") {
             const auto float_row = [&owner, index](py::array_t<float>& values) {
                 return py::array_t<float>(
@@ -1905,14 +1899,10 @@ public:
         py::dict next = next_state_->lobby_result(lobby);
         result["observations"] = next["observations"];
         result["action_masks"] = next["action_masks"];
-        result["next_snapshot"] = next["decision_snapshot"];
-        if (py::cast<bool>(result["lobby_done"])) {
-            result["terminal_snapshot"] = result["step_result_snapshot"];
-            py::dict reset_info;
-            reset_info["decision_snapshot"] = next["decision_snapshot"];
-            result["reset_info"] = std::move(reset_info);
-            result["finished"] = true;
-        }
+        result["step_result_snapshot"] = result["snapshot_metadata"];
+        result["next_snapshot"] = next["snapshot_metadata"];
+        if (py::cast<bool>(result["lobby_done"]))
+            result["reset_snapshot"] = next["snapshot_metadata"];
         return result;
     }
     py::list lobby_results() {

@@ -398,7 +398,7 @@ def test_batch_terminal_autoreset_keeps_transition_and_next_episode_snapshots_se
         assert terminal_info["lobby_done"] is True
         assert terminal_snapshot["snapshot_kind"] == "step"
         assert reset_snapshot["snapshot_kind"] == "reset"
-        assert terminal_info["reset_info"]["decision_snapshot"]["episode_id"] == reset_snapshot["episode_id"]
+        assert terminal_info["reset_snapshot"]["episode_id"] == reset_snapshot["episode_id"]
         assert terminal_snapshot["episode_id"] != reset_snapshot["episode_id"]
         assert terminal_snapshot["decision_sequence"] > 0
         terminal_native = terminal_snapshot["native_state_snapshot"]
@@ -412,7 +412,7 @@ def test_batch_terminal_autoreset_keeps_transition_and_next_episode_snapshots_se
         assert active_next_snapshot["snapshot_kind"] == "step"
         assert active_step_snapshot["episode_id"] == active_next_snapshot["episode_id"]
         assert active_step_snapshot["decision_sequence"] == active_next_snapshot["decision_sequence"]
-        reset_decision_snapshot = terminal_info["reset_info"]["decision_snapshot"]
+        reset_decision_snapshot = terminal_info["reset_snapshot"]
         assert reset_snapshot["decision_sequence"] == reset_decision_snapshot["decision_sequence"]
         assert reset_snapshot["player_decision_sequences"] == reset_decision_snapshot["player_decision_sequences"]
         placements, ranking, rounds = batch.get_terminal_results_batch()
