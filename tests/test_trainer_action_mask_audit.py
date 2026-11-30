@@ -1,3 +1,4 @@
+import numpy as np
 import torch
 
 from action_contract import MASK_SHAPES
@@ -70,3 +71,20 @@ def test_action_mask_audit_is_vectorized_and_preserves_action_legality_counts():
         "conditional_invalid": 4,
         "selected_invalid": 5,
     }
+
+
+def test_flatten_vector_preserves_native_bool_dones_as_a_zero_copy_view():
+    trainer = Trainer.__new__(Trainer)
+    trainer.num_envs = 2
+    trainer.num_agents = 16
+
+    native_dones = np.zeros((2, 8), dtype=np.bool_)
+    native_dones[1, 3] = True
+    flattened = trainer._flatten_vector(
+        native_dones, "player_dones", dtype=np.bool_
+    )
+
+    assert flattened.dtype == np.bool_
+    assert flattened.shape == (16,)
+    assert flattened[11]
+    assert np.shares_memory(flattened, native_dones)
