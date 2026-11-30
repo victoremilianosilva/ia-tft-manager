@@ -44,6 +44,31 @@ struct ContextProvenance {
     std::uint64_t player_decision_sequence{0};
 };
 
+// Shared structural and identity validation for every native context wrapper.
+// Keep this in one place so spatial and decision views cannot accept different
+// snapshot generations or silently diverge on identity requirements.
+inline void validate_native_context_snapshot(const AuditSnapshot& snapshot) {
+    if (snapshot.contract_id != "tft.native-state-snapshot" ||
+        snapshot.contract_version != 7 ||
+        snapshot.temporal_contract_id != "tft.engine.temporal-history" ||
+        snapshot.temporal_contract_version != 1 ||
+        snapshot.temporal_events.size() > snapshot.temporal_retention_events) {
+        throw std::invalid_argument("Unsupported native context snapshot contract");
+    }
+    if (snapshot.engine_instance_id.empty() || snapshot.snapshot_sequence == 0) {
+        throw std::invalid_argument("Native context snapshot identity is incomplete");
+    }
+    if (snapshot.shared_pool.contract_id != "tft.shared-champion-pool-snapshot" ||
+        snapshot.shared_pool.contract_version != 2) {
+        throw std::invalid_argument("Native shared pool snapshot contract mismatch");
+    }
+    for (std::size_t i = 0; i < kPlayersPerLobby; ++i) {
+        if (snapshot.players[i].player_id != static_cast<std::int32_t>(i)) {
+            throw std::invalid_argument("Native context player ordering mismatch");
+        }
+    }
+}
+
 // Immutable, owner-backed view over the exact AuditSnapshot captured with the
 // observation/mask decision. It deliberately references the snapshot rather
 // than copying lobby/player/item structures into a second schema.
@@ -55,7 +80,7 @@ public:
         if (!snapshot_) {
             throw std::invalid_argument("NativeDecisionContext requires an owned snapshot");
         }
-        validate_identity();
+        validate_native_context_snapshot(*snapshot_);
     }
 
     const AuditSnapshot& snapshot() const noexcept { return *snapshot_; }
@@ -214,32 +239,6 @@ public:
     }
 
 private:
-    void validate_identity() const {
-        if (snapshot_->contract_id != "tft.native-state-snapshot" ||
-            snapshot_->contract_version != 7 ||
-            snapshot_->temporal_contract_id != "tft.engine.temporal-history" ||
-            snapshot_->temporal_contract_version != 1 ||
-            snapshot_->temporal_events.size() > snapshot_->temporal_retention_events) {
-            throw std::invalid_argument("Unsupported native decision context contract");
-        }
-        if (snapshot_->engine_instance_id.empty() || snapshot_->snapshot_sequence == 0) {
-            throw std::invalid_argument("Native decision context identity is incomplete");
-        }
-        if (snapshot_->shared_pool.contract_id != "tft.shared-champion-pool-snapshot" ||
-            snapshot_->shared_pool.contract_version != 2) {
-            throw std::invalid_argument("Native shared pool snapshot contract mismatch");
-        }
-        for (std::size_t i = 0; i < kPlayersPerLobby; ++i) {
-            const auto& state = snapshot_->players[i];
-            if (state.player_id != static_cast<std::int32_t>(i)) {
-                throw std::invalid_argument("Native decision context player ordering mismatch");
-            }
-            // Player sequence and strategic-owner correlation are surfaced as
-            // field availability below; do not erase a stale/missing record by
-            // failing the whole immutable lobby context.
-        }
-    }
-
     std::shared_ptr<const AuditSnapshot> snapshot_;
 };
 
