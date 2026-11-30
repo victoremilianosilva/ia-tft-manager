@@ -225,9 +225,5 @@ class LobbyVectorEnv:
                 "LobbyVectorEnv.step requires a contiguous native action array "
                 "with shape [lobby, player, action_component]."
             )
-        raise RuntimeError(
-            "LobbyVectorEnv.step requires the native LobbyBatchManager action transport."
-        )
-
     def close(self):
         self._batch_manager.close()
