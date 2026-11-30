@@ -45,9 +45,8 @@ def test_trainer_requires_exact_versioned_reward_contract_without_legacy_opt_in(
     assert 'validate_reward_checkpoint_contract(checkpoint["reward_contract"])' in source
     assert "TFT_ALLOW_UNVERSIONED_REWARD_CHECKPOINT" not in source
     assert "legacy_reward_checkpoint" not in source
-    assert source.count(
-        '"reward_contract": build_reward_checkpoint_contract()'
-    ) == 2
+    assert source.count("reward_contract = build_reward_checkpoint_contract()") == 1
+    assert source.count('"reward_contract": reward_contract') == 1
 
 
 
