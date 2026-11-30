@@ -78,6 +78,8 @@ def test_native_decision_batch_exposes_one_aggregated_ppo_input_contract():
         batch.step(np.ascontiguousarray(_actions(2), dtype=np.int64))
         step_payload = batch.native_ppo_input(catalog_map, contract["sha256"])
         assert step_payload["kind"] == "step"
+        assert not hasattr(batch._last_native_batch, "native_spatial_context")
+        assert "spatial_contexts" not in step_payload
         assert step_payload["rewards"].shape == (2, 8)
         assert np.shares_memory(
             batch._last_native_batch.observations,
