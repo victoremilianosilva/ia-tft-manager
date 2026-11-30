@@ -184,7 +184,7 @@ class LobbyVectorEnv:
 
     def get_anti_loop_metrics(self):
         """Return lobby-wide anti-loop counters through one native batch call."""
-        return dict(self._batch_manager.anti_loop_metrics())
+        return self._batch_manager.anti_loop_metrics()
 
     def step(self, actions, *, return_observations=True, return_infos=True):
         """
