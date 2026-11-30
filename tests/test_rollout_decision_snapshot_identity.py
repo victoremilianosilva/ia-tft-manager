@@ -91,6 +91,13 @@ def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot
     action_context = {
         "contract_id": "tft.engine.action-context",
         "contract_version": 1,
+        "engine_instance_id": "engine-native",
+        "episode_id": 7,
+        "decision_sequence": 10,
+        "player_decision_sequences": tuple(range(10, 18)),
+        "action_mask_contract_id": "tft.engine.action-mask",
+        "action_mask_contract_version": 1,
+        "action_mask_layout": (("move", 7),),
         "action_traces": [{} for _ in range(8)],
         "action_outcome_events": [{} for _ in range(8)],
         "temporal_events": [],
@@ -154,6 +161,12 @@ def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot
     assert len(retained["decision_identities"]) == 8
     assert len(retained["next_hashes"]) == 8
     assert retained["action_contexts"][0] is not action_context
+    assert retained["action_contexts"][0]["engine_instance_id"] == "engine-native"
+    assert retained["action_contexts"][0]["episode_id"] == 7
+    assert retained["action_contexts"][0]["decision_sequence"] == 10
+    assert retained["action_contexts"][0]["player_decision_sequences"] is action_context["player_decision_sequences"]
+    assert retained["action_contexts"][0]["action_mask_contract_id"] == "tft.engine.action-mask"
+    assert retained["action_contexts"][0]["action_mask_layout"] is action_context["action_mask_layout"]
     assert retained["action_contexts"][0]["action_outcome_events"] is action_context["action_outcome_events"]
     assert retained["action_contexts"][0]["temporal_events"] is action_context["temporal_events"]
 
