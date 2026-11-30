@@ -191,7 +191,7 @@ def extract_final_metrics(final_state, audit_snapshot=None):
 
 def extract_terminal_metrics(vector_env, lobby_index: int):
     """Read final metrics from the terminal StepResult, never the auto-reset state."""
-    terminal_result = vector_env.get_terminal_lobby_result(lobby_index)
+    terminal_result = vector_env.get_terminal_lobby_snapshot(lobby_index)
     placements, rankings, _ = vector_env.get_terminal_results_batch()
     placements = np.asarray(placements)
     rankings = np.asarray(rankings)
@@ -214,10 +214,9 @@ def extract_terminal_metrics(vector_env, lobby_index: int):
     if not np.array_equal(expected_placements, player_placements):
         raise RuntimeError("Native terminal placements and ranking disagree.")
 
-    step_snapshot = terminal_result.get("step_result_snapshot")
-    if not isinstance(step_snapshot, dict):
-        raise RuntimeError("Terminal StepResult snapshot metadata is missing.")
-    snapshot_handle = step_snapshot.get("native_state_snapshot")
+    if terminal_result.get("snapshot_kind") != "step":
+        raise RuntimeError("Terminal StepResult snapshot kind is invalid.")
+    snapshot_handle = terminal_result.get("native_state_snapshot")
     if snapshot_handle is None or not callable(getattr(snapshot_handle, "to_dict", None)):
         raise RuntimeError("Terminal native audit snapshot handle is missing.")
     terminal_state = {

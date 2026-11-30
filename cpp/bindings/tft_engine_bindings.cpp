@@ -1611,6 +1611,27 @@ public:
             snapshots, catalog, contract_hash, py::cast(shared_from_this()));
     }
 
+    py::dict terminal_snapshot(std::size_t index) const {
+        if (kind_ != "step" || index >= contexts_.size())
+            throw py::index_error("terminal snapshot index fora do NativeDecisionBatch de StepResult.");
+        const auto done = lobby_done_.unchecked<1>();
+        if (!done(static_cast<py::ssize_t>(index)))
+            throw std::runtime_error("Requested lobby has no terminal StepResult.");
+        const auto& context = contexts_[index];
+        py::dict result;
+        result["lobby_done"] = true;
+        result["snapshot_kind"] = "step";
+        result["engine_instance_id"] = context["engine_instance_id"];
+        result["episode_id"] = context["episode_id"];
+        result["decision_sequence"] = context["decision_sequence"];
+        result["player_decision_sequences"] = context["player_decision_sequences"];
+        result["round"] = context["round"];
+        result["stage"] = context["stage"];
+        result["players"] = context["players"];
+        result["native_state_snapshot"] = context["native_state_snapshot"];
+        return result;
+    }
+
     py::dict lobby_result(std::size_t index) {
         if (index >= contexts_.size()) throw py::index_error("lobby index fora do NativeDecisionBatch.");
         // Return a shallow copy. Python wrapper adapters may replace the
@@ -1899,6 +1920,9 @@ public:
         result["dones"] = transition_->dones();
         result["lobby_done"] = transition_->lobby_done();
         return result;
+    }
+    py::dict terminal_snapshot(std::size_t lobby) const {
+        return transition_->terminal_snapshot(lobby);
     }
     py::dict lobby_result(std::size_t lobby) {
         py::dict result = transition_->lobby_result(lobby);
@@ -2714,6 +2738,7 @@ PYBIND11_MODULE(tft_engine, module) {
         .def_property_readonly("transition", &NativeAutoResetBatch::transition)
         .def_property_readonly("next_state", &NativeAutoResetBatch::next_state)
         .def("lobby_result", &NativeAutoResetBatch::lobby_result, py::arg("index"))
+        .def("terminal_snapshot", &NativeAutoResetBatch::terminal_snapshot, py::arg("index"))
         .def_property_readonly("lobby_results", &NativeAutoResetBatch::lobby_results)
         .def("action_context", &NativeAutoResetBatch::action_context, py::arg("lobby_index"))
         .def("rollout_action_context", &NativeAutoResetBatch::rollout_action_context, py::arg("lobby_index"))

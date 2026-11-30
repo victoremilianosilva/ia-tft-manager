@@ -389,6 +389,16 @@ def test_batch_terminal_autoreset_keeps_transition_and_next_episode_snapshots_se
         assert payload["rollout_action_contexts"][0] is repeated_payload["rollout_action_contexts"][0]
 
         assert infos == []
+        terminal_snapshot_only = batch.get_terminal_lobby_snapshot(0)
+        assert terminal_snapshot_only["snapshot_kind"] == "step"
+        assert terminal_snapshot_only["lobby_done"] is True
+        assert "action_context" not in terminal_snapshot_only
+        assert "rollout_action_context" not in terminal_snapshot_only
+        assert "observations" not in terminal_snapshot_only
+        assert "action_masks" not in terminal_snapshot_only
+        with pytest.raises(RuntimeError, match="no terminal StepResult"):
+            batch.get_terminal_lobby_snapshot(1)
+
         terminal_info = batch.get_terminal_lobby_result(0)
         active_info = native_batch.lobby_result(1)
         with pytest.raises(RuntimeError, match="no terminal StepResult"):

@@ -131,7 +131,7 @@ class PairedEvaluatorTests(unittest.TestCase):
         class NativeBatch:
             num_envs = 1
 
-            def get_terminal_lobby_result(self, lobby_index):
+            def get_terminal_lobby_snapshot(self, lobby_index):
                 assert lobby_index == 0
                 return {
                     "players": [
@@ -139,10 +139,8 @@ class PairedEvaluatorTests(unittest.TestCase):
                          "gold": 40, "level": 7}
                         for player_id in range(8)
                     ],
-                    "step_result_snapshot": {
-                        "snapshot_kind": "step",
-                        "native_state_snapshot": SnapshotHandle(),
-                    },
+                    "snapshot_kind": "step",
+                    "native_state_snapshot": SnapshotHandle(),
                     "next_snapshot": {
                         "snapshot_kind": "reset",
                         "native_state_snapshot": {"players": [

@@ -145,6 +145,25 @@ class LobbyVectorEnv:
             raise RuntimeError("Requested lobby has no terminal StepResult.")
         return batch.lobby_result(index)
 
+    def get_terminal_lobby_snapshot(self, lobby_index):
+        """Return only terminal identity, player facts and the native audit snapshot."""
+        batch = self._last_native_batch
+        if batch is None or batch.kind != "step":
+            raise RuntimeError("Terminal lobby snapshots require the current StepResult batch.")
+        if (
+            isinstance(lobby_index, bool)
+            or not isinstance(lobby_index, (int, np.integer))
+            or not 0 <= int(lobby_index) < self.num_envs
+        ):
+            raise IndexError("terminal lobby index is outside the current native batch.")
+        index = int(lobby_index)
+        lobby_done = np.asarray(batch.lobby_done)
+        if lobby_done.shape != (self.num_envs,) or lobby_done.dtype != np.bool_:
+            raise RuntimeError("Native lobby-done carrier is misaligned with the vector batch.")
+        if not bool(lobby_done[index]):
+            raise RuntimeError("Requested lobby has no terminal StepResult.")
+        return batch.terminal_snapshot(index)
+
     def get_terminal_results_batch(self):
         """Borrow normalized terminal facts from the native StepResult batch."""
         batch = self._last_native_batch
