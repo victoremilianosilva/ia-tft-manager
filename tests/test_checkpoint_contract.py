@@ -7,7 +7,6 @@ import torch
 
 from checkpoint_contract import (
     CHECKPOINT_LINEAGE_ID,
-    CHECKPOINT_LINEAGE_V1_ID,
     build_checkpoint_lineage_contract,
     build_native_ppo_input_contract,
     validate_native_ppo_input_contract,
@@ -52,24 +51,24 @@ def test_checkpoint_lineage_v2_binds_transport_without_redefining_semantics():
     validate_checkpoint_lineage_contract(manifest, *inputs)
 
 
-def test_checkpoint_lineage_explicitly_migrates_historical_v1_transport():
+def test_checkpoint_lineage_rejects_obsolete_v1_transport_manifest():
     inputs = _inputs()
-    legacy = build_checkpoint_lineage_contract(*inputs)
-    legacy["manifest_version"] = 1
-    legacy["contract"]["version"] = 1
-    legacy["contract"]["contract_id"] = CHECKPOINT_LINEAGE_V1_ID
-    legacy["contract"]["components"].pop("native_ppo_input_contract")
-    legacy["sha256"] = hashlib.sha256(
+    obsolete = build_checkpoint_lineage_contract(*inputs)
+    obsolete["manifest_version"] = 1
+    obsolete["contract"]["version"] = 1
+    obsolete["contract"]["contract_id"] = "tft.ppo-checkpoint-lineage.v1"
+    obsolete["contract"]["components"].pop("native_ppo_input_contract")
+    obsolete["sha256"] = hashlib.sha256(
         json.dumps(
-            legacy["contract"],
+            obsolete["contract"],
             sort_keys=True,
             separators=(",", ":"),
             ensure_ascii=False,
         ).encode("utf-8")
     ).hexdigest()
 
-    validate_checkpoint_lineage_integrity(legacy)
-    validate_checkpoint_lineage_contract(legacy, *inputs)
+    with pytest.raises(ValueError, match="manifest version is unsupported"):
+        validate_checkpoint_lineage_integrity(obsolete)
 
 
 def test_native_ppo_transport_contract_rejects_semantic_or_version_drift():
@@ -101,25 +100,19 @@ def test_checkpoint_lineage_rejects_policy_shape_change_even_when_components_mat
         validate_checkpoint_lineage_contract(manifest, changed_policy, *inputs[1:])
 
 
-def test_checkpoint_lineage_accepts_only_retired_flat_global_mlp_weights():
+def test_checkpoint_lineage_rejects_retired_flat_global_mlp_weights():
     inputs = _inputs()
-    historical_policy = dict(inputs[0])
-    historical_policy["global_mlp.0.weight"] = torch.zeros((256, 128), dtype=torch.float32)
-    historical_policy["global_mlp.0.bias"] = torch.zeros((256,), dtype=torch.float32)
-    historical_policy["global_mlp.2.weight"] = torch.zeros((256, 256), dtype=torch.float32)
-    historical_policy["global_mlp.2.bias"] = torch.zeros((256,), dtype=torch.float32)
-    historical_manifest = build_checkpoint_lineage_contract(
-        historical_policy, *inputs[1:]
+    retired_policy = dict(inputs[0])
+    retired_policy["global_mlp.0.weight"] = torch.zeros((256, 128), dtype=torch.float32)
+    retired_policy["global_mlp.0.bias"] = torch.zeros((256,), dtype=torch.float32)
+    retired_policy["global_mlp.2.weight"] = torch.zeros((256, 256), dtype=torch.float32)
+    retired_policy["global_mlp.2.bias"] = torch.zeros((256,), dtype=torch.float32)
+    obsolete_manifest = build_checkpoint_lineage_contract(
+        retired_policy, *inputs[1:]
     )
 
-    # The historical manifest remains intact and hash-validated. Only its
-    # retired flat-observation MLP weights are ignored by semantic-v6 runtime.
-    validate_checkpoint_lineage_contract(historical_manifest, *inputs)
-
-    changed_policy = dict(inputs[0])
-    changed_policy["critic.weight"] = torch.zeros((2, 4), dtype=torch.float32)
     with pytest.raises(ValueError, match="lineage incompatível"):
-        validate_checkpoint_lineage_contract(historical_manifest, changed_policy, *inputs[1:])
+        validate_checkpoint_lineage_contract(obsolete_manifest, *inputs)
 
 
 def test_checkpoint_lineage_rejects_missing_or_malformed_manifest():
