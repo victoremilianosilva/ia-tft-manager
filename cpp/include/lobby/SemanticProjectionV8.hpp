@@ -30,7 +30,6 @@ inline constexpr std::size_t kTraitSlots = 10;
 inline constexpr std::uint32_t kTraitVocab = 65536;
 
 struct Projection {
-    std::vector<double> numeric;
     std::array<std::int64_t, kEntitySlots> champion_ids{};
     std::array<std::array<std::int64_t, kTraitSlots>, kEntitySlots> trait_ids{};
     std::array<bool, kEntitySlots> occupied{};
@@ -522,21 +521,6 @@ inline Projection project_player(
         {"strategic_owner_provenance", strategic_provenance}
     };
     result.sha256 = tft::semantic::sha256_hex(hash_payload.dump(-1, ' ', false));
-    return result;
-}
-
-// Compatibility entry point for native tests and non-batch callers. The
-// production batch path supplies and reuses its own scratch buffer.
-inline Projection project_player(
-    const AuditSnapshot& snapshot,
-    std::size_t lobby_index,
-    std::size_t player_index,
-    const std::map<std::string, std::int32_t>& catalog
-) {
-    std::vector<double> numeric;
-    numeric.reserve(7958);
-    auto result = project_player(snapshot, lobby_index, player_index, catalog, numeric);
-    result.numeric = std::move(numeric);
     return result;
 }
 
