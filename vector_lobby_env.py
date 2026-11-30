@@ -124,14 +124,16 @@ class LobbyVectorEnv:
         packed.flags.writeable = False
         return packed
 
-    def native_ppo_input(self, catalog_map, contract_hash):
-        """Return transition action facts paired with the native next-state PPO carriers."""
+    def native_ppo_input(self, catalog):
+        """Return PPO carriers using the Trainer-owned immutable native catalog."""
+        if catalog is None:
+            raise ValueError("Native semantic catalog owner is required for PPO projection.")
         batch = self._last_native_batch
         if batch is None:
             raise RuntimeError("Native PPO input requires the current native batch.")
         # NativeAutoResetBatch keeps transition provenance and next-state
         # identity in separate native owners, including mixed terminal rows.
-        payload = batch.ppo_input(catalog_map, contract_hash)
+        payload = batch.ppo_input(catalog)
         if os.environ.get("TFT_ABLATE_ITEM_ACTIONS") == "1":
             # Preserve native contexts and semantic projection; replace only
             # the packed legality carrier with the explicit ablation view.
