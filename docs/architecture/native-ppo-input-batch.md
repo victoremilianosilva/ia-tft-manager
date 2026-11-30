@@ -17,7 +17,7 @@ The payload contains:
   IDs, stable row identities, physical entity identities and projection hashes;
 - one ActionContext per lobby from the transition and one NativeDecisionContext
   per lobby from the next state;
-- one NativeSpatialContext handle per player;
+- no eager spatial wrappers in the PPO payload; a `NativeSpatialContext` is created on demand from its lobby's `NativeDecisionContext`, sharing the immutable snapshot owner;
 - for step batches, reward components, player dones and lobby-done flags.
 
 ## Producer-to-consumer matrix
@@ -32,7 +32,7 @@ The payload contains:
 | Entity identity and projection hashes | `SemanticProjectionV8` | Semantic v8 provenance | Compact identity sidecar | Rollout validation and audit |
 | ActionContext and action events | `NativeAutoResetBatch::transition` | ActionContext v1 / ActionOutcomeEvent v1 | Pinned native context | Action provenance and audit |
 | Strategic/economic/temporal context | `NativeAutoResetBatch::next_state` | `tft.native-state-snapshot` + `tft.engine.temporal-history` | Pinned native context | Auxiliary context and audit |
-| Positional relationships | `NativeSpatialContext` | `tft.native-spatial-context` v1 | Pinned per-player handles | Spatial consumers and audit |
+| Positional relationships | `NativeDecisionContext::spatial_context(player_index)` | `tft.native-spatial-context` v1 | Lazy owner-backed handle, created only on explicit spatial access | Spatial consumers and audit |
 | Reward components and dones | `NativeAutoResetBatch::transition` / `StepResult` | Native step result | Contiguous arrays, then rollout tensors | Reward audit and GAE |
 
 ## Ownership and conversion rules
