@@ -29,8 +29,9 @@ The payload contains:
 
 | Field | Native producer | Contract | Python buffer | Consumer |
 |---|---|---|---|---|
-| Observations | `NativeDecisionBatch` / `NativeAutoResetBatch` | `tft.native-ppo-input` v1 | CPU tensor view | `TFTPolicy.encode` |
+| Observations | `NativeDecisionBatch` / `NativeAutoResetBatch` | `tft.native-ppo-input` v1 | CPU tensor view `[batch, 1]` | `TFTPolicy.encode` (neutral carrier only) |
 | Packed masks | `NativeDecisionBatch` / `NativeAutoResetBatch` | `tft.action-masks.packed` v1 | One packed Rollout carrier; named minibatch views | Actor heads and Critic mask encoder |
+| Semantic-state contract ID | `NativePPOInputBatch` / `RolloutBuffer` | Semantic v8 | Static minibatch metadata | `TFTPolicy` version guard |
 | Numeric semantic features | `SemanticProjectionV8` | `tft.ppo.semantic-native-state` v8 | CPU tensor view | Semantic/global encoders |
 | Champion IDs | `SemanticProjectionV8` | Semantic v8 | CPU int64 tensor view | Champion embedding |
 | Trait IDs | `SemanticProjectionV8` | Semantic v8 | CPU int64 tensor view | Trait embedding |
@@ -39,7 +40,7 @@ The payload contains:
 | Strategic/economic/temporal context | `NativeAutoResetBatch::next_state` | `tft.native-state-snapshot` + `tft.engine.temporal-history` | Owner-backed NativeDecisionContext | Explicit cold-path context access and audit |
 | Positional relationships | `NativeDecisionContext::spatial_context(player_index)` | `tft.native-spatial-context` v1 | Lazy owner-backed handle, created only on explicit spatial access | Spatial consumers and audit |
 | Reward components and dones | `NativeAutoResetBatch::transition` / `StepResult` | Native step result | Contiguous arrays, then rollout tensors | Reward audit and GAE |
-| Terminal placements, ranking and terminal snapshot | `NativeAutoResetBatch::transition` | Terminal result arrays + StepResult snapshot | `int32[L, 8]` arrays and an on-demand lobby result | Trainer outcome metrics and paired evaluation |
+| Terminal placements, ranking and terminal snapshot | `NativeAutoResetBatch::transition` | Terminal result arrays + StepResult snapshot | `int32[L, 8]` arrays and a lightweight per-lobby snapshot | Trainer outcome metrics and paired evaluation |
 
 ## Ownership and conversion rules
 
@@ -64,6 +65,9 @@ The payload contains:
   assembled in the native path.
 - `NativePPOInputBatch` is the single semantic boundary validator. The Trainer
   does not run a second projection/validation pass over the same native batch.
+  `TFTPolicy` and `RolloutBuffer` additionally require the v8 contract ID and
+  the neutral observation carrier `[batch, 1]`; neither accepts a flat feature
+  vector or an alternate semantic version.
 - Terminal auto-reset is a per-lobby revision boundary inside
   `NativeAutoResetBatch`: `transition` preserves rewards, dones, events and
   terminal results, while `next_state` supplies the next policy observations,
@@ -101,7 +105,7 @@ evidence and post-auto-reset next-state identity remain distinct.
 
 ### Production removal boundary
 
-The production Trainer passes the native transition sidecar directly to `RolloutBuffer.add`; it does not expand lobby snapshots into eight Python metadata dictionaries or attach Engine action events by rebuilding player rows. C++ emits only the rollout-only compact ActionContext in the PPO payload, so the Trainer does not perform per-lobby Python compaction. The full ActionContext remains available through explicit transition accessors and is not retained by the policy adapter. The Trainer no longer contains the Python snapshot-expansion, action-trace attachment, mask-hash, mask-flattening, list/dict action-transport, or terminal semantic-projection fallback paths. The native PPO payload remains available when item-action ablation is enabled: only the packed mask carrier is copied and modified, while semantic and identity contexts remain native. Tests exercise mixed terminal/nonterminal auto-reset, the zero-copy nonterminal path, typed `NativePPOInputBatch`, packed mask views, and the compact RolloutBuffer sidecar. The initial reset and all ordinary steps reuse the current typed native PPO batch, including across update boundaries. On aggregate native reset, wrapper identity envelopes are deferred and materialized only when the compatibility snapshot API is explicitly requested.
+The production Trainer passes the native transition sidecar directly to `RolloutBuffer.add`; it does not expand lobby snapshots into eight Python metadata dictionaries or attach Engine action events by rebuilding player rows. C++ emits only the rollout-only compact ActionContext in the PPO payload, so the Trainer does not perform per-lobby Python compaction. The full ActionContext remains available through explicit transition accessors and is not retained by the policy adapter. The Trainer no longer contains the Python snapshot-expansion, action-trace attachment, mask-hash, mask-flattening, list/dict action-transport, or terminal semantic-projection fallback paths. The native PPO payload remains available when item-action ablation is enabled: only the packed mask carrier is copied and modified, while semantic and identity contexts remain native. Tests exercise mixed terminal/nonterminal auto-reset, the zero-copy nonterminal path, typed `NativePPOInputBatch`, packed mask views, and the compact RolloutBuffer sidecar. The initial reset and all ordinary steps reuse the current typed native PPO batch, including across update boundaries. On aggregate native reset, wrapper identity envelopes are deferred and materialized only when the expanded snapshot metadata API is explicitly requested.
 
 ## Checkpoint transport lineage
 
@@ -142,9 +146,9 @@ call the Python semantic projector, expand player snapshots or rebuild item
 features.
 
 When a lobby terminates, the evaluator reads its terminal placements/ranking
-and requests only that lobby's terminal StepResult. Board metrics come from
-the StepResult's `step_result_snapshot.native_state_snapshot`; the separate
-`next_snapshot` is the auto-reset episode and must never be used as the
-completed match result. Active lobbies cannot be queried through the terminal
-result accessor. This inspection path is cold and does not change the
+and requests only that lobby's lightweight terminal snapshot through
+`get_terminal_lobby_snapshot`. The returned native audit snapshot belongs to
+the StepResult; no next-state snapshot, observations, masks or full ActionContext
+are materialized. Active lobbies cannot be queried through the terminal
+snapshot accessor. This inspection path is cold and does not change the
 Trainer's `return_infos=False` hot path.
