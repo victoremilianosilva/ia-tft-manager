@@ -140,10 +140,10 @@ int main() {
     decision_state->semantic_projection.snapshot_sequence = snapshot->snapshot_sequence;
     std::shared_ptr<const tft::NativeDecisionState> immutable_owner = decision_state;
     std::shared_ptr<const tft::AuditSnapshot> audit_view(
-        immutable_owner, &immutable_owner->audit_snapshot);
+        immutable_owner, &*immutable_owner->audit_snapshot);
     std::shared_ptr<const tft::SemanticProjectionCarrier> semantic_view(
         immutable_owner, &immutable_owner->semantic_projection);
-    assert(audit_view.get() == &immutable_owner->audit_snapshot);
+    assert(audit_view.get() == &*immutable_owner->audit_snapshot);
     assert(semantic_view.get() == &immutable_owner->semantic_projection);
     assert(!audit_view.owner_before(semantic_view) && !semantic_view.owner_before(audit_view));
     std::weak_ptr<const tft::NativeDecisionState> weak_owner = immutable_owner;
