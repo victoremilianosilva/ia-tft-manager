@@ -54,10 +54,15 @@ inline std::uint32_t trait_id(std::string_view trait) {
         const auto found = cache.find(key);
         if (found != cache.end()) return found->second;
     }
+    // Serialize cold misses after the shared lookup so concurrent first
+    // projections of the same trait do not repeat SHA-256 and hex parsing.
+    std::unique_lock<std::shared_mutex> lock(cache_mutex);
+    const auto cached = cache.find(key);
+    if (cached != cache.end()) return cached->second;
+
     const auto digest = tft::semantic::sha256_hex(trait);
     const auto id = static_cast<std::uint32_t>(
         std::stoul(digest.substr(0, 8), nullptr, 16)) % kTraitVocab + 1;
-    std::unique_lock<std::shared_mutex> lock(cache_mutex);
     return cache.emplace(key, id).first->second;
 }
 
