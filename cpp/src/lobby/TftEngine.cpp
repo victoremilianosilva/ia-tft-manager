@@ -7042,6 +7042,9 @@ AuditSnapshot TFTEngine::get_audit_snapshot(
                         const double fit = fit_cache->get(item_id, *profile, profile_batch_id);
                         target.item_inventory_target_fit[item_slot][target_slot] =
                             static_cast<float>(std::clamp(fit / 50.0, 0.0, 1.0));
+                        if (semantic_target)
+                            semantic_target->item_inventory_target_fit[item_slot][target_slot] =
+                                static_cast<float>(std::clamp(fit / 50.0, 0.0, 1.0));
                     }
                 }
 
@@ -7069,6 +7072,9 @@ AuditSnapshot TFTEngine::get_audit_snapshot(
                         const double fit = fit_cache->get(item_id, *profile, profile_batch_id);
                         target.item_recipe_target_fit[recipe][target_slot] =
                             static_cast<float>(std::clamp(fit / 50.0, 0.0, 1.0));
+                        if (semantic_target)
+                            semantic_target->item_recipe_target_fit[recipe][target_slot] =
+                                static_cast<float>(std::clamp(fit / 50.0, 0.0, 1.0));
                     }
                 }
 
