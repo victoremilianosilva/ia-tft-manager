@@ -2,7 +2,7 @@
 
 ## Contract
 
-The policy boundary consumes `tft.native-ppo-input` v1. Reset batches use
+The policy boundary consumes `tft.native-ppo-input` v2. Reset batches use
 `NativeDecisionBatch::ppo_input(catalog_map, contract_hash)`; step batches use
 `NativeAutoResetBatch::ppo_input(catalog_map, contract_hash)`. The composite
 step carrier keeps immutable transition facts separate from the aligned next
@@ -14,14 +14,15 @@ The payload contains:
   from the next-state owner (StepResult rows for active lobbies, ResetResult
   rows for terminal lobbies);
 - semantic-state v8 projection, including numeric features, champion/trait
-  IDs, stable row identities, physical entity identities and projection hashes;
-  the production `NativeDecisionBatch` path projects directly from its native
-  `AuditSnapshot` owners, without building an intermediate Python snapshot list;
+  IDs, stable row identities, physical entity identities and projection hashes.
+  Hot carriers and compact decision identities are separate from the cold
+  audit owner. The Engine still captures the full `AuditSnapshot` at its public
+  observation boundary; eliminating that construction from the PPO projection
+  producer remains the performance work tracked by issue #604;
 - one compact rollout ActionContext per lobby from the transition on step
-  batches, plus an indexed lazy carrier for NativeDecisionContext handles from
-  the next state; each typed wrapper is created only when a lobby is explicitly
-  indexed. The full ActionContext remains available through explicit transition
-  accessors but is not duplicated into the PPO payload;
+  batches. The PPO payload carries compact `decision_identities`, not
+  `decision_contexts`; full audit context remains available only through the
+  cold native batch inspection APIs and is not duplicated into the PPO payload;
 - no eager spatial wrappers in the PPO payload; a `NativeSpatialContext` is created on demand from its lobby's `NativeDecisionContext`, sharing the immutable snapshot owner;
 - for step batches, reward components, player dones and lobby-done flags.
 
@@ -29,7 +30,7 @@ The payload contains:
 
 | Field | Native producer | Contract | Python buffer | Consumer |
 |---|---|---|---|---|
-| Observations | `NativeDecisionBatch` / `NativeAutoResetBatch` | `tft.native-ppo-input` v1 | CPU tensor view `[batch, 1]` | `TFTPolicy.encode` (neutral carrier only) |
+| Observations | `NativeDecisionBatch` / `NativeAutoResetBatch` | `tft.native-ppo-input` v2 | CPU tensor view `[batch, 1]` | `TFTPolicy.encode` (neutral carrier only) |
 | Packed masks | `NativeDecisionBatch` / `NativeAutoResetBatch` | `tft.action-masks.packed` v1 | One packed Rollout carrier; named minibatch views | Actor heads and Critic mask encoder |
 | Semantic-state contract ID | `NativePPOInputBatch` / `RolloutBuffer` | Semantic v8 | Static minibatch metadata | `TFTPolicy` version guard |
 | Numeric semantic features | `SemanticProjectionV8` | `tft.ppo.semantic-native-state` v8 | CPU tensor view | Semantic/global encoders |
@@ -37,7 +38,7 @@ The payload contains:
 | Trait IDs | `SemanticProjectionV8` | Semantic v8 | CPU int64 tensor view | Trait embedding |
 | Entity identity and projection hashes | `SemanticProjectionV8` | Semantic v8 provenance | Compact identity sidecar | Rollout validation and audit |
 | Compact rollout ActionContext and events | `NativeAutoResetBatch::transition` | ActionContext v1 / ActionOutcomeEvent v1 | Compact per-lobby mapping | Rollout validation and provenance audit |
-| Strategic/economic/temporal context | `NativeAutoResetBatch::next_state` | `tft.native-state-snapshot` + `tft.engine.temporal-history` | Owner-backed NativeDecisionContext | Explicit cold-path context access and audit |
+| Strategic/economic/temporal context | Engine decision boundary / cold native context | `tft.native-state-snapshot` + `tft.engine.temporal-history` | Compact decision identity in hot PPO; full owner-backed audit handle in cold APIs | Explicit inspection and audit consumers |
 | Positional relationships | `NativeDecisionContext::spatial_context(player_index)` | `tft.native-spatial-context` v1 | Lazy owner-backed handle, created only on explicit spatial access | Spatial consumers and audit |
 | Reward components and dones | `NativeAutoResetBatch::transition` / `StepResult` | Native step result | Contiguous arrays, then rollout tensors | Reward audit and GAE |
 | Terminal placements, ranking and terminal snapshot | `NativeAutoResetBatch::transition` | Terminal result arrays + StepResult snapshot | `int32[L, 8]` arrays and a lightweight per-lobby snapshot | Trainer outcome metrics and paired evaluation |
@@ -96,9 +97,9 @@ the native packed carrier is copied with one contiguous operation per
 transition; it is not expanded into twelve named tensors or copied through
 twelve separate segment operations. Named mask views are exposed only when a
 PPO minibatch requests them. Rollout retains the compact transition action context and identity/hash/
-entity-provenance rows. It validates the next-state NativeDecisionContext
-against the next PPO identity, then releases that context instead of pinning
-the snapshot owner for the lifetime of the rollout. It does not retain either
+entity-provenance rows. It validates compact next-state decision identities
+against semantic player identities; it does not construct or retain a
+`NativeDecisionContext` for this hot-path validation. It does not retain either
 full `NativePPOInputBatch` object, so decision/next observation and mask
 carriers are not pinned for the entire rollout a second time. Terminal result
 evidence and post-auto-reset next-state identity remain distinct.
@@ -110,7 +111,7 @@ The production Trainer passes the native transition sidecar directly to `Rollout
 ## Checkpoint transport lineage
 
 The checkpoint lineage is version 2 and includes the independently hashed
-`tft.native-ppo-input` v1 transport contract. This contract records how
+`tft.native-ppo-input` v2 transport contract. This contract records how
 observations, masks and auxiliary native context handles cross the C++/Python
 boundary; it does not alter the neural feature schema or policy tensor shapes.
 
