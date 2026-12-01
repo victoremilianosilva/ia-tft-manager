@@ -100,12 +100,10 @@ def test_native_semantic_v8_projection_matches_python_oracle_exactly():
         contract = build_semantic_state_checkpoint_contract(catalog_map)
         lobby_snapshots = [row["snapshot_metadata"] for row in env._last_native_batch.lobby_results]
         oracle_rows = _native_projection_rows(lobby_snapshots)
-        native = env._last_native_batch.semantic_projection(
-            _native_catalog(catalog_map, contract)
-        )
         ppo_payload = env._last_native_batch.ppo_input(
             _native_catalog(catalog_map, contract)
         )
+        native = ppo_payload["semantic_projection"]
         assert ppo_payload["contract_version"] == 2
         assert "decision_contexts" not in ppo_payload
         decision_identity = ppo_payload["decision_identities"][0]

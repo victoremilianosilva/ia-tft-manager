@@ -72,7 +72,7 @@ def test_native_decision_batch_exposes_one_aggregated_ppo_input_contract():
         payload = batch.native_ppo_input(native_catalog)
 
         assert payload["contract_id"] == "tft.native-ppo-input"
-        assert payload["contract_version"] == 1
+        assert payload["contract_version"] == 2
         assert payload["kind"] == "reset"
         assert np.shares_memory(payload["observations"], batch._last_native_batch.observations)
         assert np.shares_memory(payload["action_masks"], batch._last_native_batch.action_masks)
@@ -80,12 +80,13 @@ def test_native_decision_batch_exposes_one_aggregated_ppo_input_contract():
         # The PPO payload does not retain the full ActionContext mapping;
         # it exposes only the compact rollout carrier after a StepResult.
         assert "action_contexts" not in payload
-        assert len(payload["decision_contexts"]) == 2
-        assert type(payload["decision_contexts"]).__name__ == "NativeDecisionContextBatch"
+        assert "decision_contexts" not in payload
+        assert len(payload["decision_identities"]) == 2
+        assert type(payload["decision_identities"]).__name__ == "NativeDecisionIdentityBatch"
+        assert payload["decision_identities"][0].player_count == 8
         assert "spatial_contexts" not in payload
-        # Lobby wrappers are lazy: indexing one context does not build the
-        # remaining wrappers, and the selected context retains the native owner.
-        context = payload["decision_contexts"][0]
+        # Full audit/spatial inspection remains available only through the cold API.
+        context = batch._last_native_batch.native_context(0)
         assert context.player_count == 8
         spatial = context.spatial_context(0)
         assert spatial.contract_id == "tft.native-spatial-context"
@@ -147,8 +148,9 @@ def test_native_trainer_reset_skips_per_lobby_wrapper_snapshot_expansion():
         payload = batch.native_ppo_input(_native_catalog(catalog_map, contract))
         assert payload["kind"] == "reset"
         assert payload["observations"].shape[:2] == (2, 8)
-        assert len(payload["decision_contexts"]) == 2
-        assert type(payload["decision_contexts"]).__name__ == "NativeDecisionContextBatch"
+        assert "decision_contexts" not in payload
+        assert len(payload["decision_identities"]) == 2
+        assert type(payload["decision_identities"]).__name__ == "NativeDecisionIdentityBatch"
         assert all(env._last_snapshot_metadata is None for env in batch.envs)
     finally:
         batch.close()
@@ -421,7 +423,11 @@ def test_batch_terminal_autoreset_keeps_transition_and_next_episode_snapshots_se
         repeated_payload = batch.native_ppo_input(_native_catalog(catalog_map, contract))
         assert payload is not None
         assert payload["kind"] == "step"
-        assert len(payload["decision_contexts"]) == 2
+        assert "decision_contexts" not in payload
+        assert len(payload["decision_identities"]) == 2
+        next_context = native_batch.next_state.native_context(0)
+        assert payload["decision_identities"][0].engine_instance_id == next_context.engine_instance_id
+        assert payload["decision_identities"][0].snapshot_sequence == next_context.snapshot_sequence
         assert len(payload["rollout_action_contexts"]) == 2
         assert payload["rollout_action_contexts"][0] is repeated_payload["rollout_action_contexts"][0]
 

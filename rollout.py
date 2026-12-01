@@ -489,7 +489,7 @@ class RolloutBuffer:
                 or not hasattr(next_context_identities, "__getitem__")
                 or len(next_context_identities) != lobby_count
             ):
-                raise ValueError("Native rollout sidecar must contain one action/next-snapshot row per lobby.")
+                raise ValueError("Native rollout sidecar must contain one action/next-identity row per lobby.")
             # The NativeDecisionBatch producer versions every lobby row
             # under one batch contract. Validate one representative row here;
             # per-lobby/per-player event reconstruction remains native.

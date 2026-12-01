@@ -147,7 +147,7 @@ class NativePPOInputBatch:
             or len(decision_identities) != lobby_count
         ):
             raise TypeError(
-                "Native PPO decision contexts must be an indexed carrier with one row per lobby."
+                "Native PPO decision identities must be an indexed carrier with one row per lobby."
             )
         payload_kind = payload.get("kind")
         if payload_kind not in ("reset", "step"):

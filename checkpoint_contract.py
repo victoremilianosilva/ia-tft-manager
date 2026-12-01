@@ -32,7 +32,7 @@ def build_native_ppo_input_contract() -> dict:
             "tft.native-decision-identity.v1",
             "tft.engine.temporal-history",
         ],
-        "cold_audit_context": "tft.native-state-snapshot.v7.on-demand",
+        "cold_audit_context": "tft.native-state-snapshot.v7.cold-api",
         "decision_identity_transport": "native-indexed-per-lobby-v1",
         "transport_only": True,
         "does_not_define_neural_semantics": True,

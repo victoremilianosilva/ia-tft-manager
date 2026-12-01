@@ -1092,11 +1092,8 @@ py::dict semantic_projection_from_native_snapshots(
     champion_ids.attr("setflags")(false);
     trait_ids.attr("setflags")(false);
 
-    // The flattened v8 carrier is the single allocation. When projection
-    // originates from NativeDecisionBatch, the item views' base bundle pins
-    // both that carrier and the batch owner for the entire view lifetime.
-    // Item views retain only the projection allocation, never the native
-    // batch or its complete audit snapshots.
+    // The flattened v8 carrier is the single allocation. Item-block views
+    // retain this allocation directly, without pinning the batch or snapshots.
     py::object item_view_owner = numeric;
     constexpr py::ssize_t global_offset = 70;
     constexpr py::ssize_t entity_width = 42 * 45;
@@ -1513,19 +1510,9 @@ py::dict anti_loop_to_dict(
 
 
 
-// Versioned aggregate transport. Full inspection context is materialized on
-// demand; compact rollout records have an independent indexed owner, while
-// fixed-shape numeric PPO carriers live in contiguous native arrays.
-class NativeDecisionBatch;
-
-class NativeDecisionContextBatch {
-public:
-    explicit NativeDecisionContextBatch(std::shared_ptr<NativeDecisionBatch> owner);
-    std::size_t size() const noexcept;
-    std::shared_ptr<tft::NativeDecisionContext> at(std::size_t lobby) const;
-private:
-    std::shared_ptr<NativeDecisionBatch> owner_;
-};
+// Versioned aggregate transport. Full inspection context remains cold and
+// batch-owned; compact rollout records and numeric PPO carriers have independent
+// owners so policy tensors never retain the full audit snapshot.
 
 struct NativeDecisionIdentity {
     std::string engine_instance_id;
@@ -2017,21 +2004,6 @@ private:
     py::array_t<std::int32_t> terminal_rounds_;
 };
 
-
-NativeDecisionContextBatch::NativeDecisionContextBatch(
-    std::shared_ptr<NativeDecisionBatch> owner)
-    : owner_(std::move(owner)) {
-    if (!owner_) throw std::invalid_argument("NativeDecisionContextBatch requires an owner.");
-}
-
-std::size_t NativeDecisionContextBatch::size() const noexcept {
-    return owner_->size();
-}
-
-std::shared_ptr<tft::NativeDecisionContext> NativeDecisionContextBatch::at(
-    std::size_t lobby) const {
-    return owner_->native_context(lobby);
-}
 
 class NativeAutoResetBatch {
 public:
@@ -2819,11 +2791,6 @@ PYBIND11_MODULE(tft_engine, module) {
         .def("strategic_availability", &tft::NativeDecisionContext::strategic_availability)
         .def("item_inventory_availability", &tft::NativeDecisionContext::item_inventory_availability)
         .def("pending_anvil_availability", &tft::NativeDecisionContext::pending_anvil_availability);
-
-    py::class_<NativeDecisionContextBatch, std::shared_ptr<NativeDecisionContextBatch>>(
-        module, "NativeDecisionContextBatch")
-        .def("__len__", &NativeDecisionContextBatch::size)
-        .def("__getitem__", &NativeDecisionContextBatch::at, py::arg("lobby_index"));
 
     py::class_<NativeDecisionIdentity>(module, "NativeDecisionIdentity")
         .def_readonly("engine_instance_id", &NativeDecisionIdentity::engine_instance_id)
