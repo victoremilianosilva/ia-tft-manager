@@ -223,3 +223,83 @@ def validate_native_action_event_contexts(contexts, *, expected_lobbies: int) ->
                     raise ValueError(f"Delayed TemporalEvent in lobby {lobby_index} has invalid causal sequence.")
         if not action_ids.issubset(temporal_ids):
             raise ValueError(f"Temporal history in lobby {lobby_index} omits ActionOutcomeEvents.")
+
+
+class RewardOutcomeLedger:
+    """Cross-step deduplication for native combat and terminal-placement credits."""
+
+    def __init__(self, lobby_count: int, *, players_per_lobby: int = 8, tolerance: float = 1e-5):
+        if isinstance(lobby_count, bool) or lobby_count <= 0:
+            raise ValueError("lobby_count deve ser positivo.")
+        if players_per_lobby != 8:
+            raise ValueError("Reward Contract v1 exige oito jogadores por lobby.")
+        if not np.isfinite(tolerance) or tolerance <= 0.0:
+            raise ValueError("tolerance deve ser positivo e finito.")
+        self._lobby_count = int(lobby_count)
+        self._players_per_lobby = int(players_per_lobby)
+        self._tolerance = float(tolerance)
+        self._scopes = [None] * self._lobby_count
+        self._last_combat_round = np.full(
+            (self._lobby_count, self._players_per_lobby), -1, dtype=np.int64
+        )
+        self._placement_credited = np.zeros(
+            (self._lobby_count, self._players_per_lobby), dtype=np.bool_
+        )
+
+    def validate_and_record(self, contexts, combat_rewards, placement_rewards) -> None:
+        expected_shape = (self._lobby_count, self._players_per_lobby)
+        for name, values in (("combat_rewards", combat_rewards), ("placement_rewards", placement_rewards)):
+            if (
+                not isinstance(values, np.ndarray)
+                or values.dtype != np.float32
+                or values.shape != expected_shape
+                or not values.flags.c_contiguous
+                or not np.isfinite(values).all()
+            ):
+                raise ValueError(f"{name} must be a finite contiguous float32 native carrier {expected_shape}.")
+        if (
+            isinstance(contexts, (str, bytes))
+            or not hasattr(contexts, "__len__")
+            or not hasattr(contexts, "__getitem__")
+            or len(contexts) != self._lobby_count
+        ):
+            raise ValueError("Reward outcome contexts must contain one indexed row per lobby.")
+
+        for lobby_index in range(self._lobby_count):
+            context = contexts[lobby_index]
+            if not isinstance(context, Mapping):
+                raise TypeError(f"Reward outcome context {lobby_index} must be a mapping.")
+            engine_id = context.get("engine_instance_id")
+            episode_id = context.get("episode_id")
+            round_number = context.get("round")
+            if (
+                not isinstance(engine_id, str) or not engine_id.strip()
+                or isinstance(episode_id, bool) or not isinstance(episode_id, int) or episode_id < 0
+                or isinstance(round_number, bool) or not isinstance(round_number, int) or round_number <= 0
+            ):
+                raise ValueError(f"Reward outcome context {lobby_index} has invalid episode/round identity.")
+            scope = (engine_id, episode_id)
+            if self._scopes[lobby_index] != scope:
+                self._scopes[lobby_index] = scope
+                self._last_combat_round[lobby_index].fill(-1)
+                self._placement_credited[lobby_index].fill(False)
+
+            combat_players = np.flatnonzero(
+                np.abs(combat_rewards[lobby_index]) > self._tolerance
+            )
+            if combat_players.size:
+                if np.any(self._last_combat_round[lobby_index, combat_players] == round_number):
+                    raise ValueError(
+                        f"Combat reward duplicated in round {round_number} for lobby {lobby_index}."
+                    )
+                self._last_combat_round[lobby_index, combat_players] = round_number
+
+            placement_players = np.flatnonzero(
+                np.abs(placement_rewards[lobby_index]) > self._tolerance
+            )
+            if placement_players.size:
+                if self._placement_credited[lobby_index, placement_players].any():
+                    raise ValueError(
+                        f"Terminal placement reward duplicated in episode {episode_id} for lobby {lobby_index}."
+                    )
+                self._placement_credited[lobby_index, placement_players] = True
