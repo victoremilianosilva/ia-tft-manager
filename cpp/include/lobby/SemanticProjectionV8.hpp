@@ -5,7 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <map>
-#include <mutex>
+#include <shared_mutex>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -45,17 +45,19 @@ struct Projection {
 inline std::uint32_t trait_id(std::string_view trait) {
     // Trait IDs are catalog-static. Memoize each canonical name so projecting
     // the same trait for multiple units/players does not repeat SHA-256 work.
-    static std::mutex cache_mutex;
+    static std::shared_mutex cache_mutex;
     static std::unordered_map<std::string, std::uint32_t> cache;
-    std::lock_guard<std::mutex> lock(cache_mutex);
     const auto key = std::string(trait);
-    const auto found = cache.find(key);
-    if (found != cache.end()) return found->second;
+    {
+        std::shared_lock<std::shared_mutex> lock(cache_mutex);
+        const auto found = cache.find(key);
+        if (found != cache.end()) return found->second;
+    }
     const auto digest = tft::semantic::sha256_hex(trait);
     const auto id = static_cast<std::uint32_t>(
         std::stoul(digest.substr(0, 8), nullptr, 16)) % kTraitVocab + 1;
-    cache.emplace(key, id);
-    return id;
+    std::unique_lock<std::shared_mutex> lock(cache_mutex);
+    return cache.emplace(key, id).first->second;
 }
 
 inline json strings_json(const std::vector<std::string>& values) {
