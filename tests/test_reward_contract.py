@@ -286,3 +286,24 @@ def test_engine_step_removes_retired_action_shaping_and_uses_shared_placement_fo
         assert symbol not in production_step
     assert "double action_reward = 0.0;" in production_step
     assert "reward_model::placement(placement, static_cast<int>(kPlayersPerLobby))" in source
+
+def test_reward_model_contains_only_active_engine_helpers():
+    from pathlib import Path
+
+    header = (
+        Path(__file__).resolve().parents[1]
+        / "cpp" / "include" / "reward" / "RewardModel.hpp"
+    ).read_text(encoding="utf-8")
+    active = (
+        "combat(", "placement(", "item_immediate_strength(",
+        "item_assignment_quality(", "item_crafting_bonus(",
+    )
+    retired = (
+        "strategy_action_reward(", "purchase_quality(",
+        "should_penalize_reversed_purchase(", "upgrade_path_strength(",
+        "movement_no_progress_penalty(", "kRecentPurchaseHistoryActions",
+    )
+    for symbol in active:
+        assert symbol in header
+    for symbol in retired:
+        assert symbol not in header
