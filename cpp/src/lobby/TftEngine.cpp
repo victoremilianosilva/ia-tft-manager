@@ -5589,7 +5589,9 @@ ResetResult TFTEngine::reset(
         }
         result.player_decision_sequences[i] = ++impl_->player_decision_sequences[i];
     }
-    result.native_state_snapshot = get_audit_snapshot(&result.native_semantic_projection_carrier);
+    auto decision_state = std::make_shared<NativeDecisionState>();
+    decision_state->audit_snapshot = get_audit_snapshot(&decision_state->semantic_projection);
+    result.native_decision_state = std::move(decision_state);
 
     return result;
 }
@@ -6335,7 +6337,9 @@ StepResult TFTEngine::step(
     result.round = impl_->round + 1;
     result.stage = impl_->stage;
     result.alive_players = impl_->alive_players;
-    result.native_state_snapshot = get_audit_snapshot(&result.native_semantic_projection_carrier);
+    auto decision_state = std::make_shared<NativeDecisionState>();
+    decision_state->audit_snapshot = get_audit_snapshot(&decision_state->semantic_projection);
+    result.native_decision_state = std::move(decision_state);
     for (const auto& event : impl_->temporal_history) {
         if (event.global_sequence > temporal_sequence_before_step)
             result.temporal_events.push_back(event);
