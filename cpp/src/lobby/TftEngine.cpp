@@ -1464,12 +1464,6 @@ struct TFTEngine::Impl {
                     );
 
                 if (validation.is_valid()) {
-                    const auto source_index =
-                        static_cast<std::size_t>(source);
-                    const auto unit_identity =
-                        std::optional<decision::UnitIdentity>{
-                            state.bench[source_index]->identity
-                        };
                     std::string reason;
                     if (!action_mask_engine.is_bench_to_board_move_allowed(
                             state, player.anti_loop, source, target, &reason)) {
@@ -1488,17 +1482,6 @@ struct TFTEngine::Impl {
 
                 if (validation.is_valid() &&
                     validation.move_type.has_value()) {
-                    const auto source_index =
-                        static_cast<std::size_t>(source);
-                    const auto unit_identity =
-                        std::optional<decision::UnitIdentity>{
-                            state.board[source_index]->identity
-                        };
-                    const std::string move_type =
-                        *validation.move_type ==
-                            decision::MoveType::BOARD_SWAP
-                            ? "board_swap"
-                            : "board_move";
                     std::string reason;
                     if (!action_mask_engine.is_board_move_allowed(
                             state, player.anti_loop, source, target, &reason)) {
