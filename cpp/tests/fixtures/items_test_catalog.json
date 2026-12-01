@@ -36,11 +36,13 @@
     },
     {
       "id": "spatula",
-      "name": "Spatula"
+      "name": "Spatula",
+      "pve_loot_eligible": false
     },
     {
       "id": "pan",
-      "name": "Frying Pan"
+      "name": "Frying Pan",
+      "pve_loot_eligible": false
     }
   ],
   "items": [
