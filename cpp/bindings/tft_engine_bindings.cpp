@@ -1364,6 +1364,7 @@ py::dict step_to_dict(tft::StepResult step, bool include_numeric_transport = tru
     rollout_action_context["episode_id"] = result["episode_id"];
     rollout_action_context["decision_sequence"] = result["decision_sequence"];
     rollout_action_context["player_decision_sequences"] = result["player_decision_sequences"];
+    rollout_action_context["round"] = result["round"];
     rollout_action_context["action_mask_contract_id"] = result["action_mask_contract_id"];
     rollout_action_context["action_mask_contract_version"] = result["action_mask_contract_version"];
     rollout_action_context["action_mask_layout"] = result["action_mask_layout"];
