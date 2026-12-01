@@ -319,6 +319,19 @@ int main() {
                     engine.item_fit("damage_blade", changed) &&
                 next_observation.evaluation_count() == 1,
                 "a new observation cache must recompute against its updated profile");
+
+        // Semantic and audit projections of one decision boundary share a
+        // profile batch. The cache validates a UUID's full profile once even
+        // when both projections request several item-fit values.
+        ItemFitCache shared_decision_batch(&engine);
+        (void)shared_decision_batch.get("damage_blade", carry, 101);
+        (void)shared_decision_batch.get("guard_plate", carry, 101);
+        UnitProfile changed_in_next_batch = carry;
+        changed_in_next_batch.attack_damage += 10.0;
+        (void)shared_decision_batch.get("damage_blade", changed_in_next_batch, 102);
+        (void)shared_decision_batch.get("guard_plate", changed_in_next_batch, 102);
+        require(shared_decision_batch.profile_comparison_count() == 1,
+                "a shared decision batch must compare each changed UUID profile only once");
     }
     require(!engine.add_component("unknown_component"),
             "component IDs outside the loaded recipe catalog must be rejected");
