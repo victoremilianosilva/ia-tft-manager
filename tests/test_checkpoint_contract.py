@@ -144,6 +144,8 @@ def test_trainer_checkpoint_payload_uses_one_exact_contract_snapshot():
     assert payload["update"] == 41
     assert payload["semantic_state_contract"] is semantic_contract
     assert payload["native_ppo_input_contract"] == build_native_ppo_input_contract()
+    assert payload["rng_state"]["contract_id"] == "tft.ppo-rng-state"
+    assert payload["rng_state"]["version"] == 1
     validate_checkpoint_lineage_contract(
         payload["checkpoint_contract"],
         policy_state,
