@@ -952,6 +952,12 @@ int main(int argc, char** argv) {
                     "Nao foi possivel carregar componentes de fixture.");
             require(item_action_engine.add_completed_item_for_testing(0, "guard_plate"),
                     "Nao foi possivel carregar item completo para testar observacao semantica.");
+            std::array<tft::PlayerAction, tft::kPlayersPerLobby> semantic_item_actions{};
+            for (auto& action : semantic_item_actions)
+                action.values = {6, 0, 0, 0, 0, 0};
+            const auto item_semantic_step = step_with_pending_anvils(
+                item_action_engine, semantic_item_actions);
+            assert_semantic_projection_parity(item_semantic_step);
             const auto initial_item_audit = item_action_engine.get_audit_snapshot();
             require(std::find(initial_item_audit.players[0].item_component_catalog.begin(),
                               initial_item_audit.players[0].item_component_catalog.end(), "sword") !=
