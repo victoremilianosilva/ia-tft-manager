@@ -5032,7 +5032,11 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                 move_preflight.valid &&
                 move_preflight.mask_generation == mask_generation &&
                 move_preflight.action == action;
-            if (reusable_preflight && move_preflight.capacity_violation) {
+            const bool capacity_violation =
+                !this->board[target_index].has_value() &&
+                old_board_count >= economy.level;
+            if (capacity_violation ||
+                (reusable_preflight && move_preflight.capacity_violation)) {
                 board_capacity_violation = true;
                 move_preflight.valid = false;
             } else {
