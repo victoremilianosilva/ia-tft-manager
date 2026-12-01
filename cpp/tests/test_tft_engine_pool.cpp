@@ -220,8 +220,10 @@ int main(int argc, char** argv) {
                 require(static_cast<bool>(result.native_decision_state),
                         "Resultado nativo sem owner do decision state.");
                 const auto& decision_state = *result.native_decision_state;
+                require(decision_state.audit_snapshot.has_value(),
+                        "Default decision capture must preserve the complete audit snapshot.");
                 const auto audit_projection = tft::semantic_v8::project_player(
-                    decision_state.audit_snapshot, 0, player, semantic_catalog, audit_numeric);
+                    *decision_state.audit_snapshot, 0, player, semantic_catalog, audit_numeric);
                 const auto native_projection = tft::semantic_v8::project_player(
                     decision_state.semantic_projection, 0, player,
                     semantic_catalog, native_numeric);
@@ -248,6 +250,13 @@ int main(int argc, char** argv) {
             }
         };
         assert_semantic_projection_parity(reset_result);
+        const auto semantic_only_reset = engine.reset(12345, false);
+        require(semantic_only_reset.native_decision_state &&
+                !semantic_only_reset.native_decision_state->audit_snapshot.has_value(),
+                "PPO reset capture must omit the full audit snapshot when requested.");
+        require(semantic_only_reset.native_decision_state->semantic_projection.engine_instance_id ==
+                    semantic_only_reset.engine_instance_id,
+                "Semantic-only reset must retain exact decision identity.");
         require(identity_after_reset.episode_id > initial_episode_id,
                 "Reset não avançou a identidade do episódio.");
         require(identity_after_reset.players[0].bench[0].uuid == initial_owned_uuid,
