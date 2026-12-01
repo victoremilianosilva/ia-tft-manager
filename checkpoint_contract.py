@@ -7,6 +7,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
+import random
+
+import numpy as np
+import torch
 from collections.abc import Mapping
 
 CHECKPOINT_LINEAGE_ID = "tft.ppo-checkpoint-lineage.v2"
@@ -149,7 +154,7 @@ def validate_checkpoint_lineage_contract(
 
 
 TRAINING_RESUME_CONTRACT_ID = "tft.ppo-training-resume.v1"
-TRAINING_RESUME_CONTRACT_VERSION = 1
+TRAINING_RESUME_CONTRACT_VERSION = 2
 ROLLOUT_TEMPORAL_CONTRACT_ID = "tft.ppo-trajectory-validity.v1"
 
 
@@ -168,6 +173,8 @@ def build_training_resume_contract(training_config: Mapping) -> dict:
         "training_config": semantic_config,
         "optimizer": "torch.optim.Adam",
         "scheduler": "cosine_clamped",
+        "rng_state": {"contract_id": "tft.ppo-rng-state", "version": 1},
+        "environment_resume": {"mode": "fresh_native_lobby_reset_at_update_boundary", "seed_source": "training_config.seed", "mid_episode_engine_state": "not_serialized"},
         "rollout_temporal_contract": {
             "contract_id": ROLLOUT_TEMPORAL_CONTRACT_ID,
             "version": 1,
@@ -193,3 +200,60 @@ def validate_training_resume_contract(manifest: Mapping, training_config: Mappin
     if manifest.get("sha256") != _canonical_hash(payload):
         raise ValueError("Hash do training_resume_contract inválido.")
     return dict(manifest) == build_training_resume_contract(training_config)
+
+
+def capture_training_rng_state() -> dict:
+    cuda_available = bool(torch.cuda.is_available())
+    return {
+        'contract_id': 'tft.ppo-rng-state', 'version': 1,
+        'python': random.getstate(), 'numpy': np.random.get_state(),
+        'torch_cpu': torch.get_rng_state().clone(),
+        'cuda_available': cuda_available,
+        'torch_cuda': [value.clone() for value in torch.cuda.get_rng_state_all()] if cuda_available else [],
+    }
+
+
+def restore_training_rng_state(state: Mapping) -> None:
+    if not isinstance(state, Mapping) or state.get('contract_id') != 'tft.ppo-rng-state' or state.get('version') != 1:
+        raise ValueError('RNG state contract is incompatible.')
+    required = {'python', 'numpy', 'torch_cpu', 'cuda_available', 'torch_cuda'}
+    if not required.issubset(state):
+        raise ValueError('RNG state is incomplete.')
+    cpu_state = state['torch_cpu']
+    if not isinstance(cpu_state, torch.Tensor) or cpu_state.dtype != torch.uint8:
+        raise TypeError('CPU RNG state must be a uint8 tensor.')
+    cuda_available = bool(torch.cuda.is_available())
+    if bool(state['cuda_available']) != cuda_available:
+        raise RuntimeError('CUDA availability changed; deterministic resume is not possible.')
+    cuda_states = state['torch_cuda']
+    if not isinstance(cuda_states, (list, tuple)):
+        raise TypeError('CUDA RNG state must be a sequence.')
+    if cuda_available and len(cuda_states) != torch.cuda.device_count():
+        raise RuntimeError('CUDA device count changed; deterministic resume is not possible.')
+    if not cuda_available and cuda_states:
+        raise ValueError('CPU-only checkpoint unexpectedly contains CUDA RNG states.')
+    random.setstate(state['python'])
+    np.random.set_state(state['numpy'])
+    torch.set_rng_state(cpu_state.cpu())
+    if cuda_available:
+        torch.cuda.set_rng_state_all([value.cpu() for value in cuda_states])
+
+
+def optimizer_learning_rates_for_restore(optimizer_state: Mapping, scheduler_state: Mapping) -> list[float]:
+    if not isinstance(optimizer_state, Mapping) or not isinstance(scheduler_state, Mapping):
+        raise TypeError('Optimizer/scheduler checkpoint states must be mappings.')
+    groups = optimizer_state.get('param_groups')
+    scheduler_lrs = scheduler_state.get('_last_lr')
+    if not isinstance(groups, list) or not groups or not isinstance(scheduler_lrs, list) or len(groups) != len(scheduler_lrs):
+        raise ValueError('Optimizer/scheduler parameter groups are incomplete or misaligned.')
+    rates = []
+    for group, scheduler_lr in zip(groups, scheduler_lrs):
+        lr = group.get('lr') if isinstance(group, Mapping) else None
+        if isinstance(lr, bool) or not isinstance(lr, (int, float)) or not math.isfinite(float(lr)) or lr < 0:
+            raise ValueError('Optimizer learning rate is invalid.')
+        if isinstance(scheduler_lr, bool) or not isinstance(scheduler_lr, (int, float)) or not math.isfinite(float(scheduler_lr)):
+            raise ValueError('Scheduler learning rate is invalid.')
+        if not math.isclose(float(lr), float(scheduler_lr), rel_tol=1e-10, abs_tol=1e-12):
+            raise ValueError('Saved optimizer and scheduler learning rates diverge.')
+        rates.append(float(lr))
+    return rates
