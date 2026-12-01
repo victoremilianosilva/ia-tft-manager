@@ -1440,62 +1440,38 @@ struct TFTEngine::Impl {
             }
         }
 
-        // Se o movimento e estruturalmente valido, mas foi bloqueado
-        // pelo AntiLoop, deixe-o chegar ao fluxo de execucao mesmo quando
-        // nao restam movimentos validos desse tipo. A execucao registra a
-        // tentativa e o motivo do bloqueio sem alterar o tabuleiro.
-        // Sem este desvio, o type_mask desabilitado faz o preflight lancar
-        // antes de record_execution_attempt()/record_execution_block().
+        // A ActionMaskEngine executa a validação estrutural e o AntiLoop
+        // completo (incluindo estados já visitados). O resultado é reutilizado
+        // pelo handler somente enquanto a geração das máscaras for a mesma.
         if (type == 3 || type == 4) {
             const auto& state = get_movement_state();
-            std::optional<std::string> block_reason;
+            std::string block_reason;
+            const bool move_allowed = type == 3
+                ? action_mask_engine.is_bench_to_board_move_allowed(
+                    state, player.anti_loop, values[2], values[3], &block_reason)
+                : action_mask_engine.is_board_move_allowed(
+                    state, player.anti_loop, values[4], values[5], &block_reason);
 
-            if (type == 3) {
-                const auto source = values[2];
-                const auto target = values[3];
-                const auto validation =
-                    decision::MoveValidator::validate_bench_to_board_move(
-                        state.board,
-                        state.bench,
-                        source,
-                        target
+            if (!move_allowed) {
+                if (block_reason == "invalid") {
+                    throw std::invalid_argument(
+                        "Movimento invalido: origem vazia, destino ocupado "
+                        "ou posicoes incompatíveis."
                     );
-
-                if (validation.is_valid()) {
-                    std::string reason;
-                    if (!action_mask_engine.is_bench_to_board_move_allowed(
-                            state, player.anti_loop, source, target, &reason)) {
-                        block_reason = std::move(reason);
-                    }
                 }
-            } else {
-                const auto source = values[4];
-                const auto target = values[5];
-                const auto validation =
-                    decision::MoveValidator::validate_board_move(
-                        state.board,
-                        source,
-                        target
-                    );
-
-                if (validation.is_valid() &&
-                    validation.move_type.has_value()) {
-                    std::string reason;
-                    if (!action_mask_engine.is_board_move_allowed(
-                            state, player.anti_loop, source, target, &reason)) {
-                        block_reason = std::move(reason);
-                    }
-                }
-            }
-
-            if (block_reason.has_value()) {
                 player.move_preflight.action = values;
                 player.move_preflight.mask_generation = player.mask_generation;
                 player.move_preflight.allowed = false;
-                player.move_preflight.block_reason = *block_reason;
+                player.move_preflight.block_reason = block_reason;
                 player.move_preflight.valid = true;
                 return;
             }
+
+            player.move_preflight.action = values;
+            player.move_preflight.mask_generation = player.mask_generation;
+            player.move_preflight.allowed = true;
+            player.move_preflight.block_reason.clear();
+            player.move_preflight.valid = true;
         }
 
         if (type >= player_masks.type_mask.size() || player_masks.type_mask[type] != 1) {
@@ -1542,42 +1518,6 @@ struct TFTEngine::Impl {
                 );
             }
             return;
-        }
-
-        // Movimentos estruturalmente válidos que o AntiLoop bloqueia
-        // ainda devem chegar à engine para contabilizar a tentativa.
-        if (type == 3 || type == 4) {
-            const auto& state = get_movement_state();
-            bool valid_move = false;
-
-            if (type == 3) {
-                valid_move =
-                    decision::MoveValidator::validate_bench_to_board_move(
-                        state.board,
-                        state.bench,
-                        values[2],
-                        values[3]
-                    ).is_valid();
-            } else {
-                valid_move =
-                    decision::MoveValidator::validate_board_move(
-                        state.board,
-                        values[4],
-                        values[5]
-                    ).is_valid();
-            }
-
-            if (!valid_move) {
-                throw std::invalid_argument(
-                    "Movimento invalido: origem vazia, destino ocupado "
-                    "ou posicoes incompatíveis."
-                );
-            }
-            player.move_preflight.action = values;
-            player.move_preflight.mask_generation = player.mask_generation;
-            player.move_preflight.allowed = true;
-            player.move_preflight.block_reason.clear();
-            player.move_preflight.valid = true;
         }
     }
 
