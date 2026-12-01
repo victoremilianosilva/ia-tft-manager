@@ -1570,6 +1570,9 @@ public:
             std::copy(row.observations.begin(), row.observations.end(),
                 observations_.mutable_data() + lobby * kPlayers * observation_dim_);
             copy_masks(lobby, row.action_masks);
+            decision_identities_.push_back(NativeDecisionIdentity{
+                row.engine_instance_id, row.episode_id, row.decision_sequence, kPlayers
+            });
             contexts_.push_back(reset_to_dict(std::move(row), false));
         }
         make_read_only();
@@ -1601,6 +1604,9 @@ public:
             std::copy(row.observations.begin(), row.observations.end(),
                 observations_.mutable_data() + lobby * kPlayers * observation_dim_);
             copy_masks(lobby, row.action_masks);
+            decision_identities_.push_back(NativeDecisionIdentity{
+                row.engine_instance_id, row.episode_id, row.decision_sequence, kPlayers
+            });
             const auto offset = lobby * kPlayers;
             std::copy(row.rewards.begin(), row.rewards.end(), rewards_.mutable_data() + offset);
             std::copy(row.action_rewards.begin(), row.action_rewards.end(), action_rewards_.mutable_data() + offset);
@@ -1667,6 +1673,7 @@ public:
             }
             observation_dim_ = transition.observation_dim_;
             mask_width_ = transition.mask_width_;
+            decision_identities_ = transition.decision_identities_;
             observations_ = transition.observations_;
             action_masks_ = transition.action_masks_;
             for (std::size_t lobby = 0; lobby < transition.size(); ++lobby) {
@@ -1686,6 +1693,9 @@ public:
                 if (!reset_results[lobby].has_value())
                     throw std::invalid_argument("Terminal lobby is missing its native ResetResult.");
                 auto& reset = *reset_results[lobby];
+                decision_identities_.push_back(NativeDecisionIdentity{
+                    reset.engine_instance_id, reset.episode_id, reset.decision_sequence, kPlayers
+                });
                 validate_observation(reset.observations, reset.observation_dim);
                 std::copy(reset.observations.begin(), reset.observations.end(), observation_destination);
                 copy_masks(lobby, reset.action_masks);
@@ -1698,6 +1708,7 @@ public:
                     row_width, observation_destination);
                 std::copy_n(transition.action_masks_.data() + lobby * mask_row_width,
                     mask_row_width, action_masks_.mutable_data() + lobby * mask_row_width);
+                decision_identities_.push_back(transition.decision_identities_[lobby]);
                 contexts_.push_back(transition.contexts_[lobby]);
                 snapshot_kinds_.push_back("step");
             }
@@ -1730,20 +1741,9 @@ public:
     }
 
     std::shared_ptr<NativeDecisionIdentityBatch> decision_identity_batch() const {
-        std::vector<NativeDecisionIdentity> rows;
-        rows.reserve(contexts_.size());
-        for (const auto& context : contexts_) {
-            const auto handle = py::cast<NativeAuditSnapshotHandle>(
-                context["native_state_snapshot"]);
-            const auto snapshot = handle.shared_snapshot();
-            rows.push_back(NativeDecisionIdentity{
-                snapshot->engine_instance_id,
-                snapshot->episode_id,
-                snapshot->snapshot_sequence,
-                snapshot->players.size()
-            });
-        }
-        return std::make_shared<NativeDecisionIdentityBatch>(std::move(rows));
+        if (decision_identities_.size() != contexts_.size())
+            throw std::logic_error("Native decision identity rows are not aligned with lobby contexts.");
+        return std::make_shared<NativeDecisionIdentityBatch>(decision_identities_);
     }
 
     py::dict semantic_projection(const NativeSemanticCatalog& catalog) {
@@ -2009,6 +2009,9 @@ private:
     std::string semantic_projection_catalog_fingerprint_;
     py::dict semantic_projection_cache_;
     std::vector<py::dict> contexts_;
+    // Compact identity is captured from ResetResult/StepResult at publication,
+    // independently of the full immutable AuditSnapshot retained for inspection.
+    std::vector<NativeDecisionIdentity> decision_identities_;
     std::shared_ptr<std::vector<py::dict>> rollout_action_contexts_;
     std::vector<std::string> snapshot_kinds_;
     std::size_t observation_dim_{0};
