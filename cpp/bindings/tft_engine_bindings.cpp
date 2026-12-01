@@ -2190,7 +2190,7 @@ public:
     }
     ~NativeLobbyBatchManager() { close(); }
 
-    std::shared_ptr<NativeDecisionBatch> reset(py::object seed) {
+    std::shared_ptr<NativeDecisionBatch> reset(py::object seed, bool capture_audit_snapshot = true) {
         ensure_open();
         has_reset_ = false;
         std::optional<std::uint64_t> base_seed;
@@ -2209,14 +2209,14 @@ public:
         for (std::size_t i = 0; i < engines_.size(); ++i) {
             std::optional<std::uint64_t> lobby_seed;
             if (base_seed) lobby_seed = *base_seed + static_cast<std::uint64_t>(i);
-            results.push_back(engines_[i]->reset(lobby_seed, false));
+            results.push_back(engines_[i]->reset(lobby_seed, capture_audit_snapshot));
         }
         has_reset_ = true;
         try { return std::make_shared<NativeDecisionBatch>(std::move(results)); }
         catch (...) { has_reset_ = false; throw; }
     }
 
-    std::shared_ptr<NativeDecisionBatch> step(const std::vector<std::vector<std::vector<std::int32_t>>>& batch_actions) {
+    std::shared_ptr<NativeDecisionBatch> step(const std::vector<std::vector<std::vector<std::int32_t>>>& batch_actions, bool capture_audit_snapshot = true) {
         ensure_open();
         if (!has_reset_) throw std::runtime_error("Execute reset() antes de step().");
         if (batch_actions.size() != engines_.size())
@@ -2235,7 +2235,7 @@ public:
                     for (std::size_t component = 0; component < tft::kActionComponents; ++component)
                         actions[player].values[component] = raw[player][component];
                 }
-                results.push_back(engines_[lobby]->step(actions, false, false, false));
+                results.push_back(engines_[lobby]->step(actions, false, false, capture_audit_snapshot));
             }
         } catch (...) {
             has_reset_ = false;
@@ -2245,7 +2245,7 @@ public:
         catch (...) { has_reset_ = false; throw; }
     }
 
-    std::shared_ptr<NativeDecisionBatch> step_array(const py::array& batch_actions) {
+    std::shared_ptr<NativeDecisionBatch> step_array(const py::array& batch_actions, bool capture_audit_snapshot = true) {
         ensure_open();
         if (!has_reset_) throw std::runtime_error("Execute reset() antes de step_array().");
         if (batch_actions.ndim() != 3
@@ -2296,8 +2296,8 @@ public:
         catch (...) { has_reset_ = false; throw; }
     }
 
-    std::shared_ptr<NativeAutoResetBatch> step_array_autoreset(const py::array& batch_actions) {
-        auto transition = step_array(batch_actions);
+    std::shared_ptr<NativeAutoResetBatch> step_array_autoreset(const py::array& batch_actions, bool capture_audit_snapshot = true) {
+        auto transition = step_array(batch_actions, capture_audit_snapshot);
         const auto done_array = py::cast<py::array_t<bool>>(transition->lobby_done());
         const auto* done_values = done_array.data();
         std::vector<std::uint8_t> terminal_rows(engines_.size(), 0);
@@ -2306,7 +2306,7 @@ public:
             for (std::size_t lobby = 0; lobby < engines_.size(); ++lobby) {
                 if (!done_values[lobby]) continue;
                 terminal_rows[lobby] = 1;
-                reset_results[lobby] = engines_[lobby]->reset(std::nullopt, false);
+                reset_results[lobby] = engines_[lobby]->reset(std::nullopt, capture_audit_snapshot);
             }
             auto next_state = std::make_shared<NativeDecisionBatch>(
                 *transition, std::move(reset_results), terminal_rows);
@@ -2998,11 +2998,15 @@ PYBIND11_MODULE(tft_engine, module) {
         .def(py::init<std::size_t, std::uint64_t, const std::string&, const std::string&>(),
             py::arg("lobby_count"), py::arg("base_seed") = 0,
             py::arg("catalog_path") = "", py::arg("item_catalog_path") = "")
-        .def("reset", &NativeLobbyBatchManager::reset, py::arg("seed") = py::none())
+        .def("reset", &NativeLobbyBatchManager::reset, py::arg("seed") = py::none(),
+             py::arg("capture_audit_snapshot") = true)
         .def("engine", &NativeLobbyBatchManager::engine, py::arg("index"), py::return_value_policy::reference_internal)
-        .def("step", &NativeLobbyBatchManager::step, py::arg("actions"))
-        .def("step_array", &NativeLobbyBatchManager::step_array, py::arg("actions"))
-        .def("step_array_autoreset", &NativeLobbyBatchManager::step_array_autoreset, py::arg("actions"))
+        .def("step", &NativeLobbyBatchManager::step, py::arg("actions"),
+             py::arg("capture_audit_snapshot") = true)
+        .def("step_array", &NativeLobbyBatchManager::step_array, py::arg("actions"),
+             py::arg("capture_audit_snapshot") = true)
+        .def("step_array_autoreset", &NativeLobbyBatchManager::step_array_autoreset, py::arg("actions"),
+             py::arg("capture_audit_snapshot") = true)
         .def("anti_loop_metrics", &NativeLobbyBatchManager::anti_loop_metrics)
         .def_property_readonly("lobby_count", &NativeLobbyBatchManager::lobby_count)
         .def_property_readonly("engine_instance_ids", &NativeLobbyBatchManager::engine_instance_ids)
