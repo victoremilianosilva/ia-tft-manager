@@ -72,7 +72,7 @@ int main(int argc, char** argv) {
         tft::TFTEngine semantic_only_engine(54321, json_path, item_catalog_path);
         const auto semantic_only_reset = semantic_only_engine.reset(54321, false);
         require(semantic_only_reset.native_decision_state &&
-                !semantic_only_reset.native_decision_state->audit_snapshot.has_value(),
+                !semantic_only_reset.native_decision_state->audit_snapshot,
                 "PPO reset capture must omit the full audit snapshot when requested.");
         require(semantic_only_reset.native_decision_state->semantic_projection.engine_instance_id ==
                     semantic_only_reset.engine_instance_id,
@@ -82,7 +82,7 @@ int main(int argc, char** argv) {
         const auto semantic_only_step = semantic_only_engine.step(
             semantic_only_actions, false, false, false);
         require(semantic_only_step.native_decision_state &&
-                !semantic_only_step.native_decision_state->audit_snapshot.has_value(),
+                !semantic_only_step.native_decision_state->audit_snapshot,
                 "PPO step capture must omit the full audit snapshot when requested.");
         require(semantic_only_step.native_decision_state->semantic_projection.snapshot_sequence ==
                     semantic_only_step.decision_sequence,
@@ -242,7 +242,7 @@ int main(int argc, char** argv) {
                 require(static_cast<bool>(result.native_decision_state),
                         "Resultado nativo sem owner do decision state.");
                 const auto& decision_state = *result.native_decision_state;
-                require(decision_state.audit_snapshot.has_value(),
+                require(static_cast<bool>(decision_state.audit_snapshot),
                         "Default decision capture must preserve the complete audit snapshot.");
                 const auto audit_projection = tft::semantic_v8::project_player(
                     *decision_state.audit_snapshot, 0, player, semantic_catalog, audit_numeric);
