@@ -5589,7 +5589,7 @@ ResetResult TFTEngine::reset(
         }
         result.player_decision_sequences[i] = ++impl_->player_decision_sequences[i];
     }
-    result.native_state_snapshot = get_audit_snapshot();
+    result.native_state_snapshot = get_audit_snapshot(&result.native_semantic_projection_carrier);
 
     return result;
 }
@@ -6335,7 +6335,7 @@ StepResult TFTEngine::step(
     result.round = impl_->round + 1;
     result.stage = impl_->stage;
     result.alive_players = impl_->alive_players;
-    result.native_state_snapshot = get_audit_snapshot();
+    result.native_state_snapshot = get_audit_snapshot(&result.native_semantic_projection_carrier);
     for (const auto& event : impl_->temporal_history) {
         if (event.global_sequence > temporal_sequence_before_step)
             result.temporal_events.push_back(event);
@@ -6526,6 +6526,12 @@ std::vector<std::string> TFTEngine::get_composition_diagnostics_jsonl() const {
 }
 
 AuditSnapshot TFTEngine::get_audit_snapshot() const {
+    return get_audit_snapshot(nullptr);
+}
+
+AuditSnapshot TFTEngine::get_audit_snapshot(
+    SemanticProjectionCarrier* semantic_carrier
+) const {
     if (!impl_) {
         throw std::runtime_error("TFTEngine nao possui estado interno.");
     }
@@ -6535,6 +6541,15 @@ AuditSnapshot TFTEngine::get_audit_snapshot() const {
     const auto profile_batch_id = ++impl_->audit_snapshot_generation;
 
     AuditSnapshot snapshot{};
+    if (semantic_carrier) {
+        *semantic_carrier = SemanticProjectionCarrier{};
+        semantic_carrier->engine_instance_id = impl_->engine_instance_id;
+        semantic_carrier->episode_id = impl_->episode_id;
+        semantic_carrier->snapshot_sequence = impl_->decision_sequence;
+        semantic_carrier->player_decision_sequences = impl_->player_decision_sequences;
+        semantic_carrier->round = impl_->round + 1;
+        semantic_carrier->stage = impl_->stage;
+    }
     snapshot.engine_instance_id = impl_->engine_instance_id;
     snapshot.episode_id = impl_->episode_id;
     snapshot.snapshot_sequence = impl_->decision_sequence;
@@ -6607,21 +6622,40 @@ AuditSnapshot TFTEngine::get_audit_snapshot() const {
     for (std::size_t i = 0; i < kPlayersPerLobby; ++i) {
         const auto& source = impl_->player_envs[i];
         auto& target = snapshot.players[i];
+        auto* semantic_target = semantic_carrier
+            ? &semantic_carrier->players[i] : nullptr;
+        auto* semantic_strategic = semantic_target
+            ? &semantic_target->strategic_state : nullptr;
         target.player_id = static_cast<std::int32_t>(i);
+        if (semantic_target) semantic_target->player_id = static_cast<std::int32_t>(i);
         target.hp = source.info.hp;
+        if (semantic_target) semantic_target->hp = source.info.hp;
         target.damage_taken = source.info.damage_taken;
+        if (semantic_target) semantic_target->damage_taken = source.info.damage_taken;
         target.alive = source.info.alive;
+        if (semantic_target) semantic_target->alive = source.info.alive;
         target.wins = source.info.wins;
+        if (semantic_target) semantic_target->wins = source.info.wins;
         target.losses = source.info.losses;
+        if (semantic_target) semantic_target->losses = source.info.losses;
         target.placement = source.info.placement;
+        if (semantic_target) semantic_target->placement = source.info.placement;
         target.opponent_id = source.info.opponent_id;
+        if (semantic_target) semantic_target->opponent_id = source.info.opponent_id;
         target.gold = source.economy.gold;
+        if (semantic_target) semantic_target->gold = source.economy.gold;
         target.level = source.economy.level;
+        if (semantic_target) semantic_target->level = source.economy.level;
         target.xp = source.economy.xp;
+        if (semantic_target) semantic_target->xp = source.economy.xp;
         target.win_streak = source.economy.win_streak;
+        if (semantic_target) semantic_target->win_streak = source.economy.win_streak;
         target.loss_streak = source.economy.loss_streak;
+        if (semantic_target) semantic_target->loss_streak = source.economy.loss_streak;
         target.gold_before_interest = source.economy.gold_before_interest;
+        if (semantic_target) semantic_target->gold_before_interest = source.economy.gold_before_interest;
         target.interest_if_resolved_now = impl_->economy_engine.get_interest(source.economy.gold);
+        if (semantic_target) semantic_target->interest_if_resolved_now = impl_->economy_engine.get_interest(source.economy.gold);
         target.board_power = impl_->board_power(i);
         target.synergy_score = impl_->synergy_score(i);
         // Recompute board diagnostics from the current board. PlayerInfo's
@@ -6630,31 +6664,49 @@ AuditSnapshot TFTEngine::get_audit_snapshot() const {
         const auto board_eval = impl_->board_evaluation(i);
         target.positioning_score = board_eval.total_score;
         target.board_quality_score = board_eval.total_score;
+        if (semantic_target) semantic_target->board_quality_score = board_eval.total_score;
         target.board_positional_score = board_eval.positional_score;
+        if (semantic_target) semantic_target->board_positional_score = board_eval.positional_score;
         target.board_structural_score = board_eval.structural_score;
+        if (semantic_target) semantic_target->board_structural_score = board_eval.structural_score;
         // Per-action deltas are derived by comparing consecutive snapshots.
         target.board_quality_delta = 0.0;
         target.board_exposed_carries = board_eval.exposed_carry_count;
+        if (semantic_target) semantic_target->board_exposed_carries = board_eval.exposed_carry_count;
         target.board_frontline_count = board_eval.frontline_count;
+        if (semantic_target) semantic_target->board_frontline_count = board_eval.frontline_count;
         target.board_isolated_frontline_count = board_eval.isolated_frontline_count;
+        if (semantic_target) semantic_target->board_isolated_frontline_count = board_eval.isolated_frontline_count;
         target.board_important_bench_units_unplayed =
             board_eval.important_bench_units_unplayed;
+        if (semantic_target) semantic_target->board_important_bench_units_unplayed = board_eval.important_bench_units_unplayed;
         target.board_frontline_lane_count = board_eval.frontline_lane_count;
+        if (semantic_target) semantic_target->board_frontline_lane_count = board_eval.frontline_lane_count;
         target.board_exposed_main_carries = board_eval.exposed_main_carry_count;
+        if (semantic_target) semantic_target->board_exposed_main_carries = board_eval.exposed_main_carry_count;
         target.board_fragile_frontline_count = board_eval.fragile_frontline_count;
+        if (semantic_target) semantic_target->board_fragile_frontline_count = board_eval.fragile_frontline_count;
         target.board_missing_frontline_count = board_eval.missing_frontline_count;
+        if (semantic_target) semantic_target->board_missing_frontline_count = board_eval.missing_frontline_count;
         target.board_missing_backline_count = board_eval.missing_backline_count;
+        if (semantic_target) semantic_target->board_missing_backline_count = board_eval.missing_backline_count;
         target.board_active_trait_count = board_eval.active_trait_count;
+        if (semantic_target) semantic_target->board_active_trait_count = board_eval.active_trait_count;
         target.board_strategic_fit_score = board_eval.strategic_fit_score;
+        if (semantic_target) semantic_target->board_strategic_fit_score = board_eval.strategic_fit_score;
         target.board_unit_quality_score = board_eval.unit_quality_score;
+        if (semantic_target) semantic_target->board_unit_quality_score = board_eval.unit_quality_score;
         target.board_trait_coherence_score = board_eval.trait_coherence_score;
+        if (semantic_target) semantic_target->board_trait_coherence_score = board_eval.trait_coherence_score;
         target.round_gold = source.economy.round_gold;
         target.round_base_gold = source.economy.round_base_gold;
         target.round_interest = source.economy.round_interest;
         target.round_streak_gold = source.economy.round_streak_gold;
         target.round_win_gold = source.economy.last_round_win_gold;
         target.actions_taken_this_round = source.actions_taken_this_round;
+        if (semantic_target) semantic_target->actions_taken_this_round = source.actions_taken_this_round;
         target.board_move_age = source.board_move_age;
+        if (semantic_target) semantic_target->board_move_age = source.board_move_age;
         target.masks = source.action_masks;
 
         const auto& anti_loop_history = source.anti_loop.history();
@@ -6719,19 +6771,28 @@ AuditSnapshot TFTEngine::get_audit_snapshot() const {
 
         auto& strategic = target.strategic_state;
         strategic.episode_id = impl_->episode_id;
+        if (semantic_strategic) semantic_strategic->episode_id = impl_->episode_id;
         strategic.player_decision_sequence = impl_->player_decision_sequences[i];
+        if (semantic_strategic) semantic_strategic->player_decision_sequence = impl_->player_decision_sequences[i];
         strategic.strategic_context_sequence = impl_->strategic_context_sequences[i];
+        if (semantic_strategic) semantic_strategic->strategic_context_sequence = impl_->strategic_context_sequences[i];
         strategic.strategic_refresh_failed =
             !impl_->strategic_refresh_failure_reasons[i].empty();
+        if (semantic_strategic) semantic_strategic->strategic_refresh_failed = !impl_->strategic_refresh_failure_reasons[i].empty();
         strategic.strategic_refresh_failure_reason =
             impl_->strategic_refresh_failure_reasons[i];
+        if (semantic_strategic) semantic_strategic->strategic_refresh_failure_reason = impl_->strategic_refresh_failure_reasons[i];
         strategic.pivot_generation_diagnostic_for_diagnostics =
             impl_->strategic_pivot_generation_diagnostics[i];
         const auto& planner_runtime = impl_->composition_intelligence_players[i];
         strategic.planner_outputs_valid = planner_runtime.planner_outputs_valid;
+        if (semantic_strategic) semantic_strategic->planner_outputs_valid = planner_runtime.planner_outputs_valid;
         strategic.planner_output_sequence = planner_runtime.lineup.sequence;
+        if (semantic_strategic) semantic_strategic->planner_output_sequence = planner_runtime.lineup.sequence;
         strategic.opportunity_costs = impl_->strategic_opportunity_costs[i];
+        if (semantic_strategic) semantic_strategic->opportunity_costs = impl_->strategic_opportunity_costs[i];
         strategic.opportunity_cost_available = !strategic.opportunity_costs.empty();
+        if (semantic_strategic) semantic_strategic->opportunity_cost_available = !strategic.opportunity_costs.empty();
         if (planner_runtime.planner_outputs_valid) {
             for (const auto& priority : planner_runtime.unit_priorities.units) {
                 strategic.unit_priorities.push_back({
@@ -6744,16 +6805,32 @@ AuditSnapshot TFTEngine::get_audit_snapshot() const {
                     std::isfinite(priority.confidence)
                         ? std::clamp(priority.confidence, 0.0, 1.0) : 0.0
                 });
+            if (semantic_strategic) semantic_strategic->unit_priorities.push_back({
+                    priority.champion_id,
+                    static_cast<std::int32_t>(priority.intent),
+                    static_cast<std::int32_t>(priority.relation),
+                    priority.priority,
+                    priority.target_star,
+                    priority.sale_restricted,
+                    std::isfinite(priority.confidence)
+                        ? std::clamp(priority.confidence, 0.0, 1.0) : 0.0
+                });
             }
             for (const auto& slot : planner_runtime.lineup.selected_board)
                 strategic.lineup_selected_unit_ids.push_back(slot.champion_id);
+            if (semantic_strategic) semantic_strategic->lineup_selected_unit_ids.push_back(slot.champion_id);
             strategic.lineup_entry_unit_ids = planner_runtime.lineup.entries;
+        if (semantic_strategic) semantic_strategic->lineup_entry_unit_ids = planner_runtime.lineup.entries;
             strategic.lineup_exit_unit_ids = planner_runtime.lineup.exits;
+        if (semantic_strategic) semantic_strategic->lineup_exit_unit_ids = planner_runtime.lineup.exits;
             strategic.lineup_deferred_unit_ids =
                 planner_runtime.lineup.deferred_target_ids;
+        if (semantic_strategic) semantic_strategic->lineup_deferred_unit_ids = planner_runtime.lineup.deferred_target_ids;
         }
         strategic.player_id = static_cast<std::int32_t>(i);
+        if (semantic_strategic) semantic_strategic->player_id = static_cast<std::int32_t>(i);
         strategic.round = snapshot.round;
+        if (semantic_strategic) semantic_strategic->round = snapshot.round;
 
         std::unordered_map<std::int32_t, std::array<std::int32_t, 4>> owned_by_star;
         const auto count_owned_copy = [&owned_by_star](const std::optional<UnitInstance>& unit) {
@@ -6779,6 +6856,12 @@ AuditSnapshot TFTEngine::get_audit_snapshot() const {
                 strategy::copies_toward_next_star(counts, highest_star),
                 highest_star
             });
+            if (semantic_strategic) semantic_strategic->unit_copy_progress.push_back(AuditUnitCopyProgressSnapshot{
+                champion_id,
+                strategy::owned_star_equivalent_copies(counts),
+                strategy::copies_toward_next_star(counts, highest_star),
+                highest_star
+            });
         }
 
         const auto active_composition =
@@ -6787,19 +6870,26 @@ AuditSnapshot TFTEngine::get_audit_snapshot() const {
             !active_composition->candidate.composition_id.empty()) {
             const auto& candidate = active_composition->candidate;
             strategic.active_composition_valid = true;
+        if (semantic_strategic) semantic_strategic->active_composition_valid = true;
             strategic.active_composition_id = candidate.composition_id;
+        if (semantic_strategic) semantic_strategic->active_composition_id = candidate.composition_id;
             strategic.active_composition_version = active_composition->version;
+        if (semantic_strategic) semantic_strategic->active_composition_version = active_composition->version;
             strategic.active_source_sequence = candidate.source_sequence;
             for (const auto& unit : candidate.units) {
                 strategic.active_unit_ids.push_back(unit.champion_id);
+            if (semantic_strategic) semantic_strategic->active_unit_ids.push_back(unit.champion_id);
                 if (unit.core) strategic.active_core_unit_ids.push_back(unit.champion_id);
+            if (semantic_strategic) semantic_strategic->active_core_unit_ids.push_back(unit.champion_id);
             }
         }
 
         const auto& commitment = impl_->strategic_planner_commitments[i];
         if (!commitment.composition_direction.empty()) {
             strategic.direction_valid = true;
+        if (semantic_strategic) semantic_strategic->direction_valid = true;
             strategic.direction_identity = commitment.composition_direction;
+        if (semantic_strategic) semantic_strategic->direction_identity = commitment.composition_direction;
             strategic.direction_selected_round = commitment.selected_round;
         }
 
@@ -6807,21 +6897,29 @@ AuditSnapshot TFTEngine::get_audit_snapshot() const {
             const auto& anchors = impl_->strategic_runtimes[i]->machine().anchors();
             if (anchors.direction_anchor.is_valid()) {
                 strategic.direction_valid = true;
+        if (semantic_strategic) semantic_strategic->direction_valid = true;
                 strategic.direction_identity = anchors.direction_anchor.identity;
+        if (semantic_strategic) semantic_strategic->direction_identity = anchors.direction_anchor.identity;
                 strategic.direction_value_for_diagnostics =
                     anchors.direction_anchor.direction;
                 strategic.direction_reference_unit_ids =
                     anchors.direction_anchor.reference_unit_ids;
+        if (semantic_strategic) semantic_strategic->direction_reference_unit_ids = anchors.direction_anchor.reference_unit_ids;
             }
             if (anchors.pivot_candidate.is_valid()) {
                 strategic.pivot_candidate_valid = true;
+        if (semantic_strategic) semantic_strategic->pivot_candidate_valid = true;
                 strategic.pivot_candidate_identity = anchors.pivot_candidate.identity;
+        if (semantic_strategic) semantic_strategic->pivot_candidate_identity = anchors.pivot_candidate.identity;
                 strategic.pivot_target_composition_identity =
                     anchors.pivot_candidate.target_composition_identity;
+        if (semantic_strategic) semantic_strategic->pivot_target_composition_identity = anchors.pivot_candidate.target_composition_identity;
                 strategic.pivot_source_composition_version =
                     anchors.pivot_candidate.source_composition_version;
+        if (semantic_strategic) semantic_strategic->pivot_source_composition_version = anchors.pivot_candidate.source_composition_version;
                 strategic.pivot_reference_unit_ids =
                     anchors.pivot_candidate.reference_unit_ids;
+        if (semantic_strategic) semantic_strategic->pivot_reference_unit_ids = anchors.pivot_candidate.reference_unit_ids;
             }
         }
 
@@ -6829,17 +6927,27 @@ AuditSnapshot TFTEngine::get_audit_snapshot() const {
             target.board[slot] = describe_unit(
                 source.board[slot] ? &*source.board[slot] : nullptr, true, slot
             );
+        if (semantic_target) semantic_target->board[slot] = describe_unit(
+                source.board[slot] ? &*source.board[slot] : nullptr, true, slot
+            );
         for (std::size_t slot = 0; slot < kBenchSlots; ++slot)
             target.bench[slot] = describe_unit(
                 source.bench[slot] ? &*source.bench[slot] : nullptr, false, slot
             );
+        if (semantic_target) semantic_target->bench[slot] = describe_unit(
+                source.bench[slot] ? &*source.bench[slot] : nullptr, false, slot
+            );
         for (std::size_t slot = 0; slot < kShopSlots; ++slot) {
             target.shop[slot] = describe_unit(source.shop->get_unit(static_cast<std::int32_t>(slot)), false, slot);
+        if (semantic_target) semantic_target->shop[slot] = describe_unit(source.shop->get_unit(static_cast<std::int32_t>(slot)), false, slot);
             target.shop_offer_revisions[slot] = source.shop->offer_revisions()[slot];
+        if (semantic_target) semantic_target->shop_offer_revisions[slot] = source.shop->offer_revisions()[slot];
         }
         if (source.item_engine) {
             target.item_components = source.item_engine->components();
+        if (semantic_target) semantic_target->item_components = source.item_engine->components();
             target.item_inventory = source.item_engine->inventory();
+        if (semantic_target) semantic_target->item_inventory = source.item_engine->inventory();
             const auto append_counts = [](const std::vector<std::string>& ids, std::vector<AuditItemCount>& counts) {
                 for (const auto& id : ids) { const auto found = std::find_if(counts.begin(), counts.end(), [&id](const AuditItemCount& row) { return row.catalog_id == id; }); if (found == counts.end()) counts.push_back(AuditItemCount{id, 1}); else ++found->count; }
             };
@@ -6848,18 +6956,24 @@ AuditSnapshot TFTEngine::get_audit_snapshot() const {
             const auto append_equipment = [&target](const std::optional<UnitInstance>& unit, const char* location, std::size_t slot) {
                 if (!unit || unit->uuid.empty()) return;
                 for (const auto& item : unit->items) target.equipped_items.push_back(AuditEquippedItemSnapshot{unit->uuid, location, static_cast<std::int32_t>(slot), item.api_name});
+            if (semantic_target) semantic_target->equipped_items.push_back(AuditEquippedItemSnapshot{unit->uuid, location, static_cast<std::int32_t>(slot), item.api_name});
             };
             for (std::size_t slot = 0; slot < source.board.size(); ++slot) append_equipment(source.board[slot], "board", slot);
             for (std::size_t slot = 0; slot < source.bench.size(); ++slot) append_equipment(source.bench[slot], "bench", slot);
             if (impl_->item_catalog) {
                 for (const auto& component : impl_->item_catalog->components)
                     target.item_component_catalog.push_back(component.first);
+            if (semantic_target) semantic_target->item_component_catalog.push_back(component.first);
             }
             if (const auto* pending = source.item_engine->pending_anvil()) {
                 target.pending_anvil = true;
+        if (semantic_target) semantic_target->pending_anvil = true;
                 target.pending_anvil_sequence = pending->sequence;
+        if (semantic_target) semantic_target->pending_anvil_sequence = pending->sequence;
                 target.pending_anvil_kind = static_cast<std::int32_t>(pending->kind);
+        if (semantic_target) semantic_target->pending_anvil_kind = static_cast<std::int32_t>(pending->kind);
                 target.pending_anvil_options = pending->options;
+        if (semantic_target) semantic_target->pending_anvil_options = pending->options;
             }
 
             if (impl_->item_catalog) {
@@ -6874,6 +6988,7 @@ AuditSnapshot TFTEngine::get_audit_snapshot() const {
                     }
                     target.item_component_features[component] =
                         static_cast<float>(std::clamp(count / 6.0, 0.0, 1.0));
+        if (semantic_target) semantic_target->item_component_features[component] = static_cast<float>(std::clamp(count / 6.0, 0.0, 1.0));
                 }
 
                 for (std::size_t slot = 0; slot < 9; ++slot) {
@@ -6882,9 +6997,11 @@ AuditSnapshot TFTEngine::get_audit_snapshot() const {
                             source.item_engine->find(source.item_engine->inventory()[slot])) {
                         target.item_inventory_features[slot] =
                             encode_item_semantic_features(*definition);
+        if (semantic_target) semantic_target->item_inventory_features[slot] = encode_item_semantic_features(*definition);
                     }
                 }
                 target.item_recipe_features = impl_->recipe_observation_features;
+        if (semantic_target) semantic_target->item_recipe_features = impl_->recipe_observation_features;
 
                 const auto profiles = impl_->semantic_item_unit_profiles(i);
                 std::unordered_map<std::string, const items::UnitProfile*> profile_by_uuid;

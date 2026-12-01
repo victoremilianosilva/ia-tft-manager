@@ -717,6 +717,7 @@ struct ResetResult {
     std::array<std::uint64_t, kPlayersPerLobby> player_decision_sequences{};
     // Structured native facts captured atomically with observations and masks.
     AuditSnapshot native_state_snapshot{};
+    SemanticProjectionCarrier native_semantic_projection_carrier{};
 };
 
 
@@ -871,6 +872,7 @@ struct StepResult {
     std::int32_t alive_players{8};
     // Structured native facts captured atomically with observations and masks.
     AuditSnapshot native_state_snapshot{};
+    SemanticProjectionCarrier native_semantic_projection_carrier{};
 
     // Diagnósticos adicionais sem acoplar o PPO às engines.
     std::vector<std::string> events;
@@ -929,6 +931,7 @@ public:
     std::array<PlayerActionMasks, kPlayersPerLobby>
     get_action_masks() const;
     AuditSnapshot get_audit_snapshot() const;
+    AuditSnapshot get_audit_snapshot(SemanticProjectionCarrier* semantic_carrier) const;
 
     // Read-only identity map from the exact catalog loaded by this engine.
     // Keys are units_gerado.json apiName values; values are native internal IDs.
