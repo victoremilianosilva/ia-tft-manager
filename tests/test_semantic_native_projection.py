@@ -104,6 +104,18 @@ def test_native_semantic_v8_projection_matches_python_oracle_exactly():
             _native_catalog(catalog_map, contract)
         )
         native = ppo_payload["semantic_projection"]
+        # NativeDecisionBatch is immutable: repeated requests with the same
+        # semantic catalog must reuse the exact v8 carrier and identity sidecars.
+        repeated_payload = env._last_native_batch.ppo_input(
+            _native_catalog(catalog_map, contract)
+        )
+        repeated_native = repeated_payload["semantic_projection"]
+        assert repeated_native["numeric"] is native["numeric"]
+        assert repeated_native["champion_ids"] is native["champion_ids"]
+        assert repeated_native["trait_ids"] is native["trait_ids"]
+        assert repeated_native["hashes"] is native["hashes"]
+        assert repeated_native["identities"] is native["identities"]
+        assert repeated_native["entity_identity"] is native["entity_identity"]
         assert ppo_payload["contract_version"] == 2
         assert "decision_contexts" not in ppo_payload
         decision_identity = ppo_payload["decision_identities"][0]
