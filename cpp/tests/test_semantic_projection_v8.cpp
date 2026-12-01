@@ -207,6 +207,65 @@ int main() {
     assert(carrier_projection.occupied == projection.occupied);
     assert(carrier_projection.unit_uuids == projection.unit_uuids);
     assert(carrier_projection.shop_offer_revisions == projection.shop_offer_revisions);
+    assert(carrier_projection.identity == projection.identity);
+    assert(carrier_projection.item_state_identity == projection.item_state_identity);
+
+    // The adapter must preserve the complete v8 identity/provenance contract,
+    // not only the numeric and entity buffers. Exercise empty inputs through
+    // both source types so carrier changes cannot hide a mismatch behind a
+    // fixture populated only with ordinary values.
+    auto empty_semantic = snapshot;
+    auto& empty_player = empty_semantic.players[0];
+    empty_player.board = {};
+    empty_player.bench = {};
+    empty_player.shop = {};
+    empty_player.strategic_state.active_composition_valid = false;
+    empty_player.strategic_state.active_composition_id.clear();
+    empty_player.strategic_state.active_composition_version = 0;
+    empty_player.strategic_state.active_unit_ids.clear();
+    empty_player.strategic_state.active_core_unit_ids.clear();
+    empty_player.strategic_state.direction_valid = false;
+    empty_player.strategic_state.direction_identity.clear();
+    empty_player.strategic_state.direction_reference_unit_ids.clear();
+    empty_player.strategic_state.pivot_candidate_valid = false;
+    empty_player.strategic_state.pivot_candidate_identity.clear();
+    empty_player.strategic_state.pivot_target_composition_identity.clear();
+    empty_player.strategic_state.pivot_source_composition_version = 0;
+    empty_player.strategic_state.pivot_reference_unit_ids.clear();
+    empty_player.strategic_state.unit_copy_progress.clear();
+    empty_player.strategic_state.unit_priorities.clear();
+    empty_player.strategic_state.opportunity_costs.clear();
+    empty_player.strategic_state.opportunity_cost_available = false;
+    empty_player.strategic_state.lineup_selected_unit_ids.clear();
+    empty_player.strategic_state.lineup_entry_unit_ids.clear();
+    empty_player.strategic_state.lineup_exit_unit_ids.clear();
+    empty_player.strategic_state.lineup_deferred_unit_ids.clear();
+    empty_player.strategic_state.planner_outputs_valid = false;
+    empty_player.strategic_state.planner_output_sequence = 0;
+    empty_player.item_components.clear();
+    empty_player.item_inventory.clear();
+    empty_player.equipped_items.clear();
+    empty_player.pending_anvil = false;
+    empty_player.pending_anvil_sequence = 0;
+    empty_player.pending_anvil_kind = -1;
+    empty_player.pending_anvil_options.clear();
+    empty_player.item_component_features = {};
+    empty_player.item_inventory_features = {};
+    empty_player.item_recipe_features = {};
+    empty_player.item_inventory_target_fit = {};
+    empty_player.item_recipe_target_fit = {};
+    empty_player.pending_anvil_option_features = {};
+    const auto empty_legacy = project_for_test(empty_semantic);
+    const auto empty_carrier = carrier_for_test(empty_semantic);
+    std::vector<double> empty_carrier_numeric;
+    const auto empty_carrier_projection = project_player(
+        empty_carrier, 0, 0, catalog, empty_carrier_numeric);
+    assert(empty_carrier_projection.sha256 == empty_legacy.sha256);
+    assert(empty_carrier_projection.identity == empty_legacy.identity);
+    assert(empty_carrier_projection.item_state_identity == empty_legacy.item_state_identity);
+    assert(empty_carrier_numeric == empty_legacy.numeric);
+    assert(empty_carrier_projection.champion_ids == empty_legacy.champion_ids);
+    assert(empty_carrier_projection.trait_ids == empty_legacy.trait_ids);
 
     const auto close = [](double actual, double expected) { return std::abs(actual - expected) < 1e-6; };
 
