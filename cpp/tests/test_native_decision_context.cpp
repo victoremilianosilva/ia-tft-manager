@@ -131,5 +131,30 @@ int main() {
     try { tft::NativeDecisionContext invalid(incompatible); }
     catch (const std::invalid_argument&) { rejected = true; }
     assert(rejected);
+
+    // Audit and semantic projections share one immutable decision-state owner.
+    auto decision_state = std::make_shared<tft::NativeDecisionState>();
+    decision_state->audit_snapshot = *snapshot;
+    decision_state->semantic_projection.engine_instance_id = snapshot->engine_instance_id;
+    decision_state->semantic_projection.episode_id = snapshot->episode_id;
+    decision_state->semantic_projection.snapshot_sequence = snapshot->snapshot_sequence;
+    std::shared_ptr<const tft::NativeDecisionState> immutable_owner = decision_state;
+    std::shared_ptr<const tft::AuditSnapshot> audit_view(
+        immutable_owner, &immutable_owner->audit_snapshot);
+    std::shared_ptr<const tft::SemanticProjectionCarrier> semantic_view(
+        immutable_owner, &immutable_owner->semantic_projection);
+    assert(audit_view.get() == &immutable_owner->audit_snapshot);
+    assert(semantic_view.get() == &immutable_owner->semantic_projection);
+    assert(!audit_view.owner_before(semantic_view) && !semantic_view.owner_before(audit_view));
+    std::weak_ptr<const tft::NativeDecisionState> weak_owner = immutable_owner;
+    immutable_owner.reset();
+    decision_state.reset();
+    assert(!weak_owner.expired());
+    assert(audit_view->snapshot_sequence == 9);
+    assert(semantic_view->snapshot_sequence == 9);
+    audit_view.reset();
+    assert(!weak_owner.expired());
+    semantic_view.reset();
+    assert(weak_owner.expired());
     return 0;
 }
