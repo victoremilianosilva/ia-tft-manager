@@ -17,7 +17,7 @@ class LobbyVectorEnv:
 
     PLAYERS_PER_LOBBY = PLAYERS_PER_LOBBY
 
-    def __init__(self, env_fns, *, batch_manager=None):
+    def __init__(self, env_fns, *, batch_manager=None, capture_audit_snapshot=True):
         self.envs = [make_env() for make_env in env_fns]
         self.num_envs = len(self.envs)
         self._requires_full_reset = False
@@ -26,6 +26,7 @@ class LobbyVectorEnv:
         if batch_manager is None:
             raise ValueError("LobbyVectorEnv requires the native LobbyBatchManager.")
         self._batch_manager = batch_manager
+        self._capture_audit_snapshot = bool(capture_audit_snapshot)
         self._last_native_batch = None
 
     def _validate_native_batch(self, native_batch):
@@ -75,7 +76,10 @@ class LobbyVectorEnv:
         ):
             raise ValueError("seed e offsets por lobby devem caber em uint32.")
         try:
-            native_batch = self._batch_manager.reset(seed=seed)
+            native_batch = self._batch_manager.reset(
+                seed=seed,
+                capture_audit_snapshot=self._capture_audit_snapshot,
+            )
             if not self._validate_native_batch(native_batch):
                 raise RuntimeError("LobbyBatchManager retornou um NativeDecisionBatch invalido.")
             self._last_native_batch = native_batch
@@ -229,7 +233,10 @@ class LobbyVectorEnv:
                 if not actions.flags.c_contiguous:
                     raise ValueError("Native action batch must be C-contiguous.")
 
-                native_batch = self._batch_manager.step_array_autoreset(actions)
+                native_batch = self._batch_manager.step_array_autoreset(
+                    actions,
+                    capture_audit_snapshot=self._capture_audit_snapshot,
+                )
                 self._last_native_batch = native_batch
                 if not self._validate_native_batch(native_batch):
                     raise RuntimeError("NativeDecisionBatch returned an invalid step carrier.")
