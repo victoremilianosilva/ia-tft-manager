@@ -54,6 +54,9 @@ from checkpoint_contract import (
     validate_native_ppo_input_contract,
     build_training_resume_contract,
     validate_training_resume_contract,
+    capture_training_rng_state,
+    restore_training_rng_state,
+    optimizer_learning_rates_for_restore,
 )
 from reward_contract import (
     build_reward_checkpoint_contract,
@@ -343,6 +346,7 @@ class Trainer:
                 "checkpoint_contract",
                 "training_run_manifest",
                 "native_ppo_input_contract",
+                "rng_state",
             )
             missing_fields = [name for name in required_fields if name not in checkpoint]
             if missing_fields:
@@ -406,9 +410,16 @@ class Trainer:
             ),
         )
         if checkpoint is not None:
+            saved_learning_rates = optimizer_learning_rates_for_restore(
+                checkpoint["optimizer"], checkpoint["scheduler"]
+            )
             self.scheduler.load_state_dict(checkpoint["scheduler"])
+            # LambdaLR performs an initial step during construction and can
+            # overwrite the optimizer LR. Reapply the saved LR after restore.
+            for group, learning_rate in zip(self.optimizer.param_groups, saved_learning_rates):
+                group["lr"] = learning_rate
             self.start_update = int(checkpoint["update"]) + 1
-            print(f"▶️ Retomando execução nativa no update {self.start_update}")
+            print(f"Retomando execucao nativa no update {self.start_update}")
 
         self.ppo = PPOTrainer(
             self.policy,
@@ -469,6 +480,9 @@ class Trainer:
             json.dumps(self.config.to_dict(), indent=2, ensure_ascii=False),
             self.start_update,
         )
+        if checkpoint is not None:
+            # Restore after setup so initialization does not shift PPO RNG streams.
+            restore_training_rng_state(checkpoint["rng_state"])
 
     # ================================================================
     # ================================================================
@@ -658,6 +672,7 @@ class Trainer:
                 self.config.to_dict()
             ),
             "training_run_manifest": self.training_run_manifest,
+            "rng_state": capture_training_rng_state(),
             "checkpoint_contract": build_checkpoint_lineage_contract(
                 policy_state,
                 action_mask_contract,
