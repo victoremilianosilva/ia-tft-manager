@@ -6939,7 +6939,7 @@ AuditSnapshot TFTEngine::get_audit_snapshot(
         }
         for (std::size_t slot = 0; slot < kShopSlots; ++slot) {
             target.shop[slot] = describe_unit(source.shop->get_unit(static_cast<std::int32_t>(slot)), false, slot);
-        if (semantic_target) semantic_target->shop[slot] = describe_unit(source.shop->get_unit(static_cast<std::int32_t>(slot)), false, slot);
+            if (semantic_target) semantic_target->shop[slot] = target.shop[slot];
             target.shop_offer_revisions[slot] = source.shop->offer_revisions()[slot];
         if (semantic_target) semantic_target->shop_offer_revisions[slot] = source.shop->offer_revisions()[slot];
         }
@@ -7117,6 +7117,8 @@ AuditSnapshot TFTEngine::get_audit_snapshot(
                         }
                         features[10] = static_cast<float>(
                             std::clamp(best_fit / 20.0, 0.0, 1.0));
+                        if (semantic_target)
+                            semantic_target->pending_anvil_option_features[option_index] = features;
                     }
                 }
             }
