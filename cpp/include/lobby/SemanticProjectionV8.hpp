@@ -198,10 +198,19 @@ inline Projection project_player(
     std::size_t player_index,
     const std::map<std::string, std::int32_t>& catalog,
     std::vector<double>& numeric,
-    const std::vector<std::int32_t>* catalog_internal_ids = nullptr
+    const std::vector<std::int32_t>* catalog_internal_ids = nullptr,
+    const std::string* shared_item_catalog_fingerprint = nullptr,
+    const Snapshot* shared_item_catalog_source = nullptr
 ) {
     if (player_index >= kPlayersPerLobby) throw std::out_of_range("semantic player index");
     const auto& state = snapshot.players[player_index];
+    if (shared_item_catalog_fingerprint != nullptr) {
+        if (shared_item_catalog_source == nullptr ||
+            state.item_component_catalog != shared_item_catalog_source->item_component_catalog ||
+            state.item_recipe_features != shared_item_catalog_source->item_recipe_features) {
+            throw std::runtime_error("semantic item catalog diverges within projection batch");
+        }
+    }
     const auto& strategic = state.strategic_state;
     if (state.player_id < 0 || strategic.player_id != state.player_id)
         throw std::runtime_error("semantic snapshot player identity mismatch");
@@ -550,7 +559,9 @@ inline Projection project_player(
     if (!std::all_of(g.begin(), g.end(), [](double value) { return std::isfinite(value); }))
         throw std::runtime_error("semantic v8 projection contains a non-finite value");
 
-    result.item_catalog_sha256 = item_catalog_fingerprint(state);
+    result.item_catalog_sha256 = shared_item_catalog_fingerprint != nullptr
+        ? *shared_item_catalog_fingerprint
+        : item_catalog_fingerprint(state);
     result.identity = {
         {"engine_instance_id", snapshot.engine_instance_id},
         {"episode_id", snapshot.episode_id},
