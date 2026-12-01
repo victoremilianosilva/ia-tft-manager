@@ -1747,10 +1747,16 @@ public:
     }
 
     py::dict semantic_projection(const NativeSemanticCatalog& catalog) {
-        // Project directly from the batch-owned immutable handles. The previous
-        // temporary vector copied one shared_ptr per lobby on every projection
-        // request; the handles in contexts_ already guarantee lifetime here.
-        return semantic_projection_from_native_snapshots(
+        const auto& contract_hash = catalog.semantic_contract_hash();
+        // A NativeDecisionBatch is immutable after construction. Keep the v8
+        // projection pinned to this batch so repeated PPO/input access does not
+        // re-project every player or re-hash identical semantic state.
+        if (semantic_projection_cached_ &&
+            semantic_projection_contract_hash_ == contract_hash) {
+            return semantic_projection_cache_;
+        }
+
+        auto projected = semantic_projection_from_native_snapshots(
             contexts_.size(),
             [this](std::size_t lobby_index) -> const tft::AuditSnapshot& {
                 const py::object handle_owner =
@@ -1759,7 +1765,11 @@ public:
                     py::cast<const NativeAuditSnapshotHandle&>(handle_owner);
                 return handle.snapshot();
             },
-            catalog.entries(), catalog.semantic_contract_hash());
+            catalog.entries(), contract_hash);
+        semantic_projection_cache_ = projected;
+        semantic_projection_contract_hash_ = contract_hash;
+        semantic_projection_cached_ = true;
+        return projected;
     }
 
     py::dict terminal_snapshot(std::size_t index) const {
@@ -1991,6 +2001,9 @@ private:
     }
 
     std::string kind_;
+    bool semantic_projection_cached_{false};
+    std::string semantic_projection_contract_hash_;
+    py::dict semantic_projection_cache_;
     std::vector<py::dict> contexts_;
     std::shared_ptr<std::vector<py::dict>> rollout_action_contexts_;
     std::vector<std::string> snapshot_kinds_;
