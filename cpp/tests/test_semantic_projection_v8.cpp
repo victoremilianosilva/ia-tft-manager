@@ -88,6 +88,126 @@ int main() {
     };
     const auto projection = project_for_test(snapshot);
 
+    // Exercise the encoder against the compact carrier independently of the
+    // audit transport. This fixture adapter is test-only; production capture
+    // must be populated directly by TFTEngine at the decision boundary.
+    const auto carrier_for_test = [](const AuditSnapshot& input) {
+        tft::SemanticProjectionCarrier output;
+        output.engine_instance_id = input.engine_instance_id;
+        output.episode_id = input.episode_id;
+        output.snapshot_sequence = input.snapshot_sequence;
+        output.player_decision_sequences = input.player_decision_sequences;
+        output.round = input.round;
+        output.stage = input.stage;
+        for (std::size_t index = 0; index < tft::kPlayersPerLobby; ++index) {
+            const auto& source = input.players[index];
+            auto& target = output.players[index];
+            target.player_id = source.player_id;
+            const auto& ss = source.strategic_state;
+            auto& ts = target.strategic_state;
+            ts.contract_id = ss.contract_id;
+            ts.contract_version = ss.contract_version;
+            ts.producer = ss.producer;
+            ts.source_namespace = ss.source_namespace;
+            ts.episode_id = ss.episode_id;
+            ts.player_decision_sequence = ss.player_decision_sequence;
+            ts.player_id = ss.player_id;
+            ts.round = ss.round;
+            ts.active_composition_valid = ss.active_composition_valid;
+            ts.active_composition_id = ss.active_composition_id;
+            ts.active_composition_version = ss.active_composition_version;
+            ts.active_unit_ids = ss.active_unit_ids;
+            ts.active_core_unit_ids = ss.active_core_unit_ids;
+            ts.direction_valid = ss.direction_valid;
+            ts.direction_identity = ss.direction_identity;
+            ts.direction_reference_unit_ids = ss.direction_reference_unit_ids;
+            ts.pivot_candidate_valid = ss.pivot_candidate_valid;
+            ts.pivot_candidate_identity = ss.pivot_candidate_identity;
+            ts.pivot_target_composition_identity = ss.pivot_target_composition_identity;
+            ts.pivot_source_composition_version = ss.pivot_source_composition_version;
+            ts.pivot_reference_unit_ids = ss.pivot_reference_unit_ids;
+            ts.unit_copy_progress = ss.unit_copy_progress;
+            ts.opportunity_cost_available = ss.opportunity_cost_available;
+            ts.strategic_context_sequence = ss.strategic_context_sequence;
+            ts.planner_outputs_valid = ss.planner_outputs_valid;
+            ts.planner_output_sequence = ss.planner_output_sequence;
+            ts.unit_priorities = ss.unit_priorities;
+            ts.opportunity_costs = ss.opportunity_costs;
+            ts.lineup_selected_unit_ids = ss.lineup_selected_unit_ids;
+            ts.lineup_entry_unit_ids = ss.lineup_entry_unit_ids;
+            ts.lineup_exit_unit_ids = ss.lineup_exit_unit_ids;
+            ts.lineup_deferred_unit_ids = ss.lineup_deferred_unit_ids;
+            ts.strategic_refresh_failed = ss.strategic_refresh_failed;
+            ts.strategic_refresh_failure_reason = ss.strategic_refresh_failure_reason;
+#define COPY_SEMANTIC_FIELD(field) target.field = source.field
+            COPY_SEMANTIC_FIELD(hp);
+            COPY_SEMANTIC_FIELD(damage_taken);
+            COPY_SEMANTIC_FIELD(alive);
+            COPY_SEMANTIC_FIELD(wins);
+            COPY_SEMANTIC_FIELD(losses);
+            COPY_SEMANTIC_FIELD(placement);
+            COPY_SEMANTIC_FIELD(opponent_id);
+            COPY_SEMANTIC_FIELD(gold);
+            COPY_SEMANTIC_FIELD(level);
+            COPY_SEMANTIC_FIELD(xp);
+            COPY_SEMANTIC_FIELD(win_streak);
+            COPY_SEMANTIC_FIELD(loss_streak);
+            COPY_SEMANTIC_FIELD(gold_before_interest);
+            COPY_SEMANTIC_FIELD(interest_if_resolved_now);
+            COPY_SEMANTIC_FIELD(board_quality_score);
+            COPY_SEMANTIC_FIELD(board_positional_score);
+            COPY_SEMANTIC_FIELD(board_structural_score);
+            COPY_SEMANTIC_FIELD(board_exposed_carries);
+            COPY_SEMANTIC_FIELD(board_frontline_count);
+            COPY_SEMANTIC_FIELD(board_isolated_frontline_count);
+            COPY_SEMANTIC_FIELD(board_important_bench_units_unplayed);
+            COPY_SEMANTIC_FIELD(board_frontline_lane_count);
+            COPY_SEMANTIC_FIELD(board_exposed_main_carries);
+            COPY_SEMANTIC_FIELD(board_fragile_frontline_count);
+            COPY_SEMANTIC_FIELD(board_missing_frontline_count);
+            COPY_SEMANTIC_FIELD(board_missing_backline_count);
+            COPY_SEMANTIC_FIELD(board_active_trait_count);
+            COPY_SEMANTIC_FIELD(board_strategic_fit_score);
+            COPY_SEMANTIC_FIELD(board_unit_quality_score);
+            COPY_SEMANTIC_FIELD(board_trait_coherence_score);
+            COPY_SEMANTIC_FIELD(board);
+            COPY_SEMANTIC_FIELD(bench);
+            COPY_SEMANTIC_FIELD(shop);
+            COPY_SEMANTIC_FIELD(shop_offer_revisions);
+            COPY_SEMANTIC_FIELD(item_components);
+            COPY_SEMANTIC_FIELD(item_inventory);
+            COPY_SEMANTIC_FIELD(equipped_items);
+            COPY_SEMANTIC_FIELD(item_component_catalog);
+            COPY_SEMANTIC_FIELD(pending_anvil);
+            COPY_SEMANTIC_FIELD(pending_anvil_sequence);
+            COPY_SEMANTIC_FIELD(pending_anvil_kind);
+            COPY_SEMANTIC_FIELD(pending_anvil_options);
+            COPY_SEMANTIC_FIELD(item_component_features);
+            COPY_SEMANTIC_FIELD(item_inventory_features);
+            COPY_SEMANTIC_FIELD(item_recipe_features);
+            COPY_SEMANTIC_FIELD(item_inventory_target_fit);
+            COPY_SEMANTIC_FIELD(item_recipe_target_fit);
+            COPY_SEMANTIC_FIELD(pending_anvil_option_features);
+            COPY_SEMANTIC_FIELD(actions_taken_this_round);
+            COPY_SEMANTIC_FIELD(board_move_age);
+#undef COPY_SEMANTIC_FIELD
+        }
+        return output;
+    };
+    const auto carrier = carrier_for_test(snapshot);
+    std::vector<double> carrier_numeric;
+    carrier_numeric.reserve(7958);
+    const auto carrier_projection = project_player(
+        carrier, 0, 0, catalog, carrier_numeric);
+    assert(carrier_projection.sha256 == projection.sha256);
+    assert(carrier_projection.item_catalog_sha256 == projection.item_catalog_sha256);
+    assert(carrier_numeric == projection.numeric);
+    assert(carrier_projection.champion_ids == projection.champion_ids);
+    assert(carrier_projection.trait_ids == projection.trait_ids);
+    assert(carrier_projection.occupied == projection.occupied);
+    assert(carrier_projection.unit_uuids == projection.unit_uuids);
+    assert(carrier_projection.shop_offer_revisions == projection.shop_offer_revisions);
+
     const auto close = [](double actual, double expected) { return std::abs(actual - expected) < 1e-6; };
 
     assert(projection.numeric.size() == 7958);
