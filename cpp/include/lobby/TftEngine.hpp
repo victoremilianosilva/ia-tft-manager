@@ -705,7 +705,9 @@ struct AuditSnapshot {
 // Audit and semantic views alias this owner, avoiding a second snapshot allocation
 // at the Python binding boundary while keeping both contracts independently readable.
 struct NativeDecisionState final {
-    AuditSnapshot audit_snapshot{};
+    // Audit is optional on the PPO batch path. The semantic carrier and compact
+    // transition facts remain pinned for every published decision boundary.
+    std::optional<AuditSnapshot> audit_snapshot;
     SemanticProjectionCarrier semantic_projection{};
 };
 
@@ -919,7 +921,8 @@ public:
     TFTEngine& operator=(TFTEngine&&) noexcept;
 
     ResetResult reset(
-        std::optional<std::uint64_t> seed = std::nullopt
+        std::optional<std::uint64_t> seed = std::nullopt,
+        bool capture_audit_snapshot = true
     );
 
     // timer_enabled=true: a lobby step cannot resolve preparation until
@@ -928,7 +931,8 @@ public:
     StepResult step(
         const std::array<PlayerAction, kPlayersPerLobby>& actions,
         bool timer_enabled = false,
-        bool timer_expired = false
+        bool timer_expired = false,
+        bool capture_audit_snapshot = true
     );
     // Side-effect-free preflight report. Rejections are factual validation
     // events and do not advance any player decision sequence.
