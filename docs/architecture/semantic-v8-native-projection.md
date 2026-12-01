@@ -11,7 +11,7 @@ The native batch keeps two distinct ownership paths:
 
 The Engine still captures the full `AuditSnapshot` at its observation boundary to preserve the existing `ResetResult`/`StepResult` and public audit contracts. The separation prevents PPO tensors and Rollout from extending that full snapshot's lifetime; it does not claim that the Engine stopped producing the public snapshot.
 
-Within an immutable `NativeDecisionBatch`, the v8 projection is memoized by the semantic contract hash. Repeated `semantic_projection()` and `ppo_input()` requests for the same batch/catalog reuse the same read-only numeric carrier, ID arrays, hashes and identity sidecars. A different contract hash triggers a fresh projection. This cache is batch-scoped (not process-global), so its lifetime is bounded by the batch and it cannot leak state across decisions.
+Within an immutable `NativeDecisionBatch`, the v8 projection is memoized by the pair of semantic contract hash and validated champion-catalog fingerprint. The fingerprint is part of the key because two catalog mappings can share a contract version while assigning different champion IDs. Repeated `semantic_projection()` and `ppo_input()` requests for the same batch/catalog reuse the same read-only numeric carrier, ID arrays, hashes and identity sidecars. A change to either key component triggers a fresh projection. This cache is batch-scoped (not process-global), so its lifetime is bounded by the batch and it cannot leak state across decisions.
 
 The v8 numeric carrier is contiguous `float32` with shape `[lobby_count, 8, 7958]`. Its layout remains:
 
