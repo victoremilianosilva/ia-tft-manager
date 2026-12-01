@@ -116,6 +116,20 @@ def test_native_semantic_v8_projection_matches_python_oracle_exactly():
         assert repeated_native["hashes"] is native["hashes"]
         assert repeated_native["identities"] is native["identities"]
         assert repeated_native["entity_identity"] is native["entity_identity"]
+
+        # The semantic contract hash alone is not a sufficient cache key:
+        # a separately validated champion catalog may retain that contract
+        # version while assigning different IDs.
+        alternate_catalog = dict(catalog_map)
+        first_champion = next(iter(alternate_catalog))
+        alternate_catalog[first_champion] += 10000
+        alternate_projection = env._last_native_batch.ppo_input(
+            _native_catalog(alternate_catalog, contract)
+        )["semantic_projection"]
+        assert alternate_projection["champion_ids"] is not native["champion_ids"]
+        assert not np.array_equal(
+            alternate_projection["champion_ids"], native["champion_ids"]
+        )
         assert ppo_payload["contract_version"] == 2
         assert "decision_contexts" not in ppo_payload
         decision_identity = ppo_payload["decision_identities"][0]
