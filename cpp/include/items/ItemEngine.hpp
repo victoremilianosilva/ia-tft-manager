@@ -696,14 +696,21 @@ public:
         values_.clear();
     }
 
-    [[nodiscard]] double get(const std::string& item_id, const UnitProfile& unit) {
+    // A non-zero batch ID means the caller guarantees that each UUID's profile
+    // is immutable for the duration of that projection batch. Compare the full
+    // profile once per UUID/batch, not once per candidate item.
+    [[nodiscard]] double get(const std::string& item_id, const UnitProfile& unit,
+                             std::uint64_t profile_batch_id = 0) {
         if (!engine_ || unit.uuid.empty()) return -1.0;
         auto& entry = values_[unit.uuid];
-        if (!entry.initialized || !same_profile(entry.profile, unit)) {
+        const bool validate_profile = profile_batch_id == 0 ||
+            entry.last_validated_batch != profile_batch_id;
+        if (!entry.initialized || (validate_profile && !same_profile(entry.profile, unit))) {
             entry.profile = unit;
             entry.initialized = true;
             entry.by_item.clear();
         }
+        if (profile_batch_id != 0) entry.last_validated_batch = profile_batch_id;
         const auto found = entry.by_item.find(item_id);
         if (found != entry.by_item.end()) return found->second;
         const double value = engine_->item_fit(item_id, unit);
@@ -720,6 +727,7 @@ private:
     struct ProfileValues {
         UnitProfile profile;
         bool initialized{false};
+        std::uint64_t last_validated_batch{0};
         std::unordered_map<std::string, double> by_item;
     };
 
