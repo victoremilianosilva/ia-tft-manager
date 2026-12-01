@@ -58,6 +58,7 @@ from checkpoint_contract import (
 from reward_contract import (
     build_reward_checkpoint_contract,
     validate_reward_checkpoint_contract,
+    validate_reward_batch_components,
 )
 from ppo import PPOTrainer, exponential_schedule_value
 from semantic_observation import (
@@ -1040,6 +1041,23 @@ class Trainer:
                     raise RuntimeError(
                         "Trainer requires the native auto-reset PPO input carrier."
                     )
+                # Validate the exact reward carriers consumed by PPO. The native
+                # auto-reset payload and step return must alias the same immutable
+                # transition storage; the wrapper-only audit path is not on this hot path.
+                native_rewards = native_next_payload.get("rewards")
+                if not isinstance(native_rewards, np.ndarray) or not np.shares_memory(
+                    rewards_raw, native_rewards
+                ):
+                    raise RuntimeError(
+                        "Native StepResult rewards lost their shared transition owner."
+                    )
+                validate_reward_batch_components(
+                    native_rewards,
+                    native_next_payload.get("action_rewards"),
+                    native_next_payload.get("combat_rewards"),
+                    native_next_payload.get("placement_rewards"),
+                    expected_shape=(self.num_envs, self.PLAYERS_PER_LOBBY),
+                )
                 next_ppo_input = NativePPOInputBatch.from_native_payload(
                     native_next_payload, self.device
                 )
