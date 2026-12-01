@@ -5,7 +5,6 @@
 #include <functional>
 #include <iterator>
 #include <utility>
-#include <stdexcept>
 
 namespace tft::decision {
 
@@ -716,60 +715,6 @@ std::uint32_t AntiLoopEngine::get_state_visits(
     if (history_.current_round > visit.last_seen_round
         && history_.current_round - visit.last_seen_round > history_.state_window_rounds) return 0;
     return visit.visits;
-}
-
-AntiLoopSnapshot AntiLoopEngine::snapshot() const {
-    AntiLoopSnapshot result{config_, history_};
-    result.history.state_visit_index.clear();
-    const auto invalidate_signature = [](PositionSignature& signature) {
-        signature.cached_hash = 0;
-        signature.hash_cached = false;
-    };
-    for (auto& signature : result.history.position_history) invalidate_signature(signature);
-    for (auto& visit : result.history.state_visits) invalidate_signature(visit.signature);
-    if (result.history.last_board_signature) invalidate_signature(*result.history.last_board_signature);
-    for (auto& blocked : result.history.blocked_moves)
-        if (blocked.blocked_state) invalidate_signature(*blocked.blocked_state);
-    return result;
-}
-
-void AntiLoopEngine::restore(const AntiLoopSnapshot& snapshot_state) {
-    const auto& config = snapshot_state.config;
-    const auto& source = snapshot_state.history;
-    if (source.current_round == 0 || source.state_window_rounds == 0)
-        throw std::invalid_argument("AntiLoop snapshot has an invalid round window.");
-    if (source.position_history.size() > config.history_size ||
-        source.move_history.size() > config.history_size ||
-        source.blocked_moves.size() > config.blocked_move_size)
-        throw std::invalid_argument("AntiLoop snapshot exceeds configured history capacity.");
-
-    AntiLoopHistory restored = source;
-    restored.state_visit_index.clear();
-    const auto invalidate_signature = [](PositionSignature& signature) {
-        signature.cached_hash = 0;
-        signature.hash_cached = false;
-    };
-    for (auto& signature : restored.position_history) invalidate_signature(signature);
-    for (auto& visit : restored.state_visits) invalidate_signature(visit.signature);
-    if (restored.last_board_signature) invalidate_signature(*restored.last_board_signature);
-    for (auto& blocked : restored.blocked_moves)
-        if (blocked.blocked_state) invalidate_signature(*blocked.blocked_state);
-
-    restored.state_visit_index.reserve(restored.state_visits.size());
-    for (std::size_t i = 0; i < restored.state_visits.size(); ++i) {
-        const auto& visit = restored.state_visits[i];
-        if (visit.visits == 0 || visit.last_seen_round == 0 ||
-            visit.last_seen_round > restored.current_round)
-            throw std::invalid_argument("AntiLoop snapshot contains an invalid state visit.");
-        if (!restored.state_visit_index.emplace(visit.signature, i).second)
-            throw std::invalid_argument("AntiLoop snapshot contains duplicate state visits.");
-    }
-    if (restored.last_move &&
-        (restored.move_history.empty() || *restored.last_move != restored.move_history.back()))
-        throw std::invalid_argument("AntiLoop snapshot last move does not match its history.");
-
-    config_ = config;
-    history_ = std::move(restored);
 }
 
 AntiLoopStateSummary AntiLoopEngine::get_state() const {
