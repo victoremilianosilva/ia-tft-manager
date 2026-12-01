@@ -111,6 +111,18 @@ int main() {
     assert(indexed_projection.champion_ids == projection.champion_ids);
     assert(indexed_projection.trait_ids == projection.trait_ids);
 
+    auto mismatched_catalog_source = snapshot;
+    mismatched_catalog_source.players[0].item_recipe_features[0][0] += 0.25f;
+    bool rejected_catalog_mismatch = false;
+    try {
+        std::vector<double> ignored_numeric;
+        (void)project_player(snapshot, 0, 0, catalog, ignored_numeric,
+            &shared_catalog_ids, &shared_item_fingerprint, &mismatched_catalog_source);
+    } catch (const std::runtime_error&) {
+        rejected_catalog_mismatch = true;
+    }
+    assert(rejected_catalog_mismatch);
+
     // Exercise the encoder against the compact carrier independently of the
     // audit transport. This fixture adapter is test-only; production capture
     // must be populated directly by TFTEngine at the decision boundary.
