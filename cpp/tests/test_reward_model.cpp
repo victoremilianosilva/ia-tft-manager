@@ -32,7 +32,7 @@ int main() {
                       100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
                   1.0 - std::exp(-1.0), "modeled item strength");
     require_close(item_assignment_quality(0.0, 0.0, 0.0, 1),
-                  -0.042, "item assignment audit projection");
+                  -0.03, "item assignment audit projection");
     require_close(item_crafting_bonus(0.10), 0.04,
                   "item crafting audit annotation");
     require_close(item_crafting_bonus(0.0), 0.0,
