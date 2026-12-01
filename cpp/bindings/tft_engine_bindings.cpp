@@ -1067,12 +1067,25 @@ py::dict semantic_projection_from_native_carriers(
     std::vector<double> numeric_scratch;
     numeric_scratch.reserve(numeric_dim);
 
+    // The champion catalog is immutable for this projection batch. Build its
+    // reverse ID index once, then reuse it for all eight players in every
+    // supplied lobby instead of rebuilding/scanning it inside project_player.
+    std::vector<std::int32_t> catalog_internal_ids;
+    catalog_internal_ids.reserve(catalog.size());
+    for (const auto& [_, internal_id] : catalog)
+        catalog_internal_ids.push_back(internal_id);
+    std::sort(catalog_internal_ids.begin(), catalog_internal_ids.end());
+    catalog_internal_ids.erase(
+        std::unique(catalog_internal_ids.begin(), catalog_internal_ids.end()),
+        catalog_internal_ids.end());
+
     for (py::ssize_t lobby_index = 0; lobby_index < lobby_count; ++lobby_index) {
         const auto& snapshot = snapshot_at(static_cast<std::size_t>(lobby_index));
 
         for (std::size_t player = 0; player < tft::kPlayersPerLobby; ++player) {
             auto projected = tft::semantic_v8::project_player(
-                snapshot, static_cast<std::size_t>(lobby_index), player, catalog, numeric_scratch);
+                snapshot, static_cast<std::size_t>(lobby_index), player, catalog, numeric_scratch,
+                &catalog_internal_ids);
             const auto row = static_cast<std::size_t>(lobby_index) * tft::kPlayersPerLobby + player;
             if (numeric_scratch.size() != numeric_dim)
                 throw std::runtime_error("semantic numeric scratch buffer dimension mismatch");
