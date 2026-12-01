@@ -25,6 +25,12 @@ struct AntiLoopConfig {
     std::uint32_t loop_threshold = 2;
 };
 
+// Typed checkpoint state. Lookup indexes and signature hash caches are derived.
+struct AntiLoopSnapshot {
+    AntiLoopConfig config;
+    AntiLoopHistory history;
+};
+
 struct StateRegistrationResult {
     PositionSignature signature;
     bool repeated = false;
@@ -150,6 +156,9 @@ public:
     ) const;
 
     [[nodiscard]] AntiLoopStateSummary get_state() const;
+
+    [[nodiscard]] AntiLoopSnapshot snapshot() const;
+    void restore(const AntiLoopSnapshot& snapshot);
     // Read-only bounded records for the temporal context projection.
     [[nodiscard]] const AntiLoopHistory& history() const noexcept { return history_; }
 

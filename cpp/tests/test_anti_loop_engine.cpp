@@ -359,6 +359,52 @@ void test_reset_preserves_execution_metrics_like_python() {
     (void)nasus;
 }
 
+void test_snapshot_restore_preserves_decision_history_and_rebuilds_index() {
+    AntiLoopEngine original;
+    const auto unit = make_unit("snapshot-unit", 42);
+    const auto signature = make_signature(unit, 3);
+    (void)original.register_state(signature);
+    (void)original.register_state(signature);
+    (void)original.register_move("board_move", 3, 10, unit);
+    (void)original.block_move("board_move", 10, 12, unit);
+    original.record_execution_attempt();
+    original.record_execution_block("reverse");
+    MaskDiagnostics diagnostics;
+    diagnostics.board_move_candidates = 7;
+    original.record_mask_diagnostics(diagnostics);
+
+    const auto saved = original.snapshot();
+    assert(saved.history.state_visit_index.empty());
+    AntiLoopEngine resumed;
+    resumed.restore(saved);
+    assert(resumed.was_state_seen(signature));
+    assert(resumed.get_state_visits(signature) == 2);
+    assert(resumed.is_move_blocked("board_move", 10, 12, unit));
+    assert(resumed.is_reverse_move("board_move", 10, 3, unit));
+    assert(resumed.get_metrics().execution_attempts == 1);
+    assert(resumed.get_metrics().execution_blocks == 1);
+    assert(resumed.get_metrics().mask.board_move_candidates == 7);
+
+    (void)original.register_move("board_move", 10, 12, unit);
+    (void)resumed.register_move("board_move", 10, 12, unit);
+    assert(original.is_reverse_move("board_move", 12, 10, unit) ==
+           resumed.is_reverse_move("board_move", 12, 10, unit));
+}
+
+void test_snapshot_restore_rejects_duplicate_state_visits_atomically() {
+    AntiLoopEngine engine;
+    const auto unit = make_unit("snapshot-duplicate", 7);
+    const auto signature = make_signature(unit, 5);
+    (void)engine.register_state(signature);
+    auto invalid = engine.snapshot();
+    invalid.history.state_visits.push_back(invalid.history.state_visits.front());
+    bool rejected = false;
+    try { engine.restore(invalid); }
+    catch (const std::invalid_argument&) { rejected = true; }
+    assert(rejected);
+    assert(engine.get_state_visits(signature) == 1);
+}
+
 void test_mask_diagnostics_accumulate_and_survive_reset() {
     AntiLoopEngine engine;
     MaskDiagnostics diagnostics;
@@ -527,6 +573,8 @@ int main() {
     test_round_boundary_clears_local_blocks_but_retains_state_visits();
     test_reset_clears_move_and_state_history();
     test_reset_preserves_execution_metrics_like_python();
+    test_snapshot_restore_preserves_decision_history_and_rebuilds_index();
+    test_snapshot_restore_rejects_duplicate_state_visits_atomically();
     test_mask_diagnostics_accumulate_and_survive_reset();
 
     return 0;
