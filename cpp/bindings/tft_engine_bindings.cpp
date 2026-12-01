@@ -1581,9 +1581,9 @@ py::dict anti_loop_to_dict(
 
 
 
-// Versioned aggregate transport. Full inspection context remains cold and
-// batch-owned; compact rollout records and numeric PPO carriers have independent
-// owners so policy tensors never retain the full audit snapshot.
+// Versioned aggregate transport. Full inspection context is captured only when
+// requested; PPO batches retain compact rollout records and semantic carriers
+// without allocating or pinning a complete audit snapshot.
 
 struct NativeDecisionIdentity {
     std::string engine_instance_id;
@@ -2007,9 +2007,9 @@ public:
         // not retain this batch or its full native snapshots.
         if (kind_ == "step")
             result["rollout_action_contexts"] = rollout_action_context_batch();
-        // PPO receives only compact lobby identity. Full immutable audit
-        // contexts remain available through native_context()/lobby_result()
-        // on the cold inspection path and are not pinned by policy tensors.
+        // PPO receives only compact lobby identity. When audit capture is enabled,
+        // immutable inspection contexts remain available on the cold path;
+        // otherwise no full snapshot is allocated or pinned by this batch.
         result["decision_identities"] = decision_identity_batch();
         if (kind_ == "step") {
             result["rewards"] = rewards_;
