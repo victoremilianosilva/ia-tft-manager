@@ -171,6 +171,7 @@ def _native_action_context(engine_id):
         "episode_id": 3,
         "decision_sequence": 2,
         "player_decision_sequences": [2] * 8,
+        "round": 2,
         "action_traces": traces,
         "action_outcome_events": outcomes,
         "temporal_events": temporal,
@@ -208,3 +209,57 @@ def test_trainer_audits_native_rewards_and_events_before_rollout_ingestion():
     rollout_ingestion = source.index("rollout.add(", event_check)
     assert reward_check < event_check < rollout_ingestion
     assert "np.shares_memory(rewards_raw, native_rewards)" in source
+
+
+def test_reward_outcome_ledger_rejects_duplicate_combat_and_placement_credits():
+    import numpy as np
+    from reward_contract import RewardOutcomeLedger
+
+    ledger = RewardOutcomeLedger(1)
+    context = _native_action_context("engine-a")
+    context["round"] = 5
+    contexts = [context]
+    combat = np.zeros((1, 8), dtype=np.float32)
+    placement = np.zeros((1, 8), dtype=np.float32)
+
+    combat[0, 2] = 1.0
+    ledger.validate_and_record(contexts, combat, placement)
+    with pytest.raises(ValueError, match="Combat reward duplicated"):
+        ledger.validate_and_record(contexts, combat, placement)
+
+    context["round"] = 6
+    ledger.validate_and_record(contexts, combat, placement)
+    placement[0, 2] = 1.0
+    ledger.validate_and_record(contexts, np.zeros_like(combat), placement)
+    context["round"] = 7
+    with pytest.raises(ValueError, match="Terminal placement reward duplicated"):
+        ledger.validate_and_record(contexts, np.zeros_like(combat), placement)
+
+
+def test_reward_outcome_ledger_resets_on_new_episode_identity():
+    import numpy as np
+    from reward_contract import RewardOutcomeLedger
+
+    ledger = RewardOutcomeLedger(1)
+    context = _native_action_context("engine-a")
+    context["round"] = 5
+    contexts = [context]
+    combat = np.zeros((1, 8), dtype=np.float32)
+    placement = np.zeros((1, 8), dtype=np.float32)
+    placement[0, 0] = 1.0
+    ledger.validate_and_record(contexts, combat, placement)
+
+    context["episode_id"] = 4
+    context["round"] = 1
+    ledger.validate_and_record(contexts, combat, placement)
+
+
+def test_trainer_deduplicates_combat_and_placement_credits_before_rollout():
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[1] / "trainer.py").read_text(
+        encoding="utf-8"
+    )
+    audit = source.index("self.reward_outcome_ledger.validate_and_record(")
+    rollout = source.index("rollout.add(", audit)
+    assert audit < rollout
