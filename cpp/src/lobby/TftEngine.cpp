@@ -5061,8 +5061,6 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
         const auto old_level = economy.level;
         const auto old_xp = economy.xp;
         int old_board_count = 0, old_bench_count = 0;
-        const double old_synergy_score = lobby.synergy_score(player_id);
-        const double old_positioning_score = lobby.positioning_score(player_id);
         bool sold_core_unit = false;
         bool sold_unit_protects_upgrade = false;
         double sold_unit_upgrade_strength = 0.0;
