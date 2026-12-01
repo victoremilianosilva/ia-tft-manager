@@ -25,6 +25,8 @@ def test_lobby_batch_manager_can_skip_full_audit_for_semantic_ppo_batches():
         step_row = step_batch.lobby_result(0)
         assert "native_state_snapshot" not in step_row
         assert "native_state_snapshot" not in step_row["snapshot_metadata"]
+        assert "players" not in step_row
+        assert "events" not in step_row
         assert len(step_row["action_outcome_events"]) == 8
         assert len(step_row["action_context"]["action_outcome_events"]) == 8
         with pytest.raises(RuntimeError, match="audit context was not captured"):
