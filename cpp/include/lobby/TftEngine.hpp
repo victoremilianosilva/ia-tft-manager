@@ -707,7 +707,7 @@ struct AuditSnapshot {
 struct NativeDecisionState final {
     // Audit is optional on the PPO batch path. The semantic carrier and compact
     // transition facts remain pinned for every published decision boundary.
-    std::optional<AuditSnapshot> audit_snapshot;
+    std::shared_ptr<const AuditSnapshot> audit_snapshot;
     SemanticProjectionCarrier semantic_projection{};
 };
 
