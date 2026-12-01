@@ -193,3 +193,16 @@ def test_native_action_event_audit_rejects_missing_temporal_outcome():
     context["temporal_events"].pop()
     with pytest.raises(ValueError, match="omits ActionOutcomeEvents"):
         validate_native_action_event_contexts([context], expected_lobbies=1)
+
+
+def test_trainer_audits_native_rewards_and_events_before_rollout_ingestion():
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[1] / "trainer.py").read_text(
+        encoding="utf-8"
+    )
+    reward_check = source.index("validate_reward_batch_components(")
+    event_check = source.index("validate_native_action_event_contexts(")
+    rollout_ingestion = source.index("rollout.add(", event_check)
+    assert reward_check < event_check < rollout_ingestion
+    assert "np.shares_memory(rewards_raw, native_rewards)" in source
