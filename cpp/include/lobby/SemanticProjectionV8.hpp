@@ -443,7 +443,9 @@ inline Projection project_player(
     if (g.size() != kGlobalFeatures) throw std::runtime_error("semantic global v8 layout mismatch");
 
     std::unordered_set<std::string> observed_uuids;
+    observed_uuids.reserve(kEntitySlots);
     std::unordered_set<std::int32_t> observed_owned_ids;
+    observed_owned_ids.reserve(kBoardSlots + kBenchSlots);
     // Trait IDs are reused across the complete projection batch when a shared cache is supplied.
     std::unordered_map<std::string, std::uint32_t> local_trait_ids;
     auto& projected_trait_ids = shared_trait_ids ? *shared_trait_ids : local_trait_ids;
