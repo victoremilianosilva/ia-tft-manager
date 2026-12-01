@@ -127,14 +127,22 @@ int main() {
     ItemFitCache batched_fit_cache(&loaded_engine);
     (void)batched_fit_cache.get("catalog_emblem", planned_emblem_target, 1001);
     (void)batched_fit_cache.get("catalog_blade", planned_emblem_target, 1001);
+    require(batched_fit_cache.profile_comparison_count() == 0,
+            "the first UUID profile in a batch must be captured without comparing it");
+    auto same_batch_profile = planned_emblem_target;
+    same_batch_profile.attack_damage += 999.0;
+    (void)batched_fit_cache.get("catalog_emblem", same_batch_profile, 1001);
+    require(batched_fit_cache.profile_comparison_count() == 0,
+            "a UUID profile must not be re-compared for each item in the same immutable batch");
     auto next_batch_profile = planned_emblem_target;
     next_batch_profile.preferred_traits = {"Other Trait"};
     const auto next_batch_fit = batched_fit_cache.get(
         "catalog_emblem", next_batch_profile, 1002);
     require(next_batch_fit == loaded_engine.item_fit(
                 "catalog_emblem", next_batch_profile) &&
-            batched_fit_cache.evaluation_count() == 3,
-            "a new projection batch must invalidate changed UUID profile results");
+            batched_fit_cache.evaluation_count() == 3 &&
+            batched_fit_cache.profile_comparison_count() == 1,
+            "a new projection batch must compare the full profile once and invalidate changed UUID results");
 
     std::istringstream inert_catalog_json(R"json({
         "schema_version": 1,

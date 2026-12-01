@@ -705,6 +705,7 @@ public:
         auto& entry = values_[unit.uuid];
         const bool validate_profile = profile_batch_id == 0 ||
             entry.last_validated_batch != profile_batch_id;
+        if (entry.initialized && validate_profile) ++profile_comparison_count_;
         if (!entry.initialized || (validate_profile && !same_profile(entry.profile, unit))) {
             entry.profile = unit;
             entry.initialized = true;
@@ -721,6 +722,12 @@ public:
 
     [[nodiscard]] std::size_t evaluation_count() const noexcept {
         return evaluation_count_;
+    }
+
+    // Counts full UnitProfile comparisons, independently from item-fit calls.
+    // This makes the once-per-UUID/per-batch validation contract observable.
+    [[nodiscard]] std::size_t profile_comparison_count() const noexcept {
+        return profile_comparison_count_;
     }
 
 private:
@@ -748,6 +755,7 @@ private:
     const ItemEngine* engine_{nullptr};
     std::unordered_map<std::string, ProfileValues> values_;
     std::size_t evaluation_count_{0};
+    std::size_t profile_comparison_count_{0};
 };
 
 } // namespace tft::items
