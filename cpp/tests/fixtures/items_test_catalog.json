@@ -33,6 +33,14 @@
     {
       "id": "glove",
       "name": "Glove"
+    },
+    {
+      "id": "spatula",
+      "name": "Spatula"
+    },
+    {
+      "id": "pan",
+      "name": "Frying Pan"
     }
   ],
   "items": [
