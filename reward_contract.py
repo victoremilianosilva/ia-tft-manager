@@ -115,7 +115,8 @@ def validate_native_action_event_contexts(contexts, *, expected_lobbies: int) ->
     """Validate every lobby's native action/event envelope on the PPO path."""
     if (
         isinstance(contexts, (str, bytes))
-        or not isinstance(contexts, Sequence)
+        or not hasattr(contexts, "__len__")
+        or not hasattr(contexts, "__getitem__")
         or len(contexts) != expected_lobbies
     ):
         raise ValueError("Native rollout action contexts must contain one row per lobby.")
