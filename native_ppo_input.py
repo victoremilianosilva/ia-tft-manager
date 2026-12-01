@@ -164,7 +164,7 @@ class NativePPOInputBatch:
             )
         rollout_context_fields = (
             "contract_id", "contract_version", "engine_instance_id",
-            "episode_id", "decision_sequence", "player_decision_sequences",
+            "episode_id", "decision_sequence", "player_decision_sequences", "round",
             "action_mask_contract_id", "action_mask_contract_version",
             "action_mask_layout", "action_traces", "action_outcome_events",
             "temporal_events",
