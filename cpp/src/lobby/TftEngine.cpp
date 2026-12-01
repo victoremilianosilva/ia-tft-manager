@@ -289,6 +289,14 @@ struct TFTEngine::Impl {
         decision::AntiLoopEngine anti_loop;
         PlayerInfo info{};
         PlayerActionMasks action_masks{};
+        std::uint64_t mask_generation{0};
+        struct MovePreflight {
+            std::array<std::int32_t, 6> action{};
+            std::uint64_t mask_generation{0};
+            bool allowed{false};
+            std::string block_reason;
+            bool valid{false};
+        } move_preflight{};
         AntiLoopMetrics anti_loop_metrics{};
         PlayerEconomy economy{};
 
@@ -1167,30 +1175,6 @@ struct TFTEngine::Impl {
 
         }
 
-        for (std::size_t source = 0;
-             source < kBoardSlots;
-             ++source) {
-            for (std::size_t target = 0;
-                 target < kBoardSlots;
-                 ++target) {
-                current.board_move_target_masks[
-                    source * kBoardSlots + target
-                ] = batch.board_move_target_masks[source][target];
-            }
-        }
-
-        for (std::size_t source = 0;
-             source < kBenchSlots;
-             ++source) {
-            for (std::size_t target = 0;
-                 target < kBoardSlots;
-                 ++target) {
-                current.bench_to_board_target_masks[
-                    source * kBoardSlots + target
-                ] = batch.bench_to_board_target_masks[source][target];
-            }
-        }
-
         // Eliminated players receive the exact transport-safe PASS mask from
         // the Engine. The Trainer must not infer liveness and synthesize masks.
         if (!player.info.alive) {
@@ -1204,6 +1188,8 @@ struct TFTEngine::Impl {
             current.board_move_target_masks[0] = 1;
             current.bench_to_board_target_masks[0] = 1;
         }
+        ++player.mask_generation;
+        player.move_preflight.valid = false;
     }
 
     // ========================================================
@@ -1419,16 +1405,23 @@ struct TFTEngine::Impl {
     void validate_action_against_masks(
         std::size_t player_index,
         const PlayerAction& action
-    ) const {
+    ) {
+        auto& player = player_envs[player_index];
+        player.move_preflight.valid = false;
         const auto& values = action.values;
         const auto type = static_cast<std::size_t>(values[0]);
-        const auto& player_masks = player_envs[player_index].action_masks;
+        const auto& player_masks = player.action_masks;
+        std::optional<decltype(build_decision_state(player_index))> movement_state;
+        const auto& get_movement_state = [&]() -> const auto& {
+            if (!movement_state) movement_state.emplace(build_decision_state(player_index));
+            return *movement_state;
+        };
 
         // A tentativa de implantar além do nível deve ser rejeitada com
         // penalidade mesmo quando MOVE_BENCH segue habilitado por existir
         // outra substituição válida no mesmo estado.
         if (type == 3) {
-            const auto state = build_decision_state(player_index);
+            const auto& state = get_movement_state();
             const auto source = static_cast<std::size_t>(values[2]);
             const auto target = static_cast<std::size_t>(values[3]);
             const auto occupied = static_cast<std::size_t>(
@@ -1456,7 +1449,7 @@ struct TFTEngine::Impl {
         // Sem este desvio, o type_mask desabilitado faz o preflight lancar
         // antes de record_execution_attempt()/record_execution_block().
         if (type == 3 || type == 4) {
-            const auto state = build_decision_state(player_index);
+            const auto& state = get_movement_state();
             std::optional<std::string> block_reason;
 
             if (type == 3) {
@@ -1519,6 +1512,11 @@ struct TFTEngine::Impl {
             }
 
             if (block_reason.has_value()) {
+                player.move_preflight.action = values;
+                player.move_preflight.mask_generation = player.mask_generation;
+                player.move_preflight.allowed = false;
+                player.move_preflight.block_reason = *block_reason;
+                player.move_preflight.valid = true;
                 return;
             }
         }
@@ -1572,7 +1570,7 @@ struct TFTEngine::Impl {
         // Movimentos estruturalmente válidos que o AntiLoop bloqueia
         // ainda devem chegar à engine para contabilizar a tentativa.
         if (type == 3 || type == 4) {
-            const auto state = build_decision_state(player_index);
+            const auto& state = get_movement_state();
             bool valid_move = false;
 
             if (type == 3) {
@@ -1598,6 +1596,11 @@ struct TFTEngine::Impl {
                     "ou posicoes incompatíveis."
                 );
             }
+            player.move_preflight.action = values;
+            player.move_preflight.mask_generation = player.mask_generation;
+            player.move_preflight.allowed = true;
+            player.move_preflight.block_reason.clear();
+            player.move_preflight.valid = true;
         }
     }
 
@@ -5131,10 +5134,17 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                             : std::nullopt;
                     const std::string move_type = "bench_to_board";
                     std::string block_reason;
-                    const bool move_allowed =
-                        lobby.action_mask_engine.is_bench_to_board_move_allowed(
+                    const bool reusable_preflight =
+                        move_preflight.valid &&
+                        move_preflight.mask_generation == mask_generation &&
+                        move_preflight.action == action;
+                    const bool move_allowed = reusable_preflight
+                        ? move_preflight.allowed
+                        : lobby.action_mask_engine.is_bench_to_board_move_allowed(
                             state, anti_loop, source, target, &block_reason
                         );
+                    if (reusable_preflight) block_reason = move_preflight.block_reason;
+                    move_preflight.valid = false;
 
                     if (!move_allowed) {
                         anti_loop_blocked = true;
@@ -5219,10 +5229,17 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                         : "board_move";
 
                 std::string block_reason;
-                const bool move_allowed =
-                    lobby.action_mask_engine.is_board_move_allowed(
+                const bool reusable_preflight =
+                    move_preflight.valid &&
+                    move_preflight.mask_generation == mask_generation &&
+                    move_preflight.action == action;
+                const bool move_allowed = reusable_preflight
+                    ? move_preflight.allowed
+                    : lobby.action_mask_engine.is_board_move_allowed(
                         state, anti_loop, source, target, &block_reason
                     );
+                if (reusable_preflight) block_reason = move_preflight.block_reason;
+                move_preflight.valid = false;
 
                 if (!move_allowed) {
                     anti_loop_blocked = true;
