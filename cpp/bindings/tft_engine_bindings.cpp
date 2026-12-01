@@ -1229,7 +1229,7 @@ py::dict reset_to_dict(tft::ResetResult reset, bool include_numeric_transport = 
     if (decision_state_owner->audit_snapshot) {
         result["native_state_snapshot"] = NativeAuditSnapshotHandle(
             std::shared_ptr<const tft::AuditSnapshot>(
-                decision_state_owner, &*decision_state_owner->audit_snapshot)
+                decision_state_owner, decision_state_owner->audit_snapshot.get())
         );
     }
     if (include_semantic_carrier) {
@@ -1318,7 +1318,7 @@ py::dict step_to_dict(
     if (decision_state_owner->audit_snapshot) {
         result["native_state_snapshot"] = NativeAuditSnapshotHandle(
             std::shared_ptr<const tft::AuditSnapshot>(
-                decision_state_owner, &*decision_state_owner->audit_snapshot)
+                decision_state_owner, decision_state_owner->audit_snapshot.get())
         );
     }
     if (include_semantic_carrier) {
