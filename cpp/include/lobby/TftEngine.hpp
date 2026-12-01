@@ -929,7 +929,8 @@ public:
 
     // timer_enabled=true: a lobby step cannot resolve preparation until
     // timer_expired=true. When expired, all living players are forced to PASS.
-    // Defaults preserve turn-based PPO/training behavior.
+    // capture_audit_snapshot=false publishes semantic/transition facts only;
+    // the default keeps complete Viewer and inspection snapshots.
     StepResult step(
         const std::array<PlayerAction, kPlayersPerLobby>& actions,
         bool timer_enabled = false,
