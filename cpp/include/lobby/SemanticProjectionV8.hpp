@@ -185,8 +185,12 @@ inline std::string item_catalog_fingerprint(const PlayerSnapshot& state) {
     return cache.emplace(std::move(key), fingerprint).first->second;
 }
 
+// Keep the v8 encoder independent from the audit transport type. Any native
+// projection source must expose only the fields consumed below; this lets the
+// Engine publish a compact carrier without changing the canonical encoder.
+template <typename Snapshot>
 inline Projection project_player(
-    const AuditSnapshot& snapshot,
+    const Snapshot& snapshot,
     std::size_t lobby_index,
     std::size_t player_index,
     const std::map<std::string, std::int32_t>& catalog,
