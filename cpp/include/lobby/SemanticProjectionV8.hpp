@@ -430,7 +430,7 @@ inline Projection project_player(
 
     std::unordered_set<std::string> observed_uuids;
     std::unordered_set<std::int32_t> observed_owned_ids;
-    auto project_group = [&](const auto& units, std::size_t offset, bool shop) {
+    // A player commonly repeats canonical traits across board, bench and shop.\n    // Resolve each trait once per projection, avoiding a process-wide cache lock\n    // for every occupied trait slot.\n    std::unordered_map<std::string, std::uint32_t> player_trait_ids;\n    player_trait_ids.reserve(32);\n    const auto projected_trait_id = [&](const std::string& trait) {\n        const auto found = player_trait_ids.find(trait);\n        if (found != player_trait_ids.end()) return found->second;\n        const auto id = trait_id(trait);\n        player_trait_ids.emplace(trait, id);\n        return id;\n    };\n\n    auto project_group = [&](const auto& units, std::size_t offset, bool shop) {
         for (std::size_t slot = 0; slot < units.size(); ++slot) {
             const auto& unit = units[slot];
             const auto entity_index = offset + slot;
@@ -505,7 +505,7 @@ inline Projection project_player(
             append(g, target_profile);
             if (unit.trait_names.size() > kTraitSlots) throw std::runtime_error("semantic trait slot overflow");
             for (std::size_t trait_slot = 0; trait_slot < unit.trait_names.size(); ++trait_slot) {
-                const auto id = trait_id(unit.trait_names[trait_slot]);
+                const auto id = projected_trait_id(unit.trait_names[trait_slot]);
                 result.trait_ids[entity_index][trait_slot] = static_cast<std::int64_t>(id);
                 g.push_back(static_cast<double>(id) / static_cast<double>(kTraitVocab));
             }
