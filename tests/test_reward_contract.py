@@ -116,3 +116,80 @@ def test_native_reward_batch_components_reject_invalid_native_carriers():
         validate_reward_batch_components(
             invalid, valid, valid, valid, expected_shape=(1, 8)
         )
+
+
+def _native_action_context(engine_id):
+    actions = [6, 0, 0, 0, 0, 0]
+    traces = []
+    outcomes = []
+    temporal = []
+    for player_id in range(8):
+        event_id = (
+            f"{engine_id}/episode/3/decision/1/player/{player_id}/action"
+        )
+        traces.append({
+            "player_id": player_id,
+            "requested_action": actions,
+            "effective_action": actions,
+        })
+        outcomes.append({
+            "contract_id": "tft.engine.action-outcome-event",
+            "contract_version": 1,
+            "event_id": event_id,
+            "engine_instance_id": engine_id,
+            "episode_id": 3,
+            "player_id": player_id,
+            "source_player_decision_sequence": 1,
+            "outcome_player_decision_sequence": 2,
+            "mask_permitted": True,
+            "preflight_accepted": True,
+            "decision_advanced": True,
+            "handler_applied": True,
+            "status_reason": "applied",
+            "execution_status": "applied",
+            "requested_action": actions,
+            "normalized_action": actions,
+            "effective_action": actions,
+            "affected_unit_uuids": [],
+        })
+        temporal.append({
+            "contract_id": "tft.engine.temporal-event",
+            "contract_version": 1,
+            "event_id": event_id,
+            "event_type": "action_outcome",
+            "engine_instance_id": engine_id,
+            "episode_id": 3,
+            "global_sequence": player_id + 1,
+            "delayed": False,
+        })
+    return {
+        "contract_id": "tft.engine.action-context",
+        "contract_version": 1,
+        "engine_instance_id": engine_id,
+        "episode_id": 3,
+        "decision_sequence": 2,
+        "player_decision_sequences": [2] * 8,
+        "action_traces": traces,
+        "action_outcome_events": outcomes,
+        "temporal_events": temporal,
+    }
+
+
+def test_native_action_event_audit_validates_every_lobby_row():
+    from reward_contract import validate_native_action_event_contexts
+
+    contexts = [_native_action_context("engine-a"), _native_action_context("engine-b")]
+    validate_native_action_event_contexts(contexts, expected_lobbies=2)
+
+    contexts[1]["action_outcome_events"][4]["event_id"] = "wrong-event-id"
+    with pytest.raises(ValueError, match="ActionOutcomeEvent 1/4"):
+        validate_native_action_event_contexts(contexts, expected_lobbies=2)
+
+
+def test_native_action_event_audit_rejects_missing_temporal_outcome():
+    from reward_contract import validate_native_action_event_contexts
+
+    context = _native_action_context("engine-a")
+    context["temporal_events"].pop()
+    with pytest.raises(ValueError, match="omits ActionOutcomeEvents"):
+        validate_native_action_event_contexts([context], expected_lobbies=1)
