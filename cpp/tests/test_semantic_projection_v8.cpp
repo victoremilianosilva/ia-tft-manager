@@ -4,6 +4,8 @@
 #include <map>
 #include <limits>
 #include <string>
+#include <thread>
+#include <vector>
 
 #include "lobby/SemanticProjectionV8.hpp"
 
@@ -210,6 +212,31 @@ int main() {
     invalid_anvil.players[0].pending_anvil = false;
     invalid_anvil.players[0].pending_anvil_sequence = 5;
     assert(rejects(invalid_anvil));
+
+    // The process-wide static caches are shared by concurrent lobby workers.
+    // Exercise cold and warm lookups concurrently against immutable catalog data.
+    constexpr std::size_t worker_count = 8;
+    constexpr std::size_t lookups_per_worker = 128;
+    std::vector<std::thread> workers;
+    std::vector<std::uint32_t> concurrent_trait_ids(worker_count);
+    std::vector<std::string> concurrent_catalog_hashes(worker_count);
+    workers.reserve(worker_count);
+    for (std::size_t worker = 0; worker < worker_count; ++worker) {
+        workers.emplace_back([&, worker] {
+            for (std::size_t lookup = 0; lookup < lookups_per_worker; ++lookup) {
+                concurrent_trait_ids[worker] =
+                    tft::semantic_v8::trait_id("Trait_Concurrent_Test");
+                concurrent_catalog_hashes[worker] =
+                    tft::semantic_v8::item_catalog_fingerprint(snapshot.players[0]);
+            }
+        });
+    }
+    for (auto& worker : workers) worker.join();
+    for (std::size_t worker = 0; worker < worker_count; ++worker) {
+        assert(concurrent_trait_ids[worker] ==
+            tft::semantic_v8::trait_id("Trait_Concurrent_Test"));
+        assert(concurrent_catalog_hashes[worker] == original_item_catalog_hash);
+    }
 
     return 0;
 }
