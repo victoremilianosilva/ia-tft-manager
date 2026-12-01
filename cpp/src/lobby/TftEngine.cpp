@@ -6953,7 +6953,7 @@ AuditSnapshot TFTEngine::get_audit_snapshot(
             };
             append_counts(target.item_components, target.item_component_counts);
             append_counts(target.item_inventory, target.item_inventory_counts);
-            const auto append_equipment = [&target](const std::optional<UnitInstance>& unit, const char* location, std::size_t slot) {
+            const auto append_equipment = [&target, semantic_target](const std::optional<UnitInstance>& unit, const char* location, std::size_t slot) {
                 if (!unit || unit->uuid.empty()) return;
                 for (const auto& item : unit->items) target.equipped_items.push_back(AuditEquippedItemSnapshot{unit->uuid, location, static_cast<std::int32_t>(slot), item.api_name});
             if (semantic_target) semantic_target->equipped_items.push_back(AuditEquippedItemSnapshot{unit->uuid, location, static_cast<std::int32_t>(slot), item.api_name});
