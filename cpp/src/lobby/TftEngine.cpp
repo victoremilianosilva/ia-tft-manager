@@ -5481,7 +5481,8 @@ TFTEngine& TFTEngine::operator=(TFTEngine&&) noexcept = default;
 // ============================================================
 
 ResetResult TFTEngine::reset(
-    std::optional<std::uint64_t> seed
+    std::optional<std::uint64_t> seed,
+    bool capture_audit_snapshot
 ) {
     if (!impl_) {
         throw std::runtime_error(
@@ -5594,7 +5595,9 @@ ResetResult TFTEngine::reset(
     const auto profile_batch_id = ++impl_->audit_snapshot_generation;
     auto decision_state = std::make_shared<NativeDecisionState>();
     decision_state->semantic_projection = capture_semantic_projection(profile_batch_id);
-    decision_state->audit_snapshot = capture_audit_snapshot(profile_batch_id);
+    if (capture_audit_snapshot) {
+        decision_state->audit_snapshot = this->capture_audit_snapshot(profile_batch_id);
+    }
     result.native_decision_state = std::move(decision_state);
 
     return result;
@@ -5671,7 +5674,8 @@ std::array<ActionOutcomeEvent, kPlayersPerLobby> TFTEngine::validate_actions(
 StepResult TFTEngine::step(
     const std::array<PlayerAction, kPlayersPerLobby>& actions,
     bool timer_enabled,
-    bool timer_expired
+    bool timer_expired,
+    bool capture_audit_snapshot
 ) {
     if (!impl_) {
         throw std::runtime_error(
@@ -6346,7 +6350,9 @@ StepResult TFTEngine::step(
     const auto profile_batch_id = ++impl_->audit_snapshot_generation;
     auto decision_state = std::make_shared<NativeDecisionState>();
     decision_state->semantic_projection = capture_semantic_projection(profile_batch_id);
-    decision_state->audit_snapshot = capture_audit_snapshot(profile_batch_id);
+    if (capture_audit_snapshot) {
+        decision_state->audit_snapshot = this->capture_audit_snapshot(profile_batch_id);
+    }
     result.native_decision_state = std::move(decision_state);
     for (const auto& event : impl_->temporal_history) {
         if (event.global_sequence > temporal_sequence_before_step)
