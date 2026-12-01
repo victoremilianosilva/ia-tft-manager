@@ -701,9 +701,9 @@ struct AuditSnapshot {
 };
 
 
-// One immutable owner pins every fact captured at a published decision boundary.
-// Audit and semantic views alias this owner, avoiding a second snapshot allocation
-// at the Python binding boundary while keeping both contracts independently readable.
+// One immutable owner pins the semantic carrier and, when requested, the full
+// audit snapshot captured at a published decision boundary. PPO batches omit the
+// audit value; Viewer/inspection callers keep the complete snapshot by default.
 struct NativeDecisionState final {
     // Audit is optional on the PPO batch path. The semantic carrier and compact
     // transition facts remain pinned for every published decision boundary.
@@ -920,6 +920,8 @@ public:
     TFTEngine(TFTEngine&&) noexcept;
     TFTEngine& operator=(TFTEngine&&) noexcept;
 
+    // Full audit capture is enabled by default for Viewer/API compatibility.
+    // PPO's aggregate batch manager explicitly disables it on the training path.
     ResetResult reset(
         std::optional<std::uint64_t> seed = std::nullopt,
         bool capture_audit_snapshot = true
