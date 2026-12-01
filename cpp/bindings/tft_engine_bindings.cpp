@@ -1266,7 +1266,13 @@ py::dict action_context_from_step_result(const py::dict& step_result) {
     return action_context;
 }
 
-py::dict step_to_dict(tft::StepResult step, bool include_numeric_transport = true, bool include_full_action_context = true, bool include_semantic_carrier = false) {
+py::dict step_to_dict(
+    tft::StepResult step,
+    bool include_numeric_transport = true,
+    bool include_full_action_context = true,
+    bool include_semantic_carrier = false,
+    bool include_inspection_context = true
+) {
     py::dict result;
     result["action_context_contract_id"] = "tft.engine.action-context";
     result["action_context_contract_version"] = 1;
@@ -1324,7 +1330,8 @@ py::dict step_to_dict(tft::StepResult step, bool include_numeric_transport = tru
     result["round"] = step.round;
     result["stage"] = step.stage;
     result["alive_players"] = step.alive_players;
-    result["players"] = player_info_to_list(step.players);
+    if (include_inspection_context)
+        result["players"] = player_info_to_list(step.players);
     py::list action_traces;
     for (const auto& trace : step.action_traces) {
         py::dict item;
@@ -1435,7 +1442,8 @@ py::dict step_to_dict(tft::StepResult step, bool include_numeric_transport = tru
     rollout_action_context["action_outcome_events"] = result["action_outcome_events"];
     rollout_action_context["temporal_events"] = result["temporal_events"];
     result["rollout_action_context"] = std::move(rollout_action_context);
-    result["events"] = step.events;
+    if (include_inspection_context)
+        result["events"] = step.events;
 
     return result;
 }
@@ -1709,7 +1717,11 @@ public:
                     terminal_ranking_.mutable_data()[lobby * kPlayers + rank] = ranked_players[rank].second;
                 }
             }
-            py::dict context = step_to_dict(std::move(row), false, false, true);
+            const bool include_inspection_context =
+                row.native_decision_state &&
+                row.native_decision_state->audit_snapshot.has_value();
+            py::dict context = step_to_dict(
+                std::move(row), false, false, true, include_inspection_context);
             if (!context.contains("rollout_action_context"))
                 throw std::runtime_error("Native StepResult sem contexto compacto de Rollout.");
             rollout_action_contexts_->push_back(
@@ -1863,7 +1875,8 @@ public:
         result["player_decision_sequences"] = context["player_decision_sequences"];
         result["round"] = context["round"];
         result["stage"] = context["stage"];
-        result["players"] = context["players"];
+        if (context.contains("players"))
+            result["players"] = context["players"];
         if (context.contains("native_state_snapshot"))
             result["native_state_snapshot"] = context["native_state_snapshot"];
         return result;
