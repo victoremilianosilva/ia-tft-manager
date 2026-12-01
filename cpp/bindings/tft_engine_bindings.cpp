@@ -1023,8 +1023,7 @@ private:
 py::dict semantic_projection_from_native_snapshots(
     const NativeSemanticSnapshots& snapshots,
     const std::map<std::string, std::int32_t>& catalog,
-    const std::string& contract_hash,
-    py::object batch_owner = py::none()
+    const std::string& contract_hash
 ) {
     constexpr std::size_t numeric_dim = 7958;
     const auto lobby_count = static_cast<py::ssize_t>(snapshots.size());
@@ -1096,13 +1095,9 @@ py::dict semantic_projection_from_native_snapshots(
     // The flattened v8 carrier is the single allocation. When projection
     // originates from NativeDecisionBatch, the item views' base bundle pins
     // both that carrier and the batch owner for the entire view lifetime.
+    // Item views retain only the projection allocation, never the native
+    // batch or its complete audit snapshots.
     py::object item_view_owner = numeric;
-    if (!batch_owner.is_none()) {
-        py::dict owner_bundle;
-        owner_bundle["batch"] = std::move(batch_owner);
-        owner_bundle["numeric"] = numeric;
-        item_view_owner = std::move(owner_bundle);
-    }
     constexpr py::ssize_t global_offset = 70;
     constexpr py::ssize_t entity_width = 42 * 45;
     constexpr py::ssize_t item_offset = global_offset + entity_width;
@@ -1532,6 +1527,28 @@ private:
     std::shared_ptr<NativeDecisionBatch> owner_;
 };
 
+struct NativeDecisionIdentity {
+    std::string engine_instance_id;
+    std::uint64_t episode_id{0};
+    std::uint64_t snapshot_sequence{0};
+    std::size_t player_count{0};
+};
+
+class NativeDecisionIdentityBatch {
+public:
+    explicit NativeDecisionIdentityBatch(std::vector<NativeDecisionIdentity> rows)
+        : rows_(std::move(rows)) {}
+    std::size_t size() const noexcept { return rows_.size(); }
+    const NativeDecisionIdentity& at(py::ssize_t index) const {
+        if (index < 0) index += static_cast<py::ssize_t>(rows_.size());
+        if (index < 0 || index >= static_cast<py::ssize_t>(rows_.size()))
+            throw py::index_error("lobby index fora do NativeDecisionIdentityBatch.");
+        return rows_[static_cast<std::size_t>(index)];
+    }
+private:
+    std::vector<NativeDecisionIdentity> rows_;
+};
+
 class NativeRolloutActionContextBatch {
 public:
     explicit NativeRolloutActionContextBatch(
@@ -1724,6 +1741,23 @@ public:
         return std::make_shared<tft::NativeDecisionContext>(handle.shared_snapshot());
     }
 
+    std::shared_ptr<NativeDecisionIdentityBatch> decision_identity_batch() const {
+        std::vector<NativeDecisionIdentity> rows;
+        rows.reserve(contexts_.size());
+        for (const auto& context : contexts_) {
+            const auto handle = py::cast<NativeAuditSnapshotHandle>(
+                context["native_state_snapshot"]);
+            const auto snapshot = handle.shared_snapshot();
+            rows.push_back(NativeDecisionIdentity{
+                snapshot->engine_instance_id,
+                snapshot->episode_id,
+                snapshot->snapshot_sequence,
+                snapshot->players.size()
+            });
+        }
+        return std::make_shared<NativeDecisionIdentityBatch>(std::move(rows));
+    }
+
     py::dict semantic_projection(const NativeSemanticCatalog& catalog) {
         NativeSemanticSnapshots snapshots;
         snapshots.reserve(contexts_.size());
@@ -1733,8 +1767,7 @@ public:
             snapshots.push_back(handle.shared_snapshot());
         }
         return semantic_projection_from_native_snapshots(
-            snapshots, catalog.entries(), catalog.semantic_contract_hash(),
-            py::cast(shared_from_this()));
+            snapshots, catalog.entries(), catalog.semantic_contract_hash());
     }
 
     py::dict terminal_snapshot(std::size_t index) const {
@@ -1883,7 +1916,7 @@ public:
     py::dict ppo_input(const NativeSemanticCatalog& catalog) {
         py::dict result;
         result["contract_id"] = "tft.native-ppo-input";
-        result["contract_version"] = 1;
+        result["contract_version"] = 2;
         result["kind"] = kind_;
         result["observations"] = observations_;
         result["action_masks"] = action_masks_;
@@ -1893,11 +1926,10 @@ public:
         // not retain this batch or its full native snapshots.
         if (kind_ == "step")
             result["rollout_action_contexts"] = rollout_action_context_batch();
-        // Keep the full native contexts available as a lazy indexed carrier.
-        // Individual NativeDecisionContext wrappers are created only when a
-        // consumer explicitly indexes this sequence.
-        result["decision_contexts"] = std::make_shared<NativeDecisionContextBatch>(
-            shared_from_this());
+        // PPO receives only compact lobby identity. Full immutable audit
+        // contexts remain available through native_context()/lobby_result()
+        // on the cold inspection path and are not pinned by policy tensors.
+        result["decision_identities"] = decision_identity_batch();
         if (kind_ == "step") {
             result["rewards"] = rewards_;
             result["action_rewards"] = action_rewards_;
@@ -2792,6 +2824,17 @@ PYBIND11_MODULE(tft_engine, module) {
         module, "NativeDecisionContextBatch")
         .def("__len__", &NativeDecisionContextBatch::size)
         .def("__getitem__", &NativeDecisionContextBatch::at, py::arg("lobby_index"));
+
+    py::class_<NativeDecisionIdentity>(module, "NativeDecisionIdentity")
+        .def_readonly("engine_instance_id", &NativeDecisionIdentity::engine_instance_id)
+        .def_readonly("episode_id", &NativeDecisionIdentity::episode_id)
+        .def_readonly("snapshot_sequence", &NativeDecisionIdentity::snapshot_sequence)
+        .def_readonly("player_count", &NativeDecisionIdentity::player_count);
+    py::class_<NativeDecisionIdentityBatch, std::shared_ptr<NativeDecisionIdentityBatch>>(
+        module, "NativeDecisionIdentityBatch")
+        .def("__len__", &NativeDecisionIdentityBatch::size)
+        .def("__getitem__", &NativeDecisionIdentityBatch::at,
+            py::arg("lobby_index"), py::return_value_policy::reference_internal);
 
     py::class_<NativeRolloutActionContextBatch, std::shared_ptr<NativeRolloutActionContextBatch>>(
         module, "NativeRolloutActionContextBatch")

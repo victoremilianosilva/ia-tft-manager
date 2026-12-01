@@ -2,7 +2,14 @@
 
 ## Contract
 
-The production decision path consumes `tft.ppo.semantic-native-state.v8` from the native snapshot producer. The projection is computed from the authoritative `NativeAuditSnapshotHandle` held by the native batch; it does not reconstruct per-player dictionaries to calculate semantic features.
+The production decision path consumes `tft.ppo.semantic-native-state.v8` from C++. The semantic projector reads only the player, strategy, unit and item facts required by v8; it does not serialize audit events, combat logs, shared-pool diagnostics or anti-loop history into the policy carrier.
+
+The native batch keeps two distinct ownership paths:
+
+- **Hot PPO projection:** contiguous numeric/ID carriers, semantic hashes, compact per-player identity rows, and a per-lobby `NativeDecisionIdentityBatch`. Item blocks are views whose NumPy base is the numeric carrier itself. None of these objects owns or pins `NativeDecisionBatch` or an `AuditSnapshot`.
+- **Cold audit context:** the complete immutable `NativeAuditSnapshotHandle`, exposed only through explicit inspection APIs such as `native_context()`, `lobby_result()` and `action_context()`. It retains all public fields, event history, provenance and diagnostics.
+
+The Engine still captures the full `AuditSnapshot` at its observation boundary to preserve the existing `ResetResult`/`StepResult` and public audit contracts. The separation prevents PPO tensors and Rollout from extending that full snapshot's lifetime; it does not claim that the Engine stopped producing the public snapshot.
 
 The v8 numeric carrier is contiguous `float32` with shape `[lobby_count, 8, 7958]`. Its layout remains:
 
@@ -27,18 +34,36 @@ The native binding exposes six named item feature blocks as read-only NumPy view
 
 The `anvil_state` view has shape `[3]` per player. Every block shares the numeric carrier allocation and retains it through its NumPy base owner. Because lobby/player rows are separated by the full 7958-feature row stride, these views are intentionally strided and are not globally C-contiguous. Their inner feature dimensions retain their canonical row-major strides. The Trainer validates dtype, shape, read-only status, exact strides and shared memory before flattening lobby/player dimensions; flattening must not introduce a copy.
 
-The carrier is materialized once as `float32` for the Torch-facing contract. This does not claim that CPU→device transfer is zero-copy.
+The carrier is materialized once as `float32` for the Torch-facing contract. This does not claim that CPU→device transfer is zero-copy. Item-block views retain only this numeric allocation as their base; they do not retain the native batch or its cold audit snapshots.
 
 ## Identity and hashes
 
 The producer returns:
-- decision identity (engine instance, episode, snapshot sequence, player decision sequence, player and round);
+- per-player decision identity (engine instance, episode, snapshot sequence, player decision sequence, player and round);
+- one compact per-lobby decision identity (engine instance, episode, snapshot sequence and player count) for Rollout correlation;
 - physical entity identity (42 occupancy flags, UUIDs and five shop-offer revisions);
 - item-state identity and item catalog fingerprint;
 - strategic-owner provenance;
 - semantic SHA-256 hashes.
 
+The full audit context is not part of `tft.native-ppo-input` v2. That payload carries `decision_identities`, not `decision_contexts`; the full snapshot remains accessible through the cold native batch API. Rollout validates compact identity against semantic player identity and does not retain a full next-state snapshot.
+
 Canonical JSON uses sorted object keys, compact separators and UTF-8 strings without ASCII escaping, matching the Python reference. Shared Python/C++ fixtures cover Unicode, empty arrays, null optionals, integer limits and float formatting. The snapshot parity test compares full numeric rows, champion IDs, trait IDs, semantic hashes and identities.
+
+## Field-to-consumer matrix
+
+| Field family | Native producer | Hot PPO / Rollout consumer | Cold audit / diagnostic consumer |
+| --- | --- | --- | --- |
+| Engine/episode/snapshot/player sequences | TFTEngine decision boundary | Semantic identity rows; compact per-lobby decision identity | Full snapshot envelope and provenance |
+| HP, economy, placement, round/stage and board metrics | Native player facts | v8 numeric projection | Viewer and audit snapshot |
+| Board, bench, shop, unit UUIDs, traits and champion IDs | Native unit/player facts | v8 entity projection, IDs and entity identity | Full player snapshot and diagnostics |
+| Strategy ownership, priorities, lineup and opportunity costs | Strategic owner snapshot | v8 features, semantic hash and provenance | Full strategic audit record |
+| Item inventory, components, recipes, target fit and anvil | Native item engine/player facts | v8 item features, item identity and catalog fingerprint | Full item ownership/audit record |
+| Action traces, outcomes and temporal events | Native StepResult event producers | Compact rollout action sidecar for transition validation | Full ActionContext and event diagnostics |
+| Combat damage/attack/death, economy resolution and PvP credit events | Engine/combat event ledgers | Not copied into semantic policy features | Full AuditSnapshot and audit consumers |
+| Shared champion pool and anti-loop history | Pool and AntiLoop owners | Not copied into semantic policy features | Full AuditSnapshot / NativeDecisionContext |
+
+Static catalog fingerprints and trait IDs are cached by immutable catalog identity. The per-projection ItemFitCache token validates each unit profile once per projection generation; a later generation revalidates the profile before reusing cached fits.
 
 ## Production and reference paths
 

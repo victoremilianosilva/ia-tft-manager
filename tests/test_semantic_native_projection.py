@@ -103,6 +103,19 @@ def test_native_semantic_v8_projection_matches_python_oracle_exactly():
         native = env._last_native_batch.semantic_projection(
             _native_catalog(catalog_map, contract)
         )
+        ppo_payload = env._last_native_batch.ppo_input(
+            _native_catalog(catalog_map, contract)
+        )
+        assert ppo_payload["contract_version"] == 2
+        assert "decision_contexts" not in ppo_payload
+        decision_identity = ppo_payload["decision_identities"][0]
+        assert decision_identity.engine_instance_id == native["identities"][0]["engine_instance_id"]
+        assert decision_identity.episode_id == native["identities"][0]["episode_id"]
+        assert decision_identity.snapshot_sequence == native["identities"][0]["decision_sequence"]
+        assert decision_identity.player_count == 8
+        cold_context = env._last_native_batch.native_context(0)
+        assert cold_context.engine_instance_id == decision_identity.engine_instance_id
+        assert cold_context.snapshot_sequence == decision_identity.snapshot_sequence
         oracle = [
             project_native_player_state(row, catalog_map)
             for row in oracle_rows
@@ -179,9 +192,7 @@ def test_native_semantic_v8_projection_matches_python_oracle_exactly():
         # direct carrier reference is released.
         retained_components = item_blocks["components"]
         view_owner = retained_components.base
-        assert isinstance(view_owner, dict)
-        assert view_owner["batch"] is env._last_native_batch
-        assert view_owner["numeric"] is native["numeric"]
+        assert view_owner is native["numeric"]
         del native["numeric"]
         assert retained_components.shape == (1, 8, 10)
         assert np.isfinite(retained_components).all()
