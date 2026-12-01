@@ -1039,7 +1039,7 @@ private:
 };
 
 template <typename SnapshotAt>
-py::dict semantic_projection_from_native_snapshots(
+py::dict semantic_projection_from_native_carriers(
     std::size_t snapshot_count,
     SnapshotAt&& snapshot_at,
     const std::map<std::string, std::int32_t>& catalog,
@@ -1785,7 +1785,7 @@ public:
             return semantic_projection_cache_;
         }
 
-        auto projected = semantic_projection_from_native_snapshots(
+        auto projected = semantic_projection_from_native_carriers(
             contexts_.size(),
             [this](std::size_t lobby_index) -> const tft::SemanticProjectionCarrier& {
                 const py::object handle_owner =

@@ -90,7 +90,9 @@ The contract remains v8. Numeric feature order, normalization, champion IDs, nor
 
 ## Issue #604 — audit boundary and implementation sequence
 
-The semantic carrier declarations and parity fixtures are not the production path yet. At the current boundary, `ResetResult` and `StepResult` publish a complete `AuditSnapshot`; `NativeDecisionBatch::semantic_projection()` opens that snapshot handle and passes it to `semantic_v8::project_player`. The fixture adapter in `test_semantic_projection_v8.cpp` proves the row contract, but does not prove Engine capture or PPO consumption from a carrier.
+`ResetResult` and `StepResult` now publish two immutable products from the same decision boundary. `TFTEngine::get_audit_snapshot(SemanticProjectionCarrier*)` fills the policy carrier directly from `Impl` / `PlayerEnv` facts while it fills the full audit record; it does not adapt a completed `AuditSnapshot` into a carrier. `NativeDecisionBatch` retains a separate `shared_ptr<const SemanticProjectionCarrier>` and `semantic_projection()` consumes that handle. The complete `AuditSnapshot` remains available on the cold inspection path. The parity test now compares Engine-produced reset and step carriers against the audit projection for all eight players, including hashes, item identity, numeric values and entity identity.
+
+**Remaining cost in #604:** reset/step still construct the complete `AuditSnapshot` at publication. This change removes the PPO dependency on that snapshot but does not yet eliminate its eager allocation. The next implementation slice must make full audit capture lazy/explicit without weakening the immutable inspection contract or losing the exact decision-boundary data.
 
 ### Consumer classification
 
