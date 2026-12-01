@@ -938,6 +938,7 @@ public:
 
     std::array<PlayerActionMasks, kPlayersPerLobby>
     get_action_masks() const;
+    SemanticProjectionCarrier get_semantic_projection() const;
     AuditSnapshot get_audit_snapshot() const;
     AuditSnapshot get_audit_snapshot(SemanticProjectionCarrier* semantic_carrier) const;
 

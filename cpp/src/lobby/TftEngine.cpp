@@ -5590,7 +5590,8 @@ ResetResult TFTEngine::reset(
         result.player_decision_sequences[i] = ++impl_->player_decision_sequences[i];
     }
     auto decision_state = std::make_shared<NativeDecisionState>();
-    decision_state->audit_snapshot = get_audit_snapshot(&decision_state->semantic_projection);
+    decision_state->semantic_projection = get_semantic_projection();
+    decision_state->audit_snapshot = get_audit_snapshot();
     result.native_decision_state = std::move(decision_state);
 
     return result;
@@ -6338,7 +6339,8 @@ StepResult TFTEngine::step(
     result.stage = impl_->stage;
     result.alive_players = impl_->alive_players;
     auto decision_state = std::make_shared<NativeDecisionState>();
-    decision_state->audit_snapshot = get_audit_snapshot(&decision_state->semantic_projection);
+    decision_state->semantic_projection = get_semantic_projection();
+    decision_state->audit_snapshot = get_audit_snapshot();
     result.native_decision_state = std::move(decision_state);
     for (const auto& event : impl_->temporal_history) {
         if (event.global_sequence > temporal_sequence_before_step)
@@ -6527,6 +6529,386 @@ std::vector<std::string> TFTEngine::get_composition_diagnostics_jsonl() const {
     result.reserve(ordered.size());
     for (const auto& snapshot : ordered) result.push_back(snapshot.dump());
     return result;
+}
+
+SemanticProjectionCarrier TFTEngine::get_semantic_projection() const {
+    if (!impl_) {
+        throw std::runtime_error("TFTEngine nao possui estado interno.");
+    }
+    impl_->ensure_open();
+
+    SemanticProjectionCarrier projection{};
+    projection.engine_instance_id = impl_->engine_instance_id;
+    projection.episode_id = impl_->episode_id;
+    projection.snapshot_sequence = impl_->decision_sequence;
+    projection.player_decision_sequences = impl_->player_decision_sequences;
+    projection.round = impl_->round + 1;
+    projection.stage = impl_->stage;
+
+    // The semantic path owns its own projection. It does not construct or
+    // traverse AuditSnapshot, temporal history, combat events, pool diagnostics,
+    // anti-loop history, or audit-only item retirement records.
+    const auto describe_unit = [this](
+        const UnitInstance* unit, bool on_board, std::size_t slot
+    ) {
+        AuditUnitSnapshot result{};
+        if (!unit) return result;
+        result.occupied = true;
+        result.champion_internal_id = unit->champion_internal_id;
+        result.champion_id = unit->champion_id;
+        result.uuid = unit->uuid;
+        result.star = unit->star;
+        const auto* definition = impl_->catalog->find_by_id(unit->champion_internal_id);
+        result.cost = definition ? definition->cost : 0;
+        if (definition) {
+            result.trait_names = definition->traits;
+            result.role = std::clamp(native_observation_role(*unit, *definition), 0, 4);
+            const auto& stats = definition->stats;
+            const auto& combat = definition->combat_profile;
+            result.attack_damage = combat.attack_damage > 0.0
+                ? combat.attack_damage : stats.attack_damage;
+            result.attack_speed = combat.attack_speed > 0.0
+                ? combat.attack_speed : stats.attack_speed;
+            result.max_health = combat.max_hp > 0.0
+                ? combat.max_hp : stats.max_hp;
+            result.armor = stats.armor;
+            result.magic_resist = stats.magic_resist;
+        }
+        result.item_ids.reserve(unit->items.size());
+        for (const auto& item : unit->items) result.item_ids.push_back(item.api_name);
+        (void)on_board;
+        (void)slot;
+        return result;
+    };
+
+    // decision_sequence is the cache batch identity: a player's item profiles
+    // can only change when the engine publishes a new decision boundary.
+    const auto profile_batch_id = std::max<std::uint64_t>(1, impl_->decision_sequence);
+    for (std::size_t i = 0; i < kPlayersPerLobby; ++i) {
+        const auto& source = impl_->player_envs[i];
+        auto& target = projection.players[i];
+        auto& strategic = target.strategic_state;
+
+        target.player_id = static_cast<std::int32_t>(i);
+        target.hp = source.info.hp;
+        target.damage_taken = source.info.damage_taken;
+        target.alive = source.info.alive;
+        target.wins = source.info.wins;
+        target.losses = source.info.losses;
+        target.placement = source.info.placement;
+        target.opponent_id = source.info.opponent_id;
+        target.gold = source.economy.gold;
+        target.level = source.economy.level;
+        target.xp = source.economy.xp;
+        target.win_streak = source.economy.win_streak;
+        target.loss_streak = source.economy.loss_streak;
+        target.gold_before_interest = source.economy.gold_before_interest;
+        target.interest_if_resolved_now =
+            impl_->economy_engine.get_interest(source.economy.gold);
+
+        // Keep the same live board evaluation used by the audit projection.
+        const auto board_eval = impl_->board_evaluation(i);
+        target.board_quality_score = board_eval.total_score;
+        target.board_positional_score = board_eval.positional_score;
+        target.board_structural_score = board_eval.structural_score;
+        target.board_exposed_carries = board_eval.exposed_carry_count;
+        target.board_frontline_count = board_eval.frontline_count;
+        target.board_isolated_frontline_count = board_eval.isolated_frontline_count;
+        target.board_important_bench_units_unplayed =
+            board_eval.important_bench_units_unplayed;
+        target.board_frontline_lane_count = board_eval.frontline_lane_count;
+        target.board_exposed_main_carries = board_eval.exposed_main_carry_count;
+        target.board_fragile_frontline_count = board_eval.fragile_frontline_count;
+        target.board_missing_frontline_count = board_eval.missing_frontline_count;
+        target.board_missing_backline_count = board_eval.missing_backline_count;
+        target.board_active_trait_count = board_eval.active_trait_count;
+        target.board_strategic_fit_score = board_eval.strategic_fit_score;
+        target.board_unit_quality_score = board_eval.unit_quality_score;
+        target.board_trait_coherence_score = board_eval.trait_coherence_score;
+        target.actions_taken_this_round = source.actions_taken_this_round;
+        target.board_move_age = source.board_move_age;
+
+        strategic.episode_id = impl_->episode_id;
+        strategic.player_decision_sequence = impl_->player_decision_sequences[i];
+        strategic.strategic_context_sequence = impl_->strategic_context_sequences[i];
+        strategic.strategic_refresh_failed =
+            !impl_->strategic_refresh_failure_reasons[i].empty();
+        strategic.strategic_refresh_failure_reason =
+            impl_->strategic_refresh_failure_reasons[i];
+        const auto& planner_runtime = impl_->composition_intelligence_players[i];
+        strategic.planner_outputs_valid = planner_runtime.planner_outputs_valid;
+        strategic.planner_output_sequence = planner_runtime.lineup.sequence;
+        strategic.opportunity_costs = impl_->strategic_opportunity_costs[i];
+        strategic.opportunity_cost_available = !strategic.opportunity_costs.empty();
+
+        if (planner_runtime.planner_outputs_valid) {
+            for (const auto& priority : planner_runtime.unit_priorities.units) {
+                strategic.unit_priorities.push_back({
+                    priority.champion_id,
+                    static_cast<std::int32_t>(priority.intent),
+                    static_cast<std::int32_t>(priority.relation),
+                    priority.priority,
+                    priority.target_star,
+                    priority.sale_restricted,
+                    std::isfinite(priority.confidence)
+                        ? std::clamp(priority.confidence, 0.0, 1.0) : 0.0
+                });
+            }
+            for (const auto& slot : planner_runtime.lineup.selected_board)
+                strategic.lineup_selected_unit_ids.push_back(slot.champion_id);
+            strategic.lineup_entry_unit_ids = planner_runtime.lineup.entries;
+            strategic.lineup_exit_unit_ids = planner_runtime.lineup.exits;
+            strategic.lineup_deferred_unit_ids =
+                planner_runtime.lineup.deferred_target_ids;
+        }
+        strategic.player_id = static_cast<std::int32_t>(i);
+        strategic.round = projection.round;
+
+        std::unordered_map<std::int32_t, std::array<std::int32_t, 4>> owned_by_star;
+        const auto count_owned_copy = [&owned_by_star](
+            const std::optional<UnitInstance>& unit
+        ) {
+            if (!unit) return;
+            const auto star = static_cast<std::size_t>(std::clamp(unit->star, 1, 3));
+            ++owned_by_star[unit->champion_internal_id][star];
+        };
+        for (const auto& unit : source.board) count_owned_copy(unit);
+        for (const auto& unit : source.bench) count_owned_copy(unit);
+        std::vector<std::int32_t> copy_progress_ids;
+        copy_progress_ids.reserve(owned_by_star.size());
+        for (const auto& [champion_id, _] : owned_by_star)
+            copy_progress_ids.push_back(champion_id);
+        std::sort(copy_progress_ids.begin(), copy_progress_ids.end());
+        for (const auto champion_id : copy_progress_ids) {
+            const auto& counts = owned_by_star.at(champion_id);
+            std::int32_t highest_star = 3;
+            while (highest_star > 0 &&
+                   counts[static_cast<std::size_t>(highest_star)] == 0)
+                --highest_star;
+            strategic.unit_copy_progress.push_back(AuditUnitCopyProgressSnapshot{
+                champion_id,
+                strategy::owned_star_equivalent_copies(counts),
+                strategy::copies_toward_next_star(counts, highest_star),
+                highest_star
+            });
+        }
+
+        const auto active_composition =
+            impl_->composition_intelligence_players[i].active.current();
+        if (active_composition && active_composition->version > 0 &&
+            !active_composition->candidate.composition_id.empty()) {
+            const auto& candidate = active_composition->candidate;
+            strategic.active_composition_valid = true;
+            strategic.active_composition_id = candidate.composition_id;
+            strategic.active_composition_version = active_composition->version;
+            for (const auto& unit : candidate.units) {
+                strategic.active_unit_ids.push_back(unit.champion_id);
+                if (unit.core)
+                    strategic.active_core_unit_ids.push_back(unit.champion_id);
+            }
+        }
+
+        const auto& commitment = impl_->strategic_planner_commitments[i];
+        if (!commitment.composition_direction.empty()) {
+            strategic.direction_valid = true;
+            strategic.direction_identity = commitment.composition_direction;
+        }
+        if (impl_->strategic_runtimes[i]) {
+            const auto& anchors = impl_->strategic_runtimes[i]->machine().anchors();
+            if (anchors.direction_anchor.is_valid()) {
+                strategic.direction_valid = true;
+                strategic.direction_identity = anchors.direction_anchor.identity;
+                strategic.direction_reference_unit_ids =
+                    anchors.direction_anchor.reference_unit_ids;
+            }
+            if (anchors.pivot_candidate.is_valid()) {
+                strategic.pivot_candidate_valid = true;
+                strategic.pivot_candidate_identity = anchors.pivot_candidate.identity;
+                strategic.pivot_target_composition_identity =
+                    anchors.pivot_candidate.target_composition_identity;
+                strategic.pivot_source_composition_version =
+                    anchors.pivot_candidate.source_composition_version;
+                strategic.pivot_reference_unit_ids =
+                    anchors.pivot_candidate.reference_unit_ids;
+            }
+        }
+
+        for (std::size_t slot = 0; slot < kBoardSlots; ++slot) {
+            target.board[slot] = describe_unit(
+                source.board[slot] ? &*source.board[slot] : nullptr, true, slot);
+        }
+        for (std::size_t slot = 0; slot < kBenchSlots; ++slot) {
+            target.bench[slot] = describe_unit(
+                source.bench[slot] ? &*source.bench[slot] : nullptr, false, slot);
+        }
+        for (std::size_t slot = 0; slot < kShopSlots; ++slot) {
+            target.shop[slot] = describe_unit(
+                source.shop->get_unit(static_cast<std::int32_t>(slot)), false, slot);
+            target.shop_offer_revisions[slot] = source.shop->offer_revisions()[slot];
+        }
+
+        if (!source.item_engine) continue;
+        target.item_components = source.item_engine->components();
+        target.item_inventory = source.item_engine->inventory();
+        for (std::size_t slot = 0; slot < source.board.size(); ++slot) {
+            if (!source.board[slot] || source.board[slot]->uuid.empty()) continue;
+            for (const auto& item : source.board[slot]->items)
+                target.equipped_items.push_back(AuditEquippedItemSnapshot{
+                    source.board[slot]->uuid, "board",
+                    static_cast<std::int32_t>(slot), item.api_name});
+        }
+        for (std::size_t slot = 0; slot < source.bench.size(); ++slot) {
+            if (!source.bench[slot] || source.bench[slot]->uuid.empty()) continue;
+            for (const auto& item : source.bench[slot]->items)
+                target.equipped_items.push_back(AuditEquippedItemSnapshot{
+                    source.bench[slot]->uuid, "bench",
+                    static_cast<std::int32_t>(slot), item.api_name});
+        }
+        if (impl_->item_catalog) {
+            for (const auto& component : impl_->item_catalog->components)
+                target.item_component_catalog.push_back(component.first);
+        }
+        if (const auto* pending = source.item_engine->pending_anvil()) {
+            target.pending_anvil = true;
+            target.pending_anvil_sequence = pending->sequence;
+            target.pending_anvil_kind = static_cast<std::int32_t>(pending->kind);
+            target.pending_anvil_options = pending->options;
+        }
+
+        if (!impl_->item_catalog) continue;
+        const auto& item_catalog = *impl_->item_catalog;
+        for (std::size_t component = 0; component < 10; ++component) {
+            double count = 0.0;
+            if (component < item_catalog.components.size()) {
+                const auto& id = item_catalog.components[component].first;
+                count = static_cast<double>(std::count(
+                    source.item_engine->components().begin(),
+                    source.item_engine->components().end(), id));
+            }
+            target.item_component_features[component] =
+                static_cast<float>(std::clamp(count / 6.0, 0.0, 1.0));
+        }
+        for (std::size_t slot = 0; slot < 9; ++slot) {
+            if (slot >= source.item_engine->inventory().size()) continue;
+            if (const auto* definition =
+                    source.item_engine->find(source.item_engine->inventory()[slot])) {
+                target.item_inventory_features[slot] =
+                    encode_item_semantic_features(*definition);
+            }
+        }
+        target.item_recipe_features = impl_->recipe_observation_features;
+
+        const auto profiles = impl_->semantic_item_unit_profiles(i);
+        std::unordered_map<std::string, const items::UnitProfile*> profile_by_uuid;
+        profile_by_uuid.reserve(profiles.size());
+        for (const auto& profile : profiles)
+            profile_by_uuid.emplace(profile.uuid, &profile);
+        std::array<const items::UnitProfile*, kBoardSlots + kBenchSlots>
+            profile_by_target{};
+        for (std::size_t slot = 0; slot < kBoardSlots; ++slot) {
+            if (!source.board[slot]) continue;
+            const auto found = profile_by_uuid.find(source.board[slot]->uuid);
+            if (found != profile_by_uuid.end()) profile_by_target[slot] = found->second;
+        }
+        for (std::size_t slot = 0; slot < kBenchSlots; ++slot) {
+            if (!source.bench[slot]) continue;
+            const auto found = profile_by_uuid.find(source.bench[slot]->uuid);
+            if (found != profile_by_uuid.end())
+                profile_by_target[kBoardSlots + slot] = found->second;
+        }
+        auto& fit_cache = impl_->strategic_item_fit_caches[i];
+        if (!fit_cache || !fit_cache->uses(source.item_engine.get())) {
+            fit_cache = std::make_unique<items::ItemFitCache>(source.item_engine.get());
+        }
+        for (std::size_t item_slot = 0; item_slot < 9; ++item_slot) {
+            if (item_slot >= source.item_engine->inventory().size()) continue;
+            const auto& item_id = source.item_engine->inventory()[item_slot];
+            for (std::size_t target_slot = 0;
+                 target_slot < profile_by_target.size(); ++target_slot) {
+                const auto* profile = profile_by_target[target_slot];
+                if (!profile) continue;
+                const double fit = fit_cache->get(item_id, *profile, profile_batch_id);
+                target.item_inventory_target_fit[item_slot][target_slot] =
+                    static_cast<float>(std::clamp(fit / 50.0, 0.0, 1.0));
+            }
+        }
+
+        std::array<bool, 100> recipe_available{};
+        for (std::size_t first = 0; first < 10; ++first) {
+            for (std::size_t second = first; second < 10; ++second) {
+                bool available = false;
+                if (first < item_catalog.components.size() &&
+                    second < item_catalog.components.size()) {
+                    available = source.item_engine->can_craft(
+                        item_catalog.components[first].first,
+                        item_catalog.components[second].first);
+                }
+                recipe_available[first * 10 + second] = available;
+                recipe_available[second * 10 + first] = available;
+            }
+        }
+        for (std::size_t recipe = 0; recipe < 100; ++recipe) {
+            const auto& item_id = impl_->recipe_observation_item_ids[recipe];
+            if (!recipe_available[recipe] || item_id.empty()) continue;
+            for (std::size_t target_slot = 0;
+                 target_slot < profile_by_target.size(); ++target_slot) {
+                const auto* profile = profile_by_target[target_slot];
+                if (!profile) continue;
+                const double fit = fit_cache->get(item_id, *profile, profile_batch_id);
+                target.item_recipe_target_fit[recipe][target_slot] =
+                    static_cast<float>(std::clamp(fit / 50.0, 0.0, 1.0));
+            }
+        }
+
+        if (const auto* pending = source.item_engine->pending_anvil()) {
+            for (std::size_t option_index = 0;
+                 option_index < pending->options.size() && option_index < 9;
+                 ++option_index) {
+                const auto& option_id = pending->options[option_index];
+                auto& features = target.pending_anvil_option_features[option_index];
+                double best_fit = 0.0;
+                if (pending->kind == items::ItemAnvilKind::COMPONENT) {
+                    const auto component = std::find_if(
+                        item_catalog.components.begin(), item_catalog.components.end(),
+                        [&](const auto& entry) { return entry.first == option_id; });
+                    if (component != item_catalog.components.end()) {
+                        const auto component_index = static_cast<std::size_t>(
+                            std::distance(item_catalog.components.begin(), component));
+                        if (component_index < 10) features[component_index] = 1.0f;
+                    }
+                    for (const auto& candidate_item : item_catalog.items) {
+                        if (candidate_item.recipe_components[0] != option_id &&
+                            candidate_item.recipe_components[1] != option_id) continue;
+                        for (const auto& profile : profiles)
+                            best_fit = std::max(best_fit,
+                                fit_cache->get(candidate_item.id, profile, profile_batch_id));
+                    }
+                } else if (const auto* definition = source.item_engine->find(option_id)) {
+                    const std::array<double, 10> stats{
+                        definition->attack_damage / 100.0,
+                        definition->attack_speed / 2.0,
+                        definition->ability_power / 100.0,
+                        definition->critical_strike_chance,
+                        definition->critical_strike_damage / 2.0,
+                        definition->max_health / 2000.0,
+                        definition->armor / 100.0,
+                        definition->magic_resist / 100.0,
+                        definition->omnivamp,
+                        definition->damage_amplification
+                    };
+                    for (std::size_t stat = 0; stat < stats.size(); ++stat)
+                        features[stat] = static_cast<float>(
+                            std::clamp(stats[stat], 0.0, 1.0));
+                    for (const auto& profile : profiles)
+                        best_fit = std::max(best_fit,
+                            fit_cache->get(option_id, profile, profile_batch_id));
+                }
+                features[10] = static_cast<float>(
+                    std::clamp(best_fit / 20.0, 0.0, 1.0));
+            }
+        }
+    }
+    return projection;
 }
 
 AuditSnapshot TFTEngine::get_audit_snapshot() const {
