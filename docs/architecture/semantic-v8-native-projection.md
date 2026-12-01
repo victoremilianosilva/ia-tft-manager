@@ -86,3 +86,33 @@ The contract remains v8. Numeric feature order, normalization, champion IDs, nor
 - Python iteration remains for per-player identity/metadata envelopes and Rollout ownership/validation. It does not traverse board/bench/shop slots or reconstruct item/global/entity feature values. The native C++ producer owns those loops.
 - Rollout storage intentionally copies each transition into its time-indexed owned tensors. Minibatch indexing then gathers the selected training rows. Those are temporal-storage and optimization-boundary copies, not duplicate semantic projection buffers.
 - The Python semantic projector and its scalar/list construction remain reference-oracle code for tests and compatibility fixtures; native production environments fail closed rather than entering that fallback.
+
+
+## Issue #604 — audit boundary and implementation sequence
+
+The semantic carrier declarations and parity fixtures are not the production path yet. At the current boundary, `ResetResult` and `StepResult` publish a complete `AuditSnapshot`; `NativeDecisionBatch::semantic_projection()` opens that snapshot handle and passes it to `semantic_v8::project_player`. The fixture adapter in `test_semantic_projection_v8.cpp` proves the row contract, but does not prove Engine capture or PPO consumption from a carrier.
+
+### Consumer classification
+
+| Data group | Semantic v8 / PPO | Viewer, audit, or explicit inspection | Required treatment |
+| --- | --- | --- | --- |
+| Engine/episode/decision identity, player decision sequence, round/stage | Yes | Yes | Capture in both contracts at the same decision boundary; preserve exact values. |
+| Player economy, placement/opponent, board diagnostics and move ages | Yes | Yes | Capture only the v8 fields in the policy carrier; retain the complete player snapshot for inspection. |
+| Board, bench, shop identities and shop offer revisions | Yes | Yes | Preserve slot order, UUIDs, champion IDs, traits and revisions exactly. |
+| Strategic owner contract, composition/direction/pivot, planner rows and provenance | Yes | Yes | Preserve contract id/version, producer, namespace, sequence binding and all hash inputs. |
+| Item inventory, equipped items, catalog IDs, anvil and precomputed feature blocks | Yes | Yes | Keep the exact v8 feature layout and item-state identity. Share immutable catalog-derived values only with an explicit catalog-version owner. |
+| Anti-loop histories and visit/move evidence | No | Yes | Keep exclusively in the full audit snapshot. |
+| Temporal history and causal anchors | No | Yes | Keep exclusively in the full audit snapshot. |
+| Combat damage/attack/death and economy/PvP resolution events | No | Yes | Keep exclusively in the full audit snapshot. |
+| Shared champion pool and catalog diagnostics | No | Yes | Keep exclusively in the full audit snapshot unless a separately specified policy consumer is found. |
+
+### Required production sequence
+
+1. Extract the v8 field production into a shared, typed per-player builder whose destination is a semantic row. The builder must read the live Engine state and must not call `get_audit_snapshot()` or construct an `AuditPlayerSnapshot` as an intermediate.
+2. Invoke that builder once at the exact reset/step observation boundary and publish an immutable `SemanticProjectionCarrier` alongside the full audit snapshot. Both objects must carry the same Engine/episode/decision identity.
+3. Retain the full `AuditSnapshot` unchanged for Viewer, audit, terminal inspection and public context APIs.
+4. Change `NativeDecisionBatch` to own the immutable semantic carrier independently and route only PPO semantic projection through it. Keep audit handles on the cold inspection path.
+5. Replace test-only carrier adapters with Engine-produced carrier tests. Compare v8 hash, item catalog hash, item-state identity, numeric values, champion/trait IDs, unit identities and revisions for ordinary, empty and boundary states.
+6. Add lifetime/owner tests for carrier-backed views and run all four required workflows. Do not benchmark or close #604 in this sequence.
+
+A conversion from `AuditSnapshot` to `SemanticProjectionCarrier` at the binding boundary is explicitly not an acceptable implementation: it preserves the full snapshot allocation and merely moves the copy.
