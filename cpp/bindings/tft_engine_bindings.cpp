@@ -1719,7 +1719,7 @@ public:
             }
             const bool include_inspection_context =
                 row.native_decision_state &&
-                row.native_decision_state->audit_snapshot.has_value();
+                static_cast<bool>(row.native_decision_state->audit_snapshot);
             py::dict context = step_to_dict(
                 std::move(row), false, false, true, include_inspection_context);
             if (!context.contains("rollout_action_context"))
