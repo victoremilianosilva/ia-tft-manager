@@ -95,7 +95,8 @@ inline double normalized_feature(double value, double denominator) {
 inline double nonnegative(std::int32_t value) {
     return static_cast<double>(std::max(value, 0));
 }
-inline json priority_json(const std::vector<AuditUnitStrategicPrioritySnapshot>& rows) {
+template <typename Rows>
+inline json priority_json(const Rows& rows) {
     json out = json::array();
     for (const auto& row : rows) {
         out.push_back({
@@ -110,7 +111,8 @@ inline json priority_json(const std::vector<AuditUnitStrategicPrioritySnapshot>&
     }
     return out;
 }
-inline json opportunity_json(const std::vector<AuditUnitOpportunityCostSnapshot>& rows) {
+template <typename Rows>
+inline json opportunity_json(const Rows& rows) {
     json out = json::array();
     for (const auto& row : rows) {
         out.push_back({
@@ -125,7 +127,8 @@ inline json opportunity_json(const std::vector<AuditUnitOpportunityCostSnapshot>
     }
     return out;
 }
-inline json equipped_json(const std::vector<AuditEquippedItemSnapshot>& rows) {
+template <typename Rows>
+inline json equipped_json(const Rows& rows) {
     json out = json::array();
     for (const auto& row : rows) {
         out.push_back({
@@ -273,7 +276,8 @@ inline Projection project_player(
         throw std::runtime_error("unavailable semantic planner outputs contain priority or lineup rows");
     }
 
-    std::unordered_map<std::int32_t, AuditUnitStrategicPrioritySnapshot> priorities;
+    using PriorityRow = typename std::decay_t<decltype(strategic.unit_priorities)>::value_type;
+    std::unordered_map<std::int32_t, PriorityRow> priorities;
     for (const auto& row : strategic.unit_priorities) {
         if (row.champion_internal_id < 0 || row.priority < 0 || row.intent < 0 || row.intent > 6 ||
             row.target_star < 0 || row.target_star > 3 || !std::isfinite(row.confidence) ||
@@ -281,7 +285,8 @@ inline Projection project_player(
             !priorities.emplace(row.champion_internal_id, row).second)
             throw std::runtime_error("invalid or duplicate semantic unit priority");
     }
-    std::unordered_map<std::int32_t, AuditUnitOpportunityCostSnapshot> opportunities;
+    using OpportunityRow = typename std::decay_t<decltype(strategic.opportunity_costs)>::value_type;
+    std::unordered_map<std::int32_t, OpportunityRow> opportunities;
     for (const auto& row : strategic.opportunity_costs) {
         if (row.champion_internal_id < 0 || !std::isfinite(row.value) || row.value < 0.0 ||
             !std::isfinite(row.uncertainty) || row.uncertainty < 0.0 || row.uncertainty >= 1.0 ||
@@ -349,7 +354,8 @@ inline Projection project_player(
     target.insert(entry.begin(), entry.end());
     target.insert(deferred.begin(), deferred.end());
 
-    std::unordered_map<std::int32_t, AuditUnitCopyProgressSnapshot> progress;
+    using CopyProgressRow = typename std::decay_t<decltype(strategic.unit_copy_progress)>::value_type;
+    std::unordered_map<std::int32_t, CopyProgressRow> progress;
     for (const auto& row : strategic.unit_copy_progress) {
         if (row.champion_internal_id < 0 || row.highest_star < 1 || row.highest_star > 3 ||
             row.owned_copy_equivalent < 1 || row.owned_copy_equivalent > 9 ||
