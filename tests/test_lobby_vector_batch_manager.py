@@ -290,7 +290,7 @@ def test_lobby_vector_batch_reset_failure_invalidates_all_wrappers_and_recovers(
     real_manager = batch._batch_manager
 
     class FailingResetManager:
-        def reset(self, *, seed=None):
+        def reset(self, *, seed=None, capture_audit_snapshot=True):
             raise RuntimeError("synthetic batch reset failure")
 
     try:
