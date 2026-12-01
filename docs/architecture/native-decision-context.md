@@ -2,7 +2,7 @@
 
 ## Ownership and correlation
 
-`NativeDecisionBatch.native_context(lobby_index)` returns a typed C++ context backed by the exact immutable `AuditSnapshot` captured with the lobby's observation and action masks. The batch retains the same `shared_ptr<const AuditSnapshot>` already created by `NativeAuditSnapshotHandle`; it does not create a second snapshot copy or query the champion pool independently.
+`NativeDecisionBatch.native_context(lobby_index)` returns a typed C++ context backed by the exact immutable `AuditSnapshot` captured with the lobby's observation and action masks. It is available when the batch was created with audit capture enabled (the default for direct Engine/Viewer use); semantic-only PPO batches intentionally omit the audit owner and reject this cold inspection accessor. The batch retains the same `shared_ptr<const AuditSnapshot>` already created by `NativeAuditSnapshotHandle`; it does not create a second snapshot copy or query the champion pool independently.
 
 The context exposes one shared pool per lobby and eight player records. Each player record is selected by stable seat index and retains the original board (28 slots), bench (9 slots), and shop (5 slots), including unoccupied slots, catalog IDs, physical UUIDs, static trait membership, stats, equipped-item ownership, item inventory, pending anvil data and native strategic-owner state.
 
