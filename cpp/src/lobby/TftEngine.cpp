@@ -6943,7 +6943,7 @@ AuditSnapshot TFTEngine::get_audit_snapshot() const {
                          target_slot < profile_by_target.size(); ++target_slot) {
                         const auto* profile = profile_by_target[target_slot];
                         if (!profile) continue;
-                        const double fit = fit_cache->get(item_id, *profile);
+                        const double fit = fit_cache->get(item_id, *profile, profile_batch_id);
                         target.item_recipe_target_fit[recipe][target_slot] =
                             static_cast<float>(std::clamp(fit / 50.0, 0.0, 1.0));
                     }
