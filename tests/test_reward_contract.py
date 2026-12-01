@@ -66,3 +66,53 @@ def test_active_engine_action_reward_does_not_consume_legacy_or_shadow_shaping()
     # The broad legacy state_reward implementation remains only as an unused
     # helper; it must not become a second source of PPO targets.
     assert source.count("state_reward(") == 1
+
+
+def test_native_reward_batch_components_validate_production_carriers():
+    import numpy as np
+
+    from reward_contract import validate_reward_batch_components
+
+    action = np.zeros((2, 8), dtype=np.float32)
+    combat = np.zeros((2, 8), dtype=np.float32)
+    placement = np.zeros((2, 8), dtype=np.float32)
+    combat[0, 0] = 1.25
+    placement[1, 7] = -1.0
+    total = action + combat + placement
+
+    validate_reward_batch_components(
+        total, action, combat, placement, expected_shape=(2, 8)
+    )
+
+    invalid_total = total.copy()
+    invalid_total[0, 0] += 0.1
+    with pytest.raises(ValueError, match="Reward total diverge"):
+        validate_reward_batch_components(
+            invalid_total, action, combat, placement, expected_shape=(2, 8)
+        )
+
+    shaped_action = action.copy()
+    shaped_action[0, 1] = 0.01
+    with pytest.raises(ValueError, match="action_rewards neutros"):
+        validate_reward_batch_components(
+            total + shaped_action, shaped_action, combat, placement,
+            expected_shape=(2, 8),
+        )
+
+
+def test_native_reward_batch_components_reject_invalid_native_carriers():
+    import numpy as np
+
+    from reward_contract import validate_reward_batch_components
+
+    valid = np.zeros((1, 8), dtype=np.float32)
+    with pytest.raises(TypeError, match="carrier NumPy nativo"):
+        validate_reward_batch_components(
+            valid.tolist(), valid, valid, valid, expected_shape=(1, 8)
+        )
+
+    invalid = valid.astype(np.float64)
+    with pytest.raises(ValueError, match="float32"):
+        validate_reward_batch_components(
+            invalid, valid, valid, valid, expected_shape=(1, 8)
+        )
