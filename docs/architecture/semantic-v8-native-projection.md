@@ -115,6 +115,6 @@ The contract remains v8. Numeric feature order, normalization, champion IDs, nor
 3. Retain the full `AuditSnapshot` unchanged for Viewer, audit, terminal inspection and public context APIs. Direct Engine/Viewer defaults remain audit-enabled.
 4. Change `NativeDecisionBatch` to own the immutable semantic carrier independently and route PPO projection through it. Omit audit handles entirely when the batch opts out; preserve owner-backed handles on the cold inspection path when enabled.
 5. Replace test-only carrier adapters with Engine-produced carrier tests. Compare v8 hash, item catalog hash, item-state identity, numeric values, champion/trait IDs, unit identities and revisions for ordinary, empty and boundary states.
-6. Add lifetime/owner tests for carrier-backed views and run all four required workflows. Do not benchmark or close #604 in this sequence.
+6. Add lifetime/owner tests for carrier-backed views and run all four required workflows. Benchmark remains out of scope and is reserved for the final performance issue; close #604 only after all four workflows are green.
 
 A conversion from `AuditSnapshot` to `SemanticProjectionCarrier` at the binding boundary is explicitly not an acceptable implementation: it preserves the full snapshot allocation and merely moves the copy.
