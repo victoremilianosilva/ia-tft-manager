@@ -88,6 +88,25 @@ int main() {
     };
     const auto projection = project_for_test(snapshot);
 
+    // Production bindings share this immutable reverse index across all
+    // players/lobbies. Verify the indexed path is byte-for-byte equivalent to
+    // the standalone fallback used by direct native callers.
+    std::vector<std::int32_t> shared_catalog_ids;
+    for (const auto& [_, internal_id] : catalog)
+        shared_catalog_ids.push_back(internal_id);
+    std::sort(shared_catalog_ids.begin(), shared_catalog_ids.end());
+    shared_catalog_ids.erase(
+        std::unique(shared_catalog_ids.begin(), shared_catalog_ids.end()),
+        shared_catalog_ids.end());
+    std::vector<double> indexed_numeric;
+    const auto indexed_projection = project_player(
+        snapshot, 0, 0, catalog, indexed_numeric, &shared_catalog_ids);
+    assert(indexed_projection.sha256 == projection.sha256);
+    assert(indexed_projection.item_catalog_sha256 == projection.item_catalog_sha256);
+    assert(indexed_numeric == projection.numeric);
+    assert(indexed_projection.champion_ids == projection.champion_ids);
+    assert(indexed_projection.trait_ids == projection.trait_ids);
+
     // Exercise the encoder against the compact carrier independently of the
     // audit transport. This fixture adapter is test-only; production capture
     // must be populated directly by TFTEngine at the decision boundary.
