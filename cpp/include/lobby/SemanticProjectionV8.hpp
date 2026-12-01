@@ -161,6 +161,13 @@ inline std::string item_catalog_fingerprint(const PlayerSnapshot& state) {
         if (found != cache.end()) return found->second;
     }
 
+    // Recheck after upgrading to exclusive ownership. Keep the miss path
+    // inside the lock so concurrent first projections of the same catalog do
+    // not each allocate/serialize the same JSON payload and hash it.
+    std::unique_lock<std::shared_mutex> lock(cache_mutex);
+    const auto cached = cache.find(key);
+    if (cached != cache.end()) return cached->second;
+
     json recipe = json::array();
     for (const auto& row : state.item_recipe_features)
         for (const auto value : row) recipe.push_back(static_cast<double>(value));
@@ -170,7 +177,6 @@ inline std::string item_catalog_fingerprint(const PlayerSnapshot& state) {
     };
     const auto fingerprint = tft::semantic::sha256_hex(
         catalog_payload.dump(-1, ' ', false));
-    std::unique_lock<std::shared_mutex> lock(cache_mutex);
     return cache.emplace(std::move(key), fingerprint).first->second;
 }
 
