@@ -249,6 +249,7 @@ inline Projection project_player(
 
     const auto validate_id_list = [](const std::vector<std::int32_t>& values, const char* field) {
         std::unordered_set<std::int32_t> unique;
+        unique.reserve(values.size());
         for (const auto value : values) {
             if (value < 0 || !unique.insert(value).second)
                 throw std::runtime_error(std::string("invalid or duplicate semantic IDs in ") + field);
@@ -289,6 +290,7 @@ inline Projection project_player(
 
     using PriorityRow = typename std::decay_t<decltype(strategic.unit_priorities)>::value_type;
     std::unordered_map<std::int32_t, PriorityRow> priorities;
+    priorities.reserve(strategic.unit_priorities.size());
     for (const auto& row : strategic.unit_priorities) {
         if (row.champion_internal_id < 0 || row.priority < 0 || row.intent < 0 || row.intent > 6 ||
             row.target_star < 0 || row.target_star > 3 || !std::isfinite(row.confidence) ||
@@ -298,6 +300,7 @@ inline Projection project_player(
     }
     using OpportunityRow = typename std::decay_t<decltype(strategic.opportunity_costs)>::value_type;
     std::unordered_map<std::int32_t, OpportunityRow> opportunities;
+    opportunities.reserve(strategic.opportunity_costs.size());
     for (const auto& row : strategic.opportunity_costs) {
         if (row.champion_internal_id < 0 || !std::isfinite(row.value) || row.value < 0.0 ||
             !std::isfinite(row.uncertainty) || row.uncertainty < 0.0 || row.uncertainty >= 1.0 ||
@@ -338,9 +341,16 @@ inline Projection project_player(
     validate_strings(state.item_inventory, "item_inventory");
     validate_strings(state.item_component_catalog, "item_component_catalog");
     validate_strings(state.pending_anvil_options, "pending_anvil_options");
-    if (state.item_component_catalog.size() != 10 ||
-        std::set<std::string>(state.item_component_catalog.begin(), state.item_component_catalog.end()).size() != 10)
+    if (state.item_component_catalog.size() != 10)
         throw std::runtime_error("semantic item component catalog must contain ten unique ordered IDs");
+    {
+        std::unordered_set<std::string> unique_catalog_ids;
+        unique_catalog_ids.reserve(state.item_component_catalog.size());
+        for (const auto& item_id : state.item_component_catalog) {
+            if (!unique_catalog_ids.insert(item_id).second)
+                throw std::runtime_error("semantic item component catalog must contain ten unique ordered IDs");
+        }
+    }
     if (state.item_inventory.size() > 9 || state.pending_anvil_options.size() > 9)
         throw std::runtime_error("semantic item inventory/anvil options exceed canonical slots");
     if (state.pending_anvil) {
@@ -361,12 +371,15 @@ inline Projection project_player(
 
     Projection result;
     numeric.clear();
-    std::unordered_set<std::int32_t> target = selected;
+    std::unordered_set<std::int32_t> target;
+    target.reserve(selected.size() + entry.size() + deferred.size());
+    target.insert(selected.begin(), selected.end());
     target.insert(entry.begin(), entry.end());
     target.insert(deferred.begin(), deferred.end());
 
     using CopyProgressRow = typename std::decay_t<decltype(strategic.unit_copy_progress)>::value_type;
     std::unordered_map<std::int32_t, CopyProgressRow> progress;
+    progress.reserve(strategic.unit_copy_progress.size());
     for (const auto& row : strategic.unit_copy_progress) {
         if (row.champion_internal_id < 0 || row.highest_star < 1 || row.highest_star > 3 ||
             row.owned_copy_equivalent < 1 || row.owned_copy_equivalent > 9 ||
@@ -462,8 +475,14 @@ inline Projection project_player(
             if (std::any_of(unit.item_ids.begin(), unit.item_ids.end(), [](const auto& value) { return value.empty(); }) ||
                 std::any_of(unit.trait_names.begin(), unit.trait_names.end(), [](const auto& value) { return value.empty(); }))
                 throw std::runtime_error("semantic entity contains an empty item or trait identity");
-            if (std::set<std::string>(unit.trait_names.begin(), unit.trait_names.end()).size() != unit.trait_names.size())
-                throw std::runtime_error("semantic entity contains duplicate traits");
+            if (unit.trait_names.size() > 1) {
+                std::unordered_set<std::string> unique_traits;
+                unique_traits.reserve(unit.trait_names.size());
+                for (const auto& trait : unit.trait_names) {
+                    if (!unique_traits.insert(trait).second)
+                        throw std::runtime_error("semantic entity contains duplicate traits");
+                }
+            }
             if (unit.star < 1 || unit.star > 3 || unit.cost < 1 || unit.cost > 5)
                 throw std::runtime_error("occupied semantic entity has invalid star/cost");
             const auto found = catalog.find(unit.champion_id);
