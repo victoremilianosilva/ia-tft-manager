@@ -14,6 +14,9 @@ from checkpoint_contract import (
     validate_checkpoint_lineage_integrity,
     build_training_resume_contract,
     validate_training_resume_contract,
+    capture_training_rng_state,
+    restore_training_rng_state,
+    optimizer_learning_rates_for_restore,
 )
 
 
@@ -231,3 +234,48 @@ def test_checkpoint_lineage_integrity_rejects_tampering_before_runtime_compariso
     tampered["contract"]["components"]["semantic_state_contract"]["contract_id"] = "old-owner-v1"
     with pytest.raises(ValueError, match="hash is invalid"):
         validate_checkpoint_lineage_integrity(tampered)
+
+
+def test_training_rng_state_round_trip_restores_python_numpy_and_torch_streams():
+    import random
+    import numpy as np
+    random.seed(19)
+    np.random.seed(19)
+    torch.manual_seed(19)
+    state = capture_training_rng_state()
+    expected = (random.random(), float(np.random.random()), torch.rand(4))
+    random.random()
+    np.random.random()
+    torch.rand(7)
+    restore_training_rng_state(state)
+    actual = (random.random(), float(np.random.random()), torch.rand(4))
+    assert actual[0] == expected[0]
+    assert actual[1] == expected[1]
+    assert torch.equal(actual[2], expected[2])
+
+
+def test_training_rng_state_rejects_incomplete_state():
+    with pytest.raises(ValueError, match='incompatible'):
+        restore_training_rng_state({'contract_id': 'wrong', 'version': 1})
+
+
+def test_optimizer_scheduler_restore_preserves_checkpoint_learning_rates():
+    optimizer_state = {'param_groups': [{'lr': 0.00005}, {'lr': 0.0001}]}
+    scheduler_state = {'_last_lr': [0.00005, 0.0001]}
+    assert optimizer_learning_rates_for_restore(optimizer_state, scheduler_state) == [0.00005, 0.0001]
+
+
+def test_optimizer_scheduler_restore_rejects_divergent_learning_rates():
+    optimizer_state = {'param_groups': [{'lr': 0.0003}]}
+    scheduler_state = {'_last_lr': [0.00005]}
+    with pytest.raises(ValueError, match='diverge'):
+        optimizer_learning_rates_for_restore(optimizer_state, scheduler_state)
+
+
+def test_training_resume_contract_declares_rng_and_environment_boundary_semantics():
+    manifest = build_training_resume_contract({'seed': 42, 'gamma': 0.99})
+    contract = manifest['contract']
+    assert contract['version'] == 2
+    assert contract['rng_state']['contract_id'] == 'tft.ppo-rng-state'
+    assert contract['environment_resume']['mode'] == 'fresh_native_lobby_reset_at_update_boundary'
+    assert contract['environment_resume']['mid_episode_engine_state'] == 'not_serialized'
