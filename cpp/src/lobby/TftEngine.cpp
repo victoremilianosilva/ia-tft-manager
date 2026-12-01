@@ -6581,9 +6581,9 @@ SemanticProjectionCarrier TFTEngine::get_semantic_projection() const {
         return result;
     };
 
-    // decision_sequence is the cache batch identity: a player's item profiles
-    // can only change when the engine publishes a new decision boundary.
-    const auto profile_batch_id = std::max<std::uint64_t>(1, impl_->decision_sequence);
+    if (impl_->audit_snapshot_generation == std::numeric_limits<std::uint64_t>::max())
+        throw std::overflow_error("Semantic projection generation exhausted.");
+    const auto profile_batch_id = ++impl_->audit_snapshot_generation;
     for (std::size_t i = 0; i < kPlayersPerLobby; ++i) {
         const auto& source = impl_->player_envs[i];
         auto& target = projection.players[i];
