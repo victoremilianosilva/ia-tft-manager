@@ -328,7 +328,7 @@ class Trainer:
         checkpoint = None
         if os.path.exists(checkpoint_path):
             print(f"📂 Carregando checkpoint nativo: {checkpoint_path}")
-            checkpoint = torch.load(checkpoint_path, map_location=self.device)
+            checkpoint = torch.load(checkpoint_path, map_location=self.device, weights_only=False)
             if not isinstance(checkpoint, dict):
                 raise RuntimeError("Checkpoint inválido: esperado um manifesto de execução nativo.")
 
