@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+
+import numpy as np
 from collections.abc import Mapping
 
 REWARD_CONTRACT_ID = "tft.ppo.outcome-reward.v1"
@@ -67,3 +69,43 @@ def validate_reward_checkpoint_contract(manifest: Mapping) -> None:
             "reward_contract incompatível: "
             f"esperado {expected}, recebido {dict(manifest)}."
         )
+
+
+def validate_reward_batch_components(
+    rewards,
+    action_rewards,
+    combat_rewards,
+    placement_rewards,
+    *,
+    expected_shape,
+    tolerance: float = 1e-5,
+) -> None:
+    """Validate native PPO reward decomposition without rebuilding player rows."""
+    if not np.isfinite(tolerance) or tolerance <= 0.0:
+        raise ValueError("tolerance deve ser positivo e finito.")
+    arrays = {
+        "rewards": rewards,
+        "action_rewards": action_rewards,
+        "combat_rewards": combat_rewards,
+        "placement_rewards": placement_rewards,
+    }
+    for name, values in arrays.items():
+        if not isinstance(values, np.ndarray):
+            raise TypeError(f"{name} deve permanecer no carrier NumPy nativo.")
+        if values.dtype != np.float32 or values.shape != tuple(expected_shape):
+            raise ValueError(
+                f"{name} deve ser float32 com shape {tuple(expected_shape)}; "
+                f"recebido {values.dtype} {values.shape}."
+            )
+        if not values.flags.c_contiguous:
+            raise ValueError(f"{name} deve permanecer contíguo.")
+        if not np.isfinite(values).all():
+            raise ValueError(f"{name} contém valor não finito.")
+    if np.any(np.abs(action_rewards) > tolerance):
+        raise ValueError(
+            "Reward Contract v1 exige action_rewards neutros; "
+            "shaping exige novo contrato versionado."
+        )
+    components = action_rewards + combat_rewards + placement_rewards
+    if not np.allclose(rewards, components, rtol=0.0, atol=tolerance):
+        raise ValueError("Reward total diverge da soma action + combat + placement.")
