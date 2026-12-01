@@ -2390,6 +2390,10 @@ PYBIND11_MODULE(tft_engine, module) {
              py::arg("field"), py::arg("default_value") = py::none())
         .def("__getitem__", &NativeAuditSnapshotHandle::item)
         .def("combat_events", &NativeAuditSnapshotHandle::combat_events, py::arg("field"));
+    // Internal owner used only by NativeDecisionBatch; PPO accesses the
+    // carrier through the native batch projection, never through Python fields.
+    py::class_<NativeSemanticProjectionCarrierHandle>(
+        module, "_NativeSemanticProjectionCarrierHandle");
 
     py::class_<TFTEngine>(module, "TFTLobby")
         .def(
