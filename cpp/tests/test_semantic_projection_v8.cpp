@@ -118,6 +118,13 @@ int main() {
     assert(close(projection.numeric[7856], 1.0)); // pending anvil
     assert(close(projection.numeric[7859], 0.65)); // first anvil option
 
+    assert(!projection.item_catalog_sha256.empty());
+    const auto original_item_catalog_hash = projection.item_catalog_sha256;
+    auto changed_item_catalog = snapshot;
+    changed_item_catalog.players[0].item_recipe_features[0][1] = 0.125f;
+    const auto changed_catalog_projection = project_for_test(changed_item_catalog);
+    assert(changed_catalog_projection.item_catalog_sha256 != original_item_catalog_hash);
+
     const auto original_hash = projection.sha256;
     auto changed = snapshot;
     changed.players[0].strategic_state.unit_priorities[0].priority = 60;
