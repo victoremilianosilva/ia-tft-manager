@@ -85,7 +85,7 @@ class LobbyVectorEnv:
             self._last_native_batch = native_batch
             # The Trainer consumes the aggregate native carrier directly.
             # Do not expand per-lobby wrapper snapshots on its hot reset path;
-            if return_observations:
+            if return_observations and self._capture_audit_snapshot:
                 for index, env in enumerate(self.envs):
                     env._consume_reset_result(
                         native_batch.lobby_result(index),
@@ -206,6 +206,10 @@ class LobbyVectorEnv:
         Em auto-reset terminal, info mantém separados o snapshot que
         produziu reward/done e o snapshot da nova observação retornada.
         """
+        if not self._capture_audit_snapshot and return_infos:
+            raise ValueError(
+                "return_infos=True requires capture_audit_snapshot=True."
+            )
         if self._requires_full_reset:
             raise RuntimeError(
                 "LobbyVectorEnv está em estado inconsistente após falha parcial; "
