@@ -8,6 +8,43 @@ def _pass_actions(count):
     return [[[6, 0, 0, 0, 0, 0] for _ in range(8)] for _ in range(count)]
 
 
+def test_lobby_batch_manager_can_skip_full_audit_for_semantic_ppo_batches():
+    manager = native.LobbyBatchManager(2, 8400)
+    try:
+        reset_batch = manager.reset(seed=8500, capture_audit_snapshot=False)
+        assert isinstance(reset_batch, native.NativeDecisionBatch)
+        reset_row = reset_batch.lobby_result(0)
+        assert "native_state_snapshot" not in reset_row
+        assert "native_state_snapshot" not in reset_row["snapshot_metadata"]
+        with pytest.raises(RuntimeError, match="audit context was not captured"):
+            reset_batch.native_context(0)
+
+        actions = _pass_actions(2)
+        step_batch = manager.step(actions, capture_audit_snapshot=False)
+        assert isinstance(step_batch, native.NativeDecisionBatch)
+        step_row = step_batch.lobby_result(0)
+        assert "native_state_snapshot" not in step_row
+        assert "native_state_snapshot" not in step_row["snapshot_metadata"]
+        assert len(step_row["action_outcome_events"]) == 8
+        assert len(step_row["action_context"]["action_outcome_events"]) == 8
+        with pytest.raises(RuntimeError, match="audit context was not captured"):
+            step_batch.native_context(0)
+
+        # PPO's semantic projection remains available and identity-aligned.
+        from cpp_lobby_env import _NativeSemanticCatalog
+        from semantic_observation import build_semantic_state_checkpoint_contract, catalog_identity
+        catalog = manager.engine(0).get_champion_id_map()
+        contract = build_semantic_state_checkpoint_contract(catalog)
+        identity = catalog_identity(catalog)
+        payload = step_batch.ppo_input(
+            _NativeSemanticCatalog(catalog, identity["sha256"], contract["sha256"])
+        )
+        assert payload["semantic_projection"]["contract_id"] == "tft.ppo.semantic-native-state.v8"
+        assert payload["decision_identities"][0].engine_instance_id == step_row["engine_instance_id"]
+    finally:
+        manager.close()
+
+
 def test_lobby_batch_manager_owns_independent_stable_engines():
     manager = native.LobbyBatchManager(3, 8100)
     try:
