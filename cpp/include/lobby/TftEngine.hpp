@@ -938,8 +938,11 @@ public:
 
     std::array<PlayerActionMasks, kPlayersPerLobby>
     get_action_masks() const;
+    // PPO semantic-v8 projection is captured directly from engine state and
+    // never constructs an AuditSnapshot.
     SemanticProjectionCarrier get_semantic_projection() const;
     AuditSnapshot get_audit_snapshot() const;
+    // Compatibility adapter: captures the semantic projection independently.
     AuditSnapshot get_audit_snapshot(SemanticProjectionCarrier* semantic_carrier) const;
 
     // Read-only identity map from the exact catalog loaded by this engine.
