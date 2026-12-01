@@ -719,6 +719,8 @@ public:
         });
     }
 
+    const tft::AuditSnapshot& snapshot() const noexcept { return *snapshot_; }
+
     py::object to_envelope_dict() const {
         // The training adapter consumes envelope metadata separately from
         // player records. Keep this cache independent from public to_dict().
