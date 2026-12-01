@@ -59,6 +59,7 @@ from reward_contract import (
     build_reward_checkpoint_contract,
     validate_reward_checkpoint_contract,
     validate_reward_batch_components,
+    validate_native_action_event_contexts,
 )
 from ppo import PPOTrainer, exponential_schedule_value
 from semantic_observation import (
@@ -1057,6 +1058,10 @@ class Trainer:
                     native_next_payload.get("combat_rewards"),
                     native_next_payload.get("placement_rewards"),
                     expected_shape=(self.num_envs, self.PLAYERS_PER_LOBBY),
+                )
+                validate_native_action_event_contexts(
+                    native_next_payload.get("rollout_action_contexts"),
+                    expected_lobbies=self.num_envs,
                 )
                 next_ppo_input = NativePPOInputBatch.from_native_payload(
                     native_next_payload, self.device
