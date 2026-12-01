@@ -275,6 +275,7 @@ class Trainer:
         self.vec_env = LobbyVectorEnv(
             env_fns,
             batch_manager=self._lobby_batch_manager,
+            capture_audit_snapshot=False,
         )
         self.vec_env.reset(seed=self.config.seed, return_observations=False)
         canonical_catalog = self.vec_env.envs[0].get_champion_id_map()
