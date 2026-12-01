@@ -1830,6 +1830,11 @@ public:
         // context dictionary would corrupt the pinned native batch owner.
         py::dict result;
         for (auto item : contexts_[index]) {
+            // The compact semantic carrier is an internal PPO owner. Keep it
+            // pinned in the batch, but do not leak its opaque handle through
+            // the public per-lobby inspection mapping.
+            if (py::cast<std::string>(item.first) ==
+                "native_semantic_projection_carrier") continue;
             result[item.first] = item.second;
         }
         const auto owner = py::cast(shared_from_this());
