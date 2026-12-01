@@ -132,6 +132,47 @@ inline json equipped_json(const std::vector<AuditEquippedItemSnapshot>& rows) {
     return out;
 }
 
+template <typename PlayerSnapshot>
+inline std::string item_catalog_fingerprint(const PlayerSnapshot& state) {
+    // The component IDs and recipe feature matrix describe the immutable item
+    // catalog for this snapshot. Build a compact binary cache key so the
+    // canonical JSON/SHA-256 fingerprint is computed once per catalog value,
+    // not once per player projection.
+    std::string key;
+    const auto append_size = [&](std::size_t value) {
+        key.append(reinterpret_cast<const char*>(&value), sizeof(value));
+    };
+    append_size(state.item_component_catalog.size());
+    for (const auto& component : state.item_component_catalog) {
+        append_size(component.size());
+        key.append(component);
+    }
+    for (const auto& row : state.item_recipe_features) {
+        for (const auto value : row)
+            key.append(reinterpret_cast<const char*>(&value), sizeof(value));
+    }
+
+    static std::shared_mutex cache_mutex;
+    static std::unordered_map<std::string, std::string> cache;
+    {
+        std::shared_lock<std::shared_mutex> lock(cache_mutex);
+        const auto found = cache.find(key);
+        if (found != cache.end()) return found->second;
+    }
+
+    json recipe = json::array();
+    for (const auto& row : state.item_recipe_features)
+        for (const auto value : row) recipe.push_back(static_cast<double>(value));
+    const json catalog_payload = {
+        {"component_ids", state.item_component_catalog},
+        {"recipe_features", recipe}
+    };
+    const auto fingerprint = tft::semantic::sha256_hex(
+        catalog_payload.dump(-1, ' ', false));
+    std::unique_lock<std::shared_mutex> lock(cache_mutex);
+    return cache.emplace(std::move(key), fingerprint).first->second;
+}
+
 inline Projection project_player(
     const AuditSnapshot& snapshot,
     std::size_t lobby_index,
@@ -473,14 +514,7 @@ inline Projection project_player(
     if (!std::all_of(g.begin(), g.end(), [](double value) { return std::isfinite(value); }))
         throw std::runtime_error("semantic v8 projection contains a non-finite value");
 
-    json recipe = json::array();
-    for (const auto& row : state.item_recipe_features)
-        for (const auto value : row) recipe.push_back(static_cast<double>(value));
-    json catalog_payload = {
-        {"component_ids", state.item_component_catalog},
-        {"recipe_features", recipe}
-    };
-    result.item_catalog_sha256 = tft::semantic::sha256_hex(catalog_payload.dump(-1, ' ', false));
+    result.item_catalog_sha256 = item_catalog_fingerprint(state);
     result.identity = {
         {"engine_instance_id", snapshot.engine_instance_id},
         {"episode_id", snapshot.episode_id},
