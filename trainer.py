@@ -60,6 +60,7 @@ from reward_contract import (
     validate_reward_checkpoint_contract,
     validate_reward_batch_components,
     validate_native_action_event_contexts,
+    RewardOutcomeLedger,
 )
 from ppo import PPOTrainer, exponential_schedule_value
 from semantic_observation import (
@@ -206,6 +207,7 @@ class Trainer:
             self.num_envs
             * self.PLAYERS_PER_LOBBY
         )
+        self.reward_outcome_ledger = RewardOutcomeLedger(self.num_envs)
 
         print(
             f"🏟️ Lobbies: {self.num_envs}"
@@ -1062,6 +1064,11 @@ class Trainer:
                 validate_native_action_event_contexts(
                     native_next_payload.get("rollout_action_contexts"),
                     expected_lobbies=self.num_envs,
+                )
+                self.reward_outcome_ledger.validate_and_record(
+                    native_next_payload.get("rollout_action_contexts"),
+                    native_next_payload.get("combat_rewards"),
+                    native_next_payload.get("placement_rewards"),
                 )
                 next_ppo_input = NativePPOInputBatch.from_native_payload(
                     native_next_payload, self.device
