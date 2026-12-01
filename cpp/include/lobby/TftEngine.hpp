@@ -941,7 +941,11 @@ public:
     // PPO semantic-v8 projection is captured directly from engine state and
     // never constructs an AuditSnapshot.
     SemanticProjectionCarrier get_semantic_projection() const;
+    // Shared non-zero profile batch IDs let semantic and audit captures at the
+    // same decision boundary reuse each player's validated item-fit profiles.
+    SemanticProjectionCarrier get_semantic_projection(std::uint64_t profile_batch_id) const;
     AuditSnapshot get_audit_snapshot() const;
+    AuditSnapshot get_audit_snapshot(std::uint64_t profile_batch_id) const;
     // Compatibility adapter: captures the semantic projection independently.
     AuditSnapshot get_audit_snapshot(SemanticProjectionCarrier* semantic_carrier) const;
 
