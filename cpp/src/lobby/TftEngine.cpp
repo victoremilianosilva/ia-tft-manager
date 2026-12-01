@@ -5051,10 +5051,19 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                     throw std::invalid_argument("Movimento bench->board invalido apos preflight.");
                 }
 
+                const auto to_identity = [](const UnitInstance& instance) {
+                    decision::UnitIdentity identity;
+                    identity.uuid = instance.uuid;
+                    identity.id = instance.champion_internal_id;
+                    identity.textual_id = instance.champion_id;
+                    identity.star = static_cast<std::uint8_t>(
+                        std::clamp(instance.star, 1, 3));
+                    return identity;
+                };
                 const auto unit_identity =
-                    std::optional<decision::UnitIdentity>{this->bench[source_index]->identity};
+                    std::optional<decision::UnitIdentity>{to_identity(*this->bench[source_index])};
                 const auto displaced_unit_identity = this->board[target_index]
-                    ? std::optional<decision::UnitIdentity>{this->board[target_index]->identity}
+                    ? std::optional<decision::UnitIdentity>{to_identity(*this->board[target_index])}
                     : std::nullopt;
                 const std::string move_type = "bench_to_board";
                 if (!move_allowed) {
@@ -5112,8 +5121,14 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                 throw std::invalid_argument("Movimento board invalido apos preflight.");
             }
 
+            decision::UnitIdentity source_identity;
+            source_identity.uuid = this->board[source_index]->uuid;
+            source_identity.id = this->board[source_index]->champion_internal_id;
+            source_identity.textual_id = this->board[source_index]->champion_id;
+            source_identity.star = static_cast<std::uint8_t>(
+                std::clamp(this->board[source_index]->star, 1, 3));
             const auto unit_identity =
-                std::optional<decision::UnitIdentity>{this->board[source_index]->identity};
+                std::optional<decision::UnitIdentity>{std::move(source_identity)};
             const std::string move_type = this->board[target_index]
                 ? "board_swap" : "board_move";
             if (!move_allowed) {
