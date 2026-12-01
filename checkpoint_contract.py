@@ -185,14 +185,14 @@ def build_training_resume_contract(training_config: Mapping) -> dict:
             "rollout_truncation": "bootstrap_from_valid_correlated_next_state_only",
         },
     }
-    return {"manifest_version": 1, "contract": payload, "sha256": _canonical_hash(payload)}
+    return {"manifest_version": TRAINING_RESUME_CONTRACT_VERSION, "contract": payload, "sha256": _canonical_hash(payload)}
 
 
 def validate_training_resume_contract(manifest: Mapping, training_config: Mapping) -> bool:
     """Validate manifest integrity and report whether it matches this run's settings."""
     if not isinstance(manifest, Mapping):
         raise TypeError("training_resume_contract deve ser um mapping.")
-    if type(manifest.get("manifest_version")) is not int or manifest.get("manifest_version") != 1:
+    if type(manifest.get("manifest_version")) is not int or manifest.get("manifest_version") != TRAINING_RESUME_CONTRACT_VERSION:
         raise ValueError("Versão do training_resume_contract desconhecida.")
     payload = manifest.get("contract")
     if not isinstance(payload, Mapping):
