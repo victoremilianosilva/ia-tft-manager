@@ -5589,9 +5589,12 @@ ResetResult TFTEngine::reset(
         }
         result.player_decision_sequences[i] = ++impl_->player_decision_sequences[i];
     }
+    if (impl_->audit_snapshot_generation == std::numeric_limits<std::uint64_t>::max())
+        throw std::overflow_error("Decision profile batch generation exhausted.");
+    const auto profile_batch_id = ++impl_->audit_snapshot_generation;
     auto decision_state = std::make_shared<NativeDecisionState>();
-    decision_state->semantic_projection = get_semantic_projection();
-    decision_state->audit_snapshot = get_audit_snapshot();
+    decision_state->semantic_projection = get_semantic_projection(profile_batch_id);
+    decision_state->audit_snapshot = get_audit_snapshot(profile_batch_id);
     result.native_decision_state = std::move(decision_state);
 
     return result;
@@ -6338,9 +6341,12 @@ StepResult TFTEngine::step(
     result.round = impl_->round + 1;
     result.stage = impl_->stage;
     result.alive_players = impl_->alive_players;
+    if (impl_->audit_snapshot_generation == std::numeric_limits<std::uint64_t>::max())
+        throw std::overflow_error("Decision profile batch generation exhausted.");
+    const auto profile_batch_id = ++impl_->audit_snapshot_generation;
     auto decision_state = std::make_shared<NativeDecisionState>();
-    decision_state->semantic_projection = get_semantic_projection();
-    decision_state->audit_snapshot = get_audit_snapshot();
+    decision_state->semantic_projection = get_semantic_projection(profile_batch_id);
+    decision_state->audit_snapshot = get_audit_snapshot(profile_batch_id);
     result.native_decision_state = std::move(decision_state);
     for (const auto& event : impl_->temporal_history) {
         if (event.global_sequence > temporal_sequence_before_step)
@@ -6532,10 +6538,22 @@ std::vector<std::string> TFTEngine::get_composition_diagnostics_jsonl() const {
 }
 
 SemanticProjectionCarrier TFTEngine::get_semantic_projection() const {
+    if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
+    impl_->ensure_open();
+    if (impl_->audit_snapshot_generation == std::numeric_limits<std::uint64_t>::max())
+        throw std::overflow_error("Semantic projection generation exhausted.");
+    return get_semantic_projection(++impl_->audit_snapshot_generation);
+}
+
+SemanticProjectionCarrier TFTEngine::get_semantic_projection(
+    std::uint64_t profile_batch_id
+) const {
     if (!impl_) {
         throw std::runtime_error("TFTEngine nao possui estado interno.");
     }
     impl_->ensure_open();
+    if (profile_batch_id == 0)
+        throw std::invalid_argument("Semantic profile batch ID must be non-zero.");
 
     SemanticProjectionCarrier projection{};
     projection.engine_instance_id = impl_->engine_instance_id;
@@ -6912,16 +6930,25 @@ SemanticProjectionCarrier TFTEngine::get_semantic_projection() const {
 }
 
 AuditSnapshot TFTEngine::get_audit_snapshot() const {
-    // Audit capture is deliberately isolated from the semantic PPO projection.
-    // The legacy overload below composes the two independent producers.
+    if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
+    impl_->ensure_open();
+    if (impl_->audit_snapshot_generation == std::numeric_limits<std::uint64_t>::max())
+        throw std::overflow_error("Audit snapshot generation exhausted.");
+    return get_audit_snapshot(++impl_->audit_snapshot_generation);
+}
+
+AuditSnapshot TFTEngine::get_audit_snapshot(
+    std::uint64_t profile_batch_id
+) const {
+    // Audit capture remains complete, but can reuse item-profile validation
+    // already performed by the semantic capture at this same decision boundary.
     SemanticProjectionCarrier* semantic_carrier = nullptr;
     if (!impl_) {
         throw std::runtime_error("TFTEngine nao possui estado interno.");
     }
     impl_->ensure_open();
-    if (impl_->audit_snapshot_generation == std::numeric_limits<std::uint64_t>::max())
-        throw std::overflow_error("Audit snapshot generation exhausted.");
-    const auto profile_batch_id = ++impl_->audit_snapshot_generation;
+    if (profile_batch_id == 0)
+        throw std::invalid_argument("Audit profile batch ID must be non-zero.");
 
     AuditSnapshot snapshot{};
     if (semantic_carrier) {
