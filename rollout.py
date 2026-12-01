@@ -943,7 +943,7 @@ class RolloutBuffer:
         elif (
             not isinstance(valid_indices, torch.Tensor)
             or valid_indices.dtype != torch.long
-            or valid_indices.device != self.device
+            or valid_indices.device != torch.device(self.device)
             or valid_indices.ndim != 1
         ):
             raise TypeError("valid_indices must be a one-dimensional device-local int64 tensor.")
