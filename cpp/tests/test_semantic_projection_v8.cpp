@@ -1,4 +1,5 @@
 #include <cassert>
+#include <cstdint>
 #include <cmath>
 #include <map>
 #include <limits>
@@ -92,6 +93,11 @@ int main() {
     assert(projection.occupied[0]);
     assert(projection.unit_uuids[0] == "physical-unit-7");
     assert(projection.trait_ids[0][0] > 0);
+    const auto trait_digest = tft::semantic::sha256_hex("Trait_Test");
+    const auto expected_trait_id = static_cast<std::uint32_t>(
+        std::stoul(trait_digest.substr(0, 8), nullptr, 16)) %
+        tft::semantic_v8::kTraitVocab + 1;
+    assert(tft::semantic_v8::trait_id("Trait_Test") == expected_trait_id);
     assert(close(projection.numeric[76], 1.0));  // active unit
     assert(close(projection.numeric[77], 1.0));  // active core
     assert(close(projection.numeric[78], 1.0));  // direction reference
