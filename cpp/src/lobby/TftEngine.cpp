@@ -294,6 +294,7 @@ struct TFTEngine::Impl {
             std::array<std::int32_t, 6> action{};
             std::uint64_t mask_generation{0};
             bool allowed{false};
+            bool capacity_violation{false};
             std::string block_reason;
             bool valid{false};
         } move_preflight{};
@@ -1436,6 +1437,12 @@ struct TFTEngine::Impl {
                 && !state.board[target].has_value()
                 && occupied >= static_cast<std::size_t>(state.economy.level)
             ) {
+                player.move_preflight.action = values;
+                player.move_preflight.mask_generation = player.mask_generation;
+                player.move_preflight.allowed = false;
+                player.move_preflight.capacity_violation = true;
+                player.move_preflight.block_reason.clear();
+                player.move_preflight.valid = true;
                 return;
             }
         }
@@ -1462,6 +1469,7 @@ struct TFTEngine::Impl {
                 player.move_preflight.action = values;
                 player.move_preflight.mask_generation = player.mask_generation;
                 player.move_preflight.allowed = false;
+                player.move_preflight.capacity_violation = false;
                 player.move_preflight.block_reason = block_reason;
                 player.move_preflight.valid = true;
                 return;
@@ -1470,6 +1478,7 @@ struct TFTEngine::Impl {
             player.move_preflight.action = values;
             player.move_preflight.mask_generation = player.mask_generation;
             player.move_preflight.allowed = true;
+            player.move_preflight.capacity_violation = false;
             player.move_preflight.block_reason.clear();
             player.move_preflight.valid = true;
         }
@@ -5017,95 +5026,61 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
 
             const auto source = action[2];
             const auto target = action[3];
-            const auto state = lobby.build_decision_state(player_id);
-            const auto validation =
-                decision::MoveValidator::validate_bench_to_board_move(
-                    state.board,
-                    state.bench,
-                    source,
-                    target
-                );
-
-            if (validation.is_valid()) {
-                const auto source_index = static_cast<std::size_t>(source);
-                const auto target_index = static_cast<std::size_t>(target);
-
-                // Uma casa vazia acrescenta uma unidade à equipe. Se o limite
-                // do nível já foi atingido, rejeita a ação e aplica -0.25.
-                if (
-                    !state.board[target_index].has_value()
-                    && old_board_count >= economy.level
-                ) {
-                    board_capacity_violation = true;
+            const auto source_index = static_cast<std::size_t>(source);
+            const auto target_index = static_cast<std::size_t>(target);
+            const auto unit_identity =
+                std::optional<decision::UnitIdentity>{this->bench[source_index]->identity};
+            const auto displaced_unit_identity = this->board[target_index]
+                ? std::optional<decision::UnitIdentity>{this->board[target_index]->identity}
+                : std::nullopt;
+            const std::string move_type = "bench_to_board";
+            const bool reusable_preflight =
+                move_preflight.valid &&
+                move_preflight.mask_generation == mask_generation &&
+                move_preflight.action == action;
+            if (reusable_preflight && move_preflight.capacity_violation) {
+                board_capacity_violation = true;
+                move_preflight.valid = false;
+            } else {
+                std::string block_reason;
+                bool move_allowed = false;
+                if (reusable_preflight) {
+                    move_allowed = move_preflight.allowed;
+                    block_reason = move_preflight.block_reason;
                 } else {
-                    const auto unit_identity =
-                        std::optional<decision::UnitIdentity>{
-                            state.bench[source_index]->identity
-                        };
-                    const auto displaced_unit_identity =
-                        state.board[target_index].has_value()
-                            ? std::optional<decision::UnitIdentity>{
-                                  state.board[target_index]->identity
-                              }
-                            : std::nullopt;
-                    const std::string move_type = "bench_to_board";
-                    std::string block_reason;
-                    const bool reusable_preflight =
-                        move_preflight.valid &&
-                        move_preflight.mask_generation == mask_generation &&
-                        move_preflight.action == action;
-                    const bool move_allowed = reusable_preflight
-                        ? move_preflight.allowed
-                        : lobby.action_mask_engine.is_bench_to_board_move_allowed(
-                            state, anti_loop, source, target, &block_reason
-                        );
-                    if (reusable_preflight) block_reason = move_preflight.block_reason;
-                    move_preflight.valid = false;
+                    const auto state = lobby.build_decision_state(player_id);
+                    move_allowed = lobby.action_mask_engine.is_bench_to_board_move_allowed(
+                        state, anti_loop, source, target, &block_reason);
+                }
+                move_preflight.valid = false;
 
-                    if (!move_allowed) {
-                        anti_loop_blocked = true;
-                        (void)anti_loop.block_move(
-                            move_type,
-                            source,
-                            target,
-                            unit_identity
-                        );
-                        anti_loop.record_execution_block(
-                            block_reason.empty() ? "cycle" : block_reason
-                        );
-                    } else {
-                        const std::string moved_uuid = this->bench[source_index]
-                            ? this->bench[source_index]->uuid : std::string{};
-                        if (!moved_uuid.empty()) affected_unit_uuids.push_back(moved_uuid);
-                        if (this->board[target_index]) affected_unit_uuids.push_back(this->board[target_index]->uuid);
-                        (void)anti_loop.register_move(
-                            move_type,
-                            source,
-                            target,
-                            unit_identity,
-                            displaced_unit_identity
-                        );
-
-                        if (this->board[target_index].has_value()) {
-                            // Substituição: a unidade retirada volta ao slot
-                            // do banco que acabou de ser liberado.
-                            std::swap(
-                                this->board[target_index],
-                                this->bench[source_index]
-                            );
-                        } else {
-                            this->board[target_index] =
-                                std::move(this->bench[source_index]);
-                            this->bench[source_index].reset();
-                        }
-
-                        anti_loop.record_successful_move(move_type);
-                        board_move_age[target_index] = 0;
-                        lobby.register_position_state(player_id);
+                if (!move_allowed) {
+                    if (block_reason == "invalid") {
+                        throw std::invalid_argument("Movimento bench->board invalido apos preflight.");
                     }
+                    anti_loop_blocked = true;
+                    (void)anti_loop.block_move(move_type, source, target, unit_identity);
+                    anti_loop.record_execution_block(
+                        block_reason.empty() ? "cycle" : block_reason
+                    );
+                } else {
+                    const std::string moved_uuid = this->bench[source_index]->uuid;
+                    if (!moved_uuid.empty()) affected_unit_uuids.push_back(moved_uuid);
+                    if (this->board[target_index]) affected_unit_uuids.push_back(this->board[target_index]->uuid);
+                    (void)anti_loop.register_move(
+                        move_type, source, target, unit_identity, displaced_unit_identity
+                    );
+                    if (this->board[target_index]) {
+                        std::swap(this->board[target_index], this->bench[source_index]);
+                    } else {
+                        this->board[target_index] = std::move(this->bench[source_index]);
+                        this->bench[source_index].reset();
+                    }
+                    anti_loop.record_successful_move(move_type);
+                    board_move_age[target_index] = 0;
+                    lobby.register_position_state(player_id);
                 }
             }
-
         } else if (type == 4) {
             // MOVE_BOARD: movimento ou troca
             auto& anti_loop = this->anti_loop;
@@ -5115,94 +5090,54 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             const auto source = action[4];
             const auto target = action[5];
 
-            const auto state =
-                lobby.build_decision_state(player_id);
+            const auto source_index = static_cast<std::size_t>(source);
+            const auto target_index = static_cast<std::size_t>(target);
+            const auto unit_identity =
+                std::optional<decision::UnitIdentity>{this->board[source_index]->identity};
+            const std::string move_type = this->board[target_index]
+                ? "board_swap" : "board_move";
 
-            const auto validation =
-                decision::MoveValidator::validate_board_move(
-                    state.board,
-                    source,
-                    target
+            const bool reusable_preflight =
+                move_preflight.valid &&
+                move_preflight.mask_generation == mask_generation &&
+                move_preflight.action == action;
+            std::string block_reason;
+            bool move_allowed = false;
+            if (reusable_preflight) {
+                move_allowed = move_preflight.allowed;
+                block_reason = move_preflight.block_reason;
+            } else {
+                const auto state = lobby.build_decision_state(player_id);
+                move_allowed = lobby.action_mask_engine.is_board_move_allowed(
+                    state, anti_loop, source, target, &block_reason
                 );
+            }
+            move_preflight.valid = false;
 
-            if (validation.is_valid() &&
-                validation.move_type.has_value()) {
-                const auto source_index =
-                    static_cast<std::size_t>(source);
-
-                const auto target_index =
-                    static_cast<std::size_t>(target);
-
-                const auto unit_identity =
-                    std::optional<decision::UnitIdentity>{
-                        state.board[source_index]->identity
-                    };
-
-                const std::string move_type =
-                    *validation.move_type ==
-                        decision::MoveType::BOARD_SWAP
-                        ? "board_swap"
-                        : "board_move";
-
-                std::string block_reason;
-                const bool reusable_preflight =
-                    move_preflight.valid &&
-                    move_preflight.mask_generation == mask_generation &&
-                    move_preflight.action == action;
-                const bool move_allowed = reusable_preflight
-                    ? move_preflight.allowed
-                    : lobby.action_mask_engine.is_board_move_allowed(
-                        state, anti_loop, source, target, &block_reason
-                    );
-                if (reusable_preflight) block_reason = move_preflight.block_reason;
-                move_preflight.valid = false;
-
-                if (!move_allowed) {
-                    anti_loop_blocked = true;
-                    (void)anti_loop.block_move(
-                        move_type,
-                        source,
-                        target,
-                        unit_identity
-                    );
-
-                    anti_loop.record_execution_block(
-                        block_reason.empty() ? "cycle" : block_reason
-                    );
-                } else {
-                    (void)anti_loop.register_move(
-                        move_type,
-                        source,
-                        target,
-                        unit_identity
-                    );
-
-                    if (this->board[source_index]) affected_unit_uuids.push_back(this->board[source_index]->uuid);
-                    if (this->board[target_index]) affected_unit_uuids.push_back(this->board[target_index]->uuid);
-                    if (move_type == "board_swap") {
-                        std::swap(
-                            this->board[source_index],
-                            this->board[target_index]
-                        );
-                    } else {
-                        this->board[target_index] =
-                            std::move(
-                                this->board[source_index]
-                            );
-
-                        this->board[source_index].reset();
-                    }
-
-                    anti_loop.record_successful_move(move_type);
-                    board_move_age[target_index] = 0;
-                    if (move_type == "board_swap") {
-                        board_move_age[source_index] = 0;
-                    } else {
-                        board_move_age[source_index] = kActionMemoryHorizon;
-                    }
-
-                    lobby.register_position_state(player_id);
+            if (!move_allowed) {
+                if (block_reason == "invalid") {
+                    throw std::invalid_argument("Movimento board invalido apos preflight.");
                 }
+                anti_loop_blocked = true;
+                (void)anti_loop.block_move(move_type, source, target, unit_identity);
+                anti_loop.record_execution_block(
+                    block_reason.empty() ? "cycle" : block_reason
+                );
+            } else {
+                (void)anti_loop.register_move(move_type, source, target, unit_identity);
+                if (this->board[source_index]) affected_unit_uuids.push_back(this->board[source_index]->uuid);
+                if (this->board[target_index]) affected_unit_uuids.push_back(this->board[target_index]->uuid);
+                if (move_type == "board_swap") {
+                    std::swap(this->board[source_index], this->board[target_index]);
+                } else {
+                    this->board[target_index] = std::move(this->board[source_index]);
+                    this->board[source_index].reset();
+                }
+                anti_loop.record_successful_move(move_type);
+                board_move_age[target_index] = 0;
+                if (move_type == "board_swap") board_move_age[source_index] = 0;
+                else board_move_age[source_index] = kActionMemoryHorizon;
+                lobby.register_position_state(player_id);
             }
         } else if (type == 7 || type == 8) {
             if (!this->item_engine) throw std::invalid_argument("Catalogo de itens nao configurado.");
