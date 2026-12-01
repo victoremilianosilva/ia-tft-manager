@@ -5593,8 +5593,8 @@ ResetResult TFTEngine::reset(
         throw std::overflow_error("Decision profile batch generation exhausted.");
     const auto profile_batch_id = ++impl_->audit_snapshot_generation;
     auto decision_state = std::make_shared<NativeDecisionState>();
-    decision_state->semantic_projection = get_semantic_projection(profile_batch_id);
-    decision_state->audit_snapshot = get_audit_snapshot(profile_batch_id);
+    decision_state->semantic_projection = capture_semantic_projection(profile_batch_id);
+    decision_state->audit_snapshot = capture_audit_snapshot(profile_batch_id);
     result.native_decision_state = std::move(decision_state);
 
     return result;
@@ -6345,8 +6345,8 @@ StepResult TFTEngine::step(
         throw std::overflow_error("Decision profile batch generation exhausted.");
     const auto profile_batch_id = ++impl_->audit_snapshot_generation;
     auto decision_state = std::make_shared<NativeDecisionState>();
-    decision_state->semantic_projection = get_semantic_projection(profile_batch_id);
-    decision_state->audit_snapshot = get_audit_snapshot(profile_batch_id);
+    decision_state->semantic_projection = capture_semantic_projection(profile_batch_id);
+    decision_state->audit_snapshot = capture_audit_snapshot(profile_batch_id);
     result.native_decision_state = std::move(decision_state);
     for (const auto& event : impl_->temporal_history) {
         if (event.global_sequence > temporal_sequence_before_step)
@@ -6542,10 +6542,10 @@ SemanticProjectionCarrier TFTEngine::get_semantic_projection() const {
     impl_->ensure_open();
     if (impl_->audit_snapshot_generation == std::numeric_limits<std::uint64_t>::max())
         throw std::overflow_error("Semantic projection generation exhausted.");
-    return get_semantic_projection(++impl_->audit_snapshot_generation);
+    return capture_semantic_projection(++impl_->audit_snapshot_generation);
 }
 
-SemanticProjectionCarrier TFTEngine::get_semantic_projection(
+SemanticProjectionCarrier TFTEngine::capture_semantic_projection(
     std::uint64_t profile_batch_id
 ) const {
     if (!impl_) {
@@ -6934,10 +6934,10 @@ AuditSnapshot TFTEngine::get_audit_snapshot() const {
     impl_->ensure_open();
     if (impl_->audit_snapshot_generation == std::numeric_limits<std::uint64_t>::max())
         throw std::overflow_error("Audit snapshot generation exhausted.");
-    return get_audit_snapshot(++impl_->audit_snapshot_generation);
+    return capture_audit_snapshot(++impl_->audit_snapshot_generation);
 }
 
-AuditSnapshot TFTEngine::get_audit_snapshot(
+AuditSnapshot TFTEngine::capture_audit_snapshot(
     std::uint64_t profile_batch_id
 ) const {
     // Audit capture remains complete, but can reuse item-profile validation
