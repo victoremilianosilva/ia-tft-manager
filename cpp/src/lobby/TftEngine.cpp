@@ -1470,13 +1470,11 @@ struct TFTEngine::Impl {
                         std::optional<decision::UnitIdentity>{
                             state.bench[source_index]->identity
                         };
-                    block_reason =
-                        player_envs[player_index].anti_loop.get_block_reason(
-                            "bench_to_board",
-                            source,
-                            target,
-                            unit_identity
-                        );
+                    std::string reason;
+                    if (!action_mask_engine.is_bench_to_board_move_allowed(
+                            state, player.anti_loop, source, target, &reason)) {
+                        block_reason = std::move(reason);
+                    }
                 }
             } else {
                 const auto source = values[4];
@@ -1501,13 +1499,11 @@ struct TFTEngine::Impl {
                             decision::MoveType::BOARD_SWAP
                             ? "board_swap"
                             : "board_move";
-                    block_reason =
-                        player_envs[player_index].anti_loop.get_block_reason(
-                            move_type,
-                            source,
-                            target,
-                            unit_identity
-                        );
+                    std::string reason;
+                    if (!action_mask_engine.is_board_move_allowed(
+                            state, player.anti_loop, source, target, &reason)) {
+                        block_reason = std::move(reason);
+                    }
                 }
             }
 
