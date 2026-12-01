@@ -6912,12 +6912,9 @@ SemanticProjectionCarrier TFTEngine::get_semantic_projection() const {
 }
 
 AuditSnapshot TFTEngine::get_audit_snapshot() const {
-    return get_audit_snapshot(nullptr);
-}
-
-AuditSnapshot TFTEngine::get_audit_snapshot(
-    SemanticProjectionCarrier* semantic_carrier
-) const {
+    // Audit capture is deliberately isolated from the semantic PPO projection.
+    // The legacy overload below composes the two independent producers.
+    SemanticProjectionCarrier* semantic_carrier = nullptr;
     if (!impl_) {
         throw std::runtime_error("TFTEngine nao possui estado interno.");
     }
@@ -7554,6 +7551,14 @@ AuditSnapshot TFTEngine::get_audit_snapshot(
         target.last_item_assignment_reward = source.last_item_action.assignment_reward;
     }
     return snapshot;
+}
+
+AuditSnapshot TFTEngine::get_audit_snapshot(
+    SemanticProjectionCarrier* semantic_carrier
+) const {
+    if (semantic_carrier)
+        *semantic_carrier = get_semantic_projection();
+    return get_audit_snapshot();
 }
 
 bool TFTEngine::set_unit_for_testing(
