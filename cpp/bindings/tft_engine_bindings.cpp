@@ -764,7 +764,6 @@ public:
         return snapshot_->players.size();
     }
 
-    const tft::AuditSnapshot& snapshot() const noexcept { return *snapshot_; }
     std::shared_ptr<const tft::AuditSnapshot> shared_snapshot() const noexcept {
         return snapshot_;
     }
@@ -897,7 +896,6 @@ public:
     }
 
 public:
-    const tft::AuditSnapshot& snapshot() const noexcept { return *snapshot_; }
 
 private:
     std::shared_ptr<const tft::AuditSnapshot> snapshot_;
@@ -1755,8 +1753,10 @@ public:
         return semantic_projection_from_native_snapshots(
             contexts_.size(),
             [this](std::size_t lobby_index) -> const tft::AuditSnapshot& {
-                const auto& handle = py::cast<const NativeAuditSnapshotHandle&>(
-                    contexts_[lobby_index]["native_state_snapshot"]);
+                const py::object handle_owner =
+                    contexts_[lobby_index]["native_state_snapshot"];
+                const auto& handle =
+                    py::cast<const NativeAuditSnapshotHandle&>(handle_owner);
                 return handle.snapshot();
             },
             catalog.entries(), catalog.semantic_contract_hash());
