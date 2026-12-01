@@ -67,6 +67,28 @@ int main(int argc, char** argv) {
         tft::ChampionCatalog catalog(json_path);
         tft::TFTEngine engine(12345, json_path);
 
+        // The PPO publication mode must retain semantic identity while skipping
+        // the expensive full audit projection on both reset and step boundaries.
+        tft::TFTEngine semantic_only_engine(54321, json_path, item_catalog_path);
+        const auto semantic_only_reset = semantic_only_engine.reset(54321, false);
+        require(semantic_only_reset.native_decision_state &&
+                !semantic_only_reset.native_decision_state->audit_snapshot.has_value(),
+                "PPO reset capture must omit the full audit snapshot when requested.");
+        require(semantic_only_reset.native_decision_state->semantic_projection.engine_instance_id ==
+                    semantic_only_reset.engine_instance_id,
+                "Semantic-only reset must retain exact decision identity.");
+        std::array<tft::PlayerAction, tft::kPlayersPerLobby> semantic_only_actions{};
+        for (auto& action : semantic_only_actions) action.values = {6, 0, 0, 0, 0, 0};
+        const auto semantic_only_step = semantic_only_engine.step(
+            semantic_only_actions, false, false, false);
+        require(semantic_only_step.native_decision_state &&
+                !semantic_only_step.native_decision_state->audit_snapshot.has_value(),
+                "PPO step capture must omit the full audit snapshot when requested.");
+        require(semantic_only_step.native_decision_state->semantic_projection.snapshot_sequence ==
+                    semantic_only_step.decision_sequence,
+                "Semantic-only step must retain the exact published decision sequence.");
+        semantic_only_engine.close();
+
         // Physical UnitInstance UUIDs are unique across the whole Engine
         // episode, while the Engine-instance + episode envelope scopes them.
         const auto identity_before_reset = engine.get_audit_snapshot();
@@ -250,13 +272,7 @@ int main(int argc, char** argv) {
             }
         };
         assert_semantic_projection_parity(reset_result);
-        const auto semantic_only_reset = engine.reset(12345, false);
-        require(semantic_only_reset.native_decision_state &&
-                !semantic_only_reset.native_decision_state->audit_snapshot.has_value(),
-                "PPO reset capture must omit the full audit snapshot when requested.");
-        require(semantic_only_reset.native_decision_state->semantic_projection.engine_instance_id ==
-                    semantic_only_reset.engine_instance_id,
-                "Semantic-only reset must retain exact decision identity.");
+
         require(identity_after_reset.episode_id > initial_episode_id,
                 "Reset não avançou a identidade do episódio.");
         require(identity_after_reset.players[0].bench[0].uuid == initial_owned_uuid,
