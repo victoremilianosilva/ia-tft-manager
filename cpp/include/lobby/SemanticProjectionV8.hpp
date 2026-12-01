@@ -514,9 +514,16 @@ inline Projection project_player(
     project_group(state.board, 0, false);
     project_group(state.bench, kBoardSlots, false);
     project_group(state.shop, kBoardSlots + kBenchSlots, true);
+    // Build the reverse catalog membership index once. The previous
+    // implementation scanned the complete string-keyed catalog for every
+    // UnitCopyProgress row (O(progress * catalog)); this lookup is on every
+    // player projection, so keep membership checks constant-time.
+    std::unordered_set<std::int32_t> catalog_internal_ids;
+    catalog_internal_ids.reserve(catalog.size());
+    for (const auto& [_, internal_id] : catalog)
+        catalog_internal_ids.insert(internal_id);
     for (const auto& row : progress) {
-        if (catalog.end() != std::find_if(catalog.begin(), catalog.end(),
-            [&](const auto& entry) { return entry.second == row.first; }) &&
+        if (catalog_internal_ids.contains(row.first) &&
             !observed_owned_ids.contains(row.first))
             throw std::runtime_error("UnitCopyProgress contains a catalog champion absent from board/bench");
     }
