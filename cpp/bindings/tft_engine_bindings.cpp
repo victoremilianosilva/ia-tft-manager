@@ -1751,8 +1751,10 @@ public:
         // A NativeDecisionBatch is immutable after construction. Keep the v8
         // projection pinned to this batch so repeated PPO/input access does not
         // re-project every player or re-hash identical semantic state.
+        const auto& catalog_fingerprint = catalog.catalog_fingerprint();
         if (semantic_projection_cached_ &&
-            semantic_projection_contract_hash_ == contract_hash) {
+            semantic_projection_contract_hash_ == contract_hash &&
+            semantic_projection_catalog_fingerprint_ == catalog_fingerprint) {
             return semantic_projection_cache_;
         }
 
@@ -1768,6 +1770,7 @@ public:
             catalog.entries(), contract_hash);
         semantic_projection_cache_ = projected;
         semantic_projection_contract_hash_ = contract_hash;
+        semantic_projection_catalog_fingerprint_ = catalog_fingerprint;
         semantic_projection_cached_ = true;
         return projected;
     }
@@ -2003,6 +2006,7 @@ private:
     std::string kind_;
     bool semantic_projection_cached_{false};
     std::string semantic_projection_contract_hash_;
+    std::string semantic_projection_catalog_fingerprint_;
     py::dict semantic_projection_cache_;
     std::vector<py::dict> contexts_;
     std::shared_ptr<std::vector<py::dict>> rollout_action_contexts_;
