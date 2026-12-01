@@ -5028,12 +5028,6 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             const auto target = action[3];
             const auto source_index = static_cast<std::size_t>(source);
             const auto target_index = static_cast<std::size_t>(target);
-            const auto unit_identity =
-                std::optional<decision::UnitIdentity>{this->bench[source_index]->identity};
-            const auto displaced_unit_identity = this->board[target_index]
-                ? std::optional<decision::UnitIdentity>{this->board[target_index]->identity}
-                : std::nullopt;
-            const std::string move_type = "bench_to_board";
             const bool reusable_preflight =
                 move_preflight.valid &&
                 move_preflight.mask_generation == mask_generation &&
@@ -5053,11 +5047,17 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                         state, anti_loop, source, target, &block_reason);
                 }
                 move_preflight.valid = false;
+                if (block_reason == "invalid") {
+                    throw std::invalid_argument("Movimento bench->board invalido apos preflight.");
+                }
 
+                const auto unit_identity =
+                    std::optional<decision::UnitIdentity>{this->bench[source_index]->identity};
+                const auto displaced_unit_identity = this->board[target_index]
+                    ? std::optional<decision::UnitIdentity>{this->board[target_index]->identity}
+                    : std::nullopt;
+                const std::string move_type = "bench_to_board";
                 if (!move_allowed) {
-                    if (block_reason == "invalid") {
-                        throw std::invalid_argument("Movimento bench->board invalido apos preflight.");
-                    }
                     anti_loop_blocked = true;
                     (void)anti_loop.block_move(move_type, source, target, unit_identity);
                     anti_loop.record_execution_block(
@@ -5092,11 +5092,6 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
 
             const auto source_index = static_cast<std::size_t>(source);
             const auto target_index = static_cast<std::size_t>(target);
-            const auto unit_identity =
-                std::optional<decision::UnitIdentity>{this->board[source_index]->identity};
-            const std::string move_type = this->board[target_index]
-                ? "board_swap" : "board_move";
-
             const bool reusable_preflight =
                 move_preflight.valid &&
                 move_preflight.mask_generation == mask_generation &&
@@ -5113,11 +5108,15 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                 );
             }
             move_preflight.valid = false;
+            if (block_reason == "invalid") {
+                throw std::invalid_argument("Movimento board invalido apos preflight.");
+            }
 
+            const auto unit_identity =
+                std::optional<decision::UnitIdentity>{this->board[source_index]->identity};
+            const std::string move_type = this->board[target_index]
+                ? "board_swap" : "board_move";
             if (!move_allowed) {
-                if (block_reason == "invalid") {
-                    throw std::invalid_argument("Movimento board invalido apos preflight.");
-                }
                 anti_loop_blocked = true;
                 (void)anti_loop.block_move(move_type, source, target, unit_identity);
                 anti_loop.record_execution_block(
