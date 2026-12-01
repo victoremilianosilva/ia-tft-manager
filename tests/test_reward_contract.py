@@ -66,6 +66,8 @@ def test_active_engine_action_reward_does_not_consume_legacy_or_shadow_shaping()
     # The broad legacy state_reward implementation remains only as an unused
     # helper; it must not become a second source of PPO targets.
     assert source.count("state_reward(") == 1
+    assert "const double old_synergy_score = lobby.synergy_score(player_id);" not in source
+    assert "const double old_positioning_score = lobby.positioning_score(player_id);" not in source
 
 
 def test_native_reward_batch_components_validate_production_carriers():
