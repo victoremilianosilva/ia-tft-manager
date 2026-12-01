@@ -880,8 +880,7 @@ struct StepResult {
     std::uint32_t stage{1};
     std::int32_t alive_players{8};
     // Structured native facts captured atomically with observations and masks.
-    AuditSnapshot native_state_snapshot{};
-    SemanticProjectionCarrier native_semantic_projection_carrier{};
+    NativeDecisionStateOwner native_decision_state{};
 
     // Diagnósticos adicionais sem acoplar o PPO às engines.
     std::vector<std::string> events;
