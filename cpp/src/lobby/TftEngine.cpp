@@ -6816,9 +6816,11 @@ AuditSnapshot TFTEngine::get_audit_snapshot(
                         ? std::clamp(priority.confidence, 0.0, 1.0) : 0.0
                 });
             }
-            for (const auto& slot : planner_runtime.lineup.selected_board)
+            for (const auto& slot : planner_runtime.lineup.selected_board) {
                 strategic.lineup_selected_unit_ids.push_back(slot.champion_id);
-            if (semantic_strategic) semantic_strategic->lineup_selected_unit_ids.push_back(slot.champion_id);
+                if (semantic_strategic)
+                    semantic_strategic->lineup_selected_unit_ids.push_back(slot.champion_id);
+            }
             strategic.lineup_entry_unit_ids = planner_runtime.lineup.entries;
         if (semantic_strategic) semantic_strategic->lineup_entry_unit_ids = planner_runtime.lineup.entries;
             strategic.lineup_exit_unit_ids = planner_runtime.lineup.exits;
@@ -6923,20 +6925,18 @@ AuditSnapshot TFTEngine::get_audit_snapshot(
             }
         }
 
-        for (std::size_t slot = 0; slot < kBoardSlots; ++slot)
+        for (std::size_t slot = 0; slot < kBoardSlots; ++slot) {
             target.board[slot] = describe_unit(
                 source.board[slot] ? &*source.board[slot] : nullptr, true, slot
             );
-        if (semantic_target) semantic_target->board[slot] = describe_unit(
-                source.board[slot] ? &*source.board[slot] : nullptr, true, slot
-            );
-        for (std::size_t slot = 0; slot < kBenchSlots; ++slot)
+            if (semantic_target) semantic_target->board[slot] = target.board[slot];
+        }
+        for (std::size_t slot = 0; slot < kBenchSlots; ++slot) {
             target.bench[slot] = describe_unit(
                 source.bench[slot] ? &*source.bench[slot] : nullptr, false, slot
             );
-        if (semantic_target) semantic_target->bench[slot] = describe_unit(
-                source.bench[slot] ? &*source.bench[slot] : nullptr, false, slot
-            );
+            if (semantic_target) semantic_target->bench[slot] = target.bench[slot];
+        }
         for (std::size_t slot = 0; slot < kShopSlots; ++slot) {
             target.shop[slot] = describe_unit(source.shop->get_unit(static_cast<std::int32_t>(slot)), false, slot);
         if (semantic_target) semantic_target->shop[slot] = describe_unit(source.shop->get_unit(static_cast<std::int32_t>(slot)), false, slot);
@@ -6955,15 +6955,21 @@ AuditSnapshot TFTEngine::get_audit_snapshot(
             append_counts(target.item_inventory, target.item_inventory_counts);
             const auto append_equipment = [&target, semantic_target](const std::optional<UnitInstance>& unit, const char* location, std::size_t slot) {
                 if (!unit || unit->uuid.empty()) return;
-                for (const auto& item : unit->items) target.equipped_items.push_back(AuditEquippedItemSnapshot{unit->uuid, location, static_cast<std::int32_t>(slot), item.api_name});
-            if (semantic_target) semantic_target->equipped_items.push_back(AuditEquippedItemSnapshot{unit->uuid, location, static_cast<std::int32_t>(slot), item.api_name});
+                for (const auto& item : unit->items) {
+                    const AuditEquippedItemSnapshot equipped{
+                        unit->uuid, location, static_cast<std::int32_t>(slot), item.api_name};
+                    target.equipped_items.push_back(equipped);
+                    if (semantic_target) semantic_target->equipped_items.push_back(equipped);
+                }
             };
             for (std::size_t slot = 0; slot < source.board.size(); ++slot) append_equipment(source.board[slot], "board", slot);
             for (std::size_t slot = 0; slot < source.bench.size(); ++slot) append_equipment(source.bench[slot], "bench", slot);
             if (impl_->item_catalog) {
-                for (const auto& component : impl_->item_catalog->components)
+                for (const auto& component : impl_->item_catalog->components) {
                     target.item_component_catalog.push_back(component.first);
-            if (semantic_target) semantic_target->item_component_catalog.push_back(component.first);
+                    if (semantic_target)
+                        semantic_target->item_component_catalog.push_back(component.first);
+                }
             }
             if (const auto* pending = source.item_engine->pending_anvil()) {
                 target.pending_anvil = true;
