@@ -1025,7 +1025,6 @@ struct TFTEngine::Impl {
                         ", pool_remaining=" + std::to_string(pool.remaining()) +
                         ", source=set18_pve_component_pool");
                 }
-                refresh_masks(player_index);
             }
             return;
         }
@@ -1050,7 +1049,6 @@ struct TFTEngine::Impl {
                     ", item=" + item_id +
                     ", source=set18_pve_boss_reward");
             }
-            refresh_masks(player_index);
         }
     }
     void sync_unit_items_from_engine(std::size_t player_index, const std::string& uuid) {
@@ -4922,7 +4920,6 @@ struct TFTEngine::Impl {
 
         eliminate_players(events);
         finish_if_one_player_left();
-        for (std::size_t i = 0; i < kPlayersPerLobby; ++i) refresh_masks(i);
     }
 };
 
@@ -6045,7 +6042,9 @@ StepResult TFTEngine::step(
         impl_->player_envs[i].round_reward_total = round_rewards[i];
         impl_->player_envs[i].total_reward += round_rewards[i];
         impl_->sync_player_economy(i);
-        impl_->refresh_masks(i);
+        if (effective_actions[i].values[0] != 6) {
+            impl_->refresh_masks(i);
+        }
         if (!timer_enabled) {
             impl_->mark_round_completion(i);
         }
@@ -6140,7 +6139,6 @@ StepResult TFTEngine::step(
 
                 // A loja é renovada para o próximo turno após atualizar o nível.
                 player_env.shop->roll(player_env.economy.level);
-                impl_->refresh_masks(i);
             }
         }
 
@@ -6205,10 +6203,14 @@ StepResult TFTEngine::step(
                     // The old-round masks were generated before begin_round;
                     // rebuild them now so the first next-round action sees the
                     // cleared local history and the fresh visited-state window.
-                    impl_->refresh_masks(i);
                 }
             }
             impl_->reset_round_completion();
+        }
+        // All combat, PvE reward, economy, shop and AntiLoop mutations for the
+        // resolved round are complete. Publish one coherent mask generation.
+        for (std::size_t i = 0; i < kPlayersPerLobby; ++i) {
+            impl_->refresh_masks(i);
         }
     }
 
