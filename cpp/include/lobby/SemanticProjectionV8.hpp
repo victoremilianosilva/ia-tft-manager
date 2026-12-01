@@ -197,7 +197,8 @@ inline Projection project_player(
     std::size_t lobby_index,
     std::size_t player_index,
     const std::map<std::string, std::int32_t>& catalog,
-    std::vector<double>& numeric
+    std::vector<double>& numeric,
+    const std::vector<std::int32_t>* catalog_internal_ids = nullptr
 ) {
     if (player_index >= kPlayersPerLobby) throw std::out_of_range("semantic player index");
     const auto& state = snapshot.players[player_index];
@@ -514,16 +515,22 @@ inline Projection project_player(
     project_group(state.board, 0, false);
     project_group(state.bench, kBoardSlots, false);
     project_group(state.shop, kBoardSlots + kBenchSlots, true);
-    // Build the reverse catalog membership index once. The previous
-    // implementation scanned the complete string-keyed catalog for every
-    // UnitCopyProgress row (O(progress * catalog)); this lookup is on every
-    // player projection, so keep membership checks constant-time.
-    std::unordered_set<std::int32_t> catalog_internal_ids;
-    catalog_internal_ids.reserve(catalog.size());
-    for (const auto& [_, internal_id] : catalog)
-        catalog_internal_ids.insert(internal_id);
+    // The binding builds this immutable reverse index once per batch and
+    // shares it across every player/lobby projection. Direct C++ callers may
+    // omit it; their fallback preserves the standalone API.
+    std::vector<std::int32_t> local_catalog_internal_ids;
+    if (catalog_internal_ids == nullptr) {
+        local_catalog_internal_ids.reserve(catalog.size());
+        for (const auto& [_, internal_id] : catalog)
+            local_catalog_internal_ids.push_back(internal_id);
+        std::sort(local_catalog_internal_ids.begin(), local_catalog_internal_ids.end());
+        local_catalog_internal_ids.erase(
+            std::unique(local_catalog_internal_ids.begin(), local_catalog_internal_ids.end()),
+            local_catalog_internal_ids.end());
+        catalog_internal_ids = &local_catalog_internal_ids;
+    }
     for (const auto& row : progress) {
-        if (catalog_internal_ids.contains(row.first) &&
+        if (std::binary_search(catalog_internal_ids->begin(), catalog_internal_ids->end(), row.first) &&
             !observed_owned_ids.contains(row.first))
             throw std::runtime_error("UnitCopyProgress contains a catalog champion absent from board/bench");
     }
