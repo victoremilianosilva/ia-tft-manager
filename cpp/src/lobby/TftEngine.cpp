@@ -5596,7 +5596,8 @@ ResetResult TFTEngine::reset(
     auto decision_state = std::make_shared<NativeDecisionState>();
     decision_state->semantic_projection = capture_semantic_projection(profile_batch_id);
     if (capture_audit_snapshot) {
-        decision_state->audit_snapshot = this->capture_audit_snapshot(profile_batch_id);
+        decision_state->audit_snapshot = std::make_shared<AuditSnapshot>(
+            this->capture_audit_snapshot(profile_batch_id));
     }
     result.native_decision_state = std::move(decision_state);
 
@@ -6351,7 +6352,8 @@ StepResult TFTEngine::step(
     auto decision_state = std::make_shared<NativeDecisionState>();
     decision_state->semantic_projection = capture_semantic_projection(profile_batch_id);
     if (capture_audit_snapshot) {
-        decision_state->audit_snapshot = this->capture_audit_snapshot(profile_batch_id);
+        decision_state->audit_snapshot = std::make_shared<AuditSnapshot>(
+            this->capture_audit_snapshot(profile_batch_id));
     }
     result.native_decision_state = std::move(decision_state);
     for (const auto& event : impl_->temporal_history) {
