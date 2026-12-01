@@ -17,7 +17,7 @@ from collections.abc import Mapping
 CHECKPOINT_LINEAGE_ID = "tft.ppo-checkpoint-lineage.v2"
 CHECKPOINT_LINEAGE_VERSION = 2
 NATIVE_PPO_INPUT_CONTRACT_ID = "tft.native-ppo-input"
-NATIVE_PPO_INPUT_CONTRACT_VERSION = 1
+NATIVE_PPO_INPUT_CONTRACT_VERSION = 2
 
 
 def build_native_ppo_input_contract() -> dict:
@@ -29,10 +29,11 @@ def build_native_ppo_input_contract() -> dict:
         "semantic_state_contract": "tft.ppo.semantic-native-state.v8",
         "auxiliary_contexts": [
             "tft.engine.action-context",
-            "tft.native-state-snapshot",
-            "tft.native-spatial-context",
+            "tft.native-decision-identity.v1",
             "tft.engine.temporal-history",
         ],
+        "cold_audit_context": "tft.native-state-snapshot.v7.on-demand",
+        "decision_identity_transport": "native-indexed-per-lobby-v1",
         "transport_only": True,
         "does_not_define_neural_semantics": True,
     }

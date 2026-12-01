@@ -101,17 +101,17 @@ def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot
         "action_outcome_events": [{} for _ in range(8)],
         "temporal_events": [],
     }
-    class FakeNativeDecisionContext:
+    class FakeNativeDecisionIdentity:
         engine_instance_id = "engine-native"
         episode_id = 7
         snapshot_sequence = 11
         player_count = 8
 
-    next_snapshot = FakeNativeDecisionContext()
+    next_context_identity = FakeNativeDecisionIdentity()
     action_contexts = (action_context,)
     native_metadata = {
         "contract_id": "tft.native-rollout-transition",
-        "contract_version": 2,
+        "contract_version": 3,
         "decision_identities": decision_input.identities,
         "decision_hashes": decision_input.hashes,
         "decision_entity_identity": decision_input.entity_identity,
@@ -123,7 +123,7 @@ def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot
         "next_entity_identity": next_input.entity_identity,
         "next_contract_id": next_input.contract_id,
         "next_contract_hash": next_input.contract_hash,
-        "next_snapshots": (next_snapshot,),
+        "next_context_identities": (next_context_identity,),
     }
     buffer = RolloutBuffer(
         num_steps=1,
@@ -167,10 +167,10 @@ def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot
             native_metadata=mismatched_metadata,
         )
 
-    next_snapshot_ref = weakref.ref(next_snapshot)
+    next_context_identity_ref = weakref.ref(next_context_identity)
     retained = buffer.get_transition_metadata(0, 0)["native_metadata"]
     assert retained is not native_metadata
-    assert "next_snapshots" not in retained
+    assert "next_context_identities" not in retained
     assert "decision_input" not in retained
     assert "next_input" not in retained
     assert retained["decision_identities"] is decision_input.identities
@@ -201,9 +201,9 @@ def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot
     assert transition["action_context"]["action_outcome_events"] is action_context["action_outcome_events"]
     assert "next_snapshot" not in transition
 
-    del native_metadata, mismatched_metadata, next_snapshot
+    del native_metadata, mismatched_metadata, next_context_identity
     gc.collect()
-    assert next_snapshot_ref() is None
+    assert next_context_identity_ref() is None
 
     buffer.reset()
     with pytest.raises(IndexError, match="step_index"):

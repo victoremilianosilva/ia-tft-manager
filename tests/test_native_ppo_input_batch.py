@@ -113,10 +113,10 @@ def test_native_ppo_input_batch_rejects_incomplete_semantic_projection():
         )
 
 
-def test_native_ppo_input_batch_preserves_aggregate_context_handles():
+def test_native_ppo_input_batch_preserves_compact_identity_and_rollout_handles():
     payload = {
         "contract_id": "tft.native-ppo-input",
-        "contract_version": 1,
+        "contract_version": 2,
         "kind": "step",
         "observations": np.zeros((1, 8, 1), dtype=np.float32),
         "action_masks": np.zeros((1, 8, 1280), dtype=np.bool_),
@@ -136,16 +136,16 @@ def test_native_ppo_input_batch_preserves_aggregate_context_handles():
             "action_outcome_events": [{} for _ in range(8)],
             "temporal_events": [],
         }],
-        "decision_contexts": [object()],
+        "decision_identities": [object()],
     }
     batch = NativePPOInputBatch.from_native_payload(payload, torch.device("cpu"))
 
     assert not hasattr(batch, "action_contexts")
     assert batch.rollout_action_contexts is payload["rollout_action_contexts"]
-    assert batch.decision_contexts is payload["decision_contexts"]
+    assert batch.decision_identities is payload["decision_identities"]
     assert not hasattr(batch, "spatial_contexts")
     assert "action_contexts" not in batch.semantic_state
-    assert "decision_contexts" not in batch.semantic_state
+    assert "decision_identities" not in batch.semantic_state
     assert "spatial_contexts" not in batch.semantic_state
     for name in (
         "components",
@@ -170,7 +170,7 @@ def test_native_ppo_input_batch_preserves_aggregate_context_handles():
 
 
 
-def test_native_ppo_input_accepts_lazy_indexed_decision_context_carrier():
+def test_native_ppo_input_accepts_lazy_indexed_decision_identity_carrier():
     class LazyContexts:
         def __init__(self):
             self.accessed = []
@@ -185,7 +185,7 @@ def test_native_ppo_input_accepts_lazy_indexed_decision_context_carrier():
     contexts = LazyContexts()
     payload = {
         "contract_id": "tft.native-ppo-input",
-        "contract_version": 1,
+        "contract_version": 2,
         "kind": "step",
         "observations": np.zeros((2, 8, 1), dtype=np.float32),
         "action_masks": np.zeros((2, 8, 1280), dtype=np.bool_),
@@ -208,14 +208,14 @@ def test_native_ppo_input_accepts_lazy_indexed_decision_context_carrier():
             }
             for lobby in range(2)
         ],
-        "decision_contexts": contexts,
+        "decision_identities": contexts,
     }
 
     batch = NativePPOInputBatch.from_native_payload(payload, torch.device("cpu"))
 
-    assert batch.decision_contexts is contexts
+    assert batch.decision_identities is contexts
     assert contexts.accessed == []
-    assert batch.decision_contexts[1] == "context-1"
+    assert batch.decision_identities[1] == "context-1"
     assert contexts.accessed == [1]
 
 
@@ -274,12 +274,12 @@ def test_native_rollout_transition_metadata_uses_aligned_native_carriers():
     decision = NativePPOInputBatch.from_native_payload(
         {
             "contract_id": "tft.native-ppo-input",
-            "contract_version": 1,
+            "contract_version": 2,
             "kind": "reset",
             "observations": observations,
             "action_masks": packed_masks,
             "semantic_projection": projection,
-            "decision_contexts": (object(),),
+            "decision_identities": (object(),),
         },
         torch.device("cpu"),
     )
@@ -301,12 +301,12 @@ def test_native_rollout_transition_metadata_uses_aligned_native_carriers():
     next_input = NativePPOInputBatch.from_native_payload(
         {
             "contract_id": "tft.native-ppo-input",
-            "contract_version": 1,
+            "contract_version": 2,
             "kind": "step",
             "observations": observations,
             "action_masks": packed_masks,
             "semantic_projection": projection,
-            "decision_contexts": (object(),),
+            "decision_identities": (object(),),
             "rollout_action_contexts": (action_context,),
         },
         torch.device("cpu"),
@@ -315,10 +315,10 @@ def test_native_rollout_transition_metadata_uses_aligned_native_carriers():
     metadata = build_native_rollout_transition_metadata(decision, next_input)
 
     assert metadata["contract_id"] == "tft.native-rollout-transition"
-    assert metadata["contract_version"] == 2
+    assert metadata["contract_version"] == 3
     assert metadata["decision_identities"] is decision.identities
     assert metadata["next_identities"] is next_input.identities
     assert metadata["action_contexts"] is next_input.rollout_action_contexts
-    assert metadata["next_snapshots"] is next_input.decision_contexts
+    assert metadata["next_context_identities"] is next_input.decision_identities
     assert metadata["action_contract_id"] == "tft.ppo-action.v1"
     assert metadata["mask_contract_id"] == "tft.ppo-action-mask.v1"

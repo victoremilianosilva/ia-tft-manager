@@ -78,7 +78,7 @@ def test_native_ppo_transport_contract_rejects_semantic_or_version_drift():
     contract = build_native_ppo_input_contract()
     validate_native_ppo_input_contract(contract)
     changed = copy.deepcopy(contract)
-    changed["contract"]["version"] = 2
+    changed["contract"]["version"] = 3
     with pytest.raises(ValueError, match="transport contract is incompatible"):
         validate_native_ppo_input_contract(changed)
 

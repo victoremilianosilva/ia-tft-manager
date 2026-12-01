@@ -119,7 +119,7 @@ class NativePPOInputBatch:
     entity_identity: Sequence[Mapping]
     contract_id: str
     contract_hash: str
-    decision_contexts: object = ()
+    decision_identities: object = ()
     rollout_action_contexts: object = ()
 
     @classmethod
@@ -128,7 +128,7 @@ class NativePPOInputBatch:
             raise TypeError("Native PPO payload must be a mapping.")
         if (
             payload.get("contract_id") != "tft.native-ppo-input"
-            or payload.get("contract_version") != 1
+            or payload.get("contract_version") != 2
         ):
             raise ValueError("Unsupported native PPO input contract.")
         base = cls.from_projection(
@@ -137,14 +137,14 @@ class NativePPOInputBatch:
             payload.get("semantic_projection"),
             device,
         )
-        decision_contexts = payload.get("decision_contexts", ())
+        decision_identities = payload.get("decision_identities", ())
         rollout_action_contexts = payload.get("rollout_action_contexts", ())
         lobby_count = base.observations.shape[0] // PLAYERS_PER_LOBBY
         if (
-            isinstance(decision_contexts, (str, bytes))
-            or not hasattr(decision_contexts, "__len__")
-            or not hasattr(decision_contexts, "__getitem__")
-            or len(decision_contexts) != lobby_count
+            isinstance(decision_identities, (str, bytes))
+            or not hasattr(decision_identities, "__len__")
+            or not hasattr(decision_identities, "__getitem__")
+            or len(decision_identities) != lobby_count
         ):
             raise TypeError(
                 "Native PPO decision contexts must be an indexed carrier with one row per lobby."
@@ -185,7 +185,7 @@ class NativePPOInputBatch:
             entity_identity=base.entity_identity,
             contract_id=base.contract_id,
             contract_hash=base.contract_hash,
-            decision_contexts=decision_contexts,
+            decision_identities=decision_identities,
             rollout_action_contexts=rollout_action_contexts,
         )
 
@@ -403,7 +403,7 @@ def build_native_rollout_transition_metadata(
         or decision_input.contract_id != "tft.ppo.semantic-native-state.v8"
     ):
         raise ValueError("Native rollout decision and next-state contracts must match.")
-    lobby_count = len(next_input.decision_contexts)
+    lobby_count = len(next_input.decision_identities)
     rollout_action_contexts = next_input.rollout_action_contexts
     if lobby_count <= 0 or len(rollout_action_contexts) != lobby_count:
         raise ValueError("Native StepResult must provide one compact action context per lobby.")
@@ -412,7 +412,7 @@ def build_native_rollout_transition_metadata(
 
     return {
         "contract_id": "tft.native-rollout-transition",
-        "contract_version": 2,
+        "contract_version": 3,
         "decision_identities": decision_input.identities,
         "decision_hashes": decision_input.hashes,
         "decision_entity_identity": decision_input.entity_identity,
@@ -424,7 +424,7 @@ def build_native_rollout_transition_metadata(
         "next_entity_identity": next_input.entity_identity,
         "next_contract_id": next_input.contract_id,
         "next_contract_hash": next_input.contract_hash,
-        "next_snapshots": next_input.decision_contexts,
+        "next_context_identities": next_input.decision_identities,
         "action_contract_id": ACTION_CONTRACT_ID,
         "action_contract_version": ACTION_CONTRACT_VERSION,
         "action_contract_hash": ACTION_CONTRACT_HASH,

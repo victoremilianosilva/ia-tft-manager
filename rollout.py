@@ -424,7 +424,7 @@ class RolloutBuffer:
                 raise TypeError("native_metadata must be a mapping.")
             if (
                 native_metadata.get("contract_id") != "tft.native-rollout-transition"
-                or native_metadata.get("contract_version") != 2
+                or native_metadata.get("contract_version") != 3
             ):
                 raise ValueError("Unsupported native rollout transition contract.")
             if (
@@ -439,7 +439,7 @@ class RolloutBuffer:
             next_hashes = native_metadata.get("next_hashes")
             next_entity_identity = native_metadata.get("next_entity_identity")
             action_contexts = native_metadata.get("action_contexts")
-            next_snapshots = native_metadata.get("next_snapshots")
+            next_context_identities = native_metadata.get("next_context_identities")
             if self.num_envs % PLAYERS_PER_LOBBY != 0:
                 raise ValueError("Native rollout agents must be grouped in complete eight-player lobbies.")
             lobby_count = self.num_envs // PLAYERS_PER_LOBBY
@@ -484,17 +484,17 @@ class RolloutBuffer:
                 or not hasattr(action_contexts, "__len__")
                 or not hasattr(action_contexts, "__getitem__")
                 or len(action_contexts) != lobby_count
-                or isinstance(next_snapshots, (str, bytes))
-                or not hasattr(next_snapshots, "__len__")
-                or not hasattr(next_snapshots, "__getitem__")
-                or len(next_snapshots) != lobby_count
+                or isinstance(next_context_identities, (str, bytes))
+                or not hasattr(next_context_identities, "__len__")
+                or not hasattr(next_context_identities, "__getitem__")
+                or len(next_context_identities) != lobby_count
             ):
                 raise ValueError("Native rollout sidecar must contain one action/next-snapshot row per lobby.")
             # The NativeDecisionBatch producer versions every lobby row
             # under one batch contract. Validate one representative row here;
             # per-lobby/per-player event reconstruction remains native.
             action_context = action_contexts[0]
-            next_snapshot = next_snapshots[0]
+            next_context_identity = next_context_identities[0]
             if (
                 not isinstance(action_context, Mapping)
                 or action_context.get("contract_id") != "tft.engine.action-context"
@@ -513,29 +513,27 @@ class RolloutBuffer:
             next_identity = next_identities[0]
             if not isinstance(next_identity, Mapping):
                 raise TypeError("Native rollout next identity must be a mapping.")
-            # The indexed native context carrier materializes only the
-            # lobby inspected here; all identity fields come from its typed wrapper.
-            snapshot_engine_id = next_snapshot.engine_instance_id
-            snapshot_episode_id = next_snapshot.episode_id
-            snapshot_sequence = next_snapshot.snapshot_sequence
-            if next_snapshot.player_count != PLAYERS_PER_LOBBY:
-                raise ValueError("Native rollout next context must describe eight players.")
+            # The indexed carrier contains only compact immutable identity;
+            # it does not materialize or retain the full audit snapshot.
+            if not all(hasattr(next_context_identity, field) for field in (
+                "engine_instance_id", "episode_id", "snapshot_sequence", "player_count"
+            )):
+                raise TypeError("Native rollout next decision identity is incomplete.")
+            if next_context_identity.player_count != PLAYERS_PER_LOBBY:
+                raise ValueError("Native rollout next decision identity must describe eight players.")
             if (
-                snapshot_engine_id != next_identity.get("engine_instance_id")
-                or snapshot_episode_id != next_identity.get("episode_id")
-                or (
-                    snapshot_sequence != next_identity.get("decision_sequence")
-                )
+                next_context_identity.engine_instance_id != next_identity.get("engine_instance_id")
+                or next_context_identity.episode_id != next_identity.get("episode_id")
+                or next_context_identity.snapshot_sequence != next_identity.get("decision_sequence")
             ):
-                raise ValueError("Native rollout next context does not match its PPO identity.")
+                raise ValueError("Native rollout next decision identity does not match its PPO identity.")
         if self.ptr > 0 and (self._native_metadata_records[0] is not None) != native_metadata_present:
             raise ValueError("O rollout não pode misturar transições com e sem metadata nativa.")
 
         if native_metadata_present:
-            # Keep immutable audit provenance, but do not pin the full next-state
-            # NativeDecisionContext for the lifetime of the rollout. Its identity
-            # was validated above; the per-player identity/hash data below is
-            # sufficient to correlate this transition after the owner is released.
+            # Keep compact immutable provenance only. Per-player identity/hash rows
+            # and the indexed action sidecar correlate the transition without
+            # retaining a full next-state AuditSnapshot.
             # The native producer already supplies the compact rollout-only
             # context (no masks or full snapshot). Retain its immutable payload
             # objects directly; rebuilding one Python dict per lobby duplicates
