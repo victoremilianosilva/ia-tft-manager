@@ -361,22 +361,6 @@ struct TFTEngine::Impl {
         std::uint32_t movement_sequence_length{0};
         std::uint32_t movement_sequence_round{0};
         bool movement_sequence_round_initialized{false};
-        struct RecentPurchase {
-            std::string uuid;
-            std::int32_t champion_id{-1};
-            std::int32_t star{1};
-            std::uint64_t action_serial{0};
-            int cost{0};
-            bool built_pair{false};
-            bool completed_upgrade{false};
-            bool was_deployed{false};
-            double fit_score{0.0};
-            double reward{0.0};
-            std::string composition_identity;
-            std::string main_carry_identity;
-        };
-        std::uint64_t action_serial{0};
-        std::vector<RecentPurchase> recent_purchases;
         struct ItemActionAudit {
             std::string kind;
             std::string item_id;
@@ -1349,8 +1333,6 @@ struct TFTEngine::Impl {
             }
             player_envs[i].board_move_age.fill(kActionMemoryHorizon);
             player_envs[i].actions_taken_this_round = 0;
-            player_envs[i].action_serial = 0;
-            player_envs[i].recent_purchases.clear();
 
             // Impede que o histórico de uma partida anterior
             // interfira no novo episódio.
@@ -5049,144 +5031,15 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
 
         auto& economy = this->economy;
         auto& shop = *this->shop;
-        ++this->action_serial;
-        this->recent_purchases.erase(
-            std::remove_if(this->recent_purchases.begin(), this->recent_purchases.end(),
-                [this](const RecentPurchase& purchase) {
-                    return this->action_serial - purchase.action_serial >
-                        reward_model::kRecentPurchaseHistoryActions;
-                }),
-            this->recent_purchases.end());
         const auto old_gold = economy.gold;
         const auto old_level = economy.level;
         const auto old_xp = economy.xp;
-        int old_board_count = 0, old_bench_count = 0;
-        bool sold_core_unit = false;
-        bool sold_unit_protects_upgrade = false;
-        double sold_unit_upgrade_strength = 0.0;
-        double sold_unit_fit_score = 0.0;
-        bool displaced_core_unit = false;
-        bool buy_completes_upgrade = false;
-        bool buy_builds_pair = false;
-        bool buy_plan_evidence_approved = true;
-        double candidate_board_impact = 0.0;
-        double item_assignment_reward = 0.0;
-        double reroll_old_best_fit = 0.0;
-        double reroll_new_best_fit = 0.0;
-        bool bought_unit_successfully = false;
-        bool bought_upgrade = false;
-        std::vector<std::string> affected_unit_uuids;
-        bool purchase_was_recently_reversed = false;
-        bool sale_has_legitimate_context = false;
-        bool sale_bench_was_full = false;
-        double reversed_purchase_prior_reward = 0.0;
-        bool board_capacity_violation = false;
-        bool anti_loop_blocked = false;
+        int old_board_count = 0;
         std::array<std::string, kBoardSlots> old_board_layout{};
         for (std::size_t slot = 0; slot < kBoardSlots; ++slot) {
             if (this->board[slot]) {
                 ++old_board_count;
                 old_board_layout[slot] = this->board[slot]->uuid;
-            }
-        }
-        for (const auto& unit : this->bench) if (unit) ++old_bench_count;
-
-        // Compare a candidate against the current composition before mutating
-        // the board. This makes a replacement's reward relative, not absolute.
-        const auto& planner_runtime = lobby.composition_intelligence_players[player_id];
-        const auto& unit_priorities = planner_runtime.unit_priorities;
-        const auto& active_composition = planner_runtime.active.current();
-        const auto unit_priority_for = [&](std::int32_t champion_id)
-            -> const composition_intelligence::UnitPriority* {
-            if (!planner_runtime.planner_outputs_valid) return nullptr;
-            const auto found = std::find_if(unit_priorities.units.begin(), unit_priorities.units.end(),
-                [&](const auto& unit) { return unit.champion_id == champion_id; });
-            return found == unit_priorities.units.end() ? nullptr : &*found;
-        };
-        double board_comp_score_sum = 0.0;
-        int board_comp_score_count = 0;
-        for (const auto& unit : this->board) {
-            if (!unit) continue;
-            const auto* def = lobby.catalog->find_by_id(unit->champion_internal_id);
-            if (!def) continue;
-            board_comp_score_sum += unit_composition_score(unit_priorities, def->internal_id, unit->star);
-            ++board_comp_score_count;
-        }
-        double candidate_comp_score = 0.0;
-        double displaced_comp_score = 0.0;
-        bool has_candidate_comp_score = false;
-        bool has_displaced_comp_score = false;
-        if (type == 0) {
-            // BUY: avalia a oferta contra a direção atual da composição,
-            // para que comprar qualquer unidade não tenha sempre a mesma recompensa.
-            const auto* offer = shop.get_unit(shop_slot);
-            if (offer) {
-                const auto* def = lobby.catalog->find_by_id(
-                    offer->champion_internal_id);
-                if (def) {
-                    candidate_comp_score = unit_composition_score(unit_priorities, def->internal_id, offer->star);
-                    has_candidate_comp_score = true;
-                    int same_star_copies = 0;
-                    for (const auto& unit : this->board) {
-                        if (unit && unit->champion_internal_id == offer->champion_internal_id &&
-                            unit->star == offer->star) ++same_star_copies;
-                    }
-                    for (const auto& unit : this->bench) {
-                        if (unit && unit->champion_internal_id == offer->champion_internal_id &&
-                            unit->star == offer->star) ++same_star_copies;
-                    }
-                    buy_completes_upgrade = same_star_copies >= 2;
-                    candidate_board_impact = unit_board_impact_score(
-                        unit_priorities, *def, offer->star, old_board_count, economy.level);
-                    const double upgrade_value = same_star_copies >= 3 ? 1.0
-                        : (same_star_copies == 2 ? 0.6 : (same_star_copies == 1 ? 0.2 : 0.0));
-                    const auto* unit_priority = unit_priority_for(def->internal_id);
-                    const bool in_active_target = unit_priority && unit_priority->target_unit;
-                    const int offer_stage =
-                        static_cast<int>(stage_for_round(lobby.round + 1));
-                    const bool early_flex_purchase =
-                        offer_stage <= 2 && def->cost <= 2 &&
-                        old_bench_count < 6 && candidate_comp_score >= -2.0;
-                    buy_plan_evidence_approved = should_buy_unit(candidate_board_impact, upgrade_value,
-                        in_active_target, old_bench_count, offer_stage, def->cost) || early_flex_purchase;
-                    // A second matching copy has real upgrade option value
-                    // even if temporary comp fit is negative. Fit still scales
-                    // the pair reward; it does not gate pair recognition.
-                    buy_builds_pair = reward_model::is_pair_purchase(same_star_copies, offer->star);
-                }
-            }
-        } else if (type == 3) {
-            const auto source = static_cast<std::size_t>(action[2]);
-            const auto target = static_cast<std::size_t>(action[3]);
-            if (source < this->bench.size() && this->bench[source]) {
-                const auto* def = lobby.catalog->find_by_id(
-                    this->bench[source]->champion_internal_id);
-                if (def) {
-                    candidate_comp_score = unit_composition_score(unit_priorities, def->internal_id, this->bench[source]->star);
-                    has_candidate_comp_score = true;
-                }
-            }
-            if (target < this->board.size() && this->board[target]) {
-                const auto* def = lobby.catalog->find_by_id(
-                    this->board[target]->champion_internal_id);
-                if (def) {
-                    displaced_comp_score = unit_composition_score(unit_priorities, def->internal_id, this->board[target]->star);
-                    has_displaced_comp_score = true;
-                    const auto* displaced_priority = unit_priority_for(def->internal_id);
-                    displaced_core_unit = displaced_priority && displaced_priority->target_unit;
-                }
-            }
-        }
-        double composition_quality_delta = 0.0;
-        if (has_candidate_comp_score) {
-            if (has_displaced_comp_score) {
-                composition_quality_delta =
-                    candidate_comp_score - displaced_comp_score;
-            } else if (board_comp_score_count > 0) {
-                composition_quality_delta = candidate_comp_score -
-                    board_comp_score_sum / board_comp_score_count;
-            } else {
-                composition_quality_delta = candidate_comp_score;
             }
         }
 
@@ -5271,22 +5124,6 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                             if (this->item_engine)
                                 lobby.sync_unit_items_from_engine(player_id, bought_unit->uuid);
                         }
-                        if (bought_unit && !bought_upgrade) {
-                            this->recent_purchases.push_back(RecentPurchase{
-                                bought_unit->uuid,
-                                bought_unit->champion_internal_id,
-                                bought_unit->star,
-                                this->action_serial,
-                                definition->cost,
-                                buy_builds_pair,
-                                false,
-                                false,
-                                std::clamp(std::max(0.0, candidate_comp_score) / 40.0, 0.0, 1.0),
-                                0.0,
-                                active_composition ? active_composition->candidate.composition_id : std::string{},
-                                active_composition ? std::to_string(active_composition->candidate.main_carry_id) : std::string{}
-                            });
-                        }
                         lobby.register_position_state(player_id);
                     } else {
                         lobby.economy_engine.add_gold(
@@ -5297,45 +5134,9 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                 }
             }
         } else if (type == 1) {
-            // REROLL: compare the best composition-fit offer before and after.
-            // The spend is justified by improved options, not by rerolling itself.
-            const auto best_shop_fit = [&](int available_gold) {
-                double best = 0.0;
-                for (std::size_t slot = 0; slot < kShopSlots; ++slot) {
-                    const auto* offer = shop.get_unit(static_cast<std::int32_t>(slot));
-                    if (!offer) continue;
-                    const auto* def = lobby.catalog->find_by_id(offer->champion_internal_id);
-                    if (!def || available_gold < def->cost) continue;
-                    double value = unit_composition_score(
-                        unit_priorities, def->internal_id, offer->star);
-                    int owned_same_star = 0;
-                    for (const auto& unit : this->board)
-                        if (unit && unit->champion_internal_id == offer->champion_internal_id &&
-                            unit->star == offer->star) ++owned_same_star;
-                    for (const auto& unit : this->bench)
-                        if (unit && unit->champion_internal_id == offer->champion_internal_id &&
-                            unit->star == offer->star) ++owned_same_star;
-                    // A reroll must recognize upgrade progress, not only the
-                    // highest single-unit fit. The third matching copy is much
-                    // more valuable than an isolated offer with a similar score.
-                    if (offer->star == 1 && owned_same_star == 1) value += 3.0;
-                    else if (offer->star == 1 && owned_same_star == 2) value += 7.0;
-                    best = std::max(best, value);
-                }
-                return best;
-            };
-            // Reroll legality and value are determined by the action mask,
-            // available gold and observed shop outcomes—not a strategy label.
-            if (economy.gold >= EconomyEngine::REROLL_COST) {
-                // Compare both shops with the same post-reroll cash balance.
-                // Otherwise the new shop is unfairly downgraded just because
-                // the reroll itself removed two gold before its score is computed.
-                const int comparison_gold = old_gold - EconomyEngine::REROLL_COST;
-                reroll_old_best_fit = best_shop_fit(comparison_gold);
-                if (lobby.economy_engine.spend_gold(economy, EconomyEngine::REROLL_COST)) {
-                    shop.reroll(economy.level);
-                    reroll_new_best_fit = best_shop_fit(comparison_gold);
-                }
+            if (economy.gold >= EconomyEngine::REROLL_COST &&
+                lobby.economy_engine.spend_gold(economy, EconomyEngine::REROLL_COST)) {
+                shop.reroll(economy.level);
             }
         } else if (type == 2) {
             // BUY XP
@@ -5401,10 +5202,6 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                             ? this->bench[source_index]->uuid : std::string{};
                         if (!moved_uuid.empty()) affected_unit_uuids.push_back(moved_uuid);
                         if (this->board[target_index]) affected_unit_uuids.push_back(this->board[target_index]->uuid);
-                        for (auto& purchase : this->recent_purchases) {
-                            if (!moved_uuid.empty() && purchase.uuid == moved_uuid)
-                                purchase.was_deployed = true;
-                        }
                         (void)anti_loop.register_move(
                             move_type,
                             source,
@@ -5649,138 +5446,6 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                     const std::string sold_uuid = unit.uuid;
                     const auto sell_value = EconomyEngine::get_sell_value(
                         definition->cost, unit.star);
-                    sale_bench_was_full =
-                        old_bench_count >= static_cast<int>(kBenchSlots);
-                    const int gold_after_sale = old_gold + sell_value;
-                    const bool sale_economic_need =
-                        (old_gold < EconomyEngine::REROLL_COST &&
-                         gold_after_sale >= EconomyEngine::REROLL_COST) ||
-                        (old_gold < EconomyEngine::BUY_XP_COST &&
-                         gold_after_sale >= EconomyEngine::BUY_XP_COST);
-                    // Crossing a spending threshold is not, by itself, a
-                    // strategic reason to discard a core unit or an upgrade path.
-                    // It remains available to the recent-purchase reversal check,
-                    // but does not weaken the unit-retention signal.
-                    sale_has_legitimate_context = sale_bench_was_full;
-                    const auto recent = std::find_if(
-                        this->recent_purchases.rbegin(), this->recent_purchases.rend(),
-                        [&sold_uuid](const RecentPurchase& purchase) {
-                            return !sold_uuid.empty() && purchase.uuid == sold_uuid;
-                        });
-                    if (recent != this->recent_purchases.rend()) {
-                        const std::string current_composition_identity = active_composition
-                            ? active_composition->candidate.composition_id : std::string{};
-                        const std::string current_main_carry_identity = active_composition
-                            ? std::to_string(active_composition->candidate.main_carry_id) : std::string{};
-                        const bool still_core_or_planned = active_composition && std::any_of(
-                            active_composition->candidate.units.begin(),
-                            active_composition->candidate.units.end(),
-                            [&](const auto& target) { return target.champion_id == unit.champion_internal_id; });
-                        const bool composition_changed =
-                            (recent->composition_identity != current_composition_identity ||
-                             recent->main_carry_identity != current_main_carry_identity) &&
-                            (!recent->composition_identity.empty() || !recent->main_carry_identity.empty()) &&
-                            !still_core_or_planned;
-                        sale_has_legitimate_context = sale_has_legitimate_context ||
-                            composition_changed || recent->was_deployed;
-
-                        // An experiment is justified when a later, better-fit
-                        // purchase is still owned. This preserves flexibility:
-                        // discovering a stronger option is not a buy/sell mistake.
-                        const auto is_still_owned = [this](const std::string& uuid) {
-                            if (uuid.empty()) return false;
-                            const auto in_board = std::any_of(
-                                this->board.begin(), this->board.end(),
-                                [&uuid](const auto& candidate) {
-                                    return candidate && candidate->uuid == uuid;
-                                });
-                            const auto in_bench = std::any_of(
-                                this->bench.begin(), this->bench.end(),
-                                [&uuid](const auto& candidate) {
-                                    return candidate && candidate->uuid == uuid;
-                                });
-                            return in_board || in_bench;
-                        };
-                        const bool better_alternative_found = std::any_of(
-                            this->recent_purchases.begin(), this->recent_purchases.end(),
-                            [&](const RecentPurchase& candidate) {
-                                return candidate.uuid != sold_uuid &&
-                                    candidate.action_serial > recent->action_serial &&
-                                    candidate.fit_score >= recent->fit_score + 0.10 &&
-                                    is_still_owned(candidate.uuid);
-                            });
-
-                        // Selling to cross a meaningful spending threshold is an
-                        // economic decision, not an impulsive reversal. The sale
-                        // must make a 2g reroll or 4g XP purchase affordable.
-                        const int gold_after_sale = old_gold + sell_value;
-                        sale_has_legitimate_context = sale_has_legitimate_context ||
-                            better_alternative_found;
-                        if (reward_model::should_penalize_reversed_purchase(
-                                recent->fit_score,
-                                recent->completed_upgrade,
-                                recent->was_deployed,
-                                sale_bench_was_full,
-                                composition_changed,
-                                recent->built_pair,
-                                better_alternative_found,
-                                sale_economic_need)) {
-                            purchase_was_recently_reversed = true;
-                            reversed_purchase_prior_reward = recent->reward;
-                        }
-                    }
-                    sold_core_unit = active_composition && std::any_of(
-                        active_composition->candidate.units.begin(),
-                        active_composition->candidate.units.end(),
-                        [&](const auto& target) { return target.champion_id == unit.champion_internal_id; });
-                    sold_unit_fit_score = std::clamp(
-                        unit_composition_score(unit_priorities, definition->internal_id, unit.star) / 18.0,
-                        0.0, 1.0);
-                    int same_star_copies = 0;
-                    int one_star_copies = 0;
-                    const auto count_upgrade_copies = [&](const auto& candidate) {
-                        if (!candidate ||
-                            candidate->champion_internal_id != unit.champion_internal_id ||
-                            &*candidate == &unit)
-                            return;
-                        if (candidate->star == unit.star) ++same_star_copies;
-                        if (candidate->star == 1) ++one_star_copies;
-                    };
-                    for (const auto& candidate : this->board)
-                        count_upgrade_copies(candidate);
-                    for (const auto& candidate : this->bench)
-                        count_upgrade_copies(candidate);
-                    // Only same-star copies form a pair. For a 2-star sale, three
-                    // 1-star copies also represent a concrete route to another 2-star.
-                    sold_unit_upgrade_strength = reward_model::upgrade_path_strength(
-                        unit.star, same_star_copies, one_star_copies);
-                    sold_unit_protects_upgrade = sold_unit_upgrade_strength >= 0.45;
-
-                    // A genuinely stronger owned option can justify releasing a
-                    // planned/core slot. Compare only against units that fit the
-                    // active plan materially better, not merely any owned unit.
-                    if (sold_core_unit && active_composition) {
-                        const auto has_better_owned_fit = [&](const auto& candidate) {
-                            if (!candidate ||
-                                candidate->champion_internal_id == unit.champion_internal_id)
-                                return false;
-                            const auto* candidate_def = lobby.catalog->find_by_id(
-                                candidate->champion_internal_id);
-                            if (!candidate_def) return false;
-                            const double candidate_fit = std::clamp(
-                                unit_composition_score(unit_priorities, candidate_def->internal_id,
-                                    candidate->star) / 18.0,
-                                0.0, 1.0);
-                            return candidate_fit >= sold_unit_fit_score + 0.10;
-                        };
-                        const bool better_owned_substitute =
-                            std::any_of(this->board.begin(), this->board.end(),
-                                has_better_owned_fit) ||
-                            std::any_of(this->bench.begin(), this->bench.end(),
-                                has_better_owned_fit);
-                        sale_has_legitimate_context =
-                            sale_has_legitimate_context || better_owned_substitute;
-                    }
                     // Só confirma a venda se a devolução ao pool
                     // for aceita.
                     bool returned_all_copies = true;
@@ -5818,10 +5483,6 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
         }
 
         lobby.sync_player_economy(player_id);
-        int new_board_count = 0, new_bench_count = 0;
-        for (const auto& unit : this->board) if (unit) ++new_board_count;
-        for (const auto& unit : this->bench) if (unit) ++new_bench_count;
-
         // Reward Contract v1 deliberately does not turn read-only recommendation scores,
         // legacy composition fit, heuristic board scores, or action costs into
         // PPO targets. Until an outcome has a versioned causal definition and
@@ -6549,9 +6210,8 @@ StepResult TFTEngine::step(
                 placement > static_cast<std::int32_t>(kPlayersPerLobby)) {
                 throw std::logic_error("Colocacao invalida ao calcular recompensa terminal.");
             }
-            const double placement_reward = 1.0 - 2.0 *
-                (static_cast<double>(placement - 1) /
-                 static_cast<double>(kPlayersPerLobby - 1));
+            const double placement_reward =
+                reward_model::placement(placement, static_cast<int>(kPlayersPerLobby));
             placement_rewards[i] = static_cast<float>(placement_reward);
             round_rewards[i] += placement_rewards[i];
             impl_->player_envs[i].placement_reward_given = true;

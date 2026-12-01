@@ -794,7 +794,7 @@ int main(int argc, char** argv) {
 
         // Reward Contract v1 keeps action-level rewards neutral. Replay the
         // former buy/sell reversal cases to prove both actions remain executable
-        // and observable without manufacturing a reward from RecentPurchase.
+        // and observable without maintaining a shaping-only purchase history.
         for (const std::string target_name :
              {"Teemo", "Caitlyn", "Ezreal", "Akali"}) {
             tft::TFTEngine reversal_engine(24680, json_path);

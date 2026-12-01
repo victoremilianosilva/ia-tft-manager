@@ -262,3 +262,27 @@ def test_trainer_deduplicates_combat_and_placement_credits_before_rollout():
     audit = source.index("self.reward_outcome_ledger.validate_and_record(")
     rollout = source.index("rollout.add(", audit)
     assert audit < rollout
+
+def test_engine_step_removes_retired_action_shaping_and_uses_shared_placement_formula():
+    from pathlib import Path
+
+    source = (
+        Path(__file__).resolve().parents[1] / "cpp" / "src" / "lobby" / "TftEngine.cpp"
+    ).read_text(encoding="utf-8")
+    step_start = source.index(
+        "TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step("
+    )
+    step_end = source.index("// CONSTRUTOR E DESTRUTOR", step_start)
+    production_step = source[step_start:step_end]
+
+    retired = (
+        "recent_purchases", "RecentPurchase", "action_serial",
+        "buy_plan_evidence_approved", "candidate_board_impact",
+        "reroll_old_best_fit", "reroll_new_best_fit",
+        "sale_has_legitimate_context", "sold_unit_upgrade_strength",
+        "composition_quality_delta", "new_board_count", "new_bench_count",
+    )
+    for symbol in retired:
+        assert symbol not in production_step
+    assert "double action_reward = 0.0;" in production_step
+    assert "reward_model::placement(placement, static_cast<int>(kPlayersPerLobby))" in source
