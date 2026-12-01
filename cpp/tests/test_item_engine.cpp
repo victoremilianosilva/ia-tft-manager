@@ -122,6 +122,20 @@ int main() {
     require(fit_cache.evaluation_count() == 3,
             "episode cache clear must force the next compatibility evaluation");
 
+    // Within one immutable projection batch, a UUID profile is validated once
+    // even when many candidate items are queried. A new batch revalidates it.
+    ItemFitCache batched_fit_cache(&loaded_engine);
+    (void)batched_fit_cache.get("catalog_emblem", planned_emblem_target, 1001);
+    (void)batched_fit_cache.get("catalog_blade", planned_emblem_target, 1001);
+    auto next_batch_profile = planned_emblem_target;
+    next_batch_profile.preferred_traits = {"Other Trait"};
+    const auto next_batch_fit = batched_fit_cache.get(
+        "catalog_emblem", next_batch_profile, 1002);
+    require(next_batch_fit == loaded_engine.item_fit(
+                "catalog_emblem", next_batch_profile) &&
+            batched_fit_cache.evaluation_count() == 3,
+            "a new projection batch must invalidate changed UUID profile results");
+
     std::istringstream inert_catalog_json(R"json({
         "schema_version": 1,
         "set_id": "synthetic-inert-test",
