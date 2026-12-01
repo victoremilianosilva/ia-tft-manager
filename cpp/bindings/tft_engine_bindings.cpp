@@ -1223,14 +1223,18 @@ py::dict reset_to_dict(tft::ResetResult reset, bool include_numeric_transport = 
     result["episode_id"] = reset.episode_id;
     result["decision_sequence"] = reset.decision_sequence;
     result["player_decision_sequences"] = reset.player_decision_sequences;
+    if (!reset.native_decision_state)
+        throw std::runtime_error("Reset result has no immutable native decision-state owner.");
+    auto decision_state_owner = std::move(reset.native_decision_state);
     result["native_state_snapshot"] = NativeAuditSnapshotHandle(
-        std::make_shared<const tft::AuditSnapshot>(std::move(reset.native_state_snapshot))
+        std::shared_ptr<const tft::AuditSnapshot>(
+            decision_state_owner, &decision_state_owner->audit_snapshot)
     );
     if (include_semantic_carrier) {
-    result["native_semantic_projection_carrier"] = NativeSemanticProjectionCarrierHandle(
-        std::make_shared<const tft::SemanticProjectionCarrier>(
-            std::move(reset.native_semantic_projection_carrier))
-    );
+        result["native_semantic_projection_carrier"] = NativeSemanticProjectionCarrierHandle(
+            std::shared_ptr<const tft::SemanticProjectionCarrier>(
+                decision_state_owner, &decision_state_owner->semantic_projection)
+        );
     }
     result["observation_dim"] = reset.observation_dim;
 
@@ -1297,14 +1301,18 @@ py::dict step_to_dict(tft::StepResult step, bool include_numeric_transport = tru
     result["episode_id"] = step.episode_id;
     result["decision_sequence"] = step.decision_sequence;
     result["player_decision_sequences"] = step.player_decision_sequences;
+    if (!step.native_decision_state)
+        throw std::runtime_error("Step result has no immutable native decision-state owner.");
+    auto decision_state_owner = std::move(step.native_decision_state);
     result["native_state_snapshot"] = NativeAuditSnapshotHandle(
-        std::make_shared<const tft::AuditSnapshot>(std::move(step.native_state_snapshot))
+        std::shared_ptr<const tft::AuditSnapshot>(
+            decision_state_owner, &decision_state_owner->audit_snapshot)
     );
     if (include_semantic_carrier) {
-    result["native_semantic_projection_carrier"] = NativeSemanticProjectionCarrierHandle(
-        std::make_shared<const tft::SemanticProjectionCarrier>(
-            std::move(step.native_semantic_projection_carrier))
-    );
+        result["native_semantic_projection_carrier"] = NativeSemanticProjectionCarrierHandle(
+            std::shared_ptr<const tft::SemanticProjectionCarrier>(
+                decision_state_owner, &decision_state_owner->semantic_projection)
+        );
     }
     result["round"] = step.round;
     result["stage"] = step.stage;
