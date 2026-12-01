@@ -16,13 +16,15 @@ The payload contains:
 - semantic-state v8 projection, including numeric features, champion/trait
   IDs, stable row identities, physical entity identities and projection hashes.
   Hot carriers and compact decision identities are separate from the cold
-  audit owner. The Engine still captures the full `AuditSnapshot` at its public
-  observation boundary; eliminating that construction from the PPO projection
-  producer remains the performance work tracked by issue #604;
+  audit owner. Direct Engine APIs and Viewer keep full audit capture enabled by
+  default; the Trainer configures `LobbyVectorEnv(capture_audit_snapshot=False)`,
+  so its reset/step/terminal-reset batches never allocate a full `AuditSnapshot`.
+  The semantic carrier, compact identity and rollout transition events remain
+  published at every decision boundary; full inspection capture is opt-in;
 - one compact rollout ActionContext per lobby from the transition on step
   batches. The PPO payload carries compact `decision_identities`, not
-  `decision_contexts`; full audit context remains available only through the
-  cold native batch inspection APIs and is not duplicated into the PPO payload;
+  `decision_contexts`; full audit context is available through cold native
+  inspection APIs only when the batch was created with audit capture enabled;
 - no eager spatial wrappers in the PPO payload; a `NativeSpatialContext` is created on demand from its lobby's `NativeDecisionContext`, sharing the immutable snapshot owner;
 - for step batches, reward components, player dones and lobby-done flags.
 
@@ -48,8 +50,9 @@ The payload contains:
 - Native arrays remain pinned by their owning `NativeDecisionBatch`,
   `NativeAutoResetBatch` or snapshot/context handles.
 - On nonterminal steps, `NativeAutoResetBatch::next_state` shares the exact
-  observation and mask arrays and immutable snapshot mappings with the
-  transition owner. This common path is zero-copy.
+  observation and mask arrays with the transition owner. When audit capture is
+  enabled, immutable snapshot mappings are shared too; when disabled, no audit
+  snapshot mapping or owner is created. This common numeric path is zero-copy.
 - At terminal boundaries, C++ resets only completed Engines and creates a
   separate next-state row from each ResetResult. Active rows retain their
   StepResult snapshot. The transition owner is never overwritten.
@@ -73,10 +76,12 @@ The payload contains:
   `NativeAutoResetBatch`: `transition` preserves rewards, dones, events and
   terminal results, while `next_state` supplies the next policy observations,
   masks and contexts. Mixed terminal/nonterminal lobbies remain aligned.
-- The Python Trainer hot path requests no per-lobby infos and performs no
-  wrapper reset or snapshot reconstruction at terminal boundaries. Cold-path
-  inspection consumers may request a single lobby mapping from the composite
-  batch; this is not an alternate training transport.
+- The Python Trainer hot path disables full audit capture, requests no
+  per-lobby infos and performs no wrapper reset or snapshot reconstruction at
+  terminal boundaries. The vector environment invalidates wrapper-local audit
+  views in this mode and rejects requests for full infos/terminal audit snapshots.
+  Inspection consumers use the default audit-enabled path; this is not an
+  alternate training transport.
 - PPO actions cross the vector boundary only as one contiguous `[lobby, 8, 6]`
   int64 carrier. `LobbyBatchManager::step_array_autoreset` validates and
   decodes it through the native step path, then resets only terminal Engines
