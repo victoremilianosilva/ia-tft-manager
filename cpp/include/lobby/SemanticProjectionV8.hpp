@@ -431,7 +431,8 @@ inline Projection project_player(
 
     std::unordered_set<std::string> observed_uuids;
     std::unordered_set<std::int32_t> observed_owned_ids;
-    // A player commonly repeats canonical traits across board, bench and shop.\n    // Resolve each trait once per projection, avoiding a process-wide cache lock\n    // for every occupied trait slot.\n    std::unordered_map<std::string, std::uint32_t> local_trait_ids;
+    // Trait IDs are reused across the complete projection batch when a shared cache is supplied.
+    std::unordered_map<std::string, std::uint32_t> local_trait_ids;
     auto& projected_trait_ids = shared_trait_ids ? *shared_trait_ids : local_trait_ids;
     if (!shared_trait_ids) projected_trait_ids.reserve(32);
     const auto projected_trait_id = [&](const std::string& trait) {
