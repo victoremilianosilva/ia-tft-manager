@@ -1079,13 +1079,18 @@ py::dict semantic_projection_from_native_carriers(
         std::unique(catalog_internal_ids.begin(), catalog_internal_ids.end()),
         catalog_internal_ids.end());
 
+    const auto& item_catalog_source = snapshot_at(0);
+    const auto& item_catalog_player = item_catalog_source.players[0];
+    const auto shared_item_catalog_fingerprint =
+        tft::semantic_v8::item_catalog_fingerprint(item_catalog_player);
+
     for (py::ssize_t lobby_index = 0; lobby_index < lobby_count; ++lobby_index) {
         const auto& snapshot = snapshot_at(static_cast<std::size_t>(lobby_index));
 
         for (std::size_t player = 0; player < tft::kPlayersPerLobby; ++player) {
             auto projected = tft::semantic_v8::project_player(
                 snapshot, static_cast<std::size_t>(lobby_index), player, catalog, numeric_scratch,
-                &catalog_internal_ids);
+                &catalog_internal_ids, &shared_item_catalog_fingerprint, &item_catalog_source);
             const auto row = static_cast<std::size_t>(lobby_index) * tft::kPlayersPerLobby + player;
             if (numeric_scratch.size() != numeric_dim)
                 throw std::runtime_error("semantic numeric scratch buffer dimension mismatch");
