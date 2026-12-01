@@ -92,6 +92,8 @@ class LobbyVectorEnv:
                         build_identity_envelopes=False,
                         return_observations=True,
                     )
+            else:
+                self._invalidate_all_wrapper_snapshots()
         except Exception:
             self._last_native_batch = None
             self._invalidate_all_wrapper_snapshots()
