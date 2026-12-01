@@ -556,6 +556,111 @@ struct TemporalEvent {
     bool delayed{false};
 };
 
+// Compact immutable input for the PPO semantic-v8 projection. This deliberately
+// excludes audit-only history, combat/economy events, masks and diagnostics.
+// It is captured at the same decision boundary as AuditSnapshot.
+struct SemanticStrategicProjectionCarrier {
+    std::string contract_id{"tft.strategic-owner-observation"};
+    std::uint32_t contract_version{3};
+    std::string producer{"TFTEngine::get_audit_snapshot"};
+    std::string source_namespace{"tft.engine.strategic-owners"};
+    std::uint64_t episode_id{0};
+    std::uint64_t player_decision_sequence{0};
+    std::int32_t player_id{-1};
+    std::uint32_t round{0};
+    bool active_composition_valid{false};
+    std::string active_composition_id;
+    std::uint64_t active_composition_version{0};
+    std::vector<std::int32_t> active_unit_ids;
+    std::vector<std::int32_t> active_core_unit_ids;
+    bool direction_valid{false};
+    std::string direction_identity;
+    std::vector<std::int32_t> direction_reference_unit_ids;
+    bool pivot_candidate_valid{false};
+    std::string pivot_candidate_identity;
+    std::string pivot_target_composition_identity;
+    std::uint64_t pivot_source_composition_version{0};
+    std::vector<std::int32_t> pivot_reference_unit_ids;
+    std::vector<AuditUnitCopyProgressSnapshot> unit_copy_progress;
+    bool opportunity_cost_available{false};
+    std::uint64_t strategic_context_sequence{0};
+    bool planner_outputs_valid{false};
+    std::uint64_t planner_output_sequence{0};
+    std::vector<AuditUnitStrategicPrioritySnapshot> unit_priorities;
+    std::vector<AuditUnitOpportunityCostSnapshot> opportunity_costs;
+    std::vector<std::int32_t> lineup_selected_unit_ids;
+    std::vector<std::int32_t> lineup_entry_unit_ids;
+    std::vector<std::int32_t> lineup_exit_unit_ids;
+    std::vector<std::int32_t> lineup_deferred_unit_ids;
+    bool strategic_refresh_failed{false};
+    std::string strategic_refresh_failure_reason;
+};
+
+struct SemanticProjectionPlayerCarrier {
+    std::int32_t player_id{-1};
+    SemanticStrategicProjectionCarrier strategic_state{};
+    double hp{100.0};
+    double damage_taken{0.0};
+    bool alive{true};
+    std::int32_t wins{0};
+    std::int32_t losses{0};
+    std::optional<std::int32_t> placement;
+    std::optional<std::int32_t> opponent_id;
+    std::int32_t gold{0};
+    std::int32_t level{0};
+    std::int32_t xp{0};
+    std::int32_t win_streak{0};
+    std::int32_t loss_streak{0};
+    std::int32_t gold_before_interest{0};
+    std::int32_t interest_if_resolved_now{0};
+    double board_quality_score{0.0};
+    double board_positional_score{0.0};
+    double board_structural_score{0.0};
+    std::int32_t board_exposed_carries{0};
+    std::int32_t board_frontline_count{0};
+    std::int32_t board_isolated_frontline_count{0};
+    std::int32_t board_important_bench_units_unplayed{0};
+    std::int32_t board_frontline_lane_count{0};
+    std::int32_t board_exposed_main_carries{0};
+    std::int32_t board_fragile_frontline_count{0};
+    std::int32_t board_missing_frontline_count{0};
+    std::int32_t board_missing_backline_count{0};
+    std::int32_t board_active_trait_count{0};
+    double board_strategic_fit_score{0.0};
+    double board_unit_quality_score{0.0};
+    double board_trait_coherence_score{0.0};
+    std::array<AuditUnitSnapshot, kBoardSlots> board{};
+    std::array<AuditUnitSnapshot, kBenchSlots> bench{};
+    std::array<AuditUnitSnapshot, kShopSlots> shop{};
+    std::array<std::uint64_t, kShopSlots> shop_offer_revisions{};
+    std::vector<std::string> item_components;
+    std::vector<std::string> item_inventory;
+    std::vector<AuditEquippedItemSnapshot> equipped_items;
+    std::vector<std::string> item_component_catalog;
+    bool pending_anvil{false};
+    std::uint64_t pending_anvil_sequence{0};
+    std::int32_t pending_anvil_kind{-1};
+    std::vector<std::string> pending_anvil_options;
+    std::array<float, 10> item_component_features{};
+    std::array<std::array<float, 17>, 9> item_inventory_features{};
+    std::array<std::array<float, 17>, 100> item_recipe_features{};
+    std::array<std::array<float, 37>, 9> item_inventory_target_fit{};
+    std::array<std::array<float, 37>, 100> item_recipe_target_fit{};
+    std::array<std::array<float, 11>, 9> pending_anvil_option_features{};
+    std::uint32_t actions_taken_this_round{0};
+    std::array<std::uint32_t, kBoardSlots> board_move_age{};
+};
+
+struct SemanticProjectionCarrier {
+    std::string engine_instance_id;
+    std::uint64_t episode_id{0};
+    std::uint64_t snapshot_sequence{0};
+    std::array<std::uint64_t, kPlayersPerLobby> player_decision_sequences{};
+    std::uint32_t round{0};
+    std::uint32_t stage{1};
+    std::array<SemanticProjectionPlayerCarrier, kPlayersPerLobby> players{};
+};
+
 struct AuditSnapshot {
     AuditSharedPoolSnapshot shared_pool;
     std::string temporal_contract_id{"tft.engine.temporal-history"};
