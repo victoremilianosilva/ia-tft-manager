@@ -225,62 +225,6 @@ double unit_composition_score(
     return std::clamp(score, -1.2, 18.0);
 }
 
-// Reward shaping consumes the same native unit-priority owner as strategic evaluation.
-// Board combat quality remains a small observed champion-stat contribution.
-double unit_board_impact_score(
-    const composition_intelligence::UnitPrioritySnapshot& priorities,
-    const ChampionDefinition& def, std::int32_t star,
-    int board_count, int level
-) {
-    const auto& profile = def.combat_profile;
-    const double hp = profile.max_hp > 0.0 ? profile.max_hp : def.stats.max_hp;
-    const double attack_speed = std::max(0.5, profile.attack_speed > 0.0
-        ? profile.attack_speed : def.stats.attack_speed);
-    const double attack_damage = profile.attack_damage > 0.0
-        ? profile.attack_damage : def.stats.attack_damage;
-    const double armor = std::max(0.0, profile.armor > 0.0 ? profile.armor : def.stats.armor);
-    const double effective_dps = attack_damage * attack_speed * (100.0 / (100.0 + armor));
-    const double star_multiplier = star >= 3 ? 9.0 : (star == 2 ? 3.0 : 1.0);
-    const double combat_power = (hp / 1000.0) * (effective_dps / 50.0) *
-        attack_speed * star_multiplier * std::pow(std::max(1, def.cost), 0.7);
-    const double priority_score = unit_composition_score(priorities, def.internal_id, star);
-    double score = combat_power * 0.5 + priority_score * 0.25;
-    if (board_count < level) score += 1.5;
-    if (priority_score < 0.0 && combat_power < 1.5) score -= 3.0;
-    return std::tanh(score / 5.0) * 4.0;
-}
-
-bool should_buy_unit(
-    double impact, double upgrade_value, bool in_top_trait,
-    int bench_count, int stage, int cost
-) {
-    // Early composition direction is still provisional. Avoid letting a
-    // conservative comp-fit estimate suppress cheap pieces and pair progress.
-    if (impact < (stage <= 2 ? -1.8 : -0.8) && upgrade_value == 0.0 &&
-        !(stage <= 2 && bench_count <= 5 && cost <= 2)) return false;
-    if (stage <= 2) {
-        if (bench_count <= 5)
-            return impact >= -1.0 || upgrade_value > 0.0 || in_top_trait || cost <= 2;
-        if (bench_count <= 7)
-            return upgrade_value > 0.0 || impact > -0.1 ||
-                (cost <= 2 && impact > -1.0);
-        return upgrade_value >= 0.6 || (upgrade_value >= 0.2 && in_top_trait);
-    }
-    if (bench_count <= 4) {
-        return upgrade_value > 0.0 || impact > 0.3 || in_top_trait;
-    }
-    if (bench_count <= 6) {
-        if (upgrade_value > 0.0 || impact > 0.6) return true;
-        return cost >= 3 && in_top_trait && impact > 0.2;
-    }
-    // A nearly full bench should still allow a composition-relevant pair: the
-    // marginal value is a future 2-star, not just the candidate's board impact.
-    // At a completely full bench, require a stronger upgrade (third copy) or
-    // exceptional immediate impact so the policy cannot fill itself into a corner.
-    if (bench_count <= 8 && upgrade_value >= 0.2 && in_top_trait) return true;
-    return upgrade_value >= 0.6 || impact > 1.2;
-}
-
 std::string generate_engine_instance_id() {
     // Random per native Engine object; never derived from seed or episode.
     std::random_device source;
@@ -5036,6 +4980,12 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
         const auto old_xp = economy.xp;
         int old_board_count = 0;
         std::array<std::string, kBoardSlots> old_board_layout{};
+        bool bought_unit_successfully = false;
+        bool bought_upgrade = false;
+        std::vector<std::string> affected_unit_uuids;
+        double item_assignment_reward = 0.0;
+        bool board_capacity_violation = false;
+        bool anti_loop_blocked = false;
         for (std::size_t slot = 0; slot < kBoardSlots; ++slot) {
             if (this->board[slot]) {
                 ++old_board_count;
