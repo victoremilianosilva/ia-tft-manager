@@ -100,8 +100,11 @@ int main() {
         std::unique(shared_catalog_ids.begin(), shared_catalog_ids.end()),
         shared_catalog_ids.end());
     std::vector<double> indexed_numeric;
+    const auto shared_item_fingerprint =
+        tft::semantic_v8::item_catalog_fingerprint(snapshot.players[0]);
     const auto indexed_projection = project_player(
-        snapshot, 0, 0, catalog, indexed_numeric, &shared_catalog_ids);
+        snapshot, 0, 0, catalog, indexed_numeric, &shared_catalog_ids,
+        &shared_item_fingerprint, &snapshot);
     assert(indexed_projection.sha256 == projection.sha256);
     assert(indexed_projection.item_catalog_sha256 == projection.item_catalog_sha256);
     assert(indexed_numeric == projection.numeric);
