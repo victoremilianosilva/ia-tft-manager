@@ -217,10 +217,13 @@ int main(int argc, char** argv) {
             for (std::size_t player = 0; player < tft::kPlayersPerLobby; ++player) {
                 std::vector<double> audit_numeric;
                 std::vector<double> native_numeric;
+                require(static_cast<bool>(result.native_decision_state),
+                        "Resultado nativo sem owner do decision state.");
+                const auto& decision_state = *result.native_decision_state;
                 const auto audit_projection = tft::semantic_v8::project_player(
-                    result.native_state_snapshot, 0, player, semantic_catalog, audit_numeric);
+                    decision_state.audit_snapshot, 0, player, semantic_catalog, audit_numeric);
                 const auto native_projection = tft::semantic_v8::project_player(
-                    result.native_semantic_projection_carrier, 0, player,
+                    decision_state.semantic_projection, 0, player,
                     semantic_catalog, native_numeric);
                 require(audit_projection.sha256 == native_projection.sha256,
                         "Carrier nativo divergiu do hash semântico v8 do AuditSnapshot.");
