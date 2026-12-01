@@ -358,6 +358,16 @@ int main() {
     boundary.players[0].board[0].armor = 200.0;
     boundary.players[0].board[0].magic_resist = 200.0;
     const auto boundary_projection = project_for_test(boundary);
+    const auto boundary_carrier = carrier_for_test(boundary);
+    std::vector<double> boundary_carrier_numeric;
+    const auto boundary_carrier_projection = project_player(
+        boundary_carrier, 0, 0, catalog, boundary_carrier_numeric);
+    assert(boundary_carrier_projection.sha256 == boundary_projection.sha256);
+    assert(boundary_carrier_projection.identity == boundary_projection.identity);
+    assert(boundary_carrier_projection.item_state_identity == boundary_projection.item_state_identity);
+    assert(boundary_carrier_numeric == boundary_projection.numeric);
+    assert(boundary_carrier_projection.champion_ids == boundary_projection.champion_ids);
+    assert(boundary_carrier_projection.trait_ids == boundary_projection.trait_ids);
     assert(close(boundary_projection.numeric[93], 1.0));
     assert(close(boundary_projection.numeric[94], 1.0));
     assert(close(boundary_projection.numeric[95], 1.0));
