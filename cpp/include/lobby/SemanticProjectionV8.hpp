@@ -207,8 +207,8 @@ inline Projection project_player(
     const auto& state = snapshot.players[player_index];
     if (shared_item_catalog_fingerprint != nullptr) {
         if (shared_item_catalog_source == nullptr ||
-            state.item_component_catalog != shared_item_catalog_source->item_component_catalog ||
-            state.item_recipe_features != shared_item_catalog_source->item_recipe_features) {
+            state.item_component_catalog != shared_item_catalog_source->players[0].item_component_catalog ||
+            state.item_recipe_features != shared_item_catalog_source->players[0].item_recipe_features) {
             throw std::runtime_error("semantic item catalog diverges within projection batch");
         }
     }
