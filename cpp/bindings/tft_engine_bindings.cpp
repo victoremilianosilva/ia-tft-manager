@@ -1755,7 +1755,7 @@ public:
         return semantic_projection_from_native_snapshots(
             contexts_.size(),
             [this](std::size_t lobby_index) -> const tft::AuditSnapshot& {
-                const auto handle = py::cast<NativeAuditSnapshotHandle>(
+                const auto& handle = py::cast<const NativeAuditSnapshotHandle&>(
                     contexts_[lobby_index]["native_state_snapshot"]);
                 return handle.snapshot();
             },
