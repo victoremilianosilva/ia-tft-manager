@@ -1911,10 +1911,8 @@ public:
             ? result["stage"] : py::int_(1);
         snapshot_metadata["snapshot_kind"] = snapshot_kinds_.empty()
             ? kind_ : snapshot_kinds_[index];
-        if (result.contains("native_state_snapshot")) {
-            py::dict native_snapshot = py::cast<py::dict>(result["native_state_snapshot"]);
+        if (result.contains("native_state_snapshot"))
             snapshot_metadata["native_state_snapshot"] = result["native_state_snapshot"];
-        }
         result["snapshot_metadata"] = std::move(snapshot_metadata);
         if (kind_ == "step") {
             const auto float_row = [&owner, index](py::array_t<float>& values) {
@@ -2211,7 +2209,7 @@ public:
         for (std::size_t i = 0; i < engines_.size(); ++i) {
             std::optional<std::uint64_t> lobby_seed;
             if (base_seed) lobby_seed = *base_seed + static_cast<std::uint64_t>(i);
-            results.push_back(engines_[i]->reset(lobby_seed));
+            results.push_back(engines_[i]->reset(lobby_seed, false));
         }
         has_reset_ = true;
         try { return std::make_shared<NativeDecisionBatch>(std::move(results)); }
@@ -2237,7 +2235,7 @@ public:
                     for (std::size_t component = 0; component < tft::kActionComponents; ++component)
                         actions[player].values[component] = raw[player][component];
                 }
-                results.push_back(engines_[lobby]->step(actions));
+                results.push_back(engines_[lobby]->step(actions, false, false, false));
             }
         } catch (...) {
             has_reset_ = false;
@@ -2288,7 +2286,7 @@ public:
                     for (std::size_t component = 0; component < tft::kActionComponents; ++component)
                         actions[player].values[component] = value_at(row + component);
                 }
-                results.push_back(engines_[lobby]->step(actions));
+                results.push_back(engines_[lobby]->step(actions, false, false, false));
             }
         } catch (...) {
             has_reset_ = false;
@@ -2308,7 +2306,7 @@ public:
             for (std::size_t lobby = 0; lobby < engines_.size(); ++lobby) {
                 if (!done_values[lobby]) continue;
                 terminal_rows[lobby] = 1;
-                reset_results[lobby] = engines_[lobby]->reset(std::nullopt);
+                reset_results[lobby] = engines_[lobby]->reset(std::nullopt, false);
             }
             auto next_state = std::make_shared<NativeDecisionBatch>(
                 *transition, std::move(reset_results), terminal_rows);
