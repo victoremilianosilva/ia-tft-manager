@@ -2299,7 +2299,7 @@ public:
                     for (std::size_t component = 0; component < tft::kActionComponents; ++component)
                         actions[player].values[component] = value_at(row + component);
                 }
-                results.push_back(engines_[lobby]->step(actions, false, false, false));
+                results.push_back(engines_[lobby]->step(actions, false, false, capture_audit_snapshot));
             }
         } catch (...) {
             has_reset_ = false;
