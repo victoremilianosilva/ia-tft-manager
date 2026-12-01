@@ -148,6 +148,10 @@ class LobbyVectorEnv:
 
     def get_terminal_lobby_snapshot(self, lobby_index):
         """Return only terminal identity, player facts and the native audit snapshot."""
+        if not self._capture_audit_snapshot:
+            raise RuntimeError(
+                "Terminal audit snapshots require capture_audit_snapshot=True."
+            )
         batch = self._last_native_batch
         if batch is None or batch.kind != "step":
             raise RuntimeError("Terminal lobby snapshots require the current StepResult batch.")
