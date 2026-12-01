@@ -121,8 +121,10 @@ def test_native_semantic_v8_projection_matches_python_oracle_exactly():
         # a separately validated champion catalog may retain that contract
         # version while assigning different IDs.
         alternate_catalog = dict(catalog_map)
-        first_champion = next(iter(alternate_catalog))
-        alternate_catalog[first_champion] += 10000
+        alternate_catalog = {
+            champion: champion_id + 10000
+            for champion, champion_id in alternate_catalog.items()
+        }
         alternate_projection = env._last_native_batch.ppo_input(
             _native_catalog(alternate_catalog, contract)
         )["semantic_projection"]
