@@ -905,6 +905,25 @@ private:
 };
 
 
+class NativeSemanticProjectionCarrierHandle {
+public:
+    explicit NativeSemanticProjectionCarrierHandle(
+        std::shared_ptr<const tft::SemanticProjectionCarrier> carrier
+    ) : carrier_(std::move(carrier)) {
+        if (!carrier_) {
+            throw std::invalid_argument("Native semantic projection carrier handle is empty.");
+        }
+    }
+
+    const tft::SemanticProjectionCarrier& carrier() const noexcept {
+        return *carrier_;
+    }
+
+private:
+    std::shared_ptr<const tft::SemanticProjectionCarrier> carrier_;
+};
+
+
 std::map<std::string, std::int32_t> semantic_catalog_from_mapping(
     const py::dict& catalog_map
 ) {
@@ -1183,6 +1202,10 @@ py::dict reset_to_dict(tft::ResetResult reset, bool include_numeric_transport = 
     result["native_state_snapshot"] = NativeAuditSnapshotHandle(
         std::make_shared<const tft::AuditSnapshot>(std::move(reset.native_state_snapshot))
     );
+    result["native_semantic_projection_carrier"] = NativeSemanticProjectionCarrierHandle(
+        std::make_shared<const tft::SemanticProjectionCarrier>(
+            std::move(reset.native_semantic_projection_carrier))
+    );
     result["observation_dim"] = reset.observation_dim;
 
     return result;
@@ -1250,6 +1273,10 @@ py::dict step_to_dict(tft::StepResult step, bool include_numeric_transport = tru
     result["player_decision_sequences"] = step.player_decision_sequences;
     result["native_state_snapshot"] = NativeAuditSnapshotHandle(
         std::make_shared<const tft::AuditSnapshot>(std::move(step.native_state_snapshot))
+    );
+    result["native_semantic_projection_carrier"] = NativeSemanticProjectionCarrierHandle(
+        std::make_shared<const tft::SemanticProjectionCarrier>(
+            std::move(step.native_semantic_projection_carrier))
     );
     result["round"] = step.round;
     result["stage"] = step.stage;
@@ -1760,12 +1787,12 @@ public:
 
         auto projected = semantic_projection_from_native_snapshots(
             contexts_.size(),
-            [this](std::size_t lobby_index) -> const tft::AuditSnapshot& {
+            [this](std::size_t lobby_index) -> const tft::SemanticProjectionCarrier& {
                 const py::object handle_owner =
-                    contexts_[lobby_index]["native_state_snapshot"];
+                    contexts_[lobby_index]["native_semantic_projection_carrier"];
                 const auto& handle =
-                    py::cast<const NativeAuditSnapshotHandle&>(handle_owner);
-                return handle.snapshot();
+                    py::cast<const NativeSemanticProjectionCarrierHandle&>(handle_owner);
+                return handle.carrier();
             },
             catalog.entries(), contract_hash);
         semantic_projection_cache_ = projected;

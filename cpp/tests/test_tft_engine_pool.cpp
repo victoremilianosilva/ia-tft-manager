@@ -1,5 +1,6 @@
 
 #include "lobby/TftEngine.hpp"
+#include "lobby/SemanticProjectionV8.hpp"
 #include "combat/CombatEvidence.hpp"
 #include "lobby/ChampionCatalog.hpp"
 #include "CombatEngine.hpp"
@@ -202,10 +203,46 @@ int main(int argc, char** argv) {
 
         // O reset devolve as ofertas antigas e gera lojas novas sem
         // duplicar nem perder cópias do pool compartilhado.
-        engine.reset(12345);
+        const auto reset_result = engine.reset(12345);
         const auto identity_after_reset = engine.get_audit_snapshot();
         require(identity_after_reset.engine_instance_id == engine_instance_before_reset,
                 "Reset alterou a identidade da instância da Engine.");
+        // The PPO carrier is captured from Engine state at the same decision
+        // boundary as the complete audit snapshot. Verify byte-identical v8
+        // projection for every player without adapting the snapshot into a carrier.
+        std::map<std::string, std::int32_t> semantic_catalog;
+        for (const auto& champion : catalog.all())
+            semantic_catalog.emplace(champion.api_name, champion.internal_id);
+        for (std::size_t player = 0; player < tft::kPlayersPerLobby; ++player) {
+            std::vector<double> audit_numeric;
+            std::vector<double> native_numeric;
+            const auto audit_projection = tft::semantic_v8::project_player(
+                reset_result.native_state_snapshot, 0, player, semantic_catalog, audit_numeric);
+            const auto native_projection = tft::semantic_v8::project_player(
+                reset_result.native_semantic_projection_carrier, 0, player,
+                semantic_catalog, native_numeric);
+            require(audit_projection.sha256 == native_projection.sha256,
+                    "Carrier nativo divergiu do hash semântico v8 do AuditSnapshot.");
+            require(audit_projection.item_catalog_sha256 == native_projection.item_catalog_sha256,
+                    "Carrier nativo divergiu do fingerprint do catálogo de itens.");
+            require(audit_numeric == native_numeric,
+                    "Carrier nativo divergiu dos valores numéricos semânticos v8.");
+            require(audit_projection.champion_ids == native_projection.champion_ids,
+                    "Carrier nativo divergiu dos IDs de campeões semânticos.");
+            require(audit_projection.trait_ids == native_projection.trait_ids,
+                    "Carrier nativo divergiu dos IDs de traits semânticos.");
+            require(audit_projection.identity == native_projection.identity,
+                    "Carrier nativo divergiu da identidade semântica.");
+            require(audit_projection.item_state_identity == native_projection.item_state_identity,
+                    "Carrier nativo divergiu da identidade de itens.");
+            require(audit_projection.occupied == native_projection.occupied,
+                    "Carrier nativo divergiu da ocupação das entidades.");
+            require(audit_projection.unit_uuids == native_projection.unit_uuids,
+                    "Carrier nativo divergiu dos UUIDs físicos.");
+            require(audit_projection.shop_offer_revisions == native_projection.shop_offer_revisions,
+                    "Carrier nativo divergiu das revisões da loja.");
+        }
+
         require(identity_after_reset.episode_id > initial_episode_id,
                 "Reset não avançou a identidade do episódio.");
         require(identity_after_reset.players[0].bench[0].uuid == initial_owned_uuid,
