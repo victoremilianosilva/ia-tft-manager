@@ -200,7 +200,8 @@ inline Projection project_player(
     std::vector<double>& numeric,
     const std::vector<std::int32_t>* catalog_internal_ids = nullptr,
     const std::string* shared_item_catalog_fingerprint = nullptr,
-    const Snapshot* shared_item_catalog_source = nullptr
+    const Snapshot* shared_item_catalog_source = nullptr,
+    std::unordered_map<std::string, std::uint32_t>* shared_trait_ids = nullptr
 ) {
     if (player_index >= kPlayersPerLobby) throw std::out_of_range("semantic player index");
     const auto& state = snapshot.players[player_index];
@@ -430,7 +431,18 @@ inline Projection project_player(
 
     std::unordered_set<std::string> observed_uuids;
     std::unordered_set<std::int32_t> observed_owned_ids;
-    // A player commonly repeats canonical traits across board, bench and shop.\n    // Resolve each trait once per projection, avoiding a process-wide cache lock\n    // for every occupied trait slot.\n    std::unordered_map<std::string, std::uint32_t> player_trait_ids;\n    player_trait_ids.reserve(32);\n    const auto projected_trait_id = [&](const std::string& trait) {\n        const auto found = player_trait_ids.find(trait);\n        if (found != player_trait_ids.end()) return found->second;\n        const auto id = trait_id(trait);\n        player_trait_ids.emplace(trait, id);\n        return id;\n    };\n\n    auto project_group = [&](const auto& units, std::size_t offset, bool shop) {
+    // A player commonly repeats canonical traits across board, bench and shop.\n    // Resolve each trait once per projection, avoiding a process-wide cache lock\n    // for every occupied trait slot.\n    std::unordered_map<std::string, std::uint32_t> local_trait_ids;
+    auto& projected_trait_ids = shared_trait_ids ? *shared_trait_ids : local_trait_ids;
+    if (!shared_trait_ids) projected_trait_ids.reserve(32);
+    const auto projected_trait_id = [&](const std::string& trait) {
+        const auto found = projected_trait_ids.find(trait);
+        if (found != projected_trait_ids.end()) return found->second;
+        const auto id = trait_id(trait);
+        projected_trait_ids.emplace(trait, id);
+        return id;
+    };
+
+    auto project_group = [&](const auto& units, std::size_t offset, bool shop) {
         for (std::size_t slot = 0; slot < units.size(); ++slot) {
             const auto& unit = units[slot];
             const auto entity_index = offset + slot;
