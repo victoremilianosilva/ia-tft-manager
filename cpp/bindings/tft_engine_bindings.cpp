@@ -1184,7 +1184,7 @@ py::dict semantic_projection_from_native_carriers(
 }
 
 
-py::dict reset_to_dict(tft::ResetResult reset, bool include_numeric_transport = true) {
+py::dict reset_to_dict(tft::ResetResult reset, bool include_numeric_transport = true, bool include_semantic_carrier = false) {
     py::dict result;
 
     if (include_numeric_transport) {
@@ -1202,10 +1202,12 @@ py::dict reset_to_dict(tft::ResetResult reset, bool include_numeric_transport = 
     result["native_state_snapshot"] = NativeAuditSnapshotHandle(
         std::make_shared<const tft::AuditSnapshot>(std::move(reset.native_state_snapshot))
     );
+    if (include_semantic_carrier) {
     result["native_semantic_projection_carrier"] = NativeSemanticProjectionCarrierHandle(
         std::make_shared<const tft::SemanticProjectionCarrier>(
             std::move(reset.native_semantic_projection_carrier))
     );
+    }
     result["observation_dim"] = reset.observation_dim;
 
     return result;
@@ -1231,7 +1233,7 @@ py::dict action_context_from_step_result(const py::dict& step_result) {
     return action_context;
 }
 
-py::dict step_to_dict(tft::StepResult step, bool include_numeric_transport = true, bool include_full_action_context = true) {
+py::dict step_to_dict(tft::StepResult step, bool include_numeric_transport = true, bool include_full_action_context = true, bool include_semantic_carrier = false) {
     py::dict result;
     result["action_context_contract_id"] = "tft.engine.action-context";
     result["action_context_contract_version"] = 1;
@@ -1274,10 +1276,12 @@ py::dict step_to_dict(tft::StepResult step, bool include_numeric_transport = tru
     result["native_state_snapshot"] = NativeAuditSnapshotHandle(
         std::make_shared<const tft::AuditSnapshot>(std::move(step.native_state_snapshot))
     );
+    if (include_semantic_carrier) {
     result["native_semantic_projection_carrier"] = NativeSemanticProjectionCarrierHandle(
         std::make_shared<const tft::SemanticProjectionCarrier>(
             std::move(step.native_semantic_projection_carrier))
     );
+    }
     result["round"] = step.round;
     result["stage"] = step.stage;
     result["alive_players"] = step.alive_players;
@@ -1600,7 +1604,7 @@ public:
             decision_identities_.push_back(NativeDecisionIdentity{
                 row.engine_instance_id, row.episode_id, row.decision_sequence, kPlayers
             });
-            contexts_.push_back(reset_to_dict(std::move(row), false));
+            contexts_.push_back(reset_to_dict(std::move(row), false, true));
         }
         make_read_only();
     }
@@ -1666,7 +1670,7 @@ public:
                     terminal_ranking_.mutable_data()[lobby * kPlayers + rank] = ranked_players[rank].second;
                 }
             }
-            py::dict context = step_to_dict(std::move(row), false, false);
+            py::dict context = step_to_dict(std::move(row), false, false, true);
             if (!context.contains("rollout_action_context"))
                 throw std::runtime_error("Native StepResult sem contexto compacto de Rollout.");
             rollout_action_contexts_->push_back(
@@ -1726,7 +1730,7 @@ public:
                 validate_observation(reset.observations, reset.observation_dim);
                 std::copy(reset.observations.begin(), reset.observations.end(), observation_destination);
                 copy_masks(lobby, reset.action_masks);
-                contexts_.push_back(reset_to_dict(std::move(reset), false));
+                contexts_.push_back(reset_to_dict(std::move(reset), false, true));
                 snapshot_kinds_.push_back("reset");
             } else {
                 if (reset_results[lobby].has_value())
