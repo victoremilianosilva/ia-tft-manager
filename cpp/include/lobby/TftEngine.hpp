@@ -701,6 +701,16 @@ struct AuditSnapshot {
 };
 
 
+// One immutable owner pins every fact captured at a published decision boundary.
+// Audit and semantic views alias this owner, avoiding a second snapshot allocation
+// at the Python binding boundary while keeping both contracts independently readable.
+struct NativeDecisionState final {
+    AuditSnapshot audit_snapshot{};
+    SemanticProjectionCarrier semantic_projection{};
+};
+
+using NativeDecisionStateOwner = std::shared_ptr<const NativeDecisionState>;
+
 struct ResetResult {
     std::string engine_instance_id;
     // Row-major: (8, observation_dim).
@@ -716,8 +726,7 @@ struct ResetResult {
     // Per-player decision-snapshot sequence; advances with every published row.
     std::array<std::uint64_t, kPlayersPerLobby> player_decision_sequences{};
     // Structured native facts captured atomically with observations and masks.
-    AuditSnapshot native_state_snapshot{};
-    SemanticProjectionCarrier native_semantic_projection_carrier{};
+    NativeDecisionStateOwner native_decision_state{};
 };
 
 
