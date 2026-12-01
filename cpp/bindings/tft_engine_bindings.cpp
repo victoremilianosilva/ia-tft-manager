@@ -762,6 +762,7 @@ public:
         return snapshot_->players.size();
     }
 
+    const tft::AuditSnapshot& snapshot() const noexcept { return *snapshot_; }
     std::shared_ptr<const tft::AuditSnapshot> shared_snapshot() const noexcept {
         return snapshot_;
     }
@@ -903,8 +904,6 @@ private:
     mutable py::object frozen_envelope_cache_;
 };
 
-using NativeSemanticSnapshots =
-    std::vector<std::shared_ptr<const tft::AuditSnapshot>>;
 
 std::map<std::string, std::int32_t> semantic_catalog_from_mapping(
     const py::dict& catalog_map
@@ -1020,13 +1019,15 @@ private:
     std::vector<NativeSemanticEntityIdentityRow> rows_;
 };
 
+template <typename SnapshotAt>
 py::dict semantic_projection_from_native_snapshots(
-    const NativeSemanticSnapshots& snapshots,
+    std::size_t snapshot_count,
+    SnapshotAt&& snapshot_at,
     const std::map<std::string, std::int32_t>& catalog,
     const std::string& contract_hash
 ) {
     constexpr std::size_t numeric_dim = 7958;
-    const auto lobby_count = static_cast<py::ssize_t>(snapshots.size());
+    const auto lobby_count = static_cast<py::ssize_t>(snapshot_count);
     if (lobby_count <= 0) throw py::value_error("semantic projection requires at least one native snapshot");
     py::array_t<float> numeric({lobby_count, static_cast<py::ssize_t>(tft::kPlayersPerLobby),
         static_cast<py::ssize_t>(numeric_dim)});
@@ -1048,7 +1049,7 @@ py::dict semantic_projection_from_native_snapshots(
     numeric_scratch.reserve(numeric_dim);
 
     for (py::ssize_t lobby_index = 0; lobby_index < lobby_count; ++lobby_index) {
-        const auto& snapshot = *snapshots[static_cast<std::size_t>(lobby_index)];
+        const auto& snapshot = snapshot_at(static_cast<std::size_t>(lobby_index));
 
         for (std::size_t player = 0; player < tft::kPlayersPerLobby; ++player) {
             auto projected = tft::semantic_v8::project_player(
@@ -1746,15 +1747,17 @@ public:
     }
 
     py::dict semantic_projection(const NativeSemanticCatalog& catalog) {
-        NativeSemanticSnapshots snapshots;
-        snapshots.reserve(contexts_.size());
-        for (const auto& context : contexts_) {
-            const auto handle = py::cast<NativeAuditSnapshotHandle>(
-                context["native_state_snapshot"]);
-            snapshots.push_back(handle.shared_snapshot());
-        }
+        // Project directly from the batch-owned immutable handles. The previous
+        // temporary vector copied one shared_ptr per lobby on every projection
+        // request; the handles in contexts_ already guarantee lifetime here.
         return semantic_projection_from_native_snapshots(
-            snapshots, catalog.entries(), catalog.semantic_contract_hash());
+            contexts_.size(),
+            [this](std::size_t lobby_index) -> const tft::AuditSnapshot& {
+                const auto handle = py::cast<NativeAuditSnapshotHandle>(
+                    contexts_[lobby_index]["native_state_snapshot"]);
+                return handle.snapshot();
+            },
+            catalog.entries(), catalog.semantic_contract_hash());
     }
 
     py::dict terminal_snapshot(std::size_t index) const {
