@@ -1226,16 +1226,20 @@ py::dict reset_to_dict(tft::ResetResult reset, bool include_numeric_transport = 
     if (!reset.native_decision_state)
         throw std::runtime_error("Reset result has no immutable native decision-state owner.");
     auto decision_state_owner = std::move(reset.native_decision_state);
-    result["native_state_snapshot"] = NativeAuditSnapshotHandle(
-        std::shared_ptr<const tft::AuditSnapshot>(
-            decision_state_owner, &decision_state_owner->audit_snapshot)
-    );
+    if (decision_state_owner->audit_snapshot) {
+        result["native_state_snapshot"] = NativeAuditSnapshotHandle(
+            std::shared_ptr<const tft::AuditSnapshot>(
+                decision_state_owner, &*decision_state_owner->audit_snapshot)
+        );
+    }
     if (include_semantic_carrier) {
         result["native_semantic_projection_carrier"] = NativeSemanticProjectionCarrierHandle(
             std::shared_ptr<const tft::SemanticProjectionCarrier>(
                 decision_state_owner, &decision_state_owner->semantic_projection)
         );
     }
+    result["round"] = decision_state_owner->semantic_projection.round;
+    result["stage"] = decision_state_owner->semantic_projection.stage;
     result["observation_dim"] = reset.observation_dim;
 
     return result;
@@ -1254,7 +1258,8 @@ py::dict action_context_from_step_result(const py::dict& step_result) {
     action_context["action_mask_layout"] = step_result["action_mask_layout"];
     if (step_result.contains("action_masks"))
         action_context["action_masks"] = step_result["action_masks"];
-    action_context["native_state_snapshot"] = step_result["native_state_snapshot"];
+    if (step_result.contains("native_state_snapshot"))
+        action_context["native_state_snapshot"] = step_result["native_state_snapshot"];
     action_context["action_traces"] = step_result["action_traces"];
     action_context["action_outcome_events"] = step_result["action_outcome_events"];
     action_context["temporal_events"] = step_result["temporal_events"];
@@ -1304,10 +1309,12 @@ py::dict step_to_dict(tft::StepResult step, bool include_numeric_transport = tru
     if (!step.native_decision_state)
         throw std::runtime_error("Step result has no immutable native decision-state owner.");
     auto decision_state_owner = std::move(step.native_decision_state);
-    result["native_state_snapshot"] = NativeAuditSnapshotHandle(
-        std::shared_ptr<const tft::AuditSnapshot>(
-            decision_state_owner, &decision_state_owner->audit_snapshot)
-    );
+    if (decision_state_owner->audit_snapshot) {
+        result["native_state_snapshot"] = NativeAuditSnapshotHandle(
+            std::shared_ptr<const tft::AuditSnapshot>(
+                decision_state_owner, &*decision_state_owner->audit_snapshot)
+        );
+    }
     if (include_semantic_carrier) {
         result["native_semantic_projection_carrier"] = NativeSemanticProjectionCarrierHandle(
             std::shared_ptr<const tft::SemanticProjectionCarrier>(
@@ -1798,6 +1805,8 @@ public:
     std::shared_ptr<tft::NativeDecisionContext> native_context(std::size_t index) const {
         if (index >= contexts_.size())
             throw py::index_error("lobby index fora do NativeDecisionBatch.");
+        if (!contexts_[index].contains("native_state_snapshot"))
+            throw std::runtime_error("Full native audit context was not captured for this PPO decision batch.");
         const auto handle = py::cast<NativeAuditSnapshotHandle>(
             contexts_[index]["native_state_snapshot"]);
         return std::make_shared<tft::NativeDecisionContext>(handle.shared_snapshot());
@@ -1855,7 +1864,8 @@ public:
         result["round"] = context["round"];
         result["stage"] = context["stage"];
         result["players"] = context["players"];
-        result["native_state_snapshot"] = context["native_state_snapshot"];
+        if (context.contains("native_state_snapshot"))
+            result["native_state_snapshot"] = context["native_state_snapshot"];
         return result;
     }
 
@@ -1895,16 +1905,16 @@ public:
         snapshot_metadata["player_decision_sequences"] = result["player_decision_sequences"];
         // Reset batches may expose the authoritative round only through the
         // native snapshot. Do not index optional flattened compatibility fields.
-        py::dict native_snapshot = py::cast<py::dict>(result["native_state_snapshot"]);
         snapshot_metadata["round"] = result.contains("round")
-            ? result["round"]
-            : (native_snapshot.contains("round") ? native_snapshot["round"] : py::int_(0));
+            ? result["round"] : py::int_(0);
         snapshot_metadata["stage"] = result.contains("stage")
-            ? result["stage"]
-            : (native_snapshot.contains("stage") ? native_snapshot["stage"] : py::int_(1));
+            ? result["stage"] : py::int_(1);
         snapshot_metadata["snapshot_kind"] = snapshot_kinds_.empty()
             ? kind_ : snapshot_kinds_[index];
-        snapshot_metadata["native_state_snapshot"] = result["native_state_snapshot"];
+        if (result.contains("native_state_snapshot")) {
+            py::dict native_snapshot = py::cast<py::dict>(result["native_state_snapshot"]);
+            snapshot_metadata["native_state_snapshot"] = result["native_state_snapshot"];
+        }
         result["snapshot_metadata"] = std::move(snapshot_metadata);
         if (kind_ == "step") {
             const auto float_row = [&owner, index](py::array_t<float>& values) {
