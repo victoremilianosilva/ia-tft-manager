@@ -496,6 +496,7 @@ class RolloutBuffer:
                 raise TypeError("Native rollout requires the typed C++ event carrier.")
             action_contexts.validate_for_rollout()
             next_identity = next_identities[0]
+            next_context_identity = next_context_identities[0]
             if not isinstance(next_identity, Mapping):
                 raise TypeError("Native rollout next identity must be a mapping.")
             # The indexed carrier contains only compact immutable identity;
