@@ -78,7 +78,14 @@ These are explicit non-feature/unavailable decisions pending an authoritative pr
 
 ## CI / benchmark gate
 
-Final CI must be green on the exact audit head after the added native equip/craft/anvil event tests. The benchmark remains out of scope for this audit and is gated behind issue #610, only after #601 acceptance.
+**Final CI passed on the implementation/test tree `e20ee96eca1ca895b5d194685b9a8f9330c43bac`.** The five commits after that tested tree only add/update this audit document; the comparison `e20ee96...df90bb4` confirms no source or test files changed after validation.
+
+- `build-and-test`: success — CTest 61/61; pytest 545 passed, 1 skipped, 51 subtests passed; native PPO smoke checkpoint lineage verified; two-seed battery smoke verified changed weights and strict reload.
+- `native-strategic-tests`: success.
+- `audit-tests`: success.
+- `combat-address-undefined-sanitizers`: success.
+
+The workflow-dispatch-only final profile comparison was skipped on the pull-request run. No performance benchmark was executed. Benchmark remains gated behind #610, only after #601 acceptance.
 ## Field → producer → contract → carrier → consumer matrix
 
 | Field family | Native producer | Contract | Native carrier | Production consumer |
