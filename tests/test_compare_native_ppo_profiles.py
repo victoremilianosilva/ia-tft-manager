@@ -44,7 +44,7 @@ def _profile_report(revision, timing_offset=0.0):
         "actions.prepare_native_batch", "policy.get_action",
     )
     functional_fields = (
-        "actions", "rewards", "dones", "observations", "values", "masks",
+        "actions", "logprobs", "rewards", "dones", "obs", "values", "masks",
         "semantic.numeric", "semantic.champion_ids", "semantic.trait_ids",
         "semantic.contract_hash",
     )
