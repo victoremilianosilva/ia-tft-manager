@@ -1,0 +1,81 @@
+# Auditoria final — Native Decision Batch
+
+**Audited source head:** \`1ffb8fd97bda84e43f31ee929c472f7f672ab287\`  
+**Audit/test follow-up:** \`e20ee96eca1ca895b5d194685b9a8f9330c43bac\`  
+**Implementation PR:** #597  
+**Scope:** issues #602–#609 and the production path C++ Engine → NativeDecisionBatch → Policy → Rollout → GAE → PPO → Trainer.
+
+## Executive result
+
+The production path now consumes native observations, packed masks, semantic v8 carriers, typed action/event provenance, and terminal reward components. Python performs policy inference/training and validates the native contracts; it does not reconstruct the authoritative lobby state from player/event dictionaries.
+
+The remaining Python work is limited to the policy/PPO algorithm, tensor/device views, compact identity/contract validation, update-level metrics, terminal bookkeeping, and explicitly requested diagnostics. These are intentional consumers, not duplicate Engine state reconstruction.
+
+## Traceability: original findings → implementation → evidence
+
+| Original finding | Owner | Final implementation / evidence | Status |
+|---|---:|---|---|
+| Legacy action shaping still runs although action reward is neutral | #602 | \`PlayerEnv::step\` returns \`action_reward = 0.0\`; retired purchase/reroll/sale/composition shaping and its history are absent. \`RewardModel.hpp\` retains combat, placement and item audit annotations only. | Resolved |
+| Duplicate mask copies/rebuilds and repeated move validation | #603 | Native mask generation is centralized in \`ActionMaskEngine\`; move preflight is reused only when action and \`mask_generation\` match. Mutations invalidate the cached preflight. | Resolved |
+| Full audit snapshots and static catalog work are built for every PPO decision | #604 | Audit snapshot is optional on the PPO path; semantic v8 projection is built from native state, catalog-derived data is cached/shared, and ItemFitCache validates profile revisions. Full audit remains available to Viewer/public callers. | Resolved |
+| Eager Python dict/list materialization of players and events | #605 | Action traces, ActionOutcomeEvents and temporal events travel in \`NativeRolloutActionContextBatch\`; PPO validates the native carrier without indexing its mapping adapter. Full mappings are cold-path diagnostics/API output. | Resolved |
+| Combat event loop scans all units for effects and burns | #606 | Generic effect descriptors and active burns are indexed; counters/tests prove visits are limited to indexed candidates while deterministic order/tick behavior is preserved. | Resolved |
+| Duplicate PPO distributions/entropy, repeated finite checks, device copies and per-transition metrics | #607 | Categorical distributions are reused for sampling/log-probability; entropy is optional; semantic finiteness is validated at trust boundaries; device is configurable; anti-loop metrics are read at update boundaries. | Resolved |
+| No integrated proof that native experience changes PPO parameters | #608 | \`test_native_lobby_experience_reaches_gae_and_updates_policy\` executes a real native lobby through Rollout, GAE, PPO.update and optimizer step, asserting finite values/gradients and changed trainable parameters. | Resolved |
+| Independent lobbies execute sequentially | #609 | Persistent configurable C++ worker pool runs independent Engine reset/step/autoreset tasks; stable indexed results, barrier/error invalidation, per-Engine ownership and serial fallback for audit sidecars. | Resolved |
+
+## Nine-action trace: Policy → masks/preflight → Engine → factual result/event
+
+The six-integer action contract remains stable: \`[type, shop_slot, bench_slot, board_target, board_source, board_move_target]\`. The Engine is authoritative for legality and effects; the Policy consumes the packed native masks.
+
+| Action | Native legality / preflight | Engine effect and factual event | Evidence |
+|---|---|---|---|
+| BUY (0) | \`type_mask\` + \`shop_mask\`; offer, gold and bench capacity | Spend gold, remove shop offer, add/merge unit; \`purchase\` ActionOutcomeEvent carries candidate/affected UUIDs | \`test_native_action_event_records_purchase_candidate_and_affected_uuid\` |
+| REROLL (1) | \`type_mask\` and native reroll cost | Spend gold and reroll shop; \`reroll\` event records economics | \`test_native_action_events_cover_economic_action_families\` |
+| BUY XP (2) | \`type_mask\`, level cap and native XP cost | Native economy purchase; \`xp_purchase\` event records gold/XP/level deltas | \`test_native_action_events_cover_economic_action_families\` |
+| MOVE BENCH → BOARD (3) | Per-source target matrix from ActionMaskEngine; generation-bound preflight and anti-loop validation | Deploy or replace atomically; \`deploy\` event carries unit identities | \`test_native_action_event_covers_bench_to_board_deployment\` |
+| MOVE BOARD (4) | Per-source board target matrix; generation-bound preflight and anti-loop validation | Move/swap positions; \`positioning\` event carries unit identities | \`test_native_action_event_covers_board_positioning\` |
+| SELL (5) | \`type_mask\` + \`bench_source_mask\` | Return copies to shared pool, return eligible equipment and credit sale proceeds; \`sale\` event records affected UUID/proceeds | \`test_native_action_event_covers_bench_sale\` |
+| PASS (6) | Native \`type_mask\`; also the only real action for eliminated players | No state-changing handler; does not resolve combat early; \`pass\` event retains decision identity/sequence | \`test_native_decision_batch_publishes_versioned_action_context_and_events\` |
+| EQUIP / ANVIL (7) | Inventory + target masks; pending anvil uses a masked target sentinel and offered option index | ItemEngine equips an inventory item or consumes the selected anvil option; \`item_action\` event identifies kind/item/target | New: \`test_native_action_event_covers_inventory_item_equip\`; \`test_native_action_event_covers_component_anvil_choice\` |
+| CRAFT + EQUIP (8) | Valid component-pair matrix + target mask | ItemEngine consumes components, crafts and equips; \`item_action\` event identifies crafted item and affected unit | New: \`test_native_action_event_covers_craft_and_equip\` |
+
+The new item-action tests use the real native Engine and NativeDecisionBatch event serialization, rather than testing only Viewer text formatting or ItemEngine in isolation.
+
+## Reward and transition integrity
+
+- Reward Contract v1 keeps action-level reward neutral. Combat and terminal placement remain the authoritative delayed reward sources.
+- Placement uses the single shared \`reward_model::placement\` implementation.
+- Item assignment/crafting quality remains an audit annotation stored with item-action diagnostics; it is not added to PPO action reward.
+- Trainer validates native reward components and action/event provenance before Rollout ingestion. RewardOutcomeLedger prevents duplicate combat/placement credit and resets by episode identity.
+- The integrated #608 test proves native transitions reach GAE and produce a real optimizer update.
+
+## Native carrier, identity and Rollout boundaries
+
+- NativeDecisionBatch owns contiguous observations, packed masks, semantic v8 carriers and compact decision identities.
+- PPO semantic projection is pinned/cached per immutable batch. Item blocks are views into the numeric carrier; device transfer occurs at the aggregate tensor boundary rather than per item block.
+- NativeRolloutActionContextBatch retains action traces, ActionOutcomeEvents, temporal events and per-lobby offsets/identity. Its Python mapping adapter is reserved for explicit inspection.
+- NativePPOInputBatch checks the event carrier through \`validate_for_rollout()\` without indexing/materializing event mappings.
+- Rollout retains immutable native provenance objects and checks contract, identity/hash alignment and event carrier validity. It does not reconstruct board, bench, shop, economy or event facts.
+- Remaining loops are bounded to required work: native result aggregation by lobby, terminal-only reset/metrics, compact metadata shape checks, and PPO minibatch/update logic. No Python per-player simulation or parallel execution was reintroduced.
+
+## Checkpoint boundary
+
+Trainer checkpoints contain Policy/optimizer/scheduler state, update index, versioned action/mask/semantic/reward/native-input contracts, run manifest and RNG state. They do not serialize or restore internal Engine/lobby state. Restore begins at the next update and creates fresh native lobbies; there is no mid-match Engine resume path.
+
+## Explicitly retained / excluded semantics
+
+The draft \`observation-projection-consumer-matrix.v1.draft.json\` remains explicitly marked \`semantic_consumer_decisions_proposed_not_approved\`; it is not an approved neural feature contract. Its unresolved/unavailable entries are not silently fabricated or encoded as zero:
+
+- \`focus_weight_by_catalog_trait\`: no independent authoritative native producer.
+- \`composition_locked\`: no authoritative owner; a hardcoded false is not accepted as fact.
+- \`core_or_planned\`: core and flexible/planned memberships are distinct semantics and cannot be collapsed into one flag.
+- \`upgrade_path\`: requires an explicit horizon, cost and uncertainty contract before it can become a feature.
+- \`sell_value_or_affordability\`: sell value and affordability are different types and must not share one feature slot.
+- \`core_trait_flag_by_catalog_order\`: legacy alias is excluded rather than equated with native completed-trait evidence.
+
+These are explicit non-feature/unavailable decisions pending an authoritative producer or a separately approved semantic contract. NativeDecisionContext uses availability states such as unknown, missing, stale and not_applicable rather than inventing factual values. This is a documented exception, not a remaining Python reconstruction path.
+
+## CI / benchmark gate
+
+Final CI must be green on the exact audit head after the added native equip/craft/anvil event tests. The benchmark remains out of scope for this audit and is gated behind issue #610, only after #601 acceptance.
