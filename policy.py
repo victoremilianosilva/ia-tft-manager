@@ -633,7 +633,7 @@ class TFTPolicy(nn.Module):
         )
         return self._get_action_and_value_impl(
             obs, masks=masks, deterministic=deterministic, semantic_state=semantic_state,
-            collect_diagnostics=True, compute_entropy=False
+            collect_diagnostics=True, compute_entropy=True
         )
 
     def get_action_and_value_with_entropy_diagnostics(
@@ -1081,7 +1081,8 @@ class TFTPolicy(nn.Module):
         return actions, total_logprob, total_entropy, value, None
 
     def evaluate_actions(
-        self, obs, actions, masks, semantic_state=None, validate_semantic_finite=True
+        self, obs, actions, masks, semantic_state=None, validate_semantic_finite=True,
+        compute_entropy=True,
     ):
         masks = self._validate_mask_bundle(obs, masks)
         if not isinstance(actions, torch.Tensor) or tuple(actions.shape) != (obs.shape[0], 6):
@@ -1130,7 +1131,9 @@ class TFTPolicy(nn.Module):
         )
 
         total_logprob = type_dist.log_prob(action_type)
-        total_entropy = type_dist.entropy()
+        total_entropy = (
+            type_dist.entropy() if compute_entropy else torch.zeros_like(total_logprob)
+        )
 
         # Conditioning
         type_onehot = F.one_hot(action_type, num_classes=self.num_action_types).float()
