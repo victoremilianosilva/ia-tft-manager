@@ -485,3 +485,60 @@ def test_native_action_event_covers_bench_sale():
         assert event["sale_proceeds"] > 0
     finally:
         manager.close()
+
+def test_native_parallel_workers_match_serial_batch_and_preserve_lobby_order():
+    lobby_count = 5  # deliberately not divisible by the worker count
+    serial = native.LobbyBatchManager(lobby_count, 6100, worker_count=1)
+    parallel = native.LobbyBatchManager(lobby_count, 6100, worker_count=3)
+    try:
+        assert serial.worker_count == 1
+        assert parallel.worker_count == 3
+        serial_reset = serial.reset(seed=7100, capture_audit_snapshot=False)
+        parallel_reset = parallel.reset(seed=7100, capture_audit_snapshot=False)
+        np.testing.assert_array_equal(serial_reset.observations, parallel_reset.observations)
+        np.testing.assert_array_equal(serial_reset.action_masks, parallel_reset.action_masks)
+        assert [serial.engine_instance_ids[i] for i in range(lobby_count)] == [
+            serial_reset.lobby_result(i)["engine_instance_id"] for i in range(lobby_count)
+        ]
+        assert [parallel.engine_instance_ids[i] for i in range(lobby_count)] == [
+            parallel_reset.lobby_result(i)["engine_instance_id"] for i in range(lobby_count)
+        ]
+
+        actions = np.asarray(_pass_actions(lobby_count), dtype=np.int64)
+        for step_index in range(3):
+            # Distinct but valid PASS payloads keep lobby streams independent
+            # without introducing action-mask-dependent behavior.
+            actions[:, :, 1] = step_index
+            serial_batch = serial.step_array(actions, capture_audit_snapshot=False)
+            parallel_batch = parallel.step_array(actions, capture_audit_snapshot=False)
+            for field in (
+                "observations", "action_masks", "rewards", "action_rewards",
+                "combat_rewards", "placement_rewards", "dones", "lobby_done",
+                "terminal_placements", "terminal_ranking", "terminal_rounds",
+            ):
+                np.testing.assert_array_equal(
+                    getattr(serial_batch, field), getattr(parallel_batch, field)
+                )
+            for lobby_index in range(lobby_count):
+                serial_row = serial_batch.lobby_result(lobby_index)
+                parallel_row = parallel_batch.lobby_result(lobby_index)
+                assert serial_row["episode_id"] == parallel_row["episode_id"]
+                assert serial_row["decision_sequence"] == parallel_row["decision_sequence"]
+                assert serial_row["player_decision_sequences"] == parallel_row["player_decision_sequences"]
+    finally:
+        serial.close()
+        parallel.close()
+
+
+def test_native_parallel_worker_failure_invalidates_the_whole_batch():
+    manager = native.LobbyBatchManager(3, 6200, worker_count=2)
+    try:
+        manager.reset(seed=7200, capture_audit_snapshot=False)
+        # Closing one owned Engine forces an exception inside exactly one worker.
+        manager.engine(1).close()
+        with pytest.raises(RuntimeError, match="fechado"):
+            manager.step(_pass_actions(3), capture_audit_snapshot=False)
+        with pytest.raises(RuntimeError, match="reset"):
+            manager.step(_pass_actions(3), capture_audit_snapshot=False)
+    finally:
+        manager.close()
