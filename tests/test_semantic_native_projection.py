@@ -686,18 +686,20 @@ def test_trainer_vector_path_omits_full_audit_snapshots_but_keeps_ppo_carriers()
     )
     try:
         env.reset(seed=87390, return_observations=False)
-        reset_row = env._last_native_batch.lobby_result(0)
-        assert "native_state_snapshot" not in reset_row
-        assert "native_state_snapshot" not in reset_row["snapshot_metadata"]
+        reset_batch = env._last_native_batch
+        assert reset_batch.kind == "reset"
+        with pytest.raises(RuntimeError, match="audit context was not captured"):
+            reset_batch.native_context(0)
 
         catalog_map = manager.engine(0).get_champion_id_map()
         contract = build_semantic_state_checkpoint_contract(catalog_map)
-        reset_payload = env.native_ppo_input(_native_catalog(catalog_map, contract))
+        native_catalog = _native_catalog(catalog_map, contract)
+        reset_payload = env.native_ppo_input(native_catalog)
         assert reset_payload["semantic_projection"]["contract_id"] == (
             "tft.ppo.semantic-native-state.v8"
         )
         assert reset_payload["decision_identities"][0].engine_instance_id == (
-            reset_row["engine_instance_id"]
+            manager.engine_instance_ids[0]
         )
 
         actions = np.ascontiguousarray(
@@ -705,15 +707,19 @@ def test_trainer_vector_path_omits_full_audit_snapshots_but_keeps_ppo_carriers()
             dtype=np.int64,
         )
         env.step(actions, return_observations=False, return_infos=False)
-        step_row = env._last_native_batch.lobby_result(0)
-        assert "native_state_snapshot" not in step_row
-        assert "native_state_snapshot" not in step_row["step_result_snapshot"]
-        assert "native_state_snapshot" not in step_row["next_snapshot"]
-        step_payload = env.native_ppo_input(_native_catalog(catalog_map, contract))
+        step_batch = env._last_native_batch
+        assert step_batch.kind == "step"
+        with pytest.raises(RuntimeError, match="audit context was not captured"):
+            step_batch.native_context(0)
+        step_payload = env.native_ppo_input(native_catalog)
         assert step_payload["kind"] == "step"
         assert step_payload["semantic_projection"]["contract_id"] == (
             "tft.ppo.semantic-native-state.v8"
         )
-        assert len(step_payload["rollout_action_contexts"]) == 1
+        event_carrier = step_payload["rollout_action_contexts"]
+        assert len(event_carrier) == 1
+        assert event_carrier.trace_count(0) == 8
+        assert event_carrier.outcome_count(0) == 8
+        event_carrier.validate_for_rollout()
     finally:
         env.close()
