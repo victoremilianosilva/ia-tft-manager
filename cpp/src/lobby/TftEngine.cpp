@@ -5692,6 +5692,10 @@ StepResult TFTEngine::step(
         );
     }
 
+    // Keep transition provenance tied to the round whose actions/rewards this step resolves.
+    // impl_->round may advance before StepResult publication, so capture the identity first.
+    const auto step_round_number = impl_->round + 1;
+
     const auto temporal_sequence_before_step = impl_->temporal_event_sequence;
 
     // No treinamento, um jogador só encerra suas decisões após 10 ações.
@@ -6046,7 +6050,7 @@ StepResult TFTEngine::step(
         // jogadores. PvE/carrossel não concedem bônus de vitória nem alteram
         // sequências; eles avançam a economia, mas não simulamos seus drops.
         const auto rewards_before_combat = round_rewards;
-        const auto current_round_number = impl_->round + 1;
+        const auto current_round_number = step_round_number;
         if (is_pvp_round(current_round_number)) {
             impl_->resolve_combats(round_events, round_rewards, combat_rewards);
         } else {
@@ -6343,7 +6347,7 @@ StepResult TFTEngine::step(
         }
         result.player_decision_sequences[i] = ++impl_->player_decision_sequences[i];
     }
-    result.round = impl_->round + 1;
+    result.round = step_round_number;
     result.stage = impl_->stage;
     result.alive_players = impl_->alive_players;
     if (impl_->audit_snapshot_generation == std::numeric_limits<std::uint64_t>::max())
