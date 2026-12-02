@@ -289,6 +289,12 @@ include(CTest)
 
 if(BUILD_TESTING)
 
+    add_executable(test_native_worker_pool tests/test_native_worker_pool.cpp)
+    configure_tft_module(test_native_worker_pool)
+    enable_tft_test_assertions(test_native_worker_pool)
+    target_link_libraries(test_native_worker_pool PRIVATE Threads::Threads)
+    add_test(NAME native_worker_pool COMMAND test_native_worker_pool)
+
     # NativeDecisionContext: immutable typed view over one correlated snapshot.
     add_executable(
         test_native_decision_context
