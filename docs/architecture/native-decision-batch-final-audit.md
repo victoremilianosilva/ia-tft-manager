@@ -79,3 +79,23 @@ These are explicit non-feature/unavailable decisions pending an authoritative pr
 ## CI / benchmark gate
 
 Final CI must be green on the exact audit head after the added native equip/craft/anvil event tests. The benchmark remains out of scope for this audit and is gated behind issue #610, only after #601 acceptance.
+## Field → producer → contract → carrier → consumer matrix
+
+| Field family | Native producer | Contract | Native carrier | Production consumer |
+|---|---|---|---|---|
+| Observation rows | TFTEngine decision boundary / NativeDecisionBatch | tft.native-ppo-input v2 | Contiguous float32 observation array | NativePPOInputBatch → TFTPolicy encoder |
+| Action type/parameters | Policy action heads; Engine validates the result | tft.ppo-action.v1 v1 | Six-int action array | Trainer native action batch → TFTEngine |
+| Packed action masks | ActionMaskEngine + TFTEngine mask refresh | Packed mask layout tft.action-masks.packed v1; checkpoint semantics tft.ppo-action-mask.v1 | Contiguous packed bool array | Policy actor heads, Critic mask encoder and vectorized Trainer audit |
+| Semantic numeric features | SemanticProjectionV8 from live native player/unit/item facts | tft.ppo.semantic-native-state.v8 | Owner-backed float32 numeric carrier | NativePPOInputBatch → Policy semantic/global encoders |
+| Champion/trait IDs and entity identity | SemanticProjectionV8 | Semantic v8 identity/projection hash | Contiguous int64 ID arrays + compact indexed identity/hash rows | Policy embeddings; Rollout alignment/hash validation |
+| Item blocks (components, inventory, recipes, fit, anvil) | Native ItemEngine + SemanticProjectionV8 | Semantic v8 item layout | Read-only views into the shared numeric carrier | Policy item heads; no per-block copy |
+| Decision identity | TFTEngine decision boundary | NativeDecisionIdentity (engine/episode/sequence/player-count) | NativeDecisionIdentityBatch, one row per lobby | NativePPOInputBatch and Rollout next-state alignment |
+| Action traces/outcomes | TFTEngine StepResult | tft.engine.action-context v1; tft.engine.action-outcome-event v1 | NativeRolloutActionContextBatch with per-lobby offsets | Native validation, RewardOutcomeLedger and Rollout provenance |
+| Temporal events/history | TFTEngine temporal event ledger | tft.engine.temporal-event v1; tft.engine.temporal-history v1 | Typed native event carrier with offsets/identity | Rollout causal validation; cold NativeDecisionContext inspection |
+| Reward components | TFTEngine StepResult (action/combat/placement) | tft.ppo.outcome-reward.v1 | Contiguous float32 arrays | Trainer reward validator/ledger → Rollout → GAE |
+| Dones and terminal outcomes | TFTEngine StepResult / NativeAutoResetBatch | Native step/terminal result contracts | Bool dones/lobby_done and int32 placements/ranking/rounds | Rollout trajectory validity; Trainer terminal metrics and auto-reset |
+| Full audit and strategic/economic context | TFTEngine::get_audit_snapshot | tft.native-state-snapshot v7; temporal history v1 | Optional shared_ptr<const AuditSnapshot> behind NativeDecisionContext | Viewer, public API and explicit audit only; omitted from PPO hot path |
+| Spatial relationships | NativeDecisionContext::spatial_context | tft.native-spatial-context v1 | Lazy owner-backed relation view | Explicit spatial/audit consumers |
+| Checkpoint state | Trainer update boundary | Versioned checkpoint lineage, action/mask/semantic/reward/native-input/resume contracts | Policy/optimizer/scheduler/RNG/update payload; no Engine bytes | Trainer restores at next update with fresh native lobbies |
+
+The more detailed existing matrices remain the canonical field-family references: docs/architecture/native-ppo-input-batch.md (Producer-to-consumer matrix) and docs/architecture/semantic-v8-native-projection.md (Field-to-consumer matrix). This audit adds the action/event/terminal/checkpoint crosswalk and records the deliberate unavailable semantic fields above.
