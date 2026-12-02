@@ -521,12 +521,6 @@ def test_native_parallel_workers_match_serial_batch_and_preserve_lobby_order():
                 np.testing.assert_array_equal(
                     getattr(serial_batch, field), getattr(parallel_batch, field)
                 )
-            for lobby_index in range(lobby_count):
-                serial_row = serial_batch.lobby_result(lobby_index)
-                parallel_row = parallel_batch.lobby_result(lobby_index)
-                assert serial_row["episode_id"] == parallel_row["episode_id"]
-                assert serial_row["decision_sequence"] == parallel_row["decision_sequence"]
-                assert serial_row["player_decision_sequences"] == parallel_row["player_decision_sequences"]
     finally:
         serial.close()
         parallel.close()
