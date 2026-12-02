@@ -43,6 +43,8 @@ class TrainingConfig:
     gae_lambda: float = 0.95
 
     num_lobbies: int = 4
+    # 0 selects a bounded native default (up to 8 workers); 1 forces serial execution.
+    lobby_workers: int = 0
     device: str = "cpu"
     total_updates: int = 280
     checkpoint_path: str = "checkpoints/native_ppo/seed_42.pt"
@@ -73,6 +75,8 @@ class TrainingConfig:
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
                 raise ValueError(f"{name} deve ser um inteiro > 0.")
+        if isinstance(self.lobby_workers, bool) or not isinstance(self.lobby_workers, int) or self.lobby_workers < 0:
+            raise ValueError("lobby_workers deve ser um inteiro >= 0 (0 = automatico).")
         if isinstance(self.seed, bool) or not isinstance(self.seed, int) or not 0 <= self.seed <= 0xFFFFFFFF:
             raise ValueError("seed deve ser um inteiro entre 0 e 2^32-1.")
         for name in ("learning_rate", "adam_eps"):
@@ -138,6 +142,7 @@ class TrainingConfig:
             "ppo_epochs": ("TFT_PPO_EPOCHS", int),
             "rollout_steps": ("TFT_ROLLOUT_STEPS", int),
             "num_lobbies": ("TFT_NUM_LOBBIES", int),
+            "lobby_workers": ("TFT_LOBBY_WORKERS", int),
             "device": ("TFT_PPO_DEVICE", str),
             "total_updates": ("TFT_TOTAL_UPDATES", int),
             "gamma": ("TFT_PPO_GAMMA", float),
