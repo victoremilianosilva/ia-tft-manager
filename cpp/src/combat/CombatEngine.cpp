@@ -33,6 +33,7 @@ struct RuntimeUnit {
     std::vector<std::size_t> delayed_effect_indices;
     std::vector<std::size_t> conditional_effect_indices;
     std::vector<std::size_t> periodic_effect_indices;
+    bool burn_indexed = false;
     float damage_dealt = 0.0f;
     float damage_taken = 0.0f;
     float healing_done = 0.0f;
@@ -1039,6 +1040,21 @@ CombatResult CombatEngine::simulate(const CombatInput& input) const {
     // once so event updates reuse stable IDs and only visit relevant effects.
     for (auto& runtime : units) prepare_generic_effect_descriptors(runtime);
 
+    // Index only units with scheduled/conditional generic effects. The hot
+    // event loop no longer visits every combat unit for effect maintenance.
+    std::vector<std::size_t> effect_unit_indices;
+    effect_unit_indices.reserve(units.size());
+    for (std::size_t i = 0; i < units.size(); ++i) {
+        const auto& runtime = units[i];
+        if (!runtime.periodic_effect_indices.empty() ||
+            !runtime.delayed_effect_indices.empty() ||
+            !runtime.conditional_effect_indices.empty()) {
+            effect_unit_indices.push_back(i);
+        }
+    }
+    std::vector<std::size_t> active_burn_unit_indices;
+    active_burn_unit_indices.reserve(units.size());
+
     std::unordered_map<int, std::size_t> index_by_id;
     index_by_id.reserve(units.size());
     for (std::size_t i = 0; i < units.size(); ++i) {
@@ -1112,6 +1128,13 @@ CombatResult CombatEngine::simulate(const CombatInput& input) const {
     auto schedule = [&](std::size_t index, float time) {
         queue.push(ScheduledEvent{time, sequence++, index});
     };
+    auto track_burn = [&](std::size_t index) {
+        auto& runtime = units[index];
+        if (!runtime.burn_indexed) {
+            runtime.burn_indexed = true;
+            active_burn_unit_indices.push_back(index);
+        }
+    };
 
     for (std::size_t i = 0; i < units.size(); ++i) {
         schedule(i, 0.0f);
@@ -1132,15 +1155,19 @@ CombatResult CombatEngine::simulate(const CombatInput& input) const {
 
         now = event.time;
         ++result.events_processed;
-        for (auto& runtime : units) {
+        for (const std::size_t unit_index : effect_unit_indices) {
+            auto& runtime = units[unit_index];
             apply_periodic_effects(runtime, now);
             apply_delayed_effects(runtime, now);
             update_conditional_effects(runtime, now);
         }
+        if (config.collect_effect_profile)
+            result.effect_units_visited += effect_unit_indices.size();
 
-        // Processa queimadura uma vez por segundo, independentemente da ordem
-        // de ações da unidade que aplicou o efeito.
-        for (auto& burning : units) {
+        // Processa somente unidades com queimadura ativa, preservando a ordem
+        // original por índice de unidade.
+        for (const std::size_t burning_index : active_burn_unit_indices) {
+            auto& burning = units[burning_index];
             if (!is_alive(burning) || burning.burn_until <= now ||
                 burning.burn_next_tick > now) continue;
             const float raw_burn = burning.unit.max_hp * burning.burn_percent / 100.0f;
@@ -1179,6 +1206,17 @@ CombatResult CombatEngine::simulate(const CombatInput& input) const {
                 }
             }
         }
+        active_burn_unit_indices.erase(
+            std::remove_if(active_burn_unit_indices.begin(), active_burn_unit_indices.end(),
+                [&](std::size_t index) {
+                    auto& runtime = units[index];
+                    const bool inactive = !is_alive(runtime) || runtime.burn_until <= now;
+                    if (inactive) runtime.burn_indexed = false;
+                    return inactive;
+                }),
+            active_burn_unit_indices.end());
+        if (config.collect_effect_profile)
+            result.burn_units_visited += active_burn_unit_indices.size();
 
         auto& actor = units[event.unit_index];
         if (!is_alive(actor) || (!actor.unit.can_attack && !actor.unit.can_cast)) {
@@ -1404,6 +1442,7 @@ CombatResult CombatEngine::simulate(const CombatInput& input) const {
                                 now + (has_item(actor.unit, "TFT_Item_Morellonomicon") ? 10.0f : 5.0f));
                             ability_target.burn_percent = std::max(ability_target.burn_percent, 1.0f);
                             ability_target.burn_source_id = actor.unit.id;
+                            track_burn(target_id);
                             if (ability_target.burn_next_tick < now)
                                 ability_target.burn_next_tick = now + 1.0f;
                             ability_target.grievous_until = std::max(ability_target.grievous_until,
@@ -1650,6 +1689,7 @@ CombatResult CombatEngine::simulate(const CombatInput& input) const {
                     (has_item(actor.unit, "TFT_Item_Morellonomicon") ? 10.0f : 5.0f));
                 target.burn_percent = std::max(target.burn_percent, 1.0f);
                 target.burn_source_id = actor.unit.id;
+                track_burn(target_index);
                 if (target.burn_next_tick < now) target.burn_next_tick = now + 1.0f;
                 target.grievous_until = std::max(target.grievous_until,
                     now + (has_item(actor.unit, "TFT_Item_Morellonomicon") ? 10.0f : 5.0f));
