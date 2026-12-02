@@ -7849,11 +7849,24 @@ bool TFTEngine::set_player_alive_for_testing(
 
     const auto index = static_cast<std::size_t>(player_id);
     auto& player = impl_->player_envs[index].info;
+    if (player.alive && !alive) {
+        // Keep test-fixture eliminations consistent with the real native
+        // elimination path so terminal StepResults still contain all ranks.
+        player.placement = impl_->alive_players;
+        if (std::find(impl_->ranking.begin(), impl_->ranking.end(), player_id) ==
+            impl_->ranking.end()) {
+            impl_->ranking.push_back(player_id);
+        }
+    } else if (!player.alive && alive) {
+        player.placement.reset();
+        impl_->ranking.erase(
+            std::remove(impl_->ranking.begin(), impl_->ranking.end(), player_id),
+            impl_->ranking.end());
+    }
     player.alive = alive;
     player.eliminated = !alive;
     if (!alive) {
         player.hp = 0.0f;
-        player.placement.reset();
         impl_->round_finished[index] = true;
     } else if (player.hp <= 0.0f) {
         player.hp = 100.0f;
@@ -7861,8 +7874,7 @@ bool TFTEngine::set_player_alive_for_testing(
 
     impl_->alive_players = 0;
     for (const auto& env : impl_->player_envs) {
-            const auto& candidate = env.info;
-        if (candidate.alive) ++impl_->alive_players;
+        if (env.info.alive) ++impl_->alive_players;
     }
     for (std::size_t i = 0; i < kPlayersPerLobby; ++i) {
         impl_->refresh_masks(i);
