@@ -568,8 +568,8 @@ def test_ppo_batch_keeps_inspection_mappings_unmaterialized_without_audit():
         actions = np.ascontiguousarray([_actions(1)[0]], dtype=np.int64)
         env.step(actions, return_observations=False, return_infos=False)
         step_batch = env._last_native_batch
-        with pytest.raises(RuntimeError, match="Per-lobby inspection mappings"):
-            _ = step_batch.lobby_results
+        with pytest.raises(IndexError, match="Inspection mappings are unavailable"):
+            step_batch.lobby_result(0)
         payload = env.native_ppo_input(catalog)
         carrier = payload["rollout_action_contexts"]
         assert type(carrier).__name__ == "NativeRolloutActionContextBatch"
