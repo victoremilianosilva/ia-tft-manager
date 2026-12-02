@@ -1080,7 +1080,9 @@ class TFTPolicy(nn.Module):
             return actions, total_logprob, total_entropy, value, entropy_totals
         return actions, total_logprob, total_entropy, value, None
 
-    def evaluate_actions(self, obs, actions, masks, semantic_state=None):
+    def evaluate_actions(
+        self, obs, actions, masks, semantic_state=None, validate_semantic_finite=True
+    ):
         masks = self._validate_mask_bundle(obs, masks)
         if not isinstance(actions, torch.Tensor) or tuple(actions.shape) != (obs.shape[0], 6):
             raise ValueError(
@@ -1097,7 +1099,8 @@ class TFTPolicy(nn.Module):
         # projection across encoder, candidate heads and item-state features.
         # This keeps NaN/Inf rejection while avoiding repeated semantic slicing
         # and reshape work for the same batch.
-        self._validate_semantic_state_finite(semantic_state, obs)
+        if validate_semantic_finite:
+            self._validate_semantic_state_finite(semantic_state, obs)
         semantic_entities = self._semantic_entity_features(semantic_state, obs)
         hidden = self.encode(
             obs, semantic_state=semantic_state, semantic_entities=semantic_entities
