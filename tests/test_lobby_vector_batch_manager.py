@@ -129,12 +129,42 @@ def test_native_decision_batch_exposes_one_aggregated_ppo_input_contract():
             def validate_for_rollout(self):
                 self.validations += 1
 
+            def engine_instance_id(self, lobby_index):
+                assert lobby_index == 0
+                return "guarded-native-engine"
+
+            def episode_id(self, lobby_index):
+                assert lobby_index == 0
+                return 7
+
+            def round(self, lobby_index):
+                assert lobby_index == 0
+                return 3
+
         guarded_carrier = _NoMaterializationCarrier(len(compact_contexts))
         guarded_payload = dict(step_payload)
         guarded_payload["rollout_action_contexts"] = guarded_carrier
         adapted = NativePPOInputBatch.from_native_payload(guarded_payload, "cpu")
         assert adapted.rollout_action_contexts is guarded_carrier
         assert guarded_carrier.validations == 1
+
+        # Exercise the other production consumers used by Trainer. Both the
+        # native event validator and reward ledger must use typed carrier
+        # accessors rather than the cold __getitem__ dict materializer.
+        from reward_contract import (
+            RewardOutcomeLedger,
+            validate_native_action_event_contexts,
+        )
+
+        validate_native_action_event_contexts(
+            guarded_carrier, expected_lobbies=len(compact_contexts)
+        )
+        ledger = RewardOutcomeLedger(len(compact_contexts))
+        neutral_rewards = np.zeros((len(compact_contexts), 8), dtype=np.float32)
+        ledger.validate_and_record(
+            guarded_carrier, neutral_rewards, neutral_rewards.copy()
+        )
+        assert guarded_carrier.validations == 2
         assert compact_contexts[0] == batch._last_native_batch.rollout_action_context(0)
         assert all(
             "action_traces" in context
