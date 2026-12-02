@@ -663,21 +663,36 @@ class TFTPolicy(nn.Module):
             raise ValueError("semantic numeric input is missing or misaligned")
         if numeric.dtype != torch.float32 or numeric.device != obs.device:
             raise TypeError("semantic numeric input must be float32 on the observation device")
+        if not numeric.is_contiguous():
+            raise ValueError("semantic numeric input must be contiguous")
         if not torch.isfinite(numeric).all():
             raise ValueError("semantic numeric input contains NaN or infinity")
         items = semantic_state.get("items")
         if not isinstance(items, Mapping):
             raise ValueError("native semantic item state is missing")
         numeric_storage = numeric.untyped_storage().data_ptr()
+        numeric_start = numeric.storage_offset()
+        numeric_end = numeric_start + numeric.numel()
         for name, value in items.items():
             if not isinstance(value, torch.Tensor) or not value.is_floating_point():
                 continue
-            # NativePPOInputBatch creates item blocks as views over this exact
-            # immutable v8 numeric carrier. Its finiteness was checked above;
-            # scanning every alias again adds device work without new coverage.
-            # Keep validation for independently supplied tensors at the boundary.
-            if value.untyped_storage().data_ptr() == numeric_storage:
-                continue
+            # NativePPOInputBatch creates float32 item blocks as views wholly
+            # contained in this immutable v8 numeric carrier. Only those exact
+            # aliases inherit its finiteness guarantee; another view into the
+            # same underlying allocation must still be validated independently.
+            if (
+                value.dtype == numeric.dtype
+                and value.untyped_storage().data_ptr() == numeric_storage
+            ):
+                if value.numel() == 0:
+                    continue
+                value_start = value.storage_offset()
+                value_end = value_start + sum(
+                    (size - 1) * stride
+                    for size, stride in zip(value.shape, value.stride())
+                )
+                if numeric_start <= value_start and value_end < numeric_end:
+                    continue
             if not torch.isfinite(value).all():
                 raise ValueError(f"native semantic item field {name} contains NaN or infinity")
 
