@@ -19,8 +19,13 @@ public:
     explicit NativeWorkerPool(std::size_t worker_count) {
         if (worker_count <= 1) return;
         workers_.reserve(worker_count);
-        for (std::size_t i = 0; i < worker_count; ++i) {
-            workers_.emplace_back([this] { worker_loop(); });
+        try {
+            for (std::size_t i = 0; i < worker_count; ++i) {
+                workers_.emplace_back([this] { worker_loop(); });
+            }
+        } catch (...) {
+            shutdown();
+            throw;
         }
     }
 
