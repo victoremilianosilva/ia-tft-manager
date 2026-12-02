@@ -158,6 +158,19 @@ def main():
             raise ValueError(f"{revision} repeat matrix mismatch; missing={missing}, extra={extra}.")
         by_revision[revision] = runs
 
+    for key in sorted(expected_pairs):
+        effective_configs = [
+            by_revision[revision][key].get("effective_config")
+            for revision in reports
+        ]
+        if any(config is None for config in effective_configs):
+            raise ValueError(f"Missing effective TrainingConfig for lobbies/seed {key}.")
+        if any(config != effective_configs[0] for config in effective_configs[1:]):
+            raise ValueError(
+                f"Effective PPO TrainingConfig differs across revisions for {key}: "
+                f"{effective_configs}"
+            )
+
     required_ppo_metrics = (
         "rollout.add", "rollout.gae", "ppo.update_total",
         "ppo.compute_loss", "optimizer.step",
@@ -310,6 +323,7 @@ def main():
         "benchmark": "tft.native-ppo-cutover.repeated-comparison",
         "revisions": {name: report.get("revision") for name, report in reports.items()},
         "configuration": configs[0],
+        "effective_ppo_config": by_revision["590"][sorted(expected_pairs)[0]]["effective_config"],
         "environment": environments,
         "execution_modes": execution_modes,
         "max_regression_percent": args.max_regression_percent,
