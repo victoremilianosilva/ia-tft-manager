@@ -122,8 +122,8 @@ A bateria de testes atual cria relatórios sintéticos contendo todos esses camp
 - Foram adicionados quatro casos parametrizados que removem cada campo de todos os relatórios e exigem falha do comparador, cobrindo precisamente o cenário em que os três relatórios omitiam o mesmo campo.
 - O teste também confirma que o relatório registra o campo como `not_available` em `functional_mismatches`.
 
-**Commits de correção:** `4058ce02a171aad2c59f1af36034802e10836afc` (comparador) e `0f4ea231f39ce17ed1928717a9ac0a744d0ac624` (testes).  
-**CI do novo HEAD:** workflows iniciados; aguardando conclusão. #610 continua bloqueada até todos os quatro ficarem verdes.
+**Commits de correção:** `4058ce02a171aad2c59f1af36034802e10836afc` (comparador), `0f4ea231f39ce17ed1928717a9ac0a744d0ac624` (testes de ausência) e `9260a8d504c3880c76c1645f0c80dc7f3172792e` (consistência entre campos obrigatórios e schema).  
+**CI:** `TFT unified audit tests` passou no commit `0f4ea231`; `Strategic and economic native tests` ainda estava em execução na última consulta; `C++ native engine` e `Combat ownership sanitizers` foram cancelados. O commit adicional de teste `9260a8d` ainda não tem execução de workflow associada. Portanto, não declaro CI completo verde. #610 continua bloqueada até validar o HEAD final com os quatro workflows.
 
 ## Conclusão
 
