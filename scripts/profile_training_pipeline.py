@@ -519,6 +519,7 @@ def main():
             for path_key in ("checkpoint_path", "log_dir", "run_manifest_path"):
                 effective_config.pop(path_key, None)
             effective_config.pop("lobby_workers", None)
+            effective_config.pop("device", None)
             # Instrument the exact optimizer instance owned by PPO. Older baseline
             # revisions expose it only through PPO; current revisions share it on Trainer.
             ppo_optimizer = getattr(getattr(trainer, "ppo", None), "optimizer", None)
