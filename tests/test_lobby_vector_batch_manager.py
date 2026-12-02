@@ -638,3 +638,69 @@ def test_native_rollout_event_carrier_owns_events_after_batch_and_engine_release
     del payload, env, manager
     carrier.validate_for_rollout()
     assert carrier[0] == expected_context
+
+
+def test_native_rollout_event_carrier_owns_storage_after_batch_release():
+    """The Python carrier must keep its C++ shared_ptr owner alive independently."""
+    import gc
+
+    item_catalog = Path(__file__).resolve().parents[1] / "data" / "itens.json"
+    manager = _NativeLobbyBatchManager(1, 7690, "", str(item_catalog))
+    env = LobbyVectorEnv(
+        [
+            lambda: CppTFTLobbyWrapper(
+                seed=7690,
+                item_catalog_path=str(item_catalog),
+                native_engine=manager.engine(0),
+            )
+        ],
+        batch_manager=manager,
+        capture_audit_snapshot=False,
+    )
+    env.reset(seed=97690, return_observations=False)
+    catalog_map = manager.engine(0).get_champion_id_map()
+    contract = build_semantic_state_checkpoint_contract(catalog_map)
+    native_catalog = _native_catalog(catalog_map, contract)
+    env.step(
+        np.ascontiguousarray(
+            [[[6, 0, 0, 0, 0, 0] for _ in range(8)]],
+            dtype=np.int64,
+        ),
+        return_observations=False,
+        return_infos=False,
+    )
+
+    step_batch = env._last_native_batch
+    step_payload = env.native_ppo_input(native_catalog)
+    carrier = step_payload["rollout_action_contexts"]
+    expected_counts = (
+        carrier.trace_count(0),
+        carrier.outcome_count(0),
+        carrier.temporal_count(0),
+    )
+    assert len(carrier) == 1
+    assert expected_counts[0] > 0
+    carrier.validate_for_rollout()
+
+    # Drop every Python reference to the batch/manager. The pybind carrier's
+    # shared_ptr must independently retain the event vectors and lobby offsets.
+    env.close()
+    del step_payload
+    del step_batch
+    del env
+    del manager
+    gc.collect()
+
+    assert len(carrier) == 1
+    assert (
+        carrier.trace_count(0),
+        carrier.outcome_count(0),
+        carrier.temporal_count(0),
+    ) == expected_counts
+    carrier.validate_for_rollout()
+
+    # Explicit indexing remains the supported cold diagnostic materializer.
+    inspected = carrier[0]
+    assert len(inspected["action_traces"]) == expected_counts[0]
+    assert len(inspected["action_outcome_events"]) == expected_counts[1]
+    assert len(inspected["temporal_events"]) == expected_counts[2]
