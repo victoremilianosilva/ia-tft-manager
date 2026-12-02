@@ -257,7 +257,9 @@ class Trainer:
                 if resolved_item_catalog
                 else Path(__file__).resolve().parent / "data" / "itens.json"
             ),
+            self.config.lobby_workers,
         )
+        print(f"🧵 Workers nativos de lobby: {self._lobby_batch_manager.worker_count}")
         env_fns = [
             (
                 lambda lobby_index=lobby_index:
