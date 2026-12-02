@@ -272,21 +272,14 @@ def test_native_rollout_transition_metadata_uses_aligned_native_carriers():
         },
         torch.device("cpu"),
     )
-    action_context = {
-        "contract_id": "tft.engine.action-context",
-        "contract_version": 1,
-        "engine_instance_id": "engine-native",
-        "episode_id": 3,
-        "round": 1,
-        "decision_sequence": 2,
-        "player_decision_sequences": [2] * 8,
-        "action_mask_contract_id": "tft.action-masks.packed",
-        "action_mask_contract_version": 1,
-        "action_mask_layout": "native-layout",
-        "action_traces": [{} for _ in range(8)],
-        "action_outcome_events": [{} for _ in range(8)],
-        "temporal_events": [],
-    }
+    class NativeEventCarrier:
+        def __len__(self):
+            return 1
+        def validate_for_rollout(self):
+            return None
+        def __getitem__(self, _index):
+            raise AssertionError("Transition metadata must retain the native event carrier.")
+    action_context = NativeEventCarrier()
     next_input = NativePPOInputBatch.from_native_payload(
         {
             "contract_id": "tft.native-ppo-input",
@@ -296,7 +289,7 @@ def test_native_rollout_transition_metadata_uses_aligned_native_carriers():
             "action_masks": packed_masks,
             "semantic_projection": projection,
             "decision_identities": (object(),),
-            "rollout_action_contexts": (action_context,),
+            "rollout_action_contexts": action_context,
         },
         torch.device("cpu"),
     )
