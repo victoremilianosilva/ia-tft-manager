@@ -1646,6 +1646,72 @@ void test_simulation_preserves_input_ownership_after_runtime_move() {
             "Moving prepared units into RuntimeUnit must not mutate CombatInput.");
 }
 
+
+void test_event_loop_uses_effect_and_burn_indexes() {
+    tft::CombatEngine engine;
+    auto input = make_input();
+    input.config.max_duration = 2.1f;
+    input.config.collect_effect_profile = true;
+
+    auto& attacker = input.player_a.units.front();
+    attacker.attack_damage = 10.0f;
+    attacker.attack_speed = 1.0f;
+    attacker.attack_range = 7.0f;
+    attacker.can_move = false;
+    attacker.can_cast = false;
+
+    tft::CombatItem periodic_item;
+    periodic_item.api_name = "indexed_periodic_effect";
+    tft::CombatEffectDefinition periodic;
+    periodic.trigger = "periodic";
+    periodic.operation = "add_stat";
+    periodic.stat = "attack_damage";
+    periodic.target = "self";
+    periodic.value = 0.01f;
+    periodic.interval = 100.0f;
+    periodic_item.effects.push_back(periodic);
+    attacker.items.push_back(periodic_item);
+
+    tft::CombatItem burn_item;
+    burn_item.api_name = "TFT_Item_Morellonomicon";
+    burn_item.name = "Morellonomicon";
+    attacker.items.push_back(burn_item);
+
+    auto& target = input.player_b.units.front();
+    target.hp = target.max_hp = 1000.0f;
+    target.armor = 0.0f;
+    target.can_attack = false;
+    target.can_move = false;
+    target.can_cast = false;
+
+    const auto first = engine.simulate(input);
+    const auto second = engine.simulate(input);
+    require(first.success && first.completed && second.success && second.completed,
+            "Indexed effect fixture should complete deterministically.");
+    require(first.events_processed > 0,
+            "Indexed effect fixture should process combat events.");
+    require(first.effect_units_visited == first.events_processed,
+            "Only the single effect-bearing attacker should be visited per event.");
+    require(first.burn_units_visited > 0,
+            "The active burn index should be visited after Morellonomicon applies burn.");
+    require(first.burn_units_visited <
+                first.events_processed * first.units.size(),
+            "Burn maintenance should not visit every combat unit per event.");
+    require(first.effect_units_visited == second.effect_units_visited &&
+            first.burn_units_visited == second.burn_units_visited &&
+            first.winner == second.winner &&
+            first.duration == second.duration &&
+            first.units.size() == second.units.size(),
+            "Indexed effect processing changed deterministic replay results.");
+    for (std::size_t i = 0; i < first.units.size(); ++i) {
+        require(first.units[i].unit_id == second.units[i].unit_id &&
+                first.units[i].final_hp == second.units[i].final_hp &&
+                first.units[i].damage_dealt == second.units[i].damage_dealt &&
+                first.units[i].damage_taken == second.units[i].damage_taken,
+                "Indexed effect processing changed per-unit replay results.");
+    }
+}
+
 void test_detailed_events_are_optional_without_changing_combat_outcome() {
     tft::CombatEngine engine;
     auto detailed_input = make_input();
@@ -1735,6 +1801,7 @@ int main() {
         test_component_to_craft_to_equipment_to_combat_cycle();
         test_generic_source_ad_effect_changes_combat();
         test_simulation_preserves_input_ownership_after_runtime_move();
+        test_event_loop_uses_effect_and_burn_indexes();
         test_detailed_events_are_optional_without_changing_combat_outcome();
     } catch (const std::exception& error) {
         std::cerr << "test_combat_engine: " << error.what() << '\n';
