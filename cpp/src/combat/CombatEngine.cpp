@@ -1132,7 +1132,9 @@ CombatResult CombatEngine::simulate(const CombatInput& input) const {
         auto& runtime = units[index];
         if (!runtime.burn_indexed) {
             runtime.burn_indexed = true;
-            active_burn_unit_indices.push_back(index);
+            const auto position = std::lower_bound(
+                active_burn_unit_indices.begin(), active_burn_unit_indices.end(), index);
+            active_burn_unit_indices.insert(position, index);
         }
     };
 
