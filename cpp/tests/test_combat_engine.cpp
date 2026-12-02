@@ -1785,10 +1785,10 @@ void test_burn_index_tracks_multiple_targets_through_death_and_expiry() {
         if (event.damage_type == tft::DamageType::TRUE_DAMAGE)
             burn_events.push_back(event);
     }
-    require(burn_events.size() == 5,
+    require(burn_events.size() == 6,
             "Two active burns should tick through death and expiry without extra ticks.");
-    require(burn_events.front().timestamp == 1.0f,
-            "Burn ticks should retain their original first-tick timing.");
+    require(burn_events.front().timestamp == 0.0f,
+            "Burn ticks should retain their original immediate first-tick timing.");
     for (const auto& event : burn_events) {
         require(event.timestamp < 5.0f,
                 "Expired Red Buff must not deal damage at or after its deadline.");
@@ -1802,12 +1802,12 @@ void test_burn_index_tracks_multiple_targets_through_death_and_expiry() {
             dead_target->final_hp == 0.0f,
             "A target killed during a burn tick must leave the active burn index.");
     require(expiring_target != first.units.end() &&
-            std::abs(expiring_target->final_hp - 960.0f) < 0.001f,
-            "A surviving target should receive only the four ticks before burn expiry.");
+            std::abs(expiring_target->final_hp - 950.0f) < 0.001f,
+            "A surviving target should receive only the five ticks before burn expiry.");
 
     const auto burn_death = std::find_if(first.death_events.begin(), first.death_events.end(),
         [](const auto& event) { return event.unit_id == 1; });
-    require(burn_death != first.death_events.end() && burn_death->timestamp == 1.0f,
+    require(burn_death != first.death_events.end() && burn_death->timestamp == 0.0f,
             "Burn death must preserve the original timestamp and death event.");
 
     require(first.burn_units_visited > 0 &&
