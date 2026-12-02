@@ -547,7 +547,7 @@ def test_native_parallel_autoreset_resets_multiple_terminal_lobbies_together():
     lobby_count = 2
     manager = native.LobbyBatchManager(lobby_count, 6300, worker_count=2)
     try:
-        manager.reset(seed=7300, capture_audit_snapshot=True)
+        manager.reset(seed=7300, capture_audit_snapshot=False)
         instance_ids = manager.engine_instance_ids
         for lobby in range(lobby_count):
             engine = manager.engine(lobby)
@@ -559,7 +559,7 @@ def test_native_parallel_autoreset_resets_multiple_terminal_lobbies_together():
         terminal_batch = None
         for _ in range(120):
             terminal_batch = manager.step_array_autoreset(
-                actions, capture_audit_snapshot=True
+                actions, capture_audit_snapshot=False
             )
             if np.asarray(terminal_batch.transition.lobby_done).all():
                 break
@@ -572,8 +572,9 @@ def test_native_parallel_autoreset_resets_multiple_terminal_lobbies_together():
         assert terminal_batch.next_state.kind == "next_state"
         assert manager.engine_instance_ids == instance_ids
         for lobby in range(lobby_count):
-            row = terminal_batch.next_state.lobby_result(lobby)
-            assert row["engine_instance_id"] == instance_ids[lobby]
-            assert row["episode_id"] == 2
+            engine = manager.engine(lobby)
+            assert engine.engine_instance_id == instance_ids[lobby]
+            assert engine.episode_id == 2
+            assert not engine.is_done
     finally:
         manager.close()
