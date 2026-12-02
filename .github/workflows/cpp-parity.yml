@@ -3,6 +3,9 @@ name: C++ native engine
 
 on:
   pull_request:
+  push:
+    branches:
+      - native-decision-batch/590-trainer-ppo
   workflow_dispatch:
 concurrency:
   group: native-ci-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
