@@ -1212,6 +1212,7 @@ class Trainer:
                     optimization_valid=transition_valid,
                     semantic_state=semantic_state,
                     native_metadata=native_transition_metadata,
+                    semantic_state_finite_validated=True,
                 )
 
                 # ====================================================
