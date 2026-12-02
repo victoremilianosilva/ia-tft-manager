@@ -1,5 +1,7 @@
 
 #include <algorithm>
+#include <exception>
+#include <thread>
 #include <array>
 #include <cstdint>
 #include <cstddef>
@@ -18,6 +20,7 @@
 #include <pybind11/stl.h>
 
 #include "lobby/TftEngine.hpp"
+#include "lobby/NativeWorkerPool.hpp"
 #include "lobby/SemanticProjectionV8.hpp"
 #include "lobby/NativeDecisionContext.hpp"
 #include "lobby/NativeSpatialContext.hpp"
@@ -2381,11 +2384,22 @@ private:
     std::shared_ptr<NativeDecisionBatch> next_state_;
 };
 
-// Native sequential owner of independent complete-lobby Engines.
+// Native owner of independent complete-lobby Engines. Worker tasks are
+// restricted to C++ Engine state; Python parsing and carrier construction stay
+// on the calling thread with the GIL held.
+std::size_t resolve_lobby_worker_count(std::size_t lobby_count, std::size_t requested) {
+    if (lobby_count == 0) return 1;
+    if (requested != 0) return std::max<std::size_t>(1, std::min(lobby_count, requested));
+    const auto hardware = static_cast<std::size_t>(std::thread::hardware_concurrency());
+    return std::max<std::size_t>(1, std::min({lobby_count, hardware == 0 ? std::size_t{1} : hardware, std::size_t{8}}));
+}
+
 class NativeLobbyBatchManager {
 public:
     NativeLobbyBatchManager(std::size_t lobby_count, std::uint64_t base_seed,
-        const std::string& catalog_path, const std::string& item_catalog_path) {
+        const std::string& catalog_path, const std::string& item_catalog_path,
+        std::size_t worker_count = 0)
+        : workers_(resolve_lobby_worker_count(lobby_count, worker_count)) {
         if (lobby_count == 0) throw std::invalid_argument("lobby_count deve ser maior que zero.");
         if (lobby_count - 1 > std::numeric_limits<std::uint64_t>::max() - base_seed)
             throw std::overflow_error("Seeds independentes excedem uint64.");
@@ -2427,28 +2441,25 @@ public:
         if (!has_reset_) throw std::runtime_error("Execute reset() antes de step().");
         if (batch_actions.size() != engines_.size())
             throw py::value_error("actions deve conter exatamente uma entrada por lobby.");
-        std::vector<tft::StepResult> results;
-        results.reserve(engines_.size());
+        std::vector<std::array<tft::PlayerAction, tft::kPlayersPerLobby>> parsed_actions(engines_.size());
         try {
             for (std::size_t lobby = 0; lobby < engines_.size(); ++lobby) {
                 const auto& raw = batch_actions[lobby];
                 if (raw.size() != tft::kPlayersPerLobby)
                     throw py::value_error("Cada lobby deve conter exatamente 8 jogadores.");
-                std::array<tft::PlayerAction, tft::kPlayersPerLobby> actions{};
                 for (std::size_t player = 0; player < tft::kPlayersPerLobby; ++player) {
                     if (raw[player].size() != tft::kActionComponents)
                         throw py::value_error("Cada acao deve conter exatamente 6 componentes.");
                     for (std::size_t component = 0; component < tft::kActionComponents; ++component)
-                        actions[player].values[component] = raw[player][component];
+                        parsed_actions[lobby][player].values[component] = raw[player][component];
                 }
-                results.push_back(engines_[lobby]->step(actions, false, false, capture_audit_snapshot));
             }
+            auto results = execute_steps(parsed_actions, capture_audit_snapshot);
+            return std::make_shared<NativeDecisionBatch>(std::move(results));
         } catch (...) {
             has_reset_ = false;
             throw;
         }
-        try { return std::make_shared<NativeDecisionBatch>(std::move(results)); }
-        catch (...) { has_reset_ = false; throw; }
     }
 
     std::shared_ptr<NativeDecisionBatch> step_array(const py::array& batch_actions, bool capture_audit_snapshot = true) {
@@ -2482,24 +2493,21 @@ public:
             return static_cast<std::int32_t>(value);
         };
 
-        std::vector<tft::StepResult> results;
-        results.reserve(engines_.size());
+        std::vector<std::array<tft::PlayerAction, tft::kPlayersPerLobby>> parsed_actions(engines_.size());
         try {
             for (std::size_t lobby = 0; lobby < engines_.size(); ++lobby) {
-                std::array<tft::PlayerAction, tft::kPlayersPerLobby> actions{};
                 for (std::size_t player = 0; player < tft::kPlayersPerLobby; ++player) {
                     const auto row = (lobby * tft::kPlayersPerLobby + player) * tft::kActionComponents;
                     for (std::size_t component = 0; component < tft::kActionComponents; ++component)
-                        actions[player].values[component] = value_at(row + component);
+                        parsed_actions[lobby][player].values[component] = value_at(row + component);
                 }
-                results.push_back(engines_[lobby]->step(actions, false, false, capture_audit_snapshot));
             }
+            auto results = execute_steps(parsed_actions, capture_audit_snapshot);
+            return std::make_shared<NativeDecisionBatch>(std::move(results));
         } catch (...) {
             has_reset_ = false;
             throw;
         }
-        try { return std::make_shared<NativeDecisionBatch>(std::move(results)); }
-        catch (...) { has_reset_ = false; throw; }
     }
 
     std::shared_ptr<NativeAutoResetBatch> step_array_autoreset(const py::array& batch_actions, bool capture_audit_snapshot = true) {
@@ -2547,8 +2555,10 @@ public:
         for (const auto& engine : engines_) ids.push_back(engine->engine_instance_id());
         return ids;
     }
+    std::size_t worker_count() const noexcept { return workers_.worker_count(); }
     void close() noexcept {
         if (closed_) return;
+        workers_.shutdown();
         for (auto& engine : engines_) if (engine) {
             try { engine->close(); } catch (...) {}
         }
@@ -2556,10 +2566,37 @@ public:
         has_reset_ = false;
     }
 private:
+    std::vector<tft::StepResult> execute_steps(
+        const std::vector<std::array<tft::PlayerAction, tft::kPlayersPerLobby>>& actions,
+        bool capture_audit_snapshot
+    ) {
+        std::vector<std::optional<tft::StepResult>> indexed_results(engines_.size());
+        std::vector<std::exception_ptr> failures(engines_.size());
+        workers_.parallel_for(engines_.size(), [&](std::size_t lobby) {
+            try {
+                indexed_results[lobby].emplace(
+                    engines_[lobby]->step(actions[lobby], false, false, capture_audit_snapshot));
+            } catch (...) {
+                failures[lobby] = std::current_exception();
+            }
+        });
+        for (const auto& failure : failures) {
+            if (failure) std::rethrow_exception(failure);
+        }
+        std::vector<tft::StepResult> results;
+        results.reserve(indexed_results.size());
+        for (auto& result : indexed_results) {
+            if (!result) throw std::runtime_error("Worker terminou sem publicar StepResult.");
+            results.push_back(std::move(*result));
+        }
+        return results;
+    }
+
     void ensure_open() const {
         if (closed_) throw std::runtime_error("LobbyBatchManager ja foi encerrado.");
     }
     std::vector<std::unique_ptr<TFTEngine>> engines_;
+    tft::NativeWorkerPool workers_;
     bool has_reset_{false};
     bool closed_{false};
 };
@@ -3208,9 +3245,10 @@ PYBIND11_MODULE(tft_engine, module) {
         .def("__getitem__", &NativeAutoResetBatch::lobby_result);
 
     py::class_<NativeLobbyBatchManager>(module, "LobbyBatchManager")
-        .def(py::init<std::size_t, std::uint64_t, const std::string&, const std::string&>(),
+        .def(py::init<std::size_t, std::uint64_t, const std::string&, const std::string&, std::size_t>(),
             py::arg("lobby_count"), py::arg("base_seed") = 0,
-            py::arg("catalog_path") = "", py::arg("item_catalog_path") = "")
+            py::arg("catalog_path") = "", py::arg("item_catalog_path") = "",
+            py::arg("worker_count") = 0)
         .def("reset", &NativeLobbyBatchManager::reset, py::arg("seed") = py::none(),
              py::arg("capture_audit_snapshot") = true)
         .def("engine", &NativeLobbyBatchManager::engine, py::arg("index"), py::return_value_policy::reference_internal)
@@ -3222,6 +3260,7 @@ PYBIND11_MODULE(tft_engine, module) {
              py::arg("capture_audit_snapshot") = true)
         .def("anti_loop_metrics", &NativeLobbyBatchManager::anti_loop_metrics)
         .def_property_readonly("lobby_count", &NativeLobbyBatchManager::lobby_count)
+        .def_property_readonly("worker_count", &NativeLobbyBatchManager::worker_count)
         .def_property_readonly("engine_instance_ids", &NativeLobbyBatchManager::engine_instance_ids)
         .def("close", &NativeLobbyBatchManager::close);
 
