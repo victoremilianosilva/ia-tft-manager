@@ -110,6 +110,31 @@ def test_native_decision_batch_exposes_one_aggregated_ppo_input_contract():
         compact_contexts = step_payload["rollout_action_contexts"]
         assert type(compact_contexts).__name__ == "NativeRolloutActionContextBatch"
         assert len(compact_contexts) == 2
+
+        # Adapting the PPO payload must validate and retain the native event
+        # carrier without invoking its cold per-lobby dict materializer.
+        from native_ppo_input import NativePPOInputBatch
+
+        class _NoMaterializationCarrier:
+            def __init__(self, size):
+                self.size = size
+                self.validations = 0
+
+            def __len__(self):
+                return self.size
+
+            def __getitem__(self, index):
+                raise AssertionError("PPO must not materialize per-lobby event mappings")
+
+            def validate_for_rollout(self):
+                self.validations += 1
+
+        guarded_carrier = _NoMaterializationCarrier(len(compact_contexts))
+        guarded_payload = dict(step_payload)
+        guarded_payload["rollout_action_contexts"] = guarded_carrier
+        adapted = NativePPOInputBatch.from_native_payload(guarded_payload, "cpu")
+        assert adapted.rollout_action_contexts is guarded_carrier
+        assert guarded_carrier.validations == 1
         assert compact_contexts[0] == batch._last_native_batch.rollout_action_context(0)
         assert all(
             "action_traces" in context
