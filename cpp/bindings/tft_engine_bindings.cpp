@@ -2572,14 +2572,22 @@ private:
     ) {
         std::vector<std::optional<tft::StepResult>> indexed_results(engines_.size());
         std::vector<std::exception_ptr> failures(engines_.size());
-        workers_.parallel_for(engines_.size(), [&](std::size_t lobby) {
+        const bool sidecar_requires_serial = std::any_of(
+            engines_.begin(), engines_.end(),
+            [](const auto& engine) { return engine->has_strategic_audit_sidecar(); });
+        const auto run_lobby = [&](std::size_t lobby) {
             try {
                 indexed_results[lobby].emplace(
                     engines_[lobby]->step(actions[lobby], false, false, capture_audit_snapshot));
             } catch (...) {
                 failures[lobby] = std::current_exception();
             }
-        });
+        };
+        if (sidecar_requires_serial) {
+            for (std::size_t lobby = 0; lobby < engines_.size(); ++lobby) run_lobby(lobby);
+        } else {
+            workers_.parallel_for(engines_.size(), run_lobby);
+        }
         for (const auto& failure : failures) {
             if (failure) std::rethrow_exception(failure);
         }
