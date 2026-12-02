@@ -493,8 +493,10 @@ def test_native_parallel_workers_match_serial_batch_and_preserve_lobby_order():
     try:
         assert serial.worker_count == 1
         assert parallel.worker_count == 3
-        serial_reset = serial.reset(seed=7100, capture_audit_snapshot=False)
-        parallel_reset = parallel.reset(seed=7100, capture_audit_snapshot=False)
+        # Capture only the two reset batches so the test can inspect
+        # identity order; the repeated step path remains on compact carriers.
+        serial_reset = serial.reset(seed=7100, capture_audit_snapshot=True)
+        parallel_reset = parallel.reset(seed=7100, capture_audit_snapshot=True)
         np.testing.assert_array_equal(serial_reset.observations, parallel_reset.observations)
         np.testing.assert_array_equal(serial_reset.action_masks, parallel_reset.action_masks)
         assert [serial.engine_instance_ids[i] for i in range(lobby_count)] == [
