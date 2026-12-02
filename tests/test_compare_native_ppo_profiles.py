@@ -107,12 +107,15 @@ def _profile_report(revision, timing_offset=0.0):
     }
 
 
-def _write_reports(tmp_path, *, reward_mismatch=False):
+def _write_reports(tmp_path, *, reward_mismatch=False, missing_functional_field=None):
     paths = {}
     for name, offset in (("baseline", 0.0), ("previous", 1.0), ("current", 2.0)):
         report = _profile_report(name, offset)
         if reward_mismatch and name == "current":
             report["runs"][0]["functional_trace"]["rewards"]["sha256"] = "different-reward-trace"
+        if missing_functional_field is not None:
+            for run in report["runs"]:
+                run["functional_trace"].pop(missing_functional_field, None)
         path = tmp_path / f"{name}.json"
         path.write_text(json.dumps(report), encoding="utf-8")
         paths[name] = path
@@ -159,5 +162,34 @@ def test_compare_fails_and_preserves_report_on_reward_hash_mismatch(tmp_path, mo
     summary = json.loads((output / "summary.json").read_text(encoding="utf-8"))
     assert any(
         row["field"] == "rewards" and row["status"] == "mismatch"
+        for row in summary["functional_mismatches"]
+    )
+
+
+@pytest.mark.parametrize("field", [
+    "semantic.trait_ids",
+    "semantic.contract_hash",
+    "native.decision_hashes",
+    "native.next_hashes",
+])
+def test_compare_fails_when_required_native_functional_hash_is_missing_everywhere(
+    tmp_path, monkeypatch, field
+):
+    paths = _write_reports(tmp_path, missing_functional_field=field)
+    output = tmp_path / "comparison"
+    monkeypatch.setattr(sys, "argv", [
+        "compare_native_ppo_profiles",
+        "--baseline", str(paths["baseline"]),
+        "--previous", str(paths["previous"]),
+        "--current", str(paths["current"]),
+        "--output", str(output),
+    ])
+
+    with pytest.raises(SystemExit, match="functional mismatch"):
+        compare.main()
+
+    summary = json.loads((output / "summary.json").read_text(encoding="utf-8"))
+    assert any(
+        row["field"] == field and row["status"] == "not_available"
         for row in summary["functional_mismatches"]
     )
