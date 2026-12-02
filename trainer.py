@@ -1097,10 +1097,15 @@ class Trainer:
                 current_ppo_input = next_ppo_input
 
                 lobby_done_flags = self.vec_env.get_lobby_done_batch()
-                terminal_results = self.vec_env.get_terminal_results_batch()
-                if terminal_results is None:
-                    raise RuntimeError("Trainer requires normalized terminal results from NativeDecisionBatch.")
+                terminal_results = (
+                    self.vec_env.get_terminal_results_batch()
+                    if np.any(lobby_done_flags) else None
+                )
                 match_steps += 1
+                if np.any(lobby_done_flags) and terminal_results is None:
+                    raise RuntimeError(
+                        "Terminal lobbies require normalized results from NativeDecisionBatch."
+                    )
                 for lobby_idx in np.flatnonzero(lobby_done_flags):
                     lobby_idx = int(lobby_idx)
                     completed_matches += 1
@@ -1134,11 +1139,6 @@ class Trainer:
                     if final_round is not None:
                         self.writer.add_scalar("outcomes/match_duration_rounds", float(final_round), completed_matches)
                     match_steps[lobby_idx] = 0
-
-                # 📊 Captura os contadores reais de todas as lobbies
-                # One native batch call aggregates all lobby counters in C++;
-                # the Trainer no longer dispatches a Python wrapper call per lobby.
-                anti_loop_totals = self.vec_env.get_anti_loop_metrics()
 
                 # ====================================================
                 # 👀 NEXT OBS
@@ -1255,6 +1255,11 @@ class Trainer:
                 )
                 episode_active_by_lobby[lobby_done_flags] = True
                 episode_returns_by_lobby[lobby_done_flags] = 0.0
+
+            # Anti-loop counters are cumulative and only their update-level
+            # deltas are consumed below. Read the native aggregate once here,
+            # not once for every transition in the rollout.
+            anti_loop_totals = self.vec_env.get_anti_loop_metrics()
 
             # ========================================================
             # 🧮 BOOTSTRAP VALUE
