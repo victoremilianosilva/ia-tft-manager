@@ -964,6 +964,7 @@ public:
 
     // Configures the optional session sidecar for unified strategic Shadow events.
     void set_strategic_direction_pivot_audit_path(const std::string& path);
+    bool has_strategic_audit_sidecar() const noexcept;
 
     // Injects one approved, identity-bound combat risk for the next Shadow
     // decision snapshot. Experimental projections are rejected by the contract.
