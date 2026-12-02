@@ -209,6 +209,7 @@ jobs:
 
           profile_args=(
             --seed 20261128
+            --repeats 3
             --updates 2
             --lobbies 1 2 4
             --rollout-steps 32
