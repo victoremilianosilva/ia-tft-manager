@@ -6347,7 +6347,8 @@ StepResult TFTEngine::step(
         }
         result.player_decision_sequences[i] = ++impl_->player_decision_sequences[i];
     }
-    result.round = step_round_number;
+    result.round = impl_->round + 1;
+    result.combat_reward_round = step_round_number;
     result.stage = impl_->stage;
     result.alive_players = impl_->alive_players;
     if (impl_->audit_snapshot_generation == std::numeric_limits<std::uint64_t>::max())
