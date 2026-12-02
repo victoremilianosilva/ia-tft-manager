@@ -214,6 +214,8 @@ def test_native_event_carrier_validation_and_reward_ledger_never_materialize_map
         def episode_id(self, _index):
             return 3
         def round(self, _index):
+            return 6
+        def combat_reward_round(self, _index):
             return 5
         def __getitem__(self, _index):
             raise AssertionError("Native PPO provenance must not materialize Python mappings.")
@@ -344,7 +346,7 @@ def test_reward_model_contains_only_active_engine_helpers():
 
 
 
-def test_step_result_round_identity_is_captured_before_round_transition():
+def test_step_result_separates_decision_round_from_combat_reward_round():
     from pathlib import Path
 
     source = (
@@ -355,7 +357,8 @@ def test_step_result_round_identity_is_captured_before_round_transition():
     capture = step.index("const auto step_round_number = impl_->round + 1;")
     resolve_round = step.index("const auto current_round_number = step_round_number;")
     advance = step.index("++impl_->round;")
-    publish = step.index("result.round = step_round_number;")
+    publish_decision_round = step.index("result.round = impl_->round + 1;")
+    publish_reward_round = step.index("result.combat_reward_round = step_round_number;")
 
-    assert capture < resolve_round < advance < publish
-    assert "result.round = impl_->round + 1;" not in step
+    assert capture < resolve_round < advance < publish_decision_round
+    assert publish_decision_round < publish_reward_round
