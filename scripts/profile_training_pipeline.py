@@ -176,13 +176,18 @@ def install_instrumentation(profiler):
     profiler.wrap(TFTPolicy, "evaluate_actions", "policy.evaluate_actions")
 
     # These are module-level imports used by Trainer.train().
-    profiler.wrap(trainer_module, "build_semantic_batch", "semantic.build_batch")
+    # Production semantic state is projected by the native batch manager.
+    # Time the actual orchestration boundary; the Python player projector is
+    # fixture/fallback-only and is intentionally not required in production.
+    profiler.wrap(trainer_module, "project_semantic_batch",
+                  "semantic.project_batch")
     profiler.wrap(trainer_module, "validate_semantic_batch_alignment",
                   "semantic.validate_alignment")
-    profiler.wrap(semantic_observation, "project_native_player_state",
-                  "semantic.project_player")
-    profiler.wrap(cpp_lobby_env, "build_action_outcome_events",
-                  "outcomes.build_factual_events")
+    # ActionOutcomeEvents are emitted by the native engine and consumed
+    # inside the wrapper; there is no Python module-level builder. Time the
+    # actual StepResult consumption/temporal validation boundary instead.
+    profiler.wrap(CppTFTLobbyWrapper, "_consume_step_result",
+                  "wrapper.consume_step_result")
 
     # Deepcopy is looked up through the shared copy module by all participating
     # modules. Count/time it without inspecting or mutating copied values.
@@ -232,8 +237,6 @@ def main():
     torch = install_instrumentation(profiler)
     from trainer import Trainer
 
-    optimizer_step_types = set()
-
     for lobby_count in args.lobbies:
         profiler.samples.clear()
         profiler.calls.clear()
@@ -256,18 +259,20 @@ def main():
         init_start = time.perf_counter()
         trainer = Trainer(num_envs=lobby_count, use_subprocess=False)
         init_ms = (time.perf_counter() - init_start) * 1000.0
-        optimizer_type = type(trainer.optimizer)
-        if optimizer_type not in optimizer_step_types:
-            original_optimizer_step = optimizer_type.step
+        # Instrument the exact optimizer instance owned by PPO. Patching the
+        # optimizer class is unreliable here because PyTorch's decorated step
+        # descriptor can bypass/rebind the class-level replacement.
+        if trainer.ppo.optimizer is not trainer.optimizer:
+            raise RuntimeError("Trainer and PPO must share the same optimizer instance.")
+        original_optimizer_step = trainer.optimizer.step
 
-            def timed_optimizer_step(self, *step_args, **step_kwargs):
-                return profiler.measure(
-                    "optimizer.step", original_optimizer_step,
-                    self, *step_args, **step_kwargs
-                )
+        def timed_optimizer_step(*step_args, **step_kwargs):
+            return profiler.measure(
+                "optimizer.step", original_optimizer_step,
+                *step_args, **step_kwargs
+            )
 
-            optimizer_type.step = timed_optimizer_step
-            optimizer_step_types.add(optimizer_type)
+        trainer.optimizer.step = timed_optimizer_step
         try:
             train_start = time.perf_counter()
             trainer.train(total_updates=args.updates, rollout_steps=args.rollout_steps)
