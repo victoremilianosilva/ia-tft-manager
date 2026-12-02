@@ -45,6 +45,8 @@ class Profiler:
         self.functional_hashers = defaultdict(hashlib.sha256)
         self.functional_counts = defaultdict(int)
         self.functional_rows = 0
+        self.native_hash_rows = []
+        self.rollout_buffer = None
         self.started = time.perf_counter()
 
     def digest_text(self, name, value):
@@ -291,25 +293,15 @@ def install_instrumentation(profiler):
     def profiled_rollout_add(self, *args, **kwargs):
         bound = add_signature.bind(self, *args, **kwargs)
         values = bound.arguments
-        for name in ("obs", "actions", "rewards", "dones", "values"):
-            profiler.digest_value(name, values.get(name))
-        masks_for_trace = values.get("masks_dict")
-        if hasattr(masks_for_trace, "items"):
-            for name, value in sorted(masks_for_trace.items(), key=lambda item: str(item[0])):
-                profiler.digest_value("mask." + str(name), value)
-        semantic_for_trace = values.get("semantic_state")
-        if hasattr(semantic_for_trace, "get"):
-            for name in ("numeric", "champion_ids", "trait_ids"):
-                profiler.digest_value("semantic." + name, semantic_for_trace.get(name))
-            for name in ("contract_id", "contract_hash"):
-                profiler.digest_text("semantic." + name, semantic_for_trace.get(name))
+        profiler.rollout_buffer = self
         metadata_for_trace = values.get("native_metadata")
         if hasattr(metadata_for_trace, "get"):
             for name in ("decision_hashes", "next_hashes"):
                 rows = metadata_for_trace.get(name)
                 if rows is not None and hasattr(rows, "__len__"):
-                    for row in rows:
-                        profiler.digest_text("native." + name, json.dumps(row, sort_keys=True, default=str))
+                    profiler.native_hash_rows.extend(
+                        json.dumps(row, sort_keys=True, default=str) for row in rows
+                    )
         profiler.functional_rows += 1
         copied = sum(
             tensor_nbytes(values.get(name))
@@ -494,7 +486,6 @@ def main():
             train_start = time.perf_counter()
             trainer.train(total_updates=args.updates, rollout_steps=args.rollout_steps)
             train_ms = (time.perf_counter() - train_start) * 1000.0
-            final_policy_state_sha256 = state_dict_sha256(trainer.policy.state_dict())
             cpu_ms_run = (time.process_time() - cpu_before_run) * 1000.0
             memory_after_run = process_memory()
             traced_current_after, traced_peak_run = tracemalloc.get_traced_memory()
@@ -502,6 +493,28 @@ def main():
             python_live_blocks = sum(
                 stat.count for stat in live_snapshot.statistics("filename")
             )
+            final_policy_state_sha256 = state_dict_sha256(trainer.policy.state_dict())
+            rollout_buffer = profiler.rollout_buffer
+            if rollout_buffer is None:
+                raise RuntimeError("Profiler did not observe a RolloutBuffer transition.")
+            for name, value in (
+                ("obs", rollout_buffer.obs),
+                ("actions", rollout_buffer.actions),
+                ("rewards", rollout_buffer.rewards),
+                ("dones", rollout_buffer.dones),
+                ("values", rollout_buffer.values),
+                ("masks", rollout_buffer._mask_buffer),
+                ("semantic.numeric", rollout_buffer.semantic_numeric),
+                ("semantic.champion_ids", rollout_buffer.semantic_champion_ids),
+                ("semantic.trait_ids", rollout_buffer.semantic_trait_ids),
+                ("advantages", rollout_buffer.advantages),
+                ("returns", rollout_buffer.returns),
+                ("trajectory_valid", rollout_buffer.trajectory_valid),
+                ("optimization_valid", rollout_buffer.optimization_valid),
+            ):
+                profiler.digest_value(name, value)
+            for row in profiler.native_hash_rows:
+                profiler.digest_text("native.decision_hashes", row)
         finally:
             trainer.vec_env.close()
             trainer.writer.close()
