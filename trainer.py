@@ -969,7 +969,8 @@ class Trainer:
                         )
                     else:
                         actions, logprobs, _, values = self.policy.get_action(
-                            native_input=ppo_input
+                            native_input=ppo_input,
+                            compute_entropy=False,
                         )
 
                 # Sample entropy diagnostics every ten rollout steps to avoid
