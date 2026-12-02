@@ -112,7 +112,13 @@ def validate_reward_batch_components(
 
 
 def validate_native_action_event_contexts(contexts, *, expected_lobbies: int) -> None:
-    """Validate every lobby's native action/event envelope on the PPO path."""
+    """Validate native event carriers without materializing Python event mappings."""
+    native_validator = getattr(contexts, "validate_for_rollout", None)
+    if callable(native_validator):
+        if len(contexts) != expected_lobbies:
+            raise ValueError("Native rollout action contexts must contain one row per lobby.")
+        native_validator()
+        return
     if (
         isinstance(contexts, (str, bytes))
         or not hasattr(contexts, "__len__")
@@ -265,13 +271,24 @@ class RewardOutcomeLedger:
         ):
             raise ValueError("Reward outcome contexts must contain one indexed row per lobby.")
 
+        native_identity = all(
+            callable(getattr(contexts, name, None))
+            for name in ("engine_instance_id", "episode_id", "round")
+        )
+        if native_identity and len(contexts) != self._lobby_count:
+            raise ValueError("Reward outcome contexts must contain one row per lobby.")
         for lobby_index in range(self._lobby_count):
-            context = contexts[lobby_index]
-            if not isinstance(context, Mapping):
-                raise TypeError(f"Reward outcome context {lobby_index} must be a mapping.")
-            engine_id = context.get("engine_instance_id")
-            episode_id = context.get("episode_id")
-            round_number = context.get("round")
+            if native_identity:
+                engine_id = contexts.engine_instance_id(lobby_index)
+                episode_id = contexts.episode_id(lobby_index)
+                round_number = contexts.round(lobby_index)
+            else:
+                context = contexts[lobby_index]
+                if not isinstance(context, Mapping):
+                    raise TypeError(f"Reward outcome context {lobby_index} must be a mapping.")
+                engine_id = context.get("engine_instance_id")
+                episode_id = context.get("episode_id")
+                round_number = context.get("round")
             if (
                 not isinstance(engine_id, str) or not engine_id.strip()
                 or isinstance(episode_id, bool) or not isinstance(episode_id, int) or episode_id < 0
