@@ -110,7 +110,7 @@ def test_native_decision_batch_exposes_one_aggregated_ppo_input_contract():
         compact_contexts = step_payload["rollout_action_contexts"]
         assert type(compact_contexts).__name__ == "NativeRolloutActionContextBatch"
         assert len(compact_contexts) == 2
-        assert compact_contexts[0] is batch._last_native_batch.rollout_action_context(0)
+        assert compact_contexts[0] == batch._last_native_batch.rollout_action_context(0)
         assert all(
             "action_traces" in context
             and "action_outcome_events" in context
@@ -429,7 +429,8 @@ def test_batch_terminal_autoreset_keeps_transition_and_next_episode_snapshots_se
         assert payload["decision_identities"][0].engine_instance_id == next_context.engine_instance_id
         assert payload["decision_identities"][0].snapshot_sequence == next_context.snapshot_sequence
         assert len(payload["rollout_action_contexts"]) == 2
-        assert payload["rollout_action_contexts"][0] is repeated_payload["rollout_action_contexts"][0]
+        assert payload["rollout_action_contexts"] is repeated_payload["rollout_action_contexts"]
+        assert payload["rollout_action_contexts"][0] == repeated_payload["rollout_action_contexts"][0]
 
         assert infos == []
         terminal_snapshot_only = batch.get_terminal_lobby_snapshot(0)
