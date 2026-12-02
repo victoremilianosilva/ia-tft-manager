@@ -293,6 +293,7 @@ class RolloutBuffer:
         trajectory_valid=None,
         optimization_valid=None,
         native_metadata=None,
+        semantic_state_finite_validated=False,
     ):
         """
         Adiciona uma transição de todos os agentes.
@@ -404,7 +405,7 @@ class RolloutBuffer:
             raise ValueError("semantic numeric batch has an incompatible shape")
         if tuple(semantic_champion_ids.shape) != (self.num_envs, self.semantic_entity_slots):
             raise ValueError("semantic champion ID batch has an incompatible shape")
-        if not torch.isfinite(semantic_numeric).all():
+        if not semantic_state_finite_validated and not torch.isfinite(semantic_numeric).all():
             raise ValueError("semantic numeric batch contains NaN or infinity")
         if semantic_champion_ids.numel() and (semantic_champion_ids < 0).any():
             raise ValueError("semantic champion IDs must be non-negative")
