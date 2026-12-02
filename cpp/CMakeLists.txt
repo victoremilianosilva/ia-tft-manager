@@ -5,6 +5,8 @@ project(tft_combat_engine
     LANGUAGES CXX
 )
 
+find_package(Threads REQUIRED)
+
 # =========================================================
 # Configuração global
 # =========================================================
@@ -248,7 +250,7 @@ if(EXISTS "${TFT_LOBBY_SOURCE}")
 
     target_link_libraries(
         tft_engine
-        PRIVATE nlohmann_json::nlohmann_json
+        PRIVATE nlohmann_json::nlohmann_json Threads::Threads
     )
 
     configure_tft_module(tft_engine)
