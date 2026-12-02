@@ -982,7 +982,7 @@ struct NativeSemanticIdentityRow {
     std::uint64_t decision_sequence{0};
     std::uint64_t player_decision_sequence{0};
     std::int32_t player_id{-1};
-    std::int32_t round{0};
+    std::uint32_t round{0};
     std::int64_t lobby_index{0};
 };
 
