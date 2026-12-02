@@ -1271,7 +1271,8 @@ py::dict step_to_dict(
     bool include_numeric_transport = true,
     bool include_full_action_context = true,
     bool include_semantic_carrier = false,
-    bool include_inspection_context = true
+    bool include_inspection_context = true,
+    bool include_rollout_events = true
 ) {
     py::dict result;
     result["action_context_contract_id"] = "tft.engine.action-context";
@@ -1332,116 +1333,120 @@ py::dict step_to_dict(
     result["alive_players"] = step.alive_players;
     if (include_inspection_context)
         result["players"] = player_info_to_list(step.players);
-    py::list action_traces;
-    for (const auto& trace : step.action_traces) {
-        py::dict item;
-        item["player_id"] = trace.player_id;
-        item["requested_action"] = trace.requested_action;
-        item["effective_action"] = trace.effective_action;
-        item["handler_applied"] = trace.handler_applied;
-        item["status_reason"] = trace.status_reason;
-        action_traces.append(std::move(item));
+    if (include_rollout_events) {
+        py::list action_traces;
+        for (const auto& trace : step.action_traces) {
+            py::dict item;
+            item["player_id"] = trace.player_id;
+            item["requested_action"] = trace.requested_action;
+            item["effective_action"] = trace.effective_action;
+            item["handler_applied"] = trace.handler_applied;
+            item["status_reason"] = trace.status_reason;
+            action_traces.append(std::move(item));
+        }
+        result["action_traces"] = std::move(action_traces);
+        py::list action_outcome_events;
+        for (const auto& event : step.action_outcome_events) {
+            py::dict item;
+            item["contract_id"] = event.contract_id;
+            item["contract_version"] = event.contract_version;
+            item["event_id"] = event.event_id;
+            item["engine_instance_id"] = event.engine_instance_id;
+            item["episode_id"] = event.episode_id;
+            item["player_id"] = event.player_id;
+            item["source_player_decision_sequence"] = event.source_player_decision_sequence;
+            item["outcome_player_decision_sequence"] = event.outcome_player_decision_sequence;
+            item["event_sequence"] = event.event_sequence;
+            item["action_type"] = event.action_type;
+            item["action_family"] = event.action_family;
+            item["requested_action"] = event.requested_action;
+            item["normalized_action"] = event.normalized_action;
+            item["effective_action"] = event.effective_action;
+            item["mask_permitted"] = event.mask_permitted;
+            item["preflight_accepted"] = event.preflight_accepted;
+            item["handler_applied"] = event.handler_applied;
+            item["decision_advanced"] = event.decision_advanced;
+            item["execution_status"] = event.execution_status;
+            item["status_reason"] = event.status_reason;
+            item["status_detail"] = event.status_detail;
+            item["candidate_unit_uuids"] = event.candidate_unit_uuids;
+            item["affected_unit_uuids"] = event.affected_unit_uuids;
+            item["catalog_champion_id"] = event.catalog_champion_id;
+            item["item_action_kind"] = event.item_action_kind;
+            item["item_id"] = event.item_id;
+            item["first_component_id"] = event.first_component_id;
+            item["second_component_id"] = event.second_component_id;
+            item["gold_before"] = event.gold_before;
+            item["gold_after"] = event.gold_after;
+            item["gold_delta"] = event.gold_delta;
+            item["xp_before"] = event.xp_before;
+            item["xp_after"] = event.xp_after;
+            item["level_before"] = event.level_before;
+            item["level_after"] = event.level_after;
+            item["action_cost"] = event.action_cost;
+            item["sale_proceeds"] = event.sale_proceeds;
+            item["auto_merge"] = event.auto_merge;
+            action_outcome_events.append(std::move(item));
+        }
+        result["action_outcome_events"] = std::move(action_outcome_events);
+        py::list temporal_events;
+        for (const auto& event : step.temporal_events) {
+            py::dict row;
+            row["contract_id"] = event.contract_id;
+            row["contract_version"] = event.contract_version;
+            row["event_id"] = event.event_id;
+            row["event_type"] = event.event_type;
+            row["scope"] = event.scope;
+            row["engine_instance_id"] = event.engine_instance_id;
+            row["episode_id"] = event.episode_id;
+            row["global_sequence"] = event.global_sequence;
+            row["player_sequence"] = event.player_sequence;
+            row["player_id"] = event.player_id;
+            row["round"] = event.round;
+            row["stage"] = event.stage;
+            row["causal_event_id"] = event.causal_event_id;
+            row["source_player_decision_sequence"] = event.source_player_decision_sequence;
+            row["observed_player_decision_sequence"] = event.observed_player_decision_sequence;
+            row["fact_source"] = event.fact_source;
+            row["transition_kind"] = event.transition_kind;
+            row["identity_before"] = event.identity_before;
+            row["identity_after"] = event.identity_after;
+            row["unit_uuid"] = event.unit_uuid;
+            row["related_unit_uuid"] = event.related_unit_uuid;
+            row["resource"] = event.resource;
+            row["delta"] = event.delta;
+            row["value_before"] = event.value_before;
+            row["value_after"] = event.value_after;
+            row["delayed"] = event.delayed;
+            temporal_events.append(std::move(row));
+        }
+        result["temporal_events"] = std::move(temporal_events);
+    
+        // Aggregate batches retain only the compact Rollout sidecar. The full
+        // ActionContext is assembled when an inspection/wrapper consumer asks for it.
+        if (include_full_action_context)
+            result["action_context"] = action_context_from_step_result(result);
+    
+        // Compact factual sidecar is produced at the native boundary so terminal
+        // auto-reset never rebuilds rollout provenance in Python.
+        py::dict rollout_action_context;
+        rollout_action_context["contract_id"] = result["action_context_contract_id"];
+        rollout_action_context["contract_version"] = result["action_context_contract_version"];
+        rollout_action_context["engine_instance_id"] = result["engine_instance_id"];
+        rollout_action_context["episode_id"] = result["episode_id"];
+        rollout_action_context["decision_sequence"] = result["decision_sequence"];
+        rollout_action_context["player_decision_sequences"] = result["player_decision_sequences"];
+        rollout_action_context["round"] = result["round"];
+        rollout_action_context["action_mask_contract_id"] = result["action_mask_contract_id"];
+        rollout_action_context["action_mask_contract_version"] = result["action_mask_contract_version"];
+        rollout_action_context["action_mask_layout"] = result["action_mask_layout"];
+        rollout_action_context["action_traces"] = result["action_traces"];
+        rollout_action_context["action_outcome_events"] = result["action_outcome_events"];
+        rollout_action_context["temporal_events"] = result["temporal_events"];
+        result["rollout_action_context"] = std::move(rollout_action_context);
+    
     }
-    result["action_traces"] = std::move(action_traces);
-    py::list action_outcome_events;
-    for (const auto& event : step.action_outcome_events) {
-        py::dict item;
-        item["contract_id"] = event.contract_id;
-        item["contract_version"] = event.contract_version;
-        item["event_id"] = event.event_id;
-        item["engine_instance_id"] = event.engine_instance_id;
-        item["episode_id"] = event.episode_id;
-        item["player_id"] = event.player_id;
-        item["source_player_decision_sequence"] = event.source_player_decision_sequence;
-        item["outcome_player_decision_sequence"] = event.outcome_player_decision_sequence;
-        item["event_sequence"] = event.event_sequence;
-        item["action_type"] = event.action_type;
-        item["action_family"] = event.action_family;
-        item["requested_action"] = event.requested_action;
-        item["normalized_action"] = event.normalized_action;
-        item["effective_action"] = event.effective_action;
-        item["mask_permitted"] = event.mask_permitted;
-        item["preflight_accepted"] = event.preflight_accepted;
-        item["handler_applied"] = event.handler_applied;
-        item["decision_advanced"] = event.decision_advanced;
-        item["execution_status"] = event.execution_status;
-        item["status_reason"] = event.status_reason;
-        item["status_detail"] = event.status_detail;
-        item["candidate_unit_uuids"] = event.candidate_unit_uuids;
-        item["affected_unit_uuids"] = event.affected_unit_uuids;
-        item["catalog_champion_id"] = event.catalog_champion_id;
-        item["item_action_kind"] = event.item_action_kind;
-        item["item_id"] = event.item_id;
-        item["first_component_id"] = event.first_component_id;
-        item["second_component_id"] = event.second_component_id;
-        item["gold_before"] = event.gold_before;
-        item["gold_after"] = event.gold_after;
-        item["gold_delta"] = event.gold_delta;
-        item["xp_before"] = event.xp_before;
-        item["xp_after"] = event.xp_after;
-        item["level_before"] = event.level_before;
-        item["level_after"] = event.level_after;
-        item["action_cost"] = event.action_cost;
-        item["sale_proceeds"] = event.sale_proceeds;
-        item["auto_merge"] = event.auto_merge;
-        action_outcome_events.append(std::move(item));
-    }
-    result["action_outcome_events"] = std::move(action_outcome_events);
-    py::list temporal_events;
-    for (const auto& event : step.temporal_events) {
-        py::dict row;
-        row["contract_id"] = event.contract_id;
-        row["contract_version"] = event.contract_version;
-        row["event_id"] = event.event_id;
-        row["event_type"] = event.event_type;
-        row["scope"] = event.scope;
-        row["engine_instance_id"] = event.engine_instance_id;
-        row["episode_id"] = event.episode_id;
-        row["global_sequence"] = event.global_sequence;
-        row["player_sequence"] = event.player_sequence;
-        row["player_id"] = event.player_id;
-        row["round"] = event.round;
-        row["stage"] = event.stage;
-        row["causal_event_id"] = event.causal_event_id;
-        row["source_player_decision_sequence"] = event.source_player_decision_sequence;
-        row["observed_player_decision_sequence"] = event.observed_player_decision_sequence;
-        row["fact_source"] = event.fact_source;
-        row["transition_kind"] = event.transition_kind;
-        row["identity_before"] = event.identity_before;
-        row["identity_after"] = event.identity_after;
-        row["unit_uuid"] = event.unit_uuid;
-        row["related_unit_uuid"] = event.related_unit_uuid;
-        row["resource"] = event.resource;
-        row["delta"] = event.delta;
-        row["value_before"] = event.value_before;
-        row["value_after"] = event.value_after;
-        row["delayed"] = event.delayed;
-        temporal_events.append(std::move(row));
-    }
-    result["temporal_events"] = std::move(temporal_events);
 
-    // Aggregate batches retain only the compact Rollout sidecar. The full
-    // ActionContext is assembled when an inspection/wrapper consumer asks for it.
-    if (include_full_action_context)
-        result["action_context"] = action_context_from_step_result(result);
-
-    // Compact factual sidecar is produced at the native boundary so terminal
-    // auto-reset never rebuilds rollout provenance in Python.
-    py::dict rollout_action_context;
-    rollout_action_context["contract_id"] = result["action_context_contract_id"];
-    rollout_action_context["contract_version"] = result["action_context_contract_version"];
-    rollout_action_context["engine_instance_id"] = result["engine_instance_id"];
-    rollout_action_context["episode_id"] = result["episode_id"];
-    rollout_action_context["decision_sequence"] = result["decision_sequence"];
-    rollout_action_context["player_decision_sequences"] = result["player_decision_sequences"];
-    rollout_action_context["round"] = result["round"];
-    rollout_action_context["action_mask_contract_id"] = result["action_mask_contract_id"];
-    rollout_action_context["action_mask_contract_version"] = result["action_mask_contract_version"];
-    rollout_action_context["action_mask_layout"] = result["action_mask_layout"];
-    rollout_action_context["action_traces"] = result["action_traces"];
-    rollout_action_context["action_outcome_events"] = result["action_outcome_events"];
-    rollout_action_context["temporal_events"] = result["temporal_events"];
-    result["rollout_action_context"] = std::move(rollout_action_context);
     if (include_inspection_context)
         result["events"] = step.events;
 
@@ -1617,20 +1622,124 @@ private:
 
 class NativeRolloutActionContextBatch {
 public:
-    explicit NativeRolloutActionContextBatch(
-        std::shared_ptr<const std::vector<py::dict>> contexts)
-        : contexts_(std::move(contexts)) {
-        if (!contexts_)
-            throw std::invalid_argument("NativeRolloutActionContextBatch requires owned contexts.");
+    static constexpr std::size_t kPlayers = tft::kPlayersPerLobby;
+    struct LobbyOffsets {
+        std::string engine_instance_id;
+        std::uint64_t episode_id{0}, decision_sequence{0};
+        std::array<std::uint64_t, kPlayers> player_decision_sequences{};
+        std::uint32_t round{0}, stage{1};
+        std::size_t trace_offset{0}, trace_count{0};
+        std::size_t outcome_offset{0}, outcome_count{0};
+        std::size_t temporal_offset{0}, temporal_count{0};
+    };
+    void append(tft::StepResult& step) {
+        LobbyOffsets row;
+        row.engine_instance_id = step.engine_instance_id;
+        row.episode_id = step.episode_id;
+        row.decision_sequence = step.decision_sequence;
+        row.player_decision_sequences = step.player_decision_sequences;
+        row.round = step.round; row.stage = step.stage;
+        row.trace_offset = traces_.size(); row.trace_count = step.action_traces.size();
+        for (auto& e : step.action_traces) traces_.push_back(std::move(e));
+        row.outcome_offset = outcomes_.size(); row.outcome_count = step.action_outcome_events.size();
+        for (auto& e : step.action_outcome_events) outcomes_.push_back(std::move(e));
+        row.temporal_offset = temporal_events_.size(); row.temporal_count = step.temporal_events.size();
+        for (auto& e : step.temporal_events) temporal_events_.push_back(std::move(e));
+        lobbies_.push_back(std::move(row));
     }
-    std::size_t size() const noexcept { return contexts_->size(); }
-    py::dict at(std::size_t lobby) const {
-        if (lobby >= contexts_->size())
-            throw py::index_error("lobby index fora do NativeRolloutActionContextBatch.");
-        return (*contexts_)[lobby];
+    std::size_t size() const noexcept { return lobbies_.size(); }
+    std::size_t trace_count(std::size_t i) const { return at(i).trace_count; }
+    std::size_t outcome_count(std::size_t i) const { return at(i).outcome_count; }
+    std::size_t temporal_count(std::size_t i) const { return at(i).temporal_count; }
+    void validate_for_rollout() const {
+        if (lobbies_.empty()) throw std::runtime_error("Native rollout event carrier cannot be empty.");
+        for (const auto& row : lobbies_) {
+            if (row.engine_instance_id.empty() || row.decision_sequence == 0
+                || row.trace_count != kPlayers || row.outcome_count != kPlayers
+                || row.trace_offset + row.trace_count > traces_.size()
+                || row.outcome_offset + row.outcome_count > outcomes_.size()
+                || row.temporal_offset + row.temporal_count > temporal_events_.size())
+                throw std::runtime_error("Native rollout event carrier has invalid identity, counts or offsets.");
+            std::array<bool, kPlayers> trace_players{}, outcome_players{};
+            for (std::size_t i=0; i<row.trace_count; ++i) {
+                const auto id=traces_[row.trace_offset+i].player_id;
+                if (id<0 || id>=static_cast<std::int32_t>(kPlayers) || trace_players[static_cast<std::size_t>(id)])
+                    throw std::runtime_error("Native rollout action trace identity/order is invalid.");
+                trace_players[static_cast<std::size_t>(id)]=true;
+            }
+            for (std::size_t i=0; i<row.outcome_count; ++i) {
+                const auto& e=outcomes_[row.outcome_offset+i];
+                if (e.contract_id!="tft.engine.action-outcome-event" || e.contract_version!=1
+                    || e.engine_instance_id!=row.engine_instance_id || e.episode_id!=row.episode_id
+                    || e.player_id<0 || e.player_id>=static_cast<std::int32_t>(kPlayers)
+                    || outcome_players[static_cast<std::size_t>(e.player_id)])
+                    throw std::runtime_error("Native rollout action outcome identity/contract is invalid.");
+                outcome_players[static_cast<std::size_t>(e.player_id)]=true;
+            }
+            for (std::size_t i=0; i<row.temporal_count; ++i) {
+                const auto& e=temporal_events_[row.temporal_offset+i];
+                if (e.contract_id!="tft.engine.temporal-event" || e.contract_version!=1
+                    || e.engine_instance_id!=row.engine_instance_id || e.episode_id!=row.episode_id)
+                    throw std::runtime_error("Native rollout temporal event identity/contract is invalid.");
+            }
+        }
+    }
+    py::dict to_dict(std::size_t lobby) const {
+        const auto& r=at(lobby); py::dict d;
+        d["contract_id"]="tft.engine.action-context"; d["contract_version"]=1;
+        d["engine_instance_id"]=r.engine_instance_id; d["episode_id"]=r.episode_id;
+        d["decision_sequence"]=r.decision_sequence; d["player_decision_sequences"]=r.player_decision_sequences;
+        d["round"]=r.round; d["stage"]=r.stage;
+        d["action_mask_contract_id"]="tft.action-masks.packed"; d["action_mask_contract_version"]=1;
+        d["action_mask_layout"]="type,shop,bench_source,board_target,board_source,board_move_target,bench_move_source,bench_to_board_target,item_inventory,item_component_first,item_component_pair,item_target";
+        py::list traces;
+        for(std::size_t i=0;i<r.trace_count;++i){const auto& e=traces_[r.trace_offset+i];py::dict x;
+            x["player_id"]=e.player_id;x["requested_action"]=e.requested_action;x["effective_action"]=e.effective_action;
+            x["handler_applied"]=e.handler_applied;x["status_reason"]=e.status_reason;traces.append(std::move(x));}
+        d["action_traces"]=std::move(traces);
+        py::list outcomes;
+        for(std::size_t i=0;i<r.outcome_count;++i){const auto& e=outcomes_[r.outcome_offset+i];py::dict x;
+            x["contract_id"]=e.contract_id;x["contract_version"]=e.contract_version;x["event_id"]=e.event_id;
+            x["engine_instance_id"]=e.engine_instance_id;x["episode_id"]=e.episode_id;x["player_id"]=e.player_id;
+            x["source_player_decision_sequence"]=e.source_player_decision_sequence;
+            x["outcome_player_decision_sequence"]=e.outcome_player_decision_sequence;x["event_sequence"]=e.event_sequence;
+            x["action_type"]=e.action_type;x["action_family"]=e.action_family;x["requested_action"]=e.requested_action;
+            x["normalized_action"]=e.normalized_action;x["effective_action"]=e.effective_action;
+            x["mask_permitted"]=e.mask_permitted;x["preflight_accepted"]=e.preflight_accepted;
+            x["handler_applied"]=e.handler_applied;x["decision_advanced"]=e.decision_advanced;
+            x["execution_status"]=e.execution_status;x["status_reason"]=e.status_reason;x["status_detail"]=e.status_detail;
+            x["candidate_unit_uuids"]=e.candidate_unit_uuids;x["affected_unit_uuids"]=e.affected_unit_uuids;
+            x["catalog_champion_id"]=e.catalog_champion_id;x["item_action_kind"]=e.item_action_kind;x["item_id"]=e.item_id;
+            x["first_component_id"]=e.first_component_id;x["second_component_id"]=e.second_component_id;
+            x["gold_before"]=e.gold_before;x["gold_after"]=e.gold_after;x["gold_delta"]=e.gold_delta;
+            x["xp_before"]=e.xp_before;x["xp_after"]=e.xp_after;x["level_before"]=e.level_before;x["level_after"]=e.level_after;
+            x["action_cost"]=e.action_cost;x["sale_proceeds"]=e.sale_proceeds;x["auto_merge"]=e.auto_merge;
+            outcomes.append(std::move(x));}
+        d["action_outcome_events"]=std::move(outcomes);
+        py::list temporal;
+        for(std::size_t i=0;i<r.temporal_count;++i){const auto& e=temporal_events_[r.temporal_offset+i];py::dict x;
+            x["contract_id"]=e.contract_id;x["contract_version"]=e.contract_version;x["event_id"]=e.event_id;
+            x["event_type"]=e.event_type;x["scope"]=e.scope;x["engine_instance_id"]=e.engine_instance_id;
+            x["episode_id"]=e.episode_id;x["global_sequence"]=e.global_sequence;x["player_sequence"]=e.player_sequence;
+            x["player_id"]=e.player_id;x["round"]=e.round;x["stage"]=e.stage;x["causal_event_id"]=e.causal_event_id;
+            x["source_player_decision_sequence"]=e.source_player_decision_sequence;
+            x["observed_player_decision_sequence"]=e.observed_player_decision_sequence;
+            x["fact_source"]=e.fact_source;x["transition_kind"]=e.transition_kind;
+            x["identity_before"]=e.identity_before;x["identity_after"]=e.identity_after;x["unit_uuid"]=e.unit_uuid;
+            x["related_unit_uuid"]=e.related_unit_uuid;x["resource"]=e.resource;x["delta"]=e.delta;
+            x["value_before"]=e.value_before;x["value_after"]=e.value_after;x["delayed"]=e.delayed;
+            temporal.append(std::move(x));}
+        d["temporal_events"]=std::move(temporal); return d;
     }
 private:
-    std::shared_ptr<const std::vector<py::dict>> contexts_;
+    const LobbyOffsets& at(std::size_t i) const {
+        if(i>=lobbies_.size())throw py::index_error("lobby index fora do NativeRolloutActionContextBatch.");
+        return lobbies_[i];
+    }
+    std::vector<LobbyOffsets> lobbies_;
+    std::vector<tft::ActionExecutionTrace> traces_;
+    std::vector<tft::ActionOutcomeEvent> outcomes_;
+    std::vector<tft::TemporalEvent> temporal_events_;
 };
 
 class NativeDecisionBatch : public std::enable_shared_from_this<NativeDecisionBatch> {
@@ -1670,8 +1779,7 @@ public:
         terminal_placements_ = py::array_t<std::int32_t>({lobby_count, static_cast<py::ssize_t>(kPlayers)});
         terminal_ranking_ = py::array_t<std::int32_t>({lobby_count, static_cast<py::ssize_t>(kPlayers)});
         terminal_rounds_ = py::array_t<std::int32_t>(lobby_count);
-        rollout_action_contexts_ = std::make_shared<std::vector<py::dict>>();
-        rollout_action_contexts_->reserve(results.size());
+        rollout_action_contexts_ = std::make_shared<NativeRolloutActionContextBatch>();
         std::fill(terminal_placements_.mutable_data(), terminal_placements_.mutable_data() + results.size() * kPlayers, -1);
         std::fill(terminal_ranking_.mutable_data(), terminal_ranking_.mutable_data() + results.size() * kPlayers, -1);
         std::fill(terminal_rounds_.mutable_data(), terminal_rounds_.mutable_data() + results.size(), -1);
@@ -1720,13 +1828,9 @@ public:
             const bool include_inspection_context =
                 row.native_decision_state &&
                 static_cast<bool>(row.native_decision_state->audit_snapshot);
+            rollout_action_contexts_->append(row);
             py::dict context = step_to_dict(
-                std::move(row), false, false, true, include_inspection_context);
-            if (!context.contains("rollout_action_context"))
-                throw std::runtime_error("Native StepResult sem contexto compacto de Rollout.");
-            rollout_action_contexts_->push_back(
-                py::cast<py::dict>(context["rollout_action_context"]));
-            context.attr("pop")("rollout_action_context");
+                std::move(row), false, false, true, include_inspection_context, false);
             contexts_.push_back(std::move(context));
         }
         make_read_only();
@@ -1954,10 +2058,7 @@ public:
             result["dones"] = std::move(dones_view);
         }
         if (kind_ == "step") {
-            // Materialize full inspection context only on this cold path.
-            py::dict action_context = action_context_from_step_result(result);
-            action_context["action_masks"] = result["action_masks"];
-            result["action_context"] = std::move(action_context);
+            result["action_context"] = action_context(index);
             result["rollout_action_context"] = rollout_action_context(index);
         }
         return result;
@@ -1977,9 +2078,9 @@ public:
         if (kind_ != "step")
             throw std::runtime_error("ActionContext exige um NativeDecisionBatch de StepResult.");
 
-        // Build the complete contract on demand without materializing
-        // lobby_result (observations, rewards and snapshot envelopes).
-        py::dict result = action_context_from_step_result(context);
+        py::dict result = rollout_action_contexts_->to_dict(index);
+        if (context.contains("native_state_snapshot"))
+            result["native_state_snapshot"] = context["native_state_snapshot"];
         const auto owner = py::cast(shared_from_this());
         const auto mask_offset = index * kPlayers * mask_width_;
         auto masks_view = py::array_t<bool>(
@@ -1992,16 +2093,15 @@ public:
     }
 
     py::dict rollout_action_context(std::size_t index) const {
-        if (kind_ != "step" || !rollout_action_contexts_
-            || index >= rollout_action_contexts_->size())
+        if (kind_ != "step" || !rollout_action_contexts_)
             throw py::index_error("lobby index fora do NativeDecisionBatch de StepResult.");
-        return (*rollout_action_contexts_)[index];
+        return rollout_action_contexts_->to_dict(index);
     }
 
     std::shared_ptr<NativeRolloutActionContextBatch> rollout_action_context_batch() const {
         if (kind_ != "step" || !rollout_action_contexts_)
             throw std::runtime_error("Rollout action contexts require a StepResult batch.");
-        return std::make_shared<NativeRolloutActionContextBatch>(rollout_action_contexts_);
+        return rollout_action_contexts_;
     }
 
     // One aggregate boundary for policy inputs and the complete auxiliary
@@ -2101,7 +2201,7 @@ private:
     // Compact identity is captured from ResetResult/StepResult at publication,
     // independently of the full immutable AuditSnapshot retained for inspection.
     std::vector<NativeDecisionIdentity> decision_identities_;
-    std::shared_ptr<std::vector<py::dict>> rollout_action_contexts_;
+    std::shared_ptr<NativeRolloutActionContextBatch> rollout_action_contexts_;
     std::vector<std::string> snapshot_kinds_;
     std::size_t observation_dim_{0};
     std::size_t mask_width_{0};
@@ -2924,7 +3024,11 @@ PYBIND11_MODULE(tft_engine, module) {
     py::class_<NativeRolloutActionContextBatch, std::shared_ptr<NativeRolloutActionContextBatch>>(
         module, "NativeRolloutActionContextBatch")
         .def("__len__", &NativeRolloutActionContextBatch::size)
-        .def("__getitem__", &NativeRolloutActionContextBatch::at, py::arg("lobby_index"));
+        .def("validate_for_rollout", &NativeRolloutActionContextBatch::validate_for_rollout)
+        .def("trace_count", &NativeRolloutActionContextBatch::trace_count, py::arg("lobby_index"))
+        .def("outcome_count", &NativeRolloutActionContextBatch::outcome_count, py::arg("lobby_index"))
+        .def("temporal_count", &NativeRolloutActionContextBatch::temporal_count, py::arg("lobby_index"))
+        .def("__getitem__", &NativeRolloutActionContextBatch::to_dict, py::arg("lobby_index"));
 
     py::class_<NativeSemanticIdentityRows, std::shared_ptr<NativeSemanticIdentityRows>>(module, "NativeSemanticIdentityRows")
         .def("__len__", &NativeSemanticIdentityRows::size)

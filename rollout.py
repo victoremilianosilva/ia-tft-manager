@@ -490,26 +490,11 @@ class RolloutBuffer:
                 or len(next_context_identities) != lobby_count
             ):
                 raise ValueError("Native rollout sidecar must contain one action/next-identity row per lobby.")
-            # The NativeDecisionBatch producer versions every lobby row
-            # under one batch contract. Validate one representative row here;
-            # per-lobby/per-player event reconstruction remains native.
-            action_context = action_contexts[0]
-            next_context_identity = next_context_identities[0]
-            if (
-                not isinstance(action_context, Mapping)
-                or action_context.get("contract_id") != "tft.engine.action-context"
-                or action_context.get("contract_version") != 1
-            ):
-                raise ValueError("Native rollout action context has an unsupported contract.")
-            traces = action_context.get("action_traces")
-            outcomes = action_context.get("action_outcome_events")
-            temporal_events = action_context.get("temporal_events")
-            if (
-                not isinstance(traces, Sequence) or isinstance(traces, (str, bytes)) or len(traces) != PLAYERS_PER_LOBBY
-                or not isinstance(outcomes, Sequence) or isinstance(outcomes, (str, bytes)) or len(outcomes) != PLAYERS_PER_LOBBY
-                or not isinstance(temporal_events, Sequence) or isinstance(temporal_events, (str, bytes))
-            ):
-                raise ValueError("Native rollout action context is incomplete.")
+            # Event provenance remains in the native carrier; Python validates the batch contract once.
+            # C++ validates all flattened event buffers and per-lobby offsets.
+            if not callable(getattr(action_contexts, "validate_for_rollout", None)):
+                raise TypeError("Native rollout requires the typed C++ event carrier.")
+            action_contexts.validate_for_rollout()
             next_identity = next_identities[0]
             if not isinstance(next_identity, Mapping):
                 raise TypeError("Native rollout next identity must be a mapping.")
