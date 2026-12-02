@@ -1792,7 +1792,12 @@ public:
             decision_identities_.push_back(NativeDecisionIdentity{
                 row.engine_instance_id, row.episode_id, row.decision_sequence, kPlayers
             });
-            contexts_.push_back(reset_to_dict(std::move(row), false, true));
+            if (!row.native_decision_state)
+                throw std::runtime_error("Reset result has no immutable native decision-state owner.");
+            semantic_carriers_.emplace_back(
+                row.native_decision_state, &row.native_decision_state->semantic_projection);
+            if (row.native_decision_state->audit_snapshot)
+                contexts_.push_back(reset_to_dict(std::move(row), false, true));
         }
         make_read_only();
     }
@@ -1857,13 +1862,18 @@ public:
                     terminal_ranking_.mutable_data()[lobby * kPlayers + rank] = ranked_players[rank].second;
                 }
             }
+            if (!row.native_decision_state)
+                throw std::runtime_error("Step result has no immutable native decision-state owner.");
             const bool include_inspection_context =
-                row.native_decision_state &&
                 static_cast<bool>(row.native_decision_state->audit_snapshot);
+            semantic_carriers_.emplace_back(
+                row.native_decision_state, &row.native_decision_state->semantic_projection);
             rollout_action_contexts_->append(row);
-            py::dict context = step_to_dict(
-                std::move(row), false, false, true, include_inspection_context, false);
-            contexts_.push_back(std::move(context));
+            if (include_inspection_context) {
+                py::dict context = step_to_dict(
+                    std::move(row), false, false, true, true, false);
+                contexts_.push_back(std::move(context));
+            }
         }
         make_read_only();
     }
@@ -1895,8 +1905,11 @@ public:
             observations_ = transition.observations_;
             action_masks_ = transition.action_masks_;
             for (std::size_t lobby = 0; lobby < transition.size(); ++lobby) {
-                contexts_.push_back(transition.contexts_[lobby]);
-                snapshot_kinds_.push_back("step");
+                semantic_carriers_.push_back(transition.semantic_carriers_[lobby]);
+                if (!transition.contexts_.empty()) {
+                    contexts_.push_back(transition.contexts_[lobby]);
+                    snapshot_kinds_.push_back("step");
+                }
             }
             make_read_only();
             return;
@@ -1917,8 +1930,14 @@ public:
                 validate_observation(reset.observations, reset.observation_dim);
                 std::copy(reset.observations.begin(), reset.observations.end(), observation_destination);
                 copy_masks(lobby, reset.action_masks);
-                contexts_.push_back(reset_to_dict(std::move(reset), false, true));
-                snapshot_kinds_.push_back("reset");
+                if (!reset.native_decision_state)
+                    throw std::runtime_error("Auto-reset result has no immutable native decision-state owner.");
+                semantic_carriers_.emplace_back(
+                    reset.native_decision_state, &reset.native_decision_state->semantic_projection);
+                if (reset.native_decision_state->audit_snapshot) {
+                    contexts_.push_back(reset_to_dict(std::move(reset), false, true));
+                    snapshot_kinds_.push_back("reset");
+                }
             } else {
                 if (reset_results[lobby].has_value())
                     throw std::invalid_argument("Nonterminal lobby cannot publish a ResetResult.");
@@ -1927,14 +1946,17 @@ public:
                 std::copy_n(transition.action_masks_.data() + lobby * mask_row_width,
                     mask_row_width, action_masks_.mutable_data() + lobby * mask_row_width);
                 decision_identities_.push_back(transition.decision_identities_[lobby]);
-                contexts_.push_back(transition.contexts_[lobby]);
-                snapshot_kinds_.push_back("step");
+                semantic_carriers_.push_back(transition.semantic_carriers_[lobby]);
+                if (!transition.contexts_.empty()) {
+                    contexts_.push_back(transition.contexts_[lobby]);
+                    snapshot_kinds_.push_back("step");
+                }
             }
         }
         make_read_only();
     }
 
-    std::size_t size() const noexcept { return contexts_.size(); }
+    std::size_t size() const noexcept { return decision_identities_.size(); }
     const std::string& kind() const noexcept { return kind_; }
     std::size_t observation_dim() const noexcept { return observation_dim_; }
     std::size_t mask_width() const noexcept { return mask_width_; }
@@ -1951,8 +1973,8 @@ public:
     py::array terminal_rounds() const { return terminal_rounds_; }
 
     std::shared_ptr<tft::NativeDecisionContext> native_context(std::size_t index) const {
-        if (index >= contexts_.size())
-            throw py::index_error("lobby index fora do NativeDecisionBatch.");
+        if (index >= size() || contexts_.size() != size())
+            throw py::index_error("Full native audit context is unavailable for this NativeDecisionBatch.");
         if (!contexts_[index].contains("native_state_snapshot"))
             throw std::runtime_error("Full native audit context was not captured for this PPO decision batch.");
         const auto handle = py::cast<NativeAuditSnapshotHandle>(
@@ -1961,8 +1983,8 @@ public:
     }
 
     std::shared_ptr<NativeDecisionIdentityBatch> decision_identity_batch() const {
-        if (decision_identities_.size() != contexts_.size())
-            throw std::logic_error("Native decision identity rows are not aligned with lobby contexts.");
+        if (decision_identities_.size() != size())
+            throw std::logic_error("Native decision identity rows are not aligned with lobby count.");
         return std::make_shared<NativeDecisionIdentityBatch>(decision_identities_);
     }
 
@@ -1978,14 +2000,12 @@ public:
             return semantic_projection_cache_;
         }
 
+        if (semantic_carriers_.size() != size())
+            throw std::logic_error("Native semantic carrier rows are not aligned with lobby count.");
         auto projected = semantic_projection_from_native_carriers(
-            contexts_.size(),
+            semantic_carriers_.size(),
             [this](std::size_t lobby_index) -> const tft::SemanticProjectionCarrier& {
-                const py::object handle_owner =
-                    contexts_[lobby_index]["native_semantic_projection_carrier"];
-                const auto& handle =
-                    py::cast<const NativeSemanticProjectionCarrierHandle&>(handle_owner);
-                return handle.carrier();
+                return *semantic_carriers_[lobby_index];
             },
             catalog.entries(), contract_hash);
         semantic_projection_cache_ = projected;
@@ -1996,7 +2016,7 @@ public:
     }
 
     py::dict terminal_snapshot(std::size_t index) const {
-        if (kind_ != "step" || index >= contexts_.size())
+        if (kind_ != "step" || index >= size() || contexts_.size() != size())
             throw py::index_error("terminal snapshot index fora do NativeDecisionBatch de StepResult.");
         const auto done = lobby_done_.unchecked<1>();
         if (!done(static_cast<py::ssize_t>(index)))
@@ -2019,7 +2039,8 @@ public:
     }
 
     py::dict lobby_result(std::size_t index) {
-        if (index >= contexts_.size()) throw py::index_error("lobby index fora do NativeDecisionBatch.");
+        if (index >= size() || contexts_.size() != size())
+            throw py::index_error("Inspection mappings are unavailable for this NativeDecisionBatch.");
         // Return a shallow copy. Python wrapper adapters may replace the
         // exposed snapshot handle with a lazy mapping; mutating the shared
         // context dictionary would corrupt the pinned native batch owner.
@@ -2247,6 +2268,7 @@ private:
     std::string semantic_projection_catalog_fingerprint_;
     py::dict semantic_projection_cache_;
     std::vector<py::dict> contexts_;
+    std::vector<std::shared_ptr<const tft::SemanticProjectionCarrier>> semantic_carriers_;
     // Compact identity is captured from ResetResult/StepResult at publication,
     // independently of the full immutable AuditSnapshot retained for inspection.
     std::vector<NativeDecisionIdentity> decision_identities_;
