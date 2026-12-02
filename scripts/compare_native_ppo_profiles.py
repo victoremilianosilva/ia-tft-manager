@@ -133,6 +133,14 @@ def main():
     if any(config != configs[0] for config in configs[1:]):
         raise ValueError("Profile workload configurations differ; comparisons would not be valid.")
 
+    environments = {
+        name: {"system": report.get("system", {}), "build": report.get("build", {})}
+        for name, report in reports.items()
+    }
+    environment_values = list(environments.values())
+    if any(value != environment_values[0] for value in environment_values[1:]):
+        raise ValueError("Runner, Python, PyTorch, compiler or CMake environment differs across revisions.")
+
     lobby_counts = sorted(configs[0]["lobby_counts"])
     seeds = [int(seed) for seed in configs[0]["seeds"]]
     expected_pairs = {(int(lobbies), seed) for lobbies in lobby_counts for seed in seeds}
@@ -302,6 +310,7 @@ def main():
         "benchmark": "tft.native-ppo-cutover.repeated-comparison",
         "revisions": {name: report.get("revision") for name, report in reports.items()},
         "configuration": configs[0],
+        "environment": environments,
         "execution_modes": execution_modes,
         "max_regression_percent": args.max_regression_percent,
         "repeat_count": len(seeds),
@@ -327,6 +336,11 @@ def main():
         f"- Configuration: updates={configs[0]['updates']}, rollout_steps={configs[0]['rollout_steps']}, "
         f"batch_size={configs[0]['batch_size']}, ppo_epochs={configs[0]['ppo_epochs']}, "
         f"lobbies={lobby_counts}, device={configs[0]['device']}",
+        f"- Runner: {environment_values[0]['system'].get('runner_os')} / "
+        f"{environment_values[0]['system'].get('runner_image_os')} "
+        f"{environment_values[0]['system'].get('runner_image_version')}",
+        f"- Compiler: {environment_values[0]['build'].get('cxx_compiler')}",
+        f"- CMake: {environment_values[0]['build'].get('cmake')}",
         "",
         "All revisions were profiled sequentially on the same GitHub Actions runner with the same profiler, "
         "compiler, Release build type, workload and seed set. Lobby execution mode is reported separately "
