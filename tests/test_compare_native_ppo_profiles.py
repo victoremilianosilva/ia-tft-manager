@@ -193,3 +193,6 @@ def test_compare_fails_when_required_native_functional_hash_is_missing_everywher
         row["field"] == field and row["status"] == "not_available"
         for row in summary["functional_mismatches"]
     )
+
+def test_required_functional_fields_are_a_subset_of_reported_functional_fields():
+    assert set(compare.REQUIRED_FUNCTIONAL_FIELDS) <= set(compare.FUNCTIONAL_FIELDS)
