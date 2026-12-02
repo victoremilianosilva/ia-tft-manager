@@ -43,6 +43,7 @@ class TrainingConfig:
     gae_lambda: float = 0.95
 
     num_lobbies: int = 4
+    device: str = "cpu"
     total_updates: int = 280
     checkpoint_path: str = "checkpoints/native_ppo/seed_42.pt"
     seed: int = 42
@@ -95,6 +96,8 @@ class TrainingConfig:
             raise ValueError("target_kl deve ser > 0 ou None.")
         if not 0 <= self.gamma <= 1 or not 0 <= self.gae_lambda <= 1:
             raise ValueError("gamma e gae_lambda devem estar entre 0 e 1.")
+        if self.device not in {"cpu", "cuda", "auto"}:
+            raise ValueError("device deve ser 'cpu', 'cuda' ou 'auto'.")
         for name in ("checkpoint_path", "log_dir", "run_manifest_path"):
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip():
@@ -135,6 +138,7 @@ class TrainingConfig:
             "ppo_epochs": ("TFT_PPO_EPOCHS", int),
             "rollout_steps": ("TFT_ROLLOUT_STEPS", int),
             "num_lobbies": ("TFT_NUM_LOBBIES", int),
+            "device": ("TFT_PPO_DEVICE", str),
             "total_updates": ("TFT_TOTAL_UPDATES", int),
             "gamma": ("TFT_PPO_GAMMA", float),
             "gae_lambda": ("TFT_PPO_GAE_LAMBDA", float),
