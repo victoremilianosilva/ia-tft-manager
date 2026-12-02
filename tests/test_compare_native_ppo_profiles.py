@@ -45,6 +45,7 @@ def _profile_report(revision, timing_offset=0.0):
     )
     functional_fields = (
         "actions", "logprobs", "rewards", "dones", "obs", "values", "masks",
+        "advantages", "returns", "trajectory_valid", "optimization_valid",
         "semantic.numeric", "semantic.champion_ids", "semantic.trait_ids",
         "semantic.contract_hash", "native.decision_hashes", "native.next_hashes",
     )
