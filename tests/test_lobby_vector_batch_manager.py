@@ -539,6 +539,48 @@ def test_native_ppo_input_keeps_native_payload_when_item_actions_are_ablated(mon
         batch.close()
 
 
+def test_ppo_batch_keeps_inspection_mappings_unmaterialized_without_audit():
+    item_catalog = Path(__file__).resolve().parents[1] / "data" / "itens.json"
+    manager = _NativeLobbyBatchManager(1, 5905, "", str(item_catalog))
+    env = LobbyVectorEnv(
+        [lambda: CppTFTLobbyWrapper(
+            seed=5905,
+            item_catalog_path=str(item_catalog),
+            native_engine=manager.engine(0),
+        )],
+        batch_manager=manager,
+        capture_audit_snapshot=False,
+    )
+    try:
+        env.reset(seed=15905, return_observations=False)
+        reset_batch = env._last_native_batch
+        with pytest.raises(RuntimeError, match="Per-lobby inspection mappings"):
+            _ = reset_batch.lobby_results
+        catalog_map = manager.engine(0).get_champion_id_map()
+        contract = build_semantic_state_checkpoint_contract(catalog_map)
+        catalog = _native_catalog(catalog_map, contract)
+        reset_payload = env.native_ppo_input(catalog)
+        assert reset_payload["kind"] == "reset"
+        assert reset_payload["semantic_projection"]["contract_id"] == (
+            "tft.ppo.semantic-native-state.v8"
+        )
+
+        actions = np.ascontiguousarray([_actions(1)[0]], dtype=np.int64)
+        env.step(actions, return_observations=False, return_infos=False)
+        step_batch = env._last_native_batch
+        with pytest.raises(RuntimeError, match="Per-lobby inspection mappings"):
+            _ = step_batch.lobby_results
+        payload = env.native_ppo_input(catalog)
+        carrier = payload["rollout_action_contexts"]
+        assert type(carrier).__name__ == "NativeRolloutActionContextBatch"
+        carrier.validate_for_rollout()
+        assert carrier.trace_count(0) == 8
+        assert carrier.outcome_count(0) == 8
+        assert carrier.round(0) > 0
+    finally:
+        env.close()
+
+
 def test_native_action_batch_validation_failure_invalidates_every_wrapper():
     item_catalog = Path(__file__).resolve().parents[1] / "data" / "itens.json"
     batch = _make_batch_vector(2, 5700, item_catalog)
