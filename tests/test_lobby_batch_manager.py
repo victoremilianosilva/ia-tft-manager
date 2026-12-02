@@ -542,3 +542,39 @@ def test_native_parallel_worker_failure_invalidates_the_whole_batch():
             manager.step(_pass_actions(3), capture_audit_snapshot=False)
     finally:
         manager.close()
+
+def test_native_parallel_autoreset_resets_multiple_terminal_lobbies_together():
+    lobby_count = 2
+    manager = native.LobbyBatchManager(lobby_count, 6300, worker_count=2)
+    try:
+        manager.reset(seed=7300, capture_audit_snapshot=False)
+        instance_ids = manager.engine_instance_ids
+        for lobby in range(lobby_count):
+            engine = manager.engine(lobby)
+            for player in range(2, 8):
+                assert engine.set_player_alive_for_testing(player, False)
+            assert engine.set_player_hp_for_testing(1, 0.0)
+
+        actions = np.asarray(_pass_actions(lobby_count), dtype=np.int64)
+        terminal_batch = None
+        for _ in range(120):
+            terminal_batch = manager.step_array_autoreset(
+                actions, capture_audit_snapshot=False
+            )
+            if np.asarray(terminal_batch.transition.lobby_done).all():
+                break
+
+        assert terminal_batch is not None
+        np.testing.assert_array_equal(
+            terminal_batch.transition.lobby_done, np.ones(lobby_count, dtype=np.bool_)
+        )
+        assert terminal_batch.transition.terminal_placements.shape == (lobby_count, 8)
+        assert terminal_batch.next_state.kind == "reset"
+        assert manager.engine_instance_ids == instance_ids
+        for lobby in range(lobby_count):
+            row = terminal_batch.next_state.lobby_result(lobby)
+            assert row["engine_instance_id"] == instance_ids[lobby]
+            assert row["episode_id"] == 2
+            assert row["alive_players"] == 8
+    finally:
+        manager.close()
