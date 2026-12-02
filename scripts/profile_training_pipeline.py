@@ -501,22 +501,34 @@ def main():
             rollout_buffer = profiler.rollout_buffer
             if rollout_buffer is None:
                 raise RuntimeError("Profiler did not observe a RolloutBuffer transition.")
-            for name, value in (
-                ("obs", rollout_buffer.obs),
-                ("actions", rollout_buffer.actions),
-                ("rewards", rollout_buffer.rewards),
-                ("dones", rollout_buffer.dones),
-                ("values", rollout_buffer.values),
-                ("masks", rollout_buffer._mask_buffer),
-                ("semantic.numeric", rollout_buffer.semantic_numeric),
-                ("semantic.champion_ids", rollout_buffer.semantic_champion_ids),
-                ("semantic.trait_ids", rollout_buffer.semantic_trait_ids),
-                ("advantages", rollout_buffer.advantages),
-                ("returns", rollout_buffer.returns),
-                ("trajectory_valid", rollout_buffer.trajectory_valid),
-                ("optimization_valid", rollout_buffer.optimization_valid),
+            for name, attribute in (
+                ("obs", "obs"),
+                ("actions", "actions"),
+                ("logprobs", "logprobs"),
+                ("rewards", "rewards"),
+                ("dones", "dones"),
+                ("values", "values"),
+                ("semantic.numeric", "semantic_numeric"),
+                ("semantic.champion_ids", "semantic_champion_ids"),
+                ("semantic.trait_ids", "semantic_trait_ids"),
+                ("advantages", "advantages"),
+                ("returns", "returns"),
+                ("trajectory_valid", "trajectory_valid"),
+                ("optimization_valid", "optimization_valid"),
             ):
-                profiler.digest_value(name, value)
+                value = getattr(rollout_buffer, attribute, None)
+                if value is not None:
+                    profiler.digest_value(name, value)
+            packed_masks = getattr(rollout_buffer, "_mask_buffer", None)
+            if packed_masks is not None:
+                profiler.digest_value("masks", packed_masks)
+            else:
+                for mask_name, mask_value in sorted(
+                    getattr(rollout_buffer, "masks", {}).items(),
+                    key=lambda item: str(item[0]),
+                ):
+                    profiler.digest_text("masks", str(mask_name))
+                    profiler.digest_value("masks", mask_value)
             for name, row in profiler.native_hash_rows:
                 profiler.digest_text("native." + name, row)
         finally:
