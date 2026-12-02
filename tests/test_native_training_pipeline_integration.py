@@ -1,6 +1,8 @@
 """End-to-end proof that native lobby experience updates the PPO policy."""
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import torch
 
