@@ -2,13 +2,14 @@ import numpy as np
 import pytest
 import torch
 
-from action_contract import MASK_SHAPES
+from action_contract import ACTION_DIMS, MASK_SHAPES
 from native_ppo_input import (
     NativePPOInputBatch,
     PackedActionMaskViews,
     build_native_rollout_transition_metadata,
 )
 from policy import TFTPolicy
+from rollout import RolloutBuffer
 from semantic_observation import (
     SEMANTIC_ENTITY_SLOTS,
     SEMANTIC_ITEM_OFFSET,
@@ -304,3 +305,64 @@ def test_native_rollout_transition_metadata_uses_aligned_native_carriers():
     assert metadata["next_context_identities"] is next_input.decision_identities
     assert metadata["action_contract_id"] == "tft.ppo-action.v1"
     assert metadata["mask_contract_id"] == "tft.ppo-action-mask.v1"
+
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA runner unavailable")
+def test_native_ppo_input_and_rollout_stay_on_cuda_without_minibatch_host_roundtrip():
+    device = torch.device("cuda")
+    observations = np.zeros((1, 8, 1), dtype=np.float32)
+    packed_masks = np.zeros((1, 8, 1280), dtype=np.bool_)
+    batch = NativePPOInputBatch.from_projection(
+        observations, packed_masks, _native_projection(1), device
+    )
+    batch.masks["type_mask"][:, 0] = True
+    batch.masks["shop_mask"][:, 0] = True
+
+    policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=32).to(device)
+    actions, logprobs, _, values = policy.get_action_and_value(
+        native_input=batch,
+        deterministic=True,
+        compute_entropy=False,
+    )
+    assert actions.device == device
+    assert logprobs.device == device
+    assert values.device == device
+    assert batch.observations.device == device
+    assert batch.masks.packed_tensor.device == device
+    assert batch.semantic_state["numeric"].device == device
+    assert batch.semantic_state["champion_ids"].device == device
+    assert batch.semantic_state["items"]["trait_ids"].device == device
+    assert (
+        batch.semantic_state["items"]["inventory"].untyped_storage().data_ptr()
+        == batch.semantic_state["numeric"].untyped_storage().data_ptr()
+    )
+
+    rollout = RolloutBuffer(1, 8, 1, len(ACTION_DIMS), device)
+    rollout.add(
+        obs=batch.observations,
+        actions=actions,
+        logprobs=logprobs,
+        rewards=torch.zeros(8, device=device),
+        dones=torch.zeros(8, device=device),
+        values=values.reshape(-1),
+        masks_dict=batch.masks,
+        semantic_state=batch.semantic_state,
+    )
+    rollout.compute_returns_and_advantages(
+        next_value=torch.zeros(8, device=device),
+        next_done=torch.zeros(8, device=device),
+    )
+    minibatch = next(rollout.get_batches(batch_size=8))
+    assert all(
+        tensor.device == device
+        for tensor in (
+            minibatch["obs"],
+            minibatch["actions"],
+            minibatch["logprobs"],
+            minibatch["advantages"],
+            minibatch["returns"],
+            minibatch["semantic_state"]["numeric"],
+            minibatch["masks"]["type_mask"],
+        )
+    )
