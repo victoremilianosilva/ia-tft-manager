@@ -46,7 +46,7 @@ def _profile_report(revision, timing_offset=0.0):
     functional_fields = (
         "actions", "logprobs", "rewards", "dones", "obs", "values", "masks",
         "semantic.numeric", "semantic.champion_ids", "semantic.trait_ids",
-        "semantic.contract_hash",
+        "semantic.contract_hash", "native.decision_hashes", "native.next_hashes",
     )
     runs = []
     for repeat, seed in enumerate(config["seeds"]):
