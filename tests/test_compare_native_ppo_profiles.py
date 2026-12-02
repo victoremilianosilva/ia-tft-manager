@@ -195,5 +195,31 @@ def test_compare_fails_when_required_native_functional_hash_is_missing_everywher
         for row in summary["functional_mismatches"]
     )
 
+
+def test_compare_marks_partially_missing_hash_as_not_comparable(tmp_path, monkeypatch):
+    paths = _write_reports(tmp_path)
+    current = json.loads(paths["current"].read_text(encoding="utf-8"))
+    for run in current["runs"]:
+        run["functional_trace"].pop("rewards", None)
+    paths["current"].write_text(json.dumps(current), encoding="utf-8")
+    output = tmp_path / "comparison"
+    monkeypatch.setattr(sys, "argv", [
+        "compare_native_ppo_profiles",
+        "--baseline", str(paths["baseline"]),
+        "--previous", str(paths["previous"]),
+        "--current", str(paths["current"]),
+        "--output", str(output),
+    ])
+
+    with pytest.raises(SystemExit, match="functional mismatch"):
+        compare.main()
+
+    summary = json.loads((output / "summary.json").read_text(encoding="utf-8"))
+    assert any(
+        row["field"] == "rewards" and row["status"] == "not_comparable"
+        for row in summary["functional_mismatches"]
+    )
+
+
 def test_required_functional_fields_are_a_subset_of_reported_functional_fields():
     assert set(compare.REQUIRED_FUNCTIONAL_FIELDS) <= set(compare.FUNCTIONAL_FIELDS)
