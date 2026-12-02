@@ -439,6 +439,7 @@ def main():
 
     torch = install_instrumentation(profiler)
     from trainer import Trainer
+    from training_config import TrainingConfig
 
     seeds = [args.seed + repeat_index for repeat_index in range(args.repeats)]
     for repeat_index, run_seed in enumerate(seeds):
@@ -453,6 +454,25 @@ def main():
                 "TFT_ROLLOUT_STEPS": str(args.rollout_steps),
                 "TFT_PPO_BATCH_SIZE": str(args.batch_size),
                 "TFT_PPO_EPOCHS": str(args.ppo_epochs),
+                "TFT_PPO_LR": "0.0003",
+                "TFT_PPO_MIN_LR": "0.00005",
+                "TFT_PPO_LR_SCHEDULE_UPDATES": "1000",
+                "TFT_PPO_ADAM_EPS": "0.00001",
+                "TFT_PPO_ADAM_BETA1": "0.9",
+                "TFT_PPO_ADAM_BETA2": "0.999",
+                "TFT_PPO_WEIGHT_DECAY": "0.0",
+                "TFT_PPO_CLIP_COEF": "0.2",
+                "TFT_PPO_ENT_COEF": "0.02",
+                "TFT_PPO_ENT_COEF_FINAL": "0.005",
+                "TFT_PPO_ENT_DECAY_RATE": "2.0",
+                "TFT_PPO_ENT_SCHEDULE_UPDATES": "1000",
+                "TFT_PPO_VF_COEF": "0.5",
+                "TFT_PPO_MAX_GRAD_NORM": "0.5",
+                "TFT_PPO_TARGET_KL": "0.02",
+                "TFT_PPO_GAMMA": "0.99",
+                "TFT_PPO_GAE_LAMBDA": "0.95",
+                "TFT_PPO_DEVICE": "cpu",
+                "TFT_LOBBY_WORKERS": "0",
                 "TFT_CHECKPOINT_PATH": str(run_dir / "native_ppo_checkpoint.pt"),
                 "TFT_TRAIN_LOG_DIR": str(run_dir / "tensorboard"),
                 "TFT_RUN_MANIFEST_PATH": str(run_dir / "run_manifest.json"),
@@ -460,9 +480,45 @@ def main():
                 "TFT_COMPOSITION_INTELLIGENCE_ENABLED": "1",
             })
 
+            benchmark_values = {
+                "learning_rate": 3e-4,
+                "min_learning_rate": 5e-5,
+                "lr_schedule_updates": 1000,
+                "adam_eps": 1e-5,
+                "adam_beta1": 0.9,
+                "adam_beta2": 0.999,
+                "weight_decay": 0.0,
+                "clip_coef": 0.2,
+                "entropy_coef_initial": 0.02,
+                "entropy_coef_final": 0.005,
+                "entropy_decay_rate": 2.0,
+                "entropy_schedule_updates": 1000,
+                "vf_coef": 0.5,
+                "max_grad_norm": 0.5,
+                "target_kl": 0.02,
+                "batch_size": args.batch_size,
+                "ppo_epochs": args.ppo_epochs,
+                "rollout_steps": args.rollout_steps,
+                "num_lobbies": lobby_count,
+                "device": "cpu",
+                "total_updates": args.updates,
+                "gamma": 0.99,
+                "gae_lambda": 0.95,
+                "seed": run_seed,
+                "lobby_workers": 0,
+            }
+            training_config = TrainingConfig()
+            for name, value in benchmark_values.items():
+                if hasattr(training_config, name):
+                    setattr(training_config, name, value)
+            training_config.validate()
             init_start = time.perf_counter()
-            trainer = Trainer(num_envs=lobby_count)
+            trainer = Trainer(num_envs=lobby_count, config=training_config)
             init_ms = (time.perf_counter() - init_start) * 1000.0
+            effective_config = trainer.config.to_dict()
+            for path_key in ("checkpoint_path", "log_dir", "run_manifest_path"):
+                effective_config.pop(path_key, None)
+            effective_config.pop("lobby_workers", None)
             # Instrument the exact optimizer instance owned by PPO. Older baseline
             # revisions expose it only through PPO; current revisions share it on Trainer.
             ppo_optimizer = getattr(getattr(trainer, "ppo", None), "optimizer", None)
@@ -540,6 +596,7 @@ def main():
                 "lobbies": lobby_count,
                 "players": lobby_count * 8,
                 "worker_count": int(worker_count) if worker_count is not None else None,
+                "effective_config": effective_config,
                 "lobby_execution": (
                     "native-worker-pool" if worker_count is not None and worker_count > 1
                     else "native-sequential"
