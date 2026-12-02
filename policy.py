@@ -668,10 +668,18 @@ class TFTPolicy(nn.Module):
         items = semantic_state.get("items")
         if not isinstance(items, Mapping):
             raise ValueError("native semantic item state is missing")
+        numeric_storage = numeric.untyped_storage().data_ptr()
         for name, value in items.items():
-            if isinstance(value, torch.Tensor) and value.is_floating_point():
-                if not torch.isfinite(value).all():
-                    raise ValueError(f"native semantic item field {name} contains NaN or infinity")
+            if not isinstance(value, torch.Tensor) or not value.is_floating_point():
+                continue
+            # NativePPOInputBatch creates item blocks as views over this exact
+            # immutable v8 numeric carrier. Its finiteness was checked above;
+            # scanning every alias again adds device work without new coverage.
+            # Keep validation for independently supplied tensors at the boundary.
+            if value.untyped_storage().data_ptr() == numeric_storage:
+                continue
+            if not torch.isfinite(value).all():
+                raise ValueError(f"native semantic item field {name} contains NaN or infinity")
 
     def _get_action_and_value_impl(
         self, obs, masks=None, deterministic=False, semantic_state=None, collect_diagnostics=False,
