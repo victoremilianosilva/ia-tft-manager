@@ -35,6 +35,7 @@ def _profile_report(revision, timing_offset=0.0):
         "ppo_epochs": 2,
         "device": "cpu",
         "ppo_enabled": True,
+        "semantic_batch_enabled": True,
     }
     required_timings = (
         "rollout.add", "rollout.gae", "ppo.update_total",
