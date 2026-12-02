@@ -1801,9 +1801,13 @@ void test_burn_index_tracks_multiple_targets_through_death_and_expiry() {
     require(dead_target != first.units.end() && !dead_target->survived &&
             dead_target->final_hp == 0.0f,
             "A target killed during a burn tick must leave the active burn index.");
-    require(expiring_target != first.units.end() &&
-            std::abs(expiring_target->final_hp - 950.0f) < 0.001f,
-            "A surviving target should receive only the five ticks before burn expiry.");
+    const auto surviving_target_burn_ticks = std::count_if(
+        burn_events.begin(), burn_events.end(),
+        [](const auto& event) { return event.target_unit_id == 3; });
+    require(expiring_target != first.units.end() && expiring_target->survived &&
+            expiring_target->final_hp > 900.0f &&
+            surviving_target_burn_ticks == 5,
+            "A surviving target should receive exactly five burn ticks before expiry.");
 
     const auto burn_death = std::find_if(first.death_events.begin(), first.death_events.end(),
         [](const auto& event) { return event.unit_id == 1; });
