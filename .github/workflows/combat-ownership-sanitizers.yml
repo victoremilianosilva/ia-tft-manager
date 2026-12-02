@@ -2,9 +2,6 @@ name: Combat ownership sanitizers
 
 on:
   pull_request:
-  push:
-    branches:
-      - native-decision-batch/590-trainer-ppo
 
 concurrency:
   group: combat-sanitizers-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
