@@ -1,0 +1,155 @@
+import json
+import sys
+
+import pytest
+
+from scripts import compare_native_ppo_profiles as compare
+from scripts.profile_training_pipeline import Profiler
+
+
+def test_profiler_functional_digest_is_stable_and_sensitive():
+    first = Profiler()
+    second = Profiler()
+    changed = Profiler()
+    first.digest_value("rewards", [0.0, 1.0, 2.0])
+    second.digest_value("rewards", [0.0, 1.0, 2.0])
+    changed.digest_value("rewards", [0.0, 1.0, 3.0])
+
+    first_hash = first.functional_report()["rewards"]["sha256"]
+    second_hash = second.functional_report()["rewards"]["sha256"]
+    changed_hash = changed.functional_report()["rewards"]["sha256"]
+    assert first_hash == second_hash
+    assert first_hash != changed_hash
+
+
+def _profile_report(revision, timing_offset=0.0):
+    config = {
+        "seed": 100,
+        "seeds": [100, 101, 102],
+        "repeats": 3,
+        "updates": 2,
+        "lobby_counts": [1, 2, 4],
+        "players_per_lobby": 8,
+        "rollout_steps": 32,
+        "batch_size": 256,
+        "ppo_epochs": 2,
+        "device": "cpu",
+        "ppo_enabled": True,
+    }
+    required_timings = (
+        "rollout.add", "rollout.gae", "ppo.update_total",
+        "ppo.compute_loss", "optimizer.step",
+        "binding.step", "wrapper.step", "vector.step_total",
+        "native.ppo_input.batch", "native.ppo_input.adapt",
+        "actions.prepare_native_batch", "policy.get_action",
+    )
+    functional_fields = (
+        "actions", "rewards", "dones", "observations", "values", "masks",
+        "semantic.numeric", "semantic.champion_ids", "semantic.trait_ids",
+        "semantic.contract_hash",
+    )
+    runs = []
+    for repeat, seed in enumerate(config["seeds"]):
+        for lobbies in config["lobby_counts"]:
+            functional = {
+                name: {"sha256": f"{name}-{lobbies}-{seed}", "items": 1}
+                for name in functional_fields
+            }
+            timings = {
+                name: {
+                    "calls": 1,
+                    "median_ms": 1.0 + timing_offset,
+                    "p95_ms": 1.2 + timing_offset,
+                    "p99_ms": 1.3 + timing_offset,
+                }
+                for name in required_timings
+            }
+            runs.append({
+                "repeat": repeat,
+                "seed": seed,
+                "lobbies": lobbies,
+                "worker_count": lobbies,
+                "lobby_execution": "native-worker-pool" if lobbies > 1 else "native-sequential",
+                "initial_policy_state_sha256": f"initial-{seed}",
+                "final_policy_state_sha256": f"final-{lobbies}-{seed}",
+                "functional_trace": functional,
+                "timings": timings,
+                "initialization_ms": 2.0 + timing_offset,
+                "training_wall_ms": 100.0 + lobbies * 10 + repeat + timing_offset,
+                "mean_step_ms": 10.0 + lobbies + repeat / 10 + timing_offset,
+                "player_decisions_per_second": 1000.0 - lobbies * 10 - repeat,
+                "process_cpu_ms": 80.0 + timing_offset,
+                "rss_before_bytes": 100000,
+                "rss_after_bytes": 110000 + int(timing_offset),
+                "rss_delta_bytes": 10000 + int(timing_offset),
+                "native_heap_used_before_bytes": 20000,
+                "native_heap_used_after_bytes": 22000 + int(timing_offset),
+                "native_heap_used_delta_bytes": 2000 + int(timing_offset),
+                "python_tracemalloc_peak_bytes": 30000 + int(timing_offset),
+                "python_live_traced_blocks": 200 + int(timing_offset),
+                "rollout_tensor_bytes_copied": 4096,
+                "native_transport_buffer_count": 3,
+                "native_transport_buffer_bytes": 8192,
+            })
+    return {
+        "schema_version": 2,
+        "revision": revision,
+        "configuration": config,
+        "runs": runs,
+    }
+
+
+def _write_reports(tmp_path, *, reward_mismatch=False):
+    paths = {}
+    for name, offset in (("baseline", 0.0), ("previous", 1.0), ("current", 2.0)):
+        report = _profile_report(name, offset)
+        if reward_mismatch and name == "current":
+            report["runs"][0]["functional_trace"]["rewards"]["sha256"] = "different-reward-trace"
+        path = tmp_path / f"{name}.json"
+        path.write_text(json.dumps(report), encoding="utf-8")
+        paths[name] = path
+    return paths
+
+
+def test_compare_aggregates_repeats_and_reports_functional_parity(tmp_path, monkeypatch):
+    paths = _write_reports(tmp_path)
+    output = tmp_path / "comparison"
+    monkeypatch.setattr(sys, "argv", [
+        "compare_native_ppo_profiles",
+        "--baseline", str(paths["baseline"]),
+        "--previous", str(paths["previous"]),
+        "--current", str(paths["current"]),
+        "--output", str(output),
+    ])
+
+    compare.main()
+
+    summary = json.loads((output / "summary.json").read_text(encoding="utf-8"))
+    wall = next(row for row in summary["rows"] if row["metric"] == "Training wall (ms)" and row["lobbies"] == 1)
+    assert wall["current_590"]["count"] == 3
+    assert wall["current_590"]["stdev"] > 0
+    assert wall["delta_vs_589_percent"] > 0
+    assert summary["repeat_count"] == 3
+    assert summary["functional_mismatches"] == []
+    assert all(row["status"] == "match" for row in summary["functional_parity"])
+
+
+def test_compare_fails_and_preserves_report_on_reward_hash_mismatch(tmp_path, monkeypatch):
+    paths = _write_reports(tmp_path, reward_mismatch=True)
+    output = tmp_path / "comparison"
+    monkeypatch.setattr(sys, "argv", [
+        "compare_native_ppo_profiles",
+        "--baseline", str(paths["baseline"]),
+        "--previous", str(paths["previous"]),
+        "--current", str(paths["current"]),
+        "--output", str(output),
+    ])
+
+    with pytest.raises(SystemExit):
+        compare.main()
+
+    summary = json.loads((output / "summary.json").read_text(encoding="utf-8"))
+    assert any(
+        row["field"] == "rewards" and row["status"] == "mismatch"
+        for row in summary["functional_mismatches"]
+    )
