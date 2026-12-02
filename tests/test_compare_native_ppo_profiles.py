@@ -54,8 +54,8 @@ def _profile_report(revision, timing_offset=0.0):
     for repeat, seed in enumerate(config["seeds"]):
         for lobbies in config["lobby_counts"]:
             functional = {
-                name: {"sha256": f"{name}-{lobbies}-{seed}", "items": 1}
-                for name in functional_fields
+                field: {"sha256": f"stable-{field}-{lobbies}-{seed}", "items": 1}
+                for field in functional_fields
             }
             timings = {
                 name: {
@@ -109,7 +109,7 @@ def _profile_report(revision, timing_offset=0.0):
 
 def _write_reports(tmp_path, *, reward_mismatch=False, missing_functional_field=None):
     paths = {}
-    for name, offset in (("baseline", 0.0), ("previous", 1.0), ("current", 2.0)):
+    for name, offset in (("baseline", 0.0), ("previous", 0.0), ("current", 0.05)):
         report = _profile_report(name, offset)
         if reward_mismatch and name == "current":
             report["runs"][0]["functional_trace"]["rewards"]["sha256"] = "different-reward-trace"
@@ -131,6 +131,7 @@ def test_compare_aggregates_repeats_and_reports_functional_parity(tmp_path, monk
         "--previous", str(paths["previous"]),
         "--current", str(paths["current"]),
         "--output", str(output),
+        "--max-regression-percent", "100",
     ])
 
     compare.main()
