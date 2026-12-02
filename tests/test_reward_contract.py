@@ -341,3 +341,21 @@ def test_reward_model_contains_only_active_engine_helpers():
         assert symbol in header
     for symbol in retired:
         assert symbol not in header
+
+
+
+def test_step_result_round_identity_is_captured_before_round_transition():
+    from pathlib import Path
+
+    source = (
+        Path(__file__).resolve().parents[1]
+        / "cpp" / "src" / "lobby" / "TftEngine.cpp"
+    ).read_text(encoding="utf-8")
+    step = source[source.index("StepResult TFTEngine::step("):]
+    capture = step.index("const auto step_round_number = impl_->round + 1;")
+    resolve_round = step.index("const auto current_round_number = step_round_number;")
+    advance = step.index("++impl_->round;")
+    publish = step.index("result.round = step_round_number;")
+
+    assert capture < resolve_round < advance < publish
+    assert "result.round = impl_->round + 1;" not in step
