@@ -287,12 +287,12 @@ def main():
                 revision: functional_hash(run, field)
                 for revision, run in run_group.items()
             }
-            present = {value for value in hashes.values() if value}
-            if len(present) == 0:
+            available = [value for value in hashes.values() if value]
+            if not available:
                 status = "not_available"
-            elif len(present) != len(hashes):
+            elif len(available) != len(hashes):
                 status = "not_comparable"
-            elif len(present) == 1:
+            elif len(set(available)) == 1:
                 status = "match"
             else:
                 status = "mismatch"
