@@ -300,8 +300,12 @@ def install_instrumentation(profiler):
                 rows = metadata_for_trace.get(name)
                 if rows is not None and hasattr(rows, "__len__"):
                     profiler.native_hash_rows.extend(
-                        json.dumps(row, sort_keys=True, default=str) for row in rows
+                        (name, json.dumps(row, sort_keys=True, default=str)) for row in rows
                     )
+            for name in ("decision_contract_hash", "next_contract_hash"):
+                value = metadata_for_trace.get(name)
+                if value is not None:
+                    profiler.native_hash_rows.append(("semantic.contract_hash", str(value)))
         profiler.functional_rows += 1
         copied = sum(
             tensor_nbytes(values.get(name))
@@ -513,8 +517,8 @@ def main():
                 ("optimization_valid", rollout_buffer.optimization_valid),
             ):
                 profiler.digest_value(name, value)
-            for row in profiler.native_hash_rows:
-                profiler.digest_text("native.decision_hashes", row)
+            for name, row in profiler.native_hash_rows:
+                profiler.digest_text("native." + name, row)
         finally:
             trainer.vec_env.close()
             trainer.writer.close()
