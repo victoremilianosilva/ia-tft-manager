@@ -1,4 +1,6 @@
 from pathlib import Path
+
+import pytest
 import hashlib
 import json
 
@@ -688,7 +690,7 @@ def test_trainer_vector_path_omits_full_audit_snapshots_but_keeps_ppo_carriers()
         env.reset(seed=87390, return_observations=False)
         reset_batch = env._last_native_batch
         assert reset_batch.kind == "reset"
-        with pytest.raises(RuntimeError, match="audit context was not captured"):
+        with pytest.raises(IndexError, match="Full native audit context is unavailable"):
             reset_batch.native_context(0)
 
         catalog_map = manager.engine(0).get_champion_id_map()
@@ -709,7 +711,7 @@ def test_trainer_vector_path_omits_full_audit_snapshots_but_keeps_ppo_carriers()
         env.step(actions, return_observations=False, return_infos=False)
         step_batch = env._last_native_batch
         assert step_batch.kind == "step"
-        with pytest.raises(RuntimeError, match="audit context was not captured"):
+        with pytest.raises(IndexError, match="Full native audit context is unavailable"):
             step_batch.native_context(0)
         step_payload = env.native_ppo_input(native_catalog)
         assert step_payload["kind"] == "step"
