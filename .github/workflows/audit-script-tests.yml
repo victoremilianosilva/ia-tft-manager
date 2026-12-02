@@ -29,6 +29,9 @@ on:
       - 'viewer/audit_window.py'
       - 'viewer/main.py'
       - '.github/workflows/audit-script-tests.yml'
+  push:
+    branches:
+      - native-decision-batch/590-trainer-ppo
 
 jobs:
   audit-tests:
