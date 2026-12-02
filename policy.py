@@ -603,11 +603,10 @@ class TFTPolicy(nn.Module):
 
     @staticmethod
     def _sample_categorical(logits, deterministic):
-        if deterministic:
-            return torch.argmax(logits, dim=-1)
-        else:
-            dist = Categorical(logits=logits)
-            return dist.sample()
+        """Build one categorical distribution and reuse it for sampling and scoring."""
+        dist = Categorical(logits=logits)
+        actions = torch.argmax(logits, dim=-1) if deterministic else dist.sample()
+        return actions, dist
 
     def get_action_and_value(
         self, obs=None, masks=None, deterministic=False, semantic_state=None, native_input=None
@@ -779,9 +778,8 @@ class TFTPolicy(nn.Module):
             # that cannot be resolved/validated by the runtime.
             type_logits = type_logits.clone()
             type_logits[:, 7:] = torch.finfo(type_logits.dtype).min
-        action_type = self._sample_categorical(type_logits, deterministic)
+        action_type, type_dist = self._sample_categorical(type_logits, deterministic)
         
-        type_dist = Categorical(logits=type_logits)
         type_logprob = type_dist.log_prob(action_type)
         type_entropy = type_dist.entropy()
         record_distribution(
@@ -812,9 +810,8 @@ class TFTPolicy(nn.Module):
             )
             if masks is not None:
                 logits = self._mask_logits(logits, masks["shop_mask"][buy_mask])
-            sampled = self._sample_categorical(logits, deterministic)
+            sampled, dist = self._sample_categorical(logits, deterministic)
             shop_slot[buy_mask] = sampled
-            dist = Categorical(logits=logits)
             total_logprob[buy_mask] += dist.log_prob(sampled)
             total_entropy[buy_mask] += dist.entropy()
             record_distribution(
@@ -839,9 +836,8 @@ class TFTPolicy(nn.Module):
                     source_mask[move_bench_mask]
                 )
 
-            sampled = self._sample_categorical(logits, deterministic)
+            sampled, dist = self._sample_categorical(logits, deterministic)
             bench_slot[move_bench_mask] = sampled
-            dist = Categorical(logits=logits)
             total_logprob[move_bench_mask] += dist.log_prob(sampled)
             total_entropy[move_bench_mask] += dist.entropy()
             record_distribution(
@@ -870,9 +866,8 @@ class TFTPolicy(nn.Module):
 
                 logits = self._mask_logits(logits, target_mask)
 
-            sampled_target = self._sample_categorical(logits, deterministic)
+            sampled_target, dist = self._sample_categorical(logits, deterministic)
             board_target[move_bench_mask] = sampled_target
-            dist = Categorical(logits=logits)
             total_logprob[move_bench_mask] += dist.log_prob(sampled_target)
             total_entropy[move_bench_mask] += dist.entropy()
             record_distribution(
@@ -891,9 +886,8 @@ class TFTPolicy(nn.Module):
                     masks["board_source_mask"][move_board_mask]
                 )
 
-            sampled_source = self._sample_categorical(logits, deterministic)
+            sampled_source, src_dist = self._sample_categorical(logits, deterministic)
             board_source[move_board_mask] = sampled_source
-            src_dist = Categorical(logits=logits)
             total_logprob[move_board_mask] += src_dist.log_prob(sampled_source)
             total_entropy[move_board_mask] += src_dist.entropy()
             record_distribution(
@@ -923,12 +917,11 @@ class TFTPolicy(nn.Module):
                 ]
                 target_logits = self._mask_logits(target_logits, target_mask)
 
-            target_sampled = self._sample_categorical(
+            target_sampled, target_dist = self._sample_categorical(
                 target_logits,
                 deterministic
             )
             board_move_target[move_board_mask] = target_sampled
-            target_dist = Categorical(logits=target_logits)
             total_logprob[move_board_mask] += target_dist.log_prob(target_sampled)
             total_entropy[move_board_mask] += target_dist.entropy()
             record_distribution(
@@ -949,9 +942,8 @@ class TFTPolicy(nn.Module):
             inventory_mask = masks["item_inventory_mask"][equip_item_mask] if masks is not None else None
             if inventory_mask is not None:
                 logits = self._mask_logits(logits, inventory_mask)
-            item_index = self._sample_categorical(logits, deterministic)
+            item_index, dist = self._sample_categorical(logits, deterministic)
             shop_slot[equip_item_mask] = item_index
-            dist = Categorical(logits=logits)
             total_logprob[equip_item_mask] += dist.log_prob(item_index)
             total_entropy[equip_item_mask] += dist.entropy()
             record_distribution("item_inventory", logits, item_index, equip_item_mask, inventory_mask)
@@ -973,9 +965,8 @@ class TFTPolicy(nn.Module):
             target_mask = masks["item_target_mask"][equip_item_mask] if masks is not None else None
             if target_mask is not None:
                 target_logits = self._mask_logits(target_logits, target_mask)
-            target_index = self._sample_categorical(target_logits, deterministic)
+            target_index, target_dist = self._sample_categorical(target_logits, deterministic)
             bench_slot[equip_item_mask] = target_index
-            target_dist = Categorical(logits=target_logits)
             total_logprob[equip_item_mask] += target_dist.log_prob(target_index)
             total_entropy[equip_item_mask] += target_dist.entropy()
             record_distribution("item_target", target_logits, target_index, equip_item_mask, target_mask)
@@ -990,9 +981,8 @@ class TFTPolicy(nn.Module):
             first_mask = masks["item_component_first_mask"][craft_item_mask] if masks is not None else None
             if first_mask is not None:
                 first_logits = self._mask_logits(first_logits, first_mask)
-            first_index = self._sample_categorical(first_logits, deterministic)
+            first_index, first_dist = self._sample_categorical(first_logits, deterministic)
             shop_slot[craft_item_mask] = first_index
-            first_dist = Categorical(logits=first_logits)
             total_logprob[craft_item_mask] += first_dist.log_prob(first_index)
             total_entropy[craft_item_mask] += first_dist.entropy()
             record_distribution("item_component_first", first_logits, first_index, craft_item_mask, first_mask)
@@ -1005,9 +995,8 @@ class TFTPolicy(nn.Module):
             second_mask = pair_masks[torch.arange(first_index.shape[0], device=device), first_index] if pair_masks is not None else None
             if second_mask is not None:
                 second_logits = self._mask_logits(second_logits, second_mask)
-            second_index = self._sample_categorical(second_logits, deterministic)
+            second_index, second_dist = self._sample_categorical(second_logits, deterministic)
             bench_slot[craft_item_mask] = second_index
-            second_dist = Categorical(logits=second_logits)
             total_logprob[craft_item_mask] += second_dist.log_prob(second_index)
             total_entropy[craft_item_mask] += second_dist.entropy()
             record_distribution("item_component_second", second_logits, second_index, craft_item_mask, second_mask)
@@ -1029,9 +1018,8 @@ class TFTPolicy(nn.Module):
             target_mask = masks["item_target_mask"][craft_item_mask] if masks is not None else None
             if target_mask is not None:
                 target_logits = self._mask_logits(target_logits, target_mask)
-            target_index = self._sample_categorical(target_logits, deterministic)
+            target_index, target_dist = self._sample_categorical(target_logits, deterministic)
             board_target[craft_item_mask] = target_index
-            target_dist = Categorical(logits=target_logits)
             total_logprob[craft_item_mask] += target_dist.log_prob(target_index)
             total_entropy[craft_item_mask] += target_dist.entropy()
             record_distribution("item_target", target_logits, target_index, craft_item_mask, target_mask)
@@ -1049,9 +1037,8 @@ class TFTPolicy(nn.Module):
                     masks["bench_source_mask"][sell_mask]
                 )
 
-            sampled = self._sample_categorical(logits, deterministic)
+            sampled, dist = self._sample_categorical(logits, deterministic)
             bench_slot[sell_mask] = sampled
-            dist = Categorical(logits=logits)
             total_logprob[sell_mask] += dist.log_prob(sampled)
             total_entropy[sell_mask] += dist.entropy()
             record_distribution(
