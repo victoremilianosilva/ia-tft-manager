@@ -1712,6 +1712,132 @@ void test_event_loop_uses_effect_and_burn_indexes() {
     }
 }
 
+void test_burn_index_tracks_multiple_targets_through_death_and_expiry() {
+    tft::CombatEngine engine;
+    auto input = make_input();
+    input.config.max_duration = 6.1f;
+    input.config.collect_effect_profile = true;
+    input.config.record_damage = true;
+    input.config.record_events = true;
+
+    auto& first_attacker = input.player_a.units.front();
+    first_attacker.position = {0, 0};
+    first_attacker.hp = first_attacker.max_hp = 10000.0f;
+    first_attacker.attack_damage = 0.1f;
+    first_attacker.attack_speed = 0.1f;
+    first_attacker.attack_range = 2.0f;
+    first_attacker.can_move = false;
+    first_attacker.can_cast = false;
+
+    auto second_attacker = first_attacker;
+    second_attacker.id = 2;
+    second_attacker.api_name = "second_burn_attacker";
+    second_attacker.name = "Second Burn Attacker";
+    second_attacker.position = {6, 0};
+    input.player_a.units.push_back(second_attacker);
+
+    for (auto* attacker : {&input.player_a.units[0], &input.player_a.units[1]}) {
+        tft::CombatItem red_buff;
+        red_buff.api_name = "TFT_Item_RedBuff";
+        attacker->items.push_back(red_buff);
+    }
+
+    auto& first_target = input.player_b.units.front();
+    first_target.position = {0, 1};
+    first_target.hp = 1.0f;
+    first_target.max_hp = 100.0f;
+    first_target.can_attack = false;
+    first_target.can_move = false;
+    first_target.can_cast = false;
+
+    auto second_target = first_target;
+    second_target.id = 3;
+    second_target.api_name = "second_burn_target";
+    second_target.name = "Second Burn Target";
+    second_target.position = {6, 1};
+    second_target.hp = second_target.max_hp = 1000.0f;
+    input.player_b.units.push_back(second_target);
+
+    // This unit keeps producing scheduled events after both burns are applied,
+    // without refreshing either burn, so expiry is observed by the event loop.
+    tft::CombatUnit event_driver;
+    event_driver.id = 4;
+    event_driver.api_name = "burn_event_driver";
+    event_driver.name = "Burn Event Driver";
+    event_driver.team = tft::UnitTeam::PLAYER_B;
+    event_driver.role = tft::UnitRole::FIGHTER;
+    event_driver.position = {0, 2};
+    event_driver.hp = event_driver.max_hp = 10000.0f;
+    event_driver.attack_damage = 0.1f;
+    event_driver.attack_speed = 1.0f;
+    event_driver.attack_range = 2.0f;
+    event_driver.can_move = false;
+    event_driver.can_cast = false;
+    input.player_b.units.push_back(event_driver);
+
+    const auto first = engine.simulate(input);
+    const auto second = engine.simulate(input);
+    require(first.success && first.completed && second.success && second.completed,
+            "Multiple-burn lifecycle fixture should complete deterministically.");
+
+    std::vector<tft::DamageEvent> burn_events;
+    for (const auto& event : first.damage_events) {
+        if (event.damage_type == tft::DamageType::TRUE_DAMAGE)
+            burn_events.push_back(event);
+    }
+    require(burn_events.size() == 5,
+            "Two active burns should tick through death and expiry without extra ticks.");
+    require(burn_events.front().timestamp == 1.0f,
+            "Burn ticks should retain their original first-tick timing.");
+    for (const auto& event : burn_events) {
+        require(event.timestamp < 5.0f,
+                "Expired Red Buff must not deal damage at or after its deadline.");
+    }
+
+    const auto dead_target = std::find_if(first.units.begin(), first.units.end(),
+        [](const auto& unit) { return unit.unit_id == 1; });
+    const auto expiring_target = std::find_if(first.units.begin(), first.units.end(),
+        [](const auto& unit) { return unit.unit_id == 3; });
+    require(dead_target != first.units.end() && !dead_target->survived &&
+            dead_target->final_hp == 0.0f,
+            "A target killed during a burn tick must leave the active burn index.");
+    require(expiring_target != first.units.end() &&
+            std::abs(expiring_target->final_hp - 960.0f) < 0.001f,
+            "A surviving target should receive only the four ticks before burn expiry.");
+
+    const auto burn_death = std::find_if(first.death_events.begin(), first.death_events.end(),
+        [](const auto& event) { return event.unit_id == 1; });
+    require(burn_death != first.death_events.end() && burn_death->timestamp == 1.0f,
+            "Burn death must preserve the original timestamp and death event.");
+
+    require(first.burn_units_visited > 0 &&
+            first.burn_units_visited < first.events_processed * first.units.size(),
+            "Burn lifecycle processing must visit indexed candidates, not every unit.");
+    require(first.burn_units_visited == second.burn_units_visited &&
+            first.winner == second.winner && first.duration == second.duration &&
+            first.units.size() == second.units.size() &&
+            first.damage_events.size() == second.damage_events.size() &&
+            first.death_events.size() == second.death_events.size(),
+            "Multiple-burn lifecycle replay must remain deterministic.");
+    for (std::size_t i = 0; i < first.units.size(); ++i) {
+        require(first.units[i].unit_id == second.units[i].unit_id &&
+                first.units[i].final_hp == second.units[i].final_hp &&
+                first.units[i].damage_dealt == second.units[i].damage_dealt &&
+                first.units[i].damage_taken == second.units[i].damage_taken,
+                "Burn lifecycle replay changed per-unit results.");
+    }
+    for (std::size_t i = 0; i < first.damage_events.size(); ++i) {
+        const auto& lhs = first.damage_events[i];
+        const auto& rhs = second.damage_events[i];
+        require(lhs.timestamp == rhs.timestamp &&
+                lhs.source_unit_id == rhs.source_unit_id &&
+                lhs.target_unit_id == rhs.target_unit_id &&
+                lhs.damage_type == rhs.damage_type &&
+                lhs.final_damage == rhs.final_damage,
+                "Burn lifecycle replay changed damage event ordering or values.");
+    }
+}
+
 void test_detailed_events_are_optional_without_changing_combat_outcome() {
     tft::CombatEngine engine;
     auto detailed_input = make_input();
@@ -1802,6 +1928,7 @@ int main() {
         test_generic_source_ad_effect_changes_combat();
         test_simulation_preserves_input_ownership_after_runtime_move();
         test_event_loop_uses_effect_and_burn_indexes();
+        test_burn_index_tracks_multiple_targets_through_death_and_expiry();
         test_detailed_events_are_optional_without_changing_combat_outcome();
     } catch (const std::exception& error) {
         std::cerr << "test_combat_engine: " << error.what() << '\n';
