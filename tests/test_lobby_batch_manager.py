@@ -13,26 +13,22 @@ def test_lobby_batch_manager_can_skip_full_audit_for_semantic_ppo_batches():
     try:
         reset_batch = manager.reset(seed=8500, capture_audit_snapshot=False)
         assert isinstance(reset_batch, native.NativeDecisionBatch)
-        reset_row = reset_batch.lobby_result(0)
-        assert "native_state_snapshot" not in reset_row
-        assert "native_state_snapshot" not in reset_row["snapshot_metadata"]
+        assert reset_batch.kind == "reset"
+        assert reset_batch.lobby_count == 2
+        assert reset_batch.observations.shape[:2] == (2, 8)
         with pytest.raises(RuntimeError, match="audit context was not captured"):
             reset_batch.native_context(0)
 
-        actions = _pass_actions(2)
-        step_batch = manager.step(actions, capture_audit_snapshot=False)
+        step_batch = manager.step(_pass_actions(2), capture_audit_snapshot=False)
         assert isinstance(step_batch, native.NativeDecisionBatch)
-        step_row = step_batch.lobby_result(0)
-        assert "native_state_snapshot" not in step_row
-        assert "native_state_snapshot" not in step_row["snapshot_metadata"]
-        assert "players" not in step_row
-        assert "events" not in step_row
-        assert len(step_row["action_outcome_events"]) == 8
-        assert len(step_row["action_context"]["action_outcome_events"]) == 8
+        assert step_batch.kind == "step"
+        assert step_batch.rewards.shape == (2, 8)
+        assert step_batch.action_masks.shape == (2, 8, 1280)
         with pytest.raises(RuntimeError, match="audit context was not captured"):
             step_batch.native_context(0)
 
-        # PPO's semantic projection remains available and identity-aligned.
+        # PPO's semantic projection and factual event carriers remain available
+        # without enabling the cold-path inspection mappings.
         from cpp_lobby_env import _NativeSemanticCatalog
         from semantic_observation import build_semantic_state_checkpoint_contract, catalog_identity
         catalog = manager.engine(0).get_champion_id_map()
@@ -42,14 +38,15 @@ def test_lobby_batch_manager_can_skip_full_audit_for_semantic_ppo_batches():
             _NativeSemanticCatalog(catalog, identity["sha256"], contract["sha256"])
         )
         assert payload["semantic_projection"]["contract_id"] == "tft.ppo.semantic-native-state.v8"
-        assert payload["decision_identities"][0].engine_instance_id == step_row["engine_instance_id"]
+        assert payload["decision_identities"][0].engine_instance_id == manager.engine_instance_ids[0]
         event_carrier = payload["rollout_action_contexts"]
         assert isinstance(event_carrier, native.NativeRolloutActionContextBatch)
         assert not isinstance(event_carrier, (list, tuple, dict))
         assert len(event_carrier) == 2
-        assert event_carrier.trace_count(0) == 8
-        assert event_carrier.outcome_count(0) == 8
-        assert event_carrier.temporal_count(0) >= 0
+        for lobby_index in range(2):
+            assert event_carrier.trace_count(lobby_index) == 8
+            assert event_carrier.outcome_count(lobby_index) == 8
+            assert event_carrier.temporal_count(lobby_index) >= 0
         event_carrier.validate_for_rollout()
     finally:
         manager.close()
