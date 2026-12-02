@@ -197,6 +197,40 @@ def test_native_action_event_audit_rejects_missing_temporal_outcome():
         validate_native_action_event_contexts([context], expected_lobbies=1)
 
 
+def test_native_event_carrier_validation_and_reward_ledger_never_materialize_mappings():
+    import numpy as np
+    from reward_contract import (
+        RewardOutcomeLedger,
+        validate_native_action_event_contexts,
+    )
+
+    class NativeCarrier:
+        def __len__(self):
+            return 1
+        def validate_for_rollout(self):
+            self.validated = True
+        def engine_instance_id(self, _index):
+            return "engine-native"
+        def episode_id(self, _index):
+            return 3
+        def round(self, _index):
+            return 5
+        def __getitem__(self, _index):
+            raise AssertionError("Native PPO provenance must not materialize Python mappings.")
+
+    carrier = NativeCarrier()
+    validate_native_action_event_contexts(carrier, expected_lobbies=1)
+    assert carrier.validated
+
+    ledger = RewardOutcomeLedger(1)
+    combat = np.zeros((1, 8), dtype=np.float32)
+    placement = np.zeros((1, 8), dtype=np.float32)
+    combat[0, 2] = 1.0
+    ledger.validate_and_record(carrier, combat, placement)
+    with pytest.raises(ValueError, match="Combat reward duplicated"):
+        ledger.validate_and_record(carrier, combat, placement)
+
+
 def test_trainer_audits_native_rewards_and_events_before_rollout_ingestion():
     from pathlib import Path
 
