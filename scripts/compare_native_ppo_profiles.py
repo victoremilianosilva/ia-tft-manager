@@ -350,6 +350,7 @@ def main():
         f"- Configuration: updates={configs[0]['updates']}, rollout_steps={configs[0]['rollout_steps']}, "
         f"batch_size={configs[0]['batch_size']}, ppo_epochs={configs[0]['ppo_epochs']}, "
         f"lobbies={lobby_counts}, device={configs[0]['device']}",
+        "- Effective PPO config: " + json.dumps(summary["effective_ppo_config"], sort_keys=True),
         f"- Runner: {environment_values[0]['system'].get('runner_os')} / "
         f"{environment_values[0]['system'].get('runner_image_os')} "
         f"{environment_values[0]['system'].get('runner_image_version')}",
