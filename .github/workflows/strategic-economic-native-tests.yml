@@ -25,6 +25,9 @@ on:
       - 'cpp/tests/test_strategic_direction_pivot_audit_recorder.cpp'
       - 'cpp/tests/test_tft_engine_pool.cpp'
       - '.github/workflows/strategic-economic-native-tests.yml'
+  push:
+    branches:
+      - native-decision-batch/590-trainer-ppo
 
 jobs:
   native-strategic-tests:
