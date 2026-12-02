@@ -1,24 +1,30 @@
 #!/usr/bin/env python3
-"""Compare the final native PPO profile with 589 and the 573-1 performance baseline."""
+"""Compare repeated native PPO profiles and require functional parity."""
 from __future__ import annotations
 
 import argparse
 import json
+import statistics
 from pathlib import Path
 
 
 CONFIG_KEYS = (
-    "seed", "updates", "lobby_counts", "players_per_lobby",
-    "rollout_steps", "batch_size", "ppo_epochs", "device",
-    "ppo_enabled", "lobby_execution",
+    "seed", "seeds", "repeats", "updates", "lobby_counts",
+    "players_per_lobby", "rollout_steps", "batch_size", "ppo_epochs",
+    "device", "ppo_enabled",
 )
 PRIMARY_METRICS = (
+    ("initialization_ms", "Trainer initialization (ms)", "lower"),
     ("training_wall_ms", "Training wall (ms)", "lower"),
     ("mean_step_ms", "Mean step (ms)", "lower"),
     ("player_decisions_per_second", "Player decisions/s", "higher"),
     ("process_cpu_ms", "Process CPU (ms)", "lower"),
+    ("rss_before_bytes", "RSS before (bytes)", "lower"),
     ("rss_after_bytes", "RSS after (bytes)", "lower"),
-    ("native_heap_used_after_bytes", "Native heap used (bytes)", "lower"),
+    ("rss_delta_bytes", "RSS delta (bytes)", "lower"),
+    ("native_heap_used_before_bytes", "Native heap before (bytes)", "lower"),
+    ("native_heap_used_after_bytes", "Native heap after (bytes)", "lower"),
+    ("native_heap_used_delta_bytes", "Native heap delta (bytes)", "lower"),
     ("python_tracemalloc_peak_bytes", "Python traced peak (bytes)", "lower"),
     ("python_live_traced_blocks", "Python live traced blocks", "lower"),
     ("rollout_tensor_bytes_copied", "Rollout tensor bytes copied", "lower"),
@@ -26,19 +32,29 @@ PRIMARY_METRICS = (
     ("native_transport_buffer_bytes", "Native transport buffer bytes", "lower"),
 )
 TIMING_METRICS = (
-    "vector.step_total",
+    "binding.reset",
+    "binding.step",
+    "wrapper.step",
     "wrapper.consume_step_result",
+    "vector.step_total",
     "native.ppo_input.batch",
     "native.ppo_input.adapt",
     "actions.prepare_native_batch",
+    "policy.get_action",
+    "policy.evaluate_actions",
     "rollout.add",
     "rollout.gae",
     "ppo.update_total",
     "ppo.compute_loss",
     "optimizer.step",
-    "policy.get_action",
 )
-PERCENTILES = ("p50_ms", "p95_ms", "p99_ms")
+PERCENTILES = ("median_ms", "p95_ms", "p99_ms")
+FUNCTIONAL_FIELDS = (
+    "actions", "rewards", "dones", "observations", "values", "masks",
+    "semantic.numeric", "semantic.champion_ids", "semantic.trait_ids",
+    "semantic.contract_hash",
+)
+REQUIRED_FUNCTIONAL_FIELDS = ("actions", "rewards", "dones")
 
 
 def load_report(path: Path):
@@ -54,6 +70,20 @@ def pct_change(current, reference):
     return (float(current) / float(reference) - 1.0) * 100.0
 
 
+def aggregate(values):
+    numbers = [float(value) for value in values if value is not None]
+    if not numbers:
+        return {"count": 0, "mean": None, "median": None, "stdev": None, "min": None, "max": None}
+    return {
+        "count": len(numbers),
+        "mean": round(statistics.fmean(numbers), 3),
+        "median": round(statistics.median(numbers), 3),
+        "stdev": round(statistics.stdev(numbers), 3) if len(numbers) > 1 else 0.0,
+        "min": round(min(numbers), 3),
+        "max": round(max(numbers), 3),
+    }
+
+
 def fmt(value):
     if value is None:
         return "—"
@@ -64,6 +94,21 @@ def fmt(value):
 
 def fmt_pct(value):
     return "—" if value is None else f"{value:+.1f}%"
+
+
+def fmt_stats(stats):
+    if not stats or stats.get("count", 0) == 0:
+        return "—"
+    return (
+        f"{fmt(stats['median'])} "
+        f"({fmt(stats['mean'])} ± {fmt(stats['stdev'])}; n={stats['count']})"
+    )
+
+
+def functional_hash(run, field):
+    if field in ("initial_policy_state_sha256", "final_policy_state_sha256"):
+        return run.get(field)
+    return run.get("functional_trace", {}).get(field, {}).get("sha256")
 
 
 def main():
@@ -85,28 +130,41 @@ def main():
         for report in reports.values()
     ]
     if any(config != configs[0] for config in configs[1:]):
-        raise ValueError("Profile configurations differ; comparisons would not be valid.")
+        raise ValueError("Profile workload configurations differ; comparisons would not be valid.")
 
-    by_revision = {
-        name: {int(run["lobbies"]): run for run in report["runs"]}
-        for name, report in reports.items()
-    }
+    lobby_counts = sorted(configs[0]["lobby_counts"])
+    seeds = [int(seed) for seed in configs[0]["seeds"]]
+    expected_pairs = {(int(lobbies), seed) for lobbies in lobby_counts for seed in seeds}
+    by_revision = {}
+    for revision, report in reports.items():
+        runs = {}
+        for run in report["runs"]:
+            key = (int(run["lobbies"]), int(run["seed"]))
+            if key in runs:
+                raise ValueError(f"{revision} contains duplicate run for lobbies/seed {key}.")
+            runs[key] = run
+        if set(runs) != expected_pairs:
+            missing = sorted(expected_pairs - set(runs))
+            extra = sorted(set(runs) - expected_pairs)
+            raise ValueError(f"{revision} repeat matrix mismatch; missing={missing}, extra={extra}.")
+        by_revision[revision] = runs
+
     required_ppo_metrics = (
         "rollout.add", "rollout.gae", "ppo.update_total",
         "ppo.compute_loss", "optimizer.step",
     )
-    for revision, report in reports.items():
-        for run in report["runs"]:
+    for revision, runs in by_revision.items():
+        for key, run in runs.items():
             missing = [
                 metric for metric in required_ppo_metrics
                 if run.get("timings", {}).get(metric, {}).get("calls", 0) <= 0
             ]
             if missing:
                 raise ValueError(
-                    f"{revision} profile did not execute the full PPO path for "
-                    f"{run['lobbies']} lobby/lobbies: {', '.join(missing)}"
+                    f"{revision} did not execute the complete PPO path for {key}: "
+                    + ", ".join(missing)
                 )
-    for run in reports["590"]["runs"]:
+    for key, run in by_revision["590"].items():
         missing = [
             metric for metric in (
                 "native.ppo_input.batch", "native.ppo_input.adapt",
@@ -116,40 +174,41 @@ def main():
         ]
         if missing:
             raise ValueError(
-                f"590 profile did not use the direct native PPO path for "
-                f"{run['lobbies']} lobby/lobbies: {', '.join(missing)}"
+                f"590 did not use the direct native PPO path for {key}: " + ", ".join(missing)
             )
         if run.get("native_transport_buffer_count", 0) <= 0:
-            raise ValueError("590 profile did not report native transport buffers.")
+            raise ValueError(f"590 did not report native transport buffers for {key}.")
         if run.get("rollout_tensor_bytes_copied", 0) <= 0:
-            raise ValueError("590 profile did not report RolloutBuffer copy volume.")
-    lobby_counts = sorted(set.intersection(*(set(rows) for rows in by_revision.values())))
-    if lobby_counts != sorted(configs[0]["lobby_counts"]):
-        raise ValueError("One or more profile reports are missing a requested lobby count.")
+            raise ValueError(f"590 did not report RolloutBuffer copy volume for {key}.")
 
     rows = []
     regressions = []
     for lobbies in lobby_counts:
-        baseline = by_revision["573-1"][lobbies]
-        previous = by_revision["589"][lobbies]
-        current = by_revision["590"][lobbies]
-        for key, label, direction in PRIMARY_METRICS:
-            value_baseline = baseline.get(key)
-            value_previous = previous.get(key)
-            value_current = current.get(key)
-            delta_previous = pct_change(value_current, value_previous)
-            delta_baseline = pct_change(value_current, value_baseline)
+        groups = {
+            revision: [by_revision[revision][(lobbies, seed)] for seed in seeds]
+            for revision in reports
+        }
+        for metric_key, label, direction in PRIMARY_METRICS:
+            stats = {
+                revision: aggregate([run.get(metric_key) for run in groups[revision]])
+                for revision in reports
+            }
+            median_previous = stats["589"]["median"]
+            median_baseline = stats["573-1"]["median"]
+            median_current = stats["590"]["median"]
+            delta_previous = pct_change(median_current, median_previous)
+            delta_baseline = pct_change(median_current, median_baseline)
             rows.append({
                 "lobbies": lobbies,
                 "metric": label,
-                "baseline_573_1": value_baseline,
-                "previous_589": value_previous,
-                "current_590": value_current,
+                "baseline_573_1": stats["573-1"],
+                "previous_589": stats["589"],
+                "current_590": stats["590"],
                 "delta_vs_589_percent": delta_previous,
                 "delta_vs_573_1_percent": delta_baseline,
                 "direction": direction,
             })
-            if key in {"training_wall_ms", "mean_step_ms"}:
+            if metric_key in {"training_wall_ms", "mean_step_ms"}:
                 for reference_name, delta in (("589", delta_previous), ("573-1", delta_baseline)):
                     if delta is not None and delta > args.max_regression_percent:
                         regressions.append({
@@ -161,32 +220,97 @@ def main():
 
         for timing in TIMING_METRICS:
             for percentile in PERCENTILES:
-                values = {
-                    name: by_revision[name][lobbies].get("timings", {}).get(timing, {}).get(percentile)
-                    for name in ("573-1", "589", "590")
+                stats = {
+                    revision: aggregate([
+                        run.get("timings", {}).get(timing, {}).get(percentile)
+                        for run in groups[revision]
+                    ])
+                    for revision in reports
                 }
-                if any(value is not None for value in values.values()):
-                    rows.append({
-                        "lobbies": lobbies,
-                        "metric": f"{timing} {percentile.removesuffix('_ms')}",
-                        "baseline_573_1": values["573-1"],
-                        "previous_589": values["589"],
-                        "current_590": values["590"],
-                        "delta_vs_589_percent": pct_change(values["590"], values["589"]),
-                        "delta_vs_573_1_percent": pct_change(values["590"], values["573-1"]),
-                        "direction": "lower",
-                    })
+                if not any(value["count"] for value in stats.values()):
+                    continue
+                rows.append({
+                    "lobbies": lobbies,
+                    "metric": f"{timing} {percentile.removesuffix('_ms')}",
+                    "baseline_573_1": stats["573-1"],
+                    "previous_589": stats["589"],
+                    "current_590": stats["590"],
+                    "delta_vs_589_percent": pct_change(
+                        stats["590"]["median"], stats["589"]["median"]
+                    ),
+                    "delta_vs_573_1_percent": pct_change(
+                        stats["590"]["median"], stats["573-1"]["median"]
+                    ),
+                    "direction": "lower",
+                })
 
-    args.output.mkdir(parents=True, exist_ok=True)
+    functional_parity = []
+    functional_mismatches = []
+    compared_fields = list(FUNCTIONAL_FIELDS) + [
+        "initial_policy_state_sha256",
+        "final_policy_state_sha256",
+    ]
+    for lobbies, seed in sorted(expected_pairs):
+        run_group = {
+            revision: by_revision[revision][(lobbies, seed)]
+            for revision in reports
+        }
+        for field in compared_fields:
+            hashes = {
+                revision: functional_hash(run, field)
+                for revision, run in run_group.items()
+            }
+            present = {value for value in hashes.values() if value}
+            if len(present) == 0:
+                status = "not_available"
+            elif len(present) != len(hashes):
+                status = "not_comparable"
+            elif len(present) == 1:
+                status = "match"
+            else:
+                status = "mismatch"
+            row = {
+                "lobbies": lobbies,
+                "seed": seed,
+                "field": field,
+                "status": status,
+                "hashes": hashes,
+            }
+            functional_parity.append(row)
+            if status == "mismatch" or (
+                field in REQUIRED_FUNCTIONAL_FIELDS and status != "match"
+            ) or (
+                field in ("initial_policy_state_sha256", "final_policy_state_sha256")
+                and status != "match"
+            ):
+                functional_mismatches.append(row)
+
+    execution_modes = {
+        revision: {
+            str(lobbies): sorted({
+                run.get("lobby_execution", "unknown")
+                for seed in seeds
+                for run in [by_revision[revision][(lobbies, seed)]]
+            })
+            for lobbies in lobby_counts
+        }
+        for revision in reports
+    }
     summary = {
-        "schema_version": 1,
-        "benchmark": "tft.native-ppo-cutover.comparison",
+        "schema_version": 2,
+        "benchmark": "tft.native-ppo-cutover.repeated-comparison",
         "revisions": {name: report.get("revision") for name, report in reports.items()},
         "configuration": configs[0],
+        "execution_modes": execution_modes,
         "max_regression_percent": args.max_regression_percent,
+        "repeat_count": len(seeds),
         "rows": rows,
+        "functional_parity": functional_parity,
+        "functional_mismatches": functional_mismatches,
         "regressions_over_threshold": regressions,
     }
+
+    args.output.mkdir(parents=True, exist_ok=True)
     (args.output / "summary.json").write_text(
         json.dumps(summary, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
@@ -195,42 +319,56 @@ def main():
     markdown = [
         "# Native PPO final benchmark",
         "",
-        f"- 573-1 baseline: `{summary['revisions']['573-1']}`",
-        f"- Immediately previous #589: `{summary['revisions']['589']}`",
-        f"- Final #590: `{summary['revisions']['590']}`",
-        f"- Configuration: seed={configs[0]['seed']}, updates={configs[0]['updates']}, "
-        f"rollout_steps={configs[0]['rollout_steps']}, batch_size={configs[0]['batch_size']}, "
-        f"ppo_epochs={configs[0]['ppo_epochs']}, lobbies={configs[0]['lobby_counts']}",
+        f"- 573-1 baseline: {summary['revisions']['573-1']}",
+        f"- Immediately previous #589: {summary['revisions']['589']}",
+        f"- Final #590: {summary['revisions']['590']}",
+        f"- Seeds: {seeds} ({len(seeds)} independent repeats per lobby count)",
+        f"- Configuration: updates={configs[0]['updates']}, rollout_steps={configs[0]['rollout_steps']}, "
+        f"batch_size={configs[0]['batch_size']}, ppo_epochs={configs[0]['ppo_epochs']}, "
+        f"lobbies={lobby_counts}, device={configs[0]['device']}",
         "",
-        "Only the final result is compared against the immediately previous stage and the 573-1 baseline.",
+        "All revisions were profiled sequentially on the same GitHub Actions runner with the same profiler, "
+        "compiler, Release build type, workload and seed set. Lobby execution mode is reported separately "
+        "because it is the implementation dimension being measured.",
         "",
     ]
     for lobbies in lobby_counts:
         markdown.extend([
             f"## {lobbies} lobby/lobbies",
             "",
-            "| Metric | 573-1 | #589 | #590 | Δ vs #589 | Δ vs 573-1 |",
+            "| Metric | 573-1 median (mean ± SD) | #589 median (mean ± SD) | #590 median (mean ± SD) | Δ vs #589 | Δ vs 573-1 |",
             "|---|---:|---:|---:|---:|---:|",
         ])
         for row in rows:
             if row["lobbies"] != lobbies:
                 continue
             markdown.append(
-                f"| {row['metric']} | {fmt(row['baseline_573_1'])} | "
-                f"{fmt(row['previous_589'])} | {fmt(row['current_590'])} | "
+                f"| {row['metric']} | {fmt_stats(row['baseline_573_1'])} | "
+                f"{fmt_stats(row['previous_589'])} | {fmt_stats(row['current_590'])} | "
                 f"{fmt_pct(row['delta_vs_589_percent'])} | "
                 f"{fmt_pct(row['delta_vs_573_1_percent'])} |"
             )
         markdown.append("")
 
     markdown.extend([
-        "## Regression gate",
+        "## Functional determinism",
         "",
-        f"Allowed measurement tolerance: {args.max_regression_percent:.1f}% for training wall and mean step time.",
+        "| Lobbies | Seed | Field | Result |",
+        "|---:|---:|---|---|",
+    ])
+    for row in functional_parity:
+        markdown.append(
+            f"| {row['lobbies']} | {row['seed']} | {row['field']} | {row['status']} |"
+        )
+    markdown.extend([
+        "",
+        "## Regression and parity gates",
+        "",
+        f"Allowed measurement tolerance: {args.max_regression_percent:.1f}% for median training wall and mean step time.",
     ])
     if regressions:
         markdown.append("")
-        markdown.append("**Regressions above tolerance:**")
+        markdown.append("**Performance regressions above tolerance:**")
         for item in regressions:
             markdown.append(
                 f"- {item['lobbies']} lobby/lobbies, {item['metric']} vs "
@@ -238,15 +376,25 @@ def main():
             )
     else:
         markdown.extend(["", "No training wall/step-time regression exceeded the configured tolerance."])
+    if functional_mismatches:
+        markdown.append("")
+        markdown.append("**Functional mismatches or missing required hashes:**")
+        for item in functional_mismatches:
+            markdown.append(
+                f"- {item['lobbies']} lobby/lobbies, seed {item['seed']}, "
+                f"{item['field']}: {item['status']}"
+            )
+    else:
+        markdown.extend(["", "Required action/reward/done and policy-state hashes match across all revisions."])
     (args.output / "summary.md").write_text("\n".join(markdown) + "\n", encoding="utf-8")
 
-    print(json.dumps({
-        "summary": str(args.output / "summary.json"),
-        "markdown": str(args.output / "summary.md"),
-        "regressions_over_threshold": regressions,
-    }, indent=2))
-    return 1 if regressions else 0
+    if regressions or functional_mismatches:
+        raise SystemExit(
+            f"Benchmark gate failed: {len(regressions)} performance regression(s), "
+            f"{len(functional_mismatches)} functional mismatch(es)."
+        )
+    print(f"Native PPO repeated benchmark comparison written to {args.output}")
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()
