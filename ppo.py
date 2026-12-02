@@ -102,6 +102,7 @@ class PPOTrainer:
         returns,
         masks,
         semantic_state=None,
+        validate_semantic_finite=True,
     ):
         """
         Calcula a loss PPO de um mini-batch.
@@ -125,6 +126,7 @@ class PPOTrainer:
             actions,
             masks=masks,
             semantic_state=semantic_state,
+            validate_semantic_finite=validate_semantic_finite,
         )
 
         # ============================================================
@@ -382,6 +384,7 @@ class PPOTrainer:
 
                     batch["masks"],
                     semantic_state=batch["semantic_state"],
+                    validate_semantic_finite=False,
                 )
 
                 max_kl = max(max_kl, float(approx_kl.item()))
