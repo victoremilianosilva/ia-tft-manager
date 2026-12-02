@@ -125,8 +125,41 @@ A bateria de testes atual cria relatórios sintéticos contendo todos esses camp
 **Commits de correção:** `4058ce02a171aad2c59f1af36034802e10836afc` (comparador), `0f4ea231f39ce17ed1928717a9ac0a744d0ac624` (testes de ausência) e `9260a8d504c3880c76c1645f0c80dc7f3172792e` (consistência entre campos obrigatórios e schema).  
 **CI:** `TFT unified audit tests` passou no commit `0f4ea231`; `Strategic and economic native tests` ainda estava em execução na última consulta; `C++ native engine` e `Combat ownership sanitizers` foram cancelados. O commit adicional de teste `9260a8d` ainda não tem execução de workflow associada. Portanto, não declaro CI completo verde. #610 continua bloqueada até validar o HEAD final com os quatro workflows.
 
-## Conclusão
+## Conclusão histórica da primeira revisão
 
 A cadeia de produção Engine → batch nativo → Policy → Rollout → GAE → PPO → Trainer está estruturalmente alinhada à arquitetura pretendida, sem evidência encontrada de reconstrução Python de estado factual no hot path.
 
-A auditoria atual **não está aprovada para liberar #610** até resolver A-01 e A-02, executar testes específicos para os casos de ausência no gate funcional e obter CI completo verde no novo HEAD.
+A primeira revisão não aprovou a liberação de #610 enquanto A-01/A-02 e a validação completa do novo HEAD estivessem pendentes. Os itens abaixo supersedem esse estado.
+
+## Validação final independente — 2026-12-02
+
+**HEAD validado:** `2a3d07b57e073382d757a1179b6c1a7ea221bf0c`  
+**PR:** #597  
+**Resultado:** auditoria aprovada; A-01, A-02 e o defeito adicional do comparador estão corrigidos e cobertos.
+
+### Fechamento dos achados
+
+| Achado | Correção final | Evidência | Estado |
+|---|---|---|---|
+| A-01 — sintaxe inválida no comparador | `REQUIRED_FUNCTIONAL_FIELDS` reescrito com sintaxe Python válida | `audit-tests` executa compile/import e regressões do comparador | Resolvido |
+| A-02 — campos semânticos/identidade não obrigatórios | Tornados obrigatórios `semantic.trait_ids`, `semantic.contract_hash`, `native.decision_hashes` e `native.next_hashes` | Teste parametrizado remove individualmente cada campo de todos os três relatórios e exige falha | Resolvido |
+| A-03 — cardinalidade de hashes comparada incorretamente | O comparador agora verifica quantidade de valores disponíveis e igualdade do conjunto, sem confundir quantidade de hashes com quantidade de hashes distintos | Testes de paridade, divergência de reward hash e ausência parcial | Resolvido |
+
+A correção A-03 evitou um falso `not_comparable`: três relatórios com hashes idênticos eram classificados incorretamente porque o código comparava o tamanho do conjunto de hashes únicos com o número de relatórios. A implementação atual primeiro verifica se todos os relatórios forneceram o valor e, então, compara se os valores disponíveis são iguais.
+
+### CI completo no HEAD validado
+
+Os quatro workflows do PR #597 foram consultados individualmente e concluíram com sucesso no mesmo HEAD `2a3d07b57e073382d757a1179b6c1a7ea221bf0c`:
+
+- `audit-tests`: success.
+- `native-strategic-tests`: success.
+- `build-and-test`: success; a suíte CTest, integração nativa/PPO, smoke de treinamento/checkpoint e bateria multi-seed concluíram. A etapa de comparação de performance foi skipped por ser reservada ao workflow manual.
+- `combat-address-undefined-sanitizers`: success.
+
+### Conclusão e limite de escopo
+
+A auditoria independente do código atual está **aprovada para encerrar #601**. A revisão da cadeia Engine → NativeDecisionBatch/Decision Context → bindings → Policy → Rollout → GAE → PPO → Trainer não encontrou reconstrução Python de fatos autoritativos no hot path. As cópias para agregação do batch, buffers persistentes de Rollout, gathers de minibatch, GAE e métricas terminais permanecem documentadas como custos de fronteira/algoritmo, sem serem classificados incorretamente como zero-copy ponta a ponta.
+
+As nove ações, os carriers, a identidade/hash v8, masks, eventos, rewards, dones, auto-reset, checkpoint update-boundary, testes integrados e exceções semânticas indisponíveis permanecem cobertos pela matriz de rastreabilidade em `native-decision-batch-final-audit.md`.
+
+**#610 está liberada como próxima etapa, mas o benchmark ainda não foi executado.** O workflow de comparação final foi skipped no evento de PR e deve ser executado separadamente em #610. Nenhum resultado de performance é inferido nesta auditoria.
