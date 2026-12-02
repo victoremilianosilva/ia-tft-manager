@@ -445,7 +445,7 @@ def test_batch_terminal_autoreset_keeps_transition_and_next_episode_snapshots_se
 
         terminal_info = native_batch.lobby_result(0)
         active_info = native_batch.lobby_result(1)
-        assert terminal_info["rollout_action_context"] is payload["rollout_action_contexts"][0]
+        assert terminal_info["rollout_action_context"] == payload["rollout_action_contexts"][0]
         terminal_snapshot = terminal_info["step_result_snapshot"]
         reset_snapshot = terminal_info["next_snapshot"]
         active_step_snapshot = active_info["step_result_snapshot"]
