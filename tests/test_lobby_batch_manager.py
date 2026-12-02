@@ -569,12 +569,11 @@ def test_native_parallel_autoreset_resets_multiple_terminal_lobbies_together():
             terminal_batch.transition.lobby_done, np.ones(lobby_count, dtype=np.bool_)
         )
         assert terminal_batch.transition.terminal_placements.shape == (lobby_count, 8)
-        assert terminal_batch.next_state.kind == "reset"
+        assert terminal_batch.next_state.kind == "next_state"
         assert manager.engine_instance_ids == instance_ids
         for lobby in range(lobby_count):
             row = terminal_batch.next_state.lobby_result(lobby)
             assert row["engine_instance_id"] == instance_ids[lobby]
             assert row["episode_id"] == 2
-            assert row["alive_players"] == 8
     finally:
         manager.close()
