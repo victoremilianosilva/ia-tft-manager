@@ -99,3 +99,11 @@ Final CI must be green on the exact audit head after the added native equip/craf
 | Checkpoint state | Trainer update boundary | Versioned checkpoint lineage, action/mask/semantic/reward/native-input/resume contracts | Policy/optimizer/scheduler/RNG/update payload; no Engine bytes | Trainer restores at next update with fresh native lobbies |
 
 The more detailed existing matrices remain the canonical field-family references: docs/architecture/native-ppo-input-batch.md (Producer-to-consumer matrix) and docs/architecture/semantic-v8-native-projection.md (Field-to-consumer matrix). This audit adds the action/event/terminal/checkpoint crosswalk and records the deliberate unavailable semantic fields above.
+## Deliberately retained cold-path / test-oracle surfaces
+
+- semantic_observation.py still contains project_native_player_state and build_semantic_batch as a reference oracle for parity tests, not as a Trainer fallback. Trainer requires NativePPOInputBatch and fails closed when the native producer is absent/invalid. tests/test_semantic_native_projection.py compares Engine-produced v8 carriers against the independent reference projection; this is intentional differential coverage, not a production state reconstruction.
+- cpp_lobby_env.py keeps get_public_state and get_audit_snapshot for public/diagnostic consumers. NativeDecisionBatch mapping accessors (lobby_result, action_context and step_to_dict) remain explicit inspection APIs; PPO requests capture_audit_snapshot=false and does not use them.
+- Legacy strategy snapshot accessors remain outside the Trainer hot path; Viewer consumes the dedicated viewer strategy snapshot API. They are not used to rebuild policy features.
+- NativePPOInputBatch iterates the fixed set of seven item-block descriptors to validate shape/stride and create tensor views; it does not loop over players or reconstruct item facts.
+- Rollout performs compact identity/hash shape and provenance checks. Trainer's per-lobby Python work is restricted to terminal rows and update-level scalar metrics; Engine simulation and event production remain native.
+- No references to get_player_liveness, _flatten_masks or env_method remain in Trainer/vector environment production files.
