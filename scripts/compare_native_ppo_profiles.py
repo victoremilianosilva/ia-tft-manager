@@ -50,9 +50,10 @@ TIMING_METRICS = (
 )
 PERCENTILES = ("median_ms", "p95_ms", "p99_ms")
 FUNCTIONAL_FIELDS = (
-    "actions", "rewards", "dones", "observations", "values", "masks",
+    "actions", "rewards", "dones", "obs", "values", "masks",
+    "advantages", "returns", "trajectory_valid", "optimization_valid",
     "semantic.numeric", "semantic.champion_ids", "semantic.trait_ids",
-    "semantic.contract_hash",
+    "semantic.contract_hash", "native.decision_hashes", "native.next_hashes",
 )
 REQUIRED_FUNCTIONAL_FIELDS = ("actions", "rewards", "dones")
 
