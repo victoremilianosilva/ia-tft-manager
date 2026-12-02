@@ -2424,16 +2424,33 @@ public:
             if (engines_.size() - 1 > std::numeric_limits<std::uint64_t>::max() - *base_seed)
                 throw py::value_error("Offsets de seed por lobby excedem uint64.");
         }
-        std::vector<tft::ResetResult> results;
-        results.reserve(engines_.size());
-        for (std::size_t i = 0; i < engines_.size(); ++i) {
-            std::optional<std::uint64_t> lobby_seed;
-            if (base_seed) lobby_seed = *base_seed + static_cast<std::uint64_t>(i);
-            results.push_back(engines_[i]->reset(lobby_seed, capture_audit_snapshot));
+        try {
+            std::vector<std::optional<tft::ResetResult>> indexed_results(engines_.size());
+            std::vector<std::exception_ptr> failures(engines_.size());
+            for_each_lobby([&](std::size_t lobby) {
+                try {
+                    std::optional<std::uint64_t> lobby_seed;
+                    if (base_seed) lobby_seed = *base_seed + static_cast<std::uint64_t>(lobby);
+                    indexed_results[lobby].emplace(
+                        engines_[lobby]->reset(lobby_seed, capture_audit_snapshot));
+                } catch (...) {
+                    failures[lobby] = std::current_exception();
+                }
+            });
+            rethrow_first_failure(failures);
+            std::vector<tft::ResetResult> results;
+            results.reserve(indexed_results.size());
+            for (auto& result : indexed_results) {
+                if (!result) throw std::runtime_error("Worker terminou sem publicar ResetResult.");
+                results.push_back(std::move(*result));
+            }
+            auto batch = std::make_shared<NativeDecisionBatch>(std::move(results));
+            has_reset_ = true;
+            return batch;
+        } catch (...) {
+            has_reset_ = false;
+            throw;
         }
-        has_reset_ = true;
-        try { return std::make_shared<NativeDecisionBatch>(std::move(results)); }
-        catch (...) { has_reset_ = false; throw; }
     }
 
     std::shared_ptr<NativeDecisionBatch> step(const std::vector<std::vector<std::vector<std::int32_t>>>& batch_actions, bool capture_audit_snapshot = true) {
@@ -2517,11 +2534,19 @@ public:
         std::vector<std::uint8_t> terminal_rows(engines_.size(), 0);
         std::vector<std::optional<tft::ResetResult>> reset_results(engines_.size());
         try {
-            for (std::size_t lobby = 0; lobby < engines_.size(); ++lobby) {
-                if (!done_values[lobby]) continue;
-                terminal_rows[lobby] = 1;
-                reset_results[lobby] = engines_[lobby]->reset(std::nullopt, capture_audit_snapshot);
-            }
+            std::vector<std::exception_ptr> failures(engines_.size());
+            for (std::size_t lobby = 0; lobby < engines_.size(); ++lobby)
+                terminal_rows[lobby] = done_values[lobby] ? 1 : 0;
+            for_each_lobby([&](std::size_t lobby) {
+                if (!terminal_rows[lobby]) return;
+                try {
+                    reset_results[lobby] = engines_[lobby]->reset(
+                        std::nullopt, capture_audit_snapshot);
+                } catch (...) {
+                    failures[lobby] = std::current_exception();
+                }
+            });
+            rethrow_first_failure(failures);
             auto next_state = std::make_shared<NativeDecisionBatch>(
                 *transition, std::move(reset_results), terminal_rows);
             return std::make_shared<NativeAutoResetBatch>(std::move(transition), std::move(next_state));
@@ -2566,31 +2591,39 @@ public:
         has_reset_ = false;
     }
 private:
+    template <typename Function>
+    void for_each_lobby(Function&& function) {
+        const bool sidecar_requires_serial = std::any_of(
+            engines_.begin(), engines_.end(),
+            [](const auto& engine) { return engine->has_strategic_audit_sidecar(); });
+        if (sidecar_requires_serial) {
+            for (std::size_t lobby = 0; lobby < engines_.size(); ++lobby) function(lobby);
+        } else {
+            workers_.parallel_for(engines_.size(), std::forward<Function>(function));
+        }
+    }
+
+    static void rethrow_first_failure(const std::vector<std::exception_ptr>& failures) {
+        for (const auto& failure : failures) {
+            if (failure) std::rethrow_exception(failure);
+        }
+    }
+
     std::vector<tft::StepResult> execute_steps(
         const std::vector<std::array<tft::PlayerAction, tft::kPlayersPerLobby>>& actions,
         bool capture_audit_snapshot
     ) {
         std::vector<std::optional<tft::StepResult>> indexed_results(engines_.size());
         std::vector<std::exception_ptr> failures(engines_.size());
-        const bool sidecar_requires_serial = std::any_of(
-            engines_.begin(), engines_.end(),
-            [](const auto& engine) { return engine->has_strategic_audit_sidecar(); });
-        const auto run_lobby = [&](std::size_t lobby) {
+        for_each_lobby([&](std::size_t lobby) {
             try {
                 indexed_results[lobby].emplace(
                     engines_[lobby]->step(actions[lobby], false, false, capture_audit_snapshot));
             } catch (...) {
                 failures[lobby] = std::current_exception();
             }
-        };
-        if (sidecar_requires_serial) {
-            for (std::size_t lobby = 0; lobby < engines_.size(); ++lobby) run_lobby(lobby);
-        } else {
-            workers_.parallel_for(engines_.size(), run_lobby);
-        }
-        for (const auto& failure : failures) {
-            if (failure) std::rethrow_exception(failure);
-        }
+        });
+        rethrow_first_failure(failures);
         std::vector<tft::StepResult> results;
         results.reserve(indexed_results.size());
         for (auto& result : indexed_results) {
