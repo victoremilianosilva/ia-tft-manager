@@ -16,7 +16,7 @@ def test_lobby_batch_manager_can_skip_full_audit_for_semantic_ppo_batches():
         assert reset_batch.kind == "reset"
         assert reset_batch.lobby_count == 2
         assert reset_batch.observations.shape[:2] == (2, 8)
-        with pytest.raises(RuntimeError, match="audit context was not captured"):
+        with pytest.raises(IndexError, match="Full native audit context is unavailable"):
             reset_batch.native_context(0)
 
         step_batch = manager.step(_pass_actions(2), capture_audit_snapshot=False)
@@ -24,7 +24,7 @@ def test_lobby_batch_manager_can_skip_full_audit_for_semantic_ppo_batches():
         assert step_batch.kind == "step"
         assert step_batch.rewards.shape == (2, 8)
         assert step_batch.action_masks.shape == (2, 8, 1280)
-        with pytest.raises(RuntimeError, match="audit context was not captured"):
+        with pytest.raises(IndexError, match="Full native audit context is unavailable"):
             step_batch.native_context(0)
 
         # PPO's semantic projection and factual event carriers remain available
