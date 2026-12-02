@@ -21,33 +21,20 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from cpp_lobby_env import CppTFTLobbyWrapper
-from engine_contracts import ActionType
-from action_contract import (
-    ACTION_CONTRACT_ID, ACTION_CONTRACT_VERSION, ACTION_CONTRACT_HASH,
-    MASK_CONTRACT_ID, MASK_CONTRACT_VERSION, MASK_CONTRACT_HASH,
-    MASK_SNAPSHOT_HASH_ALGORITHM, hash_mask_rows,
+from cpp_lobby_env import CppTFTLobbyWrapper, _NativeLobbyBatchManager
+from vector_lobby_env import LobbyVectorEnv
+from native_ppo_input import (
+    NativePPOInputBatch,
+    build_native_rollout_transition_metadata,
 )
+from engine_contracts import ActionType, PLAYERS_PER_LOBBY
 from policy import TFTPolicy
+from action_contract import ACTION_DIMS
 from ppo import PPOTrainer
 from rollout import RolloutBuffer
-from economy_finetuning.scenario_generator import (
-    SCENARIOS, decode_semantic_observation, matching_scenarios, shaped_action_reward,
-)
+from economy_finetuning.scenario_generator import SCENARIOS, scenario_match_matrix
 from economy_finetuning.chain_manager import check_scenario, record_training
-from scripts.evaluate_checkpoints import native_semantic_state_for_players
-from semantic_observation import catalog_identity
-
-ACTION_DIMS = [9, 5, 9, 28, 28, 28]
-MASK_SHAPES = {
-    "type_mask": (9,), "shop_mask": (5,), "bench_source_mask": (9,),
-    "board_target_mask": (28,), "board_source_mask": (28,),
-    "board_move_target_masks": (28, 28), "bench_move_source_mask": (9,),
-    "bench_to_board_target_masks": (9, 28), "item_inventory_mask": (9,),
-    "item_component_first_mask": (10,), "item_component_pair_masks": (10, 10),
-    "item_target_mask": (37,),
-}
-
+from semantic_observation import catalog_identity, build_semantic_state_checkpoint_contract
 
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
@@ -79,66 +66,15 @@ def _load_checkpoint(path: Path, obs_dim: int, device: torch.device, catalog_map
     checkpoint = torch.load(path, map_location=device, weights_only=False)
     from economy_finetuning.paired_evaluator import validate_evaluation_checkpoint_contracts
     validate_evaluation_checkpoint_contracts(checkpoint, catalog_map)
-    state = checkpoint.get("policy", checkpoint)
+    state = checkpoint.get("policy")
+    if not isinstance(state, dict) or not state:
+        raise ValueError("Checkpoint de fine-tuning deve conter policy no formato nativo atual.")
     policy = TFTPolicy(
         obs_dim, ACTION_DIMS,
         semantic_vocab_size=catalog_identity(catalog_map)["vocab_size"],
-        require_semantic_state=True,
     ).to(device)
-    migrated = policy.load_compatible_state_dict(state)
-    return checkpoint, policy, migrated
-
-
-def _flatten_masks(raw_masks, device):
-    flattened = {}
-    if not raw_masks:
-        raise ValueError("É necessário ao menos um conjunto de máscaras.")
-    for name, shape in MASK_SHAPES.items():
-        values = []
-        for player_id, player_mask in enumerate(raw_masks):
-            array = np.asarray(player_mask[name])
-            if array.shape != shape:
-                raise ValueError(f"Máscara {name} inválida no jogador {player_id}: {array.shape} != {shape}")
-            if not np.isfinite(array).all() or not np.isin(array, [0, 1]).all():
-                raise ValueError(f"Máscara {name} contém valores inválidos")
-            values.append(array.astype(np.bool_, copy=False))
-        flattened[name] = torch.as_tensor(np.asarray(values), dtype=torch.bool, device=device)
-    invalid = ~flattened["type_mask"].any(dim=1)
-    if invalid.any():
-        flattened["type_mask"][invalid] = False
-        flattened["type_mask"][invalid, int(ActionType.PASS)] = True
-    return flattened
-
-
-def _actions_to_native(actions: np.ndarray):
-    result = []
-    for row in actions:
-        kind = int(row[0])
-        if kind == int(ActionType.EQUIP_FROM_INVENTORY):
-            result.append({"type": kind, "item_slot": int(row[1]), "item_target": int(row[2])})
-        elif kind == int(ActionType.CRAFT_AND_EQUIP):
-            result.append({
-                "type": kind, "component_first": int(row[1]),
-                "component_second": int(row[2]), "item_target": int(row[3]),
-            })
-        else:
-            result.append({
-                "type": kind, "shop_slot": int(row[1]), "bench_slot": int(row[2]),
-                "board_target": int(row[3]), "board_source": int(row[4]),
-                "board_move_target": int(row[5]),
-            })
-    return result
-
-
-def _individual_dones(info, lobby_done: bool):
-    players = info.get("players", [])
-    dones = np.asarray(
-        [not bool(players[i].get("alive", True)) if i < len(players) else False for i in range(8)],
-        dtype=np.float32,
-    )
-    if lobby_done:
-        dones[:] = 1.0
-    return dones
+    policy.load_state_dict(state, strict=True)
+    return checkpoint, policy
 
 
 def _type_probabilities(policy, observations, masks, semantic_state):
@@ -147,56 +83,6 @@ def _type_probabilities(policy, observations, masks, semantic_state):
         logits = policy.type_head(features)
         logits = policy._mask_logits(logits, masks["type_mask"])
         return torch.softmax(logits, dim=-1).cpu().numpy()
-
-
-def _rollout_snapshot_metadata(semantic_state, next_semantic_state, masks, action_traces, action_outcome_events):
-    """Bind one fine-tuning transition to its native decision/result/next snapshots."""
-    decision_rows = semantic_state.get("snapshot_metadata")
-    next_rows = next_semantic_state.get("snapshot_metadata")
-    if (
-        not isinstance(decision_rows, list) or len(decision_rows) != 8
-        or not isinstance(next_rows, list) or len(next_rows) != 8
-        or not isinstance(action_traces, (list, tuple)) or len(action_traces) != 8
-        or not isinstance(action_outcome_events, (list, tuple)) or len(action_outcome_events) != 8
-    ):
-        raise RuntimeError("Fine-tuning requires eight aligned native semantic/action-trace rows.")
-
-    mask_hashes = hash_mask_rows(masks)
-    decision_metadata = []
-    result_metadata = []
-    next_metadata = []
-    contract_fields = {
-        "action_contract_id": ACTION_CONTRACT_ID,
-        "action_contract_version": ACTION_CONTRACT_VERSION,
-        "action_contract_hash": ACTION_CONTRACT_HASH,
-        "mask_contract_id": MASK_CONTRACT_ID,
-        "mask_contract_version": MASK_CONTRACT_VERSION,
-        "mask_contract_hash": MASK_CONTRACT_HASH,
-    }
-    for player_id, (decision, next_row, trace, event, mask_hash) in enumerate(
-        zip(decision_rows, next_rows, action_traces, action_outcome_events, mask_hashes)
-    ):
-        decision_row = dict(decision)
-        decision_row.update(contract_fields)
-        decision_row["mask_snapshot_hash"] = mask_hash
-        decision_row["mask_snapshot_hash_algorithm"] = MASK_SNAPSHOT_HASH_ALGORITHM
-        result_row = dict(next_row)
-        result_row["action_trace"] = dict(trace)
-        result_row["action_outcome_event"] = dict(event)
-        if result_row["action_trace"].get("player_id") != player_id:
-            raise RuntimeError("Native action trace is not aligned with its player row.")
-        if (
-            result_row["action_outcome_event"].get("player_id") != player_id
-            or result_row["action_outcome_event"].get("engine_instance_id") != decision_row.get("engine_instance_id")
-            or result_row["action_outcome_event"].get("episode_id") != decision_row.get("episode_id")
-            or result_row["action_outcome_event"].get("source_player_decision_sequence") != decision_row.get("player_decision_sequence")
-            or result_row["action_outcome_event"].get("outcome_player_decision_sequence") != result_row.get("player_decision_sequence")
-        ):
-            raise RuntimeError("Native ActionOutcomeEvent is not aligned with its decision/result player row.")
-        decision_metadata.append(decision_row)
-        result_metadata.append(result_row)
-        next_metadata.append(dict(next_row))
-    return decision_metadata, result_metadata, next_metadata
 
 
 def _freeze_non_target_heads(policy, trainable_heads):
@@ -259,6 +145,7 @@ def run(args):
             f"Cenário não treinável ou inexistente: {args.scenario}. "
             "Escolha um ID marcado como TREINÁVEL em SCENARIOS.md."
         )
+    selected_scenario_index = SCENARIOS.index(selected_scenario)
     random.seed(args.seed)
     np.random.seed(args.seed)
     torch.manual_seed(args.seed)
@@ -300,15 +187,27 @@ def run(args):
     logs_dir.mkdir(parents=True, exist_ok=True)
     reports_dir.mkdir(parents=True, exist_ok=True)
 
-    env = CppTFTLobbyWrapper(seed=args.seed)
+    item_catalog = ROOT / "data" / "itens.json"
+    manager = _NativeLobbyBatchManager(1, args.seed, "", str(item_catalog))
+    env = LobbyVectorEnv(
+        [lambda: CppTFTLobbyWrapper(
+            seed=args.seed,
+            item_catalog_path=str(item_catalog),
+            native_engine=manager.engine(0),
+        )],
+        batch_manager=manager,
+    )
     writer = None
     try:
-        observations = env.reset(seed=args.seed)
-        if observations.ndim != 2 or observations.shape[0] != 8:
-            raise ValueError(f"Shape de observação nativo inesperado: {observations.shape}")
-        obs_dim = int(observations.shape[-1])
-        catalog_map = env.get_champion_id_map()
-        original_checkpoint, policy, migrated = _load_checkpoint(
+        env.reset(seed=args.seed, return_observations=False)
+        catalog_map = env.envs[0].get_champion_id_map()
+        semantic_contract = build_semantic_state_checkpoint_contract(catalog_map)
+        initial_payload = env.native_ppo_input(catalog_map, semantic_contract["sha256"])
+        if initial_payload is None:
+            raise RuntimeError("Native PPO input indisponível após o reset agregado.")
+        current_input = NativePPOInputBatch.from_native_payload(initial_payload, device)
+        obs_dim = int(current_input.observations.shape[-1])
+        original_checkpoint, policy = _load_checkpoint(
             checkpoint_path, obs_dim, device, catalog_map
         )
         original_policy = copy.deepcopy(policy).eval()
@@ -364,7 +263,6 @@ def run(args):
                 "min_scenario_transitions": args.min_scenario_transitions,
                 "device": str(device),
             },
-            "checkpoint_migrated": bool(migrated),
             "observation_dim": obs_dim,
             "action_dims": ACTION_DIMS,
             "trainable_parameters": trainable_names,
@@ -393,26 +291,23 @@ def run(args):
         decision_path = logs_dir / "decision_trace.jsonl"
         scenario_path = logs_dir / "scenario_results.jsonl"
         update_path = logs_dir / "training_metrics.jsonl"
-        last_done = np.zeros(8, dtype=np.float32)
+        last_done = np.zeros(PLAYERS_PER_LOBBY, dtype=np.float32)
         global_step = 0
         optimizer_steps_total = 0
         selected_scenario_transitions_total = 0
 
         for update in range(1, args.updates + 1):
             rollout = RolloutBuffer(
-                args.rollout_steps, 8, obs_dim, 6, device,
-                mask_shapes=MASK_SHAPES, require_semantic_state=True,
+                args.rollout_steps, PLAYERS_PER_LOBBY, obs_dim, 6, device,
             )
             matched_transitions = 0
-            episode_reward = np.zeros(8, dtype=np.float64)
+            episode_reward = np.zeros(PLAYERS_PER_LOBBY, dtype=np.float64)
 
             for step in range(args.rollout_steps):
-                raw_masks = env.get_action_masks()
-                masks = _flatten_masks(raw_masks, device)
-                obs_tensor = torch.as_tensor(observations, dtype=torch.float32, device=device)
-                semantic_state = native_semantic_state_for_players(
-                    env, list(range(8)), catalog_map, device
-                )
+                ppo_input = current_input
+                obs_tensor = ppo_input.observations
+                masks = ppo_input.masks
+                semantic_state = ppo_input.semantic_state
                 with torch.no_grad():
                     actions, logprobs, _, values = policy.get_action_and_value(
                         obs_tensor, masks=masks, deterministic=False,
@@ -426,92 +321,109 @@ def run(args):
                         obs_tensor, masks=masks, deterministic=True,
                         semantic_state=semantic_state,
                     )
-                action_array = actions.cpu().numpy().astype(np.int64)
+                action_array = np.ascontiguousarray(actions.detach().cpu().numpy(), dtype=np.int64)
+                action_batch = np.ascontiguousarray(action_array.reshape(1, PLAYERS_PER_LOBBY, 6))
                 reference_array = reference_actions.cpu().numpy().astype(np.int64)
                 candidate_greedy_array = candidate_greedy_actions.cpu().numpy().astype(np.int64)
                 candidate_type_probs = _type_probabilities(policy, obs_tensor, masks, semantic_state)
                 reference_type_probs = _type_probabilities(original_policy, obs_tensor, masks, semantic_state)
 
-                shaped_rewards = []
-                valid = []
-                for player_id in range(8):
-                    state = decode_semantic_observation(semantic_state, player_id=player_id)
-                    action_type = int(action_array[player_id, 0])
-                    shaping, matched_ids = shaped_action_reward(
-                        state, action_type, selected_scenario_id=selected_scenario.scenario_id
+                scenario_features, scenario_matches = scenario_match_matrix(semantic_state)
+                scenario_log_payload = torch.cat(
+                    (
+                        scenario_features,
+                        scenario_matches.T.to(dtype=scenario_features.dtype),
+                    ),
+                    dim=1,
+                ).detach().cpu().numpy()
+                scenario_feature_rows = scenario_log_payload[:, :7]
+                scenario_match_rows = scenario_log_payload[:, 7:].astype(np.bool_, copy=False)
+                valid = scenario_match_rows[:, selected_scenario_index]
+                scenario_match_counts = scenario_match_rows.sum(axis=0)
+                for scenario_index, scenario in enumerate(SCENARIOS):
+                    scenario_id = scenario.scenario_id
+                    total_matches[scenario_id] += int(scenario_match_counts[scenario_index])
+                    action_type_counts = np.bincount(
+                        action_array[scenario_match_rows[:, scenario_index], 0],
+                        minlength=ACTION_DIMS[0],
                     )
-                    shaped_rewards.append(shaping)
-                    trainable_match = selected_scenario.matches(state)
-                    valid.append(trainable_match)
-                    for scenario_id in matched_ids:
-                        total_matches[scenario_id] += 1
-                        action_name = ActionType(action_type).name
-                        action_counts[scenario_id][action_name] = action_counts[scenario_id].get(action_name, 0) + 1
+                    for action_type_index in np.flatnonzero(action_type_counts):
+                        action_name = ActionType(int(action_type_index)).name
+                        action_counts[scenario_id][action_name] = (
+                            action_counts[scenario_id].get(action_name, 0)
+                            + int(action_type_counts[action_type_index])
+                        )
+
+                identities = semantic_state["identities"]
+                for player_row in range(PLAYERS_PER_LOBBY):
+                    identity = identities[player_row]
+                    if not isinstance(identity, dict):
+                        raise RuntimeError("Native scenario identity row is invalid.")
+                    player_id = int(identity["player_id"])
+                    matched_ids = [
+                        SCENARIOS[int(index)].scenario_id
+                        for index in np.flatnonzero(scenario_match_rows[player_row])
+                    ]
                     _write_jsonl(decision_path, {
                         "step": global_step, "update": update, "lobby_seed": args.seed,
-                        "player_id": player_id, "state": state,
+                        "player_id": player_id,
+                        "semantic_global_features": scenario_feature_rows[player_row].tolist(),
                         "scenario_ids": matched_ids,
-                        "original_action": reference_array[player_id].tolist(),
-                        "finetuned_action": candidate_greedy_array[player_id].tolist(),
-                        "training_action": action_type,
-                        "original_type_probabilities": reference_type_probs[player_id].round(7).tolist(),
-                        "finetuned_type_probabilities": candidate_type_probs[player_id].round(7).tolist(),
+                        "original_action": reference_array[player_row].tolist(),
+                        "finetuned_action": candidate_greedy_array[player_row].tolist(),
+                        "training_action": int(action_array[player_row, 0]),
+                        "original_type_probabilities": reference_type_probs[player_row].round(7).tolist(),
+                        "finetuned_type_probabilities": candidate_type_probs[player_row].round(7).tolist(),
                     })
 
-                next_observations, rewards, lobby_done, info = env.step(_actions_to_native(action_array))
-                next_semantic_state_for_transition = native_semantic_state_for_players(
-                    env, list(range(8)), catalog_map, device
+                _, rewards_raw, player_dones_raw, _ = env.step(
+                    action_batch, return_observations=False, return_infos=False,
                 )
-                (
-                    decision_snapshot_metadata,
-                    result_snapshot_metadata,
-                    next_snapshot_metadata,
-                ) = _rollout_snapshot_metadata(
-                    semantic_state, next_semantic_state_for_transition, masks,
-                    info.get("action_trace", []),
-                    info.get("action_outcome_events", []),
-                )
-                rewards = np.asarray(rewards, dtype=np.float32) + np.asarray(shaped_rewards, dtype=np.float32)
+                lobby_done = bool(env.get_lobby_done_batch()[0])
+                rewards = np.asarray(rewards_raw, dtype=np.float32).reshape(-1)
+                dones = np.asarray(player_dones_raw, dtype=np.float32).reshape(-1)
                 episode_reward += rewards
-                matched_transitions += int(sum(valid))
-                selected_scenario_transitions_total += int(sum(valid))
-                dones = _individual_dones(info, lobby_done)
+                matched_count = int(np.count_nonzero(valid))
+                matched_transitions += matched_count
+                selected_scenario_transitions_total += matched_count
 
-                rollout.add(
-                    obs_tensor, torch.as_tensor(action_array, dtype=torch.long, device=device),
-                    logprobs, torch.as_tensor(rewards, dtype=torch.float32, device=device),
-                    torch.as_tensor(dones, dtype=torch.float32, device=device), values,
-                    masks, valid=torch.as_tensor(valid, dtype=torch.bool, device=device),
-                    semantic_state=semantic_state,
-                    snapshot_metadata=decision_snapshot_metadata,
-                    result_snapshot_metadata=result_snapshot_metadata,
-                    next_snapshot_metadata=next_snapshot_metadata,
+                next_payload = env.native_ppo_input(catalog_map, semantic_contract["sha256"])
+                if next_payload is None:
+                    raise RuntimeError("Native auto-reset PPO input carrier is required after every step.")
+                next_input = NativePPOInputBatch.from_native_payload(next_payload, device)
+                native_transition_metadata = build_native_rollout_transition_metadata(
+                    ppo_input, next_input
                 )
-                observations = next_observations
+                rollout.add(
+                    obs_tensor,
+                    torch.as_tensor(action_array, dtype=torch.long, device=device),
+                    logprobs,
+                    torch.as_tensor(rewards, dtype=torch.float32, device=device),
+                    torch.as_tensor(dones, dtype=torch.float32, device=device),
+                    values,
+                    masks,
+                    trajectory_valid=torch.ones(PLAYERS_PER_LOBBY, dtype=torch.bool, device=device),
+                    optimization_valid=torch.as_tensor(valid, dtype=torch.bool, device=device),
+                    semantic_state=semantic_state,
+                    native_metadata=native_transition_metadata,
+                )
                 last_done = dones
                 global_step += 1
+                current_input = next_input
 
                 if lobby_done:
+                    terminal_info = env.get_terminal_lobby_snapshot(0)
                     _write_jsonl(scenario_path, {
                         "update": update, "step": global_step, "seed": args.seed,
                         "episode_rewards": episode_reward.tolist(),
                         "scenario_matches": total_matches,
-                        "terminal_state": info.get("final_state", info.get("players", [])),
+                        "terminal_state": terminal_info["players"],
                     })
-                    observations = env.reset(seed=args.seed + global_step)
-                    # Keep terminal dones for GAE bootstrap at the rollout boundary.
+                    # LobbyVectorEnv already auto-resets terminal lobbies.
                     episode_reward.fill(0.0)
 
-            next_masks = _flatten_masks(env.get_action_masks(), device)
-            next_semantic_state = native_semantic_state_for_players(
-                env, list(range(8)), catalog_map, device
-            )
             with torch.no_grad():
-                next_value = policy.get_value(
-                    torch.as_tensor(observations, dtype=torch.float32, device=device),
-                    masks=next_masks,
-                    semantic_state=next_semantic_state,
-                )
+                next_value = policy.get_value(native_input=current_input)
             rollout.compute_returns_and_advantages(
                 next_value, torch.as_tensor(last_done, dtype=torch.float32, device=device),
                 gamma=0.99, gae_lambda=0.95,

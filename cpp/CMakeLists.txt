@@ -5,6 +5,8 @@ project(tft_combat_engine
     LANGUAGES CXX
 )
 
+find_package(Threads REQUIRED)
+
 # =========================================================
 # Configuração global
 # =========================================================
@@ -248,7 +250,7 @@ if(EXISTS "${TFT_LOBBY_SOURCE}")
 
     target_link_libraries(
         tft_engine
-        PRIVATE nlohmann_json::nlohmann_json
+        PRIVATE nlohmann_json::nlohmann_json Threads::Threads
     )
 
     configure_tft_module(tft_engine)
@@ -286,6 +288,12 @@ endif()
 include(CTest)
 
 if(BUILD_TESTING)
+
+    add_executable(test_native_worker_pool tests/test_native_worker_pool.cpp)
+    configure_tft_module(test_native_worker_pool)
+    enable_tft_test_assertions(test_native_worker_pool)
+    target_link_libraries(test_native_worker_pool PRIVATE Threads::Threads)
+    add_test(NAME native_worker_pool COMMAND test_native_worker_pool)
 
     # NativeDecisionContext: immutable typed view over one correlated snapshot.
     add_executable(

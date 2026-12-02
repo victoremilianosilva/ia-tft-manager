@@ -2,6 +2,7 @@
 import torch
 
 from policy import TFTPolicy
+from semantic_fixtures import semantic_policy_state
 
 def _complete_mask_bundle(masks, batch_size, device="cpu"):
     """Build full native mask snapshots for focused Policy unit fixtures."""
@@ -27,8 +28,9 @@ def _complete_mask_bundle(masks, batch_size, device="cpu"):
 
 def _fixture():
     torch.manual_seed(781)
-    policy = TFTPolicy(obs_dim=162, action_dims=[9, 5, 9, 28, 28, 28], hidden_size=64, require_semantic_state=False)
-    obs = torch.randn(2, 162)
+    policy = TFTPolicy(obs_dim=1, action_dims=[9, 5, 9, 28, 28, 28], hidden_size=64)
+    obs = torch.zeros(2, 1, dtype=torch.float32)
+    semantic_state = semantic_policy_state(2)
     masks = {
         "type_mask": torch.zeros(2, 9, dtype=torch.bool),
         "shop_mask": torch.ones(2, 5, dtype=torch.bool),
@@ -42,16 +44,16 @@ def _fixture():
     masks = _complete_mask_bundle(masks, obs.shape[0])
     masks["type_mask"][0, 0] = True  # BUY
     masks["type_mask"][1, 4] = True  # MOVE_BOARD
-    return policy.eval(), obs, masks
+    return policy.eval(), obs, masks, semantic_state
 
 
 def test_diagnostics_do_not_change_deterministic_actions_or_values():
-    policy, obs, masks = _fixture()
+    policy, obs, masks, semantic_state = _fixture()
     weights_before = {name: value.detach().clone() for name, value in policy.state_dict().items()}
     with torch.inference_mode():
-        normal = policy.get_action_and_value(obs, masks=masks, deterministic=True)
+        normal = policy.get_action_and_value(obs, masks=masks, deterministic=True, semantic_state=semantic_state)
         diagnostic = policy.get_action_and_value_with_diagnostics(
-            obs, masks=masks, deterministic=True
+            obs, masks=masks, deterministic=True, semantic_state=semantic_state
         )
     for expected, actual in zip(normal, diagnostic[:4]):
         assert torch.equal(expected, actual)
@@ -69,46 +71,44 @@ def test_diagnostics_do_not_change_deterministic_actions_or_values():
 
 
 def test_diagnostics_do_not_consume_extra_rng_in_stochastic_mode():
-    policy, obs, masks = _fixture()
+    policy, obs, masks, semantic_state = _fixture()
     torch.manual_seed(9912)
     with torch.inference_mode():
-        normal = policy.get_action_and_value(obs, masks=masks, deterministic=False)
+        normal = policy.get_action_and_value(obs, masks=masks, deterministic=False, semantic_state=semantic_state)
     torch.manual_seed(9912)
     with torch.inference_mode():
         diagnostic = policy.get_action_and_value_with_diagnostics(
-            obs, masks=masks, deterministic=False
+            obs, masks=masks, deterministic=False, semantic_state=semantic_state
         )
     for expected, actual in zip(normal, diagnostic[:4]):
         assert torch.equal(expected, actual)
 
 
-def test_viewer_validates_critic_mask_checkpoint_identity_without_breaking_legacy():
+def test_viewer_requires_current_critic_mask_checkpoint_identity():
     import pytest
     from action_contract import build_critic_mask_input_checkpoint_contract
     from viewer.session import _validate_critic_mask_checkpoint_payload
 
-    legacy_state = {"value_head.weight": torch.zeros(1, 32)}
-    _validate_critic_mask_checkpoint_payload({}, legacy_state)
-
-    new_state = {
+    state = {
         "value_head.weight": torch.zeros(1, 96),
         "critic_mask_encoder.weight": torch.zeros(64, 1280),
         "critic_mask_encoder.bias": torch.zeros(64),
     }
     contract = build_critic_mask_input_checkpoint_contract()
     _validate_critic_mask_checkpoint_payload(
-        {"critic_mask_input_contract": contract}, new_state
+        {"critic_mask_input_contract": contract}, state
     )
 
-    with pytest.raises(ValueError, match="sem critic_mask_input_contract"):
-        _validate_critic_mask_checkpoint_payload({}, new_state)
+    with pytest.raises(ValueError, match="obrigatório"):
+        _validate_critic_mask_checkpoint_payload({}, state)
     with pytest.raises(ValueError, match="não contém"):
         _validate_critic_mask_checkpoint_payload(
-            {"critic_mask_input_contract": contract}, legacy_state
+            {"critic_mask_input_contract": contract},
+            {"value_head.weight": torch.zeros(1, 96)},
         )
 
 
-def test_viewer_validates_semantic_projection_contract_and_catalog_identity():
+def test_viewer_requires_complete_semantic_projection_and_exact_catalog_identity():
     import pytest
     from semantic_observation import build_semantic_state_checkpoint_contract
     from viewer.session import _validate_semantic_checkpoint_payload
@@ -126,17 +126,72 @@ def test_viewer_validates_semantic_projection_contract_and_catalog_identity():
     _validate_semantic_checkpoint_payload(
         {"semantic_state_contract": contract}, state, catalog
     )
-    with pytest.raises(ValueError, match="semantic_state_contract"):
+    with pytest.raises(ValueError, match="obrigatório"):
         _validate_semantic_checkpoint_payload({}, state, catalog)
-    with pytest.raises(ValueError, match="Viewer exige checkpoint semântico v6"):
-        _validate_semantic_checkpoint_payload({}, {}, catalog)
     partial_state = dict(state)
     partial_state.pop("semantic_encoder.2.bias")
-    with pytest.raises(ValueError, match="parcial"):
+    with pytest.raises(ValueError, match="completo"):
         _validate_semantic_checkpoint_payload(
             {"semantic_state_contract": contract}, partial_state, catalog
         )
     with pytest.raises(ValueError, match="catalog"):
         _validate_semantic_checkpoint_payload(
             {"semantic_state_contract": contract}, state, {"TFT_Example": 8}
+        )
+
+
+def test_viewer_accepts_only_a_complete_native_checkpoint_lineage():
+    import pytest
+    from action_contract import (
+        build_action_mask_checkpoint_contract,
+        build_critic_mask_input_checkpoint_contract,
+    )
+    from checkpoint_contract import (
+        build_checkpoint_lineage_contract,
+        build_native_ppo_input_contract,
+    )
+    from reward_contract import build_reward_checkpoint_contract
+    from semantic_observation import (
+        build_semantic_state_checkpoint_contract,
+        catalog_identity,
+    )
+    from viewer.session import _validate_viewer_checkpoint_payload
+
+    catalog = {"TFT_Example": 7}
+    policy = TFTPolicy(
+        obs_dim=1,
+        action_dims=[9, 5, 9, 28, 28, 28],
+        hidden_size=32,
+        semantic_vocab_size=catalog_identity(catalog)["vocab_size"],
+    )
+    state = policy.state_dict()
+    action_contract = build_action_mask_checkpoint_contract()
+    critic_contract = build_critic_mask_input_checkpoint_contract()
+    semantic_contract = build_semantic_state_checkpoint_contract(catalog)
+    native_contract = build_native_ppo_input_contract()
+    reward_contract = build_reward_checkpoint_contract()
+    payload = {
+        "policy": state,
+        "action_mask_contract": action_contract,
+        "critic_mask_input_contract": critic_contract,
+        "semantic_state_contract": semantic_contract,
+        "native_ppo_input_contract": native_contract,
+        "reward_contract": reward_contract,
+        "checkpoint_contract": build_checkpoint_lineage_contract(
+            state,
+            action_contract,
+            critic_contract,
+            semantic_contract,
+            reward_contract,
+            native_contract,
+        ),
+    }
+
+    _validate_viewer_checkpoint_payload(payload, state, catalog, policy.state_dict())
+
+    incomplete = dict(payload)
+    incomplete.pop("native_ppo_input_contract")
+    with pytest.raises(ValueError, match="native_ppo_input_contract"):
+        _validate_viewer_checkpoint_payload(
+            incomplete, state, catalog, policy.state_dict()
         )

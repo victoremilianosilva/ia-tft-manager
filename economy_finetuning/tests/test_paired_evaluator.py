@@ -5,50 +5,38 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from economy_finetuning.finetune import (
-    MASK_SHAPES, _flatten_masks, _load_checkpoint, _rollout_snapshot_metadata,
-)
+from cpp_lobby_env import CppTFTLobbyWrapper
+from economy_finetuning.finetune import _load_checkpoint
 from action_contract import (
-    MASK_SNAPSHOT_HASH_ALGORITHM,
+    ACTION_DIMS,
+    MASK_SHAPES,
     build_action_mask_checkpoint_contract,
     build_critic_mask_input_checkpoint_contract,
 )
 from reward_contract import build_reward_checkpoint_contract
-from policy import ACTION_DIMS, TFTPolicy
-from semantic_observation import (
-    SEMANTIC_ENTITY_SLOTS, SEMANTIC_NUMERIC_DIM, SEMANTIC_STATE_CONTRACT_ID,
-    catalog_identity, semantic_item_state_tensors, build_semantic_state_checkpoint_contract,
-)
-from rollout import RolloutBuffer
+from policy import TFTPolicy
+from semantic_observation import catalog_identity, build_semantic_state_checkpoint_contract
 from economy_finetuning.paired_evaluator import (
     aggregate_mirrored_runs,
     compare_final_metrics,
     extract_final_metrics,
     masks_sha256,
     mirrored_policy_variants,
+    run_match,
+    extract_terminal_metrics,
     validate_evaluation_checkpoint_contracts,
 )
 
 
 class PairedEvaluatorTests(unittest.TestCase):
-    def test_policy_subgroups_can_flatten_four_player_masks(self):
-        masks = [
-            {key: np.ones(shape, dtype=np.int8) for key, shape in MASK_SHAPES.items()}
-            for _ in range(4)
-        ]
-        flattened = _flatten_masks(masks, torch.device("cpu"))
-        self.assertEqual(flattened["type_mask"].shape[0], 4)
-
     def test_action_mask_hash_is_stable_and_detects_mask_changes(self):
-        masks = [
-            {"type_mask": [1, 0, 1], "bench_mask": [0, 1]},
-            {"type_mask": [0, 1, 0], "bench_mask": [1, 0]},
-        ]
+        packed_width = sum(int(np.prod(shape)) for shape in MASK_SHAPES.values())
+        masks = np.zeros((2, packed_width), dtype=np.bool_)
+        masks[0, 0] = True
+        masks[1, 1] = True
         self.assertEqual(masks_sha256(masks), masks_sha256(masks))
-        changed = [
-            {"type_mask": [1, 0, 1], "bench_mask": [0, 1]},
-            {"type_mask": [0, 1, 1], "bench_mask": [1, 0]},
-        ]
+        changed = masks.copy()
+        changed[1, 2] = True
         self.assertNotEqual(masks_sha256(masks), masks_sha256(changed))
 
     def test_terminal_ranking_and_fresh_audit_board_metrics_are_joined(self):
@@ -133,6 +121,81 @@ class PairedEvaluatorTests(unittest.TestCase):
         self.assertEqual(first_b.count("finetuned"), 4)
         self.assertNotEqual(first_a, next_a)
 
+    def test_terminal_metrics_use_transition_snapshot_not_auto_reset_snapshot(self):
+        class SnapshotHandle:
+            def to_dict(self):
+                return {"players": [
+                    {"player_id": 0, "board_power": 77, "board_quality_score": 0.81},
+                ]}
+
+        class NativeBatch:
+            num_envs = 1
+
+            def get_terminal_lobby_snapshot(self, lobby_index):
+                assert lobby_index == 0
+                return {
+                    "players": [
+                        {"player_id": player_id, "placement": None, "hp": 30 + player_id,
+                         "gold": 40, "level": 7}
+                        for player_id in range(8)
+                    ],
+                    "snapshot_kind": "step",
+                    "native_state_snapshot": SnapshotHandle(),
+                    "next_snapshot": {
+                        "snapshot_kind": "reset",
+                        "native_state_snapshot": {"players": [
+                            {"player_id": 0, "board_power": 999, "board_quality_score": 0.99},
+                        ]},
+                    },
+                }
+
+            def get_terminal_results_batch(self):
+                return (
+                    np.asarray([[1, 2, 3, 4, 5, 6, 7, 8]], dtype=np.int32),
+                    np.asarray([[0, 1, 2, 3, 4, 5, 6, 7]], dtype=np.int32),
+                    np.asarray([30], dtype=np.int32),
+                )
+
+        metrics = extract_terminal_metrics(NativeBatch(), 0)
+        player_zero = next(row for row in metrics if row["player_id"] == 0)
+        self.assertEqual(player_zero["placement"], 1)
+        self.assertEqual(player_zero["hp"], 30.0)
+        self.assertEqual(player_zero["board_power"], 77.0)
+        self.assertEqual(player_zero["board_quality_score"], 0.81)
+
+    def test_paired_match_consumes_native_ppo_carrier(self):
+        class PassPolicy:
+            def get_action_and_value(self, observations, *, masks, deterministic, semantic_state):
+                actions = torch.zeros(
+                    (observations.shape[0], len(ACTION_DIMS)),
+                    dtype=torch.long,
+                    device=observations.device,
+                )
+                actions[:, 0] = 6
+                return actions, None, None, None
+
+        probe = CppTFTLobbyWrapper(seed=4317)
+        try:
+            catalog_map = probe.get_champion_id_map()
+        finally:
+            probe.close()
+
+        result = run_match(
+            [PassPolicy() for _ in range(8)],
+            ["original"] * 8,
+            seed=4317,
+            max_steps=1,
+            device=torch.device("cpu"),
+            catalog_map=catalog_map,
+        )
+
+        self.assertFalse(result["completed"])
+        self.assertEqual(result["steps"], 1)
+        self.assertEqual(len(result["total_rewards"]), 8)
+        self.assertEqual(len(result["action_counts"]), 8)
+        self.assertEqual(len(result["initial_observation_sha256"]), 64)
+        self.assertEqual(len(result["initial_masks_sha256"]), 64)
+
     def test_evaluation_requires_matching_action_reward_and_semantic_contracts(self):
         catalog = {"TFT_TestChampion": 17}
         semantic = build_semantic_state_checkpoint_contract(catalog)
@@ -165,11 +228,11 @@ class PairedEvaluatorTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_evaluation_checkpoint_contracts(incompatible, catalog)
 
-    def test_evaluation_rejects_unversioned_checkpoint_without_explicit_opt_in(self):
-        with self.assertRaisesRegex(ValueError, "Action/Mask Contract"):
+    def test_evaluation_rejects_checkpoint_without_native_contracts(self):
+        with self.assertRaisesRegex(ValueError, "campos ausentes"):
             validate_evaluation_checkpoint_contracts({"policy": {}}, {"TFT_TestChampion": 17})
 
-    def test_paired_evaluation_rejects_legacy_checkpoint_without_explicit_v6_warm_start(self):
+    def test_paired_evaluation_rejects_checkpoint_without_semantic_contract(self):
         payload = {
             "action_mask_contract": build_action_mask_checkpoint_contract(),
             "critic_mask_input_contract": build_critic_mask_input_checkpoint_contract(),
@@ -179,7 +242,7 @@ class PairedEvaluatorTests(unittest.TestCase):
                 "critic_mask_encoder.bias": object(),
             },
         }
-        with self.assertRaisesRegex(ValueError, "semantic_state v6"):
+        with self.assertRaisesRegex(ValueError, "campos ausentes"):
             validate_evaluation_checkpoint_contracts(payload, {"TFT_TestChampion": 17})
 
     def test_compare_final_metrics_uses_finetuned_minus_original(self):
@@ -202,12 +265,11 @@ class PairedEvaluatorTests(unittest.TestCase):
         self.assertAlmostEqual(delta["board_structural_score_delta"], 0.15)
 
 
-    def test_economic_finetuning_loads_only_complete_semantic_v6_checkpoints(self):
+    def test_economic_finetuning_loads_only_complete_native_checkpoints(self):
         catalog = {"TFT_TestChampion": 0}
         policy = TFTPolicy(
-            10000, ACTION_DIMS,
+            1, ACTION_DIMS,
             semantic_vocab_size=catalog_identity(catalog)["vocab_size"],
-            require_semantic_state=True,
         )
         payload = {
             "policy": policy.state_dict(),
@@ -217,134 +279,21 @@ class PairedEvaluatorTests(unittest.TestCase):
             "semantic_state_contract": build_semantic_state_checkpoint_contract(catalog),
         }
         with tempfile.TemporaryDirectory() as directory:
-            checkpoint_path = Path(directory) / "semantic-v6.pt"
+            checkpoint_path = Path(directory) / "native-current.pt"
             torch.save(payload, checkpoint_path)
-            _, loaded, migrated = _load_checkpoint(
-                checkpoint_path, 10000, torch.device("cpu"), catalog
+            _, loaded = _load_checkpoint(
+                checkpoint_path, 1, torch.device("cpu"), catalog
             )
 
-        self.assertFalse(migrated)
-        self.assertTrue(loaded.require_semantic_state)
+        self.assertEqual(loaded.obs_dim, 1)
 
+        payload.pop("critic_mask_input_contract")
+        with tempfile.TemporaryDirectory() as directory:
+            checkpoint_path = Path(directory) / "incomplete-native.pt"
+            torch.save(payload, checkpoint_path)
+            with self.assertRaisesRegex(ValueError, "campos ausentes"):
+                _load_checkpoint(checkpoint_path, 10000, torch.device("cpu"), catalog)
 
-    def test_economic_finetuning_binds_decision_result_and_next_semantic_rows(self):
-        raw_masks = [
-            {key: np.ones(shape, dtype=np.bool_) for key, shape in MASK_SHAPES.items()}
-            for _ in range(8)
-        ]
-        masks = _flatten_masks(raw_masks, torch.device("cpu"))
-        decision_rows = [
-            {
-                "engine_instance_id": "engine-a", "episode_id": 7,
-                "decision_sequence": 10, "player_decision_sequence": 20 + i,
-                "player_id": i, "lobby_index": 0, "round": 3,
-            }
-            for i in range(8)
-        ]
-        next_rows = [
-            {
-                "engine_instance_id": "engine-a", "episode_id": 7,
-                "decision_sequence": 11, "player_decision_sequence": 21 + i,
-                "player_id": i, "lobby_index": 0, "round": 3,
-            }
-            for i in range(8)
-        ]
-        traces = [
-            {"player_id": i, "requested_action": [6, 0, 0, 0, 0, 0],
-             "effective_action": [6, 0, 0, 0, 0, 0], "handler_applied": True,
-             "status_reason": "accepted"}
-            for i in range(8)
-        ]
-
-        events = [
-            {
-                "contract_id": "tft.engine.action-outcome-event",
-                "contract_version": 1,
-                "event_id": f"engine-a/episode/7/decision/{20 + i}/player/{i}/action",
-                "engine_instance_id": "engine-a",
-                "episode_id": 7,
-                "player_id": i,
-                "source_player_decision_sequence": 20 + i,
-                "outcome_player_decision_sequence": 21 + i,
-                "requested_action": [6, 0, 0, 0, 0, 0],
-                "normalized_action": [6, 0, 0, 0, 0, 0],
-                "effective_action": [6, 0, 0, 0, 0, 0],
-                "mask_permitted": True,
-                "preflight_accepted": True,
-                "handler_applied": True,
-                "decision_advanced": True,
-                "execution_status": "applied",
-                "affected_unit_uuids": [],
-                "status_reason": "accepted",
-            }
-            for i in range(8)
-        ]
-        decision, result, next_state = _rollout_snapshot_metadata(
-            {"snapshot_metadata": decision_rows},
-            {"snapshot_metadata": next_rows},
-            masks,
-            traces,
-            events,
-        )
-
-        self.assertEqual(len(decision), 8)
-        self.assertEqual(len(result), 8)
-        self.assertEqual(len(next_state), 8)
-        self.assertEqual(decision[3]["player_id"], 3)
-        self.assertEqual(result[3]["action_trace"]["player_id"], 3)
-        self.assertEqual(result[3]["action_outcome_event"]["player_id"], 3)
-        self.assertEqual(next_state[3]["decision_sequence"], 11)
-        self.assertEqual(len(decision[3]["mask_snapshot_hash"]), 64)
-
-        entity_identity = {
-            "occupied": tuple([False] * SEMANTIC_ENTITY_SLOTS),
-            "unit_uuids": tuple([""] * SEMANTIC_ENTITY_SLOTS),
-            "shop_offer_revisions": (0, 0, 0, 0, 0),
-        }
-        for row in decision:
-            row["semantic_entity_identity"] = entity_identity
-            row["semantic_identity"] = {
-                key: row[key] for key in (
-                    "engine_instance_id", "episode_id", "decision_sequence",
-                    "player_decision_sequence", "player_id", "round", "lobby_index",
-                )
-            }
-            row["semantic_projection_hash"] = "a" * 64
-            row["semantic_projection_contract_id"] = SEMANTIC_STATE_CONTRACT_ID
-            row["semantic_projection_contract_hash"] = "b" * 64
-
-        numeric = torch.zeros((8, SEMANTIC_NUMERIC_DIM), dtype=torch.float32)
-        semantic_state = {
-            "numeric": numeric,
-            "items": semantic_item_state_tensors(numeric),
-            "champion_ids": torch.zeros((8, SEMANTIC_ENTITY_SLOTS), dtype=torch.long),
-            "entity_identity": [entity_identity] * 8,
-            "identities": [row["semantic_identity"] for row in decision],
-            "hashes": ["a" * 64] * 8,
-            "contract_id": SEMANTIC_STATE_CONTRACT_ID,
-            "contract_hash": "b" * 64,
-        }
-        buffer = RolloutBuffer(
-            1, 8, 4, 6, torch.device("cpu"),
-            mask_shapes=MASK_SHAPES, require_semantic_state=True,
-        )
-        actions = torch.tensor([[6, 0, 0, 0, 0, 0]] * 8, dtype=torch.long)
-        buffer.add(
-            torch.zeros((8, 4)), actions, torch.zeros(8), torch.zeros(8),
-            torch.zeros(8), torch.zeros(8), masks,
-            semantic_state=semantic_state,
-            snapshot_metadata=decision,
-            result_snapshot_metadata=result,
-            next_snapshot_metadata=next_state,
-        )
-        self.assertEqual(buffer.ptr, 1)
-        self.assertEqual(
-            buffer.snapshot_metadata[0][3]["semantic_projection_hash"], "a" * 64
-        )
-        self.assertEqual(
-            buffer.snapshot_metadata[0][3]["mask_snapshot_hash_algorithm"],
-            MASK_SNAPSHOT_HASH_ALGORITHM,
-        )
 
 if __name__ == "__main__":
     unittest.main()

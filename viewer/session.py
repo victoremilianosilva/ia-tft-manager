@@ -13,17 +13,23 @@ from typing import Any
 import numpy as np
 import torch
 
-from policy import TFTPolicy, ACTION_DIMS, LEGACY_ACTION_DIMS
+from policy import TFTPolicy, ACTION_DIMS
 from cpp_lobby_env import CppTFTLobbyWrapper
 from viewer.player_logs import PlayerJsonLogWriter
-from action_contract import validate_critic_mask_input_checkpoint_contract
+from checkpoint_contract import (
+    validate_checkpoint_lineage_contract,
+    validate_native_ppo_input_contract,
+)
+from reward_contract import validate_reward_checkpoint_contract
+from action_contract import (
+    validate_action_mask_checkpoint_contract,
+    validate_critic_mask_input_checkpoint_contract,
+)
 from semantic_observation import (
     build_semantic_state_checkpoint_contract,
     catalog_identity,
     project_native_player_state,
     semantic_item_state_tensors,
-    SEMANTIC_POLICY_STATE_KEYS,
-    semantic_policy_state_keys,
     validate_semantic_state_checkpoint_contract,
 )
 
@@ -36,68 +42,77 @@ ACTION_NAMES = {
 }
 
 
-def _resolve_action_dims(payload: dict) -> list[int]:
-    """Use the current policy contract when loading legacy/missing checkpoint metadata.
-
-    Older viewer code defaulted to seven action types. The current policy has nine
-    (including item actions); old seven-type weights are migrated by
-    TFTPolicy.load_compatible_state_dict.
-    """
-    action_dims = payload.get("action_dims")
-    if action_dims is None:
-        return list(ACTION_DIMS)
-    try:
-        normalized = [int(value) for value in action_dims]
-    except (TypeError, ValueError):
-        raise ValueError(f"Metadados action_dims inválidos no checkpoint: {action_dims!r}")
-    if normalized == LEGACY_ACTION_DIMS:
-        return list(ACTION_DIMS)
-    return normalized
-
-
 def _validate_critic_mask_checkpoint_payload(payload: dict, state_dict: dict) -> None:
-    """Require the side-input identity whenever a checkpoint contains Critic mask weights."""
     contract = payload.get("critic_mask_input_contract")
-    has_encoder = any(
-        key.startswith("critic_mask_encoder.")
-        for key in state_dict
-    )
     if contract is None:
-        if has_encoder:
-            raise ValueError(
-                "Checkpoint contém pesos do Critic mask encoder sem "
-                "critic_mask_input_contract."
-            )
-        return
+        raise ValueError("Checkpoint sem critic_mask_input_contract obrigatório.")
     validate_critic_mask_input_checkpoint_contract(contract)
-    if not has_encoder:
-        raise ValueError(
-            "Checkpoint declara critic_mask_input_contract, mas não contém "
-            "os pesos do Critic mask encoder."
-        )
+    if not any(key.startswith("critic_mask_encoder.") for key in state_dict):
+        raise ValueError("Checkpoint não contém os pesos do Critic mask encoder.")
 
 
-def _validate_semantic_checkpoint_payload(payload: dict, state_dict: dict, catalog_map: dict) -> None:
+def _validate_semantic_checkpoint_payload(
+    payload: dict, state_dict: dict, catalog_map: dict
+) -> None:
     contract = payload.get("semantic_state_contract")
-    expected_semantic_keys = SEMANTIC_POLICY_STATE_KEYS
-    present_semantic_keys = semantic_policy_state_keys(state_dict)
-    has_encoder = bool(present_semantic_keys)
-    if present_semantic_keys and present_semantic_keys != expected_semantic_keys:
-        raise ValueError("Checkpoint contém um encoder semântico parcial.")
     if contract is None:
-        if has_encoder:
-            raise ValueError(
-                "Checkpoint contém pesos do encoder sem semantic_state_contract."
-            )
-        raise ValueError(
-            "Viewer exige checkpoint semântico v6; checkpoints históricos precisam "
-            "passar pelo warm-start explícito no Trainer."
-        )
+        raise ValueError("Checkpoint sem semantic_state_contract obrigatório.")
     validate_semantic_state_checkpoint_contract(contract, catalog_map)
-    if not has_encoder:
+    semantic_keys = {
+        key for key in state_dict
+        if key.startswith(("semantic_id_embedding.", "semantic_trait_embedding.", "semantic_encoder."))
+    }
+    expected_keys = {
+        "semantic_id_embedding.weight",
+        "semantic_trait_embedding.weight",
+        "semantic_encoder.0.weight",
+        "semantic_encoder.0.bias",
+        "semantic_encoder.2.weight",
+        "semantic_encoder.2.bias",
+    }
+    if semantic_keys != expected_keys:
+        raise ValueError("Checkpoint deve conter o encoder semântico completo da política nativa.")
+
+
+def _validate_viewer_checkpoint_payload(
+    payload: dict,
+    policy_state_dict: dict,
+    catalog_map: dict,
+    runtime_policy_state_dict: dict,
+) -> None:
+    if not isinstance(payload, dict):
+        raise ValueError("Checkpoint inválido: esperado manifesto PPO nativo.")
+    required_fields = (
+        "policy",
+        "action_mask_contract",
+        "critic_mask_input_contract",
+        "semantic_state_contract",
+        "native_ppo_input_contract",
+        "reward_contract",
+        "checkpoint_contract",
+    )
+    missing = [field for field in required_fields if field not in payload]
+    if missing:
         raise ValueError(
-            "Checkpoint declara semantic_state_contract, mas não contém os pesos do encoder semântico."
+            "Checkpoint não pertence à linhagem PPO nativa; campos ausentes: "
+            + ", ".join(missing)
         )
+    if not isinstance(policy_state_dict, dict) or not policy_state_dict:
+        raise ValueError("Checkpoint não contém um policy state_dict válido.")
+    validate_action_mask_checkpoint_contract(payload["action_mask_contract"])
+    _validate_critic_mask_checkpoint_payload(payload, policy_state_dict)
+    _validate_semantic_checkpoint_payload(payload, policy_state_dict, catalog_map)
+    validate_native_ppo_input_contract(payload["native_ppo_input_contract"])
+    validate_reward_checkpoint_contract(payload["reward_contract"])
+    validate_checkpoint_lineage_contract(
+        payload["checkpoint_contract"],
+        runtime_policy_state_dict,
+        payload["action_mask_contract"],
+        payload["critic_mask_input_contract"],
+        payload["semantic_state_contract"],
+        payload["reward_contract"],
+        payload["native_ppo_input_contract"],
+    )
 
 
 def _jsonable(value: Any):
@@ -194,23 +209,9 @@ class ViewerSession:
         self.close()
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         payload = torch.load(path, map_location="cpu", weights_only=False)
-        if isinstance(payload, dict):
-            state_dict = payload.get("policy_state_dict", payload.get("model_state_dict", payload.get("state_dict", payload.get("policy", payload))))
-            obs_dim = payload.get("obs_dim")
-            action_dims = _resolve_action_dims(payload)
-            hidden_size = payload.get("hidden_size", 512)
-        else:
-            raise ValueError("Formato de checkpoint não reconhecido: esperado um dicionário de pesos/metadata.")
-        if not isinstance(state_dict, dict) or not state_dict:
-            raise ValueError("O checkpoint não contém state_dict de política.")
-        _validate_critic_mask_checkpoint_payload(payload, state_dict)
-        if obs_dim is None:
-            # Validate old checkpoint metadata, but construct the live policy
-            # from the observation dimension produced by the current native engine.
-            weight = state_dict.get("global_mlp.0.weight")
-            if weight is None:
-                raise ValueError("Checkpoint sem obs_dim e sem global_mlp.0.weight para inferir a arquitetura.")
-            obs_dim = int(weight.shape[1]) + 140
+        if not isinstance(payload, dict):
+            raise ValueError("Checkpoint inválido: esperado manifesto PPO nativo.")
+        state_dict = payload.get("policy")
         # Refresh on viewer load only when the local snapshot is stale (12h by default).
         # A failed network request must not prevent offline inspection or replay.
         __import__("os").environ.setdefault("TFT_OPGG_META_CATALOG", str(ROOT / "data" / "opgg_tft_meta.json"))
@@ -237,26 +238,29 @@ class ViewerSession:
         self.lobby = CppTFTLobbyWrapper(seed=int(seed), catalog_path=str(CATALOG))
         self.obs = self.lobby.reset(seed=int(seed))
         self.champion_id_map = self.lobby.get_champion_id_map()
-        _validate_semantic_checkpoint_payload(payload, state_dict, self.champion_id_map)
         self.semantic_state_contract = (
             build_semantic_state_checkpoint_contract(self.champion_id_map)
         )
         semantic_vocab_size = catalog_identity(self.champion_id_map)["vocab_size"]
         current_obs_dim = int(self.obs.shape[-1])
         self.policy = TFTPolicy(
-            current_obs_dim, list(action_dims), hidden_size=int(hidden_size),
+            current_obs_dim,
+            ACTION_DIMS,
             semantic_vocab_size=semantic_vocab_size,
             require_semantic_state=True,
         )
+        _validate_viewer_checkpoint_payload(
+            payload,
+            state_dict,
+            self.champion_id_map,
+            self.policy.state_dict(),
+        )
         try:
-            migrated_checkpoint = self.policy.load_compatible_state_dict(state_dict)
+            self.policy.load_state_dict(state_dict, strict=True)
         except RuntimeError as exc:
-            raise ValueError(f"Checkpoint incompatível com TFTPolicy atual: {exc}") from exc
-        if migrated_checkpoint:
-            print(
-                "Checkpoint migrado: novas entradas neutras de observação/ação/Critic "
-                "inicializadas sem alterar os pesos antigos compatíveis."
-            )
+            raise ValueError(
+                f"Checkpoint incompatível com a política PPO nativa atual: {exc}"
+            ) from exc
         self.policy.eval()
         for parameter in self.policy.parameters():
             parameter.requires_grad_(False)

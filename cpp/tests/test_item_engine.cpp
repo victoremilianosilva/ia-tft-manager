@@ -122,6 +122,26 @@ int main() {
     require(fit_cache.evaluation_count() == 3,
             "episode cache clear must force the next compatibility evaluation");
 
+    // Within one immutable projection batch, a UUID profile is validated once
+    // even when many candidate items are queried. A new batch revalidates it.
+    ItemFitCache batched_fit_cache(&loaded_engine);
+    (void)batched_fit_cache.get("catalog_emblem", planned_emblem_target, 1001);
+    (void)batched_fit_cache.get("catalog_blade", planned_emblem_target, 1001);
+    require(batched_fit_cache.profile_comparison_count() == 0,
+            "the first UUID profile in a batch must be captured without comparing it");
+    (void)batched_fit_cache.get("catalog_emblem", planned_emblem_target, 1001);
+    require(batched_fit_cache.profile_comparison_count() == 0,
+            "a UUID profile must not be re-compared for each item in the same immutable batch");
+    auto next_batch_profile = planned_emblem_target;
+    next_batch_profile.preferred_traits = {"Other Trait"};
+    const auto next_batch_fit = batched_fit_cache.get(
+        "catalog_emblem", next_batch_profile, 1002);
+    require(next_batch_fit == loaded_engine.item_fit(
+                "catalog_emblem", next_batch_profile) &&
+            batched_fit_cache.evaluation_count() == 3 &&
+            batched_fit_cache.profile_comparison_count() == 1,
+            "a new projection batch must compare the full profile once and invalidate changed UUID results");
+
     std::istringstream inert_catalog_json(R"json({
         "schema_version": 1,
         "set_id": "synthetic-inert-test",
@@ -299,6 +319,19 @@ int main() {
                     engine.item_fit("damage_blade", changed) &&
                 next_observation.evaluation_count() == 1,
                 "a new observation cache must recompute against its updated profile");
+
+        // Semantic and audit projections of one decision boundary share a
+        // profile batch. The cache validates a UUID's full profile once even
+        // when both projections request several item-fit values.
+        ItemFitCache shared_decision_batch(&engine);
+        (void)shared_decision_batch.get("damage_blade", carry, 101);
+        (void)shared_decision_batch.get("guard_plate", carry, 101);
+        UnitProfile changed_in_next_batch = carry;
+        changed_in_next_batch.attack_damage += 10.0;
+        (void)shared_decision_batch.get("damage_blade", changed_in_next_batch, 102);
+        (void)shared_decision_batch.get("guard_plate", changed_in_next_batch, 102);
+        require(shared_decision_batch.profile_comparison_count() == 1,
+                "a shared decision batch must compare each changed UUID profile only once");
     }
     require(!engine.add_component("unknown_component"),
             "component IDs outside the loaded recipe catalog must be rejected");

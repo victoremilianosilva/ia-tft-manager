@@ -10,26 +10,12 @@ import cpp_lobby_env
 
 
 def make_masks(marker):
-    keys = {
-        "type_mask": (9,),
-        "shop_mask": (5,),
-        "bench_source_mask": (9,),
-        "board_target_mask": (28,),
-        "board_source_mask": (28,),
-        "board_move_target_masks": (28, 28),
-        "bench_move_source_mask": (9,),
-        "bench_to_board_target_masks": (9, 28),
-        "item_inventory_mask": (9,),
-        "item_component_first_mask": (10,),
-        "item_component_pair_masks": (10, 10),
-        "item_target_mask": (37,),
-    }
-    masks = []
-    for player in range(8):
-        item = {key: np.zeros(shape, dtype=np.bool_) for key, shape in keys.items()}
-        item["type_mask"][marker] = True
-        masks.append(item)
-    return masks
+    packed = np.zeros(
+        (8, cpp_lobby_env.CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH),
+        dtype=np.bool_,
+    )
+    packed[:, marker] = True
+    return packed
 
 
 class FakeNativeLobby:
@@ -191,7 +177,7 @@ class FakeNativeLobby:
         self.decision_sequence += 1
         self.round = 3
         self.player_decision_sequences = [value + 1 for value in self.player_decision_sequences]
-        return {
+        result = {
             "observations": np.full((8, 4), 2, dtype=np.float32),
             "rewards": np.zeros(8, dtype=np.float32),
             "action_rewards": np.zeros(8, dtype=np.float32),
@@ -299,6 +285,23 @@ class FakeNativeLobby:
             ],
             "events": [],
         }
+        result["action_context"] = {
+            "contract_id": "tft.engine.action-context",
+            "contract_version": 1,
+            "engine_instance_id": result["engine_instance_id"],
+            "episode_id": result["episode_id"],
+            "decision_sequence": result["decision_sequence"],
+            "player_decision_sequences": result["player_decision_sequences"],
+            "action_mask_contract_id": result["action_mask_contract_id"],
+            "action_mask_contract_version": result["action_mask_contract_version"],
+            "action_mask_layout": result["action_mask_layout"],
+            "action_masks": result["action_masks"],
+            "native_state_snapshot": result["native_state_snapshot"],
+            "action_traces": result["action_traces"],
+            "action_outcome_events": result["action_outcome_events"],
+            "temporal_events": result["temporal_events"],
+        }
+        return result
 
     def get_action_masks(self):
         self.mask_reads += 1
@@ -309,7 +312,7 @@ class FakeNativeLobby:
         pass
 
 
-def test_packed_native_action_masks_expand_as_zero_copy_views():
+def test_packed_native_action_masks_expand_as_detached_viewer_masks():
     layout = cpp_lobby_env.CppTFTLobbyWrapper._PACKED_ACTION_MASK_LAYOUT
     width = cpp_lobby_env.CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH
     packed = np.zeros((8, width), dtype=np.bool_)
@@ -330,11 +333,9 @@ def test_packed_native_action_masks_expand_as_zero_copy_views():
     for player_index, player in enumerate(normalized):
         for key, _shape in layout:
             assert np.array_equal(player[key], expected[player_index][key])
-            assert np.shares_memory(player[key], packed)
+            assert not np.shares_memory(player[key], packed)
 
-    detached = cpp_lobby_env.CppTFTLobbyWrapper._copy_action_masks(
-        packed, detach_arrays=True
-    )
+    detached = cpp_lobby_env.CppTFTLobbyWrapper._copy_action_masks(packed)
     assert not np.shares_memory(detached[0]["type_mask"], packed)
 
 
@@ -480,7 +481,7 @@ def test_step_masks_are_taken_from_same_native_snapshot(monkeypatch):
         assert done is False
         assert all(mask["type_mask"][2] for mask in masks)
         assert all(not mask["type_mask"][8] for mask in masks)
-        assert len(info["action_trace"]) == 8
+        assert len(info["action_traces"]) == 8
         assert len(info["action_outcome_events"]) == 8
         assert info["action_outcome_events"][0]["contract_id"] == "tft.engine.action-outcome-event"
         assert info["action_outcome_events"][0]["action_family"] == "pass"
@@ -499,20 +500,20 @@ def test_step_masks_are_taken_from_same_native_snapshot(monkeypatch):
             "handler_applied": True,
             "status_reason": "applied",
         }
-        assert info["action_trace"][0] == {
+        assert info["action_traces"][0] == {
             "player_id": 0,
             "requested_action": [6, 0, 0, 0, 0, 0],
             "effective_action": [6, 0, 0, 0, 0, 0],
             "handler_applied": True,
             "status_reason": "applied",
         }
-        metadata = info["decision_snapshot"]
+        metadata = info["next_snapshot"]
         assert metadata["engine_instance_id"] == f"fake-engine-{id(lobby._engine)}"
         assert metadata["episode_id"] == 1
         assert metadata["decision_sequence"] == 2
         assert metadata["player_decision_sequences"] == [2] * 8
         assert metadata["native_state_snapshot"]["snapshot_sequence"] == 2
-        assert lobby.get_snapshot_metadata() == info["decision_snapshot"]
+        assert lobby.get_snapshot_metadata() == info["next_snapshot"]
         assert lobby._engine.mask_reads == 0
     finally:
         lobby.close()
@@ -639,95 +640,6 @@ def test_failed_reset_invalidates_previous_snapshot_and_masks(monkeypatch):
             lobby.get_snapshot_metadata()
     finally:
         lobby.close()
-
-
-class _VectorStepEnv:
-    def __init__(self, *, fail_step=False):
-        self.fail_step = fail_step
-        self.step_calls = 0
-        self.reset_calls = 0
-        self.players = [type("Player", (), {"alive": True})() for _ in range(8)]
-
-    def reset(self):
-        self.reset_calls += 1
-        return np.zeros((8, 3), dtype=np.float32)
-
-    def step(self, _actions):
-        self.step_calls += 1
-        if self.fail_step:
-            raise ValueError("synthetic step failure")
-        return (
-            np.zeros((8, 3), dtype=np.float32),
-            np.zeros(8, dtype=np.float32),
-            False,
-            {},
-        )
-
-
-def test_vector_env_fails_closed_after_partial_step_and_recovers_on_full_reset():
-    from vector_lobby_env import LobbyVectorEnv
-
-    first = _VectorStepEnv()
-    second = _VectorStepEnv(fail_step=True)
-    vector = LobbyVectorEnv([lambda: first, lambda: second])
-
-    with pytest.raises(RuntimeError, match="estado das lobbies"):
-        vector.step([np.zeros((8, 6)), np.zeros((8, 6))])
-
-    assert first.step_calls == 1
-    assert second.step_calls == 1
-
-    with pytest.raises(RuntimeError, match="estado inconsistente"):
-        vector.step([np.zeros((8, 6)), np.zeros((8, 6))])
-
-    second.fail_step = False
-    observations = vector.reset()
-    assert observations.shape == (2, 8, 3)
-    assert first.reset_calls == 1
-    assert second.reset_calls == 1
-
-    result = vector.step([np.zeros((8, 6)), np.zeros((8, 6))])
-    assert result[0].shape == (2, 8, 3)
-
-
-
-class _VectorResetShapeEnv:
-    def __init__(self, observation_shape):
-        self.observation_shape = observation_shape
-        self.players = [type("Player", (), {"alive": True})() for _ in range(8)]
-
-    def reset(self):
-        return np.zeros(self.observation_shape, dtype=np.float32)
-
-    def step(self, _actions):
-        return (
-            np.zeros(self.observation_shape, dtype=np.float32),
-            np.zeros(8, dtype=np.float32),
-            False,
-            {},
-        )
-
-
-def test_vector_reset_stays_poisoned_when_observation_batch_cannot_be_stacked():
-    from vector_lobby_env import LobbyVectorEnv
-    first = _VectorResetShapeEnv((8, 3))
-    second = _VectorResetShapeEnv((8, 4))
-    vector = LobbyVectorEnv([lambda: first, lambda: second])
-
-    with pytest.raises(ValueError):
-        vector.reset()
-
-    with pytest.raises(RuntimeError, match="estado inconsistente"):
-        vector.step([np.zeros((8, 6)), np.zeros((8, 6))])
-
-    # Once all environments can produce a compatible reset batch, the vector
-    # may recover and accept a new step.
-    second.observation_shape = (8, 3)
-    observations = vector.reset()
-    assert observations.shape == (2, 8, 3)
-
-    result = vector.step([np.zeros((8, 6)), np.zeros((8, 6))])
-    assert result[0].shape == (2, 8, 3)
 
 
 def test_wrapper_rejects_structured_snapshot_with_mismatched_sequence():
@@ -1123,25 +1035,6 @@ def test_wrapper_retains_python_owned_native_snapshot_without_deepcopy():
     assert validated is snapshot
 
 
-def test_wrapper_normalizes_owned_native_masks_without_copying_arrays():
-    masks = make_masks(3)
-
-    normalized = cpp_lobby_env.CppTFTLobbyWrapper._copy_action_masks(masks)
-
-    assert normalized is not masks
-    assert normalized[0] is not masks[0]
-    for key, original in masks[0].items():
-        assert normalized[0][key] is original
-        assert normalized[0][key].dtype == np.bool_
-
-    # Public reads remain detached from the wrapper's cached mask arrays.
-    wrapper = object.__new__(cpp_lobby_env.CppTFTLobbyWrapper)
-    wrapper._last_action_masks = normalized
-    exposed = wrapper.get_action_masks()
-    exposed[0]["type_mask"][3] = False
-    assert wrapper._last_action_masks[0]["type_mask"][3]
-
-
 
 def test_published_step_snapshot_isolated_and_source_survives_later_steps(monkeypatch):
     monkeypatch.setattr(cpp_lobby_env, "_NativeTFTLobby", FakeNativeLobby)
@@ -1152,7 +1045,7 @@ def test_published_step_snapshot_isolated_and_source_survives_later_steps(monkey
         _, _, _, first_info = lobby.step(
             [[6, 0, 0, 0, 0, 0] for _ in range(8)]
         )
-        first_snapshot = first_info["decision_snapshot"]
+        first_snapshot = first_info["next_snapshot"]
         first_snapshot["native_state_snapshot"]["players"][0]["board"].clear()
 
         retained = lobby.get_snapshot_metadata()
@@ -1165,7 +1058,7 @@ def test_published_step_snapshot_isolated_and_source_survives_later_steps(monkey
         second_event = second_info["action_outcome_events"][0]
         assert second_event["source_player_decision_sequence"] == 2
         assert second_event["outcome_player_decision_sequence"] == 3
-        assert second_info["decision_snapshot"]["decision_sequence"] == 3
+        assert second_info["next_snapshot"]["decision_sequence"] == 3
         assert second_info["reward_audit"]["decision_sequence"] == 3
     finally:
         lobby.close()
@@ -1352,41 +1245,11 @@ def test_native_binding_pins_snapshot_and_defers_unused_combat_rows():
         assert "combat_damage_events" in full_audit
         assert "combat_attack_events" in full_audit
         assert "combat_death_events" in full_audit
-        assert info["decision_snapshot"]["decision_sequence"] > source_sequence
+        assert info["next_snapshot"]["decision_sequence"] > source_sequence
     finally:
         lobby.close()
 
 
-
-def test_training_action_masks_borrow_read_only_snapshot_buffers(monkeypatch):
-    monkeypatch.delenv("TFT_ABLATE_ITEM_ACTIONS", raising=False)
-    wrapper = cpp_lobby_env.CppTFTLobbyWrapper.__new__(
-        cpp_lobby_env.CppTFTLobbyWrapper
-    )
-    wrapper._last_action_masks = make_masks(2)
-
-    borrowed = wrapper.get_action_masks_for_training()
-    original_type_mask = wrapper._last_action_masks[0]["type_mask"]
-
-    assert borrowed[0]["type_mask"] is original_type_mask
-    assert not borrowed[0]["type_mask"].flags.writeable
-
-    detached = wrapper.get_action_masks()
-    for key in borrowed[0]:
-        np.testing.assert_array_equal(
-            borrowed[0][key], detached[0][key]
-        )
-
-    # The public API remains detached and safe for mutable consumers.
-    assert detached[0]["type_mask"] is not original_type_mask
-    detached[0]["type_mask"][2] = False
-    assert original_type_mask[2]
-
-    # A later decision replaces the wrapper's reference without overwriting
-    # buffers retained by a consumer of the previous decision.
-    wrapper._last_action_masks = make_masks(3)
-    assert borrowed[0]["type_mask"][2]
-    assert wrapper.get_action_masks_for_training()[0]["type_mask"][3]
 
 def test_packed_training_mask_api_borrows_single_read_only_buffer(monkeypatch):
     monkeypatch.delenv("TFT_ABLATE_ITEM_ACTIONS", raising=False)

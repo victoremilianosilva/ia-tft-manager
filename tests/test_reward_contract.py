@@ -36,18 +36,17 @@ def test_reward_checkpoint_contract_rejects_missing_manifest():
 
 
 
-def test_trainer_binds_reward_contract_and_requires_explicit_legacy_opt_in():
+def test_trainer_requires_exact_versioned_reward_contract_without_legacy_opt_in():
     from pathlib import Path
 
     source = (
         Path(__file__).resolve().parents[1] / "trainer.py"
     ).read_text(encoding="utf-8")
-    assert 'saved_reward_contract = checkpoint.get("reward_contract")' in source
-    assert "TFT_ALLOW_UNVERSIONED_REWARD_CHECKPOINT" in source
-    assert "and not legacy_reward_checkpoint" in source
-    assert source.count(
-        '"reward_contract": build_reward_checkpoint_contract()'
-    ) == 2
+    assert 'validate_reward_checkpoint_contract(checkpoint["reward_contract"])' in source
+    assert "TFT_ALLOW_UNVERSIONED_REWARD_CHECKPOINT" not in source
+    assert "legacy_reward_checkpoint" not in source
+    assert source.count("reward_contract = build_reward_checkpoint_contract()") == 1
+    assert source.count('"reward_contract": reward_contract') == 1
 
 
 
@@ -64,6 +63,281 @@ def test_active_engine_action_reward_does_not_consume_legacy_or_shadow_shaping()
     assert "strategy_action_reward" not in active_reward_path
     assert "shadow_score" not in active_reward_path.lower()
     assert "strategic_confidence" not in active_reward_path.lower()
-    # The broad legacy state_reward implementation remains only as an unused
-    # helper; it must not become a second source of PPO targets.
-    assert source.count("state_reward(") == 1
+    # The retired broad state_reward helper is absent from the production Engine.
+    assert source.count("state_reward(") == 0
+    assert "const double old_synergy_score = lobby.synergy_score(player_id);" not in source
+    assert "const double old_positioning_score = lobby.positioning_score(player_id);" not in source
+
+
+def test_native_reward_batch_components_validate_production_carriers():
+    import numpy as np
+
+    from reward_contract import validate_reward_batch_components
+
+    action = np.zeros((2, 8), dtype=np.float32)
+    combat = np.zeros((2, 8), dtype=np.float32)
+    placement = np.zeros((2, 8), dtype=np.float32)
+    combat[0, 0] = 1.25
+    placement[1, 7] = -1.0
+    total = action + combat + placement
+
+    validate_reward_batch_components(
+        total, action, combat, placement, expected_shape=(2, 8)
+    )
+
+    invalid_total = total.copy()
+    invalid_total[0, 0] += 0.1
+    with pytest.raises(ValueError, match="Reward total diverge"):
+        validate_reward_batch_components(
+            invalid_total, action, combat, placement, expected_shape=(2, 8)
+        )
+
+    shaped_action = action.copy()
+    shaped_action[0, 1] = 0.01
+    with pytest.raises(ValueError, match="action_rewards neutros"):
+        validate_reward_batch_components(
+            total + shaped_action, shaped_action, combat, placement,
+            expected_shape=(2, 8),
+        )
+
+
+def test_native_reward_batch_components_reject_invalid_native_carriers():
+    import numpy as np
+
+    from reward_contract import validate_reward_batch_components
+
+    valid = np.zeros((1, 8), dtype=np.float32)
+    with pytest.raises(TypeError, match="carrier NumPy nativo"):
+        validate_reward_batch_components(
+            valid.tolist(), valid, valid, valid, expected_shape=(1, 8)
+        )
+
+    invalid = valid.astype(np.float64)
+    with pytest.raises(ValueError, match="float32"):
+        validate_reward_batch_components(
+            invalid, valid, valid, valid, expected_shape=(1, 8)
+        )
+
+
+def _native_action_context(engine_id):
+    actions = [6, 0, 0, 0, 0, 0]
+    traces = []
+    outcomes = []
+    temporal = []
+    for player_id in range(8):
+        event_id = (
+            f"{engine_id}/episode/3/decision/1/player/{player_id}/action"
+        )
+        traces.append({
+            "player_id": player_id,
+            "requested_action": actions,
+            "effective_action": actions,
+        })
+        outcomes.append({
+            "contract_id": "tft.engine.action-outcome-event",
+            "contract_version": 1,
+            "event_id": event_id,
+            "engine_instance_id": engine_id,
+            "episode_id": 3,
+            "player_id": player_id,
+            "source_player_decision_sequence": 1,
+            "outcome_player_decision_sequence": 2,
+            "mask_permitted": True,
+            "preflight_accepted": True,
+            "decision_advanced": True,
+            "handler_applied": True,
+            "status_reason": "applied",
+            "execution_status": "applied",
+            "requested_action": actions,
+            "normalized_action": actions,
+            "effective_action": actions,
+            "affected_unit_uuids": [],
+        })
+        temporal.append({
+            "contract_id": "tft.engine.temporal-event",
+            "contract_version": 1,
+            "event_id": event_id,
+            "event_type": "action_outcome",
+            "engine_instance_id": engine_id,
+            "episode_id": 3,
+            "global_sequence": player_id + 1,
+            "delayed": False,
+        })
+    return {
+        "contract_id": "tft.engine.action-context",
+        "contract_version": 1,
+        "engine_instance_id": engine_id,
+        "episode_id": 3,
+        "decision_sequence": 2,
+        "player_decision_sequences": [2] * 8,
+        "round": 2,
+        "action_traces": traces,
+        "action_outcome_events": outcomes,
+        "temporal_events": temporal,
+    }
+
+
+def test_native_action_event_audit_validates_every_lobby_row():
+    from reward_contract import validate_native_action_event_contexts
+
+    contexts = [_native_action_context("engine-a"), _native_action_context("engine-b")]
+    validate_native_action_event_contexts(contexts, expected_lobbies=2)
+
+    contexts[1]["action_outcome_events"][4]["event_id"] = "wrong-event-id"
+    with pytest.raises(ValueError, match="ActionOutcomeEvent 1/4"):
+        validate_native_action_event_contexts(contexts, expected_lobbies=2)
+
+
+def test_native_action_event_audit_rejects_missing_temporal_outcome():
+    from reward_contract import validate_native_action_event_contexts
+
+    context = _native_action_context("engine-a")
+    context["temporal_events"].pop()
+    with pytest.raises(ValueError, match="omits ActionOutcomeEvents"):
+        validate_native_action_event_contexts([context], expected_lobbies=1)
+
+
+def test_native_event_carrier_validation_and_reward_ledger_never_materialize_mappings():
+    import numpy as np
+    from reward_contract import (
+        RewardOutcomeLedger,
+        validate_native_action_event_contexts,
+    )
+
+    class NativeCarrier:
+        def __len__(self):
+            return 1
+        def validate_for_rollout(self):
+            self.validated = True
+        def engine_instance_id(self, _index):
+            return "engine-native"
+        def episode_id(self, _index):
+            return 3
+        def round(self, _index):
+            return 5
+        def __getitem__(self, _index):
+            raise AssertionError("Native PPO provenance must not materialize Python mappings.")
+
+    carrier = NativeCarrier()
+    validate_native_action_event_contexts(carrier, expected_lobbies=1)
+    assert carrier.validated
+
+    ledger = RewardOutcomeLedger(1)
+    combat = np.zeros((1, 8), dtype=np.float32)
+    placement = np.zeros((1, 8), dtype=np.float32)
+    combat[0, 2] = 1.0
+    ledger.validate_and_record(carrier, combat, placement)
+    with pytest.raises(ValueError, match="Combat reward duplicated"):
+        ledger.validate_and_record(carrier, combat, placement)
+
+
+def test_trainer_audits_native_rewards_and_events_before_rollout_ingestion():
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[1] / "trainer.py").read_text(
+        encoding="utf-8"
+    )
+    reward_check = source.index("validate_reward_batch_components(")
+    event_check = source.index("validate_native_action_event_contexts(")
+    rollout_ingestion = source.index("rollout.add(", event_check)
+    assert reward_check < event_check < rollout_ingestion
+    assert "np.shares_memory(rewards_raw, native_rewards)" in source
+
+
+def test_reward_outcome_ledger_rejects_duplicate_combat_and_placement_credits():
+    import numpy as np
+    from reward_contract import RewardOutcomeLedger
+
+    ledger = RewardOutcomeLedger(1)
+    context = _native_action_context("engine-a")
+    context["round"] = 5
+    contexts = [context]
+    combat = np.zeros((1, 8), dtype=np.float32)
+    placement = np.zeros((1, 8), dtype=np.float32)
+
+    combat[0, 2] = 1.0
+    ledger.validate_and_record(contexts, combat, placement)
+    with pytest.raises(ValueError, match="Combat reward duplicated"):
+        ledger.validate_and_record(contexts, combat, placement)
+
+    context["round"] = 6
+    ledger.validate_and_record(contexts, combat, placement)
+    placement[0, 2] = 1.0
+    ledger.validate_and_record(contexts, np.zeros_like(combat), placement)
+    context["round"] = 7
+    with pytest.raises(ValueError, match="Terminal placement reward duplicated"):
+        ledger.validate_and_record(contexts, np.zeros_like(combat), placement)
+
+
+def test_reward_outcome_ledger_resets_on_new_episode_identity():
+    import numpy as np
+    from reward_contract import RewardOutcomeLedger
+
+    ledger = RewardOutcomeLedger(1)
+    context = _native_action_context("engine-a")
+    context["round"] = 5
+    contexts = [context]
+    combat = np.zeros((1, 8), dtype=np.float32)
+    placement = np.zeros((1, 8), dtype=np.float32)
+    placement[0, 0] = 1.0
+    ledger.validate_and_record(contexts, combat, placement)
+
+    context["episode_id"] = 4
+    context["round"] = 1
+    ledger.validate_and_record(contexts, combat, placement)
+
+
+def test_trainer_deduplicates_combat_and_placement_credits_before_rollout():
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[1] / "trainer.py").read_text(
+        encoding="utf-8"
+    )
+    audit = source.index("self.reward_outcome_ledger.validate_and_record(")
+    rollout = source.index("rollout.add(", audit)
+    assert audit < rollout
+
+def test_engine_step_removes_retired_action_shaping_and_uses_shared_placement_formula():
+    from pathlib import Path
+
+    source = (
+        Path(__file__).resolve().parents[1] / "cpp" / "src" / "lobby" / "TftEngine.cpp"
+    ).read_text(encoding="utf-8")
+    step_start = source.index(
+        "TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step("
+    )
+    step_end = source.index("// CONSTRUTOR E DESTRUTOR", step_start)
+    production_step = source[step_start:step_end]
+
+    retired = (
+        "recent_purchases", "RecentPurchase", "action_serial",
+        "buy_plan_evidence_approved", "candidate_board_impact",
+        "reroll_old_best_fit", "reroll_new_best_fit",
+        "sale_has_legitimate_context", "sold_unit_upgrade_strength",
+        "composition_quality_delta", "new_board_count", "new_bench_count",
+    )
+    for symbol in retired:
+        assert symbol not in production_step
+    assert "double action_reward = 0.0;" in production_step
+    assert "reward_model::placement(placement, static_cast<int>(kPlayersPerLobby))" in source
+
+def test_reward_model_contains_only_active_engine_helpers():
+    from pathlib import Path
+
+    header = (
+        Path(__file__).resolve().parents[1]
+        / "cpp" / "include" / "reward" / "RewardModel.hpp"
+    ).read_text(encoding="utf-8")
+    active = (
+        "combat(", "placement(", "item_immediate_strength(",
+        "item_assignment_quality(", "item_crafting_bonus(",
+    )
+    retired = (
+        "strategy_action_reward(", "purchase_quality(",
+        "should_penalize_reversed_purchase(", "upgrade_path_strength(",
+        "movement_no_progress_penalty(", "kRecentPurchaseHistoryActions",
+    )
+    for symbol in active:
+        assert symbol in header
+    for symbol in retired:
+        assert symbol not in header

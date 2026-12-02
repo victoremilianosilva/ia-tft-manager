@@ -2,7 +2,16 @@
 
 ## Contract
 
-The production decision path consumes `tft.ppo.semantic-native-state.v8` from the native snapshot producer. The projection is computed from the authoritative `NativeAuditSnapshotHandle` held by the native batch; it does not reconstruct per-player dictionaries to calculate semantic features.
+The production decision path consumes `tft.ppo.semantic-native-state.v8` from C++. The semantic projector reads only the player, strategy, unit and item facts required by v8; it does not serialize audit events, combat logs, shared-pool diagnostics or anti-loop history into the policy carrier.
+
+The native batch keeps two distinct ownership paths:
+
+- **Hot PPO projection:** contiguous numeric/ID carriers, semantic hashes, compact per-player identity rows, and a per-lobby `NativeDecisionIdentityBatch`. Item blocks are views whose NumPy base is the numeric carrier itself. None of these objects owns or pins `NativeDecisionBatch` or an `AuditSnapshot`.
+- **Cold audit context:** the complete immutable `NativeAuditSnapshotHandle`, exposed only through explicit inspection APIs such as `native_context()`, `lobby_result()` and `action_context()`. It retains all public fields, event history, provenance and diagnostics.
+
+Full audit capture is now explicit at the decision boundary. Direct `TFTEngine::reset/step`, standalone wrappers and Viewer retain the compatible default `capture_audit_snapshot=true`. The Trainer configures `LobbyVectorEnv(capture_audit_snapshot=False)`; its batch manager passes that choice through reset, step and terminal auto-reset, so PPO never allocates or pins a full `AuditSnapshot`. The semantic carrier and compact transition facts are still published from the same exact decision boundary. No public audit field or contract is removed: callers that request audit capture receive the complete v7 snapshot unchanged.
+
+Within an immutable `NativeDecisionBatch`, the v8 projection is memoized by the pair of semantic contract hash and validated champion-catalog fingerprint. The fingerprint is part of the key because two catalog mappings can share a contract version while assigning different champion IDs. Repeated `semantic_projection()` and `ppo_input()` requests for the same batch/catalog reuse the same read-only numeric carrier, ID arrays, hashes and identity sidecars. A change to either key component triggers a fresh projection. This cache is batch-scoped (not process-global), so its lifetime is bounded by the batch and it cannot leak state across decisions.
 
 The v8 numeric carrier is contiguous `float32` with shape `[lobby_count, 8, 7958]`. Its layout remains:
 
@@ -27,24 +36,42 @@ The native binding exposes six named item feature blocks as read-only NumPy view
 
 The `anvil_state` view has shape `[3]` per player. Every block shares the numeric carrier allocation and retains it through its NumPy base owner. Because lobby/player rows are separated by the full 7958-feature row stride, these views are intentionally strided and are not globally C-contiguous. Their inner feature dimensions retain their canonical row-major strides. The Trainer validates dtype, shape, read-only status, exact strides and shared memory before flattening lobby/player dimensions; flattening must not introduce a copy.
 
-The carrier is materialized once as `float32` for the Torch-facing contract. This does not claim that CPU→device transfer is zero-copy.
+The carrier is materialized once as `float32` for the Torch-facing contract. This does not claim that CPU→device transfer is zero-copy. Item-block views retain only this numeric allocation as their base; they do not retain the native batch or its cold audit snapshots.
 
 ## Identity and hashes
 
 The producer returns:
-- decision identity (engine instance, episode, snapshot sequence, player decision sequence, player and round);
+- per-player decision identity (engine instance, episode, snapshot sequence, player decision sequence, player and round);
+- one compact per-lobby decision identity (engine instance, episode, snapshot sequence and player count) for Rollout correlation;
 - physical entity identity (42 occupancy flags, UUIDs and five shop-offer revisions);
 - item-state identity and item catalog fingerprint;
 - strategic-owner provenance;
 - semantic SHA-256 hashes.
 
+The full audit context is not part of `tft.native-ppo-input` v2. That payload carries `decision_identities`, not `decision_contexts`; the full snapshot remains accessible through the cold native batch API. Rollout validates compact identity against semantic player identity and does not retain a full next-state snapshot.
+
 Canonical JSON uses sorted object keys, compact separators and UTF-8 strings without ASCII escaping, matching the Python reference. Shared Python/C++ fixtures cover Unicode, empty arrays, null optionals, integer limits and float formatting. The snapshot parity test compares full numeric rows, champion IDs, trait IDs, semantic hashes and identities.
+
+## Field-to-consumer matrix
+
+| Field family | Native producer | Hot PPO / Rollout consumer | Cold audit / diagnostic consumer |
+| --- | --- | --- | --- |
+| Engine/episode/snapshot/player sequences | TFTEngine decision boundary | Semantic identity rows; compact per-lobby decision identity | Full snapshot envelope and provenance |
+| HP, economy, placement, round/stage and board metrics | Native player facts | v8 numeric projection | Viewer and audit snapshot |
+| Board, bench, shop, unit UUIDs, traits and champion IDs | Native unit/player facts | v8 entity projection, IDs and entity identity | Full player snapshot and diagnostics |
+| Strategy ownership, priorities, lineup and opportunity costs | Strategic owner snapshot | v8 features, semantic hash and provenance | Full strategic audit record |
+| Item inventory, components, recipes, target fit and anvil | Native item engine/player facts | v8 item features, item identity and catalog fingerprint | Full item ownership/audit record |
+| Action traces, outcomes and temporal events | Native StepResult event producers | Compact rollout action sidecar for transition validation | Full ActionContext and event diagnostics |
+| Combat damage/attack/death, economy resolution and PvP credit events | Engine/combat event ledgers | Not copied into semantic policy features | Full AuditSnapshot and audit consumers |
+| Shared champion pool and anti-loop history | Pool and AntiLoop owners | Not copied into semantic policy features | Full AuditSnapshot / NativeDecisionContext |
+
+Static catalog fingerprints and trait IDs are cached by immutable catalog identity. The per-projection ItemFitCache token validates each unit profile once per projection generation; a later generation revalidates the profile before reusing cached fits.
 
 ## Production and reference paths
 
 The Trainer requires native projection whenever the vector environment advertises native support. If the native producer is unavailable or returns an invalid carrier, production fails closed; it does not fall back to `project_native_player_state` or `build_semantic_batch`.
 
-The Python projector remains as a test oracle and compatibility/reference implementation. It is not part of the production native hot path. Python still performs lightweight boundary validation and rollout metadata bookkeeping; loops over native players and entity slots remain in C++ and are not described as eliminated globally.
+The Python projector remains only as a test oracle/reference implementation. It is not a runtime compatibility path and is not part of the production native hot path. Python still performs lightweight boundary validation and rollout metadata bookkeeping; loops over native players and entity slots remain in C++ and are not described as eliminated globally.
 
 ## Compatibility
 
@@ -59,3 +86,35 @@ The contract remains v8. Numeric feature order, normalization, champion IDs, nor
 - Python iteration remains for per-player identity/metadata envelopes and Rollout ownership/validation. It does not traverse board/bench/shop slots or reconstruct item/global/entity feature values. The native C++ producer owns those loops.
 - Rollout storage intentionally copies each transition into its time-indexed owned tensors. Minibatch indexing then gathers the selected training rows. Those are temporal-storage and optimization-boundary copies, not duplicate semantic projection buffers.
 - The Python semantic projector and its scalar/list construction remain reference-oracle code for tests and compatibility fixtures; native production environments fail closed rather than entering that fallback.
+
+
+## Issue #604 — audit boundary and implementation sequence
+
+`ResetResult` and `StepResult` publish an immutable semantic carrier at every decision boundary and hold the full audit snapshot through a separate `shared_ptr<const AuditSnapshot>` only when capture is requested. The semantic producer reads directly from `Impl` / `PlayerEnv`; it does not adapt a completed `AuditSnapshot`. `NativeDecisionBatch` retains the semantic carrier independently and consumes it for v8 projection. Direct Engine/Viewer APIs keep the audit-enabled default, while the Trainer explicitly disables audit capture across reset, step and terminal auto-reset. This removes the full audit construction and its inline storage from the PPO hot path without reducing the public audit contract. The parity tests compare Engine-produced reset/step carriers against the full audit projection for all eight players when capture is enabled, including hashes, item identity, numeric values and entity identity; separate tests assert that semantic-only captures preserve exact identity while omitting the audit owner.
+
+**Stage 3 result in #604:** the PPO path no longer materializes full audit snapshots or inspection-only player/event mappings. The full snapshot is allocated only for callers that opt into audit capture; its v7 fields, temporal history, provenance, pool diagnostics and ownership remain unchanged. The native batch keeps compact identity and rollout event sidecars available in semantic-only mode. There is no deferred callback that reads a mutated Engine later, and no mid-match Engine serialization/resume mechanism.
+
+### Consumer classification
+
+| Data group | Semantic v8 / PPO | Viewer, audit, or explicit inspection | Required treatment |
+| --- | --- | --- | --- |
+| Engine/episode/decision identity, player decision sequence, round/stage | Yes | Yes | Capture in both contracts at the same decision boundary; preserve exact values. |
+| Player economy, placement/opponent, board diagnostics and move ages | Yes | Yes | Capture only the v8 fields in the policy carrier; retain the complete player snapshot for inspection. |
+| Board, bench, shop identities and shop offer revisions | Yes | Yes | Preserve slot order, UUIDs, champion IDs, traits and revisions exactly. |
+| Strategic owner contract, composition/direction/pivot, planner rows and provenance | Yes | Yes | Preserve contract id/version, producer, namespace, sequence binding and all hash inputs. |
+| Item inventory, equipped items, catalog IDs, anvil and precomputed feature blocks | Yes | Yes | Keep the exact v8 feature layout and item-state identity. Share immutable catalog-derived values only with an explicit catalog-version owner. |
+| Anti-loop histories and visit/move evidence | No | Yes | Keep exclusively in the full audit snapshot. |
+| Temporal history and causal anchors | No | Yes | Keep exclusively in the full audit snapshot. |
+| Combat damage/attack/death and economy/PvP resolution events | No | Yes | Keep exclusively in the full audit snapshot. |
+| Shared champion pool and catalog diagnostics | No | Yes | Keep exclusively in the full audit snapshot unless a separately specified policy consumer is found. |
+
+### Required production sequence
+
+1. Extract the v8 field production into a shared, typed per-player builder whose destination is a semantic row. The builder must read the live Engine state and must not call `get_audit_snapshot()` or construct an `AuditPlayerSnapshot` as an intermediate.
+2. Invoke that builder once at the exact reset/step observation boundary and publish an immutable `SemanticProjectionCarrier`. Capture the full audit snapshot at that same boundary only when requested; both products must carry the same Engine/episode/decision identity.
+3. Retain the full `AuditSnapshot` unchanged for Viewer, audit, terminal inspection and public context APIs. Direct Engine/Viewer defaults remain audit-enabled.
+4. Change `NativeDecisionBatch` to own the immutable semantic carrier independently and route PPO projection through it. Omit audit handles entirely when the batch opts out; preserve owner-backed handles on the cold inspection path when enabled.
+5. Replace test-only carrier adapters with Engine-produced carrier tests. Compare v8 hash, item catalog hash, item-state identity, numeric values, champion/trait IDs, unit identities and revisions for ordinary, empty and boundary states.
+6. Add lifetime/owner tests for carrier-backed views and run all four required workflows. Benchmark remains out of scope and is reserved for the final performance issue; close #604 only after all four workflows are green.
+
+A conversion from `AuditSnapshot` to `SemanticProjectionCarrier` at the binding boundary is explicitly not an acceptable implementation: it preserves the full snapshot allocation and merely moves the copy.

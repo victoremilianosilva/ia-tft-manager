@@ -7,14 +7,18 @@ from action_contract import MASK_SHAPES
 from policy import TFTPolicy
 from trainer import Trainer
 from rollout import RolloutBuffer
+from native_ppo_input import PackedActionMaskViews
+from semantic_fixtures import semantic_policy_state
+
+
+def _empty_semantic_state(batch_size):
+    return semantic_policy_state(batch_size)
 
 
 def create_test_batch():
     """Cria um lote que exercita diferentes caminhos da política."""
     batch_size = 5
-    obs_dim = 162
-
-    obs = torch.randn(batch_size, obs_dim)
+    obs = torch.zeros(batch_size, 1, dtype=torch.float32)
 
     # BUY, MOVE_BENCH, MOVE_BOARD, SELL e PASS.
     action_types = [0, 3, 4, 5, 6]
@@ -75,10 +79,10 @@ def test_collection_and_evaluation_logprobs_match():
     obs, masks, expected_types = create_test_batch()
 
     policy = TFTPolicy(
-        obs_dim=obs.shape[-1],
+        obs_dim=1,
         action_dims=Trainer.ACTION_DIMS,
         hidden_size=32,
-        require_semantic_state=False,
+        
     )
 
     policy.eval()
@@ -89,7 +93,7 @@ def test_collection_and_evaluation_logprobs_match():
                 obs,
                 masks=masks,
                 deterministic=True,
-            )
+            semantic_state=_empty_semantic_state(obs.shape[0]))
         )
 
         evaluated_logprobs, entropy, evaluated_values = (
@@ -97,7 +101,7 @@ def test_collection_and_evaluation_logprobs_match():
                 obs,
                 actions,
                 masks=masks,
-            )
+            semantic_state=_empty_semantic_state(obs.shape[0]))
         )
 
     # Todos os caminhos de ação planejados foram exercitados.
@@ -125,10 +129,10 @@ def test_sampled_actions_respect_masks():
     obs, masks, expected_types = create_test_batch()
 
     policy = TFTPolicy(
-        obs_dim=obs.shape[-1],
+        obs_dim=1,
         action_dims=Trainer.ACTION_DIMS,
         hidden_size=32,
-        require_semantic_state=False,
+        
     )
 
     policy.eval()
@@ -138,7 +142,7 @@ def test_sampled_actions_respect_masks():
             obs,
             masks=masks,
             deterministic=False,
-        )
+        semantic_state=_empty_semantic_state(obs.shape[0]))
 
     assert actions[:, 0].tolist() == expected_types
 
@@ -163,7 +167,7 @@ def test_sampled_actions_respect_masks():
 
 def test_item_actions_use_the_same_policy_and_ppo_logprob_path():
     torch.manual_seed(77)
-    obs = torch.randn(2, 162)
+    obs = torch.zeros(2, 1, dtype=torch.float32)
     masks = {
         "type_mask": torch.zeros(2, 9, dtype=torch.bool),
         "shop_mask": torch.ones(2, 5, dtype=torch.bool),
@@ -186,13 +190,13 @@ def test_item_actions_use_the_same_policy_and_ppo_logprob_path():
     masks["item_component_pair_masks"][1, 1, 2] = True
     masks["item_target_mask"][1, 4] = True
 
-    policy = TFTPolicy(obs_dim=162, action_dims=Trainer.ACTION_DIMS, hidden_size=32, require_semantic_state=False)
+    policy = TFTPolicy(obs_dim=1, action_dims=Trainer.ACTION_DIMS, hidden_size=32)
     policy.eval()
     with torch.no_grad():
         actions, collected, _, values = policy.get_action_and_value(
             obs, masks=masks, deterministic=True
-        )
-        evaluated, entropy, evaluated_values = policy.evaluate_actions(obs, actions, masks)
+        , semantic_state=_empty_semantic_state(obs.shape[0]))
+        evaluated, entropy, evaluated_values = policy.evaluate_actions(obs, actions, masks, semantic_state=_empty_semantic_state(obs.shape[0]))
 
     assert actions[0].tolist() == [7, 2, 36, 0, 0, 0]
     assert actions[1].tolist() == [8, 1, 2, 4, 0, 0]
@@ -208,7 +212,7 @@ def test_reroll_and_buy_xp_logprobs_match():
     expected_types = [1, 2, 6]
     batch_size = len(expected_types)
 
-    obs = torch.randn(batch_size, 162)
+    obs = torch.zeros(batch_size, 1, dtype=torch.float32)
 
     masks = {
         "type_mask": torch.zeros(batch_size, 9, dtype=torch.bool),
@@ -235,20 +239,20 @@ def test_reroll_and_buy_xp_logprobs_match():
         masks["type_mask"][i, action_type] = True
 
     policy = TFTPolicy(
-        obs_dim=162,
+        obs_dim=1,
         action_dims=Trainer.ACTION_DIMS,
         hidden_size=32,
-        require_semantic_state=False,
+        
     )
     policy.eval()
 
     with torch.no_grad():
         actions, logprobs, _, values = policy.get_action_and_value(
             obs, masks=masks, deterministic=True
-        )
+        , semantic_state=_empty_semantic_state(obs.shape[0]))
 
         evaluated_logprobs, entropy, evaluated_values = (
-            policy.evaluate_actions(obs, actions, masks)
+            policy.evaluate_actions(obs, actions, masks, semantic_state=_empty_semantic_state(obs.shape[0]))
         )
 
     assert actions[:, 0].tolist() == expected_types
@@ -282,10 +286,10 @@ def test_nontrivial_masked_logprobs_match_collection_and_evaluation():
     masks["bench_source_mask"][3, 6] = True
 
     policy = TFTPolicy(
-        obs_dim=obs.shape[-1],
+        obs_dim=1,
         action_dims=Trainer.ACTION_DIMS,
         hidden_size=32,
-        require_semantic_state=False,
+        
     )
     policy.eval()
 
@@ -295,12 +299,12 @@ def test_nontrivial_masked_logprobs_match_collection_and_evaluation():
                 obs,
                 masks=masks,
                 deterministic=True,
-            )
+            semantic_state=_empty_semantic_state(obs.shape[0]))
         )
 
         evaluated_logprobs, entropy, _ = policy.evaluate_actions(
             obs, actions, masks
-        )
+        , semantic_state=_empty_semantic_state(obs.shape[0]))
 
     # ✅ Os dois caminhos devem calcular a mesma log-probabilidade.
     assert torch.allclose(
@@ -382,10 +386,10 @@ def test_ppo_compute_loss_with_conditional_masks():
     obs, masks, _ = create_test_batch()
 
     policy = TFTPolicy(
-        obs_dim=obs.shape[-1],
+        obs_dim=1,
         action_dims=Trainer.ACTION_DIMS,
         hidden_size=32,
-        require_semantic_state=False,
+        
     )
 
     optimizer = torch.optim.Adam(
@@ -405,7 +409,7 @@ def test_ppo_compute_loss_with_conditional_masks():
             obs,
             masks=masks,
             deterministic=True,
-        )
+        semantic_state=_empty_semantic_state(obs.shape[0]))
     )
 
     batch_size = obs.shape[0]
@@ -425,6 +429,7 @@ def test_ppo_compute_loss_with_conditional_masks():
         advantages=advantages,
         returns=returns,
         masks=masks,
+        semantic_state=_empty_semantic_state(batch_size),
     )
 
     loss = result[0]
@@ -461,10 +466,10 @@ def test_sampled_actions_are_valid_and_numerically_stable():
     masks["bench_source_mask"][3, 6] = True
 
     policy = TFTPolicy(
-        obs_dim=obs.shape[-1],
+        obs_dim=1,
         action_dims=Trainer.ACTION_DIMS,
         hidden_size=32,
-        require_semantic_state=False,
+        
     )
     policy.eval()
 
@@ -482,7 +487,7 @@ def test_sampled_actions_are_valid_and_numerically_stable():
                     obs,
                     masks=masks,
                     deterministic=False,
-                )
+                semantic_state=_empty_semantic_state(obs.shape[0]))
             )
 
             # 📊 Nenhum resultado numérico inválido.
@@ -526,10 +531,10 @@ def test_full_ppo_update_with_conditional_masks():
     batch_size = obs.shape[0]
 
     policy = TFTPolicy(
-        obs_dim=obs.shape[-1],
+        obs_dim=1,
         action_dims=Trainer.ACTION_DIMS,
         hidden_size=32,
-        require_semantic_state=False,
+        
     )
 
     optimizer = torch.optim.Adam(
@@ -555,13 +560,13 @@ def test_full_ppo_update_with_conditional_masks():
                 obs,
                 masks=masks,
                 deterministic=True,
-            )
+            semantic_state=_empty_semantic_state(obs.shape[0]))
         )
 
     rollout = RolloutBuffer(
         num_steps=1,
         num_envs=batch_size,
-        obs_dim=obs.shape[-1],
+        obs_dim=1,
         action_dim=actions.shape[-1],
         device="cpu",
     )
@@ -580,7 +585,10 @@ def test_full_ppo_update_with_conditional_masks():
         rewards=rewards,
         dones=dones,
         values=values.detach().reshape(-1),
-        masks_dict=masks,
+        masks_dict=PackedActionMaskViews(torch.cat(
+            [masks[name].reshape(batch_size, -1) for name in MASK_SHAPES], dim=1
+        )),
+        semantic_state=_empty_semantic_state(batch_size),
     )
 
     rollout.compute_returns_and_advantages(
@@ -630,10 +638,10 @@ def test_evaluate_actions_rejects_masked_action():
     obs, masks, _ = create_test_batch()
 
     policy = TFTPolicy(
-        obs_dim=obs.shape[-1],
+        obs_dim=1,
         action_dims=Trainer.ACTION_DIMS,
         hidden_size=32,
-        require_semantic_state=False,
+        
     )
 
     with torch.no_grad():
@@ -641,50 +649,17 @@ def test_evaluate_actions_rejects_masked_action():
             obs,
             masks=masks,
             deterministic=True,
-        )
+        semantic_state=_empty_semantic_state(obs.shape[0]))
 
     # 🛒 O slot 2 é permitido; o slot 1 não.
     actions[0, 1] = 1
 
     with pytest.raises(ValueError, match="shop_slot"):
-        policy.evaluate_actions(obs, actions, masks)
-
-def test_trainer_preserves_sampled_item_arguments_for_native_adapter():
-    # Exercise the production action encoder without constructing environments.
-    trainer = object.__new__(Trainer)
-    trainer.num_envs = 1
-    trainer.num_agents = 8
-    actions = torch.zeros((8, Trainer.ACTION_DIM), dtype=torch.long)
-    actions[0] = torch.tensor([7, 4, 36, 0, 0, 0])
-    actions[1] = torch.tensor([8, 9, 3, 35, 0, 0])
-    actions[2] = torch.tensor([0, 2, 6, 17, 9, 11])
-
-    encoded = trainer._actions_to_lobby_format(actions)
-
-    assert encoded[0][0] == {
-        "type": 7,
-        "item_slot": 4,
-        "item_target": 36,
-    }
-    assert encoded[0][1] == {
-        "type": 8,
-        "component_first": 9,
-        "component_second": 3,
-        "item_target": 35,
-    }
-    assert encoded[0][2] == {
-        "type": 0,
-        "shop_slot": 2,
-        "bench_slot": 6,
-        "board_target": 17,
-        "board_source": 9,
-        "board_move_target": 11,
-    }
-
+        policy.evaluate_actions(obs, actions, masks, semantic_state=_empty_semantic_state(obs.shape[0]))
 
 def test_item_masks_survive_rollout_and_ppo_minibatch_evaluation():
     torch.manual_seed(81)
-    obs = torch.randn(2, 162)
+    obs = torch.zeros(2, 1, dtype=torch.float32)
     masks = {
         "type_mask": torch.zeros(2, 9, dtype=torch.bool),
         "shop_mask": torch.ones(2, 5, dtype=torch.bool),
@@ -707,19 +682,18 @@ def test_item_masks_survive_rollout_and_ppo_minibatch_evaluation():
     masks["item_component_pair_masks"][1, 9, 3] = True
     masks["item_target_mask"][1, 35] = True
 
-    policy = TFTPolicy(obs_dim=162, action_dims=Trainer.ACTION_DIMS, hidden_size=32, require_semantic_state=False)
+    policy = TFTPolicy(obs_dim=1, action_dims=Trainer.ACTION_DIMS, hidden_size=32)
     policy.eval()
     actions, logprobs, _, values = policy.get_action_and_value(
         obs, masks=masks, deterministic=True
-    )
+    , semantic_state=_empty_semantic_state(obs.shape[0]))
 
     rollout = RolloutBuffer(
         num_steps=1,
         num_envs=2,
-        obs_dim=162,
+        obs_dim=1,
         action_dim=Trainer.ACTION_DIM,
         device="cpu",
-        mask_shapes=Trainer.MASK_SHAPES,
     )
     rollout.add(
         obs,
@@ -728,8 +702,11 @@ def test_item_masks_survive_rollout_and_ppo_minibatch_evaluation():
         torch.zeros(2),
         torch.zeros(2),
         values,
-        masks,
-        valid=torch.ones(2, dtype=torch.bool),
+        PackedActionMaskViews(torch.cat(
+            [masks[name].reshape(2, -1) for name in MASK_SHAPES], dim=1
+        )),
+        semantic_state=_empty_semantic_state(2),
+        optimization_valid=torch.ones(2, dtype=torch.bool),
     )
 
     batch = next(rollout.get_batches(batch_size=2))
@@ -750,41 +727,41 @@ def test_item_masks_survive_rollout_and_ppo_minibatch_evaluation():
 
     evaluated, _, _ = policy.evaluate_actions(
         batch["obs"], batch["actions"], batch["masks"]
-    )
+    , semantic_state=batch["semantic_state"])
     assert torch.allclose(batch["logprobs"], evaluated, atol=1e-5, rtol=1e-5)
 
 
 def test_evaluation_rejects_legacy_bench_mask_fallbacks():
     obs, masks, _ = create_test_batch()
     policy = TFTPolicy(
-        obs_dim=obs.shape[-1],
+        obs_dim=1,
         action_dims=Trainer.ACTION_DIMS,
         hidden_size=32,
-        require_semantic_state=False,
+        
     )
     with torch.no_grad():
         actions, _, _, _ = policy.get_action_and_value(
             obs, masks=masks, deterministic=True
-        )
+        , semantic_state=_empty_semantic_state(obs.shape[0]))
 
     missing_source = dict(masks)
     missing_source.pop("bench_move_source_mask")
     with pytest.raises(ValueError, match="bench_move_source_mask"):
-        policy.evaluate_actions(obs, actions, missing_source)
+        policy.evaluate_actions(obs, actions, missing_source, semantic_state=_empty_semantic_state(obs.shape[0]))
 
     missing_target = dict(masks)
     missing_target.pop("bench_to_board_target_masks")
     with pytest.raises(ValueError, match="bench_to_board_target_masks"):
-        policy.evaluate_actions(obs, actions, missing_target)
+        policy.evaluate_actions(obs, actions, missing_target, semantic_state=_empty_semantic_state(obs.shape[0]))
 
 
 def test_policy_rejects_missing_native_mask_snapshot_for_collection_and_replay():
     obs, masks, _ = create_test_batch()
-    policy = TFTPolicy(obs_dim=obs.shape[-1], action_dims=Trainer.ACTION_DIMS, hidden_size=32, require_semantic_state=False)
+    policy = TFTPolicy(obs_dim=1, action_dims=Trainer.ACTION_DIMS, hidden_size=32)
 
     with torch.no_grad():
         try:
-            policy.get_action_and_value(obs, masks=None)
+            policy.get_action_and_value(obs, masks=None, semantic_state=_empty_semantic_state(obs.shape[0]))
         except ValueError as exc:
             assert "ausentes" in str(exc)
         else:
@@ -792,7 +769,7 @@ def test_policy_rejects_missing_native_mask_snapshot_for_collection_and_replay()
 
         actions = torch.zeros((obs.shape[0], 6), dtype=torch.long)
         try:
-            policy.evaluate_actions(obs, actions, masks=None)
+            policy.evaluate_actions(obs, actions, masks=None, semantic_state=_empty_semantic_state(obs.shape[0]))
         except ValueError as exc:
             assert "ausentes" in str(exc)
         else:
@@ -801,12 +778,12 @@ def test_policy_rejects_missing_native_mask_snapshot_for_collection_and_replay()
 
 def test_policy_rejects_incomplete_wrong_shape_and_non_boolean_mask_bundles():
     obs, masks, _ = create_test_batch()
-    policy = TFTPolicy(obs_dim=obs.shape[-1], action_dims=Trainer.ACTION_DIMS, hidden_size=32, require_semantic_state=False)
+    policy = TFTPolicy(obs_dim=1, action_dims=Trainer.ACTION_DIMS, hidden_size=32)
 
     incomplete = dict(masks)
     del incomplete["item_target_mask"]
     try:
-        policy.get_action_and_value(obs, masks=incomplete)
+        policy.get_action_and_value(obs, masks=incomplete, semantic_state=_empty_semantic_state(obs.shape[0]))
     except ValueError as exc:
         assert "item_target_mask" in str(exc)
     else:
@@ -815,7 +792,7 @@ def test_policy_rejects_incomplete_wrong_shape_and_non_boolean_mask_bundles():
     wrong_shape = dict(masks)
     wrong_shape["shop_mask"] = torch.ones((obs.shape[0], 4), dtype=torch.bool)
     try:
-        policy.get_action_and_value(obs, masks=wrong_shape)
+        policy.get_action_and_value(obs, masks=wrong_shape, semantic_state=_empty_semantic_state(obs.shape[0]))
     except ValueError as exc:
         assert "shop_mask" in str(exc)
     else:
@@ -824,21 +801,21 @@ def test_policy_rejects_incomplete_wrong_shape_and_non_boolean_mask_bundles():
     wrong_dtype = dict(masks)
     wrong_dtype["shop_mask"] = wrong_dtype["shop_mask"].float()
     try:
-        policy.get_action_and_value(obs, masks=wrong_dtype)
+        policy.get_action_and_value(obs, masks=wrong_dtype, semantic_state=_empty_semantic_state(obs.shape[0]))
     except TypeError as exc:
         assert "torch.bool" in str(exc)
     else:
         raise AssertionError("Coleta aceitou máscara fora do dtype canônico.")
 
 
-def test_critic_receives_exact_mask_side_input_and_legacy_checkpoint_migrates_neutrally():
+def test_critic_receives_exact_mask_side_input():
     torch.manual_seed(20261118)
     obs, masks, _ = create_test_batch()
     policy = TFTPolicy(
-        obs_dim=obs.shape[-1],
+        obs_dim=1,
         action_dims=Trainer.ACTION_DIMS,
         hidden_size=32,
-        require_semantic_state=False,
+        
     ).eval()
 
     # Make the independent mask path observable without changing actor logits.
@@ -849,41 +826,10 @@ def test_critic_receives_exact_mask_side_input_and_legacy_checkpoint_migrates_ne
     changed_masks = {name: value.clone() for name, value in masks.items()}
     changed_masks["type_mask"][0, 1] = True
     with torch.no_grad():
-        original_values = policy.get_value(obs, masks=masks)
-        changed_values = policy.get_value(obs, masks=changed_masks)
+        original_values = policy.get_value(obs, masks=masks, semantic_state=_empty_semantic_state(obs.shape[0]))
+        changed_values = policy.get_value(obs, masks=changed_masks, semantic_state=_empty_semantic_state(obs.shape[0]))
     assert not torch.allclose(original_values, changed_values)
 
-    # A historical checkpoint has no Critic mask encoder and a value head
-    # whose input is only the observation latent. Migration preserves the old value function with a zero-initialized encoder;
-    # target-initialized mask columns remain trainable after the first update.
-    legacy_state = {
-        key: value.detach().clone()
-        for key, value in policy.state_dict().items()
-        if not key.startswith("critic_mask_encoder.")
-    }
-    legacy_state["value_head.weight"] = legacy_state["value_head.weight"][
-        :, :policy.value_head.in_features - 64
-    ].clone()
-
-    migrated_policy = TFTPolicy(
-        obs_dim=obs.shape[-1],
-        action_dims=Trainer.ACTION_DIMS,
-        hidden_size=32,
-        require_semantic_state=False,
-    ).eval()
-    migrated = migrated_policy.load_compatible_state_dict(legacy_state)
-    assert migrated is True
-    with torch.no_grad():
-        migrated_values = migrated_policy.get_value(obs, masks=masks)
-        migrated_changed_values = migrated_policy.get_value(obs, masks=changed_masks)
-    assert torch.allclose(migrated_values, migrated_changed_values, atol=1e-6, rtol=1e-6)
-
-    migrated_policy.train()
-    migrated_policy.zero_grad(set_to_none=True)
-    migrated_policy.get_value(obs, masks=masks).sum().backward()
-    encoder_gradient = migrated_policy.critic_mask_encoder.weight.grad
-    assert encoder_gradient is not None
-    assert float(encoder_gradient.abs().sum()) > 0.0
 
 
 def test_critic_mask_checkpoint_contract_is_versioned_and_rejects_drift():
@@ -915,7 +861,7 @@ def test_every_action_mask_family_fails_closed_when_its_row_is_empty(mask_name, 
 
 
 def test_masked_action_parameter_is_rejected_during_ppo_evaluation():
-    obs = torch.randn(1, 162)
+    obs = torch.zeros(1, 1, dtype=torch.float32)
     masks = {
         "type_mask": torch.zeros(1, 9, dtype=torch.bool),
         "shop_mask": torch.zeros(1, 5, dtype=torch.bool),
@@ -932,7 +878,65 @@ def test_masked_action_parameter_is_rejected_during_ppo_evaluation():
     }
     masks["type_mask"][0, 0] = True
     masks["shop_mask"][0, 1] = True
-    policy = TFTPolicy(obs_dim=162, action_dims=Trainer.ACTION_DIMS, hidden_size=32, require_semantic_state=False)
+    policy = TFTPolicy(obs_dim=1, action_dims=Trainer.ACTION_DIMS, hidden_size=32)
     invalid_action = torch.tensor([[0, 2, 0, 0, 0, 0]], dtype=torch.long)
     with pytest.raises(ValueError, match="bloqueada pela máscara"):
-        policy.evaluate_actions(obs, invalid_action, masks)
+        policy.evaluate_actions(obs, invalid_action, masks, semantic_state=_empty_semantic_state(obs.shape[0]))
+
+
+
+def test_collection_can_skip_entropy_without_constructing_entropy_values(monkeypatch):
+    from torch.distributions import Categorical
+
+    obs, masks, _ = create_test_batch()
+    policy = TFTPolicy(obs_dim=1, action_dims=Trainer.ACTION_DIMS, hidden_size=32)
+    semantic_state = _empty_semantic_state(obs.shape[0])
+
+    def unexpected_entropy(self):
+        raise AssertionError("collection should not calculate entropy when disabled")
+
+    monkeypatch.setattr(Categorical, "entropy", unexpected_entropy)
+    actions, logprobs, entropy, values = policy.get_action_and_value(
+        obs,
+        masks=masks,
+        deterministic=True,
+        semantic_state=semantic_state,
+        compute_entropy=False,
+    )
+
+    assert actions.shape == (obs.shape[0], 6)
+    assert torch.isfinite(logprobs).all()
+    assert torch.equal(entropy, torch.zeros_like(logprobs))
+    assert torch.isfinite(values).all()
+
+
+def test_ppo_replay_can_skip_entropy_when_loss_does_not_consume_it(monkeypatch):
+    from torch.distributions import Categorical
+
+    obs, masks, _ = create_test_batch()
+    policy = TFTPolicy(obs_dim=1, action_dims=Trainer.ACTION_DIMS, hidden_size=32)
+    semantic_state = _empty_semantic_state(obs.shape[0])
+    with torch.no_grad():
+        actions, _, _, _ = policy.get_action_and_value(
+            obs,
+            masks=masks,
+            deterministic=True,
+            semantic_state=semantic_state,
+            compute_entropy=False,
+        )
+
+    def unexpected_entropy(self):
+        raise AssertionError("replay should not calculate entropy when disabled")
+
+    monkeypatch.setattr(Categorical, "entropy", unexpected_entropy)
+    logprobs, entropy, values = policy.evaluate_actions(
+        obs,
+        actions,
+        masks,
+        semantic_state=semantic_state,
+        compute_entropy=False,
+    )
+
+    assert torch.isfinite(logprobs).all()
+    assert torch.equal(entropy, torch.zeros_like(logprobs))
+    assert torch.isfinite(values).all()

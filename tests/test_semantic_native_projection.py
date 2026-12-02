@@ -1,18 +1,20 @@
 from pathlib import Path
+
+import pytest
 import hashlib
 import json
 
 import numpy as np
 import torch
 
-from cpp_lobby_env import CppTFTLobbyWrapper, _NativeLobbyBatchManager
+from cpp_lobby_env import CppTFTLobbyWrapper, _NativeLobbyBatchManager, _NativeSemanticCatalog
 from semantic_observation import (
     build_semantic_state_checkpoint_contract,
     project_native_player_state,
-    semantic_item_state_tensors,
     validate_semantic_state_checkpoint_contract,
+    catalog_identity,
 )
-from trainer import Trainer, project_semantic_batch
+from native_ppo_input import NativePPOInputBatch
 from action_contract import (
     MASK_SHAPES,
     build_action_mask_checkpoint_contract,
@@ -25,14 +27,40 @@ from checkpoint_contract import (
 from policy import ACTION_DIMS, TFTPolicy
 from reward_contract import build_reward_checkpoint_contract
 from rollout import RolloutBuffer
+from native_ppo_input import PackedActionMaskViews
 from vector_lobby_env import LobbyVectorEnv
 
 
-def test_semantic_item_adapter_preserves_native_trait_id_tensor():
-    numeric = torch.zeros((8, 7958), dtype=torch.float32)
-    native_trait_ids = torch.arange(8 * 42 * 10, dtype=torch.long).reshape(8, 42, 10)
-    items = semantic_item_state_tensors(numeric, trait_ids=native_trait_ids)
-    assert items["trait_ids"] is native_trait_ids
+
+def _native_catalog(catalog_map, contract):
+    identity = catalog_identity(catalog_map)
+    return _NativeSemanticCatalog(
+        catalog_map, identity["sha256"], contract["sha256"]
+    )
+
+
+def _native_projection_rows(lobby_snapshots):
+    """Test-only oracle adapter; production PPO never expands lobby snapshots."""
+    rows = []
+    for lobby_index, snapshot in enumerate(lobby_snapshots):
+        native = snapshot["native_state_snapshot"]
+        for player_id, player_state in enumerate(native["players"]):
+            rows.append({
+                "engine_instance_id": snapshot["engine_instance_id"],
+                "episode_id": snapshot["episode_id"],
+                "decision_sequence": snapshot["decision_sequence"],
+                "player_decision_sequence": snapshot["player_decision_sequences"][player_id],
+                "player_id": player_id,
+                "lobby_index": lobby_index,
+                "round": snapshot["round"],
+                "stage": snapshot["stage"],
+                "native_state_contract_id": native["contract_id"],
+                "native_state_contract_version": native["contract_version"],
+                "native_state_producer": native["producer"],
+                "native_state_source_namespace": native["source_namespace"],
+                "native_player_state": player_state,
+            })
+    return rows
 
 
 def test_semantic_hash_canonical_json_cross_language_edge_fixture():
@@ -72,19 +100,45 @@ def test_native_semantic_v8_projection_matches_python_oracle_exactly():
         env.reset(seed=87310)
         catalog_map = env.envs[0].get_champion_id_map()
         contract = build_semantic_state_checkpoint_contract(catalog_map)
-        lobby_snapshots = env.get_snapshot_metadata()
-        metadata_rows = Trainer._expand_lobby_snapshot_metadata(
-            lobby_snapshots, 8, "native semantic fast-path test",
-            include_native_player_state=False,
+        lobby_snapshots = [row["snapshot_metadata"] for row in env._last_native_batch.lobby_results]
+        oracle_rows = _native_projection_rows(lobby_snapshots)
+        ppo_payload = env._last_native_batch.ppo_input(
+            _native_catalog(catalog_map, contract)
         )
-        assert all("native_player_state" not in row for row in metadata_rows)
-        assert all(row["native_state_contract_id"] == "tft.native-state-snapshot" for row in metadata_rows)
-        oracle_rows = Trainer._expand_lobby_snapshot_metadata(
-            lobby_snapshots, 8, "native semantic parity oracle"
+        native = ppo_payload["semantic_projection"]
+        # NativeDecisionBatch is immutable: repeated requests with the same
+        # semantic catalog must reuse the exact v8 carrier and identity sidecars.
+        repeated_payload = env._last_native_batch.ppo_input(
+            _native_catalog(catalog_map, contract)
         )
-        native = env._last_native_batch.semantic_projection(
-            catalog_map, contract["sha256"]
-        )
+        repeated_native = repeated_payload["semantic_projection"]
+        assert repeated_native["numeric"] is native["numeric"]
+        assert repeated_native["champion_ids"] is native["champion_ids"]
+        assert repeated_native["trait_ids"] is native["trait_ids"]
+        assert repeated_native["hashes"] is native["hashes"]
+        assert repeated_native["identities"] is native["identities"]
+        assert repeated_native["entity_identity"] is native["entity_identity"]
+
+        # The semantic contract hash alone is not a sufficient cache key:
+        # a separately validated champion catalog may retain that contract
+        # version while assigning different IDs.
+        alternate_catalog = dict(catalog_map)
+        alternate_catalog["__cache_probe_unused_champion__"] = 10000
+        alternate_projection = env._last_native_batch.ppo_input(
+            _native_catalog(alternate_catalog, contract)
+        )["semantic_projection"]
+        assert alternate_projection["numeric"] is not native["numeric"]
+        assert alternate_projection["champion_ids"] is not native["champion_ids"]
+        assert ppo_payload["contract_version"] == 2
+        assert "decision_contexts" not in ppo_payload
+        decision_identity = ppo_payload["decision_identities"][0]
+        assert decision_identity.engine_instance_id == native["identities"][0]["engine_instance_id"]
+        assert decision_identity.episode_id == native["identities"][0]["episode_id"]
+        assert decision_identity.snapshot_sequence == native["identities"][0]["decision_sequence"]
+        assert decision_identity.player_count == 8
+        cold_context = env._last_native_batch.native_context(0)
+        assert cold_context.engine_instance_id == decision_identity.engine_instance_id
+        assert cold_context.snapshot_sequence == decision_identity.snapshot_sequence
         oracle = [
             project_native_player_state(row, catalog_map)
             for row in oracle_rows
@@ -110,8 +164,8 @@ def test_native_semantic_v8_projection_matches_python_oracle_exactly():
             native["trait_ids"].reshape(8, 42, 10), expected_trait_ids
         )
         assert native["hashes"] == [row["sha256"] for row in oracle]
-        assert native["identities"] == [row["identity"] for row in oracle]
-        assert native["entity_identity"] == [
+        assert list(native["identities"]) == [row["identity"] for row in oracle]
+        assert list(native["entity_identity"]) == [
             row["entity_identity"] for row in oracle
         ]
         assert native["item_catalog_sha256"] == oracle[0]["item_state_identity"]["item_catalog_sha256"]
@@ -161,9 +215,7 @@ def test_native_semantic_v8_projection_matches_python_oracle_exactly():
         # direct carrier reference is released.
         retained_components = item_blocks["components"]
         view_owner = retained_components.base
-        assert isinstance(view_owner, dict)
-        assert view_owner["batch"] is env._last_native_batch
-        assert view_owner["numeric"] is native["numeric"]
+        assert view_owner is native["numeric"]
         del native["numeric"]
         assert retained_components.shape == (1, 8, 10)
         assert np.isfinite(retained_components).all()
@@ -207,7 +259,7 @@ def test_native_semantic_projection_matches_oracle_after_physical_duplicate_upgr
 
         actions = [[6, 0, 0, 0, 0, 0] for _ in range(8)]
         actions[0] = [0, 0, 0, 0, 0, 0]
-        env.step([actions])
+        env.step(np.ascontiguousarray([actions], dtype=np.int64))
 
         after = native_engine.get_audit_snapshot()["players"][0]
         upgraded = [
@@ -219,15 +271,13 @@ def test_native_semantic_projection_matches_oracle_after_physical_duplicate_upgr
         assert len(upgraded) == 1
         assert upgraded[0]["uuid"] in physical_uuids
 
-        snapshots = env.get_snapshot_metadata()
+        snapshots = [row["step_result_snapshot"] for row in env._last_native_batch.lobby_results]
         catalog_map = env.envs[0].get_champion_id_map()
         contract = build_semantic_state_checkpoint_contract(catalog_map)
         native = env._last_native_batch.semantic_projection(
-            catalog_map, contract["sha256"]
+            _native_catalog(catalog_map, contract)
         )
-        oracle_rows = Trainer._expand_lobby_snapshot_metadata(
-            snapshots, 8, "physical duplicate semantic parity oracle"
-        )
+        oracle_rows = _native_projection_rows(snapshots)
         oracle = [
             project_native_player_state(row, catalog_map)
             for row in oracle_rows
@@ -245,8 +295,8 @@ def test_native_semantic_projection_matches_oracle_after_physical_duplicate_upgr
             native["champion_ids"].reshape(8, -1), expected_champion_ids
         )
         assert native["hashes"] == [row["sha256"] for row in oracle]
-        assert native["identities"] == [row["identity"] for row in oracle]
-        assert native["entity_identity"] == [
+        assert list(native["identities"]) == [row["identity"] for row in oracle]
+        assert list(native["entity_identity"]) == [
             row["entity_identity"] for row in oracle
         ]
     finally:
@@ -271,28 +321,22 @@ def test_terminal_auto_reset_next_snapshot_uses_native_semantic_projection():
         env.reset(seed=87311)
         catalog_map = env.envs[0].get_champion_id_map()
         contract = build_semantic_state_checkpoint_contract(catalog_map)
-        wrapper = env.envs[0]
-        consume = wrapper._consume_step_result
-
-        def force_terminal_boundary(result, source_snapshot):
-            observations, rewards, _native_done, info = consume(result, source_snapshot)
-            return observations, rewards, True, info
-
-        wrapper._consume_step_result = force_terminal_boundary
-        _, _, dones, infos = env.step([[[6, 0, 0, 0, 0, 0] for _ in range(8)]])
+        # Create a genuine terminal boundary in the native Engine instead
+        # of monkeypatching the retired per-lobby wrapper step path.
+        engine = manager.engine(0)
+        for player_id in range(8):
+            assert engine.set_player_alive_for_testing(player_id, False)
+        terminal_actions = np.ascontiguousarray(
+            [[[6, 0, 0, 0, 0, 0] for _ in range(8)]],
+            dtype=np.int64,
+        )
+        _, _, dones, infos = env.step(terminal_actions)
         assert bool(dones.all())
         next_snapshots = [info["next_snapshot"] for info in infos]
-        native = env.semantic_projection_from_snapshots(
-            next_snapshots, catalog_map, contract["sha256"]
+        native = env._last_native_batch.semantic_projection(
+            _native_catalog(catalog_map, contract)
         )
-        compact_rows = Trainer._expand_lobby_snapshot_metadata(
-            next_snapshots, 8, "terminal native semantic fast path",
-            include_native_player_state=False,
-        )
-        assert all("native_player_state" not in row for row in compact_rows)
-        oracle_rows = Trainer._expand_lobby_snapshot_metadata(
-            next_snapshots, 8, "terminal semantic parity oracle"
-        )
+        oracle_rows = _native_projection_rows(next_snapshots)
         oracle = [
             project_native_player_state(row, catalog_map)
             for row in oracle_rows
@@ -314,7 +358,7 @@ def test_terminal_auto_reset_next_snapshot_uses_native_semantic_projection():
             native["trait_ids"].reshape(8, 42, 10), expected_trait_ids
         )
         assert native["hashes"] == [row["sha256"] for row in oracle]
-        assert native["identities"] == [row["identity"] for row in oracle]
+        assert list(native["identities"]) == [row["identity"] for row in oracle]
     finally:
         env.close()
 
@@ -348,7 +392,7 @@ def test_native_semantic_projection_matches_oracle_with_equipped_item_state():
         assert native_engine.add_completed_item_for_testing(0, item_id)
         actions = [[6, 0, 0, 0, 0, 0] for _ in range(8)]
         actions[0] = [7, 0, 28 + starter_slot, 0, 0, 0]
-        env.step([actions])
+        env.step(np.ascontiguousarray([actions], dtype=np.int64))
 
         after = native_engine.get_audit_snapshot()["players"][0]
         assert after["item_inventory"] == []
@@ -357,15 +401,13 @@ def test_native_semantic_projection_matches_oracle_with_equipped_item_state():
             for row in after["equipped_items"]
         )
 
-        snapshots = env.get_snapshot_metadata()
+        snapshots = [row["step_result_snapshot"] for row in env._last_native_batch.lobby_results]
         catalog_map = env.envs[0].get_champion_id_map()
         contract = build_semantic_state_checkpoint_contract(catalog_map)
         native = env._last_native_batch.semantic_projection(
-            catalog_map, contract["sha256"]
+            _native_catalog(catalog_map, contract)
         )
-        oracle_rows = Trainer._expand_lobby_snapshot_metadata(
-            snapshots, 8, "equipped-item semantic parity oracle"
-        )
+        oracle_rows = _native_projection_rows(snapshots)
         oracle = [
             project_native_player_state(row, catalog_map)
             for row in oracle_rows
@@ -383,8 +425,8 @@ def test_native_semantic_projection_matches_oracle_with_equipped_item_state():
             native["champion_ids"].reshape(8, -1), expected_champion_ids
         )
         assert native["hashes"] == [row["sha256"] for row in oracle]
-        assert native["identities"] == [row["identity"] for row in oracle]
-        assert native["entity_identity"] == [
+        assert list(native["identities"]) == [row["identity"] for row in oracle]
+        assert list(native["entity_identity"]) == [
             row["entity_identity"] for row in oracle
         ]
     finally:
@@ -440,16 +482,14 @@ def test_native_semantic_projection_matches_oracle_for_item_inventory_and_shop_r
         assert after_player["shop_offer_revisions"] != before_revision
 
         # Publish a fresh NativeDecisionBatch after direct authoritative test hooks.
-        env.step([[[6, 0, 0, 0, 0, 0] for _ in range(8)]])
-        snapshots = env.get_snapshot_metadata()
+        env.step(np.ascontiguousarray([[[6, 0, 0, 0, 0, 0] for _ in range(8)]], dtype=np.int64))
+        snapshots = [row["step_result_snapshot"] for row in env._last_native_batch.lobby_results]
         catalog_map = env.envs[0].get_champion_id_map()
         contract = build_semantic_state_checkpoint_contract(catalog_map)
         native = env._last_native_batch.semantic_projection(
-            catalog_map, contract["sha256"]
+            _native_catalog(catalog_map, contract)
         )
-        oracle_rows = Trainer._expand_lobby_snapshot_metadata(
-            snapshots, 8, "item inventory and shop revision parity oracle"
-        )
+        oracle_rows = _native_projection_rows(snapshots)
         oracle = [
             project_native_player_state(row, catalog_map)
             for row in oracle_rows
@@ -462,8 +502,8 @@ def test_native_semantic_projection_matches_oracle_for_item_inventory_and_shop_r
             native["numeric"].reshape(8, -1), expected_numeric
         )
         assert native["hashes"] == [row["sha256"] for row in oracle]
-        assert native["identities"] == [row["identity"] for row in oracle]
-        assert native["entity_identity"] == [
+        assert list(native["identities"]) == [row["identity"] for row in oracle]
+        assert list(native["entity_identity"]) == [
             row["entity_identity"] for row in oracle
         ]
         assert native["entity_identity"][0]["shop_offer_revisions"] == tuple(
@@ -493,7 +533,7 @@ def test_native_semantic_projection_matches_oracle_for_item_inventory_and_shop_r
 
 
 
-def test_native_projection_flows_through_ppo_rollout_and_v8_checkpoint(tmp_path, monkeypatch):
+def test_native_projection_flows_through_ppo_rollout_and_v8_checkpoint(tmp_path):
     root = Path(__file__).resolve().parents[1]
     item_catalog = root / "data" / "itens.json"
     manager = _NativeLobbyBatchManager(1, 7350, "", str(item_catalog))
@@ -508,53 +548,38 @@ def test_native_projection_flows_through_ppo_rollout_and_v8_checkpoint(tmp_path,
         batch_manager=manager,
     )
     try:
-        observations = env.reset(seed=87350)
+        env.reset(seed=87350)
         catalog_map = env.envs[0].get_champion_id_map()
         semantic_contract = build_semantic_state_checkpoint_contract(catalog_map)
-
-        def reject_python_projection(*_args, **_kwargs):
-            raise AssertionError("production native PPO must not use Python semantic reconstruction")
-
-        monkeypatch.setattr("trainer.build_semantic_batch", reject_python_projection)
-        lobby_snapshots = env.get_snapshot_metadata()
-        metadata_rows = Trainer._expand_lobby_snapshot_metadata(
-            lobby_snapshots, 8, "native PPO/rollout/checkpoint integration",
-            include_native_player_state=False,
-        )
-        semantic_batch = project_semantic_batch(
-            env, metadata_rows, catalog_map, semantic_contract,
-            lobby_snapshots=lobby_snapshots,
-        )
-
-        obs = torch.as_tensor(observations.reshape(8, -1), dtype=torch.float32)
-        mask_rows = env.envs[0].get_action_masks()
-        masks = {
-            name: torch.as_tensor(
-                np.stack([row[name] for row in mask_rows]), dtype=torch.bool
+        native_payload = env.native_ppo_input(_native_catalog(catalog_map, semantic_contract))
+        assert native_payload is not None
+        ppo_input = NativePPOInputBatch.from_native_payload(native_payload, torch.device("cpu"))
+        obs = ppo_input.observations
+        masks = ppo_input.masks
+        semantic_state = ppo_input.semantic_state
+        semantic_numeric = semantic_state["numeric"]
+        native_item_blocks = native_payload["semantic_projection"]["item_blocks"]
+        for name in (
+            "components",
+            "inventory",
+            "recipes",
+            "inventory_target_fit",
+            "recipe_target_fit",
+            "anvil_options",
+        ):
+            assert np.shares_memory(
+                semantic_state["items"][name].numpy(), native_item_blocks[name]
             )
-            for name in MASK_SHAPES
-        }
-        semantic_numeric = torch.from_numpy(semantic_batch["numeric"])
-        semantic_state = {
-            "numeric": semantic_numeric,
-            "items": semantic_item_state_tensors(
-                semantic_numeric,
-                trait_ids=torch.from_numpy(semantic_batch["trait_ids"]),
-            ),
-            "champion_ids": torch.from_numpy(semantic_batch["champion_ids"]),
-            "entity_identity": semantic_batch["entity_identity"],
-            "identities": semantic_batch["identities"],
-            "hashes": semantic_batch["hashes"],
-            "contract_id": semantic_batch["contract_id"],
-            "contract_hash": semantic_batch["contract_hash"],
-        }
+        assert np.shares_memory(
+            semantic_state["items"]["anvil_kind_features"].numpy(),
+            native_item_blocks["anvil_state"],
+        )
 
         policy = TFTPolicy(
             obs_dim=obs.shape[-1],
             action_dims=list(ACTION_DIMS),
             hidden_size=32,
             semantic_vocab_size=max(catalog_map.values()) + 2,
-            require_semantic_state=True,
         )
         actions, logprobs, entropy, values = policy.get_action_and_value(
             obs, masks=masks, deterministic=True, semantic_state=semantic_state
@@ -565,10 +590,13 @@ def test_native_projection_flows_through_ppo_rollout_and_v8_checkpoint(tmp_path,
 
         rollout = RolloutBuffer(
             num_steps=1, num_envs=8, obs_dim=obs.shape[-1], action_dim=6,
-            device="cpu", mask_shapes=MASK_SHAPES, require_semantic_state=True,
+            device="cpu",
         )
         rollout.add(
-            obs, actions, logprobs, torch.zeros(8), torch.zeros(8), values, masks,
+            obs, actions, logprobs, torch.zeros(8), torch.zeros(8), values,
+            PackedActionMaskViews(torch.cat(
+                [masks[name].reshape(8, -1) for name in MASK_SHAPES], dim=1
+            )),
             semantic_state=semantic_state,
         )
         minibatch = next(rollout.get_batches(batch_size=8))
@@ -627,7 +655,6 @@ def test_native_projection_flows_through_ppo_rollout_and_v8_checkpoint(tmp_path,
             action_dims=list(ACTION_DIMS),
             hidden_size=32,
             semantic_vocab_size=max(catalog_map.values()) + 2,
-            require_semantic_state=True,
         )
         restored_policy.load_state_dict(restored_checkpoint["policy"], strict=True)
         validate_checkpoint_lineage_contract(
@@ -640,5 +667,61 @@ def test_native_projection_flows_through_ppo_rollout_and_v8_checkpoint(tmp_path,
         )
         for key, value in policy.state_dict().items():
             torch.testing.assert_close(restored_policy.state_dict()[key], value)
+    finally:
+        env.close()
+
+
+def test_trainer_vector_path_omits_full_audit_snapshots_but_keeps_ppo_carriers():
+    root = Path(__file__).resolve().parents[1]
+    item_catalog = root / "data" / "itens.json"
+    manager = _NativeLobbyBatchManager(1, 7390, "", str(item_catalog))
+    env = LobbyVectorEnv(
+        [
+            lambda: CppTFTLobbyWrapper(
+                seed=7390,
+                item_catalog_path=str(item_catalog),
+                native_engine=manager.engine(0),
+            )
+        ],
+        batch_manager=manager,
+        capture_audit_snapshot=False,
+    )
+    try:
+        env.reset(seed=87390, return_observations=False)
+        reset_batch = env._last_native_batch
+        assert reset_batch.kind == "reset"
+        with pytest.raises(IndexError, match="Full native audit context is unavailable"):
+            reset_batch.native_context(0)
+
+        catalog_map = manager.engine(0).get_champion_id_map()
+        contract = build_semantic_state_checkpoint_contract(catalog_map)
+        native_catalog = _native_catalog(catalog_map, contract)
+        reset_payload = env.native_ppo_input(native_catalog)
+        assert reset_payload["semantic_projection"]["contract_id"] == (
+            "tft.ppo.semantic-native-state.v8"
+        )
+        assert reset_payload["decision_identities"][0].engine_instance_id == (
+            manager.engine_instance_ids[0]
+        )
+
+        actions = np.ascontiguousarray(
+            [[[6, 0, 0, 0, 0, 0] for _ in range(8)]],
+            dtype=np.int64,
+        )
+        env.step(actions, return_observations=False, return_infos=False)
+        step_batch = env._last_native_batch
+        assert step_batch.kind == "step"
+        with pytest.raises(IndexError, match="Full native audit context is unavailable"):
+            step_batch.native_context(0)
+        step_payload = env.native_ppo_input(native_catalog)
+        assert step_payload["kind"] == "step"
+        assert step_payload["semantic_projection"]["contract_id"] == (
+            "tft.ppo.semantic-native-state.v8"
+        )
+        event_carrier = step_payload["rollout_action_contexts"]
+        assert len(event_carrier) == 1
+        assert event_carrier.trace_count(0) == 8
+        assert event_carrier.outcome_count(0) == 8
+        event_carrier.validate_for_rollout()
     finally:
         env.close()

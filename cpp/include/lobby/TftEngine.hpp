@@ -556,6 +556,111 @@ struct TemporalEvent {
     bool delayed{false};
 };
 
+// Compact immutable input for the PPO semantic-v8 projection. This deliberately
+// excludes audit-only history, combat/economy events, masks and diagnostics.
+// It is captured at the same decision boundary as AuditSnapshot.
+struct SemanticStrategicProjectionCarrier {
+    std::string contract_id{"tft.strategic-owner-observation"};
+    std::uint32_t contract_version{3};
+    std::string producer{"TFTEngine::get_audit_snapshot"};
+    std::string source_namespace{"tft.engine.strategic-owners"};
+    std::uint64_t episode_id{0};
+    std::uint64_t player_decision_sequence{0};
+    std::int32_t player_id{-1};
+    std::uint32_t round{0};
+    bool active_composition_valid{false};
+    std::string active_composition_id;
+    std::uint64_t active_composition_version{0};
+    std::vector<std::int32_t> active_unit_ids;
+    std::vector<std::int32_t> active_core_unit_ids;
+    bool direction_valid{false};
+    std::string direction_identity;
+    std::vector<std::int32_t> direction_reference_unit_ids;
+    bool pivot_candidate_valid{false};
+    std::string pivot_candidate_identity;
+    std::string pivot_target_composition_identity;
+    std::uint64_t pivot_source_composition_version{0};
+    std::vector<std::int32_t> pivot_reference_unit_ids;
+    std::vector<AuditUnitCopyProgressSnapshot> unit_copy_progress;
+    bool opportunity_cost_available{false};
+    std::uint64_t strategic_context_sequence{0};
+    bool planner_outputs_valid{false};
+    std::uint64_t planner_output_sequence{0};
+    std::vector<AuditUnitStrategicPrioritySnapshot> unit_priorities;
+    std::vector<AuditUnitOpportunityCostSnapshot> opportunity_costs;
+    std::vector<std::int32_t> lineup_selected_unit_ids;
+    std::vector<std::int32_t> lineup_entry_unit_ids;
+    std::vector<std::int32_t> lineup_exit_unit_ids;
+    std::vector<std::int32_t> lineup_deferred_unit_ids;
+    bool strategic_refresh_failed{false};
+    std::string strategic_refresh_failure_reason;
+};
+
+struct SemanticProjectionPlayerCarrier {
+    std::int32_t player_id{-1};
+    SemanticStrategicProjectionCarrier strategic_state{};
+    double hp{100.0};
+    double damage_taken{0.0};
+    bool alive{true};
+    std::int32_t wins{0};
+    std::int32_t losses{0};
+    std::optional<std::int32_t> placement;
+    std::optional<std::int32_t> opponent_id;
+    std::int32_t gold{0};
+    std::int32_t level{0};
+    std::int32_t xp{0};
+    std::int32_t win_streak{0};
+    std::int32_t loss_streak{0};
+    std::int32_t gold_before_interest{0};
+    std::int32_t interest_if_resolved_now{0};
+    double board_quality_score{0.0};
+    double board_positional_score{0.0};
+    double board_structural_score{0.0};
+    std::int32_t board_exposed_carries{0};
+    std::int32_t board_frontline_count{0};
+    std::int32_t board_isolated_frontline_count{0};
+    std::int32_t board_important_bench_units_unplayed{0};
+    std::int32_t board_frontline_lane_count{0};
+    std::int32_t board_exposed_main_carries{0};
+    std::int32_t board_fragile_frontline_count{0};
+    std::int32_t board_missing_frontline_count{0};
+    std::int32_t board_missing_backline_count{0};
+    std::int32_t board_active_trait_count{0};
+    double board_strategic_fit_score{0.0};
+    double board_unit_quality_score{0.0};
+    double board_trait_coherence_score{0.0};
+    std::array<AuditUnitSnapshot, kBoardSlots> board{};
+    std::array<AuditUnitSnapshot, kBenchSlots> bench{};
+    std::array<AuditUnitSnapshot, kShopSlots> shop{};
+    std::array<std::uint64_t, kShopSlots> shop_offer_revisions{};
+    std::vector<std::string> item_components;
+    std::vector<std::string> item_inventory;
+    std::vector<AuditEquippedItemSnapshot> equipped_items;
+    std::vector<std::string> item_component_catalog;
+    bool pending_anvil{false};
+    std::uint64_t pending_anvil_sequence{0};
+    std::int32_t pending_anvil_kind{-1};
+    std::vector<std::string> pending_anvil_options;
+    std::array<float, 10> item_component_features{};
+    std::array<std::array<float, 17>, 9> item_inventory_features{};
+    std::array<std::array<float, 17>, 100> item_recipe_features{};
+    std::array<std::array<float, 37>, 9> item_inventory_target_fit{};
+    std::array<std::array<float, 37>, 100> item_recipe_target_fit{};
+    std::array<std::array<float, 11>, 9> pending_anvil_option_features{};
+    std::uint32_t actions_taken_this_round{0};
+    std::array<std::uint32_t, kBoardSlots> board_move_age{};
+};
+
+struct SemanticProjectionCarrier {
+    std::string engine_instance_id;
+    std::uint64_t episode_id{0};
+    std::uint64_t snapshot_sequence{0};
+    std::array<std::uint64_t, kPlayersPerLobby> player_decision_sequences{};
+    std::uint32_t round{0};
+    std::uint32_t stage{1};
+    std::array<SemanticProjectionPlayerCarrier, kPlayersPerLobby> players{};
+};
+
 struct AuditSnapshot {
     AuditSharedPoolSnapshot shared_pool;
     std::string temporal_contract_id{"tft.engine.temporal-history"};
@@ -596,6 +701,18 @@ struct AuditSnapshot {
 };
 
 
+// One immutable owner pins the semantic carrier and, when requested, the full
+// audit snapshot captured at a published decision boundary. PPO batches omit the
+// audit value; Viewer/inspection callers keep the complete snapshot by default.
+struct NativeDecisionState final {
+    // Audit is optional on the PPO batch path. The semantic carrier and compact
+    // transition facts remain pinned for every published decision boundary.
+    std::shared_ptr<const AuditSnapshot> audit_snapshot;
+    SemanticProjectionCarrier semantic_projection{};
+};
+
+using NativeDecisionStateOwner = std::shared_ptr<const NativeDecisionState>;
+
 struct ResetResult {
     std::string engine_instance_id;
     // Row-major: (8, observation_dim).
@@ -611,7 +728,7 @@ struct ResetResult {
     // Per-player decision-snapshot sequence; advances with every published row.
     std::array<std::uint64_t, kPlayersPerLobby> player_decision_sequences{};
     // Structured native facts captured atomically with observations and masks.
-    AuditSnapshot native_state_snapshot{};
+    NativeDecisionStateOwner native_decision_state{};
 };
 
 
@@ -765,7 +882,7 @@ struct StepResult {
     std::uint32_t stage{1};
     std::int32_t alive_players{8};
     // Structured native facts captured atomically with observations and masks.
-    AuditSnapshot native_state_snapshot{};
+    NativeDecisionStateOwner native_decision_state{};
 
     // Diagnósticos adicionais sem acoplar o PPO às engines.
     std::vector<std::string> events;
@@ -803,17 +920,22 @@ public:
     TFTEngine(TFTEngine&&) noexcept;
     TFTEngine& operator=(TFTEngine&&) noexcept;
 
+    // Full audit capture is enabled by default for Viewer/API compatibility.
+    // PPO's aggregate batch manager explicitly disables it on the training path.
     ResetResult reset(
-        std::optional<std::uint64_t> seed = std::nullopt
+        std::optional<std::uint64_t> seed = std::nullopt,
+        bool capture_audit_snapshot = true
     );
 
     // timer_enabled=true: a lobby step cannot resolve preparation until
     // timer_expired=true. When expired, all living players are forced to PASS.
-    // Defaults preserve turn-based PPO/training behavior.
+    // capture_audit_snapshot=false publishes semantic/transition facts only;
+    // the default keeps complete Viewer and inspection snapshots.
     StepResult step(
         const std::array<PlayerAction, kPlayersPerLobby>& actions,
         bool timer_enabled = false,
-        bool timer_expired = false
+        bool timer_expired = false,
+        bool capture_audit_snapshot = true
     );
     // Side-effect-free preflight report. Rejections are factual validation
     // events and do not advance any player decision sequence.
@@ -823,7 +945,12 @@ public:
 
     std::array<PlayerActionMasks, kPlayersPerLobby>
     get_action_masks() const;
+    // PPO semantic-v8 projection is captured directly from engine state and
+    // never constructs an AuditSnapshot.
+    SemanticProjectionCarrier get_semantic_projection() const;
     AuditSnapshot get_audit_snapshot() const;
+    // Compatibility adapter: captures the semantic projection independently.
+    AuditSnapshot get_audit_snapshot(SemanticProjectionCarrier* semantic_carrier) const;
 
     // Read-only identity map from the exact catalog loaded by this engine.
     // Keys are units_gerado.json apiName values; values are native internal IDs.
@@ -837,6 +964,7 @@ public:
 
     // Configures the optional session sidecar for unified strategic Shadow events.
     void set_strategic_direction_pivot_audit_path(const std::string& path);
+    bool has_strategic_audit_sidecar() const noexcept;
 
     // Injects one approved, identity-bound combat risk for the next Shadow
     // decision snapshot. Experimental projections are rejected by the contract.
@@ -932,6 +1060,11 @@ public:
     void close() noexcept;
 
 private:
+    // Internal paired captures share one item-profile validation batch while
+    // keeping the batch token out of the public Engine API.
+    SemanticProjectionCarrier capture_semantic_projection(std::uint64_t profile_batch_id) const;
+    AuditSnapshot capture_audit_snapshot(std::uint64_t profile_batch_id) const;
+
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

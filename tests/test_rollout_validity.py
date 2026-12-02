@@ -16,6 +16,33 @@ def _buffer(num_steps, num_envs):
     return buffer
 
 
+def test_gae_reuses_preallocated_returns_storage():
+    buffer = _buffer(num_steps=2, num_envs=2)
+    buffer.rewards[:] = torch.tensor([[1.0, 2.0], [3.0, 4.0]])
+    buffer.values.zero_()
+    buffer.dones.zero_()
+    buffer.trajectory_valid.fill_(True)
+    buffer.optimization_valid.fill_(True)
+    returns_storage = buffer.returns
+
+    buffer.compute_returns_and_advantages(
+        next_value=torch.zeros(2),
+        next_done=torch.zeros(2),
+        gamma=1.0,
+        gae_lambda=1.0,
+    )
+
+    assert buffer.returns is returns_storage
+    torch.testing.assert_close(
+        buffer.returns,
+        torch.tensor([[4.0, 6.0], [3.0, 4.0]]),
+    )
+    previous_returns = buffer.returns.clone()
+    buffer.reset()
+    assert buffer.returns is returns_storage
+    torch.testing.assert_close(buffer.returns, previous_returns)
+
+
 def test_invalid_transition_does_not_leak_advantage_to_previous_valid_step():
     buffer = _buffer(num_steps=2, num_envs=1)
     buffer.rewards[:, 0] = torch.tensor([0.0, 100.0])
@@ -134,3 +161,19 @@ def test_terminal_done_disables_bootstrap_even_with_valid_next_state():
         next_state_valid=torch.tensor([True]), gamma=1.0, gae_lambda=1.0,
     )
     assert buffer.advantages[0, 0].item() == 1.0
+
+def test_optimization_indices_are_flat_and_stable_for_an_update():
+    buffer = _buffer(num_steps=2, num_envs=3)
+    buffer.optimization_valid[:] = torch.tensor(
+        [[True, False, True], [False, True, False]]
+    )
+
+    indices = buffer.optimization_indices()
+
+    assert indices.dtype == torch.long
+    assert indices.device == buffer.device
+    assert indices.tolist() == [0, 2, 4]
+    # The caller can reuse the same eligibility set across epochs while
+    # get_batches independently reshuffles it for each epoch.
+    assert buffer.optimization_indices().tolist() == indices.tolist()
+

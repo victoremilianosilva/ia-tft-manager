@@ -7,10 +7,45 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
+import random
+
+import numpy as np
+import torch
 from collections.abc import Mapping
 
-CHECKPOINT_LINEAGE_ID = "tft.ppo-checkpoint-lineage.v1"
-CHECKPOINT_LINEAGE_VERSION = 1
+CHECKPOINT_LINEAGE_ID = "tft.ppo-checkpoint-lineage.v2"
+CHECKPOINT_LINEAGE_VERSION = 2
+NATIVE_PPO_INPUT_CONTRACT_ID = "tft.native-ppo-input"
+NATIVE_PPO_INPUT_CONTRACT_VERSION = 2
+
+
+def build_native_ppo_input_contract() -> dict:
+    payload = {
+        "contract_id": NATIVE_PPO_INPUT_CONTRACT_ID,
+        "version": NATIVE_PPO_INPUT_CONTRACT_VERSION,
+        "observation_transport": "native-contiguous-f32",
+        "action_mask_transport": "native-packed-bool-v1",
+        "semantic_state_contract": "tft.ppo.semantic-native-state.v8",
+        "auxiliary_contexts": [
+            "tft.engine.action-context",
+            "tft.native-decision-identity.v1",
+            "tft.engine.temporal-history",
+        ],
+        "cold_audit_context": "tft.native-state-snapshot.v7.cold-api",
+        "decision_identity_transport": "native-indexed-per-lobby-v1",
+        "transport_only": True,
+        "does_not_define_neural_semantics": True,
+    }
+    return {"manifest_version": 1, "contract": payload, "sha256": _canonical_hash(payload)}
+
+
+def validate_native_ppo_input_contract(manifest: Mapping) -> None:
+    if not isinstance(manifest, Mapping):
+        raise TypeError("native_ppo_input_contract deve ser um mapping.")
+    expected = build_native_ppo_input_contract()
+    if dict(manifest) != expected:
+        raise ValueError("native PPO input transport contract is incompatible.")
 
 
 def _canonical_hash(payload: Mapping) -> str:
@@ -43,12 +78,20 @@ def build_checkpoint_lineage_contract(
     critic_mask_input_contract: Mapping,
     semantic_state_contract: Mapping,
     reward_contract: Mapping,
+    native_ppo_input_contract: Mapping | None = None,
 ) -> dict:
+    native_contract = (
+        build_native_ppo_input_contract()
+        if native_ppo_input_contract is None
+        else dict(native_ppo_input_contract)
+    )
+    validate_native_ppo_input_contract(native_contract)
     components = {
         "action_mask_contract": dict(action_mask_contract),
         "critic_mask_input_contract": dict(critic_mask_input_contract),
         "semantic_state_contract": dict(semantic_state_contract),
         "reward_contract": dict(reward_contract),
+        "native_ppo_input_contract": native_contract,
     }
     payload = {
         "contract_id": CHECKPOINT_LINEAGE_ID,
@@ -62,21 +105,24 @@ def build_checkpoint_lineage_contract(
         },
     }
     return {
-        "manifest_version": 1,
+        "manifest_version": CHECKPOINT_LINEAGE_VERSION,
         "contract": payload,
         "sha256": _canonical_hash(payload),
     }
 
 
 def validate_checkpoint_lineage_integrity(manifest: Mapping) -> None:
-    """Validate a historical lineage's own digest before an explicit component migration."""
+    """Validate the current lineage digest before exact runtime comparison."""
     if not isinstance(manifest, Mapping):
         raise TypeError("checkpoint_contract deve ser um mapping.")
-    if type(manifest.get("manifest_version")) is not int or manifest.get("manifest_version") != 1:
+    manifest_version = manifest.get("manifest_version")
+    if type(manifest_version) is not int or manifest_version != CHECKPOINT_LINEAGE_VERSION:
         raise ValueError("checkpoint_contract manifest version is unsupported.")
     payload = manifest.get("contract")
     if not isinstance(payload, Mapping):
         raise TypeError("checkpoint_contract.contract deve ser um mapping.")
+    if payload.get("version") != manifest_version:
+        raise ValueError("checkpoint_contract lineage version is inconsistent.")
     if manifest.get("sha256") != _canonical_hash(payload):
         raise ValueError("checkpoint_contract hash is invalid.")
 
@@ -88,6 +134,7 @@ def validate_checkpoint_lineage_contract(
     critic_mask_input_contract: Mapping,
     semantic_state_contract: Mapping,
     reward_contract: Mapping,
+    native_ppo_input_contract: Mapping | None = None,
 ) -> None:
     validate_checkpoint_lineage_integrity(manifest)
     expected = build_checkpoint_lineage_contract(
@@ -96,25 +143,9 @@ def validate_checkpoint_lineage_contract(
         critic_mask_input_contract,
         semantic_state_contract,
         reward_contract,
+        native_ppo_input_contract,
     )
     if dict(manifest) == expected:
-        return
-
-    # The semantic-v6 policy no longer owns the retired positional global MLP.
-    # Historical manifests remain immutable and hash-validated above; accept
-    # them only when their sole structural difference is those unused weights.
-    historical_payload = manifest.get("contract", {})
-    expected_payload = expected["contract"]
-    historical_signature = historical_payload.get("policy_state_signature", [])
-    expected_signature = expected_payload.get("policy_state_signature", [])
-    historical_without_retired_flat = [
-        row for row in historical_signature
-        if not str(row.get("name", "")).startswith("global_mlp.")
-    ]
-    if (
-        historical_payload.get("components") == expected_payload["components"]
-        and historical_without_retired_flat == expected_signature
-    ):
         return
 
     raise ValueError(
@@ -123,8 +154,8 @@ def validate_checkpoint_lineage_contract(
     )
 
 
-TRAINING_RESUME_CONTRACT_ID = "tft.ppo-training-resume.v1"
-TRAINING_RESUME_CONTRACT_VERSION = 1
+TRAINING_RESUME_CONTRACT_ID = "tft.ppo-training-resume.v2"
+TRAINING_RESUME_CONTRACT_VERSION = 2
 ROLLOUT_TEMPORAL_CONTRACT_ID = "tft.ppo-trajectory-validity.v1"
 
 
@@ -143,6 +174,8 @@ def build_training_resume_contract(training_config: Mapping) -> dict:
         "training_config": semantic_config,
         "optimizer": "torch.optim.Adam",
         "scheduler": "cosine_clamped",
+        "rng_state": {"contract_id": "tft.ppo-rng-state", "version": 1},
+        "environment_resume": {"mode": "fresh_native_lobby_reset_at_update_boundary", "seed_source": "training_config.seed", "mid_episode_engine_state": "not_serialized"},
         "rollout_temporal_contract": {
             "contract_id": ROLLOUT_TEMPORAL_CONTRACT_ID,
             "version": 1,
@@ -153,14 +186,14 @@ def build_training_resume_contract(training_config: Mapping) -> dict:
             "rollout_truncation": "bootstrap_from_valid_correlated_next_state_only",
         },
     }
-    return {"manifest_version": 1, "contract": payload, "sha256": _canonical_hash(payload)}
+    return {"manifest_version": TRAINING_RESUME_CONTRACT_VERSION, "contract": payload, "sha256": _canonical_hash(payload)}
 
 
 def validate_training_resume_contract(manifest: Mapping, training_config: Mapping) -> bool:
     """Validate manifest integrity and report whether it matches this run's settings."""
     if not isinstance(manifest, Mapping):
         raise TypeError("training_resume_contract deve ser um mapping.")
-    if type(manifest.get("manifest_version")) is not int or manifest.get("manifest_version") != 1:
+    if type(manifest.get("manifest_version")) is not int or manifest.get("manifest_version") != TRAINING_RESUME_CONTRACT_VERSION:
         raise ValueError("Versão do training_resume_contract desconhecida.")
     payload = manifest.get("contract")
     if not isinstance(payload, Mapping):
@@ -168,3 +201,60 @@ def validate_training_resume_contract(manifest: Mapping, training_config: Mappin
     if manifest.get("sha256") != _canonical_hash(payload):
         raise ValueError("Hash do training_resume_contract inválido.")
     return dict(manifest) == build_training_resume_contract(training_config)
+
+
+def capture_training_rng_state() -> dict:
+    cuda_available = bool(torch.cuda.is_available())
+    return {
+        'contract_id': 'tft.ppo-rng-state', 'version': 1,
+        'python': random.getstate(), 'numpy': np.random.get_state(),
+        'torch_cpu': torch.get_rng_state().clone(),
+        'cuda_available': cuda_available,
+        'torch_cuda': [value.clone() for value in torch.cuda.get_rng_state_all()] if cuda_available else [],
+    }
+
+
+def restore_training_rng_state(state: Mapping) -> None:
+    if not isinstance(state, Mapping) or state.get('contract_id') != 'tft.ppo-rng-state' or state.get('version') != 1:
+        raise ValueError('RNG state contract is incompatible.')
+    required = {'python', 'numpy', 'torch_cpu', 'cuda_available', 'torch_cuda'}
+    if not required.issubset(state):
+        raise ValueError('RNG state is incomplete.')
+    cpu_state = state['torch_cpu']
+    if not isinstance(cpu_state, torch.Tensor) or cpu_state.dtype != torch.uint8:
+        raise TypeError('CPU RNG state must be a uint8 tensor.')
+    cuda_available = bool(torch.cuda.is_available())
+    if bool(state['cuda_available']) != cuda_available:
+        raise RuntimeError('CUDA availability changed; deterministic resume is not possible.')
+    cuda_states = state['torch_cuda']
+    if not isinstance(cuda_states, (list, tuple)):
+        raise TypeError('CUDA RNG state must be a sequence.')
+    if cuda_available and len(cuda_states) != torch.cuda.device_count():
+        raise RuntimeError('CUDA device count changed; deterministic resume is not possible.')
+    if not cuda_available and cuda_states:
+        raise ValueError('CPU-only checkpoint unexpectedly contains CUDA RNG states.')
+    random.setstate(state['python'])
+    np.random.set_state(state['numpy'])
+    torch.set_rng_state(cpu_state.cpu())
+    if cuda_available:
+        torch.cuda.set_rng_state_all([value.cpu() for value in cuda_states])
+
+
+def optimizer_learning_rates_for_restore(optimizer_state: Mapping, scheduler_state: Mapping) -> list[float]:
+    if not isinstance(optimizer_state, Mapping) or not isinstance(scheduler_state, Mapping):
+        raise TypeError('Optimizer/scheduler checkpoint states must be mappings.')
+    groups = optimizer_state.get('param_groups')
+    scheduler_lrs = scheduler_state.get('_last_lr')
+    if not isinstance(groups, list) or not groups or not isinstance(scheduler_lrs, list) or len(groups) != len(scheduler_lrs):
+        raise ValueError('Optimizer/scheduler parameter groups are incomplete or misaligned.')
+    rates = []
+    for group, scheduler_lr in zip(groups, scheduler_lrs):
+        lr = group.get('lr') if isinstance(group, Mapping) else None
+        if isinstance(lr, bool) or not isinstance(lr, (int, float)) or not math.isfinite(float(lr)) or lr < 0:
+            raise ValueError('Optimizer learning rate is invalid.')
+        if isinstance(scheduler_lr, bool) or not isinstance(scheduler_lr, (int, float)) or not math.isfinite(float(scheduler_lr)):
+            raise ValueError('Scheduler learning rate is invalid.')
+        if not math.isclose(float(lr), float(scheduler_lr), rel_tol=1e-10, abs_tol=1e-12):
+            raise ValueError('Saved optimizer and scheduler learning rates diverge.')
+        rates.append(float(lr))
+    return rates

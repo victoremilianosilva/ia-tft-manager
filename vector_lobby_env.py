@@ -1,4 +1,8 @@
+import os
+
 import numpy as np
+
+from engine_contracts import PLAYERS_PER_LOBBY
 
 
 class LobbyVectorEnv:
@@ -10,25 +14,25 @@ class LobbyVectorEnv:
     compartilhando a mesma TFTPolicy entre todos.
     """
 
-    PLAYERS_PER_LOBBY = 8
 
-    def __init__(self, env_fns, *, batch_manager=None):
+    PLAYERS_PER_LOBBY = PLAYERS_PER_LOBBY
+
+    def __init__(self, env_fns, *, batch_manager=None, capture_audit_snapshot=True):
         self.envs = [make_env() for make_env in env_fns]
         self.num_envs = len(self.envs)
         self._requires_full_reset = False
-        self._batch_manager = batch_manager
-        self._last_native_batch = None
-
         if self.num_envs == 0:
             raise ValueError("É necessário criar pelo menos uma lobby.")
+        if batch_manager is None:
+            raise ValueError("LobbyVectorEnv requires the native LobbyBatchManager.")
+        self._batch_manager = batch_manager
+        self._capture_audit_snapshot = bool(capture_audit_snapshot)
+        self._last_native_batch = None
 
     def _validate_native_batch(self, native_batch):
         """Validate the single native batch without rebuilding a list of lobby dicts."""
-        contract_id = getattr(native_batch, "contract_id", None)
-        if contract_id is None:
-            # Keep Python fixture managers usable; production C++ always returns v1.
-            return False
-        if contract_id != "tft.native-decision-batch":
+        contract_id = native_batch.contract_id
+        if contract_id not in ("tft.native-decision-batch", "tft.native-auto-reset-batch"):
             raise RuntimeError(f"Contrato nativo desconhecido: {contract_id!r}")
         if int(native_batch.contract_version) != 1:
             raise RuntimeError(
@@ -42,127 +46,159 @@ class LobbyVectorEnv:
             raise RuntimeError(f"Shape de observations do NativeDecisionBatch invalido: {observations.shape}")
         if masks.ndim != 3 or masks.shape[:2] != (self.num_envs, self.PLAYERS_PER_LOBBY):
             raise RuntimeError(f"Shape de action_masks do NativeDecisionBatch invalido: {masks.shape}")
+        if observations.dtype != np.float32 or masks.dtype != np.bool_:
+            raise TypeError("NativeDecisionBatch observations/masks must preserve float32/bool dtypes.")
         if not observations.flags.c_contiguous or not masks.flags.c_contiguous:
             raise RuntimeError("Buffers numericos do NativeDecisionBatch devem ser contiguos.")
+        if native_batch.kind == "step":
+            rewards = np.asarray(native_batch.rewards)
+            dones = np.asarray(native_batch.dones)
+            expected = (self.num_envs, self.PLAYERS_PER_LOBBY)
+            if rewards.dtype != np.float32 or rewards.shape != expected:
+                raise TypeError("Native StepResult rewards must be float32 [lobby, player].")
+            if dones.dtype != np.bool_ or dones.shape != expected:
+                raise TypeError("Native StepResult dones must be bool [lobby, player].")
+            if not rewards.flags.c_contiguous or not dones.flags.c_contiguous:
+                raise RuntimeError("Native StepResult reward/done carriers must be contiguous.")
         return True
 
     def _invalidate_all_wrapper_snapshots(self):
         for env in self.envs:
-            invalidate = getattr(env, "_invalidate_current_snapshot", None)
-            if callable(invalidate):
-                invalidate()
+            env._invalidate_current_snapshot()
 
-    def reset(self, seed=None):
-        """Reset every lobby; a supplied seed is deterministically offset per lobby."""
-        observations = []
+    def reset(self, seed=None, *, return_observations=True):
+        """Reset all native Engines and borrow the aggregate observation carrier."""
+        if seed is not None and (
+            isinstance(seed, bool)
+            or not isinstance(seed, (int, np.integer))
+            or not 0 <= int(seed) <= 0xFFFFFFFF
+            or int(seed) + self.num_envs - 1 > 0xFFFFFFFF
+        ):
+            raise ValueError("seed e offsets por lobby devem caber em uint32.")
         try:
-            if self._batch_manager is not None:
-                if seed is not None and (
-                    isinstance(seed, bool)
-                    or not isinstance(seed, (int, np.integer))
-                    or not 0 <= int(seed) <= 0xFFFFFFFF
-                    or int(seed) + self.num_envs - 1 > 0xFFFFFFFF
-                ):
-                    raise ValueError("seed e offsets por lobby devem caber em uint32.")
-                # A failed batch reset must invalidate every wrapper's prior
-                # masks and snapshot before native state can partially advance.
-                for env in self.envs:
-                    invalidate = getattr(env, "_invalidate_current_snapshot", None)
-                    if callable(invalidate):
-                        invalidate()
-                native_batch = self._batch_manager.reset(seed=seed)
-                self._last_native_batch = native_batch
-                if self._validate_native_batch(native_batch):
-                    observations = [
-                        env._consume_reset_result(native_batch.lobby_result(index))
-                        for index, env in enumerate(self.envs)
-                    ]
-                else:
-                    if len(native_batch) != self.num_envs:
-                        raise RuntimeError("LobbyBatchManager retornou quantidade incorreta de resets.")
-                    observations = [
-                        env._consume_reset_result(result)
-                        for env, result in zip(self.envs, native_batch)
-                    ]
+            native_batch = self._batch_manager.reset(
+                seed=seed,
+                capture_audit_snapshot=self._capture_audit_snapshot,
+            )
+            if not self._validate_native_batch(native_batch):
+                raise RuntimeError("LobbyBatchManager retornou um NativeDecisionBatch invalido.")
+            self._last_native_batch = native_batch
+            # The Trainer consumes the aggregate native carrier directly.
+            # Do not expand per-lobby wrapper snapshots on its hot reset path;
+            if return_observations and self._capture_audit_snapshot:
+                for index, env in enumerate(self.envs):
+                    env._consume_reset_result(
+                        native_batch.lobby_result(index),
+                        build_identity_envelopes=False,
+                        return_observations=True,
+                    )
             else:
-                for lobby_index, env in enumerate(self.envs):
-                    if seed is None:
-                        observations.append(env.reset())
-                    else:
-                        if (
-                            isinstance(seed, bool)
-                            or not isinstance(seed, (int, np.integer))
-                            or not 0 <= int(seed) <= 0xFFFFFFFF
-                            or int(seed) + self.num_envs - 1 > 0xFFFFFFFF
-                        ):
-                            raise ValueError("seed e offsets por lobby devem caber em uint32.")
-                        observations.append(env.reset(seed=int(seed) + lobby_index))
+                self._invalidate_all_wrapper_snapshots()
         except Exception:
-            # A partial reset cannot restore a known vector boundary. Clear
-            # every wrapper, including those not reached by the failing loop.
+            self._last_native_batch = None
             self._invalidate_all_wrapper_snapshots()
             self._requires_full_reset = True
             raise
 
-        # Building the vector batch is part of reset success. If stacking
-        # fails (for example, incompatible observation shapes), callers must
-        # not continue with stale observations and newly reset lobbies.
-        try:
-            stacked_observations = np.stack(observations).astype(
-                np.float32, copy=False
-            )
-        except Exception:
-            self._requires_full_reset = True
-            raise
-
         self._requires_full_reset = False
-        return stacked_observations
-
-    def semantic_projection_supported(self):
-        """Whether the native manager can project any pinned snapshot, including auto-reset rows."""
-        return (
-            self._batch_manager is not None
-            and callable(getattr(self._batch_manager, "semantic_projection_from_snapshots", None))
-        )
-
-    def semantic_projection_from_snapshots(self, lobby_snapshots, catalog_map, contract_hash):
-        """Project a set of independently pinned lobby snapshots in one C++ call."""
-        if not self.semantic_projection_supported():
+        if not return_observations:
             return None
-        return self._batch_manager.semantic_projection_from_snapshots(
-            lobby_snapshots, catalog_map, contract_hash
-        )
+        return np.asarray(native_batch.observations)
 
-    def semantic_projection_available(self):
-        """Whether the latest vector snapshot is owned by a projectable native batch."""
+    def get_packed_action_masks_batch(self):
+        """Borrow the native packed masks for the aligned next decision state."""
         batch = self._last_native_batch
-        if batch is None or not callable(getattr(batch, "semantic_projection", None)):
-            return False
-        return not (batch.kind == "step" and bool(np.asarray(batch.lobby_done).any()))
+        if batch is None or not self._validate_native_batch(batch):
+            raise RuntimeError("Packed action masks require the current NativeDecisionBatch.")
+        packed = np.asarray(batch.action_masks)
 
-    def semantic_projection(self, catalog_map, contract_hash):
-        """Project the latest immutable native batch without rebuilding Python player rows."""
+        if os.environ.get("TFT_ABLATE_ITEM_ACTIONS") == "1":
+            # Apply the explicit item-action ablation to the aggregate carrier.
+            # The only special case is a mandatory anvil choice (type 7).
+            packed = np.array(packed, copy=True)
+            type_masks = packed[..., :9]
+            legal_counts = type_masks.sum(axis=-1)
+            mandatory_anvil = (legal_counts == 1) & type_masks[..., 7]
+            type_masks[..., 7] &= mandatory_anvil
+            type_masks[..., 8] = False
+            if not type_masks.any(axis=-1).all():
+                raise RuntimeError(
+                    "A ablação de ações de item removeu todas as ações legais "
+                    "de um snapshot nativo; nenhuma ação substituta será inventada."
+                )
+
+        packed.flags.writeable = False
+        return packed
+
+    def native_ppo_input(self, catalog):
+        """Return PPO carriers using the Trainer-owned immutable native catalog."""
+        if catalog is None:
+            raise ValueError("Native semantic catalog owner is required for PPO projection.")
         batch = self._last_native_batch
-        if not self.semantic_projection_available():
-            return None
-        return batch.semantic_projection(catalog_map, contract_hash)
+        if batch is None:
+            raise RuntimeError("Native PPO input requires the current native batch.")
+        # NativeAutoResetBatch keeps transition provenance and next-state
+        # identity in separate native owners, including mixed terminal rows.
+        payload = batch.ppo_input(catalog)
+        if os.environ.get("TFT_ABLATE_ITEM_ACTIONS") == "1":
+            # Preserve native contexts and semantic projection; replace only
+            # the packed legality carrier with the explicit ablation view.
+            payload["action_masks"] = self.get_packed_action_masks_batch()
+        return payload
 
-    def env_method(self, method_name, *args, **kwargs):
-        """Mantém compatibilidade com as chamadas do Trainer."""
-        return [
-            getattr(env, method_name)(*args, **kwargs)
-            for env in self.envs
-        ]
+    def get_terminal_lobby_snapshot(self, lobby_index):
+        """Return only terminal identity, player facts and the native audit snapshot."""
+        if not self._capture_audit_snapshot:
+            raise RuntimeError(
+                "Terminal audit snapshots require capture_audit_snapshot=True."
+            )
+        batch = self._last_native_batch
+        if batch is None or batch.kind != "step":
+            raise RuntimeError("Terminal lobby snapshots require the current StepResult batch.")
+        if (
+            isinstance(lobby_index, bool)
+            or not isinstance(lobby_index, (int, np.integer))
+            or not 0 <= int(lobby_index) < self.num_envs
+        ):
+            raise IndexError("terminal lobby index is outside the current native batch.")
+        index = int(lobby_index)
+        lobby_done = np.asarray(batch.lobby_done)
+        if lobby_done.shape != (self.num_envs,) or lobby_done.dtype != np.bool_:
+            raise RuntimeError("Native lobby-done carrier is misaligned with the vector batch.")
+        if not bool(lobby_done[index]):
+            raise RuntimeError("Requested lobby has no terminal StepResult.")
+        return batch.terminal_snapshot(index)
 
-    def get_snapshot_metadata(self):
-        """Retorna a identidade do snapshot atualmente exposto por cada lobby."""
-        snapshots = []
-        for env in self.envs:
-            getter = getattr(env, "get_snapshot_metadata", None)
-            snapshots.append(dict(getter()) if callable(getter) else None)
-        return snapshots
+    def get_terminal_results_batch(self):
+        """Borrow normalized terminal facts from the native StepResult batch."""
+        batch = self._last_native_batch
+        if batch is None or batch.kind != "step":
+            raise RuntimeError("Native terminal results require the current StepResult batch.")
+        placements = np.asarray(batch.terminal_placements)
+        ranking = np.asarray(batch.terminal_ranking)
+        rounds = np.asarray(batch.terminal_rounds)
+        expected = (len(self.envs), self.PLAYERS_PER_LOBBY)
+        if placements.shape != expected or ranking.shape != expected or rounds.shape != (len(self.envs),):
+            raise RuntimeError("Native terminal-result carriers are misaligned with the vector batch.")
+        if placements.dtype != np.int32 or ranking.dtype != np.int32 or rounds.dtype != np.int32:
+            raise TypeError("Native terminal-result carriers must use int32.")
+        return placements, ranking, rounds
 
-    def step(self, actions):
+    def get_lobby_done_batch(self):
+        """Expose one lobby-done flag per row from the native step carrier."""
+        batch = self._last_native_batch
+        if batch is not None:
+            values = np.asarray(batch.lobby_done)
+            if values.dtype != np.bool_ or values.shape != (len(self.envs),):
+                raise RuntimeError("Native lobby-done carrier is misaligned with the vector batch.")
+            return values
+        raise RuntimeError("Native lobby-done carrier is unavailable; reset and step through LobbyBatchManager.")
+
+    def get_anti_loop_metrics(self):
+        """Return lobby-wide anti-loop counters through one native batch call."""
+        return self._batch_manager.anti_loop_metrics()
+
+    def step(self, actions, *, return_observations=True, return_infos=True):
         """
         Entrada:
             actions: [lobby][jogador]
@@ -176,6 +212,10 @@ class LobbyVectorEnv:
         Em auto-reset terminal, info mantém separados o snapshot que
         produziu reward/done e o snapshot da nova observação retornada.
         """
+        if not self._capture_audit_snapshot and return_infos:
+            raise ValueError(
+                "return_infos=True requires capture_audit_snapshot=True."
+            )
         if self._requires_full_reset:
             raise RuntimeError(
                 "LobbyVectorEnv está em estado inconsistente após falha parcial; "
@@ -188,121 +228,52 @@ class LobbyVectorEnv:
                 f"esperava {self.num_envs}."
             )
 
-        try:
-            all_obs = []
-            all_rewards = []
-            all_dones = []
-            all_infos = []
-
-            if self._batch_manager is not None:
-                prepared = [
-                    env._prepare_batch_step(lobby_actions)
-                    for env, lobby_actions in zip(self.envs, actions)
-                ]
-                native_batch = self._batch_manager.step([entry[0] for entry in prepared])
-                self._last_native_batch = native_batch
-                if self._validate_native_batch(native_batch):
-                    step_results = [
-                        env._consume_step_result(
-                            native_batch.lobby_result(index), prepared[index][1]
-                        )
-                        for index, env in enumerate(self.envs)
-                    ]
-                else:
-                    if len(native_batch) != self.num_envs:
-                        raise RuntimeError("LobbyBatchManager retornou quantidade incorreta de steps.")
-                    step_results = [
-                        env._consume_step_result(result, prepared[index][1])
-                        for index, (env, result) in enumerate(zip(self.envs, native_batch))
-                    ]
-            else:
-                step_results = [
-                    env.step(lobby_actions)
-                    for env, lobby_actions in zip(self.envs, actions)
-                ]
-
-            for env, (obs, rewards, lobby_done, info) in zip(self.envs, step_results):
-                rewards = np.asarray(rewards, dtype=np.float32)
-                if rewards.shape != (self.PLAYERS_PER_LOBBY,):
-                    raise ValueError(
-                        f"Shape de rewards inválido: {rewards.shape}"
-                    )
-
-                dones = np.asarray(
-                    [not player.alive for player in env.players],
-                    dtype=np.bool_,
+        if isinstance(actions, np.ndarray):
+            try:
+                expected_shape = (
+                    self.num_envs,
+                    self.PLAYERS_PER_LOBBY,
+                    self.envs[0].ACTION_COMPONENTS,
                 )
-                if lobby_done:
-                    dones[:] = True
-
-                info = dict(info)
-                info["lobby_done"] = bool(lobby_done)
-
-                # Este é o snapshot produzido pelo step: rewards/dones pertencem
-                # a esta transição, mesmo quando a lobby termina.
-                step_result_snapshot = info.get("decision_snapshot")
-                if step_result_snapshot is not None:
-                    step_result_snapshot = dict(step_result_snapshot)
-                info["step_result_snapshot"] = step_result_snapshot
-
-                if lobby_done:
-                    get_public_state = getattr(env, "get_public_state", None)
-                    if callable(get_public_state):
-                        info["final_state"] = get_public_state()
-                    else:
-                        info["final_state"] = {
-                            "players": info.get("players", []),
-                            "round": info.get("round"),
-                            "stage": info.get("stage"),
-                            "ranking": info.get("ranking", []),
-                            "winner_id": info.get("winner_id"),
-                        }
-
-                obs = np.asarray(obs, dtype=np.float32)
-
-                if lobby_done:
-                    # O reset muda a identidade/episódio da observação retornada.
-                    # Nunca sobrescrever step_result_snapshot com essa identidade.
-                    obs = env.reset()
-                    getter = getattr(env, "get_snapshot_metadata", None)
-                    next_snapshot = dict(getter()) if callable(getter) else None
-                else:
-                    next_snapshot = (
-                        dict(step_result_snapshot)
-                        if step_result_snapshot is not None
-                        else None
+                if actions.shape != expected_shape or actions.dtype not in (np.int64, np.int32):
+                    raise ValueError(
+                        f"Native action batch must be int64/int32 {expected_shape}; "
+                        f"received {actions.dtype} {actions.shape}."
                     )
+                if not actions.flags.c_contiguous:
+                    raise ValueError("Native action batch must be C-contiguous.")
 
-                info["next_snapshot"] = next_snapshot
+                native_batch = self._batch_manager.step_array_autoreset(
+                    actions,
+                    capture_audit_snapshot=self._capture_audit_snapshot,
+                )
+                self._last_native_batch = native_batch
+                if not self._validate_native_batch(native_batch):
+                    raise RuntimeError("NativeDecisionBatch returned an invalid step carrier.")
 
-                all_obs.append(obs)
-                all_rewards.append(rewards)
-                all_dones.append(dones)
-                all_infos.append(info)
+                rewards = np.asarray(native_batch.rewards)
+                dones = np.asarray(native_batch.dones)
+                # NativeAutoResetBatch aligns next-state observations, masks
+                # and contexts in C++. The Trainer hot path never materializes
+                # per-lobby mappings or synchronizes wrapper snapshots.
+                infos = list(native_batch.lobby_results) if return_infos else []
+                observations = (
+                    np.asarray(native_batch.observations, dtype=np.float32)
+                    if return_observations else None
+                )
 
-            return (
-                np.stack(all_obs).astype(np.float32, copy=False),
-                np.stack(all_rewards).astype(np.float32, copy=False),
-                np.stack(all_dones).astype(np.bool_, copy=False),
-                all_infos,
+                self._requires_full_reset = False
+                return observations, rewards, dones, infos
+            except Exception:
+                self._last_native_batch = None
+                self._requires_full_reset = True
+                self._invalidate_all_wrapper_snapshots()
+                raise
+
+        if not isinstance(actions, np.ndarray):
+            raise TypeError(
+                "LobbyVectorEnv.step requires a contiguous native action array "
+                "with shape [lobby, player, action_component]."
             )
-
-        except Exception as exc:
-            # The failing env.step may itself have advanced before raising.
-            # Clear every wrapper so no stale or partially published snapshot
-            # remains observable while the vector is in its recovery state.
-            self._invalidate_all_wrapper_snapshots()
-            self._requires_full_reset = True
-            raise RuntimeError(
-                "LobbyVectorEnv interrompido durante step; o estado das lobbies "
-                "pode estar dessincronizado. Chame reset() completo antes de continuar."
-            ) from exc
-
     def close(self):
-        if self._batch_manager is not None:
-            self._batch_manager.close()
-            return
-        for env in self.envs:
-            close_method = getattr(env, "close", None)
-            if callable(close_method):
-                close_method()
+        self._batch_manager.close()

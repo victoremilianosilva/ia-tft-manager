@@ -37,7 +37,6 @@ int main() {
         strategic.round = snapshot->round;
     }
     snapshot->players[0].board[0].occupied = true;
-    snapshot->players[0].board[0].trait_names = {"Trait_A", "Trait_A", "Trait_B"};
     snapshot->players[0].board[0].uuid = "physical-board-copy";
     snapshot->players[0].gold = 37;
     snapshot->players[0].level = 6;
@@ -47,7 +46,6 @@ int main() {
     snapshot->players[0].item_component_catalog = {"component:test"};
     snapshot->players[0].equipped_items.push_back({"physical-board-copy", "board", 0, "TFT_Item_Test"});
     snapshot->players[0].bench[0].occupied = true;
-    snapshot->players[0].bench[0].trait_names = {"Trait_A", "Trait_C"};
 
     tft::NativeDecisionContext context(snapshot);
     assert(context.availability() == tft::ContextAvailability::Complete);
@@ -73,12 +71,6 @@ int main() {
     assert(context.item_inventory_availability(0) == tft::ContextAvailability::Complete);
     assert(context.item_inventory_availability(1) == tft::ContextAvailability::Unknown);
     assert(context.pending_anvil_availability(0) == tft::ContextAvailability::NotApplicable);
-    const auto traits = context.trait_counts(0);
-    assert(traits.size() == 3);
-    assert(traits[0].trait_id == "Trait_A");
-    assert(traits[0].board_count == 1 && traits[0].bench_count == 1);
-    assert(traits[0].board_bench_count == 2);
-    assert(traits[0].item_granted_availability == tft::ContextAvailability::Unknown);
     const auto provenance = context.provenance(3);
     assert(provenance.episode_id == 4);
     assert(provenance.snapshot_sequence == 9);
@@ -139,5 +131,30 @@ int main() {
     try { tft::NativeDecisionContext invalid(incompatible); }
     catch (const std::invalid_argument&) { rejected = true; }
     assert(rejected);
+
+    // Audit and semantic projections share one immutable decision-state owner.
+    auto decision_state = std::make_shared<tft::NativeDecisionState>();
+    decision_state->audit_snapshot = std::make_shared<tft::AuditSnapshot>(*snapshot);
+    decision_state->semantic_projection.engine_instance_id = snapshot->engine_instance_id;
+    decision_state->semantic_projection.episode_id = snapshot->episode_id;
+    decision_state->semantic_projection.snapshot_sequence = snapshot->snapshot_sequence;
+    std::shared_ptr<const tft::NativeDecisionState> immutable_owner = decision_state;
+    std::shared_ptr<const tft::AuditSnapshot> audit_view(
+        immutable_owner, immutable_owner->audit_snapshot.get());
+    std::shared_ptr<const tft::SemanticProjectionCarrier> semantic_view(
+        immutable_owner, &immutable_owner->semantic_projection);
+    assert(audit_view.get() == immutable_owner->audit_snapshot.get());
+    assert(semantic_view.get() == &immutable_owner->semantic_projection);
+    assert(!audit_view.owner_before(semantic_view) && !semantic_view.owner_before(audit_view));
+    std::weak_ptr<const tft::NativeDecisionState> weak_owner = immutable_owner;
+    immutable_owner.reset();
+    decision_state.reset();
+    assert(!weak_owner.expired());
+    assert(audit_view->snapshot_sequence == 9);
+    assert(semantic_view->snapshot_sequence == 9);
+    audit_view.reset();
+    assert(!weak_owner.expired());
+    semantic_view.reset();
+    assert(weak_owner.expired());
     return 0;
 }

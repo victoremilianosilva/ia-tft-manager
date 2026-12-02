@@ -5,6 +5,8 @@
 #include <cmath>
 #include <cstdint>
 #include <map>
+#include <mutex>
+#include <shared_mutex>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -30,7 +32,6 @@ inline constexpr std::size_t kTraitSlots = 10;
 inline constexpr std::uint32_t kTraitVocab = 65536;
 
 struct Projection {
-    std::vector<double> numeric;
     std::array<std::int64_t, kEntitySlots> champion_ids{};
     std::array<std::array<std::int64_t, kTraitSlots>, kEntitySlots> trait_ids{};
     std::array<bool, kEntitySlots> occupied{};
@@ -43,9 +44,26 @@ struct Projection {
 };
 
 inline std::uint32_t trait_id(std::string_view trait) {
+    // Trait IDs are catalog-static. Memoize each canonical name so projecting
+    // the same trait for multiple units/players does not repeat SHA-256 work.
+    static std::shared_mutex cache_mutex;
+    static std::unordered_map<std::string, std::uint32_t> cache;
+    const auto key = std::string(trait);
+    {
+        std::shared_lock<std::shared_mutex> lock(cache_mutex);
+        const auto found = cache.find(key);
+        if (found != cache.end()) return found->second;
+    }
+    // Serialize cold misses after the shared lookup so concurrent first
+    // projections of the same trait do not repeat SHA-256 and hex parsing.
+    std::unique_lock<std::shared_mutex> lock(cache_mutex);
+    const auto cached = cache.find(key);
+    if (cached != cache.end()) return cached->second;
+
     const auto digest = tft::semantic::sha256_hex(trait);
-    return static_cast<std::uint32_t>(std::stoul(digest.substr(0, 8), nullptr, 16))
-        % kTraitVocab + 1;
+    const auto id = static_cast<std::uint32_t>(
+        std::stoul(digest.substr(0, 8), nullptr, 16)) % kTraitVocab + 1;
+    return cache.emplace(key, id).first->second;
 }
 
 inline json strings_json(const std::vector<std::string>& values) {
@@ -77,7 +95,8 @@ inline double normalized_feature(double value, double denominator) {
 inline double nonnegative(std::int32_t value) {
     return static_cast<double>(std::max(value, 0));
 }
-inline json priority_json(const std::vector<AuditUnitStrategicPrioritySnapshot>& rows) {
+template <typename Rows>
+inline json priority_json(const Rows& rows) {
     json out = json::array();
     for (const auto& row : rows) {
         out.push_back({
@@ -92,7 +111,8 @@ inline json priority_json(const std::vector<AuditUnitStrategicPrioritySnapshot>&
     }
     return out;
 }
-inline json opportunity_json(const std::vector<AuditUnitOpportunityCostSnapshot>& rows) {
+template <typename Rows>
+inline json opportunity_json(const Rows& rows) {
     json out = json::array();
     for (const auto& row : rows) {
         out.push_back({
@@ -107,7 +127,8 @@ inline json opportunity_json(const std::vector<AuditUnitOpportunityCostSnapshot>
     }
     return out;
 }
-inline json equipped_json(const std::vector<AuditEquippedItemSnapshot>& rows) {
+template <typename Rows>
+inline json equipped_json(const Rows& rows) {
     json out = json::array();
     for (const auto& row : rows) {
         out.push_back({
@@ -120,14 +141,77 @@ inline json equipped_json(const std::vector<AuditEquippedItemSnapshot>& rows) {
     return out;
 }
 
+template <typename PlayerSnapshot>
+inline std::string item_catalog_fingerprint(const PlayerSnapshot& state) {
+    // The component IDs and recipe feature matrix describe the immutable item
+    // catalog for this snapshot. Build a compact binary cache key so the
+    // canonical JSON/SHA-256 fingerprint is computed once per catalog value,
+    // not once per player projection.
+    std::string key;
+    const auto append_size = [&](std::size_t value) {
+        key.append(reinterpret_cast<const char*>(&value), sizeof(value));
+    };
+    append_size(state.item_component_catalog.size());
+    for (const auto& component : state.item_component_catalog) {
+        append_size(component.size());
+        key.append(component);
+    }
+    for (const auto& row : state.item_recipe_features) {
+        for (const auto value : row)
+            key.append(reinterpret_cast<const char*>(&value), sizeof(value));
+    }
+
+    static std::shared_mutex cache_mutex;
+    static std::unordered_map<std::string, std::string> cache;
+    {
+        std::shared_lock<std::shared_mutex> lock(cache_mutex);
+        const auto found = cache.find(key);
+        if (found != cache.end()) return found->second;
+    }
+
+    // Recheck after upgrading to exclusive ownership. Keep the miss path
+    // inside the lock so concurrent first projections of the same catalog do
+    // not each allocate/serialize the same JSON payload and hash it.
+    std::unique_lock<std::shared_mutex> lock(cache_mutex);
+    const auto cached = cache.find(key);
+    if (cached != cache.end()) return cached->second;
+
+    json recipe = json::array();
+    for (const auto& row : state.item_recipe_features)
+        for (const auto value : row) recipe.push_back(static_cast<double>(value));
+    const json catalog_payload = {
+        {"component_ids", state.item_component_catalog},
+        {"recipe_features", recipe}
+    };
+    const auto fingerprint = tft::semantic::sha256_hex(
+        catalog_payload.dump(-1, ' ', false));
+    return cache.emplace(std::move(key), fingerprint).first->second;
+}
+
+// Keep the v8 encoder independent from the audit transport type. Any native
+// projection source must expose only the fields consumed below; this lets the
+// Engine publish a compact carrier without changing the canonical encoder.
+template <typename Snapshot>
 inline Projection project_player(
-    const AuditSnapshot& snapshot,
+    const Snapshot& snapshot,
     std::size_t lobby_index,
     std::size_t player_index,
-    const std::map<std::string, std::int32_t>& catalog
+    const std::map<std::string, std::int32_t>& catalog,
+    std::vector<double>& numeric,
+    const std::vector<std::int32_t>* catalog_internal_ids = nullptr,
+    const std::string* shared_item_catalog_fingerprint = nullptr,
+    const Snapshot* shared_item_catalog_source = nullptr,
+    std::unordered_map<std::string, std::uint32_t>* shared_trait_ids = nullptr
 ) {
     if (player_index >= kPlayersPerLobby) throw std::out_of_range("semantic player index");
     const auto& state = snapshot.players[player_index];
+    if (shared_item_catalog_fingerprint != nullptr) {
+        if (shared_item_catalog_source == nullptr ||
+            state.item_component_catalog != shared_item_catalog_source->players[0].item_component_catalog ||
+            state.item_recipe_features != shared_item_catalog_source->players[0].item_recipe_features) {
+            throw std::runtime_error("semantic item catalog diverges within projection batch");
+        }
+    }
     const auto& strategic = state.strategic_state;
     if (state.player_id < 0 || strategic.player_id != state.player_id)
         throw std::runtime_error("semantic snapshot player identity mismatch");
@@ -165,6 +249,7 @@ inline Projection project_player(
 
     const auto validate_id_list = [](const std::vector<std::int32_t>& values, const char* field) {
         std::unordered_set<std::int32_t> unique;
+        unique.reserve(values.size());
         for (const auto value : values) {
             if (value < 0 || !unique.insert(value).second)
                 throw std::runtime_error(std::string("invalid or duplicate semantic IDs in ") + field);
@@ -203,7 +288,9 @@ inline Projection project_player(
         throw std::runtime_error("unavailable semantic planner outputs contain priority or lineup rows");
     }
 
-    std::unordered_map<std::int32_t, AuditUnitStrategicPrioritySnapshot> priorities;
+    using PriorityRow = typename std::decay_t<decltype(strategic.unit_priorities)>::value_type;
+    std::unordered_map<std::int32_t, PriorityRow> priorities;
+    priorities.reserve(strategic.unit_priorities.size());
     for (const auto& row : strategic.unit_priorities) {
         if (row.champion_internal_id < 0 || row.priority < 0 || row.intent < 0 || row.intent > 6 ||
             row.target_star < 0 || row.target_star > 3 || !std::isfinite(row.confidence) ||
@@ -211,7 +298,9 @@ inline Projection project_player(
             !priorities.emplace(row.champion_internal_id, row).second)
             throw std::runtime_error("invalid or duplicate semantic unit priority");
     }
-    std::unordered_map<std::int32_t, AuditUnitOpportunityCostSnapshot> opportunities;
+    using OpportunityRow = typename std::decay_t<decltype(strategic.opportunity_costs)>::value_type;
+    std::unordered_map<std::int32_t, OpportunityRow> opportunities;
+    opportunities.reserve(strategic.opportunity_costs.size());
     for (const auto& row : strategic.opportunity_costs) {
         if (row.champion_internal_id < 0 || !std::isfinite(row.value) || row.value < 0.0 ||
             !std::isfinite(row.uncertainty) || row.uncertainty < 0.0 || row.uncertainty >= 1.0 ||
@@ -252,9 +341,16 @@ inline Projection project_player(
     validate_strings(state.item_inventory, "item_inventory");
     validate_strings(state.item_component_catalog, "item_component_catalog");
     validate_strings(state.pending_anvil_options, "pending_anvil_options");
-    if (state.item_component_catalog.size() != 10 ||
-        std::set<std::string>(state.item_component_catalog.begin(), state.item_component_catalog.end()).size() != 10)
+    if (state.item_component_catalog.size() != 10)
         throw std::runtime_error("semantic item component catalog must contain ten unique ordered IDs");
+    {
+        std::unordered_set<std::string> unique_catalog_ids;
+        unique_catalog_ids.reserve(state.item_component_catalog.size());
+        for (const auto& item_id : state.item_component_catalog) {
+            if (!unique_catalog_ids.insert(item_id).second)
+                throw std::runtime_error("semantic item component catalog must contain ten unique ordered IDs");
+        }
+    }
     if (state.item_inventory.size() > 9 || state.pending_anvil_options.size() > 9)
         throw std::runtime_error("semantic item inventory/anvil options exceed canonical slots");
     if (state.pending_anvil) {
@@ -274,12 +370,16 @@ inline Projection project_player(
     }
 
     Projection result;
-    result.numeric.reserve(7958);
-    std::unordered_set<std::int32_t> target = selected;
+    numeric.clear();
+    std::unordered_set<std::int32_t> target;
+    target.reserve(selected.size() + entry.size() + deferred.size());
+    target.insert(selected.begin(), selected.end());
     target.insert(entry.begin(), entry.end());
     target.insert(deferred.begin(), deferred.end());
 
-    std::unordered_map<std::int32_t, AuditUnitCopyProgressSnapshot> progress;
+    using CopyProgressRow = typename std::decay_t<decltype(strategic.unit_copy_progress)>::value_type;
+    std::unordered_map<std::int32_t, CopyProgressRow> progress;
+    progress.reserve(strategic.unit_copy_progress.size());
     for (const auto& row : strategic.unit_copy_progress) {
         if (row.champion_internal_id < 0 || row.highest_star < 1 || row.highest_star > 3 ||
             row.owned_copy_equivalent < 1 || row.owned_copy_equivalent > 9 ||
@@ -294,8 +394,8 @@ inline Projection project_player(
     const auto placement = state.placement.value_or(0);
     const auto level = std::max(state.level, 0);
 
-    auto& g = result.numeric;
-    g.reserve(7958);
+    auto& g = numeric;
+
     g.push_back(static_cast<double>(state.hp / 100.0));
     g.push_back(static_cast<double>(state.damage_taken / 100.0));
     g.push_back(state.alive ? 1.0f : 0.0f);
@@ -343,7 +443,21 @@ inline Projection project_player(
     if (g.size() != kGlobalFeatures) throw std::runtime_error("semantic global v8 layout mismatch");
 
     std::unordered_set<std::string> observed_uuids;
+    observed_uuids.reserve(kEntitySlots);
     std::unordered_set<std::int32_t> observed_owned_ids;
+    observed_owned_ids.reserve(kBoardSlots + kBenchSlots);
+    // Trait IDs are reused across the complete projection batch when a shared cache is supplied.
+    std::unordered_map<std::string, std::uint32_t> local_trait_ids;
+    auto& projected_trait_ids = shared_trait_ids ? *shared_trait_ids : local_trait_ids;
+    if (!shared_trait_ids) projected_trait_ids.reserve(32);
+    const auto projected_trait_id = [&](const std::string& trait) {
+        const auto found = projected_trait_ids.find(trait);
+        if (found != projected_trait_ids.end()) return found->second;
+        const auto id = trait_id(trait);
+        projected_trait_ids.emplace(trait, id);
+        return id;
+    };
+
     auto project_group = [&](const auto& units, std::size_t offset, bool shop) {
         for (std::size_t slot = 0; slot < units.size(); ++slot) {
             const auto& unit = units[slot];
@@ -363,8 +477,14 @@ inline Projection project_player(
             if (std::any_of(unit.item_ids.begin(), unit.item_ids.end(), [](const auto& value) { return value.empty(); }) ||
                 std::any_of(unit.trait_names.begin(), unit.trait_names.end(), [](const auto& value) { return value.empty(); }))
                 throw std::runtime_error("semantic entity contains an empty item or trait identity");
-            if (std::set<std::string>(unit.trait_names.begin(), unit.trait_names.end()).size() != unit.trait_names.size())
-                throw std::runtime_error("semantic entity contains duplicate traits");
+            if (unit.trait_names.size() > 1) {
+                std::unordered_set<std::string> unique_traits;
+                unique_traits.reserve(unit.trait_names.size());
+                for (const auto& trait : unit.trait_names) {
+                    if (!unique_traits.insert(trait).second)
+                        throw std::runtime_error("semantic entity contains duplicate traits");
+                }
+            }
             if (unit.star < 1 || unit.star > 3 || unit.cost < 1 || unit.cost > 5)
                 throw std::runtime_error("occupied semantic entity has invalid star/cost");
             const auto found = catalog.find(unit.champion_id);
@@ -419,7 +539,7 @@ inline Projection project_player(
             append(g, target_profile);
             if (unit.trait_names.size() > kTraitSlots) throw std::runtime_error("semantic trait slot overflow");
             for (std::size_t trait_slot = 0; trait_slot < unit.trait_names.size(); ++trait_slot) {
-                const auto id = trait_id(unit.trait_names[trait_slot]);
+                const auto id = projected_trait_id(unit.trait_names[trait_slot]);
                 result.trait_ids[entity_index][trait_slot] = static_cast<std::int64_t>(id);
                 g.push_back(static_cast<double>(id) / static_cast<double>(kTraitVocab));
             }
@@ -438,9 +558,22 @@ inline Projection project_player(
     project_group(state.board, 0, false);
     project_group(state.bench, kBoardSlots, false);
     project_group(state.shop, kBoardSlots + kBenchSlots, true);
+    // The binding builds this immutable reverse index once per batch and
+    // shares it across every player/lobby projection. Direct C++ callers may
+    // omit it; their fallback preserves the standalone API.
+    std::vector<std::int32_t> local_catalog_internal_ids;
+    if (catalog_internal_ids == nullptr) {
+        local_catalog_internal_ids.reserve(catalog.size());
+        for (const auto& [_, internal_id] : catalog)
+            local_catalog_internal_ids.push_back(internal_id);
+        std::sort(local_catalog_internal_ids.begin(), local_catalog_internal_ids.end());
+        local_catalog_internal_ids.erase(
+            std::unique(local_catalog_internal_ids.begin(), local_catalog_internal_ids.end()),
+            local_catalog_internal_ids.end());
+        catalog_internal_ids = &local_catalog_internal_ids;
+    }
     for (const auto& row : progress) {
-        if (catalog.end() != std::find_if(catalog.begin(), catalog.end(),
-            [&](const auto& entry) { return entry.second == row.first; }) &&
+        if (std::binary_search(catalog_internal_ids->begin(), catalog_internal_ids->end(), row.first) &&
             !observed_owned_ids.contains(row.first))
             throw std::runtime_error("UnitCopyProgress contains a catalog champion absent from board/bench");
     }
@@ -460,14 +593,9 @@ inline Projection project_player(
     if (!std::all_of(g.begin(), g.end(), [](double value) { return std::isfinite(value); }))
         throw std::runtime_error("semantic v8 projection contains a non-finite value");
 
-    json recipe = json::array();
-    for (const auto& row : state.item_recipe_features)
-        for (const auto value : row) recipe.push_back(static_cast<double>(value));
-    json catalog_payload = {
-        {"component_ids", state.item_component_catalog},
-        {"recipe_features", recipe}
-    };
-    result.item_catalog_sha256 = tft::semantic::sha256_hex(catalog_payload.dump(-1, ' ', false));
+    result.item_catalog_sha256 = shared_item_catalog_fingerprint != nullptr
+        ? *shared_item_catalog_fingerprint
+        : item_catalog_fingerprint(state);
     result.identity = {
         {"engine_instance_id", snapshot.engine_instance_id},
         {"episode_id", snapshot.episode_id},

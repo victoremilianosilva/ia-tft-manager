@@ -4,19 +4,20 @@ The wrapper intentionally contains no game rules. The C++ lobby owns the
 match state, the eight player environments, action execution, combat,
 rewards, the neutral observation carrier and masks. The observation array is
 only a [players, 1] batch/device carrier; PPO decision features must be built
-from the correlated native semantic-v7 snapshot. Python keeps only the
+from the correlated native semantic-state v8 projection. Python keeps only the
 interface expected by LobbyVectorEnv/Trainer.
 """
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from types import SimpleNamespace
 import copy
 import os
 import sys
 
 import numpy as np
+
+from engine_contracts import PLAYERS_PER_LOBBY
 
 from decision_identity import build_player_identity_envelopes
 from reward_audit import RewardAuditLedger
@@ -40,7 +41,11 @@ for _build_dir in reversed(_CPP_BUILD_DIRS):
         sys.path.insert(0, str(_build_dir))
 
 try:
-    from tft_engine import TFTLobby as _NativeTFTLobby, LobbyBatchManager as _NativeLobbyBatchManager
+    from tft_engine import (
+        TFTLobby as _NativeTFTLobby,
+        LobbyBatchManager as _NativeLobbyBatchManager,
+        NativeSemanticCatalog as _NativeSemanticCatalog,
+    )
 except ImportError as exc:
     raise ImportError(
         "Não foi possível importar tft_engine. "
@@ -296,7 +301,7 @@ class _NativeSnapshotMapping(Mapping):
 class CppTFTLobbyWrapper:
     """Python adapter around one native C++ lobby containing eight players."""
 
-    PLAYERS_PER_LOBBY = 8
+    PLAYERS_PER_LOBBY = PLAYERS_PER_LOBBY
     ACTION_COMPONENTS = 6
 
     def __init__(self, seed: int | None = None, catalog_path: str | None = None, item_catalog_path: str | None = None, *, native_engine=None):
@@ -314,14 +319,9 @@ class CppTFTLobbyWrapper:
             "" if catalog_path is None else str(catalog_path),
             str(resolved_item_catalog),
         )
-        self._last_dones = np.zeros(self.PLAYERS_PER_LOBBY, dtype=np.bool_)
         self._last_action_masks = None
         self._last_snapshot_metadata = None
         self._reward_audit_ledger = RewardAuditLedger()
-        self._players = [
-            SimpleNamespace(player_id=i, alive=True, eliminated=False)
-            for i in range(self.PLAYERS_PER_LOBBY)
-        ]
         self._closed = False
 
     def grant_item_component(self, player_id: int, component_id: str) -> bool:
@@ -331,11 +331,6 @@ class CppTFTLobbyWrapper:
     def grant_completed_item(self, player_id: int, item_id: str) -> bool:
         """Forward a completed-item armory/loot event into the native player state."""
         return bool(self._engine.grant_completed_item(int(player_id), str(item_id)))
-
-    @property
-    def players(self):
-        """Compatibility view used by LobbyVectorEnv; state remains in C++."""
-        return self._players
 
     @staticmethod
     def _normalize_action(action):
@@ -390,46 +385,53 @@ class CppTFTLobbyWrapper:
     _PACKED_ACTION_MASK_WIDTH = 1280
 
     @staticmethod
-    def _copy_action_masks(masks, *, detach_arrays=False):
-        """Normalize either the packed native buffer or legacy mapping fixtures."""
-        if isinstance(masks, np.ndarray):
-            packed = np.asarray(masks)
-            expected_shape = (
-                CppTFTLobbyWrapper.PLAYERS_PER_LOBBY,
-                CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH,
+    def _copy_action_masks(packed):
+        """Materialize detached viewer masks from the canonical packed native buffer."""
+        if not isinstance(packed, np.ndarray):
+            raise TypeError("Action masks must arrive as the packed native NumPy carrier.")
+        expected_shape = (
+            CppTFTLobbyWrapper.PLAYERS_PER_LOBBY,
+            CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH,
+        )
+        if packed.dtype != np.bool_ or packed.shape != expected_shape:
+            raise RuntimeError(
+                "Buffer compacto de action masks inválido: "
+                f"dtype={packed.dtype}, shape={packed.shape}, esperado bool{expected_shape}."
             )
-            if packed.dtype != np.bool_ or packed.shape != expected_shape:
-                raise RuntimeError(
-                    "Buffer compacto de action masks inválido: "
-                    f"dtype={packed.dtype}, shape={packed.shape}, esperado bool{expected_shape}."
-                )
-            normalized = []
-            for player_index in range(CppTFTLobbyWrapper.PLAYERS_PER_LOBBY):
-                offset = 0
-                player_masks = {}
-                for key, shape in CppTFTLobbyWrapper._PACKED_ACTION_MASK_LAYOUT:
-                    width = int(np.prod(shape))
-                    view = packed[player_index, offset:offset + width].reshape(shape)
-                    player_masks[key] = view.copy() if detach_arrays else view
-                    offset += width
-                if offset != CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH:
-                    raise RuntimeError("Layout compacto de action masks incompatível.")
-                normalized.append(player_masks)
-            return normalized
+        owned = packed.copy()
+        normalized = []
+        for player_index in range(CppTFTLobbyWrapper.PLAYERS_PER_LOBBY):
+            offset = 0
+            player_masks = {}
+            for key, shape in CppTFTLobbyWrapper._PACKED_ACTION_MASK_LAYOUT:
+                width = int(np.prod(shape))
+                player_masks[key] = owned[player_index, offset:offset + width].reshape(shape)
+                offset += width
+            if offset != CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH:
+                raise RuntimeError("Layout compacto de action masks incompatível.")
+            normalized.append(player_masks)
+        return normalized
 
-        if masks is None or len(masks) != CppTFTLobbyWrapper.PLAYERS_PER_LOBBY:
-            raise RuntimeError("Snapshot nativo sem as oito action masks esperadas.")
-        return [
-            {
-                key: (
-                    np.asarray(value, dtype=np.bool_).copy()
-                    if detach_arrays
-                    else np.asarray(value, dtype=np.bool_)
-                )
-                for key, value in player.items()
-            }
-            for player in masks
-        ]
+    @classmethod
+    def _as_native_snapshot_mapping(cls, value):
+        if value is None:
+            raise RuntimeError("Snapshot nativo ausente.")
+        if isinstance(value, Mapping):
+            return value
+        return _NativeSnapshotMapping(value)
+
+    @classmethod
+    def _copy_snapshot_metadata(cls, metadata):
+        if not isinstance(metadata, Mapping):
+            raise RuntimeError("Metadados do snapshot nativo inválidos.")
+        copied = dict(metadata)
+        native_snapshot = cls._as_native_snapshot_mapping(
+            copied.get("native_state_snapshot")
+        )
+        copied["native_state_snapshot"] = cls._copy_native_state_snapshot(
+            native_snapshot, copied
+        )
+        return copied
 
     @classmethod
     def _copy_native_state_snapshot(cls, value, expected_identity):
@@ -1108,7 +1110,8 @@ class CppTFTLobbyWrapper:
             sequences.append(int(value))
         return sequences
 
-    def _consume_reset_result(self, result):
+    def _consume_reset_result(self, result, *, build_identity_envelopes=True, return_observations=True):
+        """Synchronize wrapper state; native batches may defer expanded identity envelopes."""
         # Invalidate the previous pair before asking native code for a new
         # snapshot. If reset raises, callers must not reuse old observations'
         # masks or identity as though they belonged to the attempted reset.
@@ -1118,11 +1121,6 @@ class CppTFTLobbyWrapper:
         if native_snapshot is not None and not isinstance(native_snapshot, Mapping):
             native_snapshot = _NativeSnapshotMapping(native_snapshot)
             result["native_state_snapshot"] = native_snapshot
-        self._last_dones = np.zeros(self.PLAYERS_PER_LOBBY, dtype=np.bool_)
-        self._players = [
-            SimpleNamespace(player_id=i, alive=True, eliminated=False)
-            for i in range(self.PLAYERS_PER_LOBBY)
-        ]
         self._last_action_masks = self._validate_action_masks_payload(result.get("action_masks"))
         self._last_snapshot_metadata = {
             "engine_instance_id": str(result["engine_instance_id"]),
@@ -1133,9 +1131,10 @@ class CppTFTLobbyWrapper:
             "stage": 1,
             "snapshot_kind": "reset",
         }
-        self._last_snapshot_metadata["player_identity_envelopes"] = build_player_identity_envelopes(
-            self._last_snapshot_metadata
-        )
+        if build_identity_envelopes:
+            self._last_snapshot_metadata["player_identity_envelopes"] = build_player_identity_envelopes(
+                self._last_snapshot_metadata
+            )
         self._last_snapshot_metadata["native_state_snapshot"] = self._copy_native_state_snapshot(
             result.get("native_state_snapshot"), self._last_snapshot_metadata
         )
@@ -1143,17 +1142,20 @@ class CppTFTLobbyWrapper:
             self._last_snapshot_metadata["engine_instance_id"],
             self._last_snapshot_metadata["episode_id"],
         )
-        return np.asarray(result["observations"], dtype=np.float32)
+        if return_observations:
+            return np.asarray(result["observations"], dtype=np.float32)
+        return None
 
     def _invalidate_current_snapshot(self):
         """Prevent consumers from reusing masks/metadata after a reset attempt."""
         self._last_action_masks = None
         self._last_snapshot_metadata = None
-        self._last_dones = np.zeros(self.PLAYERS_PER_LOBBY, dtype=np.bool_)
 
-    def reset(self, seed: int | None = None):
+    def reset(self, seed: int | None = None, *, return_observations: bool = True):
         self._invalidate_current_snapshot()
-        return self._consume_reset_result(self._engine.reset(seed))
+        return self._consume_reset_result(
+            self._engine.reset(seed), return_observations=return_observations,
+        )
 
     def _prepare_batch_step(self, actions):
         """Execute one lobby action batch, optionally gated by a wall-clock preparation timer."""
@@ -1175,6 +1177,13 @@ class CppTFTLobbyWrapper:
         self._last_snapshot_metadata = None
         return native_actions, source_decision_snapshot
 
+    def _prepare_batch_step_array(self):
+        """Invalidate wrapper-local revision state for a contiguous native action batch."""
+        source_decision_snapshot = self._last_snapshot_metadata
+        self._last_action_masks = None
+        self._last_snapshot_metadata = None
+        return source_decision_snapshot
+
     def _consume_step_result(self, result, source_decision_snapshot):
         native_snapshot = result.get("native_state_snapshot")
         if native_snapshot is not None and not isinstance(native_snapshot, Mapping):
@@ -1183,7 +1192,6 @@ class CppTFTLobbyWrapper:
 
         observations = np.asarray(result["observations"], dtype=np.float32)
         rewards = np.asarray(result["rewards"], dtype=np.float32)
-        self._last_dones = np.asarray(result["dones"], dtype=np.bool_)
         self._last_action_masks = self._validate_action_masks_payload(result.get("action_masks"))
         self._last_snapshot_metadata = {
             "engine_instance_id": str(result["engine_instance_id"]),
@@ -1200,16 +1208,6 @@ class CppTFTLobbyWrapper:
         self._last_snapshot_metadata["native_state_snapshot"] = self._copy_native_state_snapshot(
             result.get("native_state_snapshot"), self._last_snapshot_metadata
         )
-        player_info = result.get("players", [])
-        self._players = [
-            SimpleNamespace(
-                player_id=int(player.get("player_id", idx)),
-                alive=bool(player.get("alive", False)),
-                eliminated=bool(player.get("eliminated", False)),
-            )
-            for idx, player in enumerate(player_info)
-        ]
-
         # Reward component arrays are mandatory for the audit contract. Falling
         # back to the combined reward would fabricate component provenance.
         if not all(key in result for key in (
@@ -1220,10 +1218,13 @@ class CppTFTLobbyWrapper:
                 "Native StepResult sem os componentes/proveniência exigidos "
                 "pelo RewardAuditLedger."
             )
+        player_info = result["players"]
+        if not isinstance(player_info, (list, tuple)) or len(player_info) != self.PLAYERS_PER_LOBBY:
+            raise RuntimeError("Native StepResult deve fornecer os oito estados factuais dos jogadores.")
         action_rewards = np.asarray(result["action_rewards"], dtype=np.float32)
         combat_rewards = np.asarray(result["combat_rewards"], dtype=np.float32)
         placement_rewards = np.asarray(result["placement_rewards"], dtype=np.float32)
-        action_traces = [dict(item) for item in result["action_traces"]]
+        action_traces = result["action_traces"]
         if not isinstance(source_decision_snapshot, Mapping) or not isinstance(
             source_decision_snapshot.get("native_state_snapshot"), Mapping
         ):
@@ -1247,7 +1248,6 @@ class CppTFTLobbyWrapper:
                 or int(event.get("outcome_player_decision_sequence", -1)) != self._last_snapshot_metadata["player_decision_sequences"][player_id]
             ):
                 raise RuntimeError(f"ActionOutcomeEvent sem identidade/sequência alinhada para player_id={player_id}.")
-        action_outcome_events = [dict(event) for event in action_outcome_events]
         temporal_events = result.get("temporal_events")
         if not isinstance(temporal_events, (list, tuple)):
             raise RuntimeError("Native StepResult sem o fluxo temporal incremental.")
@@ -1287,7 +1287,6 @@ class CppTFTLobbyWrapper:
                     or source_sequence >= observed_sequence
                 ):
                     raise RuntimeError("TemporalEvent atrasado possui referência causal sem sequência válida.")
-        temporal_events = [dict(event) for event in temporal_events]
         retained_snapshot = self._last_snapshot_metadata.get("native_state_snapshot")
         retained_temporal_rows = (
             retained_snapshot.get("temporal_events", [])
@@ -1323,31 +1322,29 @@ class CppTFTLobbyWrapper:
             decision_snapshot=self._last_snapshot_metadata,
             source_decision_snapshot=source_decision_snapshot,
         )
-        action_context = {
-            "contract_id": str(result.get("action_context_contract_id", "")),
-            "contract_version": int(result.get("action_context_contract_version", 0)),
-            "engine_instance_id": self._last_snapshot_metadata["engine_instance_id"],
-            "episode_id": self._last_snapshot_metadata["episode_id"],
-            "decision_sequence": self._last_snapshot_metadata["decision_sequence"],
-            "player_decision_sequences": list(self._last_snapshot_metadata["player_decision_sequences"]),
-            "action_mask_contract_id": str(result.get("action_mask_contract_id", "")),
-            "action_mask_contract_version": int(result.get("action_mask_contract_version", 0)),
-            "action_mask_layout": str(result.get("action_mask_layout", "")),
-            "action_masks": self._last_action_masks,
-            "action_traces": action_traces,
-            "action_outcome_events": action_outcome_events,
-            "temporal_events": temporal_events,
-        }
-        if action_context["contract_id"] != "tft.engine.action-context" or action_context["contract_version"] != 1:
-            raise RuntimeError("Native ActionContext ausente ou incompatível.")
+        action_context = result.get("action_context")
+        if not isinstance(action_context, Mapping):
+            raise RuntimeError("Native StepResult sem o ActionContext produzido pela Engine.")
+        if (
+            action_context.get("contract_id") != "tft.engine.action-context"
+            or action_context.get("contract_version") != 1
+            or action_context.get("engine_instance_id") != self._last_snapshot_metadata["engine_instance_id"]
+            or action_context.get("episode_id") != self._last_snapshot_metadata["episode_id"]
+            or action_context.get("decision_sequence") != self._last_snapshot_metadata["decision_sequence"]
+            or action_context.get("player_decision_sequences") != self._last_snapshot_metadata["player_decision_sequences"]
+            or action_context.get("action_traces") is not result.get("action_traces")
+            or action_context.get("action_outcome_events") is not action_outcome_events
+            or action_context.get("temporal_events") is not temporal_events
+        ):
+            raise RuntimeError("Native ActionContext diverge do StepResult ou possui identidade incompatível.")
         info = {
             "players": player_info,
             "action_context": action_context,
-            "action_trace": action_traces,
-            "decision_snapshot": copy.deepcopy(self._last_snapshot_metadata),
+            "rollout_action_context": result.get("rollout_action_context"),
+            "action_traces": action_traces,
+            "next_snapshot": copy.deepcopy(self._last_snapshot_metadata),
             "round": int(result.get("round", 0)),
             "stage": int(result.get("stage", 1)),
-            "finished": bool(result.get("lobby_done", False)),
             "lobby_done": bool(result.get("lobby_done", False)),
             "events": list(result.get("events", [])),
             "action_rewards": action_rewards,
@@ -1409,35 +1406,28 @@ class CppTFTLobbyWrapper:
     @classmethod
     def _validate_action_masks_payload(cls, masks):
         """Validate the native mask boundary without expanding packed buffers."""
-        if isinstance(masks, np.ndarray):
-            expected = (cls.PLAYERS_PER_LOBBY, cls._PACKED_ACTION_MASK_WIDTH)
-            if masks.dtype != np.bool_ or masks.shape != expected:
-                raise RuntimeError(
-                    "Buffer compacto de action masks inválido: "
-                    f"dtype={masks.dtype}, shape={masks.shape}, esperado bool{expected}."
-                )
-            masks.flags.writeable = False
-            return masks
-        # Keep legacy fixtures/adapters supported through the structured path.
-        cls._copy_action_masks(masks)
+        if not isinstance(masks, np.ndarray):
+            raise TypeError("Action masks must arrive as the packed native NumPy carrier.")
+        expected = (cls.PLAYERS_PER_LOBBY, cls._PACKED_ACTION_MASK_WIDTH)
+        if masks.dtype != np.bool_ or masks.shape != expected:
+            raise RuntimeError(
+                "Buffer compacto de action masks inválido: "
+                f"dtype={masks.dtype}, shape={masks.shape}, esperado bool{expected}."
+            )
+        masks.flags.writeable = False
         return masks
 
-    def _get_action_masks(self, *, detach_arrays):
+    def get_action_masks(self):
+        """Return detached named masks for Viewer and explicit inspection."""
         if self._last_action_masks is None:
             raise RuntimeError("Execute reset() antes de solicitar action masks.")
 
-        masks = self._copy_action_masks(
-            self._last_action_masks, detach_arrays=detach_arrays
-        )
+        masks = self._copy_action_masks(self._last_action_masks)
         if os.environ.get("TFT_ABLATE_ITEM_ACTIONS") == "1":
             # Evaluation-only ablation: suppress item equip/transfer and craft
-            # actions. Copy only the type mask that is actually modified.
+            # actions in the detached viewer masks.
             for player_idx, player_masks in enumerate(masks):
-                type_mask = (
-                    player_masks["type_mask"]
-                    if detach_arrays
-                    else player_masks["type_mask"].copy()
-                )
+                type_mask = player_masks["type_mask"]
                 legal_types = np.flatnonzero(type_mask)
                 mandatory_anvil_choice = (
                     len(legal_types) == 1 and int(legal_types[0]) == 7
@@ -1453,64 +1443,15 @@ class CppTFTLobbyWrapper:
                     )
                 player_masks["type_mask"] = type_mask
 
-        if not detach_arrays:
-            # The pybind arrays are Python-owned snapshots. Keep their buffers
-            # alive through the returned references and forbid consumer mutation;
-            # a later step replaces the wrapper's references, never overwrites
-            # these arrays.
-            for player_masks in masks:
-                for value in player_masks.values():
-                    value.flags.writeable = False
         return masks
 
-    def get_action_masks(self):
-        """Return detached masks for callers that may retain or mutate them."""
-        return self._get_action_masks(detach_arrays=True)
-
-    def get_action_masks_for_training(self):
-        """Compatibility mapping API for callers outside the optimized Trainer path."""
-        return self._get_action_masks(detach_arrays=False)
-
-    def get_packed_action_masks_for_training(self):
-        """Borrow the contiguous native mask matrix without rebuilding player dictionaries."""
+    def get_packed_action_masks_for_training(self, *, apply_ablation=True):
+        """Borrow the native contiguous mask carrier without reconstructing player mappings."""
         if self._last_action_masks is None:
             raise RuntimeError("Execute reset() antes de solicitar action masks.")
-
         packed = self._last_action_masks
         if not isinstance(packed, np.ndarray):
-            # Legacy fixtures/engines remain supported, but production native
-            # results use the packed branch and never materialize these mappings.
-            players = self._copy_action_masks(packed, detach_arrays=False)
-            packed = np.empty(
-                (self.PLAYERS_PER_LOBBY, self._PACKED_ACTION_MASK_WIDTH),
-                dtype=np.bool_,
-            )
-            for player_index, player_masks in enumerate(players):
-                offset = 0
-                for key, shape in self._PACKED_ACTION_MASK_LAYOUT:
-                    width = int(np.prod(shape))
-                    raw_mask = np.asarray(player_masks[key])
-                    if raw_mask.shape != shape:
-                        raise RuntimeError(
-                            f"Máscara legada '{key}' inválida para jogador {player_index}: "
-                            f"shape={raw_mask.shape}, esperado={shape}."
-                        )
-                    if not (
-                        np.issubdtype(raw_mask.dtype, np.bool_)
-                        or np.issubdtype(raw_mask.dtype, np.number)
-                    ):
-                        raise TypeError(f"Máscara legada '{key}' possui dtype inválido.")
-                    if not np.issubdtype(raw_mask.dtype, np.bool_):
-                        if not np.all(np.isfinite(raw_mask)) or not np.all(
-                            (raw_mask == 0) | (raw_mask == 1)
-                        ):
-                            raise ValueError(
-                                f"Máscara legada '{key}' deve conter somente valores finitos 0/1."
-                            )
-                    packed[player_index, offset:offset + width] = raw_mask.astype(
-                        np.bool_, copy=False
-                    ).reshape(-1)
-                    offset += width
+            raise TypeError("Training action masks must arrive from NativeDecisionBatch as a packed array.")
 
         expected_shape = (
             self.PLAYERS_PER_LOBBY,
@@ -1522,25 +1463,20 @@ class CppTFTLobbyWrapper:
                 f"dtype={packed.dtype}, shape={packed.shape}, esperado bool{expected_shape}."
             )
 
-        if os.environ.get("TFT_ABLATE_ITEM_ACTIONS") == "1":
+        if apply_ablation and os.environ.get("TFT_ABLATE_ITEM_ACTIONS") == "1":
             # The first nine packed values are the type mask. Copy only when
             # this explicit evaluation ablation changes those values.
             packed = packed.copy()
-            for player_idx in range(self.PLAYERS_PER_LOBBY):
-                type_mask = packed[player_idx, :9]
-                legal_types = np.flatnonzero(type_mask)
-                mandatory_anvil_choice = (
-                    len(legal_types) == 1 and int(legal_types[0]) == 7
+            type_masks = packed[:, :9]
+            legal_counts = type_masks.sum(axis=1)
+            mandatory_anvil = (legal_counts == 1) & type_masks[:, 7]
+            type_masks[:, 7] &= mandatory_anvil
+            type_masks[:, 8] = False
+            if not type_masks.any(axis=1).all():
+                raise RuntimeError(
+                    "A ablação de ações de item removeu todas as ações legais "
+                    "do snapshot nativo; nenhuma ação substituta será inventada."
                 )
-                if not mandatory_anvil_choice:
-                    type_mask[7] = False
-                    type_mask[8] = False
-                if not bool(type_mask.any()):
-                    raise RuntimeError(
-                        "A ablação de ações de item removeu todas as ações legais "
-                        f"do snapshot nativo para o jogador {player_idx}; "
-                        "nenhuma ação substituta será inventada."
-                    )
 
         packed.flags.writeable = False
         return packed
@@ -1549,7 +1485,16 @@ class CppTFTLobbyWrapper:
         """Return non-neural metadata for the exact observation/mask snapshot."""
         if self._last_snapshot_metadata is None:
             raise RuntimeError("Execute reset() antes de solicitar snapshot metadata.")
-        return copy.deepcopy(self._last_snapshot_metadata)
+        metadata = self._last_snapshot_metadata
+        if "player_identity_envelopes" not in metadata:
+            # Native PPO already owns authoritative identities in its typed
+            # sidecar. Materialize compatibility envelopes only for callers
+            # explicitly requesting the expanded wrapper metadata API.
+            metadata = dict(metadata)
+            metadata["player_identity_envelopes"] = build_player_identity_envelopes(
+                metadata
+            )
+        return copy.deepcopy(metadata)
 
     def get_anti_loop_metrics(self):
         return dict(self._engine.get_anti_loop_metrics())

@@ -143,6 +143,7 @@ def semantic_item_state_tensors(numeric, trait_ids=None):
     }
 
 
+
 def _finite_number(value, field: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise TypeError(f"native semantic field {field} must be numeric")

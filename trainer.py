@@ -1,13 +1,11 @@
-from collections.abc import Mapping, Sequence
 
 import torch
 import torch.optim as optim
 import numpy as np
 import os
 import json
-import copy
-import hashlib
 import random
+from collections import deque
 from pathlib import Path
 
 from rich.console import Console
@@ -21,10 +19,16 @@ from rich.progress import (
 )
 
 from training_config import TrainingConfig, cosine_lr_factor
-from decision_identity import build_player_identity_envelopes
-from immutable_snapshot import FrozenDict, freeze_snapshot
 
-from cpp_lobby_env import CppTFTLobbyWrapper, _NativeLobbyBatchManager
+from cpp_lobby_env import (
+    CppTFTLobbyWrapper,
+    _NativeLobbyBatchManager,
+    _NativeSemanticCatalog,
+)
+from native_ppo_input import (
+    NativePPOInputBatch,
+    build_native_rollout_transition_metadata,
+)
 
 from torch.utils.tensorboard import SummaryWriter
 
@@ -33,11 +37,11 @@ from vector_lobby_env import LobbyVectorEnv
 
 from policy import TFTPolicy
 from action_contract import (
+    ACTION_DIMS,
     MASK_SHAPES,
-    MASK_SNAPSHOT_HASH_ALGORITHM,
     ACTION_CONTRACT_ID, ACTION_CONTRACT_VERSION, ACTION_CONTRACT_HASH,
     MASK_CONTRACT_ID, MASK_CONTRACT_VERSION, MASK_CONTRACT_HASH,
-    build_action_mask_checkpoint_contract, hash_mask_rows,
+    build_action_mask_checkpoint_contract,
     validate_action_mask_checkpoint_contract,
     build_critic_mask_input_checkpoint_contract,
     validate_critic_mask_input_checkpoint_contract,
@@ -46,163 +50,34 @@ from rollout import RolloutBuffer
 from checkpoint_contract import (
     build_checkpoint_lineage_contract,
     validate_checkpoint_lineage_contract,
+    build_native_ppo_input_contract,
+    validate_native_ppo_input_contract,
     build_training_resume_contract,
     validate_training_resume_contract,
+    capture_training_rng_state,
+    restore_training_rng_state,
+    optimizer_learning_rates_for_restore,
 )
 from reward_contract import (
     build_reward_checkpoint_contract,
     validate_reward_checkpoint_contract,
+    validate_reward_batch_components,
+    validate_native_action_event_contexts,
+    RewardOutcomeLedger,
 )
 from ppo import PPOTrainer, exponential_schedule_value
 from semantic_observation import (
-    SEMANTIC_ENTITY_FEATURES,
-    SEMANTIC_ENTITY_SLOTS,
-    SEMANTIC_TRAIT_SLOTS,
     SEMANTIC_GLOBAL_FEATURES,
     SEMANTIC_ITEM_OFFSET,
-    build_semantic_batch,
-    semantic_item_state_tensors,
+    SEMANTIC_ENTITY_SLOTS,
+    SEMANTIC_ENTITY_FEATURES,
     build_semantic_state_checkpoint_contract,
     catalog_identity,
     validate_semantic_state_checkpoint_contract,
-    validate_semantic_batch_alignment,
-    semantic_batch_matches_snapshot_rows,
 )
 
-from engine_contracts import ActionType
+from engine_contracts import ActionType, PLAYERS_PER_LOBBY
 from training_run_manifest import build_training_run_manifest, write_training_run_manifest
-
-def project_semantic_batch(
-    vec_env, metadata_rows, catalog_map, contract, lobby_snapshots=None
-):
-    """Project from pinned native snapshots; Python projection is fixture-only.
-
-    Production vector environments must never silently fall back to rebuilding
-    semantic rows from Python player dictionaries. The C++ producer owns the
-    projection and returns contiguous buffers whose lifetime is pinned by the
-    NativeDecisionBatch / native snapshot handles.
-    """
-    projected = None
-    native_project = getattr(vec_env, "semantic_projection", None)
-    if callable(native_project):
-        projected = native_project(catalog_map, contract["sha256"])
-
-    if projected is None and lobby_snapshots is not None:
-        snapshot_project = getattr(vec_env, "semantic_projection_from_snapshots", None)
-        if callable(snapshot_project):
-            projected = snapshot_project(
-                lobby_snapshots, catalog_map, contract["sha256"]
-            )
-
-    native_required = bool(
-        getattr(vec_env, "semantic_projection_supported", lambda: False)()
-    )
-    if projected is None and native_required:
-        raise RuntimeError(
-            "Native semantic v8 projection was unavailable for a production "
-            "NativeDecisionBatch; refusing the Python reconstruction fallback."
-        )
-
-    if projected is not None:
-        numeric = np.asarray(projected["numeric"])
-        champion_ids = np.asarray(projected["champion_ids"])
-        if numeric.dtype != np.float32 or not numeric.flags.c_contiguous:
-            raise RuntimeError(
-                "Native semantic numeric buffer must be contiguous float32."
-            )
-        if champion_ids.dtype != np.int64 or not champion_ids.flags.c_contiguous:
-            raise RuntimeError(
-                "Native semantic champion ID buffer must be contiguous int64."
-            )
-        if numeric.ndim != 3 or numeric.shape[1:] != (8, 7958):
-            raise RuntimeError(
-                f"Native semantic numeric shape is invalid: {numeric.shape}"
-            )
-        if champion_ids.shape != (numeric.shape[0], 8, 42):
-            raise RuntimeError(
-                f"Native semantic champion ID shape is invalid: {champion_ids.shape}"
-            )
-        trait_ids = np.asarray(projected.get("trait_ids"))
-        if (
-            trait_ids.dtype != np.int64
-            or trait_ids.shape != (numeric.shape[0], 8, 42, 10)
-            or not trait_ids.flags.c_contiguous
-            or trait_ids.flags.writeable
-        ):
-            raise RuntimeError(
-                "Native semantic trait IDs must be readonly contiguous int64 "
-                "with shape [lobby, 8, 42, 10]."
-            )
-        item_blocks = projected.get("item_blocks")
-        expected_item_shapes = {
-            "components": (numeric.shape[0], 8, 10),
-            "inventory": (numeric.shape[0], 8, 9, 17),
-            "recipes": (numeric.shape[0], 8, 100, 17),
-            "inventory_target_fit": (numeric.shape[0], 8, 9, 37),
-            "recipe_target_fit": (numeric.shape[0], 8, 100, 37),
-            "anvil_options": (numeric.shape[0], 8, 9, 11),
-            "anvil_state": (numeric.shape[0], 8, 3),
-        }
-        if not isinstance(item_blocks, Mapping) or set(item_blocks) != set(expected_item_shapes):
-            raise RuntimeError("Native semantic item block views are incomplete.")
-        for name, expected_shape in expected_item_shapes.items():
-            block = np.asarray(item_blocks[name])
-            itemsize = np.dtype(np.float32).itemsize
-            inner_shape = expected_shape[2:]
-            expected_inner_strides = tuple(
-                itemsize * int(np.prod(inner_shape[index + 1:], dtype=np.int64))
-                for index in range(len(inner_shape))
-            )
-            if (
-                block.dtype != np.float32
-                or block.shape != expected_shape
-                or block.flags.writeable
-                or not np.shares_memory(block, numeric)
-                or block.strides[0] != numeric.strides[0]
-                or block.strides[1] != numeric.strides[1]
-                or block.strides[2:] != expected_inner_strides
-            ):
-                raise RuntimeError(
-                    f"Native semantic item block {name!r} must be a readonly "
-                    "float32 strided view over the v8 carrier."
-                )
-            flattened = block.reshape(
-                (numeric.shape[0] * 8,) + expected_shape[2:]
-            )
-            if not np.shares_memory(flattened, numeric):
-                raise RuntimeError(
-                    f"Native semantic item block {name!r} cannot be flattened "
-                    "without copying the v8 carrier."
-                )
-            item_blocks[name] = flattened
-        projected["item_blocks"] = item_blocks
-        projected["numeric"] = numeric.reshape(-1, numeric.shape[-1])
-        projected["champion_ids"] = champion_ids.reshape(
-            -1, champion_ids.shape[-1]
-        )
-        projected["trait_ids"] = trait_ids.reshape(-1, 42, 10)
-        return projected
-
-    # Lightweight Python environments and isolated fixtures may still use the
-    # reference implementation. The production native manager is fail-closed.
-    return build_semantic_batch(metadata_rows, catalog_map, contract=contract)
-
-
-def slice_batch_structure(value, selection):
-    """Slice every tensor leaf in a nested semantic batch structure."""
-    if isinstance(value, dict):
-        return {
-            key: slice_batch_structure(child, selection)
-            for key, child in value.items()
-        }
-    if isinstance(value, torch.Tensor):
-        return value[selection]
-    raise TypeError(
-        "Semantic batch structures may contain only dictionaries and tensors; "
-        f"received {type(value).__name__}."
-    )
-
-
 
 def refresh_opgg_meta_catalog() -> None:
     """Refresh at the training entrypoint, never when Trainer is imported or constructed in tests."""
@@ -241,22 +116,15 @@ class Trainer:
     # 🏟️ CONFIGURAÇÃO DA LOBBY
     # ================================================================
 
-    PLAYERS_PER_LOBBY = 8
+    PLAYERS_PER_LOBBY = PLAYERS_PER_LOBBY
 
     # ================================================================
     # 🎮 ACTION SPACE
     # ================================================================
 
-    ACTION_DIMS = [
-        9,   # type
-        5,   # shop_slot
-        9,   # bench_slot
-        28,  # board_target
-        28,  # board_source
-        28   # board_move_target
-    ]
+    ACTION_DIMS = ACTION_DIMS
 
-    ACTION_DIM = 6
+    ACTION_DIM = len(ACTION_DIMS)
 
     # ================================================================
     # 🎭 MASK SHAPES
@@ -267,7 +135,6 @@ class Trainer:
     def __init__(
         self,
         num_envs=None,
-        use_subprocess=True,
         item_catalog_path=None,
         config=None,
     ):
@@ -303,16 +170,16 @@ class Trainer:
                 f"{torch.cuda.get_device_properties(0).total_memory / 1e9:.2f} GB"
             )
 
-        # ------------------------------------------------------------
-        # Mantendo CPU por enquanto
-        # ------------------------------------------------------------
-
-        # self.device = torch.device(
-        #     "cuda" if torch.cuda.is_available()
-        #     else "cpu"
-        # )
-
-        self.device = torch.device("cpu")
+        # Device is explicit: "auto" selects CUDA when available, while an
+        # explicit "cuda" request fails loudly instead of silently falling back.
+        requested_device = self.config.device
+        if requested_device == "auto":
+            requested_device = "cuda" if torch.cuda.is_available() else "cpu"
+        if requested_device == "cuda" and not torch.cuda.is_available():
+            raise RuntimeError(
+                "TFT_PPO_DEVICE=cuda was requested, but CUDA is unavailable."
+            )
+        self.device = torch.device(requested_device)
 
         # ============================================================
         # 🏟️ ENV CONFIG
@@ -339,12 +206,11 @@ class Trainer:
             raise ValueError("num_envs/num_lobbies deve ser > 0.")
         self.config.num_lobbies = self.num_envs
 
-        self.use_subprocess = use_subprocess
-
         self.num_agents = (
             self.num_envs
             * self.PLAYERS_PER_LOBBY
         )
+        self.reward_outcome_ledger = RewardOutcomeLedger(self.num_envs)
 
         print(
             f"🏟️ Lobbies: {self.num_envs}"
@@ -391,7 +257,9 @@ class Trainer:
                 if resolved_item_catalog
                 else Path(__file__).resolve().parent / "data" / "itens.json"
             ),
+            self.config.lobby_workers,
         )
+        print(f"🧵 Workers nativos de lobby: {self._lobby_batch_manager.worker_count}")
         env_fns = [
             (
                 lambda lobby_index=lobby_index:
@@ -409,31 +277,40 @@ class Trainer:
         self.vec_env = LobbyVectorEnv(
             env_fns,
             batch_manager=self._lobby_batch_manager,
+            capture_audit_snapshot=False,
         )
-        dummy_obs = self.vec_env.reset(seed=self.config.seed)
-        catalog_maps = self.vec_env.env_method("get_champion_id_map")
-        if not catalog_maps or any(not isinstance(item, dict) for item in catalog_maps):
+        self.vec_env.reset(seed=self.config.seed, return_observations=False)
+        canonical_catalog = self.vec_env.envs[0].get_champion_id_map()
+        if not isinstance(canonical_catalog, dict):
             raise RuntimeError("Native champion catalog map is required for semantic PPO projection.")
-        canonical_catalog = catalog_maps[0]
-        if any(item != canonical_catalog for item in catalog_maps[1:]):
-            raise RuntimeError("Vector lobbies expose different champion catalog identities.")
+        # All lobby Engines are created by one NativeLobbyBatchManager with the
+        # same catalog path; fetch the immutable catalog identity once.
         self.champion_id_map = dict(canonical_catalog)
         self.semantic_state_contract = build_semantic_state_checkpoint_contract(
             self.champion_id_map
         )
-        self.semantic_vocab_size = catalog_identity(self.champion_id_map)["vocab_size"]
+        catalog_identity_data = catalog_identity(self.champion_id_map)
+        self.semantic_vocab_size = catalog_identity_data["vocab_size"]
+        self.native_semantic_catalog = _NativeSemanticCatalog(
+            self.champion_id_map,
+            catalog_identity_data["sha256"],
+            self.semantic_state_contract["sha256"],
+        )
 
-        if dummy_obs.ndim != 3:
-            raise ValueError(
-                "Esperava observações no formato "
-                "(num_lobbies, 8, obs_dim), "
-                f"recebi {dummy_obs.shape}"
-            )
-
-        self.obs_dim = dummy_obs.shape[-1]
-
+        initial_native_payload = self.vec_env.native_ppo_input(
+            self.native_semantic_catalog
+        )
+        if initial_native_payload is None:
+            raise RuntimeError("Native PPO input is required immediately after the aggregate reset.")
+        self._pending_initial_ppo_input = NativePPOInputBatch.from_native_payload(
+            initial_native_payload, self.device
+        )
+        self.obs_dim = int(self._pending_initial_ppo_input.observations.shape[-1])
+        vector_observation_shape = (
+            self.num_envs, self.PLAYERS_PER_LOBBY, self.obs_dim,
+        )
         print(f"📐 Observation dim: {self.obs_dim}")
-        print(f"📐 Vec observation shape: {dummy_obs.shape}")
+        print(f"📐 Vec observation shape: {vector_observation_shape}")
 
         # ============================================================
         # 🧠 POLICY
@@ -443,7 +320,6 @@ class Trainer:
             self.obs_dim,
             self.ACTION_DIMS,
             semantic_vocab_size=self.semantic_vocab_size,
-            require_semantic_state=True,
         ).to(self.device)
 
         # ============================================================
@@ -455,7 +331,7 @@ class Trainer:
         checkpoint = None
         if os.path.exists(checkpoint_path):
             print(f"📂 Carregando checkpoint nativo: {checkpoint_path}")
-            checkpoint = torch.load(checkpoint_path, map_location=self.device)
+            checkpoint = torch.load(checkpoint_path, map_location=self.device, weights_only=False)
             if not isinstance(checkpoint, dict):
                 raise RuntimeError("Checkpoint inválido: esperado um manifesto de execução nativo.")
 
@@ -472,6 +348,8 @@ class Trainer:
                 "training_resume_contract",
                 "checkpoint_contract",
                 "training_run_manifest",
+                "native_ppo_input_contract",
+                "rng_state",
             )
             missing_fields = [name for name in required_fields if name not in checkpoint]
             if missing_fields:
@@ -486,6 +364,8 @@ class Trainer:
             validate_semantic_state_checkpoint_contract(
                 checkpoint["semantic_state_contract"], self.champion_id_map
             )
+            native_ppo_input_contract = checkpoint["native_ppo_input_contract"]
+            validate_native_ppo_input_contract(native_ppo_input_contract)
             validate_checkpoint_lineage_contract(
                 checkpoint["checkpoint_contract"],
                 self.policy.state_dict(),
@@ -493,6 +373,7 @@ class Trainer:
                 checkpoint["critic_mask_input_contract"],
                 checkpoint["semantic_state_contract"],
                 checkpoint["reward_contract"],
+                native_ppo_input_contract,
             )
             if not validate_training_resume_contract(
                 checkpoint["training_resume_contract"], self.config.to_dict()
@@ -532,9 +413,16 @@ class Trainer:
             ),
         )
         if checkpoint is not None:
+            saved_learning_rates = optimizer_learning_rates_for_restore(
+                checkpoint["optimizer"], checkpoint["scheduler"]
+            )
             self.scheduler.load_state_dict(checkpoint["scheduler"])
+            # LambdaLR performs an initial step during construction and can
+            # overwrite the optimizer LR. Reapply the saved LR after restore.
+            for group, learning_rate in zip(self.optimizer.param_groups, saved_learning_rates):
+                group["lr"] = learning_rate
             self.start_update = int(checkpoint["update"]) + 1
-            print(f"▶️ Retomando execução nativa no update {self.start_update}")
+            print(f"Retomando execucao nativa no update {self.start_update}")
 
         self.ppo = PPOTrainer(
             self.policy,
@@ -595,719 +483,208 @@ class Trainer:
             json.dumps(self.config.to_dict(), indent=2, ensure_ascii=False),
             self.start_update,
         )
+        if checkpoint is not None:
+            # Restore after setup so initialization does not shift PPO RNG streams.
+            restore_training_rng_state(checkpoint["rng_state"])
 
     # ================================================================
-    # 🔄 FLATTEN OBSERVATIONS
-    # ================================================================
-
-    def _flatten_observations(
-        self,
-        observations
-    ):
-        """
-        Converte:
-
-            (num_lobbies, 8, obs_dim)
-
-        para:
-
-            (num_lobbies * 8, obs_dim)
-
-        Exemplo:
-
-            (4, 8, 300)
-                ↓
-            (32, 300)
-        """
-
-        observations = np.asarray(
-            observations,
-            dtype=np.float32
-        )
-
-        expected_shape = (
-            self.num_envs,
-            self.PLAYERS_PER_LOBBY,
-            self.obs_dim
-        )
-
-        if observations.shape != expected_shape:
-
-            raise ValueError(
-                "Shape de observation inválido: "
-                f"{observations.shape} "
-                f"!= {expected_shape}"
-            )
-
-        return observations.reshape(
-            self.num_agents,
-            self.obs_dim
-        )
-
-    @staticmethod
-    def _expand_lobby_snapshot_metadata(
-        lobby_snapshots, players_per_lobby, label, native_state_cache=None,
-        include_native_player_state=True,
-    ):
-        """Expand lobby identity while reusing immutable state for an exact native revision."""
-        expanded = []
-        for lobby_idx, snapshot in enumerate(lobby_snapshots):
-            if not isinstance(snapshot, dict):
-                raise RuntimeError(
-                    f"Lobby {lobby_idx} não forneceu metadata de {label}."
-                )
-            player_sequences = snapshot.get("player_decision_sequences")
-            if not isinstance(player_sequences, (list, tuple)) or len(player_sequences) != players_per_lobby:
-                raise RuntimeError(
-                    f"Lobby {lobby_idx} não forneceu sequências individuais para {players_per_lobby} jogadores."
-                )
-            native_snapshot = snapshot.get("native_state_snapshot")
-            native_players = None
-            if native_snapshot is not None:
-                if not isinstance(native_snapshot, Mapping):
-                    raise RuntimeError(f"Snapshot estruturado inválido para lobby {lobby_idx}.")
-                for field in ("engine_instance_id", "episode_id"):
-                    if native_snapshot.get(field) != snapshot.get(field):
-                        raise RuntimeError(f"Snapshot estruturado diverge em {field} na lobby {lobby_idx}.")
-                if native_snapshot.get("snapshot_sequence") != snapshot.get("decision_sequence"):
-                    raise RuntimeError(f"Snapshot estruturado diverge na sequência da lobby {lobby_idx}.")
-                if native_snapshot.get("round") != snapshot.get("round"):
-                    raise RuntimeError(f"Snapshot estruturado diverge no round da lobby {lobby_idx}.")
-                if native_snapshot.get("player_decision_sequences") != player_sequences:
-                    raise RuntimeError(f"Snapshot estruturado diverge nas sequências individuais da lobby {lobby_idx}.")
-                native_contract = (
-                    native_snapshot.get("contract_id"),
-                    native_snapshot.get("contract_version"),
-                    native_snapshot.get("producer"),
-                    native_snapshot.get("source_namespace"),
-                )
-                if include_native_player_state:
-                    native_players = native_snapshot.get("players")
-                    if not isinstance(native_players, Sequence) or len(native_players) != players_per_lobby:
-                        raise RuntimeError(f"Snapshot estruturado sem {players_per_lobby} jogadores na lobby {lobby_idx}.")
-            for player_idx, player_sequence in enumerate(player_sequences):
-                if (
-                    isinstance(player_sequence, bool)
-                    or not isinstance(player_sequence, int)
-                    or player_sequence < 0
-                ):
-                    raise RuntimeError(
-                        f"Sequência individual inválida para lobby {lobby_idx}, jogador {player_idx}."
-                    )
-                metadata = dict(snapshot)
-                metadata.pop("player_decision_sequences", None)
-                metadata.pop("native_state_snapshot", None)
-                if native_snapshot is not None:
-                    metadata["native_state_contract_id"] = native_contract[0]
-                    metadata["native_state_contract_version"] = native_contract[1]
-                    metadata["native_state_producer"] = native_contract[2]
-                    metadata["native_state_source_namespace"] = native_contract[3]
-                    metadata["temporal_contract_id"] = native_snapshot.get("temporal_contract_id")
-                    metadata["temporal_contract_version"] = native_snapshot.get("temporal_contract_version")
-                    metadata["temporal_history_complete"] = native_snapshot.get("temporal_history_complete")
-                    metadata["temporal_retention_events"] = native_snapshot.get("temporal_retention_events")
-                    if metadata["temporal_contract_id"] == "tft.engine.temporal-history":
-                        anchor_rows = native_snapshot.get("temporal_causal_anchor_ids")
-                        if not isinstance(anchor_rows, Sequence) or len(anchor_rows) != players_per_lobby:
-                            raise RuntimeError(f"Snapshot temporal sem causal anchors para lobby {lobby_idx}.")
-                        anchors = anchor_rows[player_idx]
-                        if (
-                            not isinstance(anchors, Sequence) or isinstance(anchors, (str, bytes)) or len(anchors) != 2
-                            or any(not isinstance(value, str) or (value and not value.strip()) for value in anchors)
-                        ):
-                            raise RuntimeError(f"Causal anchors inválidos para lobby {lobby_idx}, jogador {player_idx}.")
-                        metadata["temporal_causal_anchor_ids"] = tuple(value for value in anchors if value)
-                if native_players is not None:
-                    native_player = native_players[player_idx]
-                    if not isinstance(native_player, Mapping) or native_player.get("player_id") != player_idx:
-                        raise RuntimeError(f"Registro estruturado desalinhado para lobby {lobby_idx}, jogador {player_idx}.")
-                    # A native snapshot identity names one immutable revision.
-                    # Result and next-observation envelopes may expose that same
-                    # revision through separate Python mappings; share the frozen
-                    # player subtree instead of materializing it twice.
-                    cache_key = (
-                        lobby_idx,
-                        snapshot.get("engine_instance_id"),
-                        snapshot.get("episode_id"),
-                        snapshot.get("decision_sequence"),
-                        snapshot.get("round"),
-                        player_sequence,
-                        player_idx,
-                    )
-                    cached_state = (
-                        native_state_cache.get(cache_key)
-                        if native_state_cache is not None
-                        else None
-                    )
-                    if cached_state is not None:
-                        cached_contract, frozen_player = cached_state
-                        if cached_contract != native_contract:
-                            raise RuntimeError(
-                                f"Contrato nativo diverge para a mesma identidade de snapshot "
-                                f"na lobby {lobby_idx}, jogador {player_idx}."
-                            )
-                    else:
-                        frozen_player = (
-                            native_player
-                            if isinstance(native_player, FrozenDict)
-                            else freeze_snapshot(native_player)
-                        )
-                        if native_state_cache is not None:
-                            native_state_cache[cache_key] = (native_contract, frozen_player)
-                    metadata["native_player_state"] = frozen_player
-                metadata["player_decision_sequence"] = player_sequence
-                metadata["lobby_index"] = lobby_idx
-                metadata["player_id"] = player_idx
-                envelopes = snapshot.get("player_identity_envelopes")
-                # Isolated fake environments without native snapshots may build
-                # deterministic fixtures; production native adapters must provide
-                # envelopes from their authoritative Engine result.
-                if envelopes is None and native_snapshot is None:
-                    envelopes = build_player_identity_envelopes(snapshot)
-                if not isinstance(envelopes, (list, tuple)) or len(envelopes) != players_per_lobby:
-                    raise RuntimeError(
-                        f"Lobby {lobby_idx} não forneceu envelopes canônicos para {players_per_lobby} jogadores."
-                    )
-                envelope = envelopes[player_idx]
-                if not isinstance(envelope, dict):
-                    raise RuntimeError(
-                        f"Envelope canônico inválido para lobby {lobby_idx}, jogador {player_idx}."
-                    )
-                expected_engine_match_id = f"{snapshot.get('engine_instance_id')}/episode/{snapshot.get('episode_id')}"
-                if (
-                    envelope.get("engine_match_id") != expected_engine_match_id
-                    or envelope.get("player_id") != f"player-{player_idx}"
-                    or envelope.get("decision_sequence") != {
-                        "namespace": "tft.engine.decision", "value": player_sequence,
-                    }
-                    or envelope.get("snapshot_sequence") != {
-                        "namespace": "tft.engine.observation-snapshot",
-                        "value": snapshot.get("decision_sequence"),
-                    }
-                ):
-                    raise RuntimeError(
-                        f"Envelope canônico diverge da identidade nativa para lobby {lobby_idx}, jogador {player_idx}."
-                    )
-                metadata.pop("player_identity_envelopes", None)
-                metadata["identity"] = freeze_snapshot(envelope)
-                expanded.append(metadata)
-        return expanded
-
-    @staticmethod
-    def _attach_native_action_traces(result_snapshot_metadata, infos, players_per_lobby):
-        """Bind each native execution trace to its exact lobby/player result row."""
-        if len(result_snapshot_metadata) != len(infos) * players_per_lobby:
-            raise RuntimeError(
-                "Quantidade de snapshots de resultado não corresponde às lobbies/traces."
-            )
-
-        for lobby_idx, info in enumerate(infos):
-            if not isinstance(info, dict):
-                raise RuntimeError(
-                    f"Info nativa inválida para lobby {lobby_idx}: esperado objeto."
-                )
-            traces = info.get("action_trace")
-            if not isinstance(traces, list) or len(traces) != players_per_lobby:
-                raise RuntimeError(
-                    f"Lobby {lobby_idx} não forneceu {players_per_lobby} registros nativos de execução de ação."
-                )
-            action_events = info.get("action_outcome_events")
-            if not isinstance(action_events, list) or len(action_events) != players_per_lobby:
-                raise RuntimeError(
-                    f"Lobby {lobby_idx} não forneceu {players_per_lobby} ActionOutcomeEvent nativos."
-                )
-            temporal_events = info.get("temporal_events")
-            decision_snapshot = info.get("decision_snapshot")
-            native_snapshot = (
-                decision_snapshot.get("native_state_snapshot")
-                if isinstance(decision_snapshot, Mapping) else None
-            )
-            temporal_required = (
-                isinstance(native_snapshot, Mapping)
-                and native_snapshot.get("temporal_contract_id") == "tft.engine.temporal-history"
-            )
-            if temporal_events is None and not temporal_required:
-                temporal_events = []  # Non-native test/oracle environments have no temporal producer.
-            if not isinstance(temporal_events, list):
-                raise RuntimeError(
-                    f"Lobby {lobby_idx} não forneceu o fluxo temporal nativo do StepResult."
-                )
-            start = lobby_idx * players_per_lobby
-            for player_id, (trace, action_event) in enumerate(zip(traces, action_events)):
-                if not isinstance(trace, dict) or not {
-                    "player_id", "requested_action", "effective_action",
-                    "handler_applied", "status_reason",
-                }.issubset(trace):
-                    raise RuntimeError(
-                        f"Trace de ação inválido para lobby {lobby_idx}, jogador {player_id}."
-                    )
-                trace_player_id = trace.get("player_id")
-                if (
-                    isinstance(trace_player_id, bool)
-                    or not isinstance(trace_player_id, int)
-                    or trace_player_id != player_id
-                ):
-                    raise RuntimeError(
-                        f"Trace de ação da lobby {lobby_idx} pertence ao jogador "
-                        f"{trace_player_id}, esperado {player_id}."
-                    )
-                row = result_snapshot_metadata[start + player_id]
-                if not isinstance(row, dict):
-                    raise RuntimeError(
-                        f"Snapshot de resultado inválido para lobby {lobby_idx}, jogador {player_id}."
-                    )
-                row_lobby = row.get("lobby_index")
-                row_player = row.get("player_id")
-                if (
-                    isinstance(row_lobby, bool)
-                    or not isinstance(row_lobby, int)
-                    or row_lobby != lobby_idx
-                    or isinstance(row_player, bool)
-                    or not isinstance(row_player, int)
-                    or row_player != player_id
-                ):
-                    raise RuntimeError(
-                        f"Snapshot de resultado desalinhado para lobby {lobby_idx}, jogador {player_id}."
-                    )
-                if not isinstance(action_event, dict) or not {
-                    "contract_id", "contract_version", "event_id", "engine_instance_id",
-                    "episode_id", "player_id", "outcome_player_decision_sequence",
-                    "mask_permitted", "preflight_accepted", "handler_applied", "decision_advanced", "execution_status", "affected_unit_uuids", "status_reason",
-                }.issubset(action_event):
-                    raise RuntimeError(
-                        f"ActionOutcomeEvent inválido para lobby {lobby_idx}, jogador {player_id}."
-                    )
-                if (
-                    action_event["contract_id"] != "tft.engine.action-outcome-event"
-                    or int(action_event["contract_version"]) != 1
-                    or action_event["engine_instance_id"] != row.get("engine_instance_id")
-                    or int(action_event["episode_id"]) != int(row.get("episode_id", -1))
-                    or int(action_event["player_id"]) != player_id
-                    or int(action_event["outcome_player_decision_sequence"]) != int(row.get("player_decision_sequence", -1))
-                    or action_event["preflight_accepted"] is not True
-                    or action_event["decision_advanced"] is not True
-                    or not isinstance(action_event["execution_status"], str)
-                    or not action_event["execution_status"].strip()
-                ):
-                    raise RuntimeError(
-                        f"ActionOutcomeEvent desalinhado para lobby {lobby_idx}, jogador {player_id}."
-                    )
-                row["action_trace"] = dict(trace)
-                row["action_outcome_event"] = dict(action_event)
-                # Each PPO row owns only its player's temporal facts; the single
-                # lobby-scoped event is assigned to player 0 to avoid 8x duplication.
-                row["temporal_events"] = [
-                    dict(event) for event in temporal_events
-                    if isinstance(event, Mapping)
-                    and (
-                        event.get("player_id") == player_id
-                        or (event.get("scope") == "lobby" and player_id == 0)
-                    )
-                ]
-
-        return result_snapshot_metadata
-
-    @classmethod
-    def _hash_mask_rows(cls, masks):
-        """Hash each exact per-agent mask payload with the canonical v1 helper."""
-        return hash_mask_rows(masks, cls.MASK_SHAPES)
-
-    @staticmethod
-    def _hash_observation_rows(observations):
-        """Hash each exact float32 observation row independently and deterministically."""
-        if not isinstance(observations, torch.Tensor) or observations.ndim != 2:
-            raise TypeError("Observations para correlação devem ser tensor [batch, features].")
-        if observations.dtype != torch.float32:
-            raise TypeError("Observations para correlação devem usar torch.float32.")
-        rows = observations.detach().to(device="cpu").contiguous().numpy()
-        shape_identity = f"{rows.shape[1]}:float32".encode("ascii")
-        hashes = []
-        for row in rows:
-            digest = hashlib.sha256()
-            digest.update(b"tft-ppo-observation-row-v1\\x00")
-            digest.update(shape_identity)
-            digest.update(b"\\x00")
-            digest.update(row.tobytes(order="C"))
-            hashes.append(digest.hexdigest())
-        return hashes
-
-
-    # ================================================================
-    # 🎭 FLATTEN MASKS
-    # ================================================================
-
     # ================================================================
     # AUDITAR AÇÃO ESCOLHIDA CONTRA AS MÁSCARAS
     # ================================================================
-    def _audit_selected_action_masks(self, actions, masks, action_array=None):
-        """Conta ações incompatíveis com as máscaras usadas pela policy.
-
-        action_array permite reutilizar a conversão CPU/NumPy já feita
-        pelo loop de rollout, mantendo a chamada antiga compatível.
-        """
-        action_np = (
-            action_array
-            if action_array is not None
-            else actions.detach().cpu().numpy()
-        )
-        mask_np = {
-            key: value.detach().cpu().numpy().astype(np.bool_, copy=False)
-            for key, value in masks.items()
-        }
-        counts = {"actions_checked": int(action_np.shape[0]), "type_invalid": 0,
-                  "conditional_invalid": 0, "selected_invalid": 0}
-        for agent_idx, action in enumerate(action_np):
-            action_type = int(action[0])
-            type_valid = (0 <= action_type < mask_np["type_mask"].shape[1]
-                          and bool(mask_np["type_mask"][agent_idx, action_type]))
-            if not type_valid:
-                counts["type_invalid"] += 1
-                counts["selected_invalid"] += 1
-                continue
-            conditional_valid = True
-            if action_type == int(ActionType.BUY):
-                slot = int(action[1])
-                conditional_valid = (0 <= slot < mask_np["shop_mask"].shape[1]
-                                     and bool(mask_np["shop_mask"][agent_idx, slot]))
-            elif action_type == int(ActionType.SELL):
-                slot = int(action[2])
-                conditional_valid = (
-                    0 <= slot < mask_np["bench_source_mask"].shape[1]
-                    and bool(mask_np["bench_source_mask"][agent_idx, slot])
-                )
-            elif action_type == int(ActionType.MOVE_BENCH):
-                source, target = int(action[2]), int(action[3])
-                source_mask = mask_np["bench_move_source_mask"][agent_idx]
-                target_masks = mask_np["bench_to_board_target_masks"][agent_idx]
-                conditional_valid = (0 <= source < source_mask.shape[0]
-                                     and bool(source_mask[source])
-                                     and 0 <= target < target_masks.shape[1]
-                                     and bool(target_masks[source, target]))
-            elif action_type == int(ActionType.MOVE_BOARD):
-                source, target = int(action[4]), int(action[5])
-                source_mask = mask_np["board_source_mask"][agent_idx]
-                target_masks = mask_np["board_move_target_masks"][agent_idx]
-                conditional_valid = (0 <= source < source_mask.shape[0]
-                                     and bool(source_mask[source])
-                                     and 0 <= target < target_masks.shape[1]
-                                     and bool(target_masks[source, target]))
-            elif action_type == int(ActionType.EQUIP_FROM_INVENTORY):
-                item_slot, target = int(action[1]), int(action[2])
-                inventory_mask = mask_np["item_inventory_mask"][agent_idx]
-                target_mask = mask_np["item_target_mask"][agent_idx]
-                conditional_valid = (
-                    0 <= item_slot < inventory_mask.shape[0]
-                    and bool(inventory_mask[item_slot])
-                    and 0 <= target < target_mask.shape[0]
-                    and bool(target_mask[target])
-                )
-            elif action_type == int(ActionType.CRAFT_AND_EQUIP):
-                first, second, target = int(action[1]), int(action[2]), int(action[3])
-                first_mask = mask_np["item_component_first_mask"][agent_idx]
-                pair_masks = mask_np["item_component_pair_masks"][agent_idx]
-                target_mask = mask_np["item_target_mask"][agent_idx]
-                conditional_valid = (
-                    0 <= first < first_mask.shape[0]
-                    and bool(first_mask[first])
-                    and 0 <= second < pair_masks.shape[1]
-                    and bool(pair_masks[first, second])
-                    and 0 <= target < target_mask.shape[0]
-                    and bool(target_mask[target])
-                )
-            if not conditional_valid:
-                counts["conditional_invalid"] += 1
-                counts["selected_invalid"] += 1
-        return counts
-
-    def _flatten_masks(
-        self,
-        gym_masks,
-    ):
-        """
-        Converte as máscaras:
-
-            lobby 0
-                player 0
-                player 1
-                ...
-                player 7
-
-            lobby 1
-                player 0
-                ...
-
-        para:
-
-            num_agents
-
-        Retorna um dicionário:
-
-            {
-                "type_mask":        (agents, 9),
-                "item_inventory_mask": (agents, 9),
-                "item_component_first_mask": (agents, 10),
-                "item_component_pair_masks": (agents, 10, 10),
-                "item_target_mask": (agents, 37),
-                "shop_mask":        (agents, 5),
-                ...
-            }
-
-        A Engine é a autoridade das máscaras, inclusive para jogadores
-        eliminados (PASS-only). O Trainer apenas valida e converte buffers.
-        """
-
-        flat_masks = {}
-
-        # ------------------------------------------------------------
-        # Quantidade de lobbies
-        # ------------------------------------------------------------
-
-        if len(gym_masks) != self.num_envs:
-
+    def _audit_selected_action_masks(self, actions, masks):
+        """Audit the canonical PPO action tensor against native mask views."""
+        if not isinstance(actions, torch.Tensor) or actions.dtype != torch.long:
+            raise TypeError("PPO actions must be a torch.int64 tensor.")
+        action_tensor = actions
+        if action_tensor.ndim != 2 or action_tensor.shape[1] != self.ACTION_DIM:
             raise ValueError(
-                f"Número de máscaras recebido "
-                f"({len(gym_masks)}) != "
-                f"num_envs ({self.num_envs})"
+                f"Actions for mask audit must have shape [agents, {self.ACTION_DIM}]."
             )
 
-        # A native packed lobby matrix bypasses the per-player dictionary
-        # reconstruction. Legacy mapping fixtures keep the validation path below.
-        packed_inputs = [isinstance(value, np.ndarray) for value in gym_masks]
-        if any(packed_inputs) and not all(packed_inputs):
-            raise TypeError("Não misture buffers compactos e mappings de action masks.")
-        if all(packed_inputs):
-            packed_rows = []
-            expected_lobby_shape = (
-                self.PLAYERS_PER_LOBBY,
-                CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH,
-            )
-            for lobby_idx, lobby_buffer in enumerate(gym_masks):
-                if (
-                    lobby_buffer.dtype != np.bool_
-                    or lobby_buffer.shape != expected_lobby_shape
-                ):
-                    raise ValueError(
-                        f"Buffer compacto inválido na lobby {lobby_idx}: "
-                        f"dtype={lobby_buffer.dtype}, shape={lobby_buffer.shape}, "
-                        f"esperado bool{expected_lobby_shape}."
-                    )
-                packed_rows.append(lobby_buffer)
-            packed = np.concatenate(packed_rows, axis=0)
-            # Transfer the packed contract once. Each policy head receives a
-            # strided tensor view over this one storage instead of a new copy.
-            packed_tensor = torch.as_tensor(
-                packed, dtype=torch.bool, device=self.device
-            )
-            flat_masks = {}
-            offset = 0
-            for key, shape in self.MASK_SHAPES.items():
-                width = int(np.prod(shape))
-                flat_masks[key] = packed_tensor[:, offset:offset + width].view(
-                    self.num_envs * self.PLAYERS_PER_LOBBY, *shape
-                )
-                offset += width
-            if offset != CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH:
-                raise RuntimeError("Layout compacto de action masks diverge do contrato Python.")
-        else:
-            # Legacy mappings are retained for fixtures and external adapters.
-            for lobby_idx in range(self.num_envs):
-                lobby_masks = gym_masks[lobby_idx]
-                if len(lobby_masks) != self.PLAYERS_PER_LOBBY:
-                    raise ValueError(
-                        f"Lobby {lobby_idx} possui {len(lobby_masks)} jogadores nas máscaras."
-                    )
+        agent_count = action_tensor.shape[0]
+        rows = torch.arange(agent_count, device=action_tensor.device)
+        action_types = action_tensor[:, 0]
+        type_mask = masks["type_mask"]
+        type_count = type_mask.shape[1]
+        type_in_range = (action_types >= 0) & (action_types < type_count)
+        safe_types = action_types.clamp(0, type_count - 1)
+        type_valid = type_in_range & type_mask[rows, safe_types]
 
-            for key, shape in self.MASK_SHAPES.items():
-                values = []
-                for lobby_idx in range(self.num_envs):
-                    lobby_masks = gym_masks[lobby_idx]
-                    for player_idx in range(self.PLAYERS_PER_LOBBY):
-                        raw_mask = np.asarray(lobby_masks[player_idx][key])
-                        if raw_mask.shape != shape:
-                            raise ValueError(
-                                f"Máscara '{key}' inválida para lobby={lobby_idx}, "
-                                f"player={player_idx}: shape recebido={raw_mask.shape}, "
-                                f"esperado={shape}"
-                            )
-                        if not (
-                            np.issubdtype(raw_mask.dtype, np.bool_)
-                            or np.issubdtype(raw_mask.dtype, np.number)
-                        ):
-                            raise TypeError(
-                                f"Máscara '{key}' possui tipo inválido: {raw_mask.dtype}"
-                            )
-                        if not np.issubdtype(raw_mask.dtype, np.bool_):
-                            if not np.all(np.isfinite(raw_mask)):
-                                raise ValueError(f"Máscara '{key}' contém NaN ou infinito.")
-                            if not np.all((raw_mask == 0) | (raw_mask == 1)):
-                                raise ValueError(f"Máscara '{key}' deve conter somente 0 e 1.")
-                        values.append(raw_mask.astype(np.bool_, copy=False))
-                flat_masks[key] = torch.as_tensor(
-                    np.asarray(values, dtype=np.bool_),
-                    dtype=torch.bool,
-                    device=self.device,
-                )
+        def select_mask_1d(name, indices):
+            mask = masks[name]
+            limit = mask.shape[1]
+            in_range = (indices >= 0) & (indices < limit)
+            safe_indices = indices.clamp(0, limit - 1)
+            return in_range & mask[rows, safe_indices]
 
-        # The native Engine publishes PASS-only masks for eliminated players.
-        # Python never synthesizes legality or consults a second liveness channel.
-        type_mask = flat_masks["type_mask"]
-        invalid_agents = ~type_mask.any(dim=1)
-        if bool(invalid_agents.any()):
-            indices = torch.nonzero(invalid_agents, as_tuple=False).flatten().tolist()
-            raise RuntimeError(
-                "A Engine publicou type_mask vazia para jogador(es) "
-                f"{indices}; o contrato nativo deve publicar PASS para eliminados."
+        def select_mask_2d(name, first_indices, second_indices):
+            mask = masks[name]
+            first_limit, second_limit = mask.shape[1], mask.shape[2]
+            first_valid = (
+                (first_indices >= 0) & (first_indices < first_limit)
+            )
+            second_valid = (
+                (second_indices >= 0) & (second_indices < second_limit)
+            )
+            safe_first = first_indices.clamp(0, first_limit - 1)
+            safe_second = second_indices.clamp(0, second_limit - 1)
+            return (
+                first_valid
+                & second_valid
+                & mask[rows, safe_first, safe_second]
             )
 
-        return flat_masks
+        conditional_invalid = torch.zeros_like(type_valid)
+        is_buy = action_types == int(ActionType.BUY)
+        conditional_invalid |= is_buy & ~select_mask_1d(
+            "shop_mask", action_tensor[:, 1]
+        )
 
-    # ================================================================
+        is_sell = action_types == int(ActionType.SELL)
+        conditional_invalid |= is_sell & ~select_mask_1d(
+            "bench_source_mask", action_tensor[:, 2]
+        )
+
+        is_move_bench = action_types == int(ActionType.MOVE_BENCH)
+        bench_source = action_tensor[:, 2]
+        bench_target = action_tensor[:, 3]
+        conditional_invalid |= is_move_bench & ~(
+            select_mask_1d("bench_move_source_mask", bench_source)
+            & select_mask_2d(
+                "bench_to_board_target_masks", bench_source, bench_target
+            )
+        )
+
+        is_move_board = action_types == int(ActionType.MOVE_BOARD)
+        board_source = action_tensor[:, 4]
+        board_target = action_tensor[:, 5]
+        conditional_invalid |= is_move_board & (
+            ~select_mask_1d("board_source_mask", board_source)
+            | ~select_mask_2d(
+                "board_move_target_masks", board_source, board_target
+            )
+        )
+
+        is_equip = action_types == int(ActionType.EQUIP_FROM_INVENTORY)
+        item_slot = action_tensor[:, 1]
+        item_target = action_tensor[:, 2]
+        conditional_invalid |= is_equip & ~(
+            select_mask_1d("item_inventory_mask", item_slot)
+            & select_mask_1d("item_target_mask", item_target)
+        )
+
+        is_craft = action_types == int(ActionType.CRAFT_AND_EQUIP)
+        component_first = action_tensor[:, 1]
+        component_second = action_tensor[:, 2]
+        craft_target = action_tensor[:, 3]
+        conditional_invalid |= is_craft & ~(
+            select_mask_1d("item_component_first_mask", component_first)
+            & select_mask_2d(
+                "item_component_pair_masks", component_first, component_second
+            )
+            & select_mask_1d("item_target_mask", craft_target)
+        )
+
+        conditional_invalid &= type_valid
+        counts = torch.stack((
+            (~type_valid).sum(),
+            conditional_invalid.sum(),
+        )).detach().to(device="cpu").tolist()
+        type_invalid, conditional_invalid_count = (int(value) for value in counts)
+        selected_invalid = type_invalid + conditional_invalid_count
+        return {
+            "actions_checked": int(agent_count),
+            "type_invalid": type_invalid,
+            "conditional_invalid": conditional_invalid_count,
+            "selected_invalid": selected_invalid,
+        }
+
+
     # 🎮 ACTIONS → DICTS
     # ================================================================
 
-    def _actions_to_lobby_format(
-        self,
-        actions,
-        action_array=None,
-    ):
-        """
-        Converte ações da policy:
-
-            (num_agents, 6)
-
-        para:
-
-            [
-                [
-                    player0,
-                    player1,
-                    ...
-                    player7
-                ],
-                [
-                    player0,
-                    ...
-                ]
-            ]
-
-        Formato exigido pelo TFTGymEnv.
-        """
-
-        actions = (
-            action_array
-            if action_array is not None
-            else actions.detach().cpu().numpy()
-        )
-
-        expected_shape = (
-            self.num_agents,
-            self.ACTION_DIM
-        )
-
-        if actions.shape != expected_shape:
+    def _actions_to_native_batch(self, actions, action_indices):
+        """Shape the already-exported policy indices as one contiguous native lobby carrier."""
+        values = action_indices
+        expected_shape = (self.num_agents, self.ACTION_DIM)
+        if not isinstance(values, np.ndarray) or values.shape != expected_shape:
             raise ValueError(
-                f"Shape de actions inválido: {actions.shape} != {expected_shape}"
+                f"Native PPO actions must have shape {expected_shape}; "
+                f"received {getattr(values, 'shape', None)}."
             )
-        if actions.dtype != np.int64:
-            raise TypeError("Ações encaminhadas à Engine devem ser registros PPO int64.")
-        TFTPolicy._validate_canonical_action_parameters(torch.from_numpy(actions))
+        if values.dtype != np.int64:
+            raise TypeError("Native PPO action carrier must preserve int64 policy indices.")
+        if not values.flags.c_contiguous:
+            values = np.ascontiguousarray(values)
+        TFTPolicy._validate_canonical_action_parameters(actions)
+        return values.reshape(
+            self.num_envs, self.PLAYERS_PER_LOBBY, self.ACTION_DIM
+        )
 
-        lobby_actions = []
-
-        for lobby_idx in range(
-            self.num_envs
-        ):
-
-            players = []
-
-            for player_idx in range(
-                self.PLAYERS_PER_LOBBY
-            ):
-
-                agent_idx = (
-                    lobby_idx
-                    * self.PLAYERS_PER_LOBBY
-                    + player_idx
-                )
-
-                action = actions[
-                    agent_idx
-                ]
-
-                action_type = int(action[0])
-
-                # Keep the six-value PPO action record unchanged, but decode
-                # item arguments into the exact keys consumed by the native
-                # adapter. Generic shop/bench keys are not aliases for items.
-                if action_type == int(ActionType.EQUIP_FROM_INVENTORY):
-                    players.append({
-                        "type": action_type,
-                        "item_slot": int(action[1]),
-                        "item_target": int(action[2]),
-                    })
-                elif action_type == int(ActionType.CRAFT_AND_EQUIP):
-                    players.append({
-                        "type": action_type,
-                        "component_first": int(action[1]),
-                        "component_second": int(action[2]),
-                        "item_target": int(action[3]),
-                    })
-                else:
-                    players.append({
-                        "type": action_type,
-                        "shop_slot": int(action[1]),
-                        "bench_slot": int(action[2]),
-                        "board_target": int(action[3]),
-                        "board_source": int(action[4]),
-                        "board_move_target": int(action[5]),
-                    })
-
-            lobby_actions.append(
-                players
-            )
-
-        return lobby_actions
-
-    # ================================================================
     # 📊 REWARDS → FLAT
     # ================================================================
 
-    def _flatten_vector(
+    def _flatten_native_agent_vector(
         self,
         values,
-        name
+        name,
+        *,
+        dtype,
     ):
-        """
-        Converte:
-
-            (num_lobbies, 8)
-
-        para:
-
-            (num_lobbies * 8,)
-        """
-
-        values = np.asarray(
-            values,
-            dtype=np.float32
-        )
-
-        expected_shape = (
-            self.num_envs,
-            self.PLAYERS_PER_LOBBY
-        )
-
-        if values.shape != expected_shape:
-
-            raise ValueError(
-                f"{name} possui shape "
-                f"{values.shape}, "
-                f"esperado {expected_shape}"
+        """Flatten a validated native [lobby, player] carrier without copying."""
+        if not isinstance(values, np.ndarray):
+            raise TypeError(f"{name} must remain a native NumPy carrier.")
+        if values.dtype != np.dtype(dtype):
+            raise TypeError(
+                f"{name} must preserve native dtype {np.dtype(dtype)}; received {values.dtype}."
             )
 
-        return values.reshape(
-            self.num_agents
-        )
+        expected_shape = (self.num_envs, self.PLAYERS_PER_LOBBY)
+        if values.shape != expected_shape:
+            raise ValueError(
+                f"{name} has shape {values.shape}; expected {expected_shape}."
+            )
+        if not values.flags.c_contiguous:
+            raise ValueError(f"{name} native carrier must be C-contiguous.")
+
+        flattened = values.reshape(self.num_agents)
+        if not np.shares_memory(flattened, values):
+            raise RuntimeError(f"{name} flattening unexpectedly copied the native carrier.")
+        return flattened
+
+    def _build_checkpoint_payload(self, update):
+        """Build one exact, versioned checkpoint payload for every save boundary."""
+        policy_state = self.policy.state_dict()
+        action_mask_contract = build_action_mask_checkpoint_contract()
+        critic_mask_contract = build_critic_mask_input_checkpoint_contract()
+        reward_contract = build_reward_checkpoint_contract()
+        native_input_contract = build_native_ppo_input_contract()
+        return {
+            "policy": policy_state,
+            "optimizer": self.optimizer.state_dict(),
+            "scheduler": self.scheduler.state_dict(),
+            "update": int(update),
+            "training_config": self.config.to_dict(),
+            "scheduler_type": "cosine_clamped",
+            "action_mask_contract": action_mask_contract,
+            "critic_mask_input_contract": critic_mask_contract,
+            "semantic_state_contract": self.semantic_state_contract,
+            "native_ppo_input_contract": native_input_contract,
+            "reward_contract": reward_contract,
+            "training_resume_contract": build_training_resume_contract(
+                self.config.to_dict()
+            ),
+            "training_run_manifest": self.training_run_manifest,
+            "rng_state": capture_training_rng_state(),
+            "checkpoint_contract": build_checkpoint_lineage_contract(
+                policy_state,
+                action_mask_contract,
+                critic_mask_contract,
+                self.semantic_state_contract,
+                reward_contract,
+                native_input_contract,
+            ),
+        }
 
     # ================================================================
     # 🏋️ TRAIN
@@ -1373,25 +750,24 @@ class Trainer:
             self.obs_dim,
             self.ACTION_DIM,
             self.device,
-            self.MASK_SHAPES,
-            require_semantic_state=True,
         )
 
         # ============================================================
         # 🔄 RESET
         # ============================================================
 
-        raw_obs = self.vec_env.reset()
-
-        obs_np = self._flatten_observations(
-            raw_obs
-        )
-
-        obs = torch.as_tensor(
-            obs_np,
-            dtype=torch.float32,
-            device=self.device
-        )
+        current_ppo_input = self._pending_initial_ppo_input
+        self._pending_initial_ppo_input = None
+        if current_ppo_input is None:
+            self.vec_env.reset(return_observations=False)
+            initial_native_payload = self.vec_env.native_ppo_input(
+                self.native_semantic_catalog
+            )
+            if initial_native_payload is None:
+                raise RuntimeError("Native PPO input is required immediately after the aggregate reset.")
+            current_ppo_input = NativePPOInputBatch.from_native_payload(
+                initial_native_payload, self.device
+            )
 
         # ============================================================
         # DONE INDIVIDUAL
@@ -1425,7 +801,8 @@ class Trainer:
             dtype=np.bool_,
         )
 
-        episode_history = []
+        episode_return_window = deque(maxlen=100)
+        episode_count = 0
 
         print(
             f"🚀 Iniciando treinamento em "
@@ -1479,7 +856,7 @@ class Trainer:
             end
         ):
 
-            anti_loop_start_totals = dict(anti_loop_totals)
+            anti_loop_start_totals = anti_loop_totals
             mask_audit_counts = {
                 "actions_checked": 0,
                 "type_invalid": 0,
@@ -1504,7 +881,6 @@ class Trainer:
             # 📥 COLETA DE EXPERIÊNCIAS
             # ========================================================
 
-            semantic_cache = None
             for step in range(
                 rollout_steps
             ):
@@ -1513,115 +889,21 @@ class Trainer:
                 # 🎭 MÁSCARAS
                 # ====================================================
 
-                # Capture identity for the exact observation/masks used by
-                # this policy decision, before any lobby is advanced.
-                lobby_snapshots = self.vec_env.get_snapshot_metadata()
-                flat_snapshot_metadata = self._expand_lobby_snapshot_metadata(
-                    lobby_snapshots,
-                    self.PLAYERS_PER_LOBBY,
-                    "snapshot da decisão PPO",
-                    include_native_player_state=not self.vec_env.semantic_projection_supported(),
-                )
-                for metadata, observation_hash in zip(
-                    flat_snapshot_metadata,
-                    self._hash_observation_rows(obs),
-                ):
-                    metadata["observation_snapshot_hash"] = observation_hash
-                    metadata["observation_snapshot_hash_algorithm"] = "tft-ppo-observation-row-v1"
-
-                # The previous transition's next snapshot is the current decision
-                # snapshot when its immutable native revision identity still matches.
-                can_reuse_semantic = (
-                    semantic_cache is not None
-                    and semantic_batch_matches_snapshot_rows(
-                        semantic_cache["batch"],
-                        flat_snapshot_metadata,
-                        self.semantic_state_contract,
-                    )
-                )
-                if can_reuse_semantic:
-                    semantic_batch = semantic_cache["batch"]
-                    semantic_state = semantic_cache["state"]
-                else:
-                    semantic_batch = project_semantic_batch(
-                        self.vec_env, flat_snapshot_metadata, self.champion_id_map,
-                        self.semantic_state_contract, lobby_snapshots=lobby_snapshots,
-                    )
-                    semantic_numeric = torch.as_tensor(
-                        semantic_batch["numeric"], dtype=torch.float32, device=self.device
-                    )
-                    native_trait_ids = torch.as_tensor(
-                        semantic_batch["trait_ids"], dtype=torch.long, device=self.device
-                    )
-                    semantic_items = semantic_item_state_tensors(
-                        semantic_numeric, trait_ids=native_trait_ids
-                    )
-                    semantic_state = {
-                        "numeric": semantic_numeric,
-                        "items": semantic_items,
-                        "champion_ids": torch.as_tensor(
-                            semantic_batch["champion_ids"], dtype=torch.long, device=self.device
-                        ),
-                        "entity_identity": semantic_batch["entity_identity"],
-                        "identities": semantic_batch["identities"],
-                        "hashes": semantic_batch["hashes"],
-                        "contract_id": semantic_batch["contract_id"],
-                        "contract_hash": semantic_batch["contract_hash"],
-                    }
-                for metadata, semantic_hash, semantic_identity, entity_identity in zip(
-                    flat_snapshot_metadata, semantic_batch["hashes"], semantic_batch["identities"],
-                    semantic_batch["entity_identity"],
-                ):
-                    metadata["semantic_entity_identity"] = entity_identity
-                    metadata["semantic_identity"] = semantic_identity
-                    metadata["semantic_projection_hash"] = semantic_hash
-                    metadata["semantic_projection_contract_id"] = (
-                        self.semantic_state_contract["contract"]["contract_id"]
-                    )
-                    metadata["semantic_projection_contract_hash"] = (
-                        self.semantic_state_contract["sha256"]
-                    )
-                validate_semantic_batch_alignment(
-                    semantic_batch, flat_snapshot_metadata, self.semantic_state_contract,
-                    self.champion_id_map, reproject=False, verify_catalog=False,
-                )
-                semantic_entities = np.asarray(
-                    semantic_batch["numeric"], dtype=np.float32
-                )[:, SEMANTIC_GLOBAL_FEATURES:SEMANTIC_ITEM_OFFSET].reshape(
-                    -1, SEMANTIC_ENTITY_SLOTS, SEMANTIC_ENTITY_FEATURES
-                )
-                unknown_semantic_champions = int(
-                    ((semantic_entities[:, :, 0] > 0.5) &
-                     (semantic_entities[:, :, 5] < 0.5)).sum()
-                )
-                self.writer.add_scalar(
-                    "semantic/unknown_occupied_champion_slots",
-                    unknown_semantic_champions,
-                    update * rollout_steps + step,
-                )
-
-                gym_masks = (
-                    self.vec_env.env_method(
-                        "get_packed_action_masks_for_training"
-                    )
-                )
-
-                masks = self._flatten_masks(gym_masks)
-
-                # Hash the exact post-ablation masks consumed by Actor and
-                # persisted with this action; each player has an independent payload.
-                for metadata, mask_hash in zip(
-                    flat_snapshot_metadata,
-                    self._hash_mask_rows(masks),
-                ):
-                    metadata["mask_snapshot_hash"] = mask_hash
-                    metadata["mask_snapshot_hash_algorithm"] = MASK_SNAPSHOT_HASH_ALGORITHM
-                    metadata["action_contract_id"] = ACTION_CONTRACT_ID
-                    metadata["action_contract_version"] = ACTION_CONTRACT_VERSION
-                    metadata["action_contract_hash"] = ACTION_CONTRACT_HASH
-                    metadata["mask_contract_id"] = MASK_CONTRACT_ID
-                    metadata["mask_contract_version"] = MASK_CONTRACT_VERSION
-                    metadata["mask_contract_hash"] = MASK_CONTRACT_HASH
+                # The previous transition already produced the exact next-state
+                # projection. Reuse it directly; otherwise ask the native batch
+                # for the projection without expanding lobby rows into Python
+                # player dictionaries.
+                ppo_input = current_ppo_input
+                obs = ppo_input.observations
+                masks = ppo_input.masks
+                semantic_state = ppo_input.semantic_state
+                semantic_entities = semantic_state["numeric"][
+                    :, SEMANTIC_GLOBAL_FEATURES:SEMANTIC_ITEM_OFFSET
+                ].reshape(-1, SEMANTIC_ENTITY_SLOTS, SEMANTIC_ENTITY_FEATURES)
+                unknown_semantic_champions = (
+                    (semantic_entities[:, :, 0] > 0.5)
+                    & (semantic_entities[:, :, 5] < 0.5)
+                ).sum()
 
                 # 📊 Quantas opções permaneceram válidas após as máscaras?
                 valid_type_mean = (
@@ -1651,13 +933,19 @@ class Trainer:
                 # Transfer the three scalar diagnostics to the host together,
                 # avoiding three separate device synchronizations per step.
                 mask_metric_values = torch.stack((
+                    unknown_semantic_champions.to(dtype=valid_type_mean.dtype),
                     valid_type_mean,
                     valid_board_move_mean,
                     valid_bench_move_mean,
                 )).detach().cpu().tolist()
-                mask_valid_type_sum += mask_metric_values[0]
-                mask_valid_board_move_sum += mask_metric_values[1]
-                mask_valid_bench_move_sum += mask_metric_values[2]
+                self.writer.add_scalar(
+                    "semantic/unknown_occupied_champion_slots",
+                    int(mask_metric_values[0]),
+                    update * rollout_steps + step,
+                )
+                mask_valid_type_sum += mask_metric_values[1]
+                mask_valid_board_move_sum += mask_metric_values[2]
+                mask_valid_bench_move_sum += mask_metric_values[3]
 
                 mask_samples += 1
 
@@ -1679,30 +967,40 @@ class Trainer:
                             values,
                             head_entropy_diagnostics,
                         ) = self.policy.get_action_and_value_with_entropy_diagnostics(
-                            obs, masks=masks, semantic_state=semantic_state
+                            native_input=ppo_input
                         )
                     else:
                         actions, logprobs, _, values = self.policy.get_action(
-                            obs, masks=masks, semantic_state=semantic_state
+                            native_input=ppo_input,
+                            compute_entropy=False,
                         )
 
                 # Sample entropy diagnostics every ten rollout steps to avoid
                 # CPU synchronization/logging overhead on every action batch.
                 if head_entropy_diagnostics:
-                    entropy_by_head = {}
-                    for player_records in head_entropy_diagnostics:
-                        for record in player_records:
-                            bucket = entropy_by_head.setdefault(record["head"], [[], []])
-                            bucket[0].append(float(record["entropy_nats"]))
-                            bucket[1].append(float(record["entropy_normalized"]))
                     entropy_step = update * rollout_steps + step
-                    for head, (nats, normalized) in entropy_by_head.items():
-                        if nats:
+                    entropy_rows = [
+                        (head, nats_sum, normalized_sum, sample_count)
+                        for head, (nats_sum, normalized_sum, sample_count)
+                        in head_entropy_diagnostics.items()
+                        if sample_count
+                    ]
+                    if entropy_rows:
+                        entropy_values = torch.stack([
+                            value
+                            for _, nats_sum, normalized_sum, _ in entropy_rows
+                            for value in (nats_sum, normalized_sum)
+                        ]).detach().cpu().tolist()
+                        for index, (head, _, _, sample_count) in enumerate(entropy_rows):
                             self.writer.add_scalar(
-                                f"policy_entropy/{head}_nats", float(np.mean(nats)), entropy_step
+                                f"policy_entropy/{head}_nats",
+                                entropy_values[index * 2] / sample_count,
+                                entropy_step,
                             )
                             self.writer.add_scalar(
-                                f"policy_entropy/{head}_normalized", float(np.mean(normalized)), entropy_step
+                                f"policy_entropy/{head}_normalized",
+                                entropy_values[index * 2 + 1] / sample_count,
+                                entropy_step,
                             )
 
                 # ====================================================
@@ -1716,7 +1014,7 @@ class Trainer:
                 )
 
                 action_audit = self._audit_selected_action_masks(
-                    actions, masks, action_array=action_np
+                    actions, masks
                 )
                 for key, value in action_audit.items():
                     mask_audit_counts[key] += value
@@ -1736,23 +1034,21 @@ class Trainer:
                 # 🎮 CONVERTER PARA LOBBIES
                 # ====================================================
 
-                lobby_actions = (
-                    self._actions_to_lobby_format(
-                        actions, action_array=action_np
-                    )
-                )
+                lobby_actions = self._actions_to_native_batch(actions, action_indices=action_np)
 
                 # ====================================================
                 # 🏟️ EXECUTAR LOBBIES
                 # ====================================================
 
                 (
-                    next_obs_raw,
+                    _next_obs_raw,
                     rewards_raw,
                     lobby_dones_raw,
-                    infos
+                    _
                 ) = self.vec_env.step(
-                    lobby_actions
+                    lobby_actions,
+                    return_observations=False,
+                    return_infos=False,
                 )
 
                 # Reward/done belong to the Engine step result; next_obs may
@@ -1760,145 +1056,76 @@ class Trainer:
                 # Scope interning to this transition only: a native revision
                 # can be shared between StepResult and next-observation metadata,
                 # but never across different transitions or episodes.
-                transition_native_state_cache = {}
-                flat_result_snapshot_metadata = self._expand_lobby_snapshot_metadata(
-                    [info.get("step_result_snapshot") for info in infos],
-                    self.PLAYERS_PER_LOBBY,
-                    "snapshot de resultado da transição",
-                    native_state_cache=transition_native_state_cache,
-                    include_native_player_state=False,
+                native_next_payload = self.vec_env.native_ppo_input(
+                    self.native_semantic_catalog
                 )
-                # Keep native action provenance beside the exact StepResult identity.
-                self._attach_native_action_traces(
-                    flat_result_snapshot_metadata,
-                    infos,
-                    self.PLAYERS_PER_LOBBY,
-                )
-
-                next_lobby_snapshots = [info.get("next_snapshot") for info in infos]
-                flat_next_snapshot_metadata = self._expand_lobby_snapshot_metadata(
-                    next_lobby_snapshots,
-                    self.PLAYERS_PER_LOBBY,
-                    "snapshot da próxima observação",
-                    native_state_cache=transition_native_state_cache,
-                    include_native_player_state=not self.vec_env.semantic_projection_supported(),
-                )
-                next_semantic_batch = project_semantic_batch(
-                    self.vec_env, flat_next_snapshot_metadata, self.champion_id_map,
-                    self.semantic_state_contract, lobby_snapshots=next_lobby_snapshots,
-                )
-                next_semantic_numeric = torch.as_tensor(
-                    next_semantic_batch["numeric"], dtype=torch.float32, device=self.device
-                )
-                next_native_trait_ids = torch.as_tensor(
-                    next_semantic_batch["trait_ids"], dtype=torch.long, device=self.device
-                )
-                next_semantic_state = {
-                    "numeric": next_semantic_numeric,
-                    "items": semantic_item_state_tensors(
-                        next_semantic_numeric, trait_ids=next_native_trait_ids
-                    ),
-                    "champion_ids": torch.as_tensor(
-                        next_semantic_batch["champion_ids"], dtype=torch.long, device=self.device
-                    ),
-                    "entity_identity": next_semantic_batch["entity_identity"],
-                    "identities": next_semantic_batch["identities"],
-                    "hashes": next_semantic_batch["hashes"],
-                    "contract_id": next_semantic_batch["contract_id"],
-                    "contract_hash": next_semantic_batch["contract_hash"],
-                }
-                for metadata, semantic_hash, semantic_identity, entity_identity in zip(
-                    flat_next_snapshot_metadata, next_semantic_batch["hashes"], next_semantic_batch["identities"],
-                    next_semantic_batch["entity_identity"],
+                if native_next_payload is None:
+                    raise RuntimeError(
+                        "Trainer requires the native auto-reset PPO input carrier."
+                    )
+                # Validate the exact reward carriers consumed by PPO. The native
+                # auto-reset payload and step return must alias the same immutable
+                # transition storage; the wrapper-only audit path is not on this hot path.
+                native_rewards = native_next_payload.get("rewards")
+                if not isinstance(native_rewards, np.ndarray) or not np.shares_memory(
+                    rewards_raw, native_rewards
                 ):
-                    metadata["semantic_entity_identity"] = entity_identity
-                    metadata["semantic_identity"] = semantic_identity
-                    metadata["semantic_projection_hash"] = semantic_hash
-                    metadata["semantic_projection_contract_id"] = (
-                        self.semantic_state_contract["contract"]["contract_id"]
+                    raise RuntimeError(
+                        "Native StepResult rewards lost their shared transition owner."
                     )
-                    metadata["semantic_projection_contract_hash"] = (
-                        self.semantic_state_contract["sha256"]
-                    )
-                validate_semantic_batch_alignment(
-                    next_semantic_batch, flat_next_snapshot_metadata, self.semantic_state_contract,
-                    self.champion_id_map, reproject=False, verify_catalog=False,
+                validate_reward_batch_components(
+                    native_rewards,
+                    native_next_payload.get("action_rewards"),
+                    native_next_payload.get("combat_rewards"),
+                    native_next_payload.get("placement_rewards"),
+                    expected_shape=(self.num_envs, self.PLAYERS_PER_LOBBY),
                 )
-                semantic_cache = {
-                    "identities": next_semantic_batch["identities"],
-                    "batch": next_semantic_batch,
-                    "state": next_semantic_state,
-                }
+                validate_native_action_event_contexts(
+                    native_next_payload.get("rollout_action_contexts"),
+                    expected_lobbies=self.num_envs,
+                )
+                self.reward_outcome_ledger.validate_and_record(
+                    native_next_payload.get("rollout_action_contexts"),
+                    native_next_payload.get("combat_rewards"),
+                    native_next_payload.get("placement_rewards"),
+                )
+                next_ppo_input = NativePPOInputBatch.from_native_payload(
+                    native_next_payload, self.device
+                )
+                # Retain only the compact native transition provenance; the
+                # helper keeps Trainer and economic fine-tuning on one contract.
+                native_transition_metadata = build_native_rollout_transition_metadata(
+                    ppo_input, next_ppo_input
+                )
+                current_ppo_input = next_ppo_input
 
-                # Resultado final, colocação e duração de cada partida.
-                for lobby_idx, info in enumerate(infos):
-                    match_steps[lobby_idx] += 1
-                    if not info.get("lobby_done", False):
-                        continue
-
+                lobby_done_flags = self.vec_env.get_lobby_done_batch()
+                terminal_results = (
+                    self.vec_env.get_terminal_results_batch()
+                    if np.any(lobby_done_flags) else None
+                )
+                match_steps += 1
+                if np.any(lobby_done_flags) and terminal_results is None:
+                    raise RuntimeError(
+                        "Terminal lobbies require normalized results from NativeDecisionBatch."
+                    )
+                for lobby_idx in np.flatnonzero(lobby_done_flags):
+                    lobby_idx = int(lobby_idx)
                     completed_matches += 1
-                    final_state = info.get("final_state") or {}
-                    final_players = final_state.get("players", [])
-                    if not isinstance(final_players, list):
-                        final_players = []
 
-                    placements_by_player = {}
-                    for player_idx, player_data in enumerate(final_players):
-                        if not isinstance(player_data, dict):
+                    native_placements, native_ranking, native_rounds = terminal_results
+                    placements_row = native_placements[lobby_idx]
+                    ranking_row = native_ranking[lobby_idx]
+                    final_round = int(native_rounds[lobby_idx])
+                    ranked_players = (
+                        (int(player_id), int(placements_row[int(player_id)]))
+                        for player_id in ranking_row
+                        if int(player_id) >= 0
+                    )
+
+                    for player_id, placement in ranked_players:
+                        if not 0 <= player_id < self.PLAYERS_PER_LOBBY:
                             continue
-                        player_id = int(player_data.get("player_id", player_idx))
-                        placement = player_data.get("placement")
-                        try:
-                            placement = int(placement) if placement is not None else None
-                        except (TypeError, ValueError):
-                            placement = None
-                        if placement is not None and 1 <= placement <= self.PLAYERS_PER_LOBBY:
-                            placements_by_player[player_id] = placement
-
-                    ranking = final_state.get("ranking") or info.get("ranking")
-                    if isinstance(ranking, list):
-                        for rank_idx, ranked_player in enumerate(ranking, start=1):
-                            if isinstance(ranked_player, dict):
-                                ranked_player = ranked_player.get("player_id")
-                            try:
-                                player_id = int(ranked_player)
-                            except (TypeError, ValueError):
-                                continue
-                            placements_by_player.setdefault(player_id, rank_idx)
-
-                    placement_rewards = info.get("placement_rewards")
-                    reward_values = None
-                    if isinstance(placement_rewards, dict):
-                        reward_values = {}
-                        for player_id, value in placement_rewards.items():
-                            try:
-                                reward_values[int(player_id)] = float(value)
-                            except (TypeError, ValueError):
-                                continue
-                    elif placement_rewards is not None:
-                        placement_reward_array = np.asarray(
-                            placement_rewards,
-                            dtype=np.float32,
-                        ).reshape(-1)
-                        if (
-                            placement_reward_array.size == self.PLAYERS_PER_LOBBY
-                            and np.any(np.abs(placement_reward_array) > 1e-6)
-                        ):
-                            reward_values = {
-                                idx: float(value)
-                                for idx, value in enumerate(placement_reward_array)
-                            }
-
-                    # Usa placement_rewards apenas como fallback se ranking/placement
-                    # não estiverem disponíveis; não inventa resultados ausentes.
-                    if reward_values:
-                        for player_id, placement_reward in reward_values.items():
-                            if player_id not in placements_by_player and np.isfinite(placement_reward) and -1.001 <= placement_reward <= 1.001:
-                                inferred = int(round((1.0 - placement_reward) * (self.PLAYERS_PER_LOBBY - 1) / 2.0)) + 1
-                                if 1 <= inferred <= self.PLAYERS_PER_LOBBY:
-                                    placements_by_player[player_id] = inferred
-
-                    for player_id, placement in sorted(placements_by_player.items()):
                         if not 1 <= placement <= self.PLAYERS_PER_LOBBY:
                             continue
                         outcome_sample_step += 1
@@ -1912,59 +1139,24 @@ class Trainer:
 
                     self.writer.add_scalar("outcomes/matches_completed", completed_matches, completed_matches)
                     self.writer.add_scalar("outcomes/match_duration_steps", int(match_steps[lobby_idx]), completed_matches)
-                    final_round = final_state.get("round", info.get("round"))
                     if final_round is not None:
-                        try:
-                            self.writer.add_scalar("outcomes/match_duration_rounds", float(final_round), completed_matches)
-                        except (TypeError, ValueError):
-                            pass
+                        self.writer.add_scalar("outcomes/match_duration_rounds", float(final_round), completed_matches)
                     match_steps[lobby_idx] = 0
-
-                # 📊 Captura os contadores reais de todas as lobbies
-                metrics_by_lobby = (
-                    self.vec_env.env_method(
-                        "get_anti_loop_metrics"
-                    )
-                )
-
-                anti_loop_totals = {}
-
-                for lobby_metrics in metrics_by_lobby:
-                    for key, value in lobby_metrics.items():
-                        anti_loop_totals[key] = (
-                            anti_loop_totals.get(key, 0) + value
-                        )
 
                 # ====================================================
                 # 👀 NEXT OBS
                 # ====================================================
 
-                next_obs_np = (
-                    self._flatten_observations(
-                        next_obs_raw
-                    )
-                )
-
-                next_obs = torch.as_tensor(
-                    next_obs_np,
-                    dtype=torch.float32,
-                    device=self.device
-                )
-                for metadata, observation_hash in zip(
-                    flat_next_snapshot_metadata,
-                    self._hash_observation_rows(next_obs),
-                ):
-                    metadata["observation_snapshot_hash"] = observation_hash
-                    metadata["observation_snapshot_hash_algorithm"] = "tft-ppo-observation-row-v1"
 
                 # ====================================================
                 # ❤️ REWARDS
                 # ====================================================
 
                 rewards_np = (
-                    self._flatten_vector(
+                    self._flatten_native_agent_vector(
                         rewards_raw,
-                        "rewards"
+                        "rewards",
+                        dtype=np.float32,
                     )
                 )
 
@@ -1979,29 +1171,26 @@ class Trainer:
                 # ====================================================
 
                 player_dones_np = (
-                    self._flatten_vector(
+                    self._flatten_native_agent_vector(
                         lobby_dones_raw,
-                        "player_dones"
+                        "player_dones",
+                        dtype=np.bool_,
                     )
                 )
 
                 # ☠️ Atualiza a atividade depois da ação.
                 # A transição deste passo já foi marcada em transition_valid.
 
-                for lobby_idx, info in enumerate(infos):
-                    start_idx = lobby_idx * self.PLAYERS_PER_LOBBY
-                    end_idx = start_idx + self.PLAYERS_PER_LOBBY
-
-                    if info.get("lobby_done", False):
-                        # A partida terminou e a lobby foi reiniciada.
-                        # Os oito jogadores podem gerar novas experiências.
-                        active_agents[start_idx:end_idx] = True
-                    else:
-                        # Jogadores eliminados não geram experiências
-                        # nos próximos passos da mesma partida.
-                        active_agents[start_idx:end_idx] &= (
-                            ~player_dones_np[start_idx:end_idx].astype(np.bool_)
-                        )
+                active_by_lobby = active_agents.reshape(
+                    self.num_envs, self.PLAYERS_PER_LOBBY
+                )
+                dones_by_lobby = player_dones_np.reshape(
+                    self.num_envs, self.PLAYERS_PER_LOBBY
+                )
+                # Vectorized lifecycle update: terminal lobbies reactivate all
+                # rows; otherwise only newly eliminated players are disabled.
+                active_by_lobby[lobby_done_flags] = True
+                active_by_lobby[~lobby_done_flags] &= ~dones_by_lobby[~lobby_done_flags]
 
                 next_dones = torch.as_tensor(
                     player_dones_np,
@@ -2023,17 +1212,14 @@ class Trainer:
                     masks,
                     trajectory_valid=transition_valid,
                     optimization_valid=transition_valid,
-                    snapshot_metadata=flat_snapshot_metadata,
-                    result_snapshot_metadata=flat_result_snapshot_metadata,
-                    next_snapshot_metadata=flat_next_snapshot_metadata,
                     semantic_state=semantic_state,
+                    native_metadata=native_transition_metadata,
+                    semantic_state_finite_validated=True,
                 )
 
                 # ====================================================
                 # 🔄 UPDATE STATE
                 # ====================================================
-
-                obs = next_obs
 
                 dones = next_dones
 
@@ -2046,51 +1232,46 @@ class Trainer:
                 # 📊 EPISODE LOG — UM REGISTRO POR EPISÓDIO
                 # ============================================================
 
-                for agent_idx, done in enumerate(player_dones_np):
-                    if done and episode_active[agent_idx]:
-                        ret = float(episode_returns[agent_idx])
+                completed_agent_indices = np.flatnonzero(
+                    player_dones_np & episode_active
+                )
+                for agent_idx in completed_agent_indices:
+                    agent_idx = int(agent_idx)
+                    ret = float(episode_returns[agent_idx])
+                    self.writer.add_scalar(
+                        "charts/episode_return",
+                        ret,
+                        episode_count,
+                    )
+                    episode_count += 1
+                    episode_return_window.append(ret)
+                if completed_agent_indices.size:
+                    episode_returns[completed_agent_indices] = 0.0
+                    episode_active[completed_agent_indices] = False
 
-                        self.writer.add_scalar(
-                            "charts/episode_return",
-                            ret,
-                            len(episode_history),
-                        )
+                # Terminal lobby rows reactivate together; no per-lobby
+                # Python metadata loop is needed for episode bookkeeping.
+                episode_active_by_lobby = episode_active.reshape(
+                    self.num_envs, self.PLAYERS_PER_LOBBY
+                )
+                episode_returns_by_lobby = episode_returns.reshape(
+                    self.num_envs, self.PLAYERS_PER_LOBBY
+                )
+                episode_active_by_lobby[lobby_done_flags] = True
+                episode_returns_by_lobby[lobby_done_flags] = 0.0
 
-                        episode_history.append(ret)
-                        episode_returns[agent_idx] = 0.0
-                        episode_active[agent_idx] = False
-
-                # Quando a lobby termina, todos os oito jogadores iniciam
-                # um novo episódio na próxima partida.
-                for lobby_idx, info in enumerate(infos):
-                    if info.get("lobby_done", False):
-                        start_idx = lobby_idx * self.PLAYERS_PER_LOBBY
-                        end_idx = start_idx + self.PLAYERS_PER_LOBBY
-
-                        episode_active[start_idx:end_idx] = True
-                        episode_returns[start_idx:end_idx] = 0.0
+            # Anti-loop counters are cumulative and only their update-level
+            # deltas are consumed below. Read the native aggregate once here,
+            # not once for every transition in the rollout.
+            anti_loop_totals = self.vec_env.get_anti_loop_metrics()
 
             # ========================================================
             # 🧮 BOOTSTRAP VALUE
             # ========================================================
 
-            gym_masks = (
-                self.vec_env.env_method(
-                    "get_packed_action_masks_for_training"
-                )
-            )
-
-            next_masks = self._flatten_masks(gym_masks)
-
             with torch.no_grad():
 
-                next_value = (
-                    self.policy.get_value(
-                        obs,
-                        masks=next_masks,
-                        semantic_state=next_semantic_state,
-                    )
-                )
+                next_value = self.policy.get_value(native_input=next_ppo_input)
 
             rollout.compute_returns_and_advantages(
                 next_value,
@@ -2118,101 +1299,6 @@ class Trainer:
             )
             self.writer.add_scalar("charts/entropy_coef", self.ppo.ent_coef, update)
             self.writer.add_scalar("training/entropy_schedule_progress", entropy_progress, update)
-
-            # ========================================================
-            # 📊 ENTROPY SAMPLE
-            # ========================================================
-
-            with torch.no_grad():
-
-                # ----------------------------------------------------
-                # Selecionar somente transições válidas
-                # ----------------------------------------------------
-
-                valid_indices = torch.nonzero(
-                    rollout.optimization_valid[:rollout.ptr].reshape(-1),
-                    as_tuple=False,
-                ).squeeze(-1)
-
-                if valid_indices.numel() > 0:
-
-                    sample_obs = (
-                        rollout.obs[:rollout.ptr]
-                        .reshape(
-                            -1,
-                            rollout.obs.shape[-1]
-                        )[valid_indices]
-                    )
-
-                    sample_actions = (
-                        rollout.actions[:rollout.ptr]
-                        .reshape(
-                            -1,
-                            rollout.actions.shape[-1]
-                        )[valid_indices]
-                    )
-
-                    sample_masks = {
-                        k: v[:rollout.ptr].reshape(
-                            -1,
-                            *v.shape[2:]
-                        )[valid_indices]
-                        for k, v in rollout.masks.items()
-                    }
-                    sample_semantic_numeric = rollout.semantic_numeric[:rollout.ptr].reshape(
-                        -1, rollout.semantic_numeric_dim
-                    )[valid_indices]
-                    sample_semantic_state = {
-                        "numeric": sample_semantic_numeric,
-                        "items": semantic_item_state_tensors(
-                            sample_semantic_numeric,
-                            trait_ids=rollout.semantic_trait_ids[:rollout.ptr].reshape(
-                                -1, rollout.semantic_entity_slots, SEMANTIC_TRAIT_SLOTS
-                            )[valid_indices],
-                        ),
-                        "champion_ids": rollout.semantic_champion_ids[:rollout.ptr].reshape(
-                            -1, rollout.semantic_entity_slots
-                        )[valid_indices],
-                    }
-
-                    # ------------------------------------------------
-                    # Limitar a amostra às primeiras 256 transições
-                    # válidas, não às primeiras 256 posições do buffer.
-                    # ------------------------------------------------
-
-                    sample_size = min(
-                        256,
-                        sample_obs.shape[0]
-                    )
-
-                    sample_obs = sample_obs[:sample_size]
-                    sample_actions = sample_actions[:sample_size]
-
-                    sample_masks = {
-                        k: v[:sample_size]
-                        for k, v in sample_masks.items()
-                    }
-                    sample_semantic_state = slice_batch_structure(
-                        sample_semantic_state,
-                        slice(0, sample_size),
-                    )
-
-                    (
-                        _,
-                        entropy_sample,
-                        _
-                    ) = self.policy.evaluate_actions(
-                        sample_obs,
-                        sample_actions,
-                        masks=sample_masks,
-                        semantic_state=sample_semantic_state,
-                    )
-
-                    self.writer.add_scalar(
-                        "entropy/total_mean",
-                        entropy_sample.mean().item(),
-                        update
-                    )
 
             # ========================================================
             # 🧠 PPO UPDATE
@@ -2446,13 +1532,11 @@ class Trainer:
             # 📈 EPISODE RETURN
             # ========================================================
 
-            if len(episode_history) > 0:
+            if episode_return_window:
 
                 self.writer.add_scalar(
                     "charts/episode_return_mean_100",
-                    np.mean(
-                        episode_history[-100:]
-                    ),
+                    sum(episode_return_window) / len(episode_return_window),
                     update
                 )
 
@@ -2506,39 +1590,8 @@ class Trainer:
             if update % 40 == 0:
 
                 torch.save(
-                    {
-                        "policy":
-                            self.policy.state_dict(),
-
-                        "optimizer":
-                            self.optimizer.state_dict(),
-
-                        "scheduler":
-                            self.scheduler.state_dict(),
-
-                        "update":
-                            update,
-                        "training_config":
-                            self.config.to_dict(),
-                        "scheduler_type":
-                            "cosine_clamped",
-                        "action_mask_contract":
-                            build_action_mask_checkpoint_contract(),
-                        "critic_mask_input_contract":
-                            build_critic_mask_input_checkpoint_contract(),
-                        "semantic_state_contract": self.semantic_state_contract,
-                        "reward_contract": build_reward_checkpoint_contract(),
-                        "training_resume_contract": build_training_resume_contract(self.config.to_dict()),
-                        "training_run_manifest": self.training_run_manifest,
-                        "checkpoint_contract": build_checkpoint_lineage_contract(
-                            self.policy.state_dict(),
-                            build_action_mask_checkpoint_contract(),
-                            build_critic_mask_input_checkpoint_contract(),
-                            self.semantic_state_contract,
-                            build_reward_checkpoint_contract(),
-                        ),
-                    },
-                    self.config.checkpoint_path
+                    self._build_checkpoint_payload(update),
+                    self.config.checkpoint_path,
                 )
 
                 print(
@@ -2564,27 +1617,7 @@ class Trainer:
 
         # Salva o último update mesmo quando não for múltiplo de 40.
         torch.save(
-            {
-                "policy": self.policy.state_dict(),
-                "optimizer": self.optimizer.state_dict(),
-                "scheduler": self.scheduler.state_dict(),
-                "update": end - 1,
-                "training_config": self.config.to_dict(),
-                "scheduler_type": "cosine_clamped",
-                "action_mask_contract": build_action_mask_checkpoint_contract(),
-                "critic_mask_input_contract": build_critic_mask_input_checkpoint_contract(),
-                "semantic_state_contract": self.semantic_state_contract,
-                "reward_contract": build_reward_checkpoint_contract(),
-                "training_resume_contract": build_training_resume_contract(self.config.to_dict()),
-                "training_run_manifest": self.training_run_manifest,
-                "checkpoint_contract": build_checkpoint_lineage_contract(
-                    self.policy.state_dict(),
-                    build_action_mask_checkpoint_contract(),
-                    build_critic_mask_input_checkpoint_contract(),
-                    self.semantic_state_contract,
-                    build_reward_checkpoint_contract(),
-                ),
-            },
+            self._build_checkpoint_payload(end - 1),
             self.config.checkpoint_path,
         )
         print(f"💾 Checkpoint final salvo | update={end - 1}")

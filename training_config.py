@@ -43,6 +43,9 @@ class TrainingConfig:
     gae_lambda: float = 0.95
 
     num_lobbies: int = 4
+    # 0 selects a bounded native default (up to 8 workers); 1 forces serial execution.
+    lobby_workers: int = 0
+    device: str = "cpu"
     total_updates: int = 280
     checkpoint_path: str = "checkpoints/native_ppo/seed_42.pt"
     seed: int = 42
@@ -72,6 +75,8 @@ class TrainingConfig:
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
                 raise ValueError(f"{name} deve ser um inteiro > 0.")
+        if isinstance(self.lobby_workers, bool) or not isinstance(self.lobby_workers, int) or not 0 <= self.lobby_workers <= 64:
+            raise ValueError("lobby_workers deve ser um inteiro entre 0 e 64 (0 = automatico).")
         if isinstance(self.seed, bool) or not isinstance(self.seed, int) or not 0 <= self.seed <= 0xFFFFFFFF:
             raise ValueError("seed deve ser um inteiro entre 0 e 2^32-1.")
         for name in ("learning_rate", "adam_eps"):
@@ -95,6 +100,8 @@ class TrainingConfig:
             raise ValueError("target_kl deve ser > 0 ou None.")
         if not 0 <= self.gamma <= 1 or not 0 <= self.gae_lambda <= 1:
             raise ValueError("gamma e gae_lambda devem estar entre 0 e 1.")
+        if self.device not in {"cpu", "cuda", "auto"}:
+            raise ValueError("device deve ser 'cpu', 'cuda' ou 'auto'.")
         for name in ("checkpoint_path", "log_dir", "run_manifest_path"):
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip():
@@ -135,6 +142,8 @@ class TrainingConfig:
             "ppo_epochs": ("TFT_PPO_EPOCHS", int),
             "rollout_steps": ("TFT_ROLLOUT_STEPS", int),
             "num_lobbies": ("TFT_NUM_LOBBIES", int),
+            "lobby_workers": ("TFT_LOBBY_WORKERS", int),
+            "device": ("TFT_PPO_DEVICE", str),
             "total_updates": ("TFT_TOTAL_UPDATES", int),
             "gamma": ("TFT_PPO_GAMMA", float),
             "gae_lambda": ("TFT_PPO_GAE_LAMBDA", float),

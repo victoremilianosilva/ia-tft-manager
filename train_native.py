@@ -93,7 +93,7 @@ def main(argv: list[str] | None = None) -> int:
 
     from trainer import Trainer
 
-    trainer = Trainer(num_envs=args.lobbies, use_subprocess=False)
+    trainer = Trainer(num_envs=args.lobbies)
     trainer.train(total_updates=args.updates, rollout_steps=args.rollout_steps)
 
     if not checkpoint_path.is_file() or not manifest_path.is_file():

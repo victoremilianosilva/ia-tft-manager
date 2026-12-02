@@ -13,6 +13,9 @@ from __future__ import annotations
 
 import argparse
 import copy
+import hashlib
+import ctypes
+import inspect
 import json
 import os
 import platform
@@ -32,9 +35,63 @@ if str(ROOT) not in sys.path:
 
 class Profiler:
     def __init__(self):
+        self.reset_run()
+        self.started = time.perf_counter()
+
+    def reset_run(self):
         self.samples = defaultdict(list)
         self.calls = defaultdict(int)
+        self.counters = defaultdict(int)
+        self.functional_hashers = defaultdict(hashlib.sha256)
+        self.functional_counts = defaultdict(int)
+        self.functional_rows = 0
+        self.native_hash_rows = []
+        self.rollout_buffer = None
         self.started = time.perf_counter()
+
+    def digest_text(self, name, value):
+        if value is None:
+            return
+        payload = str(value).encode("utf-8")
+        digest = self.functional_hashers[name]
+        digest.update(name.encode("utf-8") + b"\\0")
+        digest.update(len(payload).to_bytes(8, "little"))
+        digest.update(payload)
+        self.functional_counts[name] += 1
+
+    def digest_value(self, name, value):
+        if value is None:
+            return
+        if hasattr(value, "detach") and hasattr(value, "contiguous"):
+            value = value.detach().cpu().contiguous().numpy()
+        if hasattr(value, "dtype") and hasattr(value, "shape") and hasattr(value, "tobytes"):
+            try:
+                array = value if value.flags.c_contiguous else value.copy(order="C")
+            except AttributeError:
+                array = value
+            digest = self.functional_hashers[name]
+            digest.update(name.encode("utf-8") + b"\\0")
+            digest.update(str(array.dtype).encode("ascii") + b"\\0")
+            digest.update(json.dumps(list(array.shape), separators=(",", ":")).encode("ascii"))
+            digest.update(array.tobytes())
+            self.functional_counts[name] += 1
+            return
+        self.digest_text(name, json.dumps(value, sort_keys=True, default=str))
+
+    def functional_report(self):
+        return {
+            name: {
+                "sha256": digest.hexdigest(),
+                "items": int(self.functional_counts.get(name, 0)),
+            }
+            for name, digest in sorted(self.functional_hashers.items())
+        }
+
+    def count(self, name, value):
+        self.counters[name] += int(value)
+
+    def counter_report(self):
+        return {name: int(value) for name, value in sorted(self.counters.items())}
 
     def measure(self, name, fn, *args, **kwargs):
         start = time.perf_counter()
@@ -107,6 +164,9 @@ class NativeCallProxy:
 
 
 def git_revision():
+    configured = os.environ.get("TFT_PROFILE_REVISION")
+    if configured:
+        return configured
     try:
         return subprocess.run(
             ["git", "rev-parse", "HEAD"], cwd=ROOT, check=True,
@@ -135,10 +195,32 @@ def process_memory():
     except (ImportError, OSError):
         result["peak_rss_platform_units"] = None
         result["peak_rss_units"] = None
+    try:
+        class Mallinfo2(ctypes.Structure):
+            _fields_ = [
+                (name, ctypes.c_size_t)
+                for name in (
+                    "arena", "ordblks", "smblks", "hblks", "hblkhd",
+                    "usmblks", "fsmblks", "uordblks", "fordblks", "keepcost",
+                )
+            ]
+
+        libc = ctypes.CDLL(None)
+        mallinfo2 = libc.mallinfo2
+        mallinfo2.restype = Mallinfo2
+        native_heap = mallinfo2()
+        result["native_heap_used_bytes"] = int(native_heap.uordblks + native_heap.hblkhd)
+        result["native_heap_free_bytes"] = int(native_heap.fordblks)
+        result["native_heap_free_chunks"] = int(native_heap.ordblks)
+    except (AttributeError, OSError, TypeError):
+        result["native_heap_used_bytes"] = None
+        result["native_heap_free_bytes"] = None
+        result["native_heap_free_chunks"] = None
     return result
 
 
 def install_instrumentation(profiler):
+    import numpy as np
     import torch
     import trainer as trainer_module
     import cpp_lobby_env
@@ -150,6 +232,18 @@ def install_instrumentation(profiler):
     from ppo import PPOTrainer
     from policy import TFTPolicy
 
+    try:
+        from native_ppo_input import NativePPOInputBatch
+    except ImportError:
+        NativePPOInputBatch = None
+
+    def wrap_if(owner, attribute, metric):
+        if not hasattr(owner, attribute):
+            return
+        raw = getattr(owner, "__dict__", {}).get(attribute)
+        descriptor = "classmethod" if isinstance(raw, classmethod) else None
+        profiler.wrap(owner, attribute, metric, descriptor=descriptor)
+
     # Replace only the native handle reference after normal construction.
     original_init = CppTFTLobbyWrapper.__init__
 
@@ -159,35 +253,121 @@ def install_instrumentation(profiler):
 
     CppTFTLobbyWrapper.__init__ = profiled_init
 
-    profiler.wrap(CppTFTLobbyWrapper, "step", "wrapper.step")
-    profiler.wrap(CppTFTLobbyWrapper, "reset", "wrapper.reset")
-    profiler.wrap(CppTFTLobbyWrapper, "_copy_native_state_snapshot",
-                  "wrapper.snapshot_validation", descriptor="classmethod")
-    profiler.wrap(LobbyVectorEnv, "step", "vector.step_total")
-    profiler.wrap(LobbyVectorEnv, "reset", "vector.reset_total")
-    profiler.wrap(RolloutBuffer, "add", "rollout.add")
-    profiler.wrap(RolloutBuffer, "compute_returns_and_advantages", "rollout.gae")
-    profiler.wrap(PPOTrainer, "update", "ppo.update_total")
-    profiler.wrap(PPOTrainer, "compute_loss", "ppo.compute_loss")
-    profiler.wrap(TFTPolicy, "get_action", "policy.get_action")
-    profiler.wrap(TFTPolicy, "get_action_and_value_with_entropy_diagnostics",
-                  "policy.get_action_with_diagnostics")
-    profiler.wrap(TFTPolicy, "get_value", "policy.get_value")
-    profiler.wrap(TFTPolicy, "evaluate_actions", "policy.evaluate_actions")
+    wrap_if(CppTFTLobbyWrapper, "step", "wrapper.step")
+    wrap_if(CppTFTLobbyWrapper, "reset", "wrapper.reset")
+    wrap_if(CppTFTLobbyWrapper, "_copy_native_state_snapshot",
+            "wrapper.snapshot_validation")
+    wrap_if(CppTFTLobbyWrapper, "_consume_step_result",
+            "wrapper.consume_step_result")
+    wrap_if(LobbyVectorEnv, "step", "vector.step_total")
+    wrap_if(LobbyVectorEnv, "reset", "vector.reset_total")
+    wrap_if(LobbyVectorEnv, "get_anti_loop_metrics", "native.anti_loop_metrics")
+    wrap_if(RolloutBuffer, "compute_returns_and_advantages", "rollout.gae")
+    wrap_if(PPOTrainer, "update", "ppo.update_total")
+    wrap_if(PPOTrainer, "compute_loss", "ppo.compute_loss")
+    wrap_if(TFTPolicy, "get_action", "policy.get_action")
+    wrap_if(TFTPolicy, "get_action_and_value_with_entropy_diagnostics",
+            "policy.get_action_with_diagnostics")
+    wrap_if(TFTPolicy, "get_value", "policy.get_value")
+    wrap_if(TFTPolicy, "evaluate_actions", "policy.evaluate_actions")
+    wrap_if(trainer_module.Trainer, "_actions_to_native_batch",
+            "actions.prepare_native_batch")
 
-    # These are module-level imports used by Trainer.train().
-    # Production semantic state is projected by the native batch manager.
-    # Time the actual orchestration boundary; the Python player projector is
-    # fixture/fallback-only and is intentionally not required in production.
-    profiler.wrap(trainer_module, "project_semantic_batch",
-                  "semantic.project_batch")
-    profiler.wrap(trainer_module, "validate_semantic_batch_alignment",
-                  "semantic.validate_alignment")
-    # ActionOutcomeEvents are emitted by the native engine and consumed
-    # inside the wrapper; there is no Python module-level builder. Time the
-    # actual StepResult consumption/temporal validation boundary instead.
-    profiler.wrap(CppTFTLobbyWrapper, "_consume_step_result",
-                  "wrapper.consume_step_result")
+    if NativePPOInputBatch is not None:
+        wrap_if(NativePPOInputBatch, "from_native_payload",
+                "native.ppo_input.adapt")
+
+    # Count the tensor payload copied into RolloutBuffer's preallocated storage.
+    original_add = RolloutBuffer.add
+    add_signature = inspect.signature(original_add)
+
+    def tensor_nbytes(value):
+        if value is None:
+            return 0
+        if hasattr(value, "numel") and hasattr(value, "element_size"):
+            return int(value.numel()) * int(value.element_size())
+        if isinstance(value, np.ndarray):
+            return int(value.nbytes)
+        return 0
+
+    def profiled_rollout_add(self, *args, **kwargs):
+        bound = add_signature.bind(self, *args, **kwargs)
+        values = bound.arguments
+        profiler.rollout_buffer = self
+        metadata_for_trace = values.get("native_metadata")
+        if hasattr(metadata_for_trace, "get"):
+            for name in ("decision_hashes", "next_hashes"):
+                rows = metadata_for_trace.get(name)
+                if rows is not None and hasattr(rows, "__len__"):
+                    profiler.native_hash_rows.extend(
+                        (name, json.dumps(row, sort_keys=True, default=str)) for row in rows
+                    )
+            for name in ("decision_contract_hash", "next_contract_hash"):
+                value = metadata_for_trace.get(name)
+                if value is not None:
+                    profiler.native_hash_rows.append(("semantic.contract_hash", str(value)))
+        profiler.functional_rows += 1
+        copied = sum(
+            tensor_nbytes(values.get(name))
+            for name in ("obs", "actions", "logprobs", "rewards", "dones", "values",
+                         "trajectory_valid", "optimization_valid")
+        )
+        masks = values.get("masks_dict")
+        if hasattr(masks, "items"):
+            copied += sum(tensor_nbytes(value) for _, value in masks.items())
+        semantic_state = values.get("semantic_state")
+        if hasattr(semantic_state, "get"):
+            copied += tensor_nbytes(semantic_state.get("numeric"))
+            copied += tensor_nbytes(semantic_state.get("champion_ids"))
+            item_state = semantic_state.get("items")
+            if hasattr(item_state, "get"):
+                copied += tensor_nbytes(item_state.get("trait_ids"))
+        profiler.count("rollout.tensor_bytes_copied", copied)
+        return profiler.measure("rollout.add", original_add, self, *args, **kwargs)
+
+    RolloutBuffer.add = profiled_rollout_add
+
+    # Count the native-owned batch carrier arrays returned by the C++ producer.
+    original_native_batch = getattr(LobbyVectorEnv, "native_ppo_input", None)
+    if callable(original_native_batch):
+        def profiled_native_batch(self, *args, **kwargs):
+            payload = profiler.measure(
+                "native.ppo_input.batch", original_native_batch,
+                self, *args, **kwargs
+            )
+            if isinstance(payload, dict):
+                carriers = []
+                for name in (
+                    "observations", "action_masks", "rewards", "action_rewards",
+                    "combat_rewards", "placement_rewards", "dones", "lobby_done",
+                ):
+                    value = payload.get(name)
+                    if isinstance(value, np.ndarray):
+                        carriers.append(value)
+                projection = payload.get("semantic_projection")
+                if hasattr(projection, "get"):
+                    for name in ("numeric", "champion_ids", "trait_ids"):
+                        value = projection.get(name)
+                        if isinstance(value, np.ndarray):
+                            carriers.append(value)
+                profiler.count("native.transport_buffer_count", len(carriers))
+                profiler.count(
+                    "native.transport_buffer_bytes",
+                    sum(int(value.nbytes) for value in carriers),
+                )
+            return payload
+        LobbyVectorEnv.native_ppo_input = profiled_native_batch
+
+    # Optional hooks allow this same profiler file to run unchanged against
+    # the 573-1 baseline, the immediately previous temporal stage, and 590.
+    wrap_if(trainer_module, "build_semantic_batch", "semantic.build_batch")
+    wrap_if(trainer_module, "project_semantic_batch", "semantic.project_batch")
+    wrap_if(trainer_module, "validate_semantic_batch_alignment",
+            "semantic.validate_alignment")
+    wrap_if(semantic_observation, "project_native_player_state",
+            "semantic.project_player")
+    wrap_if(cpp_lobby_env, "build_action_outcome_events",
+            "outcomes.build_factual_events")
 
     # Deepcopy is looked up through the shared copy module by all participating
     # modules. Count/time it without inspecting or mutating copied values.
@@ -201,12 +381,33 @@ def install_instrumentation(profiler):
     return torch
 
 
+def state_dict_sha256(state_dict):
+    digest = hashlib.sha256()
+    for name, tensor in sorted(state_dict.items()):
+        value = tensor.detach().cpu().contiguous()
+        digest.update(name.encode("utf-8"))
+        digest.update(str(value.dtype).encode("ascii"))
+        digest.update(json.dumps(list(value.shape), separators=(",", ":")).encode("ascii"))
+        digest.update(value.numpy().tobytes())
+    return digest.hexdigest()
+
+
+def command_version(command):
+    try:
+        result = subprocess.run(command, check=True, capture_output=True, text=True, timeout=10)
+        return result.stdout.splitlines()[0] if result.stdout else None
+    except (OSError, subprocess.SubprocessError, IndexError):
+        return None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, required=True,
                         help="New, empty directory for this isolated run.")
     parser.add_argument("--report", type=Path, default=None)
     parser.add_argument("--seed", type=int, default=20261124)
+    parser.add_argument("--repeats", type=int, default=3,
+                        help="Independent deterministic seeds per lobby count.")
     parser.add_argument("--updates", type=int, default=2)
     parser.add_argument("--lobbies", type=int, nargs="+", default=[1, 2, 4])
     parser.add_argument("--rollout-steps", type=int, default=16)
@@ -214,8 +415,10 @@ def main():
     parser.add_argument("--ppo-epochs", type=int, default=4)
     args = parser.parse_args()
 
-    if not 0 <= args.seed <= 0xFFFFFFFF:
-        parser.error("--seed must fit uint32")
+    if not 0 <= args.seed <= 0xFFFFFFFF or args.seed + args.repeats - 1 > 0xFFFFFFFF:
+        parser.error("--seed and repeat-derived seeds must fit uint32")
+    if args.repeats <= 0:
+        parser.error("--repeats must be > 0")
     if min(args.updates, args.rollout_steps, args.batch_size, args.ppo_epochs) <= 0:
         parser.error("updates, rollout-steps, batch-size and ppo-epochs must be > 0")
     if not args.lobbies or any(value <= 0 for value in args.lobbies):
@@ -236,59 +439,212 @@ def main():
 
     torch = install_instrumentation(profiler)
     from trainer import Trainer
+    from training_config import TrainingConfig
 
-    for lobby_count in args.lobbies:
-        profiler.samples.clear()
-        profiler.calls.clear()
-        run_dir = output_dir / f"lobbies-{lobby_count}"
-        run_dir.mkdir(parents=True, exist_ok=True)
-        os.environ.update({
-            "TFT_TRAIN_SEED": str(args.seed),
-            "TFT_NUM_LOBBIES": str(lobby_count),
-            "TFT_TOTAL_UPDATES": str(args.updates),
-            "TFT_ROLLOUT_STEPS": str(args.rollout_steps),
-            "TFT_PPO_BATCH_SIZE": str(args.batch_size),
-            "TFT_PPO_EPOCHS": str(args.ppo_epochs),
-            "TFT_CHECKPOINT_PATH": str(run_dir / "native_ppo_checkpoint.pt"),
-            "TFT_TRAIN_LOG_DIR": str(run_dir / "tensorboard"),
-            "TFT_RUN_MANIFEST_PATH": str(run_dir / "run_manifest.json"),
-            "TFT_OPGG_DISABLE_REFRESH": "1",
-            "TFT_COMPOSITION_INTELLIGENCE_ENABLED": "1",
-        })
+    seeds = [args.seed + repeat_index for repeat_index in range(args.repeats)]
+    for repeat_index, run_seed in enumerate(seeds):
+        for lobby_count in args.lobbies:
+            profiler.reset_run()
+            run_dir = output_dir / f"repeat-{repeat_index}-seed-{run_seed}" / f"lobbies-{lobby_count}"
+            run_dir.mkdir(parents=True, exist_ok=True)
+            os.environ.update({
+                "TFT_TRAIN_SEED": str(run_seed),
+                "TFT_NUM_LOBBIES": str(lobby_count),
+                "TFT_TOTAL_UPDATES": str(args.updates),
+                "TFT_ROLLOUT_STEPS": str(args.rollout_steps),
+                "TFT_PPO_BATCH_SIZE": str(args.batch_size),
+                "TFT_PPO_EPOCHS": str(args.ppo_epochs),
+                "TFT_PPO_LR": "0.0003",
+                "TFT_PPO_MIN_LR": "0.00005",
+                "TFT_PPO_LR_SCHEDULE_UPDATES": "1000",
+                "TFT_PPO_ADAM_EPS": "0.00001",
+                "TFT_PPO_ADAM_BETA1": "0.9",
+                "TFT_PPO_ADAM_BETA2": "0.999",
+                "TFT_PPO_WEIGHT_DECAY": "0.0",
+                "TFT_PPO_CLIP_COEF": "0.2",
+                "TFT_PPO_ENT_COEF": "0.02",
+                "TFT_PPO_ENT_COEF_FINAL": "0.005",
+                "TFT_PPO_ENT_DECAY_RATE": "2.0",
+                "TFT_PPO_ENT_SCHEDULE_UPDATES": "1000",
+                "TFT_PPO_VF_COEF": "0.5",
+                "TFT_PPO_MAX_GRAD_NORM": "0.5",
+                "TFT_PPO_TARGET_KL": "0.02",
+                "TFT_PPO_GAMMA": "0.99",
+                "TFT_PPO_GAE_LAMBDA": "0.95",
+                "TFT_PPO_DEVICE": "cpu",
+                "TFT_LOBBY_WORKERS": "0",
+                "TFT_CHECKPOINT_PATH": str(run_dir / "native_ppo_checkpoint.pt"),
+                "TFT_TRAIN_LOG_DIR": str(run_dir / "tensorboard"),
+                "TFT_RUN_MANIFEST_PATH": str(run_dir / "run_manifest.json"),
+                "TFT_OPGG_DISABLE_REFRESH": "1",
+                "TFT_COMPOSITION_INTELLIGENCE_ENABLED": "1",
+            })
 
-        init_start = time.perf_counter()
-        trainer = Trainer(num_envs=lobby_count, use_subprocess=False)
-        init_ms = (time.perf_counter() - init_start) * 1000.0
-        # Instrument the exact optimizer instance owned by PPO. Patching the
-        # optimizer class is unreliable here because PyTorch's decorated step
-        # descriptor can bypass/rebind the class-level replacement.
-        if trainer.ppo.optimizer is not trainer.optimizer:
-            raise RuntimeError("Trainer and PPO must share the same optimizer instance.")
-        original_optimizer_step = trainer.optimizer.step
+            benchmark_values = {
+                "learning_rate": 3e-4,
+                "min_learning_rate": 5e-5,
+                "lr_schedule_updates": 1000,
+                "adam_eps": 1e-5,
+                "adam_beta1": 0.9,
+                "adam_beta2": 0.999,
+                "weight_decay": 0.0,
+                "clip_coef": 0.2,
+                "entropy_coef_initial": 0.02,
+                "entropy_coef_final": 0.005,
+                "entropy_decay_rate": 2.0,
+                "entropy_schedule_updates": 1000,
+                "vf_coef": 0.5,
+                "max_grad_norm": 0.5,
+                "target_kl": 0.02,
+                "batch_size": args.batch_size,
+                "ppo_epochs": args.ppo_epochs,
+                "rollout_steps": args.rollout_steps,
+                "num_lobbies": lobby_count,
+                "device": "cpu",
+                "total_updates": args.updates,
+                "gamma": 0.99,
+                "gae_lambda": 0.95,
+                "seed": run_seed,
+                "lobby_workers": 0,
+            }
+            training_config = TrainingConfig()
+            for name, value in benchmark_values.items():
+                if hasattr(training_config, name):
+                    setattr(training_config, name, value)
+            training_config.validate()
+            init_start = time.perf_counter()
+            trainer = Trainer(num_envs=lobby_count, config=training_config)
+            init_ms = (time.perf_counter() - init_start) * 1000.0
+            effective_config = trainer.config.to_dict()
+            for path_key in ("checkpoint_path", "log_dir", "run_manifest_path"):
+                effective_config.pop(path_key, None)
+            effective_config.pop("lobby_workers", None)
+            effective_config.pop("device", None)
+            # Instrument the exact optimizer instance owned by PPO. Older baseline
+            # revisions expose it only through PPO; current revisions share it on Trainer.
+            ppo_optimizer = getattr(getattr(trainer, "ppo", None), "optimizer", None)
+            trainer_optimizer = getattr(trainer, "optimizer", None)
+            active_optimizer = ppo_optimizer or trainer_optimizer
+            if active_optimizer is not None:
+                original_optimizer_step = active_optimizer.step
 
-        def timed_optimizer_step(*step_args, **step_kwargs):
-            return profiler.measure(
-                "optimizer.step", original_optimizer_step,
-                *step_args, **step_kwargs
-            )
+                def timed_optimizer_step(*step_args, **step_kwargs):
+                    return profiler.measure(
+                        "optimizer.step", original_optimizer_step,
+                        *step_args, **step_kwargs
+                    )
 
-        trainer.optimizer.step = timed_optimizer_step
-        try:
-            train_start = time.perf_counter()
-            trainer.train(total_updates=args.updates, rollout_steps=args.rollout_steps)
-            train_ms = (time.perf_counter() - train_start) * 1000.0
-        finally:
-            trainer.vec_env.close()
-            trainer.writer.close()
+                active_optimizer.step = timed_optimizer_step
 
-        reports.append({
-            "lobbies": lobby_count,
-            "players": lobby_count * 8,
-            "initialization_ms": round(init_ms, 3),
-            "training_wall_ms": round(train_ms, 3),
-            "run_dir": str(run_dir),
-            "timings": profiler.report(),
-        })
+            initial_policy_state_sha256 = state_dict_sha256(trainer.policy.state_dict())
+            batch_manager = getattr(trainer.vec_env, "_batch_manager", None)
+            worker_count = getattr(batch_manager, "worker_count", None)
+            memory_before_run = process_memory()
+            cpu_before_run = time.process_time()
+            traced_current_before, _ = tracemalloc.get_traced_memory()
+            tracemalloc.reset_peak()
+            try:
+                train_start = time.perf_counter()
+                trainer.train(total_updates=args.updates, rollout_steps=args.rollout_steps)
+                train_ms = (time.perf_counter() - train_start) * 1000.0
+                cpu_ms_run = (time.process_time() - cpu_before_run) * 1000.0
+                memory_after_run = process_memory()
+                traced_current_after, traced_peak_run = tracemalloc.get_traced_memory()
+                live_snapshot = tracemalloc.take_snapshot()
+                python_live_blocks = sum(
+                    stat.count for stat in live_snapshot.statistics("filename")
+                )
+                final_policy_state_sha256 = state_dict_sha256(trainer.policy.state_dict())
+                rollout_buffer = profiler.rollout_buffer
+                if rollout_buffer is None:
+                    raise RuntimeError("Profiler did not observe a RolloutBuffer transition.")
+                for name, attribute in (
+                    ("obs", "obs"),
+                    ("actions", "actions"),
+                    ("logprobs", "logprobs"),
+                    ("rewards", "rewards"),
+                    ("dones", "dones"),
+                    ("values", "values"),
+                    ("semantic.numeric", "semantic_numeric"),
+                    ("semantic.champion_ids", "semantic_champion_ids"),
+                    ("semantic.trait_ids", "semantic_trait_ids"),
+                    ("advantages", "advantages"),
+                    ("returns", "returns"),
+                    ("trajectory_valid", "trajectory_valid"),
+                    ("optimization_valid", "optimization_valid"),
+                ):
+                    value = getattr(rollout_buffer, attribute, None)
+                    if value is not None:
+                        profiler.digest_value(name, value)
+                for mask_name, mask_value in sorted(
+                    getattr(rollout_buffer, "masks", {}).items(),
+                    key=lambda item: str(item[0]),
+                ):
+                    profiler.digest_text("masks", str(mask_name))
+                    profiler.digest_value("masks", mask_value)
+                for name, row in profiler.native_hash_rows:
+                    profiler.digest_text("native." + name, row)
+            finally:
+                trainer.vec_env.close()
+                trainer.writer.close()
+            step_count = args.updates * args.rollout_steps
+            decision_count = lobby_count * 8 * step_count
+            native_heap_before = memory_before_run.get("native_heap_used_bytes")
+            native_heap_after = memory_after_run.get("native_heap_used_bytes")
+            reports.append({
+                "repeat": repeat_index,
+                "seed": run_seed,
+                "lobbies": lobby_count,
+                "players": lobby_count * 8,
+                "worker_count": int(worker_count) if worker_count is not None else None,
+                "effective_config": effective_config,
+                "lobby_execution": (
+                    "native-worker-pool" if worker_count is not None and worker_count > 1
+                    else "native-sequential"
+                ),
+                "initial_policy_state_sha256": initial_policy_state_sha256,
+                "final_policy_state_sha256": final_policy_state_sha256,
+                "functional_rows": int(profiler.functional_rows),
+                "functional_trace": profiler.functional_report(),
+                "decisions": decision_count,
+                "initialization_ms": round(init_ms, 3),
+                "training_wall_ms": round(train_ms, 3),
+                "mean_step_ms": round(train_ms / step_count, 3),
+                "player_decisions_per_second": round(
+                    decision_count / max(train_ms / 1000.0, 1e-9), 3
+                ),
+                "process_cpu_ms": round(cpu_ms_run, 3),
+                "rss_before_bytes": memory_before_run.get("rss_bytes"),
+                "rss_after_bytes": memory_after_run.get("rss_bytes"),
+                "rss_delta_bytes": (
+                    memory_after_run["rss_bytes"] - memory_before_run["rss_bytes"]
+                    if memory_after_run.get("rss_bytes") is not None
+                    and memory_before_run.get("rss_bytes") is not None else None
+                ),
+                "native_heap_used_before_bytes": native_heap_before,
+                "native_heap_used_after_bytes": native_heap_after,
+                "native_heap_used_delta_bytes": (
+                    native_heap_after - native_heap_before
+                    if native_heap_after is not None and native_heap_before is not None else None
+                ),
+                "python_tracemalloc_current_delta_bytes": int(
+                    traced_current_after - traced_current_before
+                ),
+                "python_tracemalloc_peak_bytes": int(traced_peak_run),
+                "python_live_traced_blocks": int(python_live_blocks),
+                "rollout_tensor_bytes_copied": profiler.counters.get(
+                    "rollout.tensor_bytes_copied", 0
+                ),
+                "native_transport_buffer_count": profiler.counters.get(
+                    "native.transport_buffer_count", 0
+                ),
+                "native_transport_buffer_bytes": profiler.counters.get(
+                    "native.transport_buffer_bytes", 0
+                ),
+                "run_dir": str(run_dir),
+                "timings": profiler.report(),
+                "counters": profiler.counter_report(),
+            })
 
     wall_ms = (time.perf_counter() - wall_start) * 1000.0
     cpu_ms = (time.process_time() - cpu_before) * 1000.0
@@ -297,8 +653,8 @@ def main():
     memory_after = process_memory()
 
     report = {
-        "schema_version": 1,
-        "benchmark": "tft.phase-a.full-training-profile",
+        "schema_version": 2,
+        "benchmark": "tft.native-ppo-cutover.full-training-profile",
         "created_at_utc": datetime.now(timezone.utc).isoformat(),
         "revision": git_revision(),
         "system": {
@@ -306,11 +662,17 @@ def main():
             "python": sys.version,
             "processor": platform.processor(),
             "logical_cpu_count": os.cpu_count(),
+            "runner_os": os.environ.get("RUNNER_OS"),
+            "runner_arch": os.environ.get("RUNNER_ARCH"),
+            "runner_image_os": os.environ.get("ImageOS"),
+            "runner_image_version": os.environ.get("ImageVersion"),
             "torch": __import__("torch").__version__,
             "numpy": __import__("numpy").__version__,
         },
         "configuration": {
             "seed": args.seed,
+            "seeds": seeds,
+            "repeats": args.repeats,
             "updates": args.updates,
             "lobby_counts": args.lobbies,
             "players_per_lobby": 8,
@@ -320,7 +682,12 @@ def main():
             "device": "cpu",
             "ppo_enabled": True,
             "semantic_batch_enabled": True,
-            "lobby_execution": "sequential-current-vector-env",
+            "lobby_execution": "recorded-per-run",
+        },
+        "build": {
+            "build_type": "Release",
+            "cmake": command_version(["cmake", "--version"]),
+            "cxx_compiler": command_version(["c++", "--version"]),
         },
         "runs": reports,
         "process": {
@@ -334,10 +701,15 @@ def main():
         "limitations": [
             "binding.* timings are inclusive pybind call times; internal native engine work and C++ result conversion are not separated yet",
             "wrapper.step is inclusive and contains binding calls; do not sum inclusive timing rows",
+            "native_heap_used_bytes is a glibc mallinfo2 live-heap sample, not a count of every Engine allocation",
+            "native_transport_buffer_count/bytes cover native PPO carrier arrays; item/anvil views share their numeric owner",
+            "rollout_tensor_bytes_copied counts explicit tensor payloads copied into RolloutBuffer storage",
             "tracemalloc excludes native C++ allocations and some allocator-owned memory",
             "RSS is process-wide and sampled before/after; use an external sampler for peak RSS over time",
             "profiling hooks add overhead; compare revisions using the same script and configuration",
-            "each lobby-count run uses a separate fresh checkpoint/log directory",
+            "each repeat/lobby-count run uses a separate fresh checkpoint/log directory",
+            "functional trace hashes actions, rewards, dones, observations, masks, semantic arrays and native decision hashes when exposed",
+            "three repeat-derived seeds are compared identically across all revisions",
         ],
     }
     report_path.parent.mkdir(parents=True, exist_ok=True)

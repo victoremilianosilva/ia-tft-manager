@@ -102,6 +102,7 @@ class PPOTrainer:
         returns,
         masks,
         semantic_state=None,
+        validate_semantic_finite=True,
     ):
         """
         Calcula a loss PPO de um mini-batch.
@@ -125,6 +126,7 @@ class PPOTrainer:
             actions,
             masks=masks,
             semantic_state=semantic_state,
+            validate_semantic_finite=validate_semantic_finite,
         )
 
         # ============================================================
@@ -311,6 +313,10 @@ class PPOTrainer:
         # ============================================================
 
         rollout.normalize_advantages()
+        # Eligibility does not change during an update. Resolve it once;
+        # get_batches retains per-epoch reshuffling without rescanning the
+        # full rollout validity matrix on every epoch.
+        valid_indices = rollout.optimization_indices()
 
         # ============================================================
         # MÉTRICAS
@@ -349,7 +355,7 @@ class PPOTrainer:
             for batch in rollout.get_batches(
                 batch_size=batch_size,
                 normalize_advantages=False,
-                include_metadata=False,
+                valid_indices=valid_indices,
             ):
                 attempted_batches += 1
 
@@ -378,6 +384,7 @@ class PPOTrainer:
 
                     batch["masks"],
                     semantic_state=batch["semantic_state"],
+                    validate_semantic_finite=False,
                 )
 
                 max_kl = max(max_kl, float(approx_kl.item()))
@@ -541,7 +548,7 @@ class PPOTrainer:
             # SELF-PLAY / ROLLOUT
             # --------------------------------------------------------
 
-            valid_mask = rollout.valid[:rollout.ptr]
+            valid_mask = rollout.trajectory_valid[:rollout.ptr]
 
             valid_rewards = (
                 rollout.rewards[:rollout.ptr][valid_mask]

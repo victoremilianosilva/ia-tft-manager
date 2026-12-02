@@ -8,6 +8,50 @@ def _pass_actions(count):
     return [[[6, 0, 0, 0, 0, 0] for _ in range(8)] for _ in range(count)]
 
 
+def test_lobby_batch_manager_can_skip_full_audit_for_semantic_ppo_batches():
+    manager = native.LobbyBatchManager(2, 8400)
+    try:
+        reset_batch = manager.reset(seed=8500, capture_audit_snapshot=False)
+        assert isinstance(reset_batch, native.NativeDecisionBatch)
+        assert reset_batch.kind == "reset"
+        assert reset_batch.lobby_count == 2
+        assert reset_batch.observations.shape[:2] == (2, 8)
+        with pytest.raises(IndexError, match="Full native audit context is unavailable"):
+            reset_batch.native_context(0)
+
+        step_batch = manager.step(_pass_actions(2), capture_audit_snapshot=False)
+        assert isinstance(step_batch, native.NativeDecisionBatch)
+        assert step_batch.kind == "step"
+        assert step_batch.rewards.shape == (2, 8)
+        assert step_batch.action_masks.shape == (2, 8, 1280)
+        with pytest.raises(IndexError, match="Full native audit context is unavailable"):
+            step_batch.native_context(0)
+
+        # PPO's semantic projection and factual event carriers remain available
+        # without enabling the cold-path inspection mappings.
+        from cpp_lobby_env import _NativeSemanticCatalog
+        from semantic_observation import build_semantic_state_checkpoint_contract, catalog_identity
+        catalog = manager.engine(0).get_champion_id_map()
+        contract = build_semantic_state_checkpoint_contract(catalog)
+        identity = catalog_identity(catalog)
+        payload = step_batch.ppo_input(
+            _NativeSemanticCatalog(catalog, identity["sha256"], contract["sha256"])
+        )
+        assert payload["semantic_projection"]["contract_id"] == "tft.ppo.semantic-native-state.v8"
+        assert payload["decision_identities"][0].engine_instance_id == manager.engine_instance_ids[0]
+        event_carrier = payload["rollout_action_contexts"]
+        assert isinstance(event_carrier, native.NativeRolloutActionContextBatch)
+        assert not isinstance(event_carrier, (list, tuple, dict))
+        assert len(event_carrier) == 2
+        for lobby_index in range(2):
+            assert event_carrier.trace_count(lobby_index) == 8
+            assert event_carrier.outcome_count(lobby_index) == 8
+            assert event_carrier.temporal_count(lobby_index) >= 0
+        event_carrier.validate_for_rollout()
+    finally:
+        manager.close()
+
+
 def test_lobby_batch_manager_owns_independent_stable_engines():
     manager = native.LobbyBatchManager(3, 8100)
     try:
@@ -134,6 +178,7 @@ def test_lobby_batch_manager_publishes_one_versioned_contiguous_batch():
         assert reset_batch.observations.flags.c_contiguous
         assert reset_batch.action_masks.flags.c_contiguous
         native_context = reset_batch.native_context(0)
+        assert not hasattr(reset_batch, "native_spatial_context")
         first_engine_instance_id = native_context.engine_instance_id
         first_episode_id = native_context.episode_id
         assert isinstance(native_context, native.NativeDecisionContext)
@@ -151,9 +196,9 @@ def test_lobby_batch_manager_publishes_one_versioned_contiguous_batch():
         assert len(context_player["bench"]) == 9
         assert len(context_player["shop"]) == 5
         assert all(not slot["occupied"] for slot in context_player["board"])
-        assert isinstance(native_context.trait_counts(0), list)
         assert native_context.provenance(0)["player_decision_sequence"] == reset_batch.lobby_result(0)["player_decision_sequences"][0]
-        spatial = reset_batch.native_spatial_context(0, 0)
+        spatial = native_context.spatial_context(0)
+        assert isinstance(spatial, native.NativeSpatialContext)
         assert isinstance(spatial, native.NativeSpatialContext)
         assert spatial.contract_id == "tft.native-spatial-context"
         assert spatial.contract_version == 1
@@ -172,7 +217,12 @@ def test_lobby_batch_manager_publishes_one_versioned_contiguous_batch():
         assert spatial.catalog_id_buffer().shape == (28,)
         assert spatial.role_buffer().shape == (28,)
         assert spatial.stats_buffer().shape == (28, 5)
-        assert spatial.relations.shape[1] == 3
+        relations = spatial.relations
+        assert relations.shape[1] == 3
+        assert relations.dtype == np.int32
+        assert relations.flags.c_contiguous
+        assert not relations.flags.writeable
+        assert relations.base is not None
         assert not spatial.row_buffer().flags.writeable
         assert not spatial.stats_buffer().flags.writeable
         assert len(spatial.unit_uuids) == 28
@@ -259,7 +309,9 @@ def test_native_decision_batch_publishes_versioned_action_context_and_events():
         action_context = batch.action_context(0)
         assert action_context["contract_id"] == "tft.engine.action-context"
         assert action_context["contract_version"] == 1
-        native_context = action_context["native_decision_context"]
+        # Decision ownership is exposed as a typed sibling context, not
+        # duplicated inside the factual ActionContext mapping.
+        native_context = batch.native_context(0)
         assert native_context.engine_instance_id == action_context["engine_instance_id"]
         assert native_context.episode_id == action_context["episode_id"]
         assert native_context.snapshot_sequence == action_context["decision_sequence"]
@@ -431,5 +483,189 @@ def test_native_action_event_covers_bench_sale():
         assert event["candidate_unit_uuids"]
         assert event["affected_unit_uuids"]
         assert event["sale_proceeds"] > 0
+    finally:
+        manager.close()
+
+def test_native_parallel_workers_match_serial_batch_and_preserve_lobby_order():
+    lobby_count = 5  # deliberately not divisible by the worker count
+    serial = native.LobbyBatchManager(lobby_count, 6100, worker_count=1)
+    parallel = native.LobbyBatchManager(lobby_count, 6100, worker_count=3)
+    try:
+        assert serial.worker_count == 1
+        assert parallel.worker_count == 3
+        # Capture only the two reset batches so the test can inspect
+        # identity order; the repeated step path remains on compact carriers.
+        serial_reset = serial.reset(seed=7100, capture_audit_snapshot=True)
+        parallel_reset = parallel.reset(seed=7100, capture_audit_snapshot=True)
+        np.testing.assert_array_equal(serial_reset.observations, parallel_reset.observations)
+        np.testing.assert_array_equal(serial_reset.action_masks, parallel_reset.action_masks)
+        assert [serial.engine_instance_ids[i] for i in range(lobby_count)] == [
+            serial_reset.lobby_result(i)["engine_instance_id"] for i in range(lobby_count)
+        ]
+        assert [parallel.engine_instance_ids[i] for i in range(lobby_count)] == [
+            parallel_reset.lobby_result(i)["engine_instance_id"] for i in range(lobby_count)
+        ]
+
+        actions = np.asarray(_pass_actions(lobby_count), dtype=np.int64)
+        for step_index in range(3):
+            # Distinct but valid PASS payloads keep lobby streams independent
+            # without introducing action-mask-dependent behavior.
+            actions[:, :, 1] = step_index
+            serial_batch = serial.step_array(actions, capture_audit_snapshot=False)
+            parallel_batch = parallel.step_array(actions, capture_audit_snapshot=False)
+            for field in (
+                "observations", "action_masks", "rewards", "action_rewards",
+                "combat_rewards", "placement_rewards", "dones", "lobby_done",
+                "terminal_placements", "terminal_ranking", "terminal_rounds",
+            ):
+                np.testing.assert_array_equal(
+                    getattr(serial_batch, field), getattr(parallel_batch, field)
+                )
+    finally:
+        serial.close()
+        parallel.close()
+
+
+def test_native_parallel_worker_failure_invalidates_the_whole_batch():
+    manager = native.LobbyBatchManager(3, 6200, worker_count=2)
+    try:
+        manager.reset(seed=7200, capture_audit_snapshot=False)
+        # Closing one owned Engine forces an exception inside exactly one worker.
+        manager.engine(1).close()
+        with pytest.raises(RuntimeError, match="fechado"):
+            manager.step(_pass_actions(3), capture_audit_snapshot=False)
+        with pytest.raises(RuntimeError, match="reset"):
+            manager.step(_pass_actions(3), capture_audit_snapshot=False)
+    finally:
+        manager.close()
+
+def test_native_parallel_autoreset_resets_multiple_terminal_lobbies_together():
+    lobby_count = 2
+    manager = native.LobbyBatchManager(lobby_count, 6300, worker_count=2)
+    try:
+        manager.reset(seed=7300, capture_audit_snapshot=False)
+        instance_ids = manager.engine_instance_ids
+        for lobby in range(lobby_count):
+            engine = manager.engine(lobby)
+            for player in range(2, 8):
+                assert engine.set_player_alive_for_testing(player, False)
+            assert engine.set_player_hp_for_testing(1, 0.0)
+
+        actions = np.asarray(_pass_actions(lobby_count), dtype=np.int64)
+        terminal_batch = None
+        for _ in range(120):
+            terminal_batch = manager.step_array_autoreset(
+                actions, capture_audit_snapshot=False
+            )
+            if np.asarray(terminal_batch.transition.lobby_done).all():
+                break
+
+        assert terminal_batch is not None
+        np.testing.assert_array_equal(
+            terminal_batch.transition.lobby_done, np.ones(lobby_count, dtype=np.bool_)
+        )
+        assert terminal_batch.transition.terminal_placements.shape == (lobby_count, 8)
+        assert terminal_batch.next_state.kind == "next_state"
+        assert manager.engine_instance_ids == instance_ids
+        for lobby in range(lobby_count):
+            engine = manager.engine(lobby)
+            assert engine.engine_instance_id == instance_ids[lobby]
+            assert engine.episode_id == 2
+            assert not engine.is_done
+    finally:
+        manager.close()
+
+
+def test_native_action_event_covers_inventory_item_equip():
+    manager = native.LobbyBatchManager(1, 10100)
+    try:
+        _buy_one_unit(manager)
+        engine = manager.engine(0)
+        assert engine.add_completed_item_for_testing(0, "TFT_Item_Deathblade")
+        masks = engine.get_action_masks()[0]
+        assert bool(masks["type_mask"][7])
+        inventory_slots = np.flatnonzero(masks["item_inventory_mask"])
+        target_slots = np.flatnonzero(masks["item_target_mask"])
+        assert inventory_slots.size
+        assert 28 in target_slots  # bench slot zero, encoded after the 28 board slots
+
+        actions = _pass_actions(1)
+        actions[0][0] = [7, int(inventory_slots[0]), 28, 0, 0, 0]
+        step = manager.step(actions)
+        event = step.lobby_result(0)["action_outcome_events"][0]
+
+        assert event["action_family"] == "item_action"
+        assert event["item_action_kind"] == "equip_inventory_item"
+        assert event["item_id"] == "TFT_Item_Deathblade"
+        assert event["mask_permitted"] is True
+        assert event["preflight_accepted"] is True
+        assert event["handler_applied"] is True
+        assert event["affected_unit_uuids"]
+    finally:
+        manager.close()
+
+
+def test_native_action_event_covers_craft_and_equip():
+    manager = native.LobbyBatchManager(1, 10200)
+    try:
+        _buy_one_unit(manager)
+        engine = manager.engine(0)
+        assert engine.add_item_component_for_testing(0, "TFT_Item_BFSword")
+        assert engine.add_item_component_for_testing(0, "TFT_Item_RecurveBow")
+        masks = engine.get_action_masks()[0]
+        assert bool(masks["type_mask"][8])
+        first_mask = np.asarray(masks["item_component_first_mask"], dtype=np.bool_)
+        pair_mask = np.asarray(masks["item_component_pair_masks"], dtype=np.bool_).reshape(10, 10)
+        first_candidates = np.flatnonzero(first_mask)
+        assert first_candidates.size
+        first = int(first_candidates[0])
+        second_candidates = np.flatnonzero(pair_mask[first])
+        assert second_candidates.size
+        second = int(second_candidates[0])
+        assert bool(masks["item_target_mask"][28])
+
+        actions = _pass_actions(1)
+        actions[0][0] = [8, first, second, 28, 0, 0]
+        step = manager.step(actions)
+        event = step.lobby_result(0)["action_outcome_events"][0]
+
+        assert event["action_family"] == "item_action"
+        assert event["item_action_kind"] == "craft_and_equip"
+        assert event["item_id"]
+        assert event["mask_permitted"] is True
+        assert event["preflight_accepted"] is True
+        assert event["handler_applied"] is True
+        assert event["affected_unit_uuids"]
+    finally:
+        manager.close()
+
+
+def test_native_action_event_covers_component_anvil_choice():
+    manager = native.LobbyBatchManager(1, 10300)
+    try:
+        engine = manager.engine(0)
+        manager.reset(seed=10400)
+        options = [
+            "TFT_Item_BFSword",
+            "TFT_Item_RecurveBow",
+            "TFT_Item_NeedlesslyLargeRod",
+        ]
+        assert engine.grant_component_anvil_for_testing(0, options)
+        masks = engine.get_action_masks()[0]
+        assert bool(masks["type_mask"][7])
+        assert bool(masks["item_inventory_mask"][0])
+        assert bool(masks["item_target_mask"][0])
+
+        actions = _pass_actions(1)
+        actions[0][0] = [7, 0, 0, 0, 0, 0]
+        step = manager.step(actions)
+        event = step.lobby_result(0)["action_outcome_events"][0]
+
+        assert event["action_family"] == "item_action"
+        assert event["item_action_kind"] == "anvil_component_choice"
+        assert event["item_id"] == options[0]
+        assert event["mask_permitted"] is True
+        assert event["preflight_accepted"] is True
+        assert event["handler_applied"] is True
     finally:
         manager.close()

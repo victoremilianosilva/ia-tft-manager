@@ -1,13 +1,18 @@
 
 #include <algorithm>
+#include <exception>
+#include <thread>
 #include <array>
 #include <cstdint>
+#include <cstddef>
 #include <memory>
 #include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include <pybind11/numpy.h>
@@ -15,6 +20,7 @@
 #include <pybind11/stl.h>
 
 #include "lobby/TftEngine.hpp"
+#include "lobby/NativeWorkerPool.hpp"
 #include "lobby/SemanticProjectionV8.hpp"
 #include "lobby/NativeDecisionContext.hpp"
 #include "lobby/NativeSpatialContext.hpp"
@@ -718,6 +724,8 @@ public:
         });
     }
 
+    const tft::AuditSnapshot& snapshot() const noexcept { return *snapshot_; }
+
     py::object to_envelope_dict() const {
         // The training adapter consumes envelope metadata separately from
         // player records. Keep this cache independent from public to_dict().
@@ -893,7 +901,6 @@ public:
     }
 
 public:
-    const tft::AuditSnapshot& snapshot() const noexcept { return *snapshot_; }
 
 private:
     std::shared_ptr<const tft::AuditSnapshot> snapshot_;
@@ -902,21 +909,149 @@ private:
     mutable py::object frozen_envelope_cache_;
 };
 
-py::dict semantic_projection_from_snapshot_mappings(
-    const py::sequence& snapshot_mappings,
-    const py::dict& catalog_map,
-    const std::string& contract_hash,
-    py::object batch_owner = py::none()
+
+class NativeSemanticProjectionCarrierHandle {
+public:
+    explicit NativeSemanticProjectionCarrierHandle(
+        std::shared_ptr<const tft::SemanticProjectionCarrier> carrier
+    ) : carrier_(std::move(carrier)) {
+        if (!carrier_) {
+            throw std::invalid_argument("Native semantic projection carrier handle is empty.");
+        }
+    }
+
+    const tft::SemanticProjectionCarrier& carrier() const noexcept {
+        return *carrier_;
+    }
+
+private:
+    std::shared_ptr<const tft::SemanticProjectionCarrier> carrier_;
+};
+
+
+std::map<std::string, std::int32_t> semantic_catalog_from_mapping(
+    const py::dict& catalog_map
 ) {
     std::map<std::string, std::int32_t> catalog;
+    std::set<std::int32_t> observed_ids;
     for (const auto& entry : catalog_map) {
         const auto name = py::cast<std::string>(entry.first);
         const auto id = py::cast<std::int32_t>(entry.second);
+        if (name.empty() || id < 0 || !observed_ids.insert(id).second)
+            throw std::invalid_argument("Native semantic catalog contains invalid or duplicate identities.");
         catalog.emplace(name, id);
     }
+    if (catalog.empty())
+        throw std::invalid_argument("Native semantic catalog cannot be empty.");
+    return catalog;
+}
 
+class NativeSemanticCatalog {
+public:
+    NativeSemanticCatalog(
+        const py::dict& catalog_map,
+        const std::string& expected_catalog_fingerprint,
+        const std::string& semantic_contract_hash
+    )
+        : catalog_(semantic_catalog_from_mapping(catalog_map)),
+          catalog_fingerprint_(expected_catalog_fingerprint),
+          semantic_contract_hash_(semantic_contract_hash) {
+        if (catalog_fingerprint_.size() != 64 || semantic_contract_hash_.size() != 64)
+            throw std::invalid_argument("Native semantic catalog requires versioned SHA-256 identities.");
+        tft::semantic_v8::json canonical = tft::semantic_v8::json::object();
+        for (const auto& [name, id] : catalog_)
+            canonical[name] = id;
+        const auto actual = tft::semantic::sha256_hex(canonical.dump(-1, ' ', false));
+        if (actual != catalog_fingerprint_)
+            throw std::invalid_argument("Native semantic catalog fingerprint does not match its entries.");
+    }
+
+    const std::map<std::string, std::int32_t>& entries() const noexcept { return catalog_; }
+    const std::string& catalog_fingerprint() const noexcept { return catalog_fingerprint_; }
+    const std::string& semantic_contract_hash() const noexcept { return semantic_contract_hash_; }
+
+private:
+    const std::map<std::string, std::int32_t> catalog_;
+    const std::string catalog_fingerprint_;
+    const std::string semantic_contract_hash_;
+};
+
+struct NativeSemanticIdentityRow {
+    std::string engine_instance_id;
+    std::uint64_t episode_id{0};
+    std::uint64_t decision_sequence{0};
+    std::uint64_t player_decision_sequence{0};
+    std::int32_t player_id{-1};
+    std::int32_t round{0};
+    std::int64_t lobby_index{0};
+};
+
+class NativeSemanticIdentityRows {
+public:
+    explicit NativeSemanticIdentityRows(std::vector<NativeSemanticIdentityRow> rows)
+        : rows_(std::move(rows)) {}
+    std::size_t size() const noexcept { return rows_.size(); }
+    py::dict at(py::ssize_t index) const {
+        if (index < 0) index += static_cast<py::ssize_t>(rows_.size());
+        if (index < 0 || index >= static_cast<py::ssize_t>(rows_.size()))
+            throw py::index_error();
+        const auto& row = rows_[static_cast<std::size_t>(index)];
+        py::dict result;
+        result["engine_instance_id"] = row.engine_instance_id;
+        result["episode_id"] = row.episode_id;
+        result["decision_sequence"] = row.decision_sequence;
+        result["player_decision_sequence"] = row.player_decision_sequence;
+        result["player_id"] = row.player_id;
+        result["round"] = row.round;
+        result["lobby_index"] = row.lobby_index;
+        return result;
+    }
+private:
+    std::vector<NativeSemanticIdentityRow> rows_;
+};
+
+struct NativeSemanticEntityIdentityRow {
+    std::array<bool, 42> occupied{};
+    std::array<std::string, 42> unit_uuids{};
+    std::array<std::uint64_t, 5> shop_offer_revisions{};
+};
+
+class NativeSemanticEntityIdentityRows {
+public:
+    explicit NativeSemanticEntityIdentityRows(std::vector<NativeSemanticEntityIdentityRow> rows)
+        : rows_(std::move(rows)) {}
+    std::size_t size() const noexcept { return rows_.size(); }
+    py::dict at(py::ssize_t index) const {
+        if (index < 0) index += static_cast<py::ssize_t>(rows_.size());
+        if (index < 0 || index >= static_cast<py::ssize_t>(rows_.size()))
+            throw py::index_error();
+        const auto& row = rows_[static_cast<std::size_t>(index)];
+        py::dict result;
+        py::tuple occupied(42), unit_uuids(42), shop_revisions(5);
+        for (std::size_t slot = 0; slot < 42; ++slot) {
+            occupied[slot] = row.occupied[slot];
+            unit_uuids[slot] = row.unit_uuids[slot];
+        }
+        for (std::size_t slot = 0; slot < 5; ++slot)
+            shop_revisions[slot] = row.shop_offer_revisions[slot];
+        result["occupied"] = std::move(occupied);
+        result["unit_uuids"] = std::move(unit_uuids);
+        result["shop_offer_revisions"] = std::move(shop_revisions);
+        return result;
+    }
+private:
+    std::vector<NativeSemanticEntityIdentityRow> rows_;
+};
+
+template <typename SnapshotAt>
+py::dict semantic_projection_from_native_carriers(
+    std::size_t snapshot_count,
+    SnapshotAt&& snapshot_at,
+    const std::map<std::string, std::int32_t>& catalog,
+    const std::string& contract_hash
+) {
     constexpr std::size_t numeric_dim = 7958;
-    const auto lobby_count = static_cast<py::ssize_t>(py::len(snapshot_mappings));
+    const auto lobby_count = static_cast<py::ssize_t>(snapshot_count);
     if (lobby_count <= 0) throw py::value_error("semantic projection requires at least one native snapshot");
     py::array_t<float> numeric({lobby_count, static_cast<py::ssize_t>(tft::kPlayersPerLobby),
         static_cast<py::ssize_t>(numeric_dim)});
@@ -929,21 +1064,47 @@ py::dict semantic_projection_from_snapshot_mappings(
     auto* champion_data = champion_ids.mutable_data();
     auto* trait_data = trait_ids.mutable_data();
     py::list hashes;
-    py::list identities;
-    py::list entity_identity;
+    std::vector<NativeSemanticIdentityRow> identities;
+    std::vector<NativeSemanticEntityIdentityRow> entity_identity;
+    identities.reserve(static_cast<std::size_t>(lobby_count) * tft::kPlayersPerLobby);
+    entity_identity.reserve(static_cast<std::size_t>(lobby_count) * tft::kPlayersPerLobby);
     std::string item_catalog_hash;
+    std::vector<double> numeric_scratch;
+    numeric_scratch.reserve(numeric_dim);
+
+    // The champion catalog is immutable for this projection batch. Build its
+    // reverse ID index once, then reuse it for all eight players in every
+    // supplied lobby instead of rebuilding/scanning it inside project_player.
+    std::vector<std::int32_t> catalog_internal_ids;
+    catalog_internal_ids.reserve(catalog.size());
+    for (const auto& [_, internal_id] : catalog)
+        catalog_internal_ids.push_back(internal_id);
+    std::sort(catalog_internal_ids.begin(), catalog_internal_ids.end());
+    catalog_internal_ids.erase(
+        std::unique(catalog_internal_ids.begin(), catalog_internal_ids.end()),
+        catalog_internal_ids.end());
+
+    const auto& item_catalog_source = snapshot_at(0);
+    const auto& item_catalog_player = item_catalog_source.players[0];
+    const auto shared_item_catalog_fingerprint =
+        tft::semantic_v8::item_catalog_fingerprint(item_catalog_player);
+    // Trait identities are catalog-static; share resolved IDs across every
+    // player and lobby in this projection batch.
+    std::unordered_map<std::string, std::uint32_t> shared_trait_ids;
+    shared_trait_ids.reserve(128);
 
     for (py::ssize_t lobby_index = 0; lobby_index < lobby_count; ++lobby_index) {
-        py::object snapshot_mapping =
-            py::reinterpret_borrow<py::object>(snapshot_mappings[lobby_index]);
-        py::object native_handle = py::getattr(snapshot_mapping, "_handle", snapshot_mapping);
-        auto handle = native_handle.cast<NativeAuditSnapshotHandle>();
-        const auto& snapshot = handle.snapshot();
+        const auto& snapshot = snapshot_at(static_cast<std::size_t>(lobby_index));
+
         for (std::size_t player = 0; player < tft::kPlayersPerLobby; ++player) {
             auto projected = tft::semantic_v8::project_player(
-                snapshot, static_cast<std::size_t>(lobby_index), player, catalog);
+                snapshot, static_cast<std::size_t>(lobby_index), player, catalog, numeric_scratch,
+                &catalog_internal_ids, &shared_item_catalog_fingerprint, &item_catalog_source,
+                &shared_trait_ids);
             const auto row = static_cast<std::size_t>(lobby_index) * tft::kPlayersPerLobby + player;
-            std::transform(projected.numeric.begin(), projected.numeric.end(),
+            if (numeric_scratch.size() != numeric_dim)
+                throw std::runtime_error("semantic numeric scratch buffer dimension mismatch");
+            std::transform(numeric_scratch.begin(), numeric_scratch.end(),
                 numeric_data + row * numeric_dim,
                 [](double value) { return static_cast<float>(value); });
             std::copy(projected.champion_ids.begin(), projected.champion_ids.end(),
@@ -954,28 +1115,20 @@ py::dict semantic_projection_from_snapshot_mappings(
             }
             hashes.append(projected.sha256);
 
-            py::dict identity;
-            identity["engine_instance_id"] = snapshot.engine_instance_id;
-            identity["episode_id"] = snapshot.episode_id;
-            identity["decision_sequence"] = snapshot.snapshot_sequence;
-            identity["player_decision_sequence"] = snapshot.player_decision_sequences[player];
-            identity["player_id"] = snapshot.players[player].player_id;
-            identity["round"] = snapshot.round;
-            identity["lobby_index"] = lobby_index;
-            identities.append(std::move(identity));
-
-            py::dict physical;
-            py::tuple occupied(42), unit_uuids(42), shop_revisions(5);
-            for (std::size_t slot = 0; slot < 42; ++slot) {
-                occupied[slot] = projected.occupied[slot];
-                unit_uuids[slot] = projected.unit_uuids[slot];
-            }
-            for (std::size_t slot = 0; slot < 5; ++slot)
-                shop_revisions[slot] = projected.shop_offer_revisions[slot];
-            physical["occupied"] = std::move(occupied);
-            physical["unit_uuids"] = std::move(unit_uuids);
-            physical["shop_offer_revisions"] = std::move(shop_revisions);
-            entity_identity.append(std::move(physical));
+            identities.push_back(NativeSemanticIdentityRow{
+                snapshot.engine_instance_id,
+                snapshot.episode_id,
+                snapshot.snapshot_sequence,
+                snapshot.player_decision_sequences[player],
+                snapshot.players[player].player_id,
+                snapshot.round,
+                static_cast<std::int64_t>(lobby_index)
+            });
+            entity_identity.push_back(NativeSemanticEntityIdentityRow{
+                projected.occupied,
+                projected.unit_uuids,
+                projected.shop_offer_revisions
+            });
 
             if (item_catalog_hash.empty()) item_catalog_hash = projected.item_catalog_sha256;
             else if (item_catalog_hash != projected.item_catalog_sha256)
@@ -987,16 +1140,9 @@ py::dict semantic_projection_from_snapshot_mappings(
     champion_ids.attr("setflags")(false);
     trait_ids.attr("setflags")(false);
 
-    // The flattened v8 carrier is the single allocation. When projection
-    // originates from NativeDecisionBatch, the item views' base bundle pins
-    // both that carrier and the batch owner for the entire view lifetime.
+    // The flattened v8 carrier is the single allocation. Item-block views
+    // retain this allocation directly, without pinning the batch or snapshots.
     py::object item_view_owner = numeric;
-    if (!batch_owner.is_none()) {
-        py::dict owner_bundle;
-        owner_bundle["batch"] = std::move(batch_owner);
-        owner_bundle["numeric"] = numeric;
-        item_view_owner = std::move(owner_bundle);
-    }
     constexpr py::ssize_t global_offset = 70;
     constexpr py::ssize_t entity_width = 42 * 45;
     constexpr py::ssize_t item_offset = global_offset + entity_width;
@@ -1056,8 +1202,8 @@ py::dict semantic_projection_from_snapshot_mappings(
     result["champion_ids"] = std::move(champion_ids);
     result["trait_ids"] = std::move(trait_ids);
     result["hashes"] = std::move(hashes);
-    result["identities"] = std::move(identities);
-    result["entity_identity"] = std::move(entity_identity);
+    result["identities"] = std::make_shared<NativeSemanticIdentityRows>(std::move(identities));
+    result["entity_identity"] = std::make_shared<NativeSemanticEntityIdentityRows>(std::move(entity_identity));
     if (item_catalog_hash.empty()) result["item_catalog_sha256"] = py::none();
     else result["item_catalog_sha256"] = item_catalog_hash;
     result["contract_id"] = "tft.ppo.semantic-native-state.v8";
@@ -1065,7 +1211,8 @@ py::dict semantic_projection_from_snapshot_mappings(
     return result;
 }
 
-py::dict reset_to_dict(tft::ResetResult reset, bool include_numeric_transport = true) {
+
+py::dict reset_to_dict(tft::ResetResult reset, bool include_numeric_transport = true, bool include_semantic_carrier = false) {
     py::dict result;
 
     if (include_numeric_transport) {
@@ -1080,15 +1227,57 @@ py::dict reset_to_dict(tft::ResetResult reset, bool include_numeric_transport = 
     result["episode_id"] = reset.episode_id;
     result["decision_sequence"] = reset.decision_sequence;
     result["player_decision_sequences"] = reset.player_decision_sequences;
-    result["native_state_snapshot"] = NativeAuditSnapshotHandle(
-        std::make_shared<const tft::AuditSnapshot>(std::move(reset.native_state_snapshot))
-    );
+    if (!reset.native_decision_state)
+        throw std::runtime_error("Reset result has no immutable native decision-state owner.");
+    auto decision_state_owner = std::move(reset.native_decision_state);
+    if (decision_state_owner->audit_snapshot) {
+        result["native_state_snapshot"] = NativeAuditSnapshotHandle(
+            std::shared_ptr<const tft::AuditSnapshot>(
+                decision_state_owner, decision_state_owner->audit_snapshot.get())
+        );
+    }
+    if (include_semantic_carrier) {
+        result["native_semantic_projection_carrier"] = NativeSemanticProjectionCarrierHandle(
+            std::shared_ptr<const tft::SemanticProjectionCarrier>(
+                decision_state_owner, &decision_state_owner->semantic_projection)
+        );
+    }
+    result["round"] = decision_state_owner->semantic_projection.round;
+    result["stage"] = decision_state_owner->semantic_projection.stage;
     result["observation_dim"] = reset.observation_dim;
 
     return result;
 }
 
-py::dict step_to_dict(tft::StepResult step, bool include_numeric_transport = true) {
+py::dict action_context_from_step_result(const py::dict& step_result) {
+    py::dict action_context;
+    action_context["contract_id"] = step_result["action_context_contract_id"];
+    action_context["contract_version"] = step_result["action_context_contract_version"];
+    action_context["engine_instance_id"] = step_result["engine_instance_id"];
+    action_context["episode_id"] = step_result["episode_id"];
+    action_context["decision_sequence"] = step_result["decision_sequence"];
+    action_context["player_decision_sequences"] = step_result["player_decision_sequences"];
+    action_context["action_mask_contract_id"] = step_result["action_mask_contract_id"];
+    action_context["action_mask_contract_version"] = step_result["action_mask_contract_version"];
+    action_context["action_mask_layout"] = step_result["action_mask_layout"];
+    if (step_result.contains("action_masks"))
+        action_context["action_masks"] = step_result["action_masks"];
+    if (step_result.contains("native_state_snapshot"))
+        action_context["native_state_snapshot"] = step_result["native_state_snapshot"];
+    action_context["action_traces"] = step_result["action_traces"];
+    action_context["action_outcome_events"] = step_result["action_outcome_events"];
+    action_context["temporal_events"] = step_result["temporal_events"];
+    return action_context;
+}
+
+py::dict step_to_dict(
+    tft::StepResult step,
+    bool include_numeric_transport = true,
+    bool include_full_action_context = true,
+    bool include_semantic_carrier = false,
+    bool include_inspection_context = true,
+    bool include_rollout_events = true
+) {
     py::dict result;
     result["action_context_contract_id"] = "tft.engine.action-context";
     result["action_context_contract_version"] = 1;
@@ -1128,101 +1317,142 @@ py::dict step_to_dict(tft::StepResult step, bool include_numeric_transport = tru
     result["episode_id"] = step.episode_id;
     result["decision_sequence"] = step.decision_sequence;
     result["player_decision_sequences"] = step.player_decision_sequences;
-    result["native_state_snapshot"] = NativeAuditSnapshotHandle(
-        std::make_shared<const tft::AuditSnapshot>(std::move(step.native_state_snapshot))
-    );
+    if (!step.native_decision_state)
+        throw std::runtime_error("Step result has no immutable native decision-state owner.");
+    auto decision_state_owner = std::move(step.native_decision_state);
+    if (decision_state_owner->audit_snapshot) {
+        result["native_state_snapshot"] = NativeAuditSnapshotHandle(
+            std::shared_ptr<const tft::AuditSnapshot>(
+                decision_state_owner, decision_state_owner->audit_snapshot.get())
+        );
+    }
+    if (include_semantic_carrier) {
+        result["native_semantic_projection_carrier"] = NativeSemanticProjectionCarrierHandle(
+            std::shared_ptr<const tft::SemanticProjectionCarrier>(
+                decision_state_owner, &decision_state_owner->semantic_projection)
+        );
+    }
     result["round"] = step.round;
     result["stage"] = step.stage;
     result["alive_players"] = step.alive_players;
-    result["players"] = player_info_to_list(step.players);
-    py::list action_traces;
-    for (const auto& trace : step.action_traces) {
-        py::dict item;
-        item["player_id"] = trace.player_id;
-        item["requested_action"] = trace.requested_action;
-        item["effective_action"] = trace.effective_action;
-        item["handler_applied"] = trace.handler_applied;
-        item["status_reason"] = trace.status_reason;
-        action_traces.append(std::move(item));
+    if (include_inspection_context)
+        result["players"] = player_info_to_list(step.players);
+    if (include_rollout_events) {
+        py::list action_traces;
+        for (const auto& trace : step.action_traces) {
+            py::dict item;
+            item["player_id"] = trace.player_id;
+            item["requested_action"] = trace.requested_action;
+            item["effective_action"] = trace.effective_action;
+            item["handler_applied"] = trace.handler_applied;
+            item["status_reason"] = trace.status_reason;
+            action_traces.append(std::move(item));
+        }
+        result["action_traces"] = std::move(action_traces);
+        py::list action_outcome_events;
+        for (const auto& event : step.action_outcome_events) {
+            py::dict item;
+            item["contract_id"] = event.contract_id;
+            item["contract_version"] = event.contract_version;
+            item["event_id"] = event.event_id;
+            item["engine_instance_id"] = event.engine_instance_id;
+            item["episode_id"] = event.episode_id;
+            item["player_id"] = event.player_id;
+            item["source_player_decision_sequence"] = event.source_player_decision_sequence;
+            item["outcome_player_decision_sequence"] = event.outcome_player_decision_sequence;
+            item["event_sequence"] = event.event_sequence;
+            item["action_type"] = event.action_type;
+            item["action_family"] = event.action_family;
+            item["requested_action"] = event.requested_action;
+            item["normalized_action"] = event.normalized_action;
+            item["effective_action"] = event.effective_action;
+            item["mask_permitted"] = event.mask_permitted;
+            item["preflight_accepted"] = event.preflight_accepted;
+            item["handler_applied"] = event.handler_applied;
+            item["decision_advanced"] = event.decision_advanced;
+            item["execution_status"] = event.execution_status;
+            item["status_reason"] = event.status_reason;
+            item["status_detail"] = event.status_detail;
+            item["candidate_unit_uuids"] = event.candidate_unit_uuids;
+            item["affected_unit_uuids"] = event.affected_unit_uuids;
+            item["catalog_champion_id"] = event.catalog_champion_id;
+            item["item_action_kind"] = event.item_action_kind;
+            item["item_id"] = event.item_id;
+            item["first_component_id"] = event.first_component_id;
+            item["second_component_id"] = event.second_component_id;
+            item["gold_before"] = event.gold_before;
+            item["gold_after"] = event.gold_after;
+            item["gold_delta"] = event.gold_delta;
+            item["xp_before"] = event.xp_before;
+            item["xp_after"] = event.xp_after;
+            item["level_before"] = event.level_before;
+            item["level_after"] = event.level_after;
+            item["action_cost"] = event.action_cost;
+            item["sale_proceeds"] = event.sale_proceeds;
+            item["auto_merge"] = event.auto_merge;
+            action_outcome_events.append(std::move(item));
+        }
+        result["action_outcome_events"] = std::move(action_outcome_events);
+        py::list temporal_events;
+        for (const auto& event : step.temporal_events) {
+            py::dict row;
+            row["contract_id"] = event.contract_id;
+            row["contract_version"] = event.contract_version;
+            row["event_id"] = event.event_id;
+            row["event_type"] = event.event_type;
+            row["scope"] = event.scope;
+            row["engine_instance_id"] = event.engine_instance_id;
+            row["episode_id"] = event.episode_id;
+            row["global_sequence"] = event.global_sequence;
+            row["player_sequence"] = event.player_sequence;
+            row["player_id"] = event.player_id;
+            row["round"] = event.round;
+            row["stage"] = event.stage;
+            row["causal_event_id"] = event.causal_event_id;
+            row["source_player_decision_sequence"] = event.source_player_decision_sequence;
+            row["observed_player_decision_sequence"] = event.observed_player_decision_sequence;
+            row["fact_source"] = event.fact_source;
+            row["transition_kind"] = event.transition_kind;
+            row["identity_before"] = event.identity_before;
+            row["identity_after"] = event.identity_after;
+            row["unit_uuid"] = event.unit_uuid;
+            row["related_unit_uuid"] = event.related_unit_uuid;
+            row["resource"] = event.resource;
+            row["delta"] = event.delta;
+            row["value_before"] = event.value_before;
+            row["value_after"] = event.value_after;
+            row["delayed"] = event.delayed;
+            temporal_events.append(std::move(row));
+        }
+        result["temporal_events"] = std::move(temporal_events);
+    
+        // Aggregate batches retain only the compact Rollout sidecar. The full
+        // ActionContext is assembled when an inspection/wrapper consumer asks for it.
+        if (include_full_action_context)
+            result["action_context"] = action_context_from_step_result(result);
+    
+        // Compact factual sidecar is produced at the native boundary so terminal
+        // auto-reset never rebuilds rollout provenance in Python.
+        py::dict rollout_action_context;
+        rollout_action_context["contract_id"] = result["action_context_contract_id"];
+        rollout_action_context["contract_version"] = result["action_context_contract_version"];
+        rollout_action_context["engine_instance_id"] = result["engine_instance_id"];
+        rollout_action_context["episode_id"] = result["episode_id"];
+        rollout_action_context["decision_sequence"] = result["decision_sequence"];
+        rollout_action_context["player_decision_sequences"] = result["player_decision_sequences"];
+        rollout_action_context["round"] = result["round"];
+        rollout_action_context["action_mask_contract_id"] = result["action_mask_contract_id"];
+        rollout_action_context["action_mask_contract_version"] = result["action_mask_contract_version"];
+        rollout_action_context["action_mask_layout"] = result["action_mask_layout"];
+        rollout_action_context["action_traces"] = result["action_traces"];
+        rollout_action_context["action_outcome_events"] = result["action_outcome_events"];
+        rollout_action_context["temporal_events"] = result["temporal_events"];
+        result["rollout_action_context"] = std::move(rollout_action_context);
+    
     }
-    result["action_traces"] = std::move(action_traces);
-    py::list action_outcome_events;
-    for (const auto& event : step.action_outcome_events) {
-        py::dict item;
-        item["contract_id"] = event.contract_id;
-        item["contract_version"] = event.contract_version;
-        item["event_id"] = event.event_id;
-        item["engine_instance_id"] = event.engine_instance_id;
-        item["episode_id"] = event.episode_id;
-        item["player_id"] = event.player_id;
-        item["source_player_decision_sequence"] = event.source_player_decision_sequence;
-        item["outcome_player_decision_sequence"] = event.outcome_player_decision_sequence;
-        item["event_sequence"] = event.event_sequence;
-        item["action_type"] = event.action_type;
-        item["action_family"] = event.action_family;
-        item["requested_action"] = event.requested_action;
-        item["normalized_action"] = event.normalized_action;
-        item["effective_action"] = event.effective_action;
-        item["mask_permitted"] = event.mask_permitted;
-        item["preflight_accepted"] = event.preflight_accepted;
-        item["handler_applied"] = event.handler_applied;
-        item["decision_advanced"] = event.decision_advanced;
-        item["execution_status"] = event.execution_status;
-        item["status_reason"] = event.status_reason;
-        item["status_detail"] = event.status_detail;
-        item["candidate_unit_uuids"] = event.candidate_unit_uuids;
-        item["affected_unit_uuids"] = event.affected_unit_uuids;
-        item["catalog_champion_id"] = event.catalog_champion_id;
-        item["item_action_kind"] = event.item_action_kind;
-        item["item_id"] = event.item_id;
-        item["first_component_id"] = event.first_component_id;
-        item["second_component_id"] = event.second_component_id;
-        item["gold_before"] = event.gold_before;
-        item["gold_after"] = event.gold_after;
-        item["gold_delta"] = event.gold_delta;
-        item["xp_before"] = event.xp_before;
-        item["xp_after"] = event.xp_after;
-        item["level_before"] = event.level_before;
-        item["level_after"] = event.level_after;
-        item["action_cost"] = event.action_cost;
-        item["sale_proceeds"] = event.sale_proceeds;
-        item["auto_merge"] = event.auto_merge;
-        action_outcome_events.append(std::move(item));
-    }
-    result["action_outcome_events"] = std::move(action_outcome_events);
-    py::list temporal_events;
-    for (const auto& event : step.temporal_events) {
-        py::dict row;
-        row["contract_id"] = event.contract_id;
-        row["contract_version"] = event.contract_version;
-        row["event_id"] = event.event_id;
-        row["event_type"] = event.event_type;
-        row["scope"] = event.scope;
-        row["engine_instance_id"] = event.engine_instance_id;
-        row["episode_id"] = event.episode_id;
-        row["global_sequence"] = event.global_sequence;
-        row["player_sequence"] = event.player_sequence;
-        row["player_id"] = event.player_id;
-        row["round"] = event.round;
-        row["stage"] = event.stage;
-        row["causal_event_id"] = event.causal_event_id;
-        row["source_player_decision_sequence"] = event.source_player_decision_sequence;
-        row["observed_player_decision_sequence"] = event.observed_player_decision_sequence;
-        row["fact_source"] = event.fact_source;
-        row["transition_kind"] = event.transition_kind;
-        row["identity_before"] = event.identity_before;
-        row["identity_after"] = event.identity_after;
-        row["unit_uuid"] = event.unit_uuid;
-        row["related_unit_uuid"] = event.related_unit_uuid;
-        row["resource"] = event.resource;
-        row["delta"] = event.delta;
-        row["value_before"] = event.value_before;
-        row["value_after"] = event.value_after;
-        row["delayed"] = event.delayed;
-        temporal_events.append(std::move(row));
-    }
-    result["temporal_events"] = std::move(temporal_events);
-    result["events"] = step.events;
+
+    if (include_inspection_context)
+        result["events"] = step.events;
 
     return result;
 }
@@ -1251,6 +1481,35 @@ py::dict public_state_to_dict(const tft::PublicState& state) {
     result["players"] = player_info_to_list(state.players);
 
     return result;
+}
+
+
+void accumulate_anti_loop_metrics(
+    tft::AntiLoopMetrics& total,
+    const tft::AntiLoopMetrics& value
+) {
+    total.execution_attempts += value.execution_attempts;
+    total.execution_blocks += value.execution_blocks;
+    total.blocked_reverse += value.blocked_reverse;
+    total.blocked_oscillation += value.blocked_oscillation;
+    total.blocked_explicit += value.blocked_explicit;
+    total.blocked_bench_board_loop += value.blocked_bench_board_loop;
+    total.blocked_cycle += value.blocked_cycle;
+    total.board_moves_executed += value.board_moves_executed;
+    total.bench_to_board_executed += value.bench_to_board_executed;
+    total.mask_board_move_candidates += value.mask_board_move_candidates;
+    total.mask_board_move_valid += value.mask_board_move_valid;
+    total.mask_board_move_blocked_anti_loop += value.mask_board_move_blocked_anti_loop;
+    total.mask_board_move_blocked_seen_state += value.mask_board_move_blocked_seen_state;
+    total.mask_bench_move_candidates += value.mask_bench_move_candidates;
+    total.mask_bench_move_valid += value.mask_bench_move_valid;
+    total.mask_bench_move_blocked_anti_loop += value.mask_bench_move_blocked_anti_loop;
+    total.mask_bench_move_blocked_seen_state += value.mask_bench_move_blocked_seen_state;
+    total.mask_blocked_reverse += value.mask_blocked_reverse;
+    total.mask_blocked_oscillation += value.mask_blocked_oscillation;
+    total.mask_blocked_explicit += value.mask_blocked_explicit;
+    total.mask_blocked_bench_board_loop += value.mask_blocked_bench_board_loop;
+    total.mask_blocked_cycle += value.mask_blocked_cycle;
 }
 
 
@@ -1339,9 +1598,206 @@ py::dict anti_loop_to_dict(
 
 
 
-// Versioned aggregate transport. Structured cold-path context remains pinned
-// per lobby for compatibility; all fixed-shape numeric PPO carriers live in
-// contiguous [lobby, player, ...] arrays owned by this batch object.
+// Versioned aggregate transport. Full inspection context is captured only when
+// requested; PPO batches retain compact rollout records and semantic carriers
+// without allocating or pinning a complete audit snapshot.
+
+struct NativeDecisionIdentity {
+    std::string engine_instance_id;
+    std::uint64_t episode_id{0};
+    std::uint64_t snapshot_sequence{0};
+    std::size_t player_count{0};
+};
+
+class NativeDecisionIdentityBatch {
+public:
+    explicit NativeDecisionIdentityBatch(std::vector<NativeDecisionIdentity> rows)
+        : rows_(std::move(rows)) {}
+    std::size_t size() const noexcept { return rows_.size(); }
+    const NativeDecisionIdentity& at(py::ssize_t index) const {
+        if (index < 0) index += static_cast<py::ssize_t>(rows_.size());
+        if (index < 0 || index >= static_cast<py::ssize_t>(rows_.size()))
+            throw py::index_error("lobby index fora do NativeDecisionIdentityBatch.");
+        return rows_[static_cast<std::size_t>(index)];
+    }
+private:
+    std::vector<NativeDecisionIdentity> rows_;
+};
+
+class NativeRolloutActionContextBatch {
+public:
+    static constexpr std::size_t kPlayers = tft::kPlayersPerLobby;
+    struct LobbyOffsets {
+        std::string engine_instance_id;
+        std::uint64_t episode_id{0}, decision_sequence{0};
+        std::array<std::uint64_t, kPlayers> player_decision_sequences{};
+        std::uint32_t round{0}, stage{1};
+        std::size_t trace_offset{0}, trace_count{0};
+        std::size_t outcome_offset{0}, outcome_count{0};
+        std::size_t temporal_offset{0}, temporal_count{0};
+    };
+    void append(tft::StepResult& step) {
+        LobbyOffsets row;
+        row.engine_instance_id = step.engine_instance_id;
+        row.episode_id = step.episode_id;
+        row.decision_sequence = step.decision_sequence;
+        row.player_decision_sequences = step.player_decision_sequences;
+        row.round = step.round; row.stage = step.stage;
+        row.trace_offset = traces_.size(); row.trace_count = step.action_traces.size();
+        for (auto& e : step.action_traces) traces_.push_back(std::move(e));
+        row.outcome_offset = outcomes_.size(); row.outcome_count = step.action_outcome_events.size();
+        for (auto& e : step.action_outcome_events) outcomes_.push_back(std::move(e));
+        row.temporal_offset = temporal_events_.size(); row.temporal_count = step.temporal_events.size();
+        for (auto& e : step.temporal_events) temporal_events_.push_back(std::move(e));
+        lobbies_.push_back(std::move(row));
+    }
+    std::size_t size() const noexcept { return lobbies_.size(); }
+    std::size_t trace_count(std::size_t i) const { return at(i).trace_count; }
+    std::size_t outcome_count(std::size_t i) const { return at(i).outcome_count; }
+    std::size_t temporal_count(std::size_t i) const { return at(i).temporal_count; }
+    const std::string& engine_instance_id(std::size_t i) const { return at(i).engine_instance_id; }
+    std::uint64_t episode_id(std::size_t i) const { return at(i).episode_id; }
+    std::uint32_t round(std::size_t i) const { return at(i).round; }
+    void validate_for_rollout() const {
+        if (lobbies_.empty()) throw std::runtime_error("Native rollout event carrier cannot be empty.");
+        std::size_t expected_trace_offset = 0;
+        std::size_t expected_outcome_offset = 0;
+        std::size_t expected_temporal_offset = 0;
+        for (const auto& row : lobbies_) {
+            // Offsets are a packed partition, not arbitrary slices. Subtraction
+            // checks avoid size_t overflow before any vector indexing occurs.
+            if (row.engine_instance_id.empty() || row.decision_sequence == 0
+                || row.trace_count != kPlayers || row.outcome_count != kPlayers
+                || row.trace_offset != expected_trace_offset
+                || row.outcome_offset != expected_outcome_offset
+                || row.temporal_offset != expected_temporal_offset
+                || row.trace_offset > traces_.size()
+                || row.trace_count > traces_.size() - row.trace_offset
+                || row.outcome_offset > outcomes_.size()
+                || row.outcome_count > outcomes_.size() - row.outcome_offset
+                || row.temporal_offset > temporal_events_.size()
+                || row.temporal_count > temporal_events_.size() - row.temporal_offset)
+                throw std::runtime_error("Native rollout event carrier has invalid identity, counts or offsets.");
+
+            expected_trace_offset += row.trace_count;
+            expected_outcome_offset += row.outcome_count;
+            expected_temporal_offset += row.temporal_count;
+
+            std::array<bool, kPlayers> outcome_players{};
+            std::unordered_set<std::string> action_ids, temporal_ids;
+            for (std::size_t i = 0; i < row.trace_count; ++i) {
+                const auto& trace = traces_[row.trace_offset + i];
+                // StepResult stores traces in player-index order and outcome
+                // correlation below relies on that exact positional contract.
+                if (trace.player_id != static_cast<std::int32_t>(i))
+                    throw std::runtime_error("Native rollout action trace identity/order is invalid.");
+            }
+            for (std::size_t i = 0; i < row.outcome_count; ++i) {
+                const auto& e = outcomes_[row.outcome_offset + i];
+                if (e.contract_id != "tft.engine.action-outcome-event" || e.contract_version != 1
+                    || e.engine_instance_id != row.engine_instance_id || e.episode_id != row.episode_id
+                    || e.player_id != static_cast<std::int32_t>(i))
+                    throw std::runtime_error("Native rollout action outcome identity/contract is invalid.");
+                const auto player = static_cast<std::size_t>(e.player_id);
+                if (outcome_players[player])
+                    throw std::runtime_error("Native rollout action outcome identity/contract is invalid.");
+                const auto expected_id = row.engine_instance_id + "/episode/" + std::to_string(row.episode_id)
+                    + "/decision/" + std::to_string(e.source_player_decision_sequence)
+                    + "/player/" + std::to_string(e.player_id) + "/action";
+                const auto& trace = traces_[row.trace_offset + player];
+                const std::string expected_status = e.handler_applied ? "applied" :
+                    (e.status_reason == "player_eliminated" ? "not_processed" :
+                     (e.affected_unit_uuids.empty() ? "no_effect" : "partial"));
+                if (e.source_player_decision_sequence >= e.outcome_player_decision_sequence
+                    || e.outcome_player_decision_sequence != row.player_decision_sequences[player]
+                    || e.event_id != expected_id || !e.preflight_accepted || !e.decision_advanced
+                    || e.normalized_action != e.requested_action || e.requested_action != trace.requested_action
+                    || e.effective_action != trace.effective_action || e.handler_applied != trace.handler_applied
+                    || e.status_reason.empty() || e.execution_status != expected_status
+                    || !action_ids.insert(e.event_id).second)
+                    throw std::runtime_error("Native rollout action outcome provenance is misaligned.");
+                outcome_players[player] = true;
+            }
+            std::uint64_t previous_sequence = 0;
+            for (std::size_t i = 0; i < row.temporal_count; ++i) {
+                const auto& e = temporal_events_[row.temporal_offset + i];
+                if (e.contract_id != "tft.engine.temporal-event" || e.contract_version != 1
+                    || e.engine_instance_id != row.engine_instance_id || e.episode_id != row.episode_id
+                    || e.event_id.empty() || e.global_sequence <= previous_sequence
+                    || !temporal_ids.insert(e.event_id).second)
+                    throw std::runtime_error("Native rollout temporal event identity/order is invalid.");
+                previous_sequence = e.global_sequence;
+                if (e.delayed && !e.causal_event_id.empty()
+                    && e.source_player_decision_sequence >= e.observed_player_decision_sequence)
+                    throw std::runtime_error("Native rollout delayed temporal causality is invalid.");
+            }
+            for (const auto& id : action_ids)
+                if (!temporal_ids.count(id))
+                    throw std::runtime_error("Native rollout temporal history omits an action outcome.");
+        }
+        if (expected_trace_offset != traces_.size()
+            || expected_outcome_offset != outcomes_.size()
+            || expected_temporal_offset != temporal_events_.size())
+            throw std::runtime_error("Native rollout event carrier contains unowned trailing records.");
+    }
+    py::dict to_dict(std::size_t lobby) const {
+        const auto& r=at(lobby); py::dict d;
+        d["contract_id"]="tft.engine.action-context"; d["contract_version"]=1;
+        d["engine_instance_id"]=r.engine_instance_id; d["episode_id"]=r.episode_id;
+        d["decision_sequence"]=r.decision_sequence; d["player_decision_sequences"]=r.player_decision_sequences;
+        d["round"]=r.round; d["stage"]=r.stage;
+        d["action_mask_contract_id"]="tft.action-masks.packed"; d["action_mask_contract_version"]=1;
+        d["action_mask_layout"]="type,shop,bench_source,board_target,board_source,board_move_target,bench_move_source,bench_to_board_target,item_inventory,item_component_first,item_component_pair,item_target";
+        py::list traces;
+        for(std::size_t i=0;i<r.trace_count;++i){const auto& e=traces_[r.trace_offset+i];py::dict x;
+            x["player_id"]=e.player_id;x["requested_action"]=e.requested_action;x["effective_action"]=e.effective_action;
+            x["handler_applied"]=e.handler_applied;x["status_reason"]=e.status_reason;traces.append(std::move(x));}
+        d["action_traces"]=std::move(traces);
+        py::list outcomes;
+        for(std::size_t i=0;i<r.outcome_count;++i){const auto& e=outcomes_[r.outcome_offset+i];py::dict x;
+            x["contract_id"]=e.contract_id;x["contract_version"]=e.contract_version;x["event_id"]=e.event_id;
+            x["engine_instance_id"]=e.engine_instance_id;x["episode_id"]=e.episode_id;x["player_id"]=e.player_id;
+            x["source_player_decision_sequence"]=e.source_player_decision_sequence;
+            x["outcome_player_decision_sequence"]=e.outcome_player_decision_sequence;x["event_sequence"]=e.event_sequence;
+            x["action_type"]=e.action_type;x["action_family"]=e.action_family;x["requested_action"]=e.requested_action;
+            x["normalized_action"]=e.normalized_action;x["effective_action"]=e.effective_action;
+            x["mask_permitted"]=e.mask_permitted;x["preflight_accepted"]=e.preflight_accepted;
+            x["handler_applied"]=e.handler_applied;x["decision_advanced"]=e.decision_advanced;
+            x["execution_status"]=e.execution_status;x["status_reason"]=e.status_reason;x["status_detail"]=e.status_detail;
+            x["candidate_unit_uuids"]=e.candidate_unit_uuids;x["affected_unit_uuids"]=e.affected_unit_uuids;
+            x["catalog_champion_id"]=e.catalog_champion_id;x["item_action_kind"]=e.item_action_kind;x["item_id"]=e.item_id;
+            x["first_component_id"]=e.first_component_id;x["second_component_id"]=e.second_component_id;
+            x["gold_before"]=e.gold_before;x["gold_after"]=e.gold_after;x["gold_delta"]=e.gold_delta;
+            x["xp_before"]=e.xp_before;x["xp_after"]=e.xp_after;x["level_before"]=e.level_before;x["level_after"]=e.level_after;
+            x["action_cost"]=e.action_cost;x["sale_proceeds"]=e.sale_proceeds;x["auto_merge"]=e.auto_merge;
+            outcomes.append(std::move(x));}
+        d["action_outcome_events"]=std::move(outcomes);
+        py::list temporal;
+        for(std::size_t i=0;i<r.temporal_count;++i){const auto& e=temporal_events_[r.temporal_offset+i];py::dict x;
+            x["contract_id"]=e.contract_id;x["contract_version"]=e.contract_version;x["event_id"]=e.event_id;
+            x["event_type"]=e.event_type;x["scope"]=e.scope;x["engine_instance_id"]=e.engine_instance_id;
+            x["episode_id"]=e.episode_id;x["global_sequence"]=e.global_sequence;x["player_sequence"]=e.player_sequence;
+            x["player_id"]=e.player_id;x["round"]=e.round;x["stage"]=e.stage;x["causal_event_id"]=e.causal_event_id;
+            x["source_player_decision_sequence"]=e.source_player_decision_sequence;
+            x["observed_player_decision_sequence"]=e.observed_player_decision_sequence;
+            x["fact_source"]=e.fact_source;x["transition_kind"]=e.transition_kind;
+            x["identity_before"]=e.identity_before;x["identity_after"]=e.identity_after;x["unit_uuid"]=e.unit_uuid;
+            x["related_unit_uuid"]=e.related_unit_uuid;x["resource"]=e.resource;x["delta"]=e.delta;
+            x["value_before"]=e.value_before;x["value_after"]=e.value_after;x["delayed"]=e.delayed;
+            temporal.append(std::move(x));}
+        d["temporal_events"]=std::move(temporal); return d;
+    }
+private:
+    const LobbyOffsets& at(std::size_t i) const {
+        if(i>=lobbies_.size())throw py::index_error("lobby index fora do NativeRolloutActionContextBatch.");
+        return lobbies_[i];
+    }
+    std::vector<LobbyOffsets> lobbies_;
+    std::vector<tft::ActionExecutionTrace> traces_;
+    std::vector<tft::ActionOutcomeEvent> outcomes_;
+    std::vector<tft::TemporalEvent> temporal_events_;
+};
+
 class NativeDecisionBatch : public std::enable_shared_from_this<NativeDecisionBatch> {
 public:
     static constexpr std::uint32_t kContractVersion = 1;
@@ -1357,7 +1813,15 @@ public:
             std::copy(row.observations.begin(), row.observations.end(),
                 observations_.mutable_data() + lobby * kPlayers * observation_dim_);
             copy_masks(lobby, row.action_masks);
-            contexts_.push_back(reset_to_dict(std::move(row), false));
+            decision_identities_.push_back(NativeDecisionIdentity{
+                row.engine_instance_id, row.episode_id, row.decision_sequence, kPlayers
+            });
+            if (!row.native_decision_state)
+                throw std::runtime_error("Reset result has no immutable native decision-state owner.");
+            semantic_carriers_.emplace_back(
+                row.native_decision_state, &row.native_decision_state->semantic_projection);
+            if (row.native_decision_state->audit_snapshot)
+                contexts_.push_back(reset_to_dict(std::move(row), false, true));
         }
         make_read_only();
     }
@@ -1373,6 +1837,13 @@ public:
         placement_rewards_ = py::array_t<float>({lobby_count, static_cast<py::ssize_t>(kPlayers)});
         dones_ = py::array_t<bool>({lobby_count, static_cast<py::ssize_t>(kPlayers)});
         lobby_done_ = py::array_t<bool>(lobby_count);
+        terminal_placements_ = py::array_t<std::int32_t>({lobby_count, static_cast<py::ssize_t>(kPlayers)});
+        terminal_ranking_ = py::array_t<std::int32_t>({lobby_count, static_cast<py::ssize_t>(kPlayers)});
+        terminal_rounds_ = py::array_t<std::int32_t>(lobby_count);
+        rollout_action_contexts_ = std::make_shared<NativeRolloutActionContextBatch>();
+        std::fill(terminal_placements_.mutable_data(), terminal_placements_.mutable_data() + results.size() * kPlayers, -1);
+        std::fill(terminal_ranking_.mutable_data(), terminal_ranking_.mutable_data() + results.size() * kPlayers, -1);
+        std::fill(terminal_rounds_.mutable_data(), terminal_rounds_.mutable_data() + results.size(), -1);
 
         for (std::size_t lobby = 0; lobby < results.size(); ++lobby) {
             auto& row = results[lobby];
@@ -1380,6 +1851,9 @@ public:
             std::copy(row.observations.begin(), row.observations.end(),
                 observations_.mutable_data() + lobby * kPlayers * observation_dim_);
             copy_masks(lobby, row.action_masks);
+            decision_identities_.push_back(NativeDecisionIdentity{
+                row.engine_instance_id, row.episode_id, row.decision_sequence, kPlayers
+            });
             const auto offset = lobby * kPlayers;
             std::copy(row.rewards.begin(), row.rewards.end(), rewards_.mutable_data() + offset);
             std::copy(row.action_rewards.begin(), row.action_rewards.end(), action_rewards_.mutable_data() + offset);
@@ -1388,12 +1862,125 @@ public:
             for (std::size_t player = 0; player < kPlayers; ++player)
                 dones_.mutable_data()[offset + player] = row.dones[player] != 0;
             lobby_done_.mutable_data()[lobby] = row.lobby_done;
-            contexts_.push_back(step_to_dict(std::move(row), false));
+            if (row.lobby_done) {
+                terminal_rounds_.mutable_data()[lobby] = static_cast<std::int32_t>(row.round);
+                std::vector<std::pair<std::int32_t, std::int32_t>> ranked_players;
+                ranked_players.reserve(kPlayers);
+                for (const auto& player : row.players) {
+                    if (!player.placement.has_value()) continue;
+                    const auto player_id = player.player_id;
+                    const auto placement = *player.placement;
+                    if (player_id < 0 || player_id >= static_cast<std::int32_t>(kPlayers)
+                        || placement < 1 || placement > static_cast<std::int32_t>(kPlayers)) {
+                        throw std::runtime_error("Terminal placement fora do contrato nativo.");
+                    }
+                    terminal_placements_.mutable_data()[lobby * kPlayers + static_cast<std::size_t>(player_id)] = placement;
+                    ranked_players.emplace_back(placement, player_id);
+                }
+                std::sort(ranked_players.begin(), ranked_players.end());
+                if (ranked_players.size() != kPlayers)
+                    throw std::runtime_error("Terminal StepResult deve conter as oito colocacoes nativas.");
+                for (std::size_t rank = 0; rank < ranked_players.size(); ++rank) {
+                    if (ranked_players[rank].first != static_cast<std::int32_t>(rank + 1))
+                        throw std::runtime_error("Terminal placements devem formar uma permutacao de 1 a 8.");
+                    terminal_ranking_.mutable_data()[lobby * kPlayers + rank] = ranked_players[rank].second;
+                }
+            }
+            if (!row.native_decision_state)
+                throw std::runtime_error("Step result has no immutable native decision-state owner.");
+            const bool include_inspection_context =
+                static_cast<bool>(row.native_decision_state->audit_snapshot);
+            semantic_carriers_.emplace_back(
+                row.native_decision_state, &row.native_decision_state->semantic_projection);
+            rollout_action_contexts_->append(row);
+            if (include_inspection_context) {
+                py::dict context = step_to_dict(
+                    std::move(row), false, false, true, true, false);
+                contexts_.push_back(std::move(context));
+            }
         }
         make_read_only();
     }
 
-    std::size_t size() const noexcept { return contexts_.size(); }
+    NativeDecisionBatch(
+        const NativeDecisionBatch& transition,
+        std::vector<std::optional<tft::ResetResult>> reset_results,
+        const std::vector<std::uint8_t>& terminal_rows
+    ) : kind_("next_state") {
+        if (transition.kind_ != "step" || reset_results.size() != transition.size()
+            || terminal_rows.size() != transition.size()) {
+            throw std::invalid_argument("Native next-state batch requires aligned StepResult/reset rows.");
+        }
+        const bool has_terminal_rows = std::any_of(
+            terminal_rows.begin(), terminal_rows.end(),
+            [](std::uint8_t value) { return value != 0; }
+        );
+        if (!has_terminal_rows) {
+            // The common path is zero-copy: next-state numeric carriers are
+            // the exact StepResult buffers, and immutable snapshot mappings
+            // are shared rather than rebuilt.
+            for (const auto& reset : reset_results) {
+                if (reset.has_value())
+                    throw std::invalid_argument("Nonterminal batch cannot publish a ResetResult.");
+            }
+            observation_dim_ = transition.observation_dim_;
+            mask_width_ = transition.mask_width_;
+            decision_identities_ = transition.decision_identities_;
+            observations_ = transition.observations_;
+            action_masks_ = transition.action_masks_;
+            for (std::size_t lobby = 0; lobby < transition.size(); ++lobby) {
+                semantic_carriers_.push_back(transition.semantic_carriers_[lobby]);
+                if (!transition.contexts_.empty()) {
+                    contexts_.push_back(transition.contexts_[lobby]);
+                    snapshot_kinds_.push_back("step");
+                }
+            }
+            make_read_only();
+            return;
+        }
+
+        initialize_layout(transition.size(), transition.observation_dim_);
+        const auto row_width = kPlayers * observation_dim_;
+        const auto mask_row_width = kPlayers * mask_width_;
+        for (std::size_t lobby = 0; lobby < transition.size(); ++lobby) {
+            auto* observation_destination = observations_.mutable_data() + lobby * row_width;
+            if (terminal_rows[lobby]) {
+                if (!reset_results[lobby].has_value())
+                    throw std::invalid_argument("Terminal lobby is missing its native ResetResult.");
+                auto& reset = *reset_results[lobby];
+                decision_identities_.push_back(NativeDecisionIdentity{
+                    reset.engine_instance_id, reset.episode_id, reset.decision_sequence, kPlayers
+                });
+                validate_observation(reset.observations, reset.observation_dim);
+                std::copy(reset.observations.begin(), reset.observations.end(), observation_destination);
+                copy_masks(lobby, reset.action_masks);
+                if (!reset.native_decision_state)
+                    throw std::runtime_error("Auto-reset result has no immutable native decision-state owner.");
+                semantic_carriers_.emplace_back(
+                    reset.native_decision_state, &reset.native_decision_state->semantic_projection);
+                if (reset.native_decision_state->audit_snapshot) {
+                    contexts_.push_back(reset_to_dict(std::move(reset), false, true));
+                    snapshot_kinds_.push_back("reset");
+                }
+            } else {
+                if (reset_results[lobby].has_value())
+                    throw std::invalid_argument("Nonterminal lobby cannot publish a ResetResult.");
+                std::copy_n(transition.observations_.data() + lobby * row_width,
+                    row_width, observation_destination);
+                std::copy_n(transition.action_masks_.data() + lobby * mask_row_width,
+                    mask_row_width, action_masks_.mutable_data() + lobby * mask_row_width);
+                decision_identities_.push_back(transition.decision_identities_[lobby]);
+                semantic_carriers_.push_back(transition.semantic_carriers_[lobby]);
+                if (!transition.contexts_.empty()) {
+                    contexts_.push_back(transition.contexts_[lobby]);
+                    snapshot_kinds_.push_back("step");
+                }
+            }
+        }
+        make_read_only();
+    }
+
+    std::size_t size() const noexcept { return decision_identities_.size(); }
     const std::string& kind() const noexcept { return kind_; }
     std::size_t observation_dim() const noexcept { return observation_dim_; }
     std::size_t mask_width() const noexcept { return mask_width_; }
@@ -1405,38 +1992,91 @@ public:
     py::array placement_rewards() const { return placement_rewards_; }
     py::array dones() const { return dones_; }
     py::array lobby_done() const { return lobby_done_; }
+    py::array terminal_placements() const { return terminal_placements_; }
+    py::array terminal_ranking() const { return terminal_ranking_; }
+    py::array terminal_rounds() const { return terminal_rounds_; }
 
     std::shared_ptr<tft::NativeDecisionContext> native_context(std::size_t index) const {
-        if (index >= contexts_.size())
-            throw py::index_error("lobby index fora do NativeDecisionBatch.");
-        const auto& handle = py::cast<const NativeAuditSnapshotHandle&>(
+        if (index >= size() || contexts_.size() != size())
+            throw py::index_error("Full native audit context is unavailable for this NativeDecisionBatch.");
+        if (!contexts_[index].contains("native_state_snapshot"))
+            throw std::runtime_error("Full native audit context was not captured for this PPO decision batch.");
+        const auto handle = py::cast<NativeAuditSnapshotHandle>(
             contexts_[index]["native_state_snapshot"]);
         return std::make_shared<tft::NativeDecisionContext>(handle.shared_snapshot());
     }
 
-    std::shared_ptr<tft::NativeSpatialContext> native_spatial_context(
-        std::size_t lobby_index, std::size_t player_index
-    ) const {
-        if (lobby_index >= contexts_.size())
-            throw py::index_error("lobby index fora do NativeDecisionBatch.");
-        const auto& handle = py::cast<const NativeAuditSnapshotHandle&>(
-            contexts_[lobby_index]["native_state_snapshot"]);
-        return std::make_shared<tft::NativeSpatialContext>(
-            handle.shared_snapshot(), player_index);
+    std::shared_ptr<NativeDecisionIdentityBatch> decision_identity_batch() const {
+        if (decision_identities_.size() != size())
+            throw std::logic_error("Native decision identity rows are not aligned with lobby count.");
+        return std::make_shared<NativeDecisionIdentityBatch>(decision_identities_);
     }
 
-    py::dict semantic_projection(const py::dict& catalog_map, const std::string& contract_hash) {
-        py::list snapshot_mappings;
-        for (const auto& context : contexts_)
-            snapshot_mappings.append(context["native_state_snapshot"]);
-        return semantic_projection_from_snapshot_mappings(
-            snapshot_mappings, catalog_map, contract_hash,
-            py::cast(shared_from_this()));
+    py::dict semantic_projection(const NativeSemanticCatalog& catalog) {
+        const auto& contract_hash = catalog.semantic_contract_hash();
+        // A NativeDecisionBatch is immutable after construction. Keep the v8
+        // projection pinned to this batch so repeated PPO/input access does not
+        // re-project every player or re-hash identical semantic state.
+        const auto& catalog_fingerprint = catalog.catalog_fingerprint();
+        if (semantic_projection_cached_ &&
+            semantic_projection_contract_hash_ == contract_hash &&
+            semantic_projection_catalog_fingerprint_ == catalog_fingerprint) {
+            return semantic_projection_cache_;
+        }
+
+        if (semantic_carriers_.size() != size())
+            throw std::logic_error("Native semantic carrier rows are not aligned with lobby count.");
+        auto projected = semantic_projection_from_native_carriers(
+            semantic_carriers_.size(),
+            [this](std::size_t lobby_index) -> const tft::SemanticProjectionCarrier& {
+                return *semantic_carriers_[lobby_index];
+            },
+            catalog.entries(), contract_hash);
+        semantic_projection_cache_ = projected;
+        semantic_projection_contract_hash_ = contract_hash;
+        semantic_projection_catalog_fingerprint_ = catalog_fingerprint;
+        semantic_projection_cached_ = true;
+        return projected;
+    }
+
+    py::dict terminal_snapshot(std::size_t index) const {
+        if (kind_ != "step" || index >= size() || contexts_.size() != size())
+            throw py::index_error("terminal snapshot index fora do NativeDecisionBatch de StepResult.");
+        const auto done = lobby_done_.unchecked<1>();
+        if (!done(static_cast<py::ssize_t>(index)))
+            throw std::runtime_error("Requested lobby has no terminal StepResult.");
+        const auto& context = contexts_[index];
+        py::dict result;
+        result["lobby_done"] = true;
+        result["snapshot_kind"] = "step";
+        result["engine_instance_id"] = context["engine_instance_id"];
+        result["episode_id"] = context["episode_id"];
+        result["decision_sequence"] = context["decision_sequence"];
+        result["player_decision_sequences"] = context["player_decision_sequences"];
+        result["round"] = context["round"];
+        result["stage"] = context["stage"];
+        if (context.contains("players"))
+            result["players"] = context["players"];
+        if (context.contains("native_state_snapshot"))
+            result["native_state_snapshot"] = context["native_state_snapshot"];
+        return result;
     }
 
     py::dict lobby_result(std::size_t index) {
-        if (index >= contexts_.size()) throw py::index_error("lobby index fora do NativeDecisionBatch.");
-        py::dict result = contexts_[index];
+        if (index >= size() || contexts_.size() != size())
+            throw py::index_error("Inspection mappings are unavailable for this NativeDecisionBatch.");
+        // Return a shallow copy. Python wrapper adapters may replace the
+        // exposed snapshot handle with a lazy mapping; mutating the shared
+        // context dictionary would corrupt the pinned native batch owner.
+        py::dict result;
+        for (auto item : contexts_[index]) {
+            // The compact semantic carrier is an internal PPO owner. Keep it
+            // pinned in the batch, but do not leak its opaque handle through
+            // the public per-lobby inspection mapping.
+            if (py::cast<std::string>(item.first) ==
+                "native_semantic_projection_carrier") continue;
+            result[item.first] = item.second;
+        }
         const auto owner = py::cast(shared_from_this());
         const auto obs_offset = index * kPlayers * observation_dim_;
         const auto mask_offset = index * kPlayers * mask_width_;
@@ -1452,6 +2092,22 @@ public:
         masks_view.attr("setflags")(false);
         result["observations"] = std::move(observation_view);
         result["action_masks"] = std::move(masks_view);
+        py::dict snapshot_metadata;
+        snapshot_metadata["engine_instance_id"] = result["engine_instance_id"];
+        snapshot_metadata["episode_id"] = result["episode_id"];
+        snapshot_metadata["decision_sequence"] = result["decision_sequence"];
+        snapshot_metadata["player_decision_sequences"] = result["player_decision_sequences"];
+        // Reset batches may expose the authoritative round only through the
+        // native snapshot. Do not index optional flattened compatibility fields.
+        snapshot_metadata["round"] = result.contains("round")
+            ? result["round"] : py::int_(0);
+        snapshot_metadata["stage"] = result.contains("stage")
+            ? result["stage"] : py::int_(1);
+        snapshot_metadata["snapshot_kind"] = snapshot_kinds_.empty()
+            ? kind_ : snapshot_kinds_[index];
+        if (result.contains("native_state_snapshot"))
+            snapshot_metadata["native_state_snapshot"] = result["native_state_snapshot"];
+        result["snapshot_metadata"] = std::move(snapshot_metadata);
         if (kind_ == "step") {
             const auto float_row = [&owner, index](py::array_t<float>& values) {
                 return py::array_t<float>(
@@ -1478,31 +2134,100 @@ public:
             result["placement_rewards"] = std::move(placement_rewards_view);
             result["dones"] = std::move(dones_view);
         }
-        py::dict action_context;
-        action_context["contract_id"] = "tft.engine.action-context";
-        action_context["contract_version"] = 1;
-        action_context["engine_instance_id"] = result["engine_instance_id"];
-        action_context["episode_id"] = result["episode_id"];
-        action_context["decision_sequence"] = result["decision_sequence"];
-        action_context["player_decision_sequences"] = result["player_decision_sequences"];
-        action_context["action_mask_contract_id"] = "tft.action-masks.packed";
-        action_context["action_mask_contract_version"] = 1;
-        action_context["action_mask_layout"] = "type,shop,bench_source,board_target,board_source,board_move_target,bench_move_source,bench_to_board_target,item_inventory,item_component_first,item_component_pair,item_target";
-        action_context["action_masks"] = result["action_masks"];
-        action_context["native_state_snapshot"] = result["native_state_snapshot"];
         if (kind_ == "step") {
-            action_context["action_traces"] = result["action_traces"];
-            action_context["action_outcome_events"] = result["action_outcome_events"];
-            action_context["temporal_events"] = result["temporal_events"];
-            action_context["native_decision_context"] = native_context(index);
+            // Materialize the cold inspection mapping once, then share its
+            // immutable event lists with the rollout-only envelope and the
+            // compatibility top-level fields. The PPO path still consumes
+            // NativeRolloutActionContextBatch directly and never calls here.
+            py::dict inspection_context = action_context(index);
+            py::dict rollout_context;
+            for (const char* key : {
+                "contract_id", "contract_version", "engine_instance_id", "episode_id",
+                "decision_sequence", "player_decision_sequences", "round", "stage",
+                "action_mask_contract_id", "action_mask_contract_version", "action_mask_layout",
+                "action_traces", "action_outcome_events", "temporal_events"
+            }) {
+                rollout_context[key] = inspection_context[key];
+            }
+            result["action_context"] = inspection_context;
+            result["rollout_action_context"] = std::move(rollout_context);
+            result["action_traces"] = inspection_context["action_traces"];
+            result["action_outcome_events"] = inspection_context["action_outcome_events"];
+            result["temporal_events"] = inspection_context["temporal_events"];
         }
-        result["action_context"] = std::move(action_context);
         return result;
     }
 
+    py::list lobby_results() {
+        if (contexts_.size() != size())
+            throw std::runtime_error("Per-lobby inspection mappings were not requested for this native batch.");
+        py::list results;
+        for (std::size_t index = 0; index < size(); ++index)
+            results.append(lobby_result(index));
+        return results;
+    }
+
     py::dict action_context(std::size_t index) {
-        const auto row = lobby_result(index);
-        return py::cast<py::dict>(row["action_context"]);
+        if (index >= size())
+            throw py::index_error("lobby index fora do NativeDecisionBatch.");
+        if (kind_ != "step")
+            throw std::runtime_error("ActionContext exige um NativeDecisionBatch de StepResult.");
+
+        py::dict result = rollout_action_contexts_->to_dict(index);
+        if (contexts_.size() == size() && contexts_[index].contains("native_state_snapshot"))
+            result["native_state_snapshot"] = contexts_[index]["native_state_snapshot"];
+        const auto owner = py::cast(shared_from_this());
+        const auto mask_offset = index * kPlayers * mask_width_;
+        auto masks_view = py::array_t<bool>(
+            {static_cast<py::ssize_t>(kPlayers), static_cast<py::ssize_t>(mask_width_)},
+            {static_cast<py::ssize_t>(mask_width_ * sizeof(bool)), static_cast<py::ssize_t>(sizeof(bool))},
+            action_masks_.data() + mask_offset, owner);
+        masks_view.attr("setflags")(false);
+        result["action_masks"] = std::move(masks_view);
+        return result;
+    }
+
+    py::dict rollout_action_context(std::size_t index) const {
+        if (kind_ != "step" || !rollout_action_contexts_)
+            throw py::index_error("lobby index fora do NativeDecisionBatch de StepResult.");
+        return rollout_action_contexts_->to_dict(index);
+    }
+
+    std::shared_ptr<NativeRolloutActionContextBatch> rollout_action_context_batch() const {
+        if (kind_ != "step" || !rollout_action_contexts_)
+            throw std::runtime_error("Rollout action contexts require a StepResult batch.");
+        return rollout_action_contexts_;
+    }
+
+    // One aggregate boundary for policy inputs and the complete auxiliary
+    // decision context. Numeric carriers remain pinned views; cold-path
+    // context handles retain their native snapshot ownership.
+    py::dict ppo_input(const NativeSemanticCatalog& catalog) {
+        py::dict result;
+        result["contract_id"] = "tft.native-ppo-input";
+        result["contract_version"] = 2;
+        result["kind"] = kind_;
+        result["observations"] = observations_;
+        result["action_masks"] = action_masks_;
+        result["semantic_projection"] = semantic_projection(catalog);
+
+        // The indexed owner retains only compact per-lobby records; it does
+        // not retain this batch or its full native snapshots.
+        if (kind_ == "step")
+            result["rollout_action_contexts"] = rollout_action_context_batch();
+        // PPO receives only compact lobby identity. When audit capture is enabled,
+        // immutable inspection contexts remain available on the cold path;
+        // otherwise no full snapshot is allocated or pinned by this batch.
+        result["decision_identities"] = decision_identity_batch();
+        if (kind_ == "step") {
+            result["rewards"] = rewards_;
+            result["action_rewards"] = action_rewards_;
+            result["combat_rewards"] = combat_rewards_;
+            result["placement_rewards"] = placement_rewards_;
+            result["dones"] = dones_;
+            result["lobby_done"] = lobby_done_;
+        }
+        return result;
     }
 
 private:
@@ -1556,11 +2281,24 @@ private:
             placement_rewards_.attr("setflags")(false);
             dones_.attr("setflags")(false);
             lobby_done_.attr("setflags")(false);
+            terminal_placements_.attr("setflags")(false);
+            terminal_ranking_.attr("setflags")(false);
+            terminal_rounds_.attr("setflags")(false);
         }
     }
 
     std::string kind_;
+    bool semantic_projection_cached_{false};
+    std::string semantic_projection_contract_hash_;
+    std::string semantic_projection_catalog_fingerprint_;
+    py::dict semantic_projection_cache_;
     std::vector<py::dict> contexts_;
+    std::vector<std::shared_ptr<const tft::SemanticProjectionCarrier>> semantic_carriers_;
+    // Compact identity is captured from ResetResult/StepResult at publication,
+    // independently of the full immutable AuditSnapshot retained for inspection.
+    std::vector<NativeDecisionIdentity> decision_identities_;
+    std::shared_ptr<NativeRolloutActionContextBatch> rollout_action_contexts_;
+    std::vector<std::string> snapshot_kinds_;
     std::size_t observation_dim_{0};
     std::size_t mask_width_{0};
     py::array_t<float> observations_;
@@ -1571,13 +2309,97 @@ private:
     py::array_t<float> placement_rewards_;
     py::array_t<bool> dones_;
     py::array_t<bool> lobby_done_;
+    py::array_t<std::int32_t> terminal_placements_;
+    py::array_t<std::int32_t> terminal_ranking_;
+    py::array_t<std::int32_t> terminal_rounds_;
 };
 
-// Native sequential owner of independent complete-lobby Engines.
+
+class NativeAutoResetBatch {
+public:
+    NativeAutoResetBatch(std::shared_ptr<NativeDecisionBatch> transition,
+        std::shared_ptr<NativeDecisionBatch> next_state)
+        : transition_(std::move(transition)), next_state_(std::move(next_state)) {
+        if (!transition_ || !next_state_ || transition_->kind() != "step"
+            || next_state_->kind() != "next_state" || transition_->size() != next_state_->size())
+            throw std::invalid_argument("NativeAutoResetBatch received incompatible carriers.");
+    }
+    std::size_t size() const noexcept { return transition_->size(); }
+    const std::string& kind() const noexcept { return transition_->kind(); }
+    std::size_t observation_dim() const noexcept { return next_state_->observation_dim(); }
+    std::size_t mask_width() const noexcept { return next_state_->mask_width(); }
+    py::array observations() const { return next_state_->observations(); }
+    py::array action_masks() const { return next_state_->action_masks(); }
+    py::array rewards() const { return transition_->rewards(); }
+    py::array action_rewards() const { return transition_->action_rewards(); }
+    py::array combat_rewards() const { return transition_->combat_rewards(); }
+    py::array placement_rewards() const { return transition_->placement_rewards(); }
+    py::array dones() const { return transition_->dones(); }
+    py::array lobby_done() const { return transition_->lobby_done(); }
+    py::array terminal_placements() const { return transition_->terminal_placements(); }
+    py::array terminal_ranking() const { return transition_->terminal_ranking(); }
+    py::array terminal_rounds() const { return transition_->terminal_rounds(); }
+    std::shared_ptr<NativeDecisionBatch> transition() const { return transition_; }
+    std::shared_ptr<NativeDecisionBatch> next_state() const { return next_state_; }
+    py::dict semantic_projection(const NativeSemanticCatalog& catalog) {
+        return next_state_->semantic_projection(catalog);
+    }
+    std::shared_ptr<tft::NativeDecisionContext> native_context(std::size_t lobby) const {
+        return next_state_->native_context(lobby);
+    }
+    py::dict action_context(std::size_t lobby) { return transition_->action_context(lobby); }
+    py::dict rollout_action_context(std::size_t lobby) { return transition_->rollout_action_context(lobby); }
+    py::dict ppo_input(const NativeSemanticCatalog& catalog) {
+        py::dict result = next_state_->ppo_input(catalog);
+        result["kind"] = "step";
+        result["rollout_action_contexts"] = transition_->rollout_action_context_batch();
+        result["rewards"] = transition_->rewards();
+        result["action_rewards"] = transition_->action_rewards();
+        result["combat_rewards"] = transition_->combat_rewards();
+        result["placement_rewards"] = transition_->placement_rewards();
+        result["dones"] = transition_->dones();
+        result["lobby_done"] = transition_->lobby_done();
+        return result;
+    }
+    py::dict terminal_snapshot(std::size_t lobby) const {
+        return transition_->terminal_snapshot(lobby);
+    }
+    py::dict lobby_result(std::size_t lobby) {
+        py::dict result = transition_->lobby_result(lobby);
+        py::dict next = next_state_->lobby_result(lobby);
+        result["observations"] = next["observations"];
+        result["action_masks"] = next["action_masks"];
+        result["step_result_snapshot"] = result["snapshot_metadata"];
+        result["next_snapshot"] = next["snapshot_metadata"];
+        result.attr("pop")("snapshot_metadata");
+        return result;
+    }
+    py::list lobby_results() {
+        py::list result;
+        for (std::size_t lobby = 0; lobby < size(); ++lobby) result.append(lobby_result(lobby));
+        return result;
+    }
+private:
+    std::shared_ptr<NativeDecisionBatch> transition_;
+    std::shared_ptr<NativeDecisionBatch> next_state_;
+};
+
+// Native owner of independent complete-lobby Engines. Worker tasks are
+// restricted to C++ Engine state; Python parsing and carrier construction stay
+// on the calling thread with the GIL held.
+std::size_t resolve_lobby_worker_count(std::size_t lobby_count, std::size_t requested) {
+    if (lobby_count == 0) return 1;
+    if (requested != 0) return std::max<std::size_t>(1, std::min({lobby_count, requested, std::size_t{64}}));
+    const auto hardware = static_cast<std::size_t>(std::thread::hardware_concurrency());
+    return std::max<std::size_t>(1, std::min({lobby_count, hardware == 0 ? std::size_t{1} : hardware, std::size_t{8}}));
+}
+
 class NativeLobbyBatchManager {
 public:
     NativeLobbyBatchManager(std::size_t lobby_count, std::uint64_t base_seed,
-        const std::string& catalog_path, const std::string& item_catalog_path) {
+        const std::string& catalog_path, const std::string& item_catalog_path,
+        std::size_t worker_count = 0)
+        : workers_(resolve_lobby_worker_count(lobby_count, worker_count)) {
         if (lobby_count == 0) throw std::invalid_argument("lobby_count deve ser maior que zero.");
         if (lobby_count - 1 > std::numeric_limits<std::uint64_t>::max() - base_seed)
             throw std::overflow_error("Seeds independentes excedem uint64.");
@@ -1588,7 +2410,7 @@ public:
     }
     ~NativeLobbyBatchManager() { close(); }
 
-    std::shared_ptr<NativeDecisionBatch> reset(py::object seed) {
+    std::shared_ptr<NativeDecisionBatch> reset(py::object seed, bool capture_audit_snapshot = true) {
         ensure_open();
         has_reset_ = false;
         std::optional<std::uint64_t> base_seed;
@@ -1602,64 +2424,152 @@ public:
             if (engines_.size() - 1 > std::numeric_limits<std::uint64_t>::max() - *base_seed)
                 throw py::value_error("Offsets de seed por lobby excedem uint64.");
         }
-        std::vector<tft::ResetResult> results;
-        results.reserve(engines_.size());
-        for (std::size_t i = 0; i < engines_.size(); ++i) {
-            std::optional<std::uint64_t> lobby_seed;
-            if (base_seed) lobby_seed = *base_seed + static_cast<std::uint64_t>(i);
-            results.push_back(engines_[i]->reset(lobby_seed));
+        try {
+            std::vector<std::optional<tft::ResetResult>> indexed_results(engines_.size());
+            std::vector<std::exception_ptr> failures(engines_.size());
+            for_each_lobby([&](std::size_t lobby) {
+                try {
+                    std::optional<std::uint64_t> lobby_seed;
+                    if (base_seed) lobby_seed = *base_seed + static_cast<std::uint64_t>(lobby);
+                    indexed_results[lobby].emplace(
+                        engines_[lobby]->reset(lobby_seed, capture_audit_snapshot));
+                } catch (...) {
+                    failures[lobby] = std::current_exception();
+                }
+            });
+            rethrow_first_failure(failures);
+            std::vector<tft::ResetResult> results;
+            results.reserve(indexed_results.size());
+            for (auto& result : indexed_results) {
+                if (!result) throw std::runtime_error("Worker terminou sem publicar ResetResult.");
+                results.push_back(std::move(*result));
+            }
+            auto batch = std::make_shared<NativeDecisionBatch>(std::move(results));
+            has_reset_ = true;
+            return batch;
+        } catch (...) {
+            has_reset_ = false;
+            throw;
         }
-        has_reset_ = true;
-        try { return std::make_shared<NativeDecisionBatch>(std::move(results)); }
-        catch (...) { has_reset_ = false; throw; }
     }
 
-    std::shared_ptr<NativeDecisionBatch> step(const std::vector<std::vector<std::vector<std::int32_t>>>& batch_actions) {
+    std::shared_ptr<NativeDecisionBatch> step(const std::vector<std::vector<std::vector<std::int32_t>>>& batch_actions, bool capture_audit_snapshot = true) {
         ensure_open();
         if (!has_reset_) throw std::runtime_error("Execute reset() antes de step().");
         if (batch_actions.size() != engines_.size())
             throw py::value_error("actions deve conter exatamente uma entrada por lobby.");
-        std::vector<tft::StepResult> results;
-        results.reserve(engines_.size());
+        std::vector<std::array<tft::PlayerAction, tft::kPlayersPerLobby>> parsed_actions(engines_.size());
         try {
             for (std::size_t lobby = 0; lobby < engines_.size(); ++lobby) {
                 const auto& raw = batch_actions[lobby];
                 if (raw.size() != tft::kPlayersPerLobby)
                     throw py::value_error("Cada lobby deve conter exatamente 8 jogadores.");
-                std::array<tft::PlayerAction, tft::kPlayersPerLobby> actions{};
                 for (std::size_t player = 0; player < tft::kPlayersPerLobby; ++player) {
                     if (raw[player].size() != tft::kActionComponents)
                         throw py::value_error("Cada acao deve conter exatamente 6 componentes.");
                     for (std::size_t component = 0; component < tft::kActionComponents; ++component)
-                        actions[player].values[component] = raw[player][component];
+                        parsed_actions[lobby][player].values[component] = raw[player][component];
                 }
-                results.push_back(engines_[lobby]->step(actions));
             }
+            auto results = execute_steps(parsed_actions, capture_audit_snapshot);
+            return std::make_shared<NativeDecisionBatch>(std::move(results));
         } catch (...) {
             has_reset_ = false;
             throw;
         }
-        try { return std::make_shared<NativeDecisionBatch>(std::move(results)); }
-        catch (...) { has_reset_ = false; throw; }
     }
 
-    py::dict semantic_projection_from_snapshots(
-        const py::sequence& lobby_envelopes,
-        const py::dict& catalog_map,
-        const std::string& contract_hash
-    ) const {
-        py::list snapshot_mappings;
-        for (py::ssize_t lobby = 0; lobby < py::len(lobby_envelopes); ++lobby) {
-            py::object envelope = py::reinterpret_borrow<py::object>(lobby_envelopes[lobby]);
-            if (!py::isinstance<py::dict>(envelope))
-                throw py::type_error("each semantic lobby snapshot must be a mapping");
-            py::dict row = py::reinterpret_borrow<py::dict>(envelope);
-            if (!row.contains("native_state_snapshot"))
-                throw py::value_error("lobby snapshot is missing native_state_snapshot");
-            snapshot_mappings.append(row["native_state_snapshot"]);
+    std::shared_ptr<NativeDecisionBatch> step_array(const py::array& batch_actions, bool capture_audit_snapshot = true) {
+        ensure_open();
+        if (!has_reset_) throw std::runtime_error("Execute reset() antes de step_array().");
+        if (batch_actions.ndim() != 3
+            || static_cast<std::size_t>(batch_actions.shape(0)) != engines_.size()
+            || batch_actions.shape(1) != static_cast<py::ssize_t>(tft::kPlayersPerLobby)
+            || batch_actions.shape(2) != static_cast<py::ssize_t>(tft::kActionComponents)) {
+            throw py::value_error("actions deve ter shape [lobby, 8, 6].");
         }
-        return semantic_projection_from_snapshot_mappings(
-            snapshot_mappings, catalog_map, contract_hash);
+        if (!(batch_actions.flags() & py::array::c_style))
+            throw py::value_error("actions deve ser um array C-contiguous.");
+        const bool is_int64 = batch_actions.dtype().is(py::dtype::of<std::int64_t>());
+        const bool is_int32 = batch_actions.dtype().is(py::dtype::of<std::int32_t>());
+        if (!is_int64 && !is_int32)
+            throw py::type_error("actions deve usar dtype int64 ou int32 sem conversao implicita.");
+
+        const auto buffer = batch_actions.request();
+        const auto* values64 = is_int64
+            ? static_cast<const std::int64_t*>(buffer.ptr) : nullptr;
+        const auto* values32 = is_int32
+            ? static_cast<const std::int32_t*>(buffer.ptr) : nullptr;
+        const auto value_at = [&](std::size_t offset) -> std::int32_t {
+            const std::int64_t value = is_int64
+                ? values64[offset] : static_cast<std::int64_t>(values32[offset]);
+            if (value < std::numeric_limits<std::int32_t>::min()
+                || value > std::numeric_limits<std::int32_t>::max()) {
+                throw py::value_error("action component excede o intervalo int32.");
+            }
+            return static_cast<std::int32_t>(value);
+        };
+
+        std::vector<std::array<tft::PlayerAction, tft::kPlayersPerLobby>> parsed_actions(engines_.size());
+        try {
+            for (std::size_t lobby = 0; lobby < engines_.size(); ++lobby) {
+                for (std::size_t player = 0; player < tft::kPlayersPerLobby; ++player) {
+                    const auto row = (lobby * tft::kPlayersPerLobby + player) * tft::kActionComponents;
+                    for (std::size_t component = 0; component < tft::kActionComponents; ++component)
+                        parsed_actions[lobby][player].values[component] = value_at(row + component);
+                }
+            }
+            auto results = execute_steps(parsed_actions, capture_audit_snapshot);
+            return std::make_shared<NativeDecisionBatch>(std::move(results));
+        } catch (...) {
+            has_reset_ = false;
+            throw;
+        }
+    }
+
+    std::shared_ptr<NativeAutoResetBatch> step_array_autoreset(const py::array& batch_actions, bool capture_audit_snapshot = true) {
+        auto transition = step_array(batch_actions, capture_audit_snapshot);
+        const auto done_array = py::cast<py::array_t<bool>>(transition->lobby_done());
+        const auto* done_values = done_array.data();
+        std::vector<std::uint8_t> terminal_rows(engines_.size(), 0);
+        std::vector<std::optional<tft::ResetResult>> reset_results(engines_.size());
+        try {
+            std::vector<std::exception_ptr> failures(engines_.size());
+            for (std::size_t lobby = 0; lobby < engines_.size(); ++lobby)
+                terminal_rows[lobby] = done_values[lobby] ? 1 : 0;
+            const bool has_terminal_lobbies = std::any_of(
+                terminal_rows.begin(), terminal_rows.end(),
+                [](std::uint8_t value) { return value != 0; });
+            if (has_terminal_lobbies) {
+                for_each_lobby([&](std::size_t lobby) {
+                    if (!terminal_rows[lobby]) return;
+                    try {
+                        reset_results[lobby] = engines_[lobby]->reset(
+                            std::nullopt, capture_audit_snapshot);
+                    } catch (...) {
+                        failures[lobby] = std::current_exception();
+                    }
+                });
+                rethrow_first_failure(failures);
+            }
+            auto next_state = std::make_shared<NativeDecisionBatch>(
+                *transition, std::move(reset_results), terminal_rows);
+            return std::make_shared<NativeAutoResetBatch>(std::move(transition), std::move(next_state));
+        } catch (...) {
+            has_reset_ = false;
+            throw;
+        }
+    }
+
+    py::dict anti_loop_metrics() const {
+        ensure_open();
+        std::array<tft::AntiLoopMetrics, tft::kPlayersPerLobby> aggregate{};
+        for (const auto& engine : engines_) {
+            const auto lobby_metrics = engine->get_anti_loop_metrics();
+            for (std::size_t player = 0; player < tft::kPlayersPerLobby; ++player)
+                accumulate_anti_loop_metrics(aggregate[player], lobby_metrics[player]);
+        }
+        return anti_loop_to_dict(aggregate);
     }
 
     TFTEngine& engine(std::size_t index) {
@@ -1675,8 +2585,10 @@ public:
         for (const auto& engine : engines_) ids.push_back(engine->engine_instance_id());
         return ids;
     }
+    std::size_t worker_count() const noexcept { return workers_.worker_count(); }
     void close() noexcept {
         if (closed_) return;
+        workers_.shutdown();
         for (auto& engine : engines_) if (engine) {
             try { engine->close(); } catch (...) {}
         }
@@ -1684,10 +2596,53 @@ public:
         has_reset_ = false;
     }
 private:
+    template <typename Function>
+    void for_each_lobby(Function&& function) {
+        const bool sidecar_requires_serial = std::any_of(
+            engines_.begin(), engines_.end(),
+            [](const auto& engine) { return engine->has_strategic_audit_sidecar(); });
+        if (sidecar_requires_serial) {
+            for (std::size_t lobby = 0; lobby < engines_.size(); ++lobby) function(lobby);
+        } else {
+            workers_.parallel_for(engines_.size(), std::forward<Function>(function));
+        }
+    }
+
+    static void rethrow_first_failure(const std::vector<std::exception_ptr>& failures) {
+        for (const auto& failure : failures) {
+            if (failure) std::rethrow_exception(failure);
+        }
+    }
+
+    std::vector<tft::StepResult> execute_steps(
+        const std::vector<std::array<tft::PlayerAction, tft::kPlayersPerLobby>>& actions,
+        bool capture_audit_snapshot
+    ) {
+        std::vector<std::optional<tft::StepResult>> indexed_results(engines_.size());
+        std::vector<std::exception_ptr> failures(engines_.size());
+        for_each_lobby([&](std::size_t lobby) {
+            try {
+                indexed_results[lobby].emplace(
+                    engines_[lobby]->step(actions[lobby], false, false, capture_audit_snapshot));
+            } catch (...) {
+                failures[lobby] = std::current_exception();
+            }
+        });
+        rethrow_first_failure(failures);
+        std::vector<tft::StepResult> results;
+        results.reserve(indexed_results.size());
+        for (auto& result : indexed_results) {
+            if (!result) throw std::runtime_error("Worker terminou sem publicar StepResult.");
+            results.push_back(std::move(*result));
+        }
+        return results;
+    }
+
     void ensure_open() const {
         if (closed_) throw std::runtime_error("LobbyBatchManager ja foi encerrado.");
     }
     std::vector<std::unique_ptr<TFTEngine>> engines_;
+    tft::NativeWorkerPool workers_;
     bool has_reset_{false};
     bool closed_{false};
 };
@@ -1773,6 +2728,10 @@ PYBIND11_MODULE(tft_engine, module) {
              py::arg("field"), py::arg("default_value") = py::none())
         .def("__getitem__", &NativeAuditSnapshotHandle::item)
         .def("combat_events", &NativeAuditSnapshotHandle::combat_events, py::arg("field"));
+    // Internal owner used only by NativeDecisionBatch; PPO accesses the
+    // carrier through the native batch projection, never through Python fields.
+    py::class_<NativeSemanticProjectionCarrierHandle>(
+        module, "_NativeSemanticProjectionCarrierHandle");
 
     py::class_<TFTEngine>(module, "TFTLobby")
         .def(
@@ -2030,29 +2989,39 @@ PYBIND11_MODULE(tft_engine, module) {
             result.attr("setflags")(false); return result;
         })
         .def_property_readonly("unit_uuids", [](const tft::NativeSpatialContext& context) {
-            py::list result; for (const auto& value : context.uuid_buffer()) result.append(value);
+            py::list result; for (const auto& unit : context.metrics().board) result.append(unit.uuid);
             return result;
         })
         .def_property_readonly("champion_ids", [](const tft::NativeSpatialContext& context) {
-            py::list result; for (const auto& value : context.champion_id_buffer()) result.append(value);
+            py::list result; for (const auto& unit : context.metrics().board) result.append(unit.champion_id);
             return result;
         })
         .def_property_readonly("unit_traits", [](const tft::NativeSpatialContext& context) {
             py::list result;
-            for (const auto& traits : context.trait_buffer()) result.append(py::cast(traits));
+            for (const auto& unit : context.metrics().board) result.append(py::cast(unit.trait_names));
             return result;
         })
-        .def_property_readonly("relations", [](const tft::NativeSpatialContext& context) {
-            py::array_t<std::int32_t> result(py::array::ShapeContainer{
-                static_cast<py::ssize_t>(context.relations().size()), static_cast<py::ssize_t>(3)});
-            auto out = result.mutable_unchecked<2>();
-            for (std::size_t i = 0; i < context.relations().size(); ++i) {
-                const auto& relation = context.relations()[i];
-                out(static_cast<py::ssize_t>(i), 0) = relation.source_slot;
-                out(static_cast<py::ssize_t>(i), 1) = relation.target_slot;
-                out(static_cast<py::ssize_t>(i), 2) = static_cast<std::int32_t>(relation.kind);
-            }
-            result.attr("setflags")(false); return result;
+        .def_property_readonly("relations", [](std::shared_ptr<tft::NativeSpatialContext> context) {
+            // NativeSpatialRelation is exactly three contiguous int32 fields.
+            // Expose the existing immutable vector directly; the Python array
+            // retains the context as its owner and therefore cannot outlive it.
+            static_assert(sizeof(tft::NativeSpatialRelation) == 3 * sizeof(std::int32_t));
+            static_assert(offsetof(tft::NativeSpatialRelation, source_slot) == 0);
+            static_assert(offsetof(tft::NativeSpatialRelation, target_slot) == sizeof(std::int32_t));
+            static_assert(offsetof(tft::NativeSpatialRelation, kind) == 2 * sizeof(std::int32_t));
+            const auto& values = context->relations();
+            const auto* data = values.empty()
+                ? context->empty_relations_data()
+                : reinterpret_cast<const std::int32_t*>(values.data());
+            py::array_t<std::int32_t> result(
+                {static_cast<py::ssize_t>(values.size()), static_cast<py::ssize_t>(3)},
+                {static_cast<py::ssize_t>(3 * sizeof(std::int32_t)),
+                 static_cast<py::ssize_t>(sizeof(std::int32_t))},
+                data,
+                py::cast(context)
+            );
+            result.attr("setflags")(false);
+            return result;
         })
         .def_property_readonly("board_metrics", [](const tft::NativeSpatialContext& context) {
             const auto& p = context.metrics(); py::dict result;
@@ -2125,6 +3094,9 @@ PYBIND11_MODULE(tft_engine, module) {
             return result;
         }, py::arg("player_index"))
         .def_property_readonly("player_count", &tft::NativeDecisionContext::player_count)
+        .def("spatial_context", [](std::shared_ptr<tft::NativeDecisionContext> context, std::size_t player_index) {
+            return std::make_shared<tft::NativeSpatialContext>(context->snapshot_owner(), player_index);
+        }, py::arg("player_index"))
         .def_property_readonly("temporal_history_availability", &tft::NativeDecisionContext::temporal_history_availability)
         .def_property_readonly("temporal_events", [](const tft::NativeDecisionContext& context) {
             py::list result;
@@ -2212,20 +3184,42 @@ PYBIND11_MODULE(tft_engine, module) {
         .def("player_sequence_availability", &tft::NativeDecisionContext::player_sequence_availability)
         .def("strategic_availability", &tft::NativeDecisionContext::strategic_availability)
         .def("item_inventory_availability", &tft::NativeDecisionContext::item_inventory_availability)
-        .def("pending_anvil_availability", &tft::NativeDecisionContext::pending_anvil_availability)
-        .def("trait_counts", [](const tft::NativeDecisionContext& context, std::size_t player_index) {
-            py::list result;
-            for (const auto& trait : context.trait_counts(player_index)) {
-                py::dict row;
-                row["trait_id"] = trait.trait_id;
-                row["board_count"] = trait.board_count;
-                row["bench_count"] = trait.bench_count;
-                row["board_bench_count"] = trait.board_bench_count;
-                row["item_granted_availability"] = trait.item_granted_availability;
-                result.append(std::move(row));
-            }
-            return result;
-        }, py::arg("player_index"));
+        .def("pending_anvil_availability", &tft::NativeDecisionContext::pending_anvil_availability);
+
+    py::class_<NativeDecisionIdentity>(module, "NativeDecisionIdentity")
+        .def_readonly("engine_instance_id", &NativeDecisionIdentity::engine_instance_id)
+        .def_readonly("episode_id", &NativeDecisionIdentity::episode_id)
+        .def_readonly("snapshot_sequence", &NativeDecisionIdentity::snapshot_sequence)
+        .def_readonly("player_count", &NativeDecisionIdentity::player_count);
+    py::class_<NativeDecisionIdentityBatch, std::shared_ptr<NativeDecisionIdentityBatch>>(
+        module, "NativeDecisionIdentityBatch")
+        .def("__len__", &NativeDecisionIdentityBatch::size)
+        .def("__getitem__", &NativeDecisionIdentityBatch::at,
+            py::arg("lobby_index"), py::return_value_policy::reference_internal);
+
+    py::class_<NativeRolloutActionContextBatch, std::shared_ptr<NativeRolloutActionContextBatch>>(
+        module, "NativeRolloutActionContextBatch")
+        .def("__len__", &NativeRolloutActionContextBatch::size)
+        .def("validate_for_rollout", &NativeRolloutActionContextBatch::validate_for_rollout)
+        .def("trace_count", &NativeRolloutActionContextBatch::trace_count, py::arg("lobby_index"))
+        .def("outcome_count", &NativeRolloutActionContextBatch::outcome_count, py::arg("lobby_index"))
+        .def("temporal_count", &NativeRolloutActionContextBatch::temporal_count, py::arg("lobby_index"))
+        .def("engine_instance_id", &NativeRolloutActionContextBatch::engine_instance_id, py::arg("lobby_index"))
+        .def("episode_id", &NativeRolloutActionContextBatch::episode_id, py::arg("lobby_index"))
+        .def("round", &NativeRolloutActionContextBatch::round, py::arg("lobby_index"))
+        .def("__getitem__", &NativeRolloutActionContextBatch::to_dict, py::arg("lobby_index"));
+
+    py::class_<NativeSemanticIdentityRows, std::shared_ptr<NativeSemanticIdentityRows>>(module, "NativeSemanticIdentityRows")
+        .def("__len__", &NativeSemanticIdentityRows::size)
+        .def("__getitem__", &NativeSemanticIdentityRows::at);
+    py::class_<NativeSemanticEntityIdentityRows, std::shared_ptr<NativeSemanticEntityIdentityRows>>(module, "NativeSemanticEntityIdentityRows")
+        .def("__len__", &NativeSemanticEntityIdentityRows::size)
+        .def("__getitem__", &NativeSemanticEntityIdentityRows::at);
+    py::class_<NativeSemanticCatalog, std::shared_ptr<NativeSemanticCatalog>>(module, "NativeSemanticCatalog")
+        .def(py::init<const py::dict&, const std::string&, const std::string&>(),
+            py::arg("catalog_map"), py::arg("catalog_fingerprint"), py::arg("semantic_contract_hash"))
+        .def_property_readonly("catalog_fingerprint", &NativeSemanticCatalog::catalog_fingerprint)
+        .def_property_readonly("semantic_contract_hash", &NativeSemanticCatalog::semantic_contract_hash);
 
     py::class_<NativeDecisionBatch, std::shared_ptr<NativeDecisionBatch>>(module, "NativeDecisionBatch")
         .def_property_readonly("contract_id", [](const NativeDecisionBatch&) { return "tft.native-decision-batch"; })
@@ -2248,25 +3242,71 @@ PYBIND11_MODULE(tft_engine, module) {
         .def_property_readonly("placement_rewards", &NativeDecisionBatch::placement_rewards)
         .def_property_readonly("dones", &NativeDecisionBatch::dones)
         .def_property_readonly("lobby_done", &NativeDecisionBatch::lobby_done)
+        .def_property_readonly("terminal_placements", &NativeDecisionBatch::terminal_placements)
+        .def_property_readonly("terminal_ranking", &NativeDecisionBatch::terminal_ranking)
+        .def_property_readonly("terminal_rounds", &NativeDecisionBatch::terminal_rounds)
         .def("lobby_result", &NativeDecisionBatch::lobby_result, py::arg("index"))
+        .def_property_readonly("lobby_results", &NativeDecisionBatch::lobby_results)
         .def("action_context", &NativeDecisionBatch::action_context, py::arg("lobby_index"))
-        .def("semantic_projection", &NativeDecisionBatch::semantic_projection, py::arg("catalog_map"), py::arg("contract_hash"))
+        .def("semantic_projection", &NativeDecisionBatch::semantic_projection, py::arg("catalog"))
+        .def("ppo_input", &NativeDecisionBatch::ppo_input, py::arg("catalog"))
         .def("native_context", &NativeDecisionBatch::native_context, py::arg("lobby_index"))
-        .def("native_spatial_context", &NativeDecisionBatch::native_spatial_context,
-             py::arg("lobby_index"), py::arg("player_index"))
         .def("__len__", &NativeDecisionBatch::size)
         .def("__getitem__", &NativeDecisionBatch::lobby_result);
 
+    py::class_<NativeAutoResetBatch, std::shared_ptr<NativeAutoResetBatch>>(module, "NativeAutoResetBatch")
+        .def_property_readonly("contract_id", [](const NativeAutoResetBatch&) { return "tft.native-auto-reset-batch"; })
+        .def_property_readonly("contract_version", [](const NativeAutoResetBatch&) { return 1; })
+        .def_property_readonly("kind", &NativeAutoResetBatch::kind)
+        .def_property_readonly("lobby_count", &NativeAutoResetBatch::size)
+        .def_property_readonly("players_per_lobby", [](const NativeAutoResetBatch&) { return NativeDecisionBatch::kPlayers; })
+        .def_property_readonly("observation_dim", &NativeAutoResetBatch::observation_dim)
+        .def_property_readonly("action_mask_width", &NativeAutoResetBatch::mask_width)
+        .def_property_readonly("action_context_contract_id", [](const NativeAutoResetBatch&) { return "tft.engine.action-context"; })
+        .def_property_readonly("action_context_contract_version", [](const NativeAutoResetBatch&) { return 1; })
+        .def_property_readonly("action_mask_contract_id", [](const NativeAutoResetBatch&) { return "tft.action-masks.packed"; })
+        .def_property_readonly("action_mask_contract_version", [](const NativeAutoResetBatch&) { return 1; })
+        .def_property_readonly("observations", &NativeAutoResetBatch::observations)
+        .def_property_readonly("action_masks", &NativeAutoResetBatch::action_masks)
+        .def_property_readonly("rewards", &NativeAutoResetBatch::rewards)
+        .def_property_readonly("action_rewards", &NativeAutoResetBatch::action_rewards)
+        .def_property_readonly("combat_rewards", &NativeAutoResetBatch::combat_rewards)
+        .def_property_readonly("placement_rewards", &NativeAutoResetBatch::placement_rewards)
+        .def_property_readonly("dones", &NativeAutoResetBatch::dones)
+        .def_property_readonly("lobby_done", &NativeAutoResetBatch::lobby_done)
+        .def_property_readonly("terminal_placements", &NativeAutoResetBatch::terminal_placements)
+        .def_property_readonly("terminal_ranking", &NativeAutoResetBatch::terminal_ranking)
+        .def_property_readonly("terminal_rounds", &NativeAutoResetBatch::terminal_rounds)
+        .def_property_readonly("transition", &NativeAutoResetBatch::transition)
+        .def_property_readonly("next_state", &NativeAutoResetBatch::next_state)
+        .def("lobby_result", &NativeAutoResetBatch::lobby_result, py::arg("index"))
+        .def("terminal_snapshot", &NativeAutoResetBatch::terminal_snapshot, py::arg("index"))
+        .def_property_readonly("lobby_results", &NativeAutoResetBatch::lobby_results)
+        .def("action_context", &NativeAutoResetBatch::action_context, py::arg("lobby_index"))
+        .def("rollout_action_context", &NativeAutoResetBatch::rollout_action_context, py::arg("lobby_index"))
+        .def("semantic_projection", &NativeAutoResetBatch::semantic_projection, py::arg("catalog"))
+        .def("ppo_input", &NativeAutoResetBatch::ppo_input, py::arg("catalog"))
+        .def("native_context", &NativeAutoResetBatch::native_context, py::arg("lobby_index"))
+        .def("__len__", &NativeAutoResetBatch::size)
+        .def("__getitem__", &NativeAutoResetBatch::lobby_result);
+
     py::class_<NativeLobbyBatchManager>(module, "LobbyBatchManager")
-        .def(py::init<std::size_t, std::uint64_t, const std::string&, const std::string&>(),
+        .def(py::init<std::size_t, std::uint64_t, const std::string&, const std::string&, std::size_t>(),
             py::arg("lobby_count"), py::arg("base_seed") = 0,
-            py::arg("catalog_path") = "", py::arg("item_catalog_path") = "")
-        .def("reset", &NativeLobbyBatchManager::reset, py::arg("seed") = py::none())
+            py::arg("catalog_path") = "", py::arg("item_catalog_path") = "",
+            py::arg("worker_count") = 0)
+        .def("reset", &NativeLobbyBatchManager::reset, py::arg("seed") = py::none(),
+             py::arg("capture_audit_snapshot") = true)
         .def("engine", &NativeLobbyBatchManager::engine, py::arg("index"), py::return_value_policy::reference_internal)
-        .def("step", &NativeLobbyBatchManager::step, py::arg("actions"))
-        .def("semantic_projection_from_snapshots", &NativeLobbyBatchManager::semantic_projection_from_snapshots,
-            py::arg("lobby_snapshots"), py::arg("catalog_map"), py::arg("contract_hash"))
+        .def("step", &NativeLobbyBatchManager::step, py::arg("actions"),
+             py::arg("capture_audit_snapshot") = true)
+        .def("step_array", &NativeLobbyBatchManager::step_array, py::arg("actions"),
+             py::arg("capture_audit_snapshot") = true)
+        .def("step_array_autoreset", &NativeLobbyBatchManager::step_array_autoreset, py::arg("actions"),
+             py::arg("capture_audit_snapshot") = true)
+        .def("anti_loop_metrics", &NativeLobbyBatchManager::anti_loop_metrics)
         .def_property_readonly("lobby_count", &NativeLobbyBatchManager::lobby_count)
+        .def_property_readonly("worker_count", &NativeLobbyBatchManager::worker_count)
         .def_property_readonly("engine_instance_ids", &NativeLobbyBatchManager::engine_instance_ids)
         .def("close", &NativeLobbyBatchManager::close);
 

@@ -115,8 +115,13 @@ for field in (
     "opportunity_cost_available",
 ):
     assert field in semantic
-assert "build_semantic_batch(" in trainer
+assert "build_semantic_batch(" not in trainer
+assert "def project_semantic_batch(" not in trainer
+assert "NativePPOInputBatch.from_native_payload" in trainer
+assert "current_ppo_input = next_ppo_input" in trainer
+assert "native_metadata=native_transition_metadata" in trainer
 assert "semantic_state=semantic_state" in trainer
-assert "semantic_state=next_semantic_state" in trainer
+assert "next_ppo_input = NativePPOInputBatch.from_" in trainer
+assert "get_value(native_input=next_ppo_input)" in trainer
 
 print("native strategic evidence architecture checks passed")

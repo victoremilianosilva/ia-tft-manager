@@ -188,6 +188,10 @@ struct CombatResult
 
     std::uint64_t events_processed = 0;
 
+    // Populated only when CombatConfig::collect_effect_profile is enabled.
+    std::uint64_t effect_units_visited = 0;
+    std::uint64_t burn_units_visited = 0;
+
     bool timeout = false;
 
     bool completed = false;

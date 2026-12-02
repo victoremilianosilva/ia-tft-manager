@@ -363,7 +363,7 @@ def test_viewer_requires_trait_embedding_in_semantic_v6_checkpoint():
 
     incomplete = dict(state)
     incomplete.pop("semantic_trait_embedding.weight")
-    with pytest.raises(ValueError, match="encoder semântico parcial"):
+    with pytest.raises(ValueError, match="encoder semântico completo"):
         _validate_semantic_checkpoint_payload(
             {"semantic_state_contract": contract}, incomplete, catalog_map
         )

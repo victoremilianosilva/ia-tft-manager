@@ -1,13 +1,15 @@
 import torch
+import pytest
 
 from action_contract import (
-    MASK_SHAPES, MASK_SNAPSHOT_HASH_ALGORITHM,
-    ACTION_CONTRACT_ID, ACTION_CONTRACT_VERSION, ACTION_CONTRACT_HASH,
-    MASK_CONTRACT_ID, MASK_CONTRACT_VERSION, MASK_CONTRACT_HASH,
-    hash_mask_row,
+    MASK_SHAPES,
 )
+from native_ppo_input import PackedActionMaskViews
 from rollout import RolloutBuffer
-from semantic_observation import SEMANTIC_ENTITY_SLOTS, SEMANTIC_NUMERIC_DIM, semantic_item_state_tensors
+from semantic_fixtures import semantic_item_views
+from semantic_observation import (
+    SEMANTIC_ENTITY_SLOTS, SEMANTIC_NUMERIC_DIM, SEMANTIC_STATE_CONTRACT_ID
+)
 
 
 def test_rollout_keeps_semantic_projection_aligned_with_each_transition():
@@ -15,10 +17,9 @@ def test_rollout_keeps_semantic_projection_aligned_with_each_transition():
     buffer = RolloutBuffer(
         num_steps=1,
         num_envs=batch_size,
-        obs_dim=4,
+        obs_dim=1,
         action_dim=6,
         device="cpu",
-        mask_shapes=MASK_SHAPES,
     )
     masks = {
         name: torch.zeros((batch_size, *shape), dtype=torch.bool)
@@ -32,8 +33,9 @@ def test_rollout_keeps_semantic_projection_aligned_with_each_transition():
     native_trait_ids[:, 0, 0] = torch.tensor([1234, 4321])
     semantic_numeric[:, 70 + 29] = native_trait_ids[:, 0, 0].float() / 65536.0
     semantic = {
+        "contract_id": SEMANTIC_STATE_CONTRACT_ID,
         "numeric": semantic_numeric,
-        "items": semantic_item_state_tensors(
+        "items": semantic_item_views(
             semantic_numeric, trait_ids=native_trait_ids
         ),
         "champion_ids": torch.arange(
@@ -43,13 +45,15 @@ def test_rollout_keeps_semantic_projection_aligned_with_each_transition():
     actions = torch.zeros(batch_size, 6, dtype=torch.long)
     actions[:, 0] = 6
     buffer.add(
-        torch.zeros(batch_size, 4),
+        torch.zeros(batch_size, 1),
         actions,
         torch.zeros(batch_size),
         torch.zeros(batch_size),
         torch.zeros(batch_size),
         torch.zeros(batch_size),
-        masks,
+        PackedActionMaskViews(torch.cat(
+            [masks[name].reshape(batch_size, -1) for name in MASK_SHAPES], dim=1
+        )),
         semantic_state=semantic,
     )
 
@@ -72,31 +76,35 @@ def test_rollout_rejects_semantic_projection_shape_and_non_finite_values():
     buffer = RolloutBuffer(
         num_steps=1,
         num_envs=1,
-        obs_dim=4,
+        obs_dim=1,
         action_dim=6,
         device="cpu",
-        mask_shapes=MASK_SHAPES,
     )
     masks = {
         name: torch.zeros((1, *shape), dtype=torch.bool)
         for name, shape in MASK_SHAPES.items()
     }
     masks["type_mask"][:, 6] = True
+    invalid_numeric = torch.full((1, SEMANTIC_NUMERIC_DIM), float("nan"))
     invalid = {
-        "numeric": torch.full((1, SEMANTIC_NUMERIC_DIM), float("nan")),
+        "contract_id": SEMANTIC_STATE_CONTRACT_ID,
+        "numeric": invalid_numeric,
         "champion_ids": torch.zeros((1, SEMANTIC_ENTITY_SLOTS), dtype=torch.long),
+        "items": semantic_item_views(invalid_numeric),
     }
     try:
         actions = torch.zeros(1, 6, dtype=torch.long)
         actions[:, 0] = 6
         buffer.add(
-            torch.zeros(1, 4),
+            torch.zeros(1, 1),
             actions,
             torch.zeros(1),
             torch.zeros(1),
             torch.zeros(1),
             torch.zeros(1),
-            masks,
+            PackedActionMaskViews(torch.cat(
+                [masks[name].reshape(1, -1) for name in MASK_SHAPES], dim=1
+            )),
             semantic_state=invalid,
         )
     except ValueError as exc:
@@ -104,177 +112,13 @@ def test_rollout_rejects_semantic_projection_shape_and_non_finite_values():
     else:
         raise AssertionError("non-finite semantic state must be rejected")
 
-def test_rollout_replay_keeps_semantic_identity_and_hash_with_the_same_row():
-    buffer = RolloutBuffer(
-        num_steps=1, num_envs=1, obs_dim=4, action_dim=6, device="cpu",
-        mask_shapes=MASK_SHAPES,
-    )
-    masks = {
-        name: torch.zeros((1, *shape), dtype=torch.bool)
-        for name, shape in MASK_SHAPES.items()
-    }
-    masks["type_mask"][:, 6] = True
-    action = [6, 0, 0, 0, 0, 0]
-    identity = {
-        "engine_instance_id": "engine-a", "episode_id": 1,
-        "decision_sequence": 10, "player_decision_sequence": 2,
-        "player_id": 0, "round": 1, "lobby_index": 0,
-    }
-    digest = "a" * 64
-    entity_identity = {
-        "occupied": tuple([False] * SEMANTIC_ENTITY_SLOTS),
-        "unit_uuids": tuple([""] * SEMANTIC_ENTITY_SLOTS),
-        "shop_offer_revisions": (0, 0, 0, 0, 0),
-    }
-    decision = dict(identity)
-    decision.update({
-        "temporal_causal_anchor_ids": ("old-action-event",),
-        "semantic_identity": identity,
-        "semantic_entity_identity": entity_identity,
-        "semantic_projection_hash": digest,
-        "semantic_projection_contract_id": "tft.ppo.semantic-native-state.v8",
-        "semantic_projection_contract_hash": "b" * 64,
-        "mask_snapshot_hash": hash_mask_row({name: masks[name][0] for name in MASK_SHAPES}),
-        "mask_snapshot_hash_algorithm": MASK_SNAPSHOT_HASH_ALGORITHM,
-        "action_contract_id": ACTION_CONTRACT_ID,
-        "action_contract_version": ACTION_CONTRACT_VERSION,
-        "action_contract_hash": ACTION_CONTRACT_HASH,
-        "mask_contract_id": MASK_CONTRACT_ID,
-        "mask_contract_version": MASK_CONTRACT_VERSION,
-        "mask_contract_hash": MASK_CONTRACT_HASH,
-    })
-    result = {
-        **identity, "decision_sequence": 11, "player_decision_sequence": 3,
-        "action_trace": {
-            "player_id": 0, "requested_action": action, "effective_action": action,
-            "handler_applied": True, "status_reason": "accepted",
-        },
-        "temporal_contract_id": "tft.engine.temporal-history",
-        "temporal_contract_version": 1,
-        "temporal_history_complete": True,
-        "temporal_retention_events": 256,
-        # Result anchors may include the action event emitted by this transition.
-        "temporal_causal_anchor_ids": (
-            "engine-a/episode/1/decision/2/player/0/action",
-            "old-action-event",
-        ),
-        "temporal_events": [{
-            "contract_id": "tft.engine.temporal-event",
-            "contract_version": 1,
-            "event_id": "engine-a/episode/1/decision/2/player/0/action",
-            "event_type": "action_outcome",
-            "scope": "player",
-            "engine_instance_id": "engine-a",
-            "episode_id": 1,
-            "global_sequence": 1,
-            "player_sequence": 2,
-            "player_id": 0,
-            "round": 1,
-            "stage": 1,
-            "causal_event_id": "",
-            "source_player_decision_sequence": 2,
-            "observed_player_decision_sequence": 3,
-            "fact_source": "tft.engine.action-outcome-event",
-            "unit_uuid": "",
-            "related_unit_uuid": "",
-            "resource": "gold",
-            "delta": 0,
-            "value_before": 0,
-            "value_after": 0,
-            "delayed": False,
-        }, {
-            "contract_id": "tft.engine.temporal-event",
-            "contract_version": 1,
-            "event_id": "engine-a/episode/1/temporal/old-delayed",
-            "event_type": "economy_resolution",
-            "scope": "player",
-            "engine_instance_id": "engine-a",
-            "episode_id": 1,
-            "global_sequence": 2,
-            "player_sequence": 2,
-            "player_id": 0,
-            "round": 1,
-            "stage": 1,
-            "causal_event_id": "old-action-event",
-            "source_player_decision_sequence": 1,
-            "observed_player_decision_sequence": 3,
-            "fact_source": "EconomyEngine::resolve_round",
-            "transition_kind": "",
-            "identity_before": "",
-            "identity_after": "",
-            "unit_uuid": "",
-            "related_unit_uuid": "",
-            "resource": "gold",
-            "delta": 5,
-            "value_before": 10,
-            "value_after": 15,
-            "delayed": True,
-        }],
-        "action_outcome_event": {
-            "contract_id": "tft.engine.action-outcome-event",
-            "contract_version": 1,
-            "event_id": "engine-a/episode/1/decision/2/player/0/action",
-            "engine_instance_id": "engine-a",
-            "episode_id": 1,
-            "player_id": 0,
-            "source_player_decision_sequence": 2,
-            "outcome_player_decision_sequence": 3,
-            "requested_action": action,
-            "normalized_action": action,
-            "effective_action": action,
-            "mask_permitted": True,
-            "preflight_accepted": True,
-            "handler_applied": True,
-            "decision_advanced": True,
-            "execution_status": "applied",
-            "affected_unit_uuids": [],
-            "status_reason": "accepted",
-        },
-    }
-    next_state = {
-        **identity, "decision_sequence": 11, "player_decision_sequence": 3,
-    }
-    semantic_numeric = torch.zeros((1, SEMANTIC_NUMERIC_DIM), dtype=torch.float32)
-    semantic = {
-        "numeric": semantic_numeric,
-        "items": semantic_item_state_tensors(semantic_numeric),
-        "champion_ids": torch.zeros((1, SEMANTIC_ENTITY_SLOTS), dtype=torch.long),
-        "entity_identity": [entity_identity],
-        "identities": [identity], "hashes": [digest],
-        "contract_id": "tft.ppo.semantic-native-state.v8",
-        "contract_hash": "b" * 64,
-    }
-    actions = torch.tensor([action], dtype=torch.long)
-    buffer.add(
-        torch.zeros(1, 4), actions, torch.zeros(1), torch.zeros(1),
-        torch.zeros(1), torch.zeros(1), masks,
-        semantic_state=semantic,
-        snapshot_metadata=[decision],
-        result_snapshot_metadata=[result],
-        next_snapshot_metadata=[next_state],
-    )
-    batch = next(buffer.get_batches(batch_size=1, include_metadata=True))
-    assert batch["semantic_state"]["identities"] == [identity]
-    assert batch["semantic_state"]["entity_identity"] == semantic["entity_identity"]
-    assert batch["semantic_state"]["hashes"] == [digest]
-    assert batch["snapshot_metadata"][0]["semantic_projection_hash"] == digest
-    assert batch["temporal_events"][0][0]["event_type"] == "action_outcome"
-    transition = buffer.get_transition_metadata(0, 0)
-    assert transition["result_snapshot_metadata"]["temporal_events"][0]["event_type"] == "action_outcome"
-    assert transition["result_snapshot_metadata"]["temporal_events"][1]["causal_event_id"] == "old-action-event"
-    assert "temporal_events" not in buffer._metadata_records[0][0][1]
-    assert buffer.temporal_events[0][0][0]["event_id"] == result["action_outcome_event"]["event_id"]
-
-
 def test_production_rollout_rejects_missing_semantic_state():
     buffer = RolloutBuffer(
         num_steps=1,
         num_envs=1,
-        obs_dim=4,
+        obs_dim=1,
         action_dim=6,
         device="cpu",
-        mask_shapes=MASK_SHAPES,
-        require_semantic_state=True,
     )
     masks = {
         name: torch.zeros((1, *shape), dtype=torch.bool)
@@ -286,10 +130,119 @@ def test_production_rollout_rejects_missing_semantic_state():
 
     try:
         buffer.add(
-            torch.zeros(1, 4), actions, torch.zeros(1), torch.zeros(1),
-            torch.zeros(1), torch.zeros(1), masks,
+            torch.zeros(1, 1), actions, torch.zeros(1), torch.zeros(1),
+            torch.zeros(1), torch.zeros(1),
+            PackedActionMaskViews(torch.cat(
+                [masks[name].reshape(1, -1) for name in MASK_SHAPES], dim=1
+            )),
         )
     except ValueError as exc:
-        assert "requires semantic_state v8" in str(exc)
+        assert "semantic-state v8 contract" in str(exc)
     else:
         raise AssertionError("production rollout must reject a missing semantic state")
+
+
+def test_rollout_packs_all_action_masks_and_minibatch_exposes_shared_views():
+    batch_size = 2
+    buffer = RolloutBuffer(
+        num_steps=1,
+        num_envs=batch_size,
+        obs_dim=1,
+        action_dim=6,
+        device="cpu",
+    )
+    masks = {
+        name: torch.zeros((batch_size, *shape), dtype=torch.bool)
+        for name, shape in MASK_SHAPES.items()
+    }
+    masks["type_mask"][:, 6] = True
+    masks["item_component_pair_masks"][:, 2, 7] = True
+    actions = torch.zeros(batch_size, 6, dtype=torch.long)
+    actions[:, 0] = 6
+
+    # Public named masks are views into one rollout allocation.
+    rollout_views = buffer.masks
+    storage_ids = {
+        tensor.untyped_storage().data_ptr()
+        for tensor in rollout_views.values()
+    }
+    assert len(storage_ids) == 1
+    assert next(iter(storage_ids)) == buffer._mask_buffer.untyped_storage().data_ptr()
+
+    packed_masks = torch.cat(
+        [masks[name].reshape(batch_size, -1) for name in MASK_SHAPES],
+        dim=1,
+    )
+    packed_views = PackedActionMaskViews(packed_masks)
+    semantic_numeric = torch.zeros((batch_size, SEMANTIC_NUMERIC_DIM), dtype=torch.float32)
+    semantic_state = {
+        "contract_id": SEMANTIC_STATE_CONTRACT_ID,
+        "numeric": semantic_numeric,
+        "champion_ids": torch.zeros(
+            (batch_size, SEMANTIC_ENTITY_SLOTS), dtype=torch.long
+        ),
+        "items": semantic_item_views(semantic_numeric),
+    }
+    buffer.add(
+        torch.zeros(batch_size, 1),
+        actions,
+        torch.zeros(batch_size),
+        torch.zeros(batch_size),
+        torch.zeros(batch_size),
+        torch.zeros(batch_size),
+        packed_views,
+        semantic_state=semantic_state,
+    )
+    assert torch.equal(buffer._mask_buffer[0], packed_masks)
+
+    batch = next(buffer.get_batches(batch_size=batch_size))
+    batch_masks = batch["masks"]
+    batch_storage_ids = {
+        tensor.untyped_storage().data_ptr()
+        for tensor in batch_masks.values()
+    }
+    assert len(batch_storage_ids) == 1
+    assert batch_masks["type_mask"].shape == (batch_size, 9)
+    assert batch_masks["item_component_pair_masks"].shape == (batch_size, 10, 10)
+
+    for name, expected in masks.items():
+        actual = batch_masks[name]
+        assert sorted(row.contiguous().numpy().tobytes() for row in actual) == sorted(
+            row.contiguous().numpy().tobytes() for row in expected
+        )
+
+
+
+
+def test_rollout_rejects_structured_mask_mapping():
+    buffer = RolloutBuffer(
+        num_steps=1,
+        num_envs=1,
+        obs_dim=1,
+        action_dim=6,
+        device="cpu",
+    )
+    masks = {
+        name: torch.zeros((1, *shape), dtype=torch.bool)
+        for name, shape in MASK_SHAPES.items()
+    }
+    semantic_numeric = torch.zeros((1, SEMANTIC_NUMERIC_DIM), dtype=torch.float32)
+    semantic_state = {
+        "contract_id": SEMANTIC_STATE_CONTRACT_ID,
+        "numeric": semantic_numeric,
+        "champion_ids": torch.zeros(
+            (1, SEMANTIC_ENTITY_SLOTS), dtype=torch.long
+        ),
+        "items": semantic_item_views(semantic_numeric),
+    }
+    with pytest.raises(TypeError, match="packed native action-mask carrier"):
+        buffer.add(
+            torch.zeros(1, 1),
+            torch.zeros(1, 6, dtype=torch.long),
+            torch.zeros(1),
+            torch.zeros(1),
+            torch.zeros(1),
+            torch.zeros(1),
+            masks,
+            semantic_state=semantic_state,
+        )

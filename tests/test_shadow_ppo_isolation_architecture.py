@@ -87,18 +87,25 @@ class NativeStrategicPpoContractTests(unittest.TestCase):
                 self.assertIn(field, self.semantic)
 
     def test_trainer_passes_semantic_state_to_ppo_and_rollout(self):
-        self.assertIn("build_semantic_batch(", self.trainer)
+        self.assertNotIn("build_semantic_batch(", self.trainer)
+        self.assertNotIn("project_semantic_batch", self.trainer)
+        self.assertIn("self.vec_env.native_ppo_input(", self.trainer)
+        self.assertIn("NativePPOInputBatch.from_native_payload", self.trainer)
+        self.assertNotIn("supports_native_action_batch", self.trainer)
+        self.assertIn("current_ppo_input = next_ppo_input", self.trainer)
         self.assertIn("semantic_state=semantic_state", self.trainer)
-        self.assertIn("semantic_state=next_semantic_state", self.trainer)
-        self.assertIn("semantic_state=sample_semantic_state", self.trainer)
-        self.assertIn("Native PPO rollout requires semantic_state v8", self.rollout)
-        self.assertIn("if semantic_state is None:", self.rollout)
+        self.assertIn("next_ppo_input = NativePPOInputBatch.from_", self.trainer)
+        self.assertIn("get_value(native_input=next_ppo_input)", self.trainer)
+        self.assertNotIn("sample_semantic_state", self.trainer)
+        self.assertNotIn("self.policy.evaluate_actions(", self.trainer)
+        self.assertIn("Native PPO rollout requires the semantic-state v8 contract", self.rollout)
+        self.assertIn("semantic_state.get(\"contract_id\") != SEMANTIC_STATE_CONTRACT_ID", self.rollout)
         self.assertIn("self.semantic_numeric[self.ptr].copy_", self.rollout)
 
     def test_policy_uses_native_semantic_encoder(self):
         self.assertIn("self.semantic_encoder", self.policy)
         self.assertIn("self._semantic_entity_features", self.policy)
-        self.assertIn("native PPO inference requires semantic_state v8", self.policy)
+        self.assertIn("TFTPolicy requires the native semantic-state v8 contract", self.policy)
 
     def test_ppo_action_resolution_remains_read_only(self):
         self.assertIn("StrategicActionExecutor", self.engine)
