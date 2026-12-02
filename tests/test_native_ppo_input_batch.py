@@ -366,3 +366,21 @@ def test_native_ppo_input_and_rollout_stay_on_cuda_without_minibatch_host_roundt
             minibatch["masks"]["type_mask"],
         )
     )
+
+
+
+def test_policy_only_trusts_item_views_inside_the_validated_numeric_carrier():
+    backing = torch.zeros(SEMANTIC_NUMERIC_DIM + 2, dtype=torch.float32)
+    numeric = backing[:SEMANTIC_NUMERIC_DIM].view(1, SEMANTIC_NUMERIC_DIM)
+    unrelated_alias = backing[SEMANTIC_NUMERIC_DIM:].view(1, 2)
+    unrelated_alias[0, 0] = float("nan")
+    semantic_state = {
+        "contract_id": "tft.ppo.semantic-native-state.v8",
+        "numeric": numeric,
+        "items": {"external_alias": unrelated_alias},
+    }
+
+    with pytest.raises(ValueError, match="external_alias"):
+        TFTPolicy._validate_semantic_state_finite(
+            semantic_state, torch.zeros((1, 1), dtype=torch.float32)
+        )
