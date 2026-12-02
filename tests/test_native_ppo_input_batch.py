@@ -114,6 +114,16 @@ def test_native_ppo_input_batch_rejects_incomplete_semantic_projection():
 
 
 def test_native_ppo_input_batch_preserves_compact_identity_and_rollout_handles():
+    class NativeEventCarrier:
+        validated = False
+        def __len__(self):
+            return 1
+        def validate_for_rollout(self):
+            self.validated = True
+        def __getitem__(self, _index):
+            raise AssertionError("PPO input validation must not materialize event mappings.")
+
+    event_carrier = NativeEventCarrier()
     payload = {
         "contract_id": "tft.native-ppo-input",
         "contract_version": 2,
@@ -121,27 +131,14 @@ def test_native_ppo_input_batch_preserves_compact_identity_and_rollout_handles()
         "observations": np.zeros((1, 8, 1), dtype=np.float32),
         "action_masks": np.zeros((1, 8, 1280), dtype=np.bool_),
         "semantic_projection": _native_projection(1),
-        "rollout_action_contexts": [{
-            "contract_id": "tft.engine.action-context",
-            "contract_version": 1,
-            "engine_instance_id": "engine-A",
-            "episode_id": 1,
-            "round": 1,
-            "decision_sequence": 2,
-            "player_decision_sequences": [2] * 8,
-            "action_mask_contract_id": "tft.action-masks.packed",
-            "action_mask_contract_version": 1,
-            "action_mask_layout": "packed-v1",
-            "action_traces": [{} for _ in range(8)],
-            "action_outcome_events": [{} for _ in range(8)],
-            "temporal_events": [],
-        }],
+        "rollout_action_contexts": event_carrier,
         "decision_identities": [object()],
     }
     batch = NativePPOInputBatch.from_native_payload(payload, torch.device("cpu"))
 
     assert not hasattr(batch, "action_contexts")
-    assert batch.rollout_action_contexts is payload["rollout_action_contexts"]
+    assert batch.rollout_action_contexts is event_carrier
+    assert event_carrier.validated
     assert batch.decision_identities is payload["decision_identities"]
     assert not hasattr(batch, "spatial_contexts")
     assert "action_contexts" not in batch.semantic_state
@@ -183,6 +180,15 @@ def test_native_ppo_input_accepts_lazy_indexed_decision_identity_carrier():
             return f"context-{index}"
 
     contexts = LazyContexts()
+    class NativeEventCarrier:
+        validated = False
+        def __len__(self):
+            return 2
+        def validate_for_rollout(self):
+            self.validated = True
+        def __getitem__(self, _index):
+            raise AssertionError("Native event carrier must not be indexed on the PPO path.")
+    event_carrier = NativeEventCarrier()
     payload = {
         "contract_id": "tft.native-ppo-input",
         "contract_version": 2,
@@ -190,24 +196,7 @@ def test_native_ppo_input_accepts_lazy_indexed_decision_identity_carrier():
         "observations": np.zeros((2, 8, 1), dtype=np.float32),
         "action_masks": np.zeros((2, 8, 1280), dtype=np.bool_),
         "semantic_projection": _native_projection(2),
-        "rollout_action_contexts": [
-            {
-                "contract_id": "tft.engine.action-context",
-                "contract_version": 1,
-                "engine_instance_id": f"engine-{lobby}",
-                "episode_id": 1,
-                "round": 1,
-                "decision_sequence": 2,
-                "player_decision_sequences": [2] * 8,
-                "action_mask_contract_id": "tft.action-masks.packed",
-                "action_mask_contract_version": 1,
-                "action_mask_layout": "packed-v1",
-                "action_traces": [{} for _ in range(8)],
-                "action_outcome_events": [{} for _ in range(8)],
-                "temporal_events": [],
-            }
-            for lobby in range(2)
-        ],
+        "rollout_action_contexts": event_carrier,
         "decision_identities": contexts,
     }
 
