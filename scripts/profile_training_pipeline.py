@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import hashlib
 import ctypes
 import inspect
 import json
@@ -34,10 +35,55 @@ if str(ROOT) not in sys.path:
 
 class Profiler:
     def __init__(self):
+        self.reset_run()
+        self.started = time.perf_counter()
+
+    def reset_run(self):
         self.samples = defaultdict(list)
         self.calls = defaultdict(int)
         self.counters = defaultdict(int)
+        self.functional_hashers = defaultdict(hashlib.sha256)
+        self.functional_counts = defaultdict(int)
+        self.functional_rows = 0
         self.started = time.perf_counter()
+
+    def digest_text(self, name, value):
+        if value is None:
+            return
+        payload = str(value).encode("utf-8")
+        digest = self.functional_hashers[name]
+        digest.update(name.encode("utf-8") + b"\\0")
+        digest.update(len(payload).to_bytes(8, "little"))
+        digest.update(payload)
+        self.functional_counts[name] += 1
+
+    def digest_value(self, name, value):
+        if value is None:
+            return
+        if hasattr(value, "detach") and hasattr(value, "contiguous"):
+            value = value.detach().cpu().contiguous().numpy()
+        if hasattr(value, "dtype") and hasattr(value, "shape") and hasattr(value, "tobytes"):
+            try:
+                array = value if value.flags.c_contiguous else value.copy(order="C")
+            except AttributeError:
+                array = value
+            digest = self.functional_hashers[name]
+            digest.update(name.encode("utf-8") + b"\\0")
+            digest.update(str(array.dtype).encode("ascii") + b"\\0")
+            digest.update(json.dumps(list(array.shape), separators=(",", ":")).encode("ascii"))
+            digest.update(array.tobytes())
+            self.functional_counts[name] += 1
+            return
+        self.digest_text(name, json.dumps(value, sort_keys=True, default=str))
+
+    def functional_report(self):
+        return {
+            name: {
+                "sha256": digest.hexdigest(),
+                "items": int(self.functional_counts.get(name, 0)),
+            }
+            for name, digest in sorted(self.functional_hashers.items())
+        }
 
     def count(self, name, value):
         self.counters[name] += int(value)
@@ -245,6 +291,26 @@ def install_instrumentation(profiler):
     def profiled_rollout_add(self, *args, **kwargs):
         bound = add_signature.bind(self, *args, **kwargs)
         values = bound.arguments
+        for name in ("obs", "actions", "rewards", "dones", "values"):
+            profiler.digest_value(name, values.get(name))
+        masks_for_trace = values.get("masks_dict")
+        if hasattr(masks_for_trace, "items"):
+            for name, value in sorted(masks_for_trace.items(), key=lambda item: str(item[0])):
+                profiler.digest_value("mask." + str(name), value)
+        semantic_for_trace = values.get("semantic_state")
+        if hasattr(semantic_for_trace, "get"):
+            for name in ("numeric", "champion_ids", "trait_ids"):
+                profiler.digest_value("semantic." + name, semantic_for_trace.get(name))
+            for name in ("contract_id", "contract_hash"):
+                profiler.digest_text("semantic." + name, semantic_for_trace.get(name))
+        metadata_for_trace = values.get("native_metadata")
+        if hasattr(metadata_for_trace, "get"):
+            for name in ("decision_hashes", "next_hashes"):
+                rows = metadata_for_trace.get(name)
+                if rows is not None and hasattr(rows, "__len__"):
+                    for row in rows:
+                        profiler.digest_text("native." + name, json.dumps(row, sort_keys=True, default=str))
+        profiler.functional_rows += 1
         copied = sum(
             tensor_nbytes(values.get(name))
             for name in ("obs", "actions", "logprobs", "rewards", "dones", "values",
@@ -319,12 +385,33 @@ def install_instrumentation(profiler):
     return torch
 
 
+def state_dict_sha256(state_dict):
+    digest = hashlib.sha256()
+    for name, tensor in sorted(state_dict.items()):
+        value = tensor.detach().cpu().contiguous()
+        digest.update(name.encode("utf-8"))
+        digest.update(str(value.dtype).encode("ascii"))
+        digest.update(json.dumps(list(value.shape), separators=(",", ":")).encode("ascii"))
+        digest.update(value.numpy().tobytes())
+    return digest.hexdigest()
+
+
+def command_version(command):
+    try:
+        result = subprocess.run(command, check=True, capture_output=True, text=True, timeout=10)
+        return result.stdout.splitlines()[0] if result.stdout else None
+    except (OSError, subprocess.SubprocessError, IndexError):
+        return None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, required=True,
                         help="New, empty directory for this isolated run.")
     parser.add_argument("--report", type=Path, default=None)
     parser.add_argument("--seed", type=int, default=20261124)
+    parser.add_argument("--repeats", type=int, default=3,
+                        help="Independent deterministic seeds per lobby count.")
     parser.add_argument("--updates", type=int, default=2)
     parser.add_argument("--lobbies", type=int, nargs="+", default=[1, 2, 4])
     parser.add_argument("--rollout-steps", type=int, default=16)
@@ -332,8 +419,10 @@ def main():
     parser.add_argument("--ppo-epochs", type=int, default=4)
     args = parser.parse_args()
 
-    if not 0 <= args.seed <= 0xFFFFFFFF:
-        parser.error("--seed must fit uint32")
+    if not 0 <= args.seed <= 0xFFFFFFFF or args.seed + args.repeats - 1 > 0xFFFFFFFF:
+        parser.error("--seed and repeat-derived seeds must fit uint32")
+    if args.repeats <= 0:
+        parser.error("--repeats must be > 0")
     if min(args.updates, args.rollout_steps, args.batch_size, args.ppo_epochs) <= 0:
         parser.error("updates, rollout-steps, batch-size and ppo-epochs must be > 0")
     if not args.lobbies or any(value <= 0 for value in args.lobbies):
@@ -355,14 +444,14 @@ def main():
     torch = install_instrumentation(profiler)
     from trainer import Trainer
 
-    for lobby_count in args.lobbies:
-        profiler.samples.clear()
-        profiler.calls.clear()
-        profiler.counters.clear()
-        run_dir = output_dir / f"lobbies-{lobby_count}"
+    seeds = [args.seed + repeat_index for repeat_index in range(args.repeats)]
+    for repeat_index, run_seed in enumerate(seeds):
+      for lobby_count in args.lobbies:
+        profiler.reset_run()
+        run_dir = output_dir / f"repeat-{repeat_index}-seed-{run_seed}" / f"lobbies-{lobby_count}"
         run_dir.mkdir(parents=True, exist_ok=True)
         os.environ.update({
-            "TFT_TRAIN_SEED": str(args.seed),
+            "TFT_TRAIN_SEED": str(run_seed),
             "TFT_NUM_LOBBIES": str(lobby_count),
             "TFT_TOTAL_UPDATES": str(args.updates),
             "TFT_ROLLOUT_STEPS": str(args.rollout_steps),
@@ -394,6 +483,9 @@ def main():
 
             active_optimizer.step = timed_optimizer_step
 
+        initial_policy_state_sha256 = state_dict_sha256(trainer.policy.state_dict())
+        batch_manager = getattr(trainer.vec_env, "_batch_manager", None)
+        worker_count = getattr(batch_manager, "worker_count", None)
         memory_before_run = process_memory()
         cpu_before_run = time.process_time()
         traced_current_before, _ = tracemalloc.get_traced_memory()
@@ -402,6 +494,7 @@ def main():
             train_start = time.perf_counter()
             trainer.train(total_updates=args.updates, rollout_steps=args.rollout_steps)
             train_ms = (time.perf_counter() - train_start) * 1000.0
+            final_policy_state_sha256 = state_dict_sha256(trainer.policy.state_dict())
             cpu_ms_run = (time.process_time() - cpu_before_run) * 1000.0
             memory_after_run = process_memory()
             traced_current_after, traced_peak_run = tracemalloc.get_traced_memory()
@@ -417,8 +510,19 @@ def main():
         native_heap_before = memory_before_run.get("native_heap_used_bytes")
         native_heap_after = memory_after_run.get("native_heap_used_bytes")
         reports.append({
+            "repeat": repeat_index,
+            "seed": run_seed,
             "lobbies": lobby_count,
             "players": lobby_count * 8,
+            "worker_count": int(worker_count) if worker_count is not None else None,
+            "lobby_execution": (
+                "native-worker-pool" if worker_count is not None and worker_count > 1
+                else "native-sequential"
+            ),
+            "initial_policy_state_sha256": initial_policy_state_sha256,
+            "final_policy_state_sha256": final_policy_state_sha256,
+            "functional_rows": int(profiler.functional_rows),
+            "functional_trace": profiler.functional_report(),
             "decisions": decision_count,
             "initialization_ms": round(init_ms, 3),
             "training_wall_ms": round(train_ms, 3),
@@ -480,6 +584,8 @@ def main():
         },
         "configuration": {
             "seed": args.seed,
+            "seeds": seeds,
+            "repeats": args.repeats,
             "updates": args.updates,
             "lobby_counts": args.lobbies,
             "players_per_lobby": 8,
@@ -489,7 +595,12 @@ def main():
             "device": "cpu",
             "ppo_enabled": True,
             "semantic_batch_enabled": True,
-            "lobby_execution": "sequential-current-vector-env",
+            "lobby_execution": "recorded-per-run",
+        },
+        "build": {
+            "build_type": "Release",
+            "cmake": command_version(["cmake", "--version"]),
+            "cxx_compiler": command_version(["c++", "--version"]),
         },
         "runs": reports,
         "process": {
@@ -509,7 +620,9 @@ def main():
             "tracemalloc excludes native C++ allocations and some allocator-owned memory",
             "RSS is process-wide and sampled before/after; use an external sampler for peak RSS over time",
             "profiling hooks add overhead; compare revisions using the same script and configuration",
-            "each lobby-count run uses a separate fresh checkpoint/log directory",
+            "each repeat/lobby-count run uses a separate fresh checkpoint/log directory",
+            "functional trace hashes actions, rewards, dones, observations, masks, semantic arrays and native decision hashes when exposed",
+            "three repeat-derived seeds are compared identically across all revisions",
         ],
     }
     report_path.parent.mkdir(parents=True, exist_ok=True)
