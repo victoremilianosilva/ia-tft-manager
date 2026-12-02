@@ -167,14 +167,15 @@ def test_native_terminal_autoreset_keeps_elimination_and_identity_aligned():
         )
         initial_identity = decision_input.decision_identities[0]
 
-        # Seven players are eliminated by a deterministic native fixture.
-        # The survivor must complete 15 actions per preparation. Rounds 1-1
-        # through 1-4 are non-PvP; the first PvP round (2-1) reaches the native
-        # finish_if_one_player_left path after five complete preparations.
-        for player_id in range(1, 8):
+        # Keep two players alive through preparation so the native Engine
+        # advances to its first PvP round. Player 1 starts at zero HP and is
+        # eliminated by the real combat-resolution boundary; players 2-7 are
+        # already eliminated by the deterministic native fixture.
+        for player_id in range(2, 8):
             assert batch.envs[0]._engine.set_player_alive_for_testing(
                 player_id, False
             )
+        assert batch.envs[0]._engine.set_player_hp_for_testing(1, 0.0)
 
         saw_eliminated_transition = False
         saw_terminal_autoreset = False
@@ -211,7 +212,8 @@ def test_native_terminal_autoreset_keeps_elimination_and_identity_aligned():
             if step_index == 0:
                 assert not batch.get_lobby_done_batch()[0]
                 assert dones[0, 0] == np.bool_(False)
-                assert dones[0, 1:].all()
+                assert dones[0, 1] == np.bool_(False)
+                assert dones[0, 2:].all()
                 saw_eliminated_transition = True
 
             if batch.get_lobby_done_batch()[0]:
