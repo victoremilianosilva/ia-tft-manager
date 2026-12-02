@@ -393,6 +393,10 @@ class RolloutBuffer:
             values
         )
         native_metadata_present = native_metadata is not None
+        if semantic_state_finite_validated and not native_metadata_present:
+            raise ValueError(
+                "Only native transition carriers may reuse prior semantic finiteness validation."
+            )
 
         if (
             not isinstance(semantic_state, Mapping)
