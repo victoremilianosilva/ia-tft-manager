@@ -55,7 +55,7 @@ FUNCTIONAL_FIELDS = (
     "semantic.numeric", "semantic.champion_ids", "semantic.trait_ids",
     "semantic.contract_hash", "native.decision_hashes", "native.next_hashes",
 )
-REQUIRED_FUNCTIONAL_FIELDS = ("actions", "rewards", "dones")
+REQUIRED_FUNCTIONAL_FIELDS = (\n    "actions", "logprobs", "rewards", "dones", "obs", "values", "masks",\n    "advantages", "returns", "trajectory_valid", "optimization_valid",\n    "semantic.numeric", "semantic.champion_ids",\n)
 
 
 def load_report(path: Path):
