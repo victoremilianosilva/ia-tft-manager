@@ -11,7 +11,7 @@ from pathlib import Path
 CONFIG_KEYS = (
     "seed", "seeds", "repeats", "updates", "lobby_counts",
     "players_per_lobby", "rollout_steps", "batch_size", "ppo_epochs",
-    "device", "ppo_enabled",
+    "device", "ppo_enabled", "semantic_batch_enabled",
 )
 PRIMARY_METRICS = (
     ("initialization_ms", "Trainer initialization (ms)", "lower"),
