@@ -528,3 +528,30 @@ Os buffers são contíguos, somente leitura e pertencem ao objeto batch. `lobby_
 ### Limites conhecidos da versão 1
 
 A projeção semântica continua fora do batch e será migrada na issue #585. O contexto estruturado continua sendo materializado para compatibilidade com os wrappers atuais; sua migração para buffers tipados e offsets ocorrerá nas issues seguintes. Não se declara zero-copy para CPU→GPU: o batch oferece views CPU imutáveis, e a transferência para device permanece explícita.
+
+
+## Fase D — execução concorrente nativa por lobby
+
+### Ownership e isolamento
+
+- Cada linha do batch continua pertencendo a uma `TFTEngine` exclusiva. RNG de matchmaking, `UnitPool`, `PlayerEnv`, caches de avaliação, runtimes estratégicos, catálogos de campeões/itens/traits e buffers de resultado pertencem à instância.
+- Os catálogos são carregados por Engine e lidos como dados imutáveis durante o step; o estoque de campeões e os caches mutáveis não são compartilhados entre lobbies.
+- Os únicos objetos estáticos identificados no caminho estratégico são instâncias `const` de avaliadores sem estado mutável. Não há cache global mutável no caminho auditado de `TFTEngine::step` / `CombatEngine`.
+- Se qualquer Engine tiver sidecar de auditoria estratégica configurado, o manager mantém a execução serial para evitar colisões em caminhos de arquivo compartilhados.
+
+### Pool e fronteira Python/C++
+
+- `NativeWorkerPool` mantém workers persistentes e limitados durante a vida do `NativeLobbyBatchManager`; não cria threads por step.
+- `worker_count=0` escolhe automaticamente até 8 workers, limitado pelo número de lobbies e pelo hardware reportado. Um valor positivo limita explicitamente o pool (máximo 64); `1` força execução serial.
+- O Trainer configura o pool por `TrainingConfig.lobby_workers` ou `TFT_LOBBY_WORKERS`.
+- O binding valida e converte argumentos Python no thread chamador, mantendo o GIL. Workers recebem apenas ações C++ já tipadas e acessam exclusivamente a Engine do respectivo índice; não criam, leem ou modificam objetos Python.
+- Reset, step e reset de lobbies terminais no auto-reset usam a mesma barreira nativa quando não há sidecar. A construção de `NativeDecisionBatch` / `NativeAutoResetBatch` só ocorre depois que todos os workers concluem.
+
+### Determinismo e falhas
+
+- Cada worker grava em um slot pré-alocado no índice original da lobby; a agregação mantém a ordem de entrada independentemente da ordem de conclusão.
+- Exceções são capturadas por índice e repropagadas deterministicamente após a barreira. Qualquer falha invalida o lifecycle do manager e exige reset completo; nenhum batch parcial é publicado.
+- A opção serial usa o mesmo parser, as mesmas Engines e o mesmo caminho de agregação, permitindo comparar os resultados com a execução paralela.
+- O teste nativo do pool exige sobreposição real de workers; testes Python comparam carriers serial/paralelo, ordem, falha de worker e auto-reset simultâneo de múltiplas lobbies.
+- Não há paralelismo dentro da lobby nem paralelismo Python por jogador. A etapa PPO continua ocorrendo depois da barreira do Engine; `TFT_LOBBY_WORKERS=1` permite diagnóstico serial e evita concorrência adicional em ambientes com políticas externas de threads.
+- Nenhum benchmark foi executado nesta fase.
