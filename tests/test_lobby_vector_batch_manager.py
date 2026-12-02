@@ -603,3 +603,38 @@ def test_native_action_batch_validation_failure_invalidates_every_wrapper():
         assert len(batch.step(np.ascontiguousarray(_actions(2), dtype=np.int64))[3]) == 2
     finally:
         batch.close()
+
+def test_native_rollout_event_carrier_owns_events_after_batch_and_engine_release():
+    item_catalog = Path(__file__).resolve().parents[1] / "data" / "itens.json"
+    manager = _NativeLobbyBatchManager(1, 5950, "", str(item_catalog))
+    env = LobbyVectorEnv(
+        [lambda: CppTFTLobbyWrapper(
+            seed=5950,
+            item_catalog_path=str(item_catalog),
+            native_engine=manager.engine(0),
+        )],
+        batch_manager=manager,
+        capture_audit_snapshot=False,
+    )
+    env.reset(seed=15950, return_observations=False)
+    catalog_map = manager.engine(0).get_champion_id_map()
+    contract = build_semantic_state_checkpoint_contract(catalog_map)
+    env.step(
+        np.ascontiguousarray([_actions(1)[0]], dtype=np.int64),
+        return_observations=False,
+        return_infos=False,
+    )
+    payload = env.native_ppo_input(_native_catalog(catalog_map, contract))
+    carrier = payload["rollout_action_contexts"]
+    assert type(carrier).__name__ == "NativeRolloutActionContextBatch"
+    carrier.validate_for_rollout()
+    expected_context = carrier[0]
+    assert len(expected_context["action_traces"]) == 8
+    assert len(expected_context["action_outcome_events"]) == 8
+
+    # The sidecar is a self-owned shared_ptr carrier. It must remain readable
+    # after the vector environment and its Engine manager release their owners.
+    env.close()
+    del payload, env, manager
+    carrier.validate_for_rollout()
+    assert carrier[0] == expected_context
