@@ -2135,22 +2135,23 @@ public:
     }
 
     py::list lobby_results() {
+        if (contexts_.size() != size())
+            throw std::runtime_error("Per-lobby inspection mappings were not requested for this native batch.");
         py::list results;
-        for (std::size_t index = 0; index < contexts_.size(); ++index)
+        for (std::size_t index = 0; index < size(); ++index)
             results.append(lobby_result(index));
         return results;
     }
 
     py::dict action_context(std::size_t index) {
-        if (index >= contexts_.size())
+        if (index >= size())
             throw py::index_error("lobby index fora do NativeDecisionBatch.");
-        const auto& context = contexts_[index];
         if (kind_ != "step")
             throw std::runtime_error("ActionContext exige um NativeDecisionBatch de StepResult.");
 
         py::dict result = rollout_action_contexts_->to_dict(index);
-        if (context.contains("native_state_snapshot"))
-            result["native_state_snapshot"] = context["native_state_snapshot"];
+        if (contexts_.size() == size() && contexts_[index].contains("native_state_snapshot"))
+            result["native_state_snapshot"] = contexts_[index]["native_state_snapshot"];
         const auto owner = py::cast(shared_from_this());
         const auto mask_offset = index * kPlayers * mask_width_;
         auto masks_view = py::array_t<bool>(
