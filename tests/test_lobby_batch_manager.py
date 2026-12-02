@@ -574,3 +574,98 @@ def test_native_parallel_autoreset_resets_multiple_terminal_lobbies_together():
             assert not engine.is_done
     finally:
         manager.close()
+
+
+def test_native_action_event_covers_inventory_item_equip():
+    manager = native.LobbyBatchManager(1, 10100)
+    try:
+        _buy_one_unit(manager)
+        engine = manager.engine(0)
+        assert engine.add_completed_item_for_testing(0, "TFT_Item_Deathblade")
+        masks = engine.get_action_masks()[0]
+        assert bool(masks["type_mask"][7])
+        inventory_slots = np.flatnonzero(masks["item_inventory_mask"])
+        target_slots = np.flatnonzero(masks["item_target_mask"])
+        assert inventory_slots.size
+        assert 28 in target_slots  # bench slot zero, encoded after the 28 board slots
+
+        actions = _pass_actions(1)
+        actions[0][0] = [7, int(inventory_slots[0]), 28, 0, 0, 0]
+        step = manager.step(actions)
+        event = step.lobby_result(0)["action_outcome_events"][0]
+
+        assert event["action_family"] == "item_action"
+        assert event["item_action_kind"] == "equip_inventory_item"
+        assert event["item_id"] == "TFT_Item_Deathblade"
+        assert event["mask_permitted"] is True
+        assert event["preflight_accepted"] is True
+        assert event["handler_applied"] is True
+        assert event["affected_unit_uuids"]
+    finally:
+        manager.close()
+
+
+def test_native_action_event_covers_craft_and_equip():
+    manager = native.LobbyBatchManager(1, 10200)
+    try:
+        _buy_one_unit(manager)
+        engine = manager.engine(0)
+        assert engine.add_item_component_for_testing(0, "TFT_Item_BFSword")
+        assert engine.add_item_component_for_testing(0, "TFT_Item_RecurveBow")
+        masks = engine.get_action_masks()[0]
+        assert bool(masks["type_mask"][8])
+        first_mask = np.asarray(masks["item_component_first_mask"], dtype=np.bool_)
+        pair_mask = np.asarray(masks["item_component_pair_masks"], dtype=np.bool_).reshape(10, 10)
+        first_candidates = np.flatnonzero(first_mask)
+        assert first_candidates.size
+        first = int(first_candidates[0])
+        second_candidates = np.flatnonzero(pair_mask[first])
+        assert second_candidates.size
+        second = int(second_candidates[0])
+        assert bool(masks["item_target_mask"][28])
+
+        actions = _pass_actions(1)
+        actions[0][0] = [8, first, second, 28, 0, 0]
+        step = manager.step(actions)
+        event = step.lobby_result(0)["action_outcome_events"][0]
+
+        assert event["action_family"] == "item_action"
+        assert event["item_action_kind"] == "craft_and_equip"
+        assert event["item_id"]
+        assert event["mask_permitted"] is True
+        assert event["preflight_accepted"] is True
+        assert event["handler_applied"] is True
+        assert event["affected_unit_uuids"]
+    finally:
+        manager.close()
+
+
+def test_native_action_event_covers_component_anvil_choice():
+    manager = native.LobbyBatchManager(1, 10300)
+    try:
+        engine = manager.engine(0)
+        manager.reset(seed=10400)
+        options = [
+            "TFT_Item_BFSword",
+            "TFT_Item_RecurveBow",
+            "TFT_Item_NeedlesslyLargeRod",
+        ]
+        assert engine.grant_component_anvil_for_testing(0, options)
+        masks = engine.get_action_masks()[0]
+        assert bool(masks["type_mask"][7])
+        assert bool(masks["item_inventory_mask"][0])
+        assert bool(masks["item_target_mask"][0])
+
+        actions = _pass_actions(1)
+        actions[0][0] = [7, 0, 0, 0, 0, 0]
+        step = manager.step(actions)
+        event = step.lobby_result(0)["action_outcome_events"][0]
+
+        assert event["action_family"] == "item_action"
+        assert event["item_action_kind"] == "anvil_component_choice"
+        assert event["item_id"] == options[0]
+        assert event["mask_permitted"] is True
+        assert event["preflight_accepted"] is True
+        assert event["handler_applied"] is True
+    finally:
+        manager.close()
