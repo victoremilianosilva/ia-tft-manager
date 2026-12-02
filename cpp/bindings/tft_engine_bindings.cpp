@@ -10,6 +10,7 @@
 #include <string>
 #include <utility>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include <pybind11/numpy.h>
@@ -1664,8 +1665,10 @@ public:
                 || row.temporal_offset + row.temporal_count > temporal_events_.size())
                 throw std::runtime_error("Native rollout event carrier has invalid identity, counts or offsets.");
             std::array<bool, kPlayers> trace_players{}, outcome_players{};
+            std::unordered_set<std::string> action_ids, temporal_ids;
             for (std::size_t i=0; i<row.trace_count; ++i) {
-                const auto id=traces_[row.trace_offset+i].player_id;
+                const auto& trace=traces_[row.trace_offset+i];
+                const auto id=trace.player_id;
                 if (id<0 || id>=static_cast<std::int32_t>(kPlayers) || trace_players[static_cast<std::size_t>(id)])
                     throw std::runtime_error("Native rollout action trace identity/order is invalid.");
                 trace_players[static_cast<std::size_t>(id)]=true;
@@ -1677,14 +1680,40 @@ public:
                     || e.player_id<0 || e.player_id>=static_cast<std::int32_t>(kPlayers)
                     || outcome_players[static_cast<std::size_t>(e.player_id)])
                     throw std::runtime_error("Native rollout action outcome identity/contract is invalid.");
-                outcome_players[static_cast<std::size_t>(e.player_id)]=true;
+                const auto player=static_cast<std::size_t>(e.player_id);
+                const auto expected_id=row.engine_instance_id+"/episode/"+std::to_string(row.episode_id)
+                    +"/decision/"+std::to_string(e.source_player_decision_sequence)
+                    +"/player/"+std::to_string(e.player_id)+"/action";
+                const auto& trace=traces_[row.trace_offset+player];
+                const std::string expected_status=e.handler_applied ? "applied" :
+                    (e.status_reason=="player_eliminated" ? "not_processed" :
+                     (e.affected_unit_uuids.empty() ? "no_effect" : "partial"));
+                if (e.source_player_decision_sequence>=e.outcome_player_decision_sequence
+                    || e.outcome_player_decision_sequence!=row.player_decision_sequences[player]
+                    || e.event_id!=expected_id || !e.preflight_accepted || !e.decision_advanced
+                    || e.normalized_action!=e.requested_action || e.requested_action!=trace.requested_action
+                    || e.effective_action!=trace.effective_action || e.handler_applied!=trace.handler_applied
+                    || e.status_reason.empty() || e.execution_status!=expected_status
+                    || !action_ids.insert(e.event_id).second)
+                    throw std::runtime_error("Native rollout action outcome provenance is misaligned.");
+                outcome_players[player]=true;
             }
+            std::uint64_t previous_sequence=0;
             for (std::size_t i=0; i<row.temporal_count; ++i) {
                 const auto& e=temporal_events_[row.temporal_offset+i];
                 if (e.contract_id!="tft.engine.temporal-event" || e.contract_version!=1
-                    || e.engine_instance_id!=row.engine_instance_id || e.episode_id!=row.episode_id)
-                    throw std::runtime_error("Native rollout temporal event identity/contract is invalid.");
+                    || e.engine_instance_id!=row.engine_instance_id || e.episode_id!=row.episode_id
+                    || e.event_id.empty() || e.global_sequence<=previous_sequence
+                    || !temporal_ids.insert(e.event_id).second)
+                    throw std::runtime_error("Native rollout temporal event identity/order is invalid.");
+                previous_sequence=e.global_sequence;
+                if (e.delayed && !e.causal_event_id.empty()
+                    && e.source_player_decision_sequence>=e.observed_player_decision_sequence)
+                    throw std::runtime_error("Native rollout delayed temporal causality is invalid.");
             }
+            for (const auto& id : action_ids)
+                if (!temporal_ids.count(id))
+                    throw std::runtime_error("Native rollout temporal history omits an action outcome.");
         }
     }
     py::dict to_dict(std::size_t lobby) const {
