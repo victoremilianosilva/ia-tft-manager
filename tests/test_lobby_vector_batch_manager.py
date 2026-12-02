@@ -129,16 +129,19 @@ def test_native_decision_batch_exposes_one_aggregated_ppo_input_contract():
             def validate_for_rollout(self):
                 self.validations += 1
 
+            def _validate_lobby_index(self, lobby_index):
+                assert 0 <= lobby_index < self.size
+
             def engine_instance_id(self, lobby_index):
-                assert lobby_index == 0
-                return "guarded-native-engine"
+                self._validate_lobby_index(lobby_index)
+                return f"guarded-native-engine-{lobby_index}"
 
             def episode_id(self, lobby_index):
-                assert lobby_index == 0
+                self._validate_lobby_index(lobby_index)
                 return 7
 
             def round(self, lobby_index):
-                assert lobby_index == 0
+                self._validate_lobby_index(lobby_index)
                 return 3
 
         guarded_carrier = _NoMaterializationCarrier(len(compact_contexts))
