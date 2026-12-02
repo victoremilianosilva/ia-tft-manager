@@ -734,3 +734,18 @@ def test_native_rollout_event_carrier_owns_storage_after_batch_release():
     assert len(inspected["action_traces"]) == expected_counts[0]
     assert len(inspected["action_outcome_events"]) == expected_counts[1]
     assert len(inspected["temporal_events"]) == expected_counts[2]
+
+    # Diagnostic dicts are detached snapshots: mutating them must never mutate
+    # the native carrier's private C++ vectors or its lobby offsets.
+    inspected["action_traces"].clear()
+    inspected["action_outcome_events"].clear()
+    inspected["temporal_events"].clear()
+    assert (
+        carrier.trace_count(0),
+        carrier.outcome_count(0),
+        carrier.temporal_count(0),
+    ) == expected_counts
+    re_inspected = carrier[0]
+    assert len(re_inspected["action_traces"]) == expected_counts[0]
+    assert len(re_inspected["action_outcome_events"]) == expected_counts[1]
+    assert len(re_inspected["temporal_events"]) == expected_counts[2]
