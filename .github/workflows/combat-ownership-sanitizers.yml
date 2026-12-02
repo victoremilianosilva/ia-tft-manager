@@ -34,10 +34,10 @@ jobs:
           -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
 
       - name: Build focused combat test
-        run: cmake --build cpp/build-sanitizers --target test_combat_engine --parallel 2
+        run: cmake --build cpp/build-sanitizers --target test_combat_engine test_native_worker_pool --parallel 2
 
       - name: Run combat ownership and movement tests under sanitizers
         env:
           ASAN_OPTIONS: detect_leaks=1:strict_string_checks=1
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
-        run: ctest --test-dir cpp/build-sanitizers --output-on-failure -R "^test_combat_engine$"
+        run: ctest --test-dir cpp/build-sanitizers --output-on-failure -R "^(test_combat_engine|native_worker_pool)$"
