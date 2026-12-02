@@ -2389,7 +2389,7 @@ private:
 // on the calling thread with the GIL held.
 std::size_t resolve_lobby_worker_count(std::size_t lobby_count, std::size_t requested) {
     if (lobby_count == 0) return 1;
-    if (requested != 0) return std::max<std::size_t>(1, std::min(lobby_count, requested));
+    if (requested != 0) return std::max<std::size_t>(1, std::min({lobby_count, requested, std::size_t{64}}));
     const auto hardware = static_cast<std::size_t>(std::thread::hardware_concurrency());
     return std::max<std::size_t>(1, std::min({lobby_count, hardware == 0 ? std::size_t{1} : hardware, std::size_t{8}}));
 }
