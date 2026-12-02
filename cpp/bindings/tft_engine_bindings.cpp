@@ -2058,12 +2058,25 @@ public:
             result["dones"] = std::move(dones_view);
         }
         if (kind_ == "step") {
-            py::dict rollout_context = rollout_action_context(index);
-            result["action_context"] = action_context(index);
-            result["rollout_action_context"] = rollout_context;
-            result["action_traces"] = rollout_context["action_traces"];
-            result["action_outcome_events"] = rollout_context["action_outcome_events"];
-            result["temporal_events"] = rollout_context["temporal_events"];
+            // Materialize the cold inspection mapping once, then share its
+            // immutable event lists with the rollout-only envelope and the
+            // compatibility top-level fields. The PPO path still consumes
+            // NativeRolloutActionContextBatch directly and never calls here.
+            py::dict inspection_context = action_context(index);
+            py::dict rollout_context;
+            for (const char* key : {
+                "contract_id", "contract_version", "engine_instance_id", "episode_id",
+                "decision_sequence", "player_decision_sequences", "round",
+                "action_mask_contract_id", "action_mask_contract_version", "action_mask_layout",
+                "action_traces", "action_outcome_events", "temporal_events"
+            }) {
+                rollout_context[key] = inspection_context[key];
+            }
+            result["action_context"] = inspection_context;
+            result["rollout_action_context"] = std::move(rollout_context);
+            result["action_traces"] = inspection_context["action_traces"];
+            result["action_outcome_events"] = inspection_context["action_outcome_events"];
+            result["temporal_events"] = inspection_context["temporal_events"];
         }
         return result;
     }
