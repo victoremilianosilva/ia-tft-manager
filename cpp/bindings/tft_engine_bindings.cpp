@@ -2058,8 +2058,12 @@ public:
             result["dones"] = std::move(dones_view);
         }
         if (kind_ == "step") {
+            py::dict rollout_context = rollout_action_context(index);
             result["action_context"] = action_context(index);
-            result["rollout_action_context"] = rollout_action_context(index);
+            result["rollout_action_context"] = rollout_context;
+            result["action_traces"] = rollout_context["action_traces"];
+            result["action_outcome_events"] = rollout_context["action_outcome_events"];
+            result["temporal_events"] = rollout_context["temporal_events"];
         }
         return result;
     }

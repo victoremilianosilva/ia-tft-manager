@@ -43,6 +43,14 @@ def test_lobby_batch_manager_can_skip_full_audit_for_semantic_ppo_batches():
         )
         assert payload["semantic_projection"]["contract_id"] == "tft.ppo.semantic-native-state.v8"
         assert payload["decision_identities"][0].engine_instance_id == step_row["engine_instance_id"]
+        event_carrier = payload["rollout_action_contexts"]
+        assert isinstance(event_carrier, native.NativeRolloutActionContextBatch)
+        assert not isinstance(event_carrier, (list, tuple, dict))
+        assert len(event_carrier) == 2
+        assert event_carrier.trace_count(0) == 8
+        assert event_carrier.outcome_count(0) == 8
+        assert event_carrier.temporal_count(0) >= 0
+        event_carrier.validate_for_rollout()
     finally:
         manager.close()
 

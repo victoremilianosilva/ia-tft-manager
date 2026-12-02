@@ -108,7 +108,25 @@ def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot
         player_count = 8
 
     next_context_identity = FakeNativeDecisionIdentity()
-    action_contexts = (action_context,)
+    class FakeNativeRolloutEventCarrier:
+        def __init__(self, rows):
+            self.rows = rows
+
+        def __len__(self):
+            return len(self.rows)
+
+        def __getitem__(self, index):
+            return self.rows[index]
+
+        def validate_for_rollout(self):
+            for row in self.rows:
+                assert row["contract_id"] == "tft.engine.action-context"
+                assert row["contract_version"] == 1
+                assert len(row["action_traces"]) == 8
+                assert len(row["action_outcome_events"]) == 8
+                assert isinstance(row["temporal_events"], (list, tuple))
+
+    action_contexts = FakeNativeRolloutEventCarrier((action_context,))
     native_metadata = {
         "contract_id": "tft.native-rollout-transition",
         "contract_version": 3,
