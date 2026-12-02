@@ -882,3 +882,61 @@ def test_masked_action_parameter_is_rejected_during_ppo_evaluation():
     invalid_action = torch.tensor([[0, 2, 0, 0, 0, 0]], dtype=torch.long)
     with pytest.raises(ValueError, match="bloqueada pela máscara"):
         policy.evaluate_actions(obs, invalid_action, masks, semantic_state=_empty_semantic_state(obs.shape[0]))
+
+
+
+def test_collection_can_skip_entropy_without_constructing_entropy_values(monkeypatch):
+    from torch.distributions import Categorical
+
+    obs, masks, _ = create_test_batch()
+    policy = TFTPolicy(obs_dim=1, action_dims=Trainer.ACTION_DIMS, hidden_size=32)
+    semantic_state = _empty_semantic_state(obs.shape[0])
+
+    def unexpected_entropy(self):
+        raise AssertionError("collection should not calculate entropy when disabled")
+
+    monkeypatch.setattr(Categorical, "entropy", unexpected_entropy)
+    actions, logprobs, entropy, values = policy.get_action_and_value(
+        obs,
+        masks=masks,
+        deterministic=True,
+        semantic_state=semantic_state,
+        compute_entropy=False,
+    )
+
+    assert actions.shape == (obs.shape[0], 6)
+    assert torch.isfinite(logprobs).all()
+    assert torch.equal(entropy, torch.zeros_like(logprobs))
+    assert torch.isfinite(values).all()
+
+
+def test_ppo_replay_can_skip_entropy_when_loss_does_not_consume_it(monkeypatch):
+    from torch.distributions import Categorical
+
+    obs, masks, _ = create_test_batch()
+    policy = TFTPolicy(obs_dim=1, action_dims=Trainer.ACTION_DIMS, hidden_size=32)
+    semantic_state = _empty_semantic_state(obs.shape[0])
+    with torch.no_grad():
+        actions, _, _, _ = policy.get_action_and_value(
+            obs,
+            masks=masks,
+            deterministic=True,
+            semantic_state=semantic_state,
+            compute_entropy=False,
+        )
+
+    def unexpected_entropy(self):
+        raise AssertionError("replay should not calculate entropy when disabled")
+
+    monkeypatch.setattr(Categorical, "entropy", unexpected_entropy)
+    logprobs, entropy, values = policy.evaluate_actions(
+        obs,
+        actions,
+        masks,
+        semantic_state=semantic_state,
+        compute_entropy=False,
+    )
+
+    assert torch.isfinite(logprobs).all()
+    assert torch.equal(entropy, torch.zeros_like(logprobs))
+    assert torch.isfinite(values).all()
