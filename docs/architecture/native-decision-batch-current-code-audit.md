@@ -111,6 +111,20 @@ A bateria de testes atual cria relatórios sintéticos contendo todos esses camp
 - A sintaxe inválida identificada em A-01 é suficiente para bloquear a etapa de compileall e o comparador; não considero o benchmark liberado.
 - Nenhum benchmark foi executado nesta auditoria.
 
+## Correções aplicadas aos achados
+
+### A-01 — corrigido no código
+- A declaração de `REQUIRED_FUNCTIONAL_FIELDS` foi reescrita com sintaxe Python válida.
+- A importação do módulo e o `compileall` ainda dependem da conclusão dos workflows no novo HEAD.
+
+### A-02 — corrigido no código e coberto por regressão
+- `semantic.trait_ids`, `semantic.contract_hash`, `native.decision_hashes` e `native.next_hashes` agora fazem parte de `REQUIRED_FUNCTIONAL_FIELDS`.
+- Foram adicionados quatro casos parametrizados que removem cada campo de todos os relatórios e exigem falha do comparador, cobrindo precisamente o cenário em que os três relatórios omitiam o mesmo campo.
+- O teste também confirma que o relatório registra o campo como `not_available` em `functional_mismatches`.
+
+**Commits de correção:** `4058ce02a171aad2c59f1af36034802e10836afc` (comparador) e `0f4ea231f39ce17ed1928717a9ac0a744d0ac624` (testes).  
+**CI do novo HEAD:** workflows iniciados; aguardando conclusão. #610 continua bloqueada até todos os quatro ficarem verdes.
+
 ## Conclusão
 
 A cadeia de produção Engine → batch nativo → Policy → Rollout → GAE → PPO → Trainer está estruturalmente alinhada à arquitetura pretendida, sem evidência encontrada de reconstrução Python de estado factual no hot path.
