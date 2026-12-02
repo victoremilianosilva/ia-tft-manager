@@ -162,19 +162,13 @@ class NativePPOInputBatch:
             raise TypeError(
                 "Native PPO rollout action contexts must match the payload transition kind."
             )
-        rollout_context_fields = (
-            "contract_id", "contract_version", "engine_instance_id",
-            "episode_id", "decision_sequence", "player_decision_sequences", "round",
-            "action_mask_contract_id", "action_mask_contract_version",
-            "action_mask_layout", "action_traces", "action_outcome_events",
-            "temporal_events",
-        )
         if rollout_action_contexts:
-            context = rollout_action_contexts[0]
-            if not isinstance(context, Mapping) or any(
-                field not in context for field in rollout_context_fields
-            ):
-                raise ValueError("Native PPO rollout action context is incomplete.")
+            # NativeRolloutActionContextBatch is the production carrier. Never
+            # index it here: __getitem__ is an explicit cold-path dict adapter.
+            native_validator = getattr(rollout_action_contexts, "validate_for_rollout", None)
+            if not callable(native_validator):
+                raise TypeError("PPO rollout provenance must remain in its native event carrier.")
+            native_validator()
         semantic_state = base.semantic_state
         return cls(
             observations=base.observations,
