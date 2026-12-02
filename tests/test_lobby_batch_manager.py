@@ -595,6 +595,8 @@ def test_native_action_event_covers_inventory_item_equip():
         event = step.lobby_result(0)["action_outcome_events"][0]
 
         assert event["action_family"] == "item_action"
+        assert event["contract_id"] == "tft.engine.action-outcome-event"
+        assert event["contract_version"] == 1
         assert event["item_action_kind"] == "equip_inventory_item"
         assert event["item_id"] == "TFT_Item_Deathblade"
         assert event["mask_permitted"] is True
@@ -630,6 +632,8 @@ def test_native_action_event_covers_craft_and_equip():
         event = step.lobby_result(0)["action_outcome_events"][0]
 
         assert event["action_family"] == "item_action"
+        assert event["contract_id"] == "tft.engine.action-outcome-event"
+        assert event["contract_version"] == 1
         assert event["item_action_kind"] == "craft_and_equip"
         assert event["item_id"]
         assert event["mask_permitted"] is True
@@ -662,6 +666,8 @@ def test_native_action_event_covers_component_anvil_choice():
         event = step.lobby_result(0)["action_outcome_events"][0]
 
         assert event["action_family"] == "item_action"
+        assert event["contract_id"] == "tft.engine.action-outcome-event"
+        assert event["contract_version"] == 1
         assert event["item_action_kind"] == "anvil_component_choice"
         assert event["item_id"] == options[0]
         assert event["mask_permitted"] is True
