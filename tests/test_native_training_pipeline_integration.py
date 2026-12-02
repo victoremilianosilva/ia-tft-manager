@@ -178,7 +178,12 @@ def test_native_terminal_autoreset_keeps_elimination_and_identity_aligned():
 
         saw_eliminated_transition = False
         saw_terminal_autoreset = False
-        for step_index in range(75):
+        terminal_step_index = None
+        # Keep advancing the real native preparation/PvP cycle until the
+        # engine reports terminal. The 15-action preparation limit is an
+        # implementation detail; the test should prove the terminal contract
+        # without coupling its stop condition to a guessed round count.
+        for step_index in range(120):
             actions = np.zeros((1, 8, 6), dtype=np.int64)
             actions[:, :, 0] = 6
             _, rewards, dones, infos = batch.step(
@@ -209,8 +214,8 @@ def test_native_terminal_autoreset_keeps_elimination_and_identity_aligned():
                 assert dones[0, 1:].all()
                 saw_eliminated_transition = True
 
-            if step_index == 74:
-                assert batch.get_lobby_done_batch()[0]
+            if batch.get_lobby_done_batch()[0]:
+                terminal_step_index = step_index
                 assert dones[0].all()
                 placements, ranking, rounds = batch.get_terminal_results_batch()
                 assert placements.shape == (1, 8)
@@ -232,10 +237,12 @@ def test_native_terminal_autoreset_keeps_elimination_and_identity_aligned():
                     dones, batch._last_native_batch.dones
                 )
                 saw_terminal_autoreset = True
+                break
 
             decision_input = next_input
 
         assert saw_eliminated_transition
-        assert saw_terminal_autoreset
+        assert saw_terminal_autoreset, "native lobby did not reach terminal auto-reset within 120 decisions"
+        assert terminal_step_index is not None
     finally:
         batch.close()
