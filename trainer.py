@@ -170,16 +170,16 @@ class Trainer:
                 f"{torch.cuda.get_device_properties(0).total_memory / 1e9:.2f} GB"
             )
 
-        # ------------------------------------------------------------
-        # Mantendo CPU por enquanto
-        # ------------------------------------------------------------
-
-        # self.device = torch.device(
-        #     "cuda" if torch.cuda.is_available()
-        #     else "cpu"
-        # )
-
-        self.device = torch.device("cpu")
+        # Device is explicit: "auto" selects CUDA when available, while an
+        # explicit "cuda" request fails loudly instead of silently falling back.
+        requested_device = self.config.device
+        if requested_device == "auto":
+            requested_device = "cuda" if torch.cuda.is_available() else "cpu"
+        if requested_device == "cuda" and not torch.cuda.is_available():
+            raise RuntimeError(
+                "TFT_PPO_DEVICE=cuda was requested, but CUDA is unavailable."
+            )
+        self.device = torch.device(requested_device)
 
         # ============================================================
         # 🏟️ ENV CONFIG
