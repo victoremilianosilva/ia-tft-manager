@@ -6484,6 +6484,10 @@ std::string TFTEngine::adapt_opgg_compositions_json(const std::string& catalog_j
 }
 
 
+bool TFTEngine::has_strategic_audit_sidecar() const noexcept {
+    return impl_ && !impl_->strategic_audit_path.empty();
+}
+
 void TFTEngine::set_strategic_direction_pivot_audit_path(const std::string& path) {
     if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
     impl_->ensure_open();
