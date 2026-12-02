@@ -1168,6 +1168,8 @@ CombatResult CombatEngine::simulate(const CombatInput& input) const {
 
         // Processa somente unidades com queimadura ativa, preservando a ordem
         // original por índice de unidade.
+        if (config.collect_effect_profile)
+            result.burn_units_visited += active_burn_unit_indices.size();
         for (const std::size_t burning_index : active_burn_unit_indices) {
             auto& burning = units[burning_index];
             if (!is_alive(burning) || burning.burn_until <= now ||
@@ -1217,9 +1219,6 @@ CombatResult CombatEngine::simulate(const CombatInput& input) const {
                     return inactive;
                 }),
             active_burn_unit_indices.end());
-        if (config.collect_effect_profile)
-            result.burn_units_visited += active_burn_unit_indices.size();
-
         auto& actor = units[event.unit_index];
         if (!is_alive(actor) || (!actor.unit.can_attack && !actor.unit.can_cast)) {
             continue;
