@@ -71,6 +71,12 @@ def _profile_report(revision, timing_offset=0.0):
                 "lobbies": lobbies,
                 "worker_count": lobbies,
                 "lobby_execution": "native-worker-pool" if lobbies > 1 else "native-sequential",
+                "effective_config": {
+                    "learning_rate": 3e-4,
+                    "num_lobbies": lobbies,
+                    "seed": seed,
+                    "device": "cpu",
+                },
                 "initial_policy_state_sha256": f"initial-{seed}",
                 "final_policy_state_sha256": f"final-{lobbies}-{seed}",
                 "functional_trace": functional,
