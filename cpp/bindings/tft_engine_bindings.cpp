@@ -2537,16 +2537,21 @@ public:
             std::vector<std::exception_ptr> failures(engines_.size());
             for (std::size_t lobby = 0; lobby < engines_.size(); ++lobby)
                 terminal_rows[lobby] = done_values[lobby] ? 1 : 0;
-            for_each_lobby([&](std::size_t lobby) {
-                if (!terminal_rows[lobby]) return;
-                try {
-                    reset_results[lobby] = engines_[lobby]->reset(
-                        std::nullopt, capture_audit_snapshot);
-                } catch (...) {
-                    failures[lobby] = std::current_exception();
-                }
-            });
-            rethrow_first_failure(failures);
+            const bool has_terminal_lobbies = std::any_of(
+                terminal_rows.begin(), terminal_rows.end(),
+                [](std::uint8_t value) { return value != 0; });
+            if (has_terminal_lobbies) {
+                for_each_lobby([&](std::size_t lobby) {
+                    if (!terminal_rows[lobby]) return;
+                    try {
+                        reset_results[lobby] = engines_[lobby]->reset(
+                            std::nullopt, capture_audit_snapshot);
+                    } catch (...) {
+                        failures[lobby] = std::current_exception();
+                    }
+                });
+                rethrow_first_failure(failures);
+            }
             auto next_state = std::make_shared<NativeDecisionBatch>(
                 *transition, std::move(reset_results), terminal_rows);
             return std::make_shared<NativeAutoResetBatch>(std::move(transition), std::move(next_state));
