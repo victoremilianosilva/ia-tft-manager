@@ -519,16 +519,12 @@ def main():
                 value = getattr(rollout_buffer, attribute, None)
                 if value is not None:
                     profiler.digest_value(name, value)
-            packed_masks = getattr(rollout_buffer, "_mask_buffer", None)
-            if packed_masks is not None:
-                profiler.digest_value("masks", packed_masks)
-            else:
-                for mask_name, mask_value in sorted(
-                    getattr(rollout_buffer, "masks", {}).items(),
-                    key=lambda item: str(item[0]),
-                ):
-                    profiler.digest_text("masks", str(mask_name))
-                    profiler.digest_value("masks", mask_value)
+            for mask_name, mask_value in sorted(
+                getattr(rollout_buffer, "masks", {}).items(),
+                key=lambda item: str(item[0]),
+            ):
+                profiler.digest_text("masks", str(mask_name))
+                profiler.digest_value("masks", mask_value)
             for name, row in profiler.native_hash_rows:
                 profiler.digest_text("native." + name, row)
         finally:
