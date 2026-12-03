@@ -652,6 +652,17 @@ class Trainer:
             raise RuntimeError(f"{name} flattening unexpectedly copied the native carrier.")
         return flattened
 
+    def _save_checkpoint(self, update):
+        """Atomically publish the latest resumable native PPO checkpoint."""
+        target = Path(self.config.checkpoint_path).expanduser().resolve()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temporary = target.with_name(f".{target.name}.{os.getpid()}.tmp")
+        try:
+            torch.save(self._build_checkpoint_payload(update), temporary)
+            os.replace(temporary, target)
+        finally:
+            temporary.unlink(missing_ok=True)
+
     def _build_checkpoint_payload(self, update):
         """Build one exact, versioned checkpoint payload for every save boundary."""
         policy_state = self.policy.state_dict()
@@ -1589,10 +1600,7 @@ class Trainer:
 
             if update % 40 == 0:
 
-                torch.save(
-                    self._build_checkpoint_payload(update),
-                    self.config.checkpoint_path,
-                )
+                self._save_checkpoint(update)
 
                 print(
                     f"💾 Checkpoint salvo | "
@@ -1616,10 +1624,7 @@ class Trainer:
         progress.stop()
 
         # Salva o último update mesmo quando não for múltiplo de 40.
-        torch.save(
-            self._build_checkpoint_payload(end - 1),
-            self.config.checkpoint_path,
-        )
+        self._save_checkpoint(end - 1)
         print(f"💾 Checkpoint final salvo | update={end - 1}")
 
         # ============================================================
