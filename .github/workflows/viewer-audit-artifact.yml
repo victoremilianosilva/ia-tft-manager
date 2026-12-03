@@ -17,6 +17,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - name: Refuse public artifact destinations
+        env:
+          AUDIT_REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          if [ "$AUDIT_REPOSITORY_PRIVATE" != "true" ]; then
+            echo "::error::Viewer audit Artifacts must be stored in a private repository."
+            exit 1
+          fi
+
       - name: Checkout private audit repository
         uses: actions/checkout@v4
 
