@@ -2857,7 +2857,10 @@ def build_consolidated_quality_audit(
     """Create one navigable game-quality audit without dropping source evidence."""
     import re
 
-    excluded = {"audit_composition_vs_ppo.md", "audit_integrado.md"}
+    excluded = {
+        "audit_composition_vs_ppo.md", "audit_integrado.md",
+        "audit_divergencias.md", "audit_report.md", "audit_report_completo.md",
+    }
     sources = [
         (name, body) for name, body in sorted(documents.items())
         if name not in excluded and name != "audit_qualidade_partida.md"
@@ -3055,14 +3058,12 @@ def main() -> int:
     try:
         from viewer.composition_diagnostics import (
             audit_diagnostic_records,
-            format_composition_vs_ppo,
             format_diagnostic_audit,
             load_diagnostic_jsonl,
         )
     except ImportError:
         from composition_diagnostics import (
             audit_diagnostic_records,
-            format_composition_vs_ppo,
             format_diagnostic_audit,
             load_diagnostic_jsonl,
         )
@@ -3148,11 +3149,11 @@ def main() -> int:
     # planners, rewriting source logs, or treating correlation as causality.
     try:
         from viewer.integrated_audit import (
-            build_integrated_audit_index, format_integrated_audit_markdown,
+            build_integrated_audit_index,
         )
     except ImportError:
         from integrated_audit import (
-            build_integrated_audit_index, format_integrated_audit_markdown,
+            build_integrated_audit_index,
         )
     session_match_id = (report.get("session_metadata") or {}).get("match_id")
     integrated_index = build_integrated_audit_index(
@@ -3195,8 +3196,12 @@ def main() -> int:
             "A sessão não contém decision_context.manifest.json; contexto exato da inferência indisponível."
         )
 
-    # Create one navigable primary audit from all game-quality evidence.
-    markdown_documents.update(build_consolidated_quality_audit(markdown_documents))
+    # Publish only the consolidated quality audit and its lossless chapters.
+    # The old evaluator-comparison Markdown is intentionally omitted; its raw
+    # correlation data remains in the internal structured report.
+    quality_documents = build_consolidated_quality_audit(markdown_documents)
+    markdown_documents.clear()
+    markdown_documents.update(quality_documents)
 
     report_for_json = dict(report)
     json_path.write_text(json.dumps(report_for_json, ensure_ascii=False, indent=2), encoding="utf-8")
