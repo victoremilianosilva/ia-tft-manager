@@ -397,11 +397,13 @@ def test_inline_shadow_with_unmapped_ppo_action_is_not_comparable():
 def test_action_evaluator_audit_joins_only_exact_player_round_and_step_identity():
     action = _decision()
     action["step"] = 20
+    action["player_decision_sequence"] = 20
     action["match_id"] = "match-a"
     action["action_name"] = "BUY"
     action["legal_action_audit"] = {"action_source": "policy"}
     second_action = _decision(action="PASS", round_number=3)
     second_action["step"] = 22
+    second_action["player_decision_sequence"] = 22
     second_action["match_id"] = "match-a"
     second_action["legal_action_audit"] = {"action_source": "forced_or_fallback"}
 
@@ -488,11 +490,19 @@ def test_action_evaluator_audit_keeps_missing_context_and_ambiguous_actions_unav
     actions = [_decision(), _decision()]
     for action in actions:
         action["step"] = 5
+        action["player_decision_sequence"] = 5
         action["match_id"] = "match-a"
+    forced_without_inference = _decision(action="MOVE_BENCH")
+    forced_without_inference["step"] = 6
+    forced_without_inference["match_id"] = "match-a"
+    forced_without_inference["legal_action_audit"] = {"action_source": "forced_or_fallback"}
+    actions.append(forced_without_inference)
 
     audit = build_action_evaluator_decision_audit(contexts, actions, match_id="match-a")
 
     assert audit["matched_action_count"] == 0
     assert audit["reconciliation"]["ambiguous_action_identity"] == 1
     assert audit["reconciliation"]["inference_without_action"] == 0
-    assert audit["reconciliation"]["action_without_context"] == 2
+    assert audit["reconciliation"]["action_without_context"] == 3
+    assert audit["reconciliation"]["action_identity_unavailable"] == 1
+    assert audit["reconciliation"]["forced_or_fallback_without_context"] == 1
