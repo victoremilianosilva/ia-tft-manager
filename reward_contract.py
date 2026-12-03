@@ -271,9 +271,13 @@ class RewardOutcomeLedger:
         ):
             raise ValueError("Reward outcome contexts must contain one indexed row per lobby.")
 
-        native_identity = all(
-            callable(getattr(contexts, name, None))
-            for name in ("engine_instance_id", "episode_id", "combat_reward_round")
+        native_identity = (
+            callable(getattr(contexts, "engine_instance_id", None))
+            and callable(getattr(contexts, "episode_id", None))
+            and (
+                callable(getattr(contexts, "combat_reward_round", None))
+                or callable(getattr(contexts, "round", None))
+            )
         )
         if native_identity and len(contexts) != self._lobby_count:
             raise ValueError("Reward outcome contexts must contain one row per lobby.")
@@ -281,7 +285,10 @@ class RewardOutcomeLedger:
             if native_identity:
                 engine_id = contexts.engine_instance_id(lobby_index)
                 episode_id = contexts.episode_id(lobby_index)
-                round_number = contexts.combat_reward_round(lobby_index)
+                round_accessor = getattr(contexts, "combat_reward_round", None)
+                if not callable(round_accessor):
+                    round_accessor = contexts.round
+                round_number = round_accessor(lobby_index)
             else:
                 context = contexts[lobby_index]
                 if not isinstance(context, Mapping):
