@@ -917,6 +917,7 @@ def build_action_evaluator_decision_audit(
         action_match_status = "unavailable"
         if context_key_counts.get(key, 0) > 1:
             reconciliation["ambiguous_context_identity"] += 1
+            action_candidate = None
             action_match_status = "ambiguous_context"
         elif len(matches) > 1:
             action_match_status = "ambiguous"
