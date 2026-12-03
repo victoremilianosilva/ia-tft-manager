@@ -347,7 +347,7 @@ def test_player_json_partition_manifest_tracks_sequence_anomalies(tmp_path):
 def test_player_partition_readers_reject_reordered_or_missing_parts(tmp_path):
     tft = tmp_path / "player_1_log.tft"
     tft_manifest = write_partitioned_text(
-        tft, "header\\n",
+        tft, "header\n",
         [(index, "record-" + str(index) + "-" + "x" * 1200) for index in range(1, 4)],
         max_bytes=1024,
     )
@@ -544,9 +544,9 @@ def test_root_manifest_validation_detects_new_orphaned_partition(tmp_path):
 def test_raw_shadow_jsonl_partition_is_byte_exact_and_detects_corruption(tmp_path):
     base = tmp_path / "composition_diagnostics.jsonl"
     original = (
-        '{"unicode":"ação","precise":0.1234567890123456789}\\n'
-        + '{"nested":{"items":[1,2,3]},"sequence":2}\\n'
-        + '{"malformed": nope}\\n'
+        '{"unicode":"ação","precise":0.1234567890123456789}\n'
+        + '{"nested":{"items":[1,2,3]},"sequence":2}\n'
+        + '{"malformed": nope}\n'
         + '{"last":"without newline"}'
     ).encode("utf-8")
     base.write_bytes(original)
@@ -559,7 +559,7 @@ def test_raw_shadow_jsonl_partition_is_byte_exact_and_detects_corruption(tmp_pat
     assert manifest["source_sha256"]
 
     orphan = tmp_path / "composition_diagnostics.deadbeef.part-999999.jsonl"
-    orphan.write_bytes(b'{"orphan":true}\\n')
+    orphan.write_bytes(b'{"orphan":true}\n')
     assert orphan.name in find_orphaned_jsonl_parts(base.with_name(base.name + ".manifest.json"))
 
     first_part = tmp_path / manifest["parts"][0]["path"]
