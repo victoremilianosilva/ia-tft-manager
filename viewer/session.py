@@ -348,7 +348,15 @@ class ViewerSession:
             return
         if status not in {"completed", "interrupted", "failed"}:
             raise ValueError(f"Estado terminal inválido: {status}")
-        snapshot = self._snapshot_for_event() if self.started else {}
+        try:
+            snapshot = self._snapshot_for_event() if self.started else {}
+        except Exception:
+            # Preserve the last state already observed by the Viewer; never let
+            # a secondary snapshot failure hide the original engine exception.
+            snapshot = {
+                "public_state": self.public_state,
+                "audit_snapshot": self.audit_snapshot,
+            }
         players = snapshot.get("players", []) if isinstance(snapshot, dict) else []
         alive_player_ids = [
             int(player["player_id"])
@@ -381,7 +389,12 @@ class ViewerSession:
             os.replace(temporary, self._metadata_path)
         self._termination_recorded = True
         self._termination_status = status
-        self._emit("session_terminated", terminal)
+        try:
+            self._emit("session_terminated", terminal)
+        except Exception:
+            # The metadata file is the durable termination record; a secondary
+            # event-stream write failure must not replace the engine failure.
+            pass
 
     def load_checkpoint(self, checkpoint: str | Path, seed: int, deterministic: bool,
                         output_dir: str | Path, record: bool = True):
