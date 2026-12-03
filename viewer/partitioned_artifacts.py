@@ -734,6 +734,7 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
                 "name": base.name,
                 "format": kind,
                 "partitioned": True,
+                "complete": manifest.get("complete", True),
                 "manifest": manifest_path.name,
                 "manifest_sha256": _sha256(manifest_path.read_bytes()),
                 "record_count": record_count,
@@ -764,9 +765,11 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
                 raise ValueError(f"Manifesto JSON ausente para {base.name}")
             size_bytes = len(payload)
             total_bytes += size_bytes
+            total_parts += 1
             artifacts.append({
                 "name": base.name,
                 "format": kind,
+                "complete": True,
                 "partitioned": False,
                 "record_count": None,
                 "part_count": 1,
@@ -799,6 +802,10 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
         add_artifact(context_base, "decision_context_jsonl", context_manifest)
         for name in find_orphaned_jsonl_parts(context_manifest):
             orphaned.append({"artifact": context_base.name, "path": name})
+    elif context_base.is_file() and context_base.read_text(encoding="utf-8").startswith(
+        "PARTITIONED DECISION CONTEXT JSONL"
+    ):
+        raise ValueError("Manifesto do contexto de decisão ausente.")
 
     metadata = {}
     metadata_path = root / "metadata.json"
