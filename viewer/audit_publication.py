@@ -27,6 +27,7 @@ PUBLICATION_SCHEMA_VERSION = 1
 MAX_PART_SOURCE_BYTES = 192 * 1024
 MATCH_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 SHA256_PATTERN = re.compile(r"^[a-f0-9]{64}$")
+GIT_OBJECT_SHA_PATTERN = re.compile(r"^[a-f0-9]{40}$")
 REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
 
@@ -116,33 +117,40 @@ def _iter_source_parts(path: Path, encoding: str):
     if encoding == "base64":
         chunk_size = MAX_PART_SOURCE_BYTES - (MAX_PART_SOURCE_BYTES % 3)
         with path.open("rb") as stream:
+            emitted = False
             while True:
                 raw = stream.read(chunk_size)
                 if not raw:
-                    if stream.tell() == 0:
+                    if not emitted:
                         yield b"", b""
                     break
+                emitted = True
                 yield raw, base64.b64encode(raw)
         return
 
+    decoder = codecs.getincrementaldecoder("utf-8")("strict")
     pending = b""
+    emitted = False
     with path.open("rb") as stream:
         while True:
             block = stream.read(MAX_PART_SOURCE_BYTES)
             eof = not block
             data = pending + block
             if not data:
+                if not emitted:
+                    yield b"", b""
                 break
             if eof:
+                decoder.decode(data, final=True)
                 yield data, data
                 break
-            end = len(data)
-            while end > 0 and end < len(data) and (data[end] & 0xC0) == 0x80:
-                end -= 1
-            if end == 0:
-                raise ValueError(f"Não foi possível particionar UTF-8 com segurança: {path.name}")
-            yield data[:end], data[:end]
-            pending = data[end:]
+            decoder.decode(data, final=False)
+            pending_bytes, _ = decoder.getstate()
+            cut = len(data) - len(pending_bytes)
+            if cut:
+                emitted = True
+                yield data[:cut], data[:cut]
+            pending = data[cut:]
 
 
 def _github_request(
@@ -207,7 +215,7 @@ def _upload_blob(
         {"content": base64.b64encode(content).decode("ascii"), "encoding": "base64"},
     )
     sha = str(result.get("sha", ""))
-    if not SHA256_PATTERN.fullmatch(sha):
+    if not GIT_OBJECT_SHA_PATTERN.fullmatch(sha):
         raise RuntimeError("GitHub não retornou um SHA válido para o arquivo de auditoria.")
     return sha
 
