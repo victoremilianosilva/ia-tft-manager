@@ -4,6 +4,9 @@ name: C++ native engine
 on:
   pull_request:
   workflow_dispatch:
+  push:
+    branches:
+      - new-arquiteture
 concurrency:
   group: native-ci-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
@@ -113,6 +116,7 @@ jobs:
           tests/test_trainer_action_mask_audit.py
 
       - name: Run native PPO training smoke and verify checkpoint lineage
+        if: github.event_name != 'push'
         env:
           PYTHONPATH: ${{ github.workspace }}/cpp/build/bin:${{ github.workspace }}
           REQUIRE_CPP_ENGINE: "1"
@@ -146,6 +150,7 @@ jobs:
           PY
 
       - name: Run native PPO multi-seed battery smoke
+        if: github.event_name != 'push'
         env:
           PYTHONPATH: ${{ github.workspace }}/cpp/build/bin:${{ github.workspace }}
           REQUIRE_CPP_ENGINE: "1"
@@ -259,7 +264,7 @@ jobs:
           retention-days: 30
 
       - name: Collect deterministic strategic replay artifact
-        if: always()
+        if: always() && github.event_name != 'push'
         run: |
           if [ -f cpp/build/strategic_integrated_replay.jsonl ]; then
             cp cpp/build/strategic_integrated_replay.jsonl artifacts/
