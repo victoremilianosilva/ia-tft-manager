@@ -25,6 +25,8 @@ def main() -> int:
         relative_session = session_dir.relative_to(REPO_ROOT)
     except ValueError:
         parser.error("A sessão precisa estar dentro do repositório.")
+    if relative_session.parts[:2] != ("viewer", "sessions"):
+        parser.error("A sessão precisa estar dentro de viewer/sessions.")
 
     manifest_path = session_dir / "viewer_artifacts.manifest.json"
     if not manifest_path.is_file():
