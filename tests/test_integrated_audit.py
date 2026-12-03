@@ -577,7 +577,8 @@ def test_action_evaluator_audit_rejects_action_with_mismatched_composition_versi
     context = {
         "match_id": "match-a", "player_id": 0, "round": 3,
         "player_decision_sequence": 9, "decision_sequence": 90,
-        "engine_match_id": 42,
+        "engine_match_id": 42, "composition_id": "comp-a",
+        "composition_version": 2,
         "shadow_evaluator_at_decision": {
             "status": "stale",
             "diagnostic_identity": {
