@@ -3711,6 +3711,9 @@ struct TFTEngine::Impl {
                     return "unknown";
                 };
                 const auto strategic_status = [&]() {
+                    if (strategic_decision.composition_decision ==
+                        strategy::CompositionDecision::InsufficientEvidence)
+                        return "insufficient_evidence";
                     switch (evidence_context.quality) {
                         case strategy::StrategicEvidenceQuality::Complete:
                         case strategy::StrategicEvidenceQuality::Partial: return "available";
