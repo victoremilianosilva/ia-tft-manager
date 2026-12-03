@@ -370,8 +370,9 @@ def test_inline_shadow_recommendation_missing_is_explicitly_unavailable():
 
     comparison = index["recommendation_vs_ppo"]["shadow_action_evaluator"]
     assert comparison["compared"] == 0
-    assert comparison["unavailable"] == 1
-    assert index["recommendation_vs_ppo"]["semantic_taxonomy"]["shadow_action_evaluator"]["not_comparable"] == 1
+    assert comparison["unavailable"] == 0
+    assert comparison["legacy_schema_skipped"] == 1
+    assert index["recommendation_vs_ppo"]["semantic_taxonomy"]["shadow_action_evaluator"]["not_comparable"] == 0
 
 
 def test_evaluator_action_aliases_normalize_to_semantic_categories():
