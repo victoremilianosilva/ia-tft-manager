@@ -160,7 +160,7 @@ def write_partitioned_text(
         content = part_header + "".join(record for _, record in group)
         payload = content.encode("utf-8")
         part_digest = _sha256(payload)
-        filename = f"{base.stem}.{part_digest[:16]}.part-{index:06d}{base.suffix}"
+        filename = f"{base.stem}.{part_digest}.part-{index:06d}{base.suffix}"
         part_path = base.parent / filename
         _atomic_write(part_path, payload)
         generation_paths.append(part_path)
@@ -294,7 +294,7 @@ def write_partitioned_json_document(
     for index, group in enumerate(groups, 1):
         payload = b"".join(group)
         part_digest = _sha256(payload)
-        filename = f"{base.stem}.{part_digest[:16]}.part-{index:06d}.jsonl"
+        filename = f"{base.stem}.{part_digest}.part-{index:06d}.jsonl"
         path = base.parent / filename
         _atomic_write(path, payload)
         new_paths.append(path)
