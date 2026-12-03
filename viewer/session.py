@@ -1004,7 +1004,7 @@ class ViewerSession:
                 document = json.loads(source.read_text(encoding="utf-8"))
             except json.JSONDecodeError as exc:
                 raise ValueError(f"Log JSON inválido: {exc}") from exc
-            if not isinstance(document, dict) or document.get("schema_version") != 1:
+            if not isinstance(document, dict) or document.get("schema_version") not in (1, 2):
                 raise ValueError("Versão ou estrutura do log JSON não suportada.")
             if document.get("log_format") == "tft_player_log":
                 events = document.get("entries", [])
