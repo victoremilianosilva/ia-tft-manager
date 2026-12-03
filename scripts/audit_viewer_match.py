@@ -1713,6 +1713,9 @@ def audit_decision_context(entries: list[dict], player: str, report: dict) -> No
             stats["unit_removals"] += len(removed)
         timeline.append({
             "player": player, "step": entry.get("step"), "sequence_id": entry.get("sequence_id"),
+            "player_decision_sequence": p.get("player_decision_sequence"),
+            "decision_sequence": p.get("decision_sequence"),
+            "engine_match_id": p.get("engine_match_id"),
             "round": get_round(entry), "timestamp": entry.get("timestamp"),
             "action": p.get("action"), "action_name": action_name, "strategy": strategy,
             "strategy_reason": ctx.get("strategy_reason") or before.get("strategy_reason"),
