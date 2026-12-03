@@ -550,7 +550,7 @@ class DecisionContextPanel(QWidget):
         self.payload.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         layout.addWidget(self.payload, 1)
         refresh = QPushButton("Atualizar contexto")
-        refresh.clicked.connect(self.refresh)
+        refresh.clicked.connect(lambda: self.refresh())
         layout.addWidget(refresh)
 
     def refresh(self, session=None, player_id=None):
