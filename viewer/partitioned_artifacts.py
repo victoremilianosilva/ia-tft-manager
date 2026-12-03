@@ -98,7 +98,9 @@ def write_partitioned_text(
     base.parent.mkdir(parents=True, exist_ok=True)
     max_bytes = max(1024, int(max_bytes))
     max_records = max(1, int(max_records))
-    normalized = [(int(sequence), str(text)) for sequence, text in records if str(text)]
+    # Keep even empty records: a blank event is still an event and must survive
+    # the partition/round-trip boundary exactly.
+    normalized = [(int(sequence), str(text)) for sequence, text in records]
     complete = header + "".join(text if text.endswith("\n") else text + "\n" for _, text in normalized)
     encoded_complete = complete.encode("utf-8")
     manifest_path = _manifest_path(base)
@@ -168,8 +170,8 @@ def write_partitioned_text(
         parts.append({
             "index": index,
             "path": filename,
-            "first_sequence": min(sequences) if sequences else None,
-            "last_sequence": max(sequences) if sequences else None,
+            "first_sequence": sequences[0] if sequences else None,
+            "last_sequence": sequences[-1] if sequences else None,
             "record_count": len(group),
             "size_bytes": len(payload),
             "sha256": part_digest,
