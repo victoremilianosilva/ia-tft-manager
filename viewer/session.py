@@ -348,6 +348,8 @@ class ViewerSession:
             return
         if status not in {"completed", "interrupted", "failed"}:
             raise ValueError(f"Estado terminal inválido: {status}")
+        if status == "completed" and reason != "engine_finished":
+            raise ValueError("Somente a confirmação do Engine pode concluir uma partida.")
         try:
             snapshot = self._snapshot_for_event() if self.started else {}
         except Exception:
