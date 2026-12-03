@@ -1927,7 +1927,8 @@ def audit_text(path: Path, report: dict, max_actions: int | None = None) -> None
     preserves the source evidence and labels inferred conformity as a candidate.
     """
     try:
-        content = path.read_text(encoding="utf-8-sig", errors="replace")
+        from viewer.partitioned_artifacts import read_partitioned_text
+        content = read_partitioned_text(path)
     except OSError as exc:
         print(f"[WARN] Falha lendo {path}: {exc}", file=sys.stderr)
         return
@@ -2752,6 +2753,75 @@ def split_markdown_into_three_parts(markdown: str) -> list[str]:
     return parts
 
 
+def build_consolidated_quality_audit(
+    documents: dict[str, str], *, max_chapter_chars: int = 500_000
+) -> dict[str, str]:
+    """Create one navigable game-quality audit without dropping source evidence."""
+    import re
+
+    excluded = {"audit_composition_vs_ppo.md", "audit_integrado.md"}
+    sources = [
+        (name, body) for name, body in sorted(documents.items())
+        if name not in excluded and name != "audit_qualidade_partida.md"
+        and isinstance(body, str) and body.strip()
+    ]
+    chapters: dict[str, str] = {}
+    index_lines = [
+        "# Auditoria de qualidade da partida",
+        "",
+        "Relatório principal consolidado. Os capítulos abaixo preservam integralmente "
+        "o conteúdo dos relatórios de origem; nenhum dado é resumido ou descartado.",
+        "",
+        "## Índice",
+        "",
+    ]
+    chapter_number = 0
+    for source_name, body in sources:
+        boundaries = [match.start() for match in re.finditer(r"(?m)^#{1,6}\s+", body)]
+        if not boundaries:
+            blocks = [body]
+        else:
+            blocks = ([body[:boundaries[0]]] if boundaries[0] else []) + [
+                body[start:end]
+                for start, end in zip(boundaries, boundaries[1:] + [len(body)])
+            ]
+        source_parts = []
+        current = ""
+        for block in blocks:
+            if current and len(current) + len(block) > max_chapter_chars:
+                source_parts.append(current)
+                current = ""
+            if not current and len(block) > max_chapter_chars:
+                source_parts.append(block)
+            else:
+                current += block
+        if current:
+            source_parts.append(current)
+        for part_index, part in enumerate(source_parts, 1):
+            chapter_number += 1
+            filename = f"audit_qualidade_partida_capitulo_{chapter_number:03d}.md"
+            title = source_name.removesuffix(".md").replace("_", " ").title()
+            part_label = f" — parte {part_index}" if len(source_parts) > 1 else ""
+            chapters[filename] = (
+                f"<!-- source: {source_name}; part: {part_index}/{len(source_parts)} -->\n"
+                + part
+            )
+            index_lines.append(f"- [{title}{part_label}]({filename})")
+    index_lines.extend([
+        "",
+        "## Integridade e escopo",
+        "",
+        f"- Relatórios de origem incorporados: {len(sources)}.",
+        f"- Capítulos gerados: {chapter_number}.",
+        "- Comparações legadas entre evaluators e PPO não são apresentadas como auditoria principal.",
+        "- Índices diagnósticos estruturados permanecem no JSON interno da auditoria.",
+        "- Cada capítulo preserva o texto-fonte integralmente; se uma seção indivisível exceder o limite-alvo, ela não é truncada.",
+        "",
+    ])
+    chapters["audit_qualidade_partida.md"] = "\n".join(index_lines)
+    return chapters
+
+
 def finalize_markdown_documents(markdown_dir: Path, documents: dict[str, str]) -> list[str]:
     """Persist split reports and all other outputs before deleting old monoliths."""
     originals = {}
@@ -2911,12 +2981,8 @@ def main() -> int:
     markdown_documents["audit_composition_intelligence.md"] = (
         format_diagnostic_audit(composition_records, composition_report) + "\n"
     )
-    markdown_documents["audit_composition_vs_ppo.md"] = (
-        format_composition_vs_ppo(
-            composition_records, report.get("decision_timeline", []),
-            report.get("text_log_metrics", {}),
-        ) + "\n"
-    )
+    # Legacy Composition-vs-PPO comparison is intentionally not emitted as a
+    # primary report. Raw diagnostic records remain available for correlation.
     report["composition_intelligence_metrics"] = {
         "source_file": str(diagnostics_path),
         "source_found": diagnostics_path.is_file(),
@@ -3018,7 +3084,11 @@ def main() -> int:
         "incompatible_schema_count": integrated_index["incompatible_schema_count"],
         "recommendation_vs_ppo": integrated_index["recommendation_vs_ppo"],
     }
-    markdown_documents["audit_integrado.md"] = format_integrated_audit_markdown(integrated_index)
+    # Keep the correlation index in structured audit data; the user-facing
+    # report focuses on game quality rather than evaluator/baseline comparisons.
+
+    # Create one navigable primary audit from all game-quality evidence.
+    markdown_documents.update(build_consolidated_quality_audit(markdown_documents))
 
     report_for_json = dict(report)
     json_path.write_text(json.dumps(report_for_json, ensure_ascii=False, indent=2), encoding="utf-8")
