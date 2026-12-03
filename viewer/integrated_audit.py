@@ -970,35 +970,37 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
     for reason, count in sorted((audit.get("evaluator_reason_counts") or {}).items()):
         lines.append(f"| {reason} | {count} |")
     lines.extend(["", "## Decisões correlacionadas", "",
-                  "| Jogador | Round | Step | PPO | Evaluator | Recomendação contextual | Candidato selecionado | Rationale | Custo oportunidade |",
-                  "|---:|---:|---:|---|---|---|---|---|---:|"])
+                  "| Jogador | Round | Step | PPO | Origem | Evaluator | Recomendação contextual | Candidato selecionado/score | Rationale | Custo oportunidade | Resolução nativa |",
+                  "|---:|---:|---|---|---|---|---|---|---|---:|---|"])
     for record in audit.get("records", []):
         contextual = record.get("contextual") or {}
         action = contextual.get("recommended_action")
         candidates = contextual.get("candidates") or []
         selected = [item for item in candidates if isinstance(item, dict) and item.get("selected")]
+        selected_components = (
+            selected[0].get("components") if selected and isinstance(selected[0].get("components"), dict)
+            else {}
+        )
         selected_summary = (
-            f"{selected[0].get('kind')}#{selected[0].get('candidate_id')}"
+            f"{selected[0].get('kind')}#{selected[0].get('candidate_id')} "
+            f"score={selected_components.get('total_score', '—')}"
             if selected else "nenhum"
         )
-        rationale = (
-            contextual.get("reason") or contextual.get("reason_code")
-            or contextual.get("recommendation_reason") or "—"
+        rationale = contextual.get("rationale") or "—"
+        opportunity = selected_components.get("opportunity_cost")
+        if selected_components.get("opportunity_cost_available") is not True:
+            opportunity = "indisponível"
+        resolution = record.get("native_action_resolution") or {}
+        resolution_status = (
+            "accepted" if isinstance(resolution, dict) and resolution.get("accepted")
+            else "not accepted/unavailable"
         )
-        opportunity = contextual.get("expected_opportunity_cost")
-        if opportunity is None:
-            candidates = contextual.get("candidates") or []
-            selected = [item for item in candidates if isinstance(item, dict) and item.get("selected")]
-            opportunity = (
-                (selected[0].get("opportunity_cost") if selected else None)
-            )
         lines.append(
             f"| {record.get('player_id', '—')} | {record.get('round', '—')} | "
             f"{record.get('action_step') if record.get('action_step') is not None else '—'} | "
-            f"{record.get('action_name') or 'sem ação'} ({record.get('action_source') or 'origem indisponível'}) | "
+            f"{record.get('action_name') or 'sem ação'} | {record.get('action_source') or 'origem indisponível'} | "
             f"{record.get('evaluator_status')} | {action if action is not None else '—'} | "
-            f"{selected_summary} | {rationale} | "
-            f"{opportunity if opportunity is not None else '—'} |"
+            f"{selected_summary} | {rationale} | {opportunity} | {resolution_status} |"
         )
     lines.extend(["", "## Limitações", ""])
     lines.extend(f"- {item}" for item in audit.get("limitations", []))
