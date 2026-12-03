@@ -145,6 +145,8 @@ public:
   EconomicPlannerEvidence o;
   o.metadata=make_metadata("EconomicController",c.round,expected_round,c.alive&&d.shadow_only);
   o.metadata.source_sequence=c.sequence;
+  o.metadata.uncertainty=0.0;
+  o.metadata.calibration_version="native-economy-observation.v1";
   if(c.player_id!=expected_player_id){o.metadata.available=false;o.metadata.quality=EvidenceQuality::Invalid;o.metadata.reason="player_id_mismatch";o.metadata.unavailable_reason=o.metadata.reason;return o;}
   if(!std::isfinite(d.survival_pressure)||!std::isfinite(d.board_pressure)||!std::isfinite(d.economy_pressure)||!std::isfinite(d.confidence)){o.metadata.available=false;o.metadata.quality=EvidenceQuality::Invalid;o.metadata.reason="non_finite_economic_metric";o.metadata.unavailable_reason=o.metadata.reason;return o;}
   if(!d.evidence_invalid.empty()){o.metadata.available=false;o.metadata.quality=EvidenceQuality::Invalid;o.metadata.reason="economic_controller_rejected_contradictory_evidence";o.metadata.unavailable_reason=o.metadata.reason;o.evidence_invalid=d.evidence_invalid;return o;}
@@ -260,7 +262,7 @@ public:
   std::uint64_t match_id,std::int32_t player_id,const std::string& composition_id,
   std::uint64_t composition_version,std::uint32_t round,
   std::uint64_t sequence=0) {
-  return snapshot.match_id==match_id&&snapshot.player_id==player_id&&
+  return snapshot.schema_version==4&&snapshot.match_id==match_id&&snapshot.player_id==player_id&&
    snapshot.composition_id==composition_id&&snapshot.composition_version==composition_version&&
    snapshot.round==round&&(sequence==0||snapshot.sequence==sequence);
  }
@@ -268,6 +270,8 @@ public:
   std::uint64_t sequence=0) {
   return m.available&&m.source_round==round&&m.expected_round==round&&
    m.quality==EvidenceQuality::Valid&&
+   std::isfinite(m.uncertainty)&&m.uncertainty>=0.0&&m.uncertainty<=1.0&&
+   !m.calibration_version.empty()&&m.unavailable_reason.empty()&&
    (sequence==0||m.source_sequence==sequence);
  }
 private:
