@@ -575,7 +575,20 @@ void economic_posture_is_explanatory_not_a_fixed_action_rule() {
     const auto json = accumulate.to_json();
     assert(json["economic_context"]["posture_available"] == true);
     assert(json["economic_context"]["evidence_missing"][0] == "projected_next_round_income");
+    assert(json["economic_context"]["evidence_invalid"].empty());
     assert(json["economic_context"]["projected_income_available"] == false);
+
+    auto invalid_economic_result = evidence;
+    invalid_economic_result.economy.sufficient_evidence = false;
+    invalid_economic_result.economy.evidence_used.clear();
+    invalid_economic_result.economy.evidence_missing = {"hp"};
+    invalid_economic_result.economy.evidence_invalid = {"hp"};
+    const auto invalid_economic_context = ContextualActionEvaluator{}.evaluate(
+        active(), priorities(), current_lineup, context, &invalid_economic_result, 77);
+    const auto invalid_economic_json = invalid_economic_context.to_json();
+    assert(invalid_economic_context.economy_evidence_consumed);
+    assert(!invalid_economic_context.economic_posture_available);
+    assert(invalid_economic_json["economic_context"]["evidence_invalid"][0] == "hp");
     assert(json["economic_context"]["incoming_damage_available"] == true);
     assert(json["economic_context"]["incoming_damage"] == 12.5);
     assert(json["economic_context"]["incoming_damage_source"] ==
