@@ -7,6 +7,7 @@ import hashlib
 import uuid
 import time
 from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -575,13 +576,17 @@ class ViewerSession:
                 continue
         snapshot = self.lobby.get_snapshot_metadata()
         native_snapshot = snapshot.get("native_state_snapshot")
-        if not isinstance(native_snapshot, dict):
+        if not isinstance(native_snapshot, Mapping):
             raise RuntimeError("Viewer requires the native semantic snapshot for PPO inference.")
         native_players = native_snapshot.get("players")
         player_sequences = native_snapshot.get("player_decision_sequences")
         if (
-            not isinstance(native_players, list) or len(native_players) != 8
-            or not isinstance(player_sequences, list) or len(player_sequences) != 8
+            not isinstance(native_players, Sequence)
+            or isinstance(native_players, (str, bytes))
+            or len(native_players) != 8
+            or not isinstance(player_sequences, Sequence)
+            or isinstance(player_sequences, (str, bytes))
+            or len(player_sequences) != 8
         ):
             raise RuntimeError("Viewer semantic snapshot is missing aligned player state/sequence rows.")
         semantic_metadata = {
