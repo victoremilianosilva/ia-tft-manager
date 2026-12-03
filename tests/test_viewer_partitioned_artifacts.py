@@ -13,6 +13,8 @@ from viewer.partitioned_artifacts import (
     find_orphaned_jsonl_parts,
     read_last_partitioned_jsonl_record,
     recover_partitioned_jsonl,
+    write_session_artifact_manifest,
+    validate_session_artifact_manifest,
     write_partitioned_text,
 )
 
@@ -310,3 +312,30 @@ def test_partitioned_tft_pointer_without_manifest_is_not_silently_read_as_legacy
     (tmp_path / "player_1_log.tft.manifest.json").unlink()
     with pytest.raises(ValueError, match="Manifesto obrigatório"):
         read_partitioned_text(base)
+
+
+def test_root_session_manifest_indexes_and_validates_all_player_and_context_artifacts(tmp_path):
+    write_partitioned_text(
+        tmp_path / "player_1_log.tft",
+        "TFT log\n",
+        [(1, "unit-event-" + "x" * 1200 + "\n")],
+        max_bytes=1024,
+    )
+    write_partitioned_json_document(
+        tmp_path / "player_1_log.json",
+        {"schema_version": 2, "match_id": "root-manifest", "player_id": 0,
+         "entries": [{"sequence_id": 1, "payload": "state-" + "x" * 1200}]},
+        max_bytes=1024,
+    )
+    context = PartitionedJsonlWriter(tmp_path / "decision_context.jsonl")
+    context.append({"player_id": 0, "decision_sequence": 1, "policy_input": {"obs": [1, 2]}})
+    context.close()
+
+    root = write_session_artifact_manifest(tmp_path)
+    assert root["artifact_count"] == 3
+    assert root["record_count"] == 3
+    validated = validate_session_artifact_manifest(tmp_path / "viewer_artifacts.manifest.json")
+    assert validated["session_id"] == tmp_path.name
+    assert {artifact["format"] for artifact in validated["artifacts"]} == {
+        "tft_player_text", "tft_player_structured_json", "decision_context_jsonl"
+    }
