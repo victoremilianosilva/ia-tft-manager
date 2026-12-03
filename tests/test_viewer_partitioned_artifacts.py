@@ -89,3 +89,56 @@ def test_jsonl_manifest_detects_missing_or_corrupted_part(tmp_path):
     (tmp_path / manifest["parts"][0]["path"]).unlink()
     with pytest.raises(FileNotFoundError):
         read_partitioned_jsonl(tmp_path / "decision_context.manifest.json")
+
+
+def test_viewer_replay_reads_partitioned_tft_as_one_ordered_timeline(tmp_path):
+    from viewer.session import ViewerSession
+
+    base = tmp_path / "player_1_log.tft"
+    header = "TFT AI LOG\n"
+    records = [(index, f"event-{index}\n") for index in range(1, 5)]
+    write_partitioned_text(base, header, records, max_bytes=1024, max_records=2)
+
+    session = ViewerSession()
+    try:
+        count = session.load_replay(base)
+        assert count == 5
+        assert session.replay_event(1)["text"] == "event-1"
+        assert session.replay_event(4)["text"] == "event-4"
+    finally:
+        session.close()
+
+
+def test_player_log_writer_partitions_oversized_tft_output(tmp_path):
+    from viewer.player_logs import PlayerJsonLogWriter
+
+    catalog = tmp_path / "catalog.json"
+    catalog.write_text("[]", encoding="utf-8")
+    output = tmp_path / "match"
+    writer = PlayerJsonLogWriter(
+        output,
+        match_id="match-partition-test",
+        checkpoint_sha256="a" * 64,
+        seed=7,
+        deterministic=True,
+        catalog_path=catalog,
+        initial_snapshot={},
+        max_tft_bytes=1024,
+        max_tft_records=2,
+    )
+    timestamp, timestamp_iso = writer._timestamp()
+    for index in range(5):
+        writer._append_entry(
+            0, timestamp=timestamp, timestamp_iso=timestamp_iso,
+            step=index, round_number=1, stage=1, round_in_stage=1,
+            event_type="test_event", text=f"event-{index}-" + ("x" * 500),
+            tag="test", data={"index": index},
+        )
+    writer.close()
+
+    base = output / "player_1_log.tft"
+    manifest = json.loads((output / "player_1_log.tft.manifest.json").read_text(encoding="utf-8"))
+    assert len(manifest["parts"]) > 1
+    reconstructed = read_partitioned_text(base)
+    assert "event-0-" in reconstructed and "event-4-" in reconstructed
+    assert manifest["metadata"]["match_id"] == "match-partition-test"
