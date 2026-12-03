@@ -1927,8 +1927,15 @@ def audit_text(path: Path, report: dict, max_actions: int | None = None) -> None
     preserves the source evidence and labels inferred conformity as a candidate.
     """
     try:
-        from viewer.partitioned_artifacts import read_partitioned_text
+        from viewer.partitioned_artifacts import (
+            find_orphaned_partition_files, read_partitioned_text,
+        )
         content = read_partitioned_text(path)
+        orphaned_parts = find_orphaned_partition_files(path)
+        if orphaned_parts:
+            report.setdefault("notes", []).append(
+                f"{path.name}: partes .tft órfãs de uma gravação interrompida: {orphaned_parts}"
+            )
     except OSError as exc:
         print(f"[WARN] Falha lendo {path}: {exc}", file=sys.stderr)
         return
@@ -2755,11 +2762,14 @@ def split_markdown_into_three_parts(markdown: str) -> list[str]:
 
 def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
     """Validate and summarize the exact inference-context stream without loading it all."""
-    from viewer.partitioned_artifacts import iter_partitioned_jsonl
+    from viewer.partitioned_artifacts import (
+        find_orphaned_jsonl_parts, iter_partitioned_jsonl,
+    )
 
     manifest_path = session_root / "decision_context.manifest.json"
     if not manifest_path.is_file():
         return None
+    orphaned_parts = find_orphaned_jsonl_parts(manifest_path)
     records_by_player = {}
     producers = Counter()
     namespaces = Counter()
@@ -2824,6 +2834,7 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
             values["player_sequence_out_of_order"] for values in player_summary.values()
         ),
         "integrity_verified": True,
+        "orphaned_parts": orphaned_parts,
     }
     lines = [
         "# Contexto exato entregue à IA",
@@ -2832,6 +2843,7 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
         f"- Jogadores com decisões: {len(player_summary)}.",
         f"- Lacunas de sequência por jogador: {gap_count}.",
         "- Integridade dos artefatos: SHA-256 e contagens verificados.",
+        f"- Partes órfãs de gravações interrompidas: {len(orphaned_parts)}.",
         "",
         "## Decisões por jogador",
         "",
