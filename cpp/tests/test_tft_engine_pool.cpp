@@ -1485,6 +1485,16 @@ int main(int argc, char** argv) {
                         0, on_board, slot, definition->api_name, star),
                     "Nao foi possivel preparar unidade fisica para pivot nativo.");
         }
+        // The refresh that first publishes the active composition cannot also
+        // build a pivot proposal from that source: pivot generation runs before
+        // the state-machine refresh. Trigger one subsequent native refresh with
+        // the same physical unit so the producer observes the newly active source.
+        const auto* pivot_refresh_unit = pivot_fixture_units.front();
+        const auto pivot_refresh_star =
+            pivot_refresh_unit->combat_profile.is_carry ? 2 : 1;
+        require(native_pivot_engine.set_unit_for_testing(
+                    0, true, 0, pivot_refresh_unit->api_name, pivot_refresh_star),
+                "Nao foi possivel executar a segunda avaliacao nativa do pivot.");
         auto native_pivot_snapshot = audit_snapshot_on_heap(native_pivot_engine);
         require(native_pivot_snapshot->players[0].strategic_state.direction_valid &&
                     native_pivot_snapshot->players[0].strategic_state.active_composition_valid,
