@@ -756,6 +756,12 @@ def finalize_partitioned_raw_jsonl(base_path: str | Path, *, max_bytes: int = 2 
     base = Path(base_path)
     if not base.is_file():
         return None
+    manifest_path = base.with_name(base.name + ".manifest.json")
+    if manifest_path.is_file():
+        existing = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if existing.get("format") == "partitioned_jsonl_raw":
+            read_partitioned_raw_jsonl(base)
+            return existing
     source = base.read_bytes()
     if not source:
         return None
