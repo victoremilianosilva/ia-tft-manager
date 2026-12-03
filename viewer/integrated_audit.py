@@ -794,6 +794,192 @@ def build_integrated_audit_index(
     }
 
 
+
+def build_action_evaluator_decision_audit(
+    decision_context_records: list[dict],
+    decision_timeline: list[dict],
+    *,
+    match_id: str | None = None,
+) -> dict:
+    """Reconcile evaluator evidence to PPO actions using exact player/round/step identity.
+
+    A context is never attached to a nearby action. The Viewer step is the
+    decision boundary shared by its policy-context and action log records;
+    mismatched or absent identities remain explicitly unavailable.
+    """
+    actions_by_identity: dict[tuple[str | None, int, int, int], list[dict]] = defaultdict(list)
+    for event in decision_timeline or []:
+        if not isinstance(event, dict):
+            continue
+        pid = _player_id(event.get("player_id", event.get("player")))
+        rnd = _round(event.get("round"))
+        step = event.get("step")
+        event_match = event.get("match_id") or match_id
+        if pid is None or rnd is None or not isinstance(step, int):
+            continue
+        actions_by_identity[(event_match, pid, rnd, step)].append(event)
+
+    records = []
+    matched_action_keys = set()
+    status_counts: Counter[str] = Counter()
+    reason_counts: Counter[str] = Counter()
+    reconciliation = Counter()
+    identity_mismatches = []
+    for context in decision_context_records or []:
+        if not isinstance(context, dict):
+            continue
+        context_match = context.get("match_id") or match_id
+        pid = _player_id(context.get("player_id"))
+        rnd = _round(context.get("round"))
+        player_sequence = context.get("player_decision_sequence")
+        if pid is None or rnd is None or not isinstance(player_sequence, int):
+            reconciliation["context_identity_unavailable"] += 1
+            continue
+        key = (context_match, pid, rnd, player_sequence)
+        matches = actions_by_identity.get(key, [])
+        evaluator = context.get("shadow_evaluator_at_decision")
+        if not isinstance(evaluator, dict):
+            evaluator = {"status": "unavailable", "reason": "evaluator_context_missing"}
+        status = str(evaluator.get("status") or "unavailable")
+        if status not in {"available", "stale", "unavailable"}:
+            status = "unavailable"
+        reason = evaluator.get("stale_reason") or evaluator.get("reason")
+        diagnostic = evaluator.get("diagnostic_identity")
+        identity = evaluator.get("evaluator_identity")
+        identity_valid = False
+        if status == "available":
+            if isinstance(diagnostic, dict) and isinstance(identity, dict):
+                pairs = (
+                    (identity.get("match_id"), diagnostic.get("engine_match_id")),
+                    (identity.get("player_id"), diagnostic.get("player_id")),
+                    (identity.get("round"), diagnostic.get("round")),
+                    (identity.get("sequence"), diagnostic.get("sequence")),
+                    (identity.get("composition_id"), diagnostic.get("composition_id")),
+                    (identity.get("composition_version"), diagnostic.get("composition_version")),
+                )
+                identity_valid = all(left is not None and right is not None and str(left) == str(right)
+                                     for left, right in pairs)
+            if not identity_valid:
+                status = "unavailable"
+                reason = "evaluator_identity_missing_or_mismatched"
+                if len(identity_mismatches) < 100:
+                    identity_mismatches.append({
+                        "match_id": context_match, "player_id": pid, "round": rnd,
+                        "player_decision_sequence": player_sequence,
+                        "diagnostic_identity": diagnostic, "evaluator_identity": identity,
+                    })
+        action = matches[0] if len(matches) == 1 else None
+        if len(matches) > 1:
+            reconciliation["ambiguous_action_identity"] += 1
+        elif action is None:
+            reconciliation["inference_without_action"] += 1
+        else:
+            matched_action_keys.add(key)
+            reconciliation["matched_context_action"] += 1
+        if action is not None and status == "available":
+            reconciliation["evaluator_available_for_action"] += 1
+        status_counts[status] += 1
+        if reason:
+            reason_counts[str(reason)] += 1
+        comparison = evaluator.get("comparison") if isinstance(evaluator.get("comparison"), dict) else {}
+        contextual = evaluator.get("contextual_evaluator") if isinstance(evaluator.get("contextual_evaluator"), dict) else {}
+        baseline = evaluator.get("baseline_evaluator") if isinstance(evaluator.get("baseline_evaluator"), dict) else {}
+        records.append({
+            "match_id": context_match,
+            "player_id": pid,
+            "round": rnd,
+            "player_decision_sequence": player_sequence,
+            "action_step": action.get("step") if action else None,
+            "action_name": action.get("action_name") if action else None,
+            "action_match_status": "matched" if action else (
+                "ambiguous" if len(matches) > 1 else "unavailable"
+            ),
+            "evaluator_status": status,
+            "evaluator_reason": reason,
+            "evaluator_identity": identity,
+            "diagnostic_identity": diagnostic,
+            "baseline": baseline,
+            "contextual": contextual,
+            "candidate_generation": evaluator.get("candidate_generation"),
+            "comparison": comparison,
+            "strategic_positioning": evaluator.get("strategic_positioning"),
+            "native_action_resolution": evaluator.get("native_action_resolution"),
+            "shadow_auxiliary_supervision": context.get("shadow_auxiliary_supervision"),
+            "correlation_semantics": "exact_match_player_round_player_decision_sequence_to_viewer_step",
+        })
+
+    action_count = sum(len(events) for events in actions_by_identity.values())
+    matched_action_count = len(matched_action_keys)
+    reconciliation["action_without_context"] = max(0, action_count - matched_action_count)
+    return {
+        "schema_version": 1,
+        "match_id": match_id,
+        "decision_context_count": len(decision_context_records or []),
+        "ppo_action_count": action_count,
+        "matched_action_count": matched_action_count,
+        "evaluator_status_counts": dict(status_counts),
+        "evaluator_reason_counts": dict(reason_counts),
+        "reconciliation": dict(reconciliation),
+        "identity_mismatch_count": len(identity_mismatches),
+        "identity_mismatches": identity_mismatches,
+        "records": records,
+        "limitations": [
+            "A correlação só é aceita quando match/player/round e sequência do jogador coincidem exatamente com o step do Viewer.",
+            "Contextos sem ação, ações sem contexto e identidades ambíguas permanecem separados.",
+            "Recomendação Shadow é evidência diagnóstica, não ground truth nem substituto da ação PPO.",
+        ],
+    }
+
+
+def format_action_evaluator_decision_audit(audit: dict) -> str:
+    lines = [
+        "# Action Evaluator por decisão PPO",
+        "",
+        f"- Schema: v{audit.get('schema_version')}",
+        f"- Match: {audit.get('match_id') or 'unavailable'}",
+        f"- Contextos de decisão: {audit.get('decision_context_count', 0)}",
+        f"- Ações PPO observadas: {audit.get('ppo_action_count', 0)}",
+        f"- Pares context/action com identidade exata: {audit.get('matched_action_count', 0)}",
+        f"- Mismatches de identidade do evaluator: {audit.get('identity_mismatch_count', 0)}",
+        "",
+        "## Disponibilidade do evaluator",
+        "",
+        "| Estado | Decisões |",
+        "|---|---:|",
+    ]
+    for status, count in sorted((audit.get("evaluator_status_counts") or {}).items()):
+        lines.append(f"| {status} | {count} |")
+    lines.extend(["", "## Reconciliação contextos × ações", "", "| Categoria | Registros |", "|---|---:|"])
+    for category, count in sorted((audit.get("reconciliation") or {}).items()):
+        lines.append(f"| {category} | {count} |")
+    lines.extend(["", "## Motivos de indisponibilidade", "", "| Motivo | Registros |", "|---|---:|"])
+    for reason, count in sorted((audit.get("evaluator_reason_counts") or {}).items()):
+        lines.append(f"| {reason} | {count} |")
+    lines.extend(["", "## Decisões correlacionadas", "",
+                  "| Jogador | Round | Step | PPO | Evaluator | Recomendação contextual | Custo oportunidade |",
+                  "|---:|---:|---:|---|---|---|---:|"])
+    for record in audit.get("records", []):
+        contextual = record.get("contextual") or {}
+        action = contextual.get("recommended_action")
+        opportunity = contextual.get("expected_opportunity_cost")
+        if opportunity is None:
+            candidates = contextual.get("candidates") or []
+            selected = [item for item in candidates if isinstance(item, dict) and item.get("selected")]
+            opportunity = (
+                (selected[0].get("opportunity_cost") if selected else None)
+            )
+        lines.append(
+            f"| {record.get('player_id', '—')} | {record.get('round', '—')} | "
+            f"{record.get('action_step') if record.get('action_step') is not None else '—'} | "
+            f"{record.get('action_name') or 'sem ação'} | {record.get('evaluator_status')} | "
+            f"{action if action is not None else '—'} | "
+            f"{opportunity if opportunity is not None else '—'} |"
+        )
+    lines.extend(["", "## Limitações", ""])
+    lines.extend(f"- {item}" for item in audit.get("limitations", []))
+    lines.append("")
+    return "\\n".join(lines)
+
 def format_integrated_audit_markdown(index: dict) -> str:
     counts = index.get("producer_counts", {})
     lines = [
