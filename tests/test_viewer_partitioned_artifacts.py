@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from viewer.partitioned_artifacts import (
-    PartitionedJsonlWriter,
+    PartitionedJsonlWriter,\n    finalize_partitioned_raw_jsonl,\n    read_partitioned_raw_jsonl,
     read_partitioned_jsonl,
     read_partitioned_text,
     read_partitioned_json_document,
@@ -538,3 +538,31 @@ def test_root_manifest_validation_detects_new_orphaned_partition(tmp_path):
     orphan.write_text('{"decision_sequence":999}\n', encoding="utf-8")
     with pytest.raises(ValueError, match="Partes extras não indexadas"):
         validate_session_artifact_manifest(tmp_path / "viewer_artifacts.manifest.json")
+
+
+
+def test_raw_shadow_jsonl_partition_is_byte_exact_and_detects_corruption(tmp_path):
+    base = tmp_path / "composition_diagnostics.jsonl"
+    original = (
+        '{"unicode":"ação","precise":0.1234567890123456789}\\n'
+        + '{"nested":{"items":[1,2,3]},"sequence":2}\\n'
+        + '{"malformed": nope}\\n'
+        + '{"last":"without newline"}'
+    ).encode("utf-8")
+    base.write_bytes(original)
+
+    manifest = finalize_partitioned_raw_jsonl(base, max_bytes=1024, max_records=1)
+    assert manifest is not None
+    assert len(manifest["parts"]) == 4
+    assert base.read_bytes() != original  # compact pointer replaces the monolith
+    assert read_partitioned_raw_jsonl(base) == original
+    assert manifest["source_sha256"]
+
+    orphan = tmp_path / "composition_diagnostics.deadbeef.part-999999.jsonl"
+    orphan.write_bytes(b'{"orphan":true}\\n')
+    assert orphan.name in find_orphaned_jsonl_parts(base.with_name(base.name + ".manifest.json"))
+
+    first_part = tmp_path / manifest["parts"][0]["path"]
+    first_part.write_bytes(first_part.read_bytes() + b"corrupt")
+    with pytest.raises(ValueError, match="Integridade inválida"):
+        read_partitioned_raw_jsonl(base)
