@@ -3261,6 +3261,8 @@ def main() -> int:
             format_action_evaluator_decision_audit,
             build_economic_controller_decision_audit,
             format_economic_controller_decision_audit,
+            build_strategic_planner_decision_audit,
+            format_strategic_planner_decision_audit,
         )
     except ImportError:
         from integrated_audit import (
@@ -3270,6 +3272,8 @@ def main() -> int:
             format_action_evaluator_decision_audit,
             build_economic_controller_decision_audit,
             format_economic_controller_decision_audit,
+            build_strategic_planner_decision_audit,
+            format_strategic_planner_decision_audit,
         )
     session_match_id = (report.get("session_metadata") or {}).get("match_id")
     integrated_index = build_integrated_audit_index(
@@ -3370,6 +3374,33 @@ def main() -> int:
     report["integrated_audit_index"] = integrated_index
     report["integrated_audit_metrics"]["economic_controller_decision_metrics"] = (
         report["economic_controller_decision_metrics"]
+    )
+
+    strategic_planner_audit = build_strategic_planner_decision_audit(
+        composition_records, evaluator_decision_audit
+    )
+    report["strategic_planner_decision_audit"] = strategic_planner_audit
+    report["strategic_planner_decision_metrics"] = {
+        "schema_version": strategic_planner_audit["schema_version"],
+        "record_count": strategic_planner_audit["record_count"],
+        "correlated_record_count": strategic_planner_audit["correlated_record_count"],
+        "status_counts": strategic_planner_audit["status_counts"],
+        "correlated_status_counts": strategic_planner_audit["correlated_status_counts"],
+        "identity_unavailable_count": strategic_planner_audit["identity_unavailable_count"],
+        "ambiguous_action_identity_count": strategic_planner_audit["ambiguous_action_identity_count"],
+    }
+    markdown_documents["audit_strategic_planner.md"] = (
+        format_strategic_planner_decision_audit(strategic_planner_audit)
+    )
+    integrated_index["producer_counts"]["strategic_planner"] = strategic_planner_audit["record_count"]
+    integrated_index["source_presence"]["strategic_planner"] = strategic_planner_audit["record_count"] > 0
+    integrated_index["missing_producers"] = [
+        name for name, present in integrated_index["source_presence"].items() if not present
+    ]
+    integrated_index["strategic_planner_decision_metrics"] = report["strategic_planner_decision_metrics"]
+    report["integrated_audit_index"] = integrated_index
+    report["integrated_audit_metrics"]["strategic_planner_decision_metrics"] = (
+        report["strategic_planner_decision_metrics"]
     )
 
     evaluator_baseline_count = sum(
