@@ -118,6 +118,12 @@ def positions(state: dict) -> dict:
 def read_json(path: Path):
     manifest_path = path.with_name(path.name + ".manifest.json")
     partitioned = manifest_path.is_file()
+    if not partitioned and path.is_file() and path.stat().st_size < 4096:
+        try:
+            pointer = json.loads(path.read_text(encoding="utf-8-sig"))
+            partitioned = pointer.get("log_format") == "tft_player_log_partitioned"
+        except (OSError, json.JSONDecodeError):
+            pass
     try:
         from viewer.partitioned_artifacts import (
             find_orphaned_json_document_parts, read_partitioned_json_document,
