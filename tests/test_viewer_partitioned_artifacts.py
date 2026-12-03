@@ -351,10 +351,10 @@ def test_root_manifest_indexes_metadata_and_shadow_sidecars_and_detects_corrupti
         json.dumps({"match_id": "sidecar-test"}), encoding="utf-8"
     )
     (tmp_path / "composition_diagnostics.jsonl").write_text(
-        '{"player_id":0,"sequence":1}\\n', encoding="utf-8"
+        '{"player_id":0,"sequence":1}\n', encoding="utf-8"
     )
     (tmp_path / "strategic_direction_pivot.jsonl").write_text(
-        '{"player_id":0,"sequence":2}\\n{"player_id":1,"sequence":3}\\n',
+        '{"player_id":0,"sequence":2}\n{"player_id":1,"sequence":3}\n',
         encoding="utf-8",
     )
 
@@ -367,7 +367,7 @@ def test_root_manifest_indexes_metadata_and_shadow_sidecars_and_detects_corrupti
 
     validate_session_artifact_manifest(tmp_path / "viewer_artifacts.manifest.json")
     (tmp_path / "composition_diagnostics.jsonl").write_text(
-        '{"player_id":0,"sequence":999}\\n', encoding="utf-8"
+        '{"player_id":0,"sequence":999}\n', encoding="utf-8"
     )
     with pytest.raises(ValueError, match="corrompido ou incompleto"):
         validate_session_artifact_manifest(tmp_path / "viewer_artifacts.manifest.json")
@@ -377,7 +377,7 @@ def test_root_manifest_detects_sidecar_created_after_manifest(tmp_path):
     (tmp_path / "metadata.json").write_text("{}", encoding="utf-8")
     write_session_artifact_manifest(tmp_path)
     (tmp_path / "composition_diagnostics.jsonl").write_text(
-        '{"new":true}\\n', encoding="utf-8"
+        '{"new":true}\n', encoding="utf-8"
     )
     with pytest.raises(ValueError, match="não indexados"):
         validate_session_artifact_manifest(tmp_path / "viewer_artifacts.manifest.json")
@@ -386,7 +386,7 @@ def test_root_manifest_detects_sidecar_created_after_manifest(tmp_path):
 def test_publication_validator_requires_every_manifest_file_in_git_tree(tmp_path):
     (tmp_path / "metadata.json").write_text("{}", encoding="utf-8")
     (tmp_path / "composition_diagnostics.jsonl").write_text(
-        '{"sequence":1}\\n', encoding="utf-8"
+        '{"sequence":1}\n', encoding="utf-8"
     )
     write_session_artifact_manifest(tmp_path)
     manifest_path = tmp_path / "viewer_artifacts.manifest.json"
@@ -444,6 +444,6 @@ def test_root_manifest_validation_detects_new_orphaned_partition(tmp_path):
     write_session_artifact_manifest(tmp_path)
 
     orphan = tmp_path / "decision_context.part-999999.jsonl"
-    orphan.write_text('{"decision_sequence":999}\\n', encoding="utf-8")
+    orphan.write_text('{"decision_sequence":999}\n', encoding="utf-8")
     with pytest.raises(ValueError, match="Partes extras não indexadas"):
         validate_session_artifact_manifest(tmp_path / "viewer_artifacts.manifest.json")
