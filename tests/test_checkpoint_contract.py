@@ -164,7 +164,10 @@ def test_trainer_persists_lineage_for_periodic_and_final_checkpoints():
         Path(__file__).resolve().parents[1] / "trainer.py"
     ).read_text(encoding="utf-8")
     assert source.count("def _build_checkpoint_payload(") == 1
-    assert source.count("self._build_checkpoint_payload(") == 2
+    # The payload is built once inside _save_checkpoint; periodic and final
+    # checkpoint paths both delegate to that shared persistence boundary.
+    assert source.count("self._build_checkpoint_payload(") == 1
+    assert source.count("self._save_checkpoint(") == 3
     assert source.count(
         '"checkpoint_contract": build_checkpoint_lineage_contract('
     ) == 1
