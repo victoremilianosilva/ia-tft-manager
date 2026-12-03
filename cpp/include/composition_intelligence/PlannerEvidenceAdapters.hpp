@@ -144,18 +144,18 @@ public:
   EconomicPlannerEvidence o;
   o.metadata=make_metadata("EconomicController",c.round,expected_round,c.alive&&d.shadow_only);
   o.metadata.source_sequence=c.sequence;
-  if(c.player_id!=expected_player_id){o.metadata.available=false;o.metadata.quality=EvidenceQuality::Invalid;o.metadata.reason="player_id_mismatch";return o;}
-  if(!std::isfinite(d.survival_pressure)||!std::isfinite(d.board_pressure)||!std::isfinite(d.economy_pressure)||!std::isfinite(d.confidence)){o.metadata.available=false;o.metadata.quality=EvidenceQuality::Invalid;o.metadata.reason="non_finite_economic_metric";return o;}
-  if(!d.evidence_invalid.empty()){o.metadata.available=false;o.metadata.quality=EvidenceQuality::Invalid;o.metadata.reason="economic_controller_rejected_contradictory_evidence";o.evidence_invalid=d.evidence_invalid;return o;}
+  if(c.player_id!=expected_player_id){o.metadata.available=false;o.metadata.quality=EvidenceQuality::Invalid;o.metadata.reason="player_id_mismatch";o.metadata.unavailable_reason=o.metadata.reason;return o;}
+  if(!std::isfinite(d.survival_pressure)||!std::isfinite(d.board_pressure)||!std::isfinite(d.economy_pressure)||!std::isfinite(d.confidence)){o.metadata.available=false;o.metadata.quality=EvidenceQuality::Invalid;o.metadata.reason="non_finite_economic_metric";o.metadata.unavailable_reason=o.metadata.reason;return o;}
+  if(!d.evidence_invalid.empty()){o.metadata.available=false;o.metadata.quality=EvidenceQuality::Invalid;o.metadata.reason="economic_controller_rejected_contradictory_evidence";o.metadata.unavailable_reason=o.metadata.reason;o.evidence_invalid=d.evidence_invalid;return o;}
   if(c.evidence.interest_if_resolved_now &&
       (!c.evidence.gold || c.interest_if_resolved_now != EconomyEngine{}.get_interest(c.gold))){
    o.metadata.available=false;o.metadata.quality=EvidenceQuality::Invalid;
-   o.metadata.reason="interest_gold_inconsistency";o.evidence_invalid.push_back("interest_if_resolved_now");return o;
+   o.metadata.reason="interest_gold_inconsistency";o.metadata.unavailable_reason=o.metadata.reason;o.evidence_invalid.push_back("interest_if_resolved_now");return o;
   }
   if(!combat_context_valid(c) &&
    (c.evidence.estimated_incoming_damage || c.evidence.elimination_risk)) {
    o.metadata.available=false;o.metadata.quality=EvidenceQuality::Invalid;
-   o.metadata.reason="combat_evidence_provenance_horizon_or_sequence_invalid";
+   o.metadata.reason="combat_evidence_provenance_horizon_or_sequence_invalid";o.metadata.unavailable_reason=o.metadata.reason;
    o.evidence_invalid.push_back("combat_evidence_provenance");
    return o;
   }
@@ -211,7 +211,7 @@ public:
   o.metadata.uncertainty=0.25;
   o.metadata.calibration_version="native-board-heuristic.v1";
   if(!o.metadata.available)return o;
-  if(!std::isfinite(r.positional_score)||!std::isfinite(r.structural_score)||!std::isfinite(r.synergy_score)||!std::isfinite(r.total_score)||!std::isfinite(r.strategic_fit_score)||!std::isfinite(r.unit_quality_score)||!std::isfinite(r.trait_coherence_score)){o.metadata.available=false;o.metadata.quality=EvidenceQuality::Invalid;o.metadata.reason="non_finite_board_metric";return o;}
+  if(!std::isfinite(r.positional_score)||!std::isfinite(r.structural_score)||!std::isfinite(r.synergy_score)||!std::isfinite(r.total_score)||!std::isfinite(r.strategic_fit_score)||!std::isfinite(r.unit_quality_score)||!std::isfinite(r.trait_coherence_score)){o.metadata.available=false;o.metadata.quality=EvidenceQuality::Invalid;o.metadata.reason="non_finite_board_metric";o.metadata.unavailable_reason=o.metadata.reason;return o;}
   o.positional_score=unit(r.positional_score);o.structural_score=unit(r.structural_score);
   o.synergy_score=unit(r.synergy_score);o.total_score=unit(r.total_score);
   o.strategic_fit_score=signed_unit(r.strategic_fit_score);o.unit_quality_score=unit(r.unit_quality_score);
