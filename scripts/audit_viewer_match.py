@@ -3435,17 +3435,26 @@ def main() -> int:
             "record_count": root_manifest["record_count"],
             "payload_size_bytes": root_manifest["payload_size_bytes"],
             "orphaned_part_count": root_manifest["orphaned_part_count"],
-            "integrity_verified": True,
+            "local_integrity_verified": True,
+            "git_publication_verified": False,
+            "integrity_scope": "local_filesystem_only",
+            "publication_validation_command": (
+                "python scripts/validate_viewer_session_publication.py "
+                + str(session_root) + " --ref HEAD"
+            ),
         }
         markdown_documents["audit_integridade_artefatos.md"] = "\\n".join([
-            "# Integridade dos artefatos da sessão",
+            "# Integridade e reprodutibilidade dos artefatos da sessão",
             "",
-            f"- Artefatos: {root_manifest['artifact_count']}.",
-            f"- Partes: {root_manifest['part_count']}.",
+            f"- Artefatos indexados: {root_manifest['artifact_count']}.",
+            f"- Partes físicas indexadas: {root_manifest['part_count']}.",
             f"- Registros indexados: {root_manifest['record_count']}.",
             f"- Payload total: {root_manifest['payload_size_bytes']} bytes.",
             f"- Partes órfãs detectadas: {root_manifest['orphaned_part_count']}.",
-            "- SHA-256 de todos os manifestos e partes referenciadas verificados.",
+            "- Integridade local: verificada por tamanho e SHA-256.",
+            "- Publicação no GitHub: **não verificada por esta auditoria local**.",
+            "- Não considerar esta validação local como prova de reprodutibilidade no commit.",
+            f"- Validação da árvore versionada: python scripts/validate_viewer_session_publication.py {session_root} --ref HEAD",
             "",
         ])
     else:
