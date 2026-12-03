@@ -141,10 +141,10 @@ def _iter_source_parts(path: Path, encoding: str):
                     yield b"", b""
                 break
             if eof:
-                decoder.decode(data, final=True)
+                decoder.decode(b"", final=True)
                 yield data, data
                 break
-            decoder.decode(data, final=False)
+            decoder.decode(block, final=False)
             pending_bytes, _ = decoder.getstate()
             cut = len(data) - len(pending_bytes)
             if cut:
