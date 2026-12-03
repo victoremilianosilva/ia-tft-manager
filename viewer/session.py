@@ -848,15 +848,22 @@ class ViewerSession:
             "player_decision_sequence": player_sequences[player_id],
             "engine_match_id": snapshot.get("episode_id"),
         }
+        viewer_players = self.audit_snapshot.get("players", []) if isinstance(self.audit_snapshot, dict) else []
+        viewer_only_player_context = next(
+            (
+                player for player in viewer_players
+                if isinstance(player, dict) and int(player.get("player_id", -1)) == player_id
+            ),
+            None,
+        )
+        shadow_composition = (
+            viewer_only_player_context.get("shadow_composition")
+            if isinstance(viewer_only_player_context, Mapping) else None
+        )
+        if isinstance(shadow_composition, Mapping):
+            diag["composition_id"] = shadow_composition.get("composition_id")
+            diag["composition_version"] = shadow_composition.get("composition_version")
         if self._decision_context_writer is not None:
-            viewer_players = self.audit_snapshot.get("players", []) if isinstance(self.audit_snapshot, dict) else []
-            viewer_only_player_context = next(
-                (
-                    player for player in viewer_players
-                    if isinstance(player, dict) and int(player.get("player_id", -1)) == player_id
-                ),
-                None,
-            )
             semantic_items = {
                 key: _jsonable(value)
                 for key, value in semantic_state["items"].items()
@@ -889,6 +896,14 @@ class ViewerSession:
                 "player_id": int(player_id),
                 "decision_sequence": snapshot.get("decision_sequence"),
                 "player_decision_sequence": player_sequences[player_id],
+                "composition_id": (
+                    shadow_composition.get("composition_id")
+                    if isinstance(shadow_composition, Mapping) else None
+                ),
+                "composition_version": (
+                    shadow_composition.get("composition_version")
+                    if isinstance(shadow_composition, Mapping) else None
+                ),
                 "episode_id": snapshot.get("episode_id"),
                 "engine_instance_id": snapshot.get("engine_instance_id"),
                 "stage": snapshot.get("stage"),
