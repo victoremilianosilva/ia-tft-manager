@@ -6,6 +6,8 @@ from viewer.partitioned_artifacts import (
     PartitionedJsonlWriter,
     read_partitioned_jsonl,
     read_partitioned_text,
+    read_partitioned_json_document,
+    write_partitioned_json_document,
     find_orphaned_partition_files,
     find_orphaned_jsonl_parts,
     read_last_partitioned_jsonl_record,
@@ -111,6 +113,8 @@ def test_player_log_writer_partitions_oversized_tft_output(tmp_path):
         initial_snapshot={},
         max_tft_bytes=1024,
         max_tft_records=2,
+        max_json_bytes=1024,
+        max_json_records=2,
     )
     timestamp, timestamp_iso = writer._timestamp()
     for index in range(5):
@@ -128,6 +132,9 @@ def test_player_log_writer_partitions_oversized_tft_output(tmp_path):
     reconstructed = read_partitioned_text(base)
     assert "event-0-" in reconstructed and "event-4-" in reconstructed
     assert manifest["metadata"]["match_id"] == "match-partition-test"
+    json_manifest = json.loads((output / "player_1_log.json.manifest.json").read_text(encoding="utf-8"))
+    assert len(json_manifest["parts"]) > 1
+    assert read_partitioned_json_document(output / "player_1_log.json")["match_id"] == "match-partition-test"
 
 
 def test_consolidated_quality_audit_preserves_sources_and_excludes_old_comparisons():
@@ -238,3 +245,40 @@ def test_jsonl_recovery_restores_committed_tail_and_orphaned_next_part(tmp_path)
         {"player_id": 1, "decision_sequence": 1, "value": "orphan"},
     ]
     assert orphan.with_name(orphan.name + ".incomplete-tail").read_bytes() == b'{"partial":'
+
+
+def test_structured_player_json_is_partitioned_and_round_trips_exactly(tmp_path):
+    base = tmp_path / "player_1_log.json"
+    document = {
+        "schema_version": 2,
+        "log_format": "tft_player_log",
+        "match_id": "match-json",
+        "player_id": 0,
+        "entries": [
+            {
+                "sequence_id": index,
+                "text": "ação-🙂-" + "x" * 700,
+                "payload": {"float": 1.2345678901234567, "items": [1, 2, {"ok": True}]},
+            }
+            for index in range(1, 9)
+        ],
+    }
+    manifest = write_partitioned_json_document(
+        base, document, max_bytes=1024, max_records=3,
+    )
+    assert manifest["entry_count"] == len(document["entries"])
+    assert len(manifest["parts"]) > 1
+    pointer = json.loads(base.read_text(encoding="utf-8"))
+    assert pointer["log_format"] == "tft_player_log_partitioned"
+    assert read_partitioned_json_document(base) == document
+    assert all(part["size_bytes"] <= 1024 or part["oversized_record"] for part in manifest["parts"])
+
+
+def test_small_structured_player_json_keeps_legacy_document_format(tmp_path):
+    base = tmp_path / "player_1_log.json"
+    document = {"schema_version": 2, "entries": [{"sequence_id": 1, "text": "legacy"}]}
+    result = write_partitioned_json_document(base, document, max_bytes=1024, max_records=10)
+    assert result["partitioned"] is False
+    assert json.loads(base.read_text(encoding="utf-8")) == document
+    assert read_partitioned_json_document(base) == document
+    assert not (tmp_path / "player_1_log.json.manifest.json").exists()
