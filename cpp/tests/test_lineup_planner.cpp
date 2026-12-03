@@ -80,6 +80,9 @@ void valid_board_evidence_is_bound_to_lineup_version() {
     evidence.board.metadata.expected_round = 14;
     evidence.board.metadata.quality = EvidenceQuality::Valid;
     evidence.board.metadata.available = true;
+    evidence.board.metadata.uncertainty = 0.0;
+    evidence.board.metadata.calibration_version = "fixture.v1";
+    evidence.board.metadata.unavailable_reason.clear();
     evidence.board.frontline_count = 3;
     evidence.board.carry_count = 2;
     evidence.board.exposed_carry_count = 1;
@@ -119,6 +122,7 @@ void board_gap_changes_role_selection_within_target_priority_tier() {
     metadata.source = "BoardEvaluation";
     metadata.source_round = 8; metadata.expected_round = 8;
     metadata.quality = EvidenceQuality::Valid; metadata.available = true;
+    metadata.uncertainty = 0.0; metadata.calibration_version = "fixture.v1"; metadata.unavailable_reason.clear();
     evidence.board.missing_frontline_count = 1;
     LineupPlannerContext context;
     context.level = 1; context.board_capacity = 1;
