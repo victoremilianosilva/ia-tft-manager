@@ -750,6 +750,83 @@ def read_partitioned_jsonl(manifest_path: str | Path, *, verify: bool = True) ->
     return list(iter_partitioned_jsonl(manifest_path, verify=verify))
 
 
+
+
+def finalize_partitioned_raw_jsonl(base_path: str | Path, *, max_bytes: int = 2 * 1024 * 1024, max_records: int = 2000) -> dict[str, Any] | None:
+    """Losslessly partition a closed append-only JSONL stream, preserving raw lines."""
+    base = Path(base_path)
+    if not base.is_file():
+        return None
+    source = base.read_bytes()
+    if not source:
+        return None
+    limit_bytes, limit_records = max(1024, int(max_bytes)), max(1, int(max_records))
+    chunks: list[bytes] = []
+    current = bytearray()
+    count = 0
+    for line in source.splitlines(keepends=True):
+        if count and (len(current) + len(line) > limit_bytes or count >= limit_records):
+            chunks.append(bytes(current))
+            current.clear()
+            count = 0
+        current.extend(line)
+        count += 1
+    if current:
+        chunks.append(bytes(current))
+    if len(chunks) == 1 and len(source) <= limit_bytes and len(source.splitlines()) <= limit_records:
+        return None
+    parts = []
+    for index, payload in enumerate(chunks, 1):
+        digest = _sha256(payload)
+        name = f"{base.stem}.{digest}.part-{index:06d}{base.suffix}"
+        path = base.parent / name
+        if path.exists() and path.read_bytes() != payload:
+            raise FileExistsError(f"Parte existente diverge do conteúdo: {name}")
+        if not path.exists():
+            _atomic_write(path, payload)
+        parts.append({"index": index, "path": name, "record_count": len(payload.splitlines()),
+                      "size_bytes": len(payload), "sha256": digest,
+                      "first_sequence": None, "last_sequence": None,
+                      "oversized_record": len(payload) > limit_bytes})
+    manifest = {"schema_version": 1, "format": "partitioned_jsonl_raw", "stream": base.name,
+                "max_part_bytes": limit_bytes, "max_records_per_part": limit_records,
+                "record_count": sum(p["record_count"] for p in parts), "size_bytes": len(source),
+                "complete": True, "parts": parts, "source_sha256": _sha256(source)}
+    manifest_path = base.with_name(base.name + ".manifest.json")
+    _atomic_write(manifest_path, (json.dumps(manifest, ensure_ascii=False, indent=2) + "\\n").encode("utf-8"))
+    pointer = {"log_format": "tft_raw_jsonl_partitioned", "schema_version": 1,
+               "manifest": manifest_path.name, "record_count": manifest["record_count"],
+               "size_bytes": len(source), "sha256": manifest["source_sha256"]}
+    _atomic_write(base, (json.dumps(pointer, ensure_ascii=False, separators=(",", ":")) + "\\n").encode("utf-8"))
+    return manifest
+
+
+def read_partitioned_raw_jsonl(base_path: str | Path, *, verify: bool = True) -> bytes:
+    """Reconstruct raw JSONL bytes from verified parts or read a legacy stream."""
+    base = Path(base_path)
+    manifest_path = base.with_name(base.name + ".manifest.json")
+    if not manifest_path.is_file():
+        return base.read_bytes()
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("schema_version") != 1 or manifest.get("format") != "partitioned_jsonl_raw":
+        raise ValueError(f"Manifesto JSONL bruto incompatível: {manifest_path}")
+    payloads, total = [], 0
+    for expected, part in enumerate(manifest.get("parts", []), 1):
+        if int(part.get("index", -1)) != expected:
+            raise ValueError("Índice de partes JSONL bruto fora de ordem.")
+        payload = (base.parent / str(part["path"])).read_bytes()
+        if verify and (len(payload) != int(part["size_bytes"]) or _sha256(payload) != part["sha256"]):
+            raise ValueError(f"Integridade inválida na parte JSONL bruta: {part['path']}")
+        if verify and len(payload.splitlines()) != int(part["record_count"]):
+            raise ValueError(f"Contagem divergente na parte JSONL bruta: {part['path']}")
+        payloads.append(payload)
+        total += len(payload.splitlines())
+    result = b"".join(payloads)
+    if verify and (total != int(manifest.get("record_count", -1)) or _sha256(result) != manifest.get("source_sha256")):
+        raise ValueError("Round-trip divergente no manifesto JSONL bruto.")
+    return result
+
+
 def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
     """Validate and index every per-player/context log artifact in one small root manifest."""
     root = Path(session_dir)
@@ -910,7 +987,12 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
     # with the session, not remain invisible local-only files.
     for sidecar_name in ("composition_diagnostics.jsonl", "strategic_direction_pivot.jsonl"):
         sidecar = root / sidecar_name
-        if sidecar.is_file():
+        sidecar_manifest = sidecar.with_name(sidecar.name + ".manifest.json")
+        if sidecar_manifest.is_file():
+            add_artifact(sidecar, "viewer_shadow_jsonl", sidecar_manifest)
+            for orphan in find_orphaned_jsonl_parts(sidecar_manifest):
+                orphaned.append({"artifact": sidecar.name, "path": orphan})
+        elif sidecar.is_file():
             with sidecar.open("rb") as stream:
                 record_count = sum(1 for line in stream if line.strip())
             add_plain_artifact(sidecar, "viewer_shadow_jsonl", record_count)
