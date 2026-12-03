@@ -3330,6 +3330,27 @@ def main() -> int:
     markdown_documents["audit_action_evaluator_por_decisao.md"] = (
         format_action_evaluator_decision_audit(evaluator_decision_audit)
     )
+    evaluator_baseline_count = sum(
+        bool(record.get("baseline")) for record in evaluator_decision_audit.get("records", [])
+    )
+    contextual_evaluator_count = sum(
+        bool(record.get("contextual")) for record in evaluator_decision_audit.get("records", [])
+    )
+    integrated_index["producer_counts"]["action_evaluator_baseline"] = evaluator_baseline_count
+    integrated_index["producer_counts"]["contextual_action_evaluator"] = contextual_evaluator_count
+    integrated_index["source_presence"]["action_evaluator_baseline"] = evaluator_baseline_count > 0
+    integrated_index["source_presence"]["contextual_action_evaluator"] = contextual_evaluator_count > 0
+    integrated_index["missing_producers"] = [
+        name for name, present in integrated_index["source_presence"].items() if not present
+    ]
+    integrated_index["action_evaluator_decision_metrics"] = report["action_evaluator_decision_metrics"]
+    report["integrated_audit_index"] = integrated_index
+    report["integrated_audit_metrics"]["action_evaluator_decision_metrics"] = (
+        report["action_evaluator_decision_metrics"]
+    )
+    markdown_documents["audit_sessao_integrado.md"] = format_integrated_audit_markdown(
+        integrated_index
+    )
 
     root_manifest_path = session_root / "viewer_artifacts.manifest.json"
     if root_manifest_path.is_file():
@@ -3359,9 +3380,9 @@ def main() -> int:
             "Sessão sem viewer_artifacts.manifest.json; leitura em modo compatível com logs antigos."
         )
 
-    # Publish only the consolidated quality audit and its lossless chapters.
-    # The old evaluator-comparison Markdown is intentionally omitted; its raw
-    # correlation data remains in the internal structured report.
+    # Publish the consolidated quality audit and its lossless chapters.
+    # The obsolete legacy evaluator chapter is omitted; the current-schema
+    # per-decision evaluator chapter and its exact correlations are published.
     quality_documents = build_consolidated_quality_audit(markdown_documents)
     markdown_documents.clear()
     markdown_documents.update(quality_documents)
