@@ -400,6 +400,8 @@ def test_action_evaluator_audit_joins_only_exact_native_player_sequence_identity
     action["player_decision_sequence"] = 20
     action["decision_sequence"] = 20
     action["engine_match_id"] = 42
+    action["composition_id"] = "comp-a"
+    action["composition_version"] = 4
     action["match_id"] = "match-a"
     action["action_name"] = "BUY"
     action["legal_action_audit"] = {"action_source": "policy"}
@@ -408,6 +410,8 @@ def test_action_evaluator_audit_joins_only_exact_native_player_sequence_identity
     second_action["player_decision_sequence"] = 22
     second_action["decision_sequence"] = 22
     second_action["engine_match_id"] = 42
+    second_action["composition_id"] = "comp-a"
+    second_action["composition_version"] = 4
     second_action["match_id"] = "match-a"
     second_action["legal_action_audit"] = {"action_source": "forced_or_fallback"}
 
@@ -548,7 +552,8 @@ def test_action_evaluator_audit_rejects_action_with_mismatched_engine_sequence()
     action.update({
         "match_id": "match-a", "step": 9,
         "player_decision_sequence": 9, "decision_sequence": 91,
-        "engine_match_id": 42,
+        "engine_match_id": 42, "composition_id": "comp-b",
+        "composition_version": 2,
     })
 
     audit = build_action_evaluator_decision_audit([context], [action], match_id="match-a")
