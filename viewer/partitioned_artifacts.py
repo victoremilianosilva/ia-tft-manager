@@ -707,6 +707,10 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
     def add_artifact(base: Path, kind: str, manifest_path: Path | None = None):
         nonlocal total_bytes, total_records, total_parts
         if manifest_path is not None and manifest_path.is_file():
+            if not base.is_file():
+                raise FileNotFoundError(
+                    f"Arquivo-base/pointer ausente para manifesto de partes: {base.name}"
+                )
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             parts = manifest.get("parts", [])
             for part in parts:
@@ -922,6 +926,35 @@ def validate_session_artifact_manifest(
         )
     if int(manifest.get("artifact_count", -1)) != len(artifacts):
         raise ValueError("Quantidade de artefatos divergente no manifesto raiz.")
+    metadata_path = path.parent / "metadata.json"
+    if metadata_path.is_file():
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        if "metadata.json" not in indexed_names:
+            raise ValueError("metadata.json existe mas não está indexado no manifesto raiz.")
+        for field in ("player_log_files", "structured_player_log_files"):
+            declared = metadata.get(field, [])
+            if not isinstance(declared, list):
+                raise ValueError(f"Lista {field} inválida em metadata.json.")
+            missing = [
+                str(name) for name in declared
+                if not (path.parent / str(name)).is_file() or str(name) not in indexed_names
+            ]
+            if missing:
+                raise ValueError(
+                    f"Logs declarados em metadata.json ausentes ou não indexados ({field}): "
+                    + ", ".join(missing)
+                )
+        context_name = metadata.get("decision_context_file")
+        context_manifest_name = metadata.get("decision_context_manifest")
+        if context_name and (
+            not (path.parent / str(context_name)).is_file()
+            or str(context_name) not in indexed_names
+        ):
+            raise ValueError("Contexto de decisão declarado está ausente ou não indexado.")
+        if context_manifest_name and not (path.parent / str(context_manifest_name)).is_file():
+            raise FileNotFoundError(
+                f"Manifesto do contexto declarado ausente: {context_manifest_name}"
+            )
     if int(manifest.get("orphaned_part_count", 0)) != 0:
         raise ValueError("Manifesto da sessão contém partes órfãs não publicáveis.")
 
