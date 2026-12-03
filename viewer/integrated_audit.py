@@ -975,6 +975,12 @@ def build_action_evaluator_decision_audit(
             "action_engine_match_id": (
                 action_for_record.get("engine_match_id") if action_for_record else None
             ),
+            "action_composition_id": (
+                action_for_record.get("composition_id") if action_for_record else None
+            ),
+            "action_composition_version": (
+                action_for_record.get("composition_version") if action_for_record else None
+            ),
             "action_name": action_for_record.get("action_name") if action_for_record else None,
             "action_source": (
                 ((action_for_record.get("legal_action_audit") or {}).get("action_source"))
@@ -1069,8 +1075,8 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
     for reason, count in sorted((audit.get("evaluator_reason_counts") or {}).items()):
         lines.append(f"| {reason} | {count} |")
     lines.extend(["", "## Decisões correlacionadas", "",
-                  "| Jogador | Round | Step | PPO | Origem | Evaluator | Correlação | Baseline | Contextual | Divergiu | Candidatos e scores (até 4) | Rationale | Custo oportunidade selecionado | Resolução nativa |",
-                  "|---:|---:|---:|---|---|---|---|---|---|---|---|---|---:|---|"])
+                  "| Jogador | Round | Step | PPO | Origem | Evaluator | Correlação | Composição | Baseline | Contextual | Divergiu | Candidatos e scores (até 4) | Rationale | Custo oportunidade selecionado | Resolução nativa |",
+                  "|---:|---:|---:|---|---|---|---|---|---|---|---|---|---|---:|---|"])
     def action_label(value):
         try:
             return ACTION_KIND_NAMES.get(int(value), str(value))
@@ -1130,6 +1136,11 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
                 )
             baseline_summary += ")"
         comparison = record.get("comparison") or {}
+        diagnostic_identity = record.get("diagnostic_identity") or {}
+        composition_label = (
+            f"{diagnostic_identity.get('composition_id') or '—'}@"
+            f"{diagnostic_identity.get('composition_version') if diagnostic_identity.get('composition_version') is not None else '—'}"
+        )
         resolution = record.get("native_action_resolution") or {}
         resolution_data = resolution.get("resolution") if isinstance(resolution, dict) else {}
         validation_data = resolution.get("validation") if isinstance(resolution, dict) else {}
@@ -1149,7 +1160,7 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
             f"| {record.get('player_id', '—')} | {record.get('round', '—')} | "
             f"{record.get('action_step') if record.get('action_step') is not None else '—'} | "
             f"{record.get('action_name') or 'sem ação'} | {record.get('action_source') or 'origem indisponível'} | "
-            f"{record.get('evaluator_status')} | {record.get('action_match_status')} | {baseline_summary} | "
+            f"{record.get('evaluator_status')} | {record.get('action_match_status')} | {composition_label} | {baseline_summary} | "
             f"{action_label(action)} | {comparison.get('diverged', '—')} | {candidates_summary} | "
             f"{rationale} | {opportunity} | {resolution_status} |"
         )
