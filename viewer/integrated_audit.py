@@ -808,6 +808,7 @@ def build_action_evaluator_decision_audit(
     mismatched or absent identities remain explicitly unavailable.
     """
     actions_by_identity: dict[tuple[str | None, int, int, int], list[dict]] = defaultdict(list)
+    unindexed_actions = []
     for event in decision_timeline or []:
         if not isinstance(event, dict):
             continue
@@ -815,7 +816,8 @@ def build_action_evaluator_decision_audit(
         rnd = _round(event.get("round"))
         step = event.get("step")
         event_match = event.get("match_id") or match_id
-        if pid is None or rnd is None or not isinstance(step, int):
+        if pid is None or rnd is None or not isinstance(step, int) or event_match is None:
+            unindexed_actions.append(event)
             continue
         actions_by_identity[(event_match, pid, rnd, step)].append(event)
 
@@ -915,16 +917,26 @@ def build_action_evaluator_decision_audit(
     action_count = sum(len(events) for events in actions_by_identity.values())
     matched_action_count = len(matched_action_keys)
     reconciliation["action_without_context"] = max(0, action_count - matched_action_count)
+    reconciliation["action_identity_unavailable"] = len(unindexed_actions)
+    reconciliation["context_identity_unavailable"] += 0
     for events in actions_by_identity.values():
-        for event in events:
+        for key, event in [(key, item) for key, group in actions_by_identity.items() for item in group]:
+            if event not in events:
+                continue
             legal = event.get("legal_action_audit") or {}
             source = legal.get("action_source") if isinstance(legal, dict) else None
             if source == "forced_or_fallback":
                 reconciliation["forced_or_fallback_actions"] += 1
+                if key not in matched_action_keys:
+                    reconciliation["forced_or_fallback_without_context"] += 1
             elif source == "policy":
                 reconciliation["policy_actions"] += 1
+                if key not in matched_action_keys:
+                    reconciliation["policy_action_without_context"] += 1
             else:
                 reconciliation["action_source_unavailable"] += 1
+                if key not in matched_action_keys:
+                    reconciliation["action_without_context_source_unknown"] += 1
     return {
         "schema_version": 1,
         "match_id": match_id,
