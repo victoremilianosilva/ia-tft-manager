@@ -1,6 +1,7 @@
 from viewer.integrated_audit import (
     build_integrated_audit_index, format_integrated_audit_markdown,
     normalize_ppo_action, normalize_evaluator_action, classify_semantic_pair,
+    build_action_evaluator_decision_audit, format_action_evaluator_decision_audit,
 )
 
 
@@ -389,3 +390,95 @@ def test_inline_shadow_with_unmapped_ppo_action_is_not_comparable():
     assert comparison["matches"] == 0
     assert comparison["divergences"] == 0
     assert index["recommendation_vs_ppo"]["semantic_taxonomy"]["shadow_action_evaluator"]["not_comparable"] == 1
+
+
+
+def test_action_evaluator_audit_joins_only_exact_player_round_and_step_identity():
+    action = _decision()
+    action["step"] = 20
+    action["match_id"] = "match-a"
+    action["action_name"] = "BUY"
+    second_action = _decision(action="PASS", round_number=3)
+    second_action["step"] = 22
+    second_action["match_id"] = "match-a"
+
+    identity = {
+        "match_id": 42, "player_id": 0, "round": 3, "sequence": 20,
+        "composition_id": "comp-a", "composition_version": 4,
+    }
+    available = {
+        "status": "available",
+        "diagnostic_identity": {
+            "engine_match_id": 42, "player_id": 0, "round": 3, "sequence": 20,
+            "composition_id": "comp-a", "composition_version": 4,
+        },
+        "evaluator_identity": identity,
+        "contextual_evaluator": {
+            "recommended_action": "BUY_UNIT",
+            "expected_opportunity_cost": 2.5,
+            "candidates": [{"selected": True, "opportunity_cost": 2.5}],
+        },
+        "baseline_evaluator": {"recommended_action": "HOLD"},
+        "comparison": {"comparison_available": True, "diverged": True},
+    }
+    contexts = [
+        {
+            "match_id": "match-a", "player_id": 0, "round": 3,
+            "player_decision_sequence": 20,
+            "shadow_evaluator_at_decision": available,
+        },
+        {
+            "match_id": "match-a", "player_id": 0, "round": 3,
+            "player_decision_sequence": 21,
+            "shadow_evaluator_at_decision": {
+                "status": "stale", "stale_reason": "composition_version_changed",
+            },
+        },
+        {
+            "match_id": "match-a", "player_id": 0, "round": 3,
+            "player_decision_sequence": 22,
+            "shadow_evaluator_at_decision": {
+                **available,
+                "evaluator_identity": {**identity, "sequence": 999},
+            },
+        },
+    ]
+
+    audit = build_action_evaluator_decision_audit(
+        contexts, [action, second_action], match_id="match-a"
+    )
+
+    assert audit["decision_context_count"] == 3
+    assert audit["ppo_action_count"] == 2
+    assert audit["matched_action_count"] == 2
+    assert audit["evaluator_status_counts"] == {
+        "available": 1, "stale": 1, "unavailable": 1,
+    }
+    assert audit["identity_mismatch_count"] == 1
+    assert audit["reconciliation"]["inference_without_action"] == 1
+    assert audit["reconciliation"]["action_without_context"] == 0
+    assert audit["records"][0]["contextual"]["expected_opportunity_cost"] == 2.5
+
+    markdown = format_action_evaluator_decision_audit(audit)
+    assert "# Action Evaluator por decisão PPO" in markdown
+    assert "Custo oportunidade" in markdown
+    assert "composition_version_changed" in markdown
+
+
+def test_action_evaluator_audit_keeps_missing_context_and_ambiguous_actions_unavailable():
+    contexts = [{
+        "match_id": "match-a", "player_id": 0, "round": 3,
+        "player_decision_sequence": 5,
+        "shadow_evaluator_at_decision": {"status": "unavailable", "reason": "no_snapshot"},
+    }]
+    actions = [_decision(), _decision()]
+    for action in actions:
+        action["step"] = 5
+        action["match_id"] = "match-a"
+
+    audit = build_action_evaluator_decision_audit(contexts, actions, match_id="match-a")
+
+    assert audit["matched_action_count"] == 0
+    assert audit["reconciliation"]["ambiguous_action_identity"] == 1
+    assert audit["reconciliation"]["inference_without_action"] == 0
+    assert audit["reconciliation"]["action_without_context"] == 2
