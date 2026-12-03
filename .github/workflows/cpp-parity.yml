@@ -4,6 +4,9 @@ name: C++ native engine
 on:
   pull_request:
   workflow_dispatch:
+  push:
+    branches:
+      - new-arquiteture
 concurrency:
   group: native-ci-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
