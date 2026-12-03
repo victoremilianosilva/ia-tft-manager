@@ -3272,27 +3272,7 @@ def main() -> int:
         session_metadata=report.get("session_metadata"),
     )
     report["integrated_audit_index"] = integrated_index
-    markdown_documents["audit_integrado.md"] = format_integrated_audit_markdown(integrated_index)
-    evaluator_context_records = load_action_evaluator_context_records(session_root)
-    evaluator_decision_audit = build_action_evaluator_decision_audit(
-        evaluator_context_records,
-        report.get("decision_timeline", []),
-        match_id=session_match_id,
-    )
-    report["action_evaluator_decision_audit"] = evaluator_decision_audit
-    report["action_evaluator_decision_metrics"] = {
-        "schema_version": evaluator_decision_audit["schema_version"],
-        "decision_context_count": evaluator_decision_audit["decision_context_count"],
-        "ppo_action_count": evaluator_decision_audit["ppo_action_count"],
-        "matched_action_count": evaluator_decision_audit["matched_action_count"],
-        "evaluator_status_counts": evaluator_decision_audit["evaluator_status_counts"],
-        "evaluator_reason_counts": evaluator_decision_audit["evaluator_reason_counts"],
-        "reconciliation": evaluator_decision_audit["reconciliation"],
-        "identity_mismatch_count": evaluator_decision_audit["identity_mismatch_count"],
-    }
-    markdown_documents["audit_action_evaluator_por_decisao.md"] = (
-        format_action_evaluator_decision_audit(evaluator_decision_audit)
-    )
+    markdown_documents["audit_sessao_integrado.md"] = format_integrated_audit_markdown(integrated_index)
     report["integrated_audit_metrics"] = {
         "schema_version": integrated_index["schema_version"],
         "group_count": integrated_index["group_count"],
@@ -3324,6 +3304,27 @@ def main() -> int:
         report.setdefault("notes", []).append(
             "A sessão não contém decision_context.manifest.json; contexto exato da inferência indisponível."
         )
+
+    evaluator_context_records = load_action_evaluator_context_records(session_root)
+    evaluator_decision_audit = build_action_evaluator_decision_audit(
+        evaluator_context_records,
+        report.get("decision_timeline", []),
+        match_id=session_match_id,
+    )
+    report["action_evaluator_decision_audit"] = evaluator_decision_audit
+    report["action_evaluator_decision_metrics"] = {
+        "schema_version": evaluator_decision_audit["schema_version"],
+        "decision_context_count": evaluator_decision_audit["decision_context_count"],
+        "ppo_action_count": evaluator_decision_audit["ppo_action_count"],
+        "matched_action_count": evaluator_decision_audit["matched_action_count"],
+        "evaluator_status_counts": evaluator_decision_audit["evaluator_status_counts"],
+        "evaluator_reason_counts": evaluator_decision_audit["evaluator_reason_counts"],
+        "reconciliation": evaluator_decision_audit["reconciliation"],
+        "identity_mismatch_count": evaluator_decision_audit["identity_mismatch_count"],
+    }
+    markdown_documents["audit_action_evaluator_por_decisao.md"] = (
+        format_action_evaluator_decision_audit(evaluator_decision_audit)
+    )
 
     root_manifest_path = session_root / "viewer_artifacts.manifest.json"
     if root_manifest_path.is_file():
