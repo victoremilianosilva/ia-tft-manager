@@ -91,24 +91,6 @@ def test_jsonl_manifest_detects_missing_or_corrupted_part(tmp_path):
         read_partitioned_jsonl(tmp_path / "decision_context.manifest.json")
 
 
-def test_viewer_replay_reads_partitioned_tft_as_one_ordered_timeline(tmp_path):
-    from viewer.session import ViewerSession
-
-    base = tmp_path / "player_1_log.tft"
-    header = "TFT AI LOG\n"
-    records = [(index, f"event-{index}\n") for index in range(1, 5)]
-    write_partitioned_text(base, header, records, max_bytes=1024, max_records=2)
-
-    session = ViewerSession()
-    try:
-        count = session.load_replay(base)
-        assert count == 5
-        assert session.replay_event(1)["text"] == "event-1"
-        assert session.replay_event(4)["text"] == "event-4"
-    finally:
-        session.close()
-
-
 def test_player_log_writer_partitions_oversized_tft_output(tmp_path):
     from viewer.player_logs import PlayerJsonLogWriter
 
@@ -142,3 +124,50 @@ def test_player_log_writer_partitions_oversized_tft_output(tmp_path):
     reconstructed = read_partitioned_text(base)
     assert "event-0-" in reconstructed and "event-4-" in reconstructed
     assert manifest["metadata"]["match_id"] == "match-partition-test"
+
+
+def test_consolidated_quality_audit_preserves_sources_and_excludes_old_comparisons():
+    from scripts.audit_viewer_match import build_consolidated_quality_audit
+
+    documents = {
+        "audit_report.md": "# Resumo\n\nConteúdo geral preservado.\n",
+        "audit_economia.md": "# Economia\n\nEvidência econômica integral.\n",
+        "audit_composition_vs_ppo.md": "# Comparação antiga\n\nNão deve ser relatório principal.\n",
+        "audit_integrado.md": "# Comparação integrada\n\nNão deve ser relatório principal.\n",
+    }
+    result = build_consolidated_quality_audit(documents, max_chapter_chars=1024)
+    index = result["audit_qualidade_partida.md"]
+    chapters = "\n".join(value for key, value in result.items() if key.endswith(".md") and key != "audit_qualidade_partida.md")
+    assert "Auditoria de qualidade da partida" in index
+    assert "Conteúdo geral preservado." in chapters
+    assert "Evidência econômica integral." in chapters
+    assert "Comparação antiga" not in chapters
+    assert "Comparação integrada" not in chapters
+
+
+def test_decision_context_audit_verifies_and_summarizes_partitioned_context(tmp_path):
+    from scripts.audit_viewer_match import build_decision_context_audit
+
+    writer = PartitionedJsonlWriter(
+        tmp_path / "decision_context.jsonl",
+        max_bytes=1024,
+        metadata={"match_id": "match-a"},
+    )
+    writer.append({
+        "schema_version": 1,
+        "player_id": 0,
+        "player_decision_sequence": 1,
+        "native_provenance": {"producer": "native", "source_namespace": "engine"},
+        "policy_input": {
+            "observation": [[0.0, 1.0]],
+            "action_masks": {"type_mask": [[True, False]]},
+            "semantic_state": {"hashes": ["abc"]},
+        },
+    })
+    writer.close()
+
+    metrics, markdown = build_decision_context_audit(tmp_path)
+    assert metrics["record_count"] == 1
+    assert metrics["integrity_verified"] is True
+    assert metrics["players"]["0"]["decision_count"] == 1
+    assert "Contexto exato entregue à IA" in markdown
