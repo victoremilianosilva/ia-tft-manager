@@ -187,4 +187,28 @@ void item_fit_uses_the_published_new_composition_traits() {
  assert(native_fit>without_new_composition_fit);
 }
 
-int main(){economy_test();contradictory_economic_sources_are_rejected();board_test();item_test();identity_and_source_freshness_are_enforced();invalid_source_values_are_not_silently_zeroed();item_fit_uses_the_published_new_composition_traits();std::cout<<"Planner evidence adapter tests passed\\n";}
+void board_marginal_contribution_is_same_snapshot_leave_one_out() {
+    using namespace tft::strategy;
+    Roles board(28, -1);
+    std::vector<BoardUnitProfile> profiles(28);
+    board[0] = PositioningEngine::tank;
+    board[7] = PositioningEngine::carry;
+    profiles[0] = {10, PositioningEngine::tank, 2, 3, {"Vanguard", "Guardian"}};
+    profiles[7] = {20, PositioningEngine::carry, 2, 4, {"Arcanist"}};
+    StrategicBoardContext context;
+    context.level = 6;
+    context.core_unit_ids = {20};
+    context.planned_unit_ids = {10, 20};
+    context.core_traits = {"Arcanist"};
+    context.trait_milestones["Arcanist"] = {2, 4};
+    const auto contribution = BoardEvaluation::marginal_contribution(
+        board, 7, {}, 0.0, {}, profiles, context);
+    assert(contribution.available);
+    assert(std::isfinite(contribution.total_delta));
+    assert(std::isfinite(contribution.synergy_delta));
+    const auto invalid = BoardEvaluation::marginal_contribution(
+        board, 27, {}, 0.0, {}, profiles, context);
+    assert(!invalid.available);
+}
+
+int main(){board_marginal_contribution_is_same_snapshot_leave_one_out();economy_test();contradictory_economic_sources_are_rejected();board_test();item_test();identity_and_source_freshness_are_enforced();invalid_source_values_are_not_silently_zeroed();item_fit_uses_the_published_new_composition_traits();std::cout<<"Planner evidence adapter tests passed\\n";}
