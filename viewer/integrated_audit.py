@@ -819,18 +819,17 @@ def build_action_evaluator_decision_audit(
     mismatched or absent identities remain explicitly unavailable.
     """
     actions_by_identity: dict[tuple[str | None, int, int, int], list[dict]] = defaultdict(list)
+    action_events = [event for event in (decision_timeline or []) if isinstance(event, dict)]
     unindexed_actions = []
-    for event in decision_timeline or []:
-        if not isinstance(event, dict):
-            continue
+    for event in action_events:
         pid = _player_id(event.get("player_id", event.get("player")))
         rnd = _round(event.get("round"))
-        step = event.get("step")
+        player_sequence = event.get("player_decision_sequence")
         event_match = event.get("match_id") or match_id
-        if pid is None or rnd is None or not isinstance(step, int) or event_match is None:
+        if pid is None or rnd is None or not isinstance(player_sequence, int) or event_match is None:
             unindexed_actions.append(event)
             continue
-        actions_by_identity[(event_match, pid, rnd, step)].append(event)
+        actions_by_identity[(event_match, pid, rnd, player_sequence)].append(event)
 
     records = []
     matched_action_keys = set()
@@ -917,6 +916,9 @@ def build_action_evaluator_decision_audit(
             "round": rnd,
             "player_decision_sequence": player_sequence,
             "action_step": action.get("step") if action else None,
+            "action_player_decision_sequence": (
+                action.get("player_decision_sequence") if action else None
+            ),
             "action_name": action.get("action_name") if action else None,
             "action_source": (
                 ((action.get("legal_action_audit") or {}).get("action_source"))
@@ -936,29 +938,38 @@ def build_action_evaluator_decision_audit(
             "strategic_positioning": evaluator.get("strategic_positioning"),
             "native_action_resolution": evaluator.get("native_action_resolution"),
             "shadow_auxiliary_supervision": context.get("shadow_auxiliary_supervision"),
-            "correlation_semantics": "exact_match_player_round_player_decision_sequence_to_viewer_step",
+            "correlation_semantics": "exact_match_match_player_round_player_decision_sequence",
         })
 
-    action_count = sum(len(events) for events in actions_by_identity.values())
+    action_count = len(action_events)
     matched_action_count = len(matched_action_keys)
     reconciliation["action_without_context"] = max(0, action_count - matched_action_count)
     reconciliation["action_identity_unavailable"] = len(unindexed_actions)
-    for key, events in actions_by_identity.items():
-        for event in events:
-            legal = event.get("legal_action_audit") or {}
-            source = legal.get("action_source") if isinstance(legal, dict) else None
-            if source == "forced_or_fallback":
-                reconciliation["forced_or_fallback_actions"] += 1
-                if key not in matched_action_keys:
-                    reconciliation["forced_or_fallback_without_context"] += 1
-            elif source == "policy":
-                reconciliation["policy_actions"] += 1
-                if key not in matched_action_keys:
-                    reconciliation["policy_action_without_context"] += 1
-            else:
-                reconciliation["action_source_unavailable"] += 1
-                if key not in matched_action_keys:
-                    reconciliation["action_without_context_source_unknown"] += 1
+    for event in action_events:
+        pid = _player_id(event.get("player_id", event.get("player")))
+        rnd = _round(event.get("round"))
+        player_sequence = event.get("player_decision_sequence")
+        event_match = event.get("match_id") or match_id
+        key = (
+            (event_match, pid, rnd, player_sequence)
+            if pid is not None and rnd is not None
+            and isinstance(player_sequence, int) and event_match is not None
+            else None
+        )
+        legal = event.get("legal_action_audit") or {}
+        source = legal.get("action_source") if isinstance(legal, dict) else None
+        if source == "forced_or_fallback":
+            reconciliation["forced_or_fallback_actions"] += 1
+            if key not in matched_action_keys:
+                reconciliation["forced_or_fallback_without_context"] += 1
+        elif source == "policy":
+            reconciliation["policy_actions"] += 1
+            if key not in matched_action_keys:
+                reconciliation["policy_action_without_context"] += 1
+        else:
+            reconciliation["action_source_unavailable"] += 1
+            if key not in matched_action_keys:
+                reconciliation["action_without_context_source_unknown"] += 1
     return {
         "schema_version": 1,
         "match_id": match_id,
@@ -972,7 +983,7 @@ def build_action_evaluator_decision_audit(
         "identity_mismatches": identity_mismatches,
         "records": records,
         "limitations": [
-            "A correlação só é aceita quando match/player/round e sequência do jogador coincidem exatamente com o step do Viewer.",
+            "A correlação só é aceita quando match/player/round e player_decision_sequence nativo coincidem exatamente.",
             "Contextos sem ação, ações sem contexto e identidades ambíguas permanecem separados.",
             "Recomendação Shadow é evidência diagnóstica, não ground truth nem substituto da ação PPO.",
         ],
