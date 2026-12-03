@@ -811,7 +811,14 @@ def read_partitioned_raw_jsonl(base_path: str | Path, *, verify: bool = True) ->
     base = Path(base_path)
     manifest_path = base.with_name(base.name + ".manifest.json")
     if not manifest_path.is_file():
-        return base.read_bytes()
+        raw = base.read_bytes()
+        try:
+            pointer = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            pointer = {}
+        if pointer.get("log_format") == "tft_raw_jsonl_partitioned":
+            raise ValueError(f"Manifesto JSONL bruto ausente: {manifest_path}")
+        return raw
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if manifest.get("schema_version") != 1 or manifest.get("format") != "partitioned_jsonl_raw":
         raise ValueError(f"Manifesto JSONL bruto incompatível: {manifest_path}")
@@ -998,6 +1005,12 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
             for orphan in find_orphaned_jsonl_parts(sidecar_manifest):
                 orphaned.append({"artifact": sidecar.name, "path": orphan})
         elif sidecar.is_file():
+            try:
+                sidecar_pointer = json.loads(sidecar.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+                sidecar_pointer = {}
+            if sidecar_pointer.get("log_format") == "tft_raw_jsonl_partitioned":
+                raise ValueError(f"Manifesto JSONL bruto ausente para {sidecar.name}")
             with sidecar.open("rb") as stream:
                 record_count = sum(1 for line in stream if line.strip())
             add_plain_artifact(sidecar, "viewer_shadow_jsonl", record_count)
