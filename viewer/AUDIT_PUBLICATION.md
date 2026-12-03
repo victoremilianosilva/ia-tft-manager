@@ -16,24 +16,23 @@ Os bytes originais são preservados. O manifesto contém o tamanho e SHA-256 de 
 
 O repositório de código `victoremilianosilva/ia-tft-manager` é público e **nunca será usado para armazenar logs de partidas**.
 
-Crie um repositório GitHub privado dedicado, por exemplo `ia-tft-manager-audits`. Inicialize-o com um README para que a branch padrão exista. Conceda acesso a esse repositório à integração GitHub usada pelo ChatGPT; sem esse acesso, os arquivos não poderão ser consultados nesta conversa.
+O destino já está criado e inicializado: [`victoremilianosilva/ia-tft-logs`](https://github.com/victoremilianosilva/ia-tft-logs). Ele é privado, possui branch `main` e é o repositório padrão do publicador. A integração GitHub do ChatGPT precisa continuar autorizada a ler esse repositório para que os arquivos publicados possam ser consultados nesta conversa.
 
 ## 2. Token do Viewer
 
-Crie um token fine-grained com acesso **somente ao repositório privado de auditorias** e permissão `Contents: Read and write`. O token é usado pelo Viewer para criar blobs, árvores e commits.
+Crie um token fine-grained com acesso **somente ao repositório privado `ia-tft-logs`** e permissão `Contents: Read and write`. O token é usado pelo Viewer para criar blobs, árvores e commits. O nome do repositório já é o padrão no código; só configure `TFT_VIEWER_AUDIT_GITHUB_REPOSITORY` se quiser substituir o destino.
 
 Configure estas variáveis no processo que inicia o Viewer:
 
 | Variável | Uso |
 |---|---|
-| `TFT_VIEWER_AUDIT_GITHUB_REPOSITORY` | Repositório privado `owner/name` |
+| `TFT_VIEWER_AUDIT_GITHUB_REPOSITORY` | Opcional; padrão `victoremilianosilva/ia-tft-logs` |
 | `TFT_VIEWER_AUDIT_GITHUB_TOKEN` | Token fine-grained com `Contents: Read and write` |
 | `TFT_VIEWER_AUDIT_GITHUB_BRANCH` | Opcional; branch padrão do repositório, normalmente `main` |
 
 Exemplo no PowerShell:
 
 ```powershell
-$env:TFT_VIEWER_AUDIT_GITHUB_REPOSITORY = "victoremilianosilva/ia-tft-manager-audits"
 $env:TFT_VIEWER_AUDIT_GITHUB_TOKEN = "..."
 $env:TFT_VIEWER_AUDIT_GITHUB_BRANCH = "main"
 python -m viewer.main
