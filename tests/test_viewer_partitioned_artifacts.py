@@ -53,6 +53,27 @@ def test_large_tft_is_split_between_complete_records_and_round_trips(tmp_path):
     assert [part["path"] for part in repeated["parts"]] == first_part_names
 
 
+
+def test_tft_partition_round_trip_preserves_blank_records_and_original_sequence_order(tmp_path):
+    base = tmp_path / "player_1_log.tft"
+    header = "TFT LOG\\n"
+    records = [
+        (3, "first-" + "x" * 600),
+        (1, ""),
+        (2, "last-" + "y" * 600),
+    ]
+    manifest = write_partitioned_text(
+        base, header, records, max_bytes=1024, max_records=2,
+    )
+
+    assert read_partitioned_text(base) == (
+        header + "first-" + "x" * 600 + "\\n\\n" + "last-" + "y" * 600 + "\\n"
+    )
+    assert manifest["record_count"] == 3
+    assert manifest["parts"][0]["first_sequence"] == 3
+    assert manifest["parts"][0]["last_sequence"] == 1
+    assert manifest["sequence_validation"]["out_of_order_count"] == 1
+
 def test_small_tft_keeps_legacy_single_file_format(tmp_path):
     base = tmp_path / "player_1_log.tft"
     expected = "header\none\ntwo\n"
