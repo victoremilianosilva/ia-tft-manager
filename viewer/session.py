@@ -48,6 +48,14 @@ ACTION_NAMES = {
 }
 
 
+def _configure_viewer_shadow_diagnostics() -> None:
+    """Enable full Shadow engine diagnostics before the native lobby is constructed."""
+    os.environ["TFT_COMPOSITION_INTELLIGENCE_ENABLED"] = "1"
+    os.environ["TFT_COMPOSITION_INTELLIGENCE_SHADOW"] = "1"
+    # Debug mode retains audit snapshots and per-stage execution/skip reasons.
+    os.environ["TFT_COMPOSITION_DIAGNOSTICS_MODE"] = "debug"
+
+
 def _validate_critic_mask_checkpoint_payload(payload: dict, state_dict: dict) -> None:
     contract = payload.get("critic_mask_input_contract")
     if contract is None:
@@ -242,6 +250,8 @@ class ViewerSession:
                         print(result.stderr.strip())
                 except (OSError, subprocess.TimeoutExpired) as exc:
                     print(f"OP.GG meta refresh skipped: {exc}")
+        # The native engine reads these flags during construction, not per step.
+        _configure_viewer_shadow_diagnostics()
         self.lobby = CppTFTLobbyWrapper(seed=int(seed), catalog_path=str(CATALOG))
         self.obs = self.lobby.reset(seed=int(seed))
         self.champion_id_map = self.lobby.get_champion_id_map()
@@ -319,6 +329,7 @@ class ViewerSession:
                 "action_dims": list(ACTION_DIMS),
                 "log_format": "structured JSON sidecar plus legacy UTF-8 TFT text log, one pair per player",
                 "composition_diagnostics": {
+                    "mode": os.environ.get("TFT_COMPOSITION_DIAGNOSTICS_MODE", "off"),
                     "file": "composition_diagnostics.jsonl",
                     "schema_version": 1,
                     "correlation_envelope_version": 1,
