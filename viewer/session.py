@@ -640,12 +640,19 @@ class ViewerSession:
                 key: value for key, value in native_snapshot.items()
                 if key not in {"players", "player_decision_sequences"}
             }
+            native_player_state = native_players[player_id]
+            native_projection_fields = {
+                key: value for key, value in native_player_state.items()
+                if any(token in str(key).casefold() for token in ("future", "projection", "horizon", "opportunity"))
+            } if isinstance(native_player_state, dict) else {}
             self._decision_context_writer.append({
                 "schema_version": 1,
                 "record_type": "policy_decision_context",
                 "match_id": self.match_id,
                 "checkpoint_sha256": self.checkpoint_sha256,
                 "policy_class": type(self.policy).__name__,
+                "policy_observation_dim": int(obs.shape[-1]),
+                "policy_action_dims": list(ACTION_DIMS),
                 "deterministic": bool(self.config.deterministic),
                 "timestamp": datetime.now(timezone.utc).isoformat(),
                 "player_id": int(player_id),
@@ -656,7 +663,12 @@ class ViewerSession:
                 "stage": snapshot.get("stage"),
                 "round": snapshot.get("round"),
                 "native_snapshot": _jsonable(shared_native_metadata),
-                "native_player_state": _jsonable(native_players[player_id]),
+                "native_player_state": _jsonable(native_player_state),
+                "future_projection_delivery": {
+                    "status": "provided" if native_projection_fields else "not_provided",
+                    "source": "native_player_state" if native_projection_fields else None,
+                    "fields": _jsonable(native_projection_fields),
+                },
                 "viewer_only_context_not_passed_to_policy": _jsonable(viewer_only_player_context),
                 "native_provenance": {
                     "contract_id": native_snapshot.get("contract_id"),
