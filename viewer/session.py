@@ -1128,6 +1128,7 @@ class ViewerSession:
         self.masks = self.lobby.get_action_masks()
         self.public_state = self.lobby.get_public_state()
         self._refresh_audit_snapshot()
+        self.step_count += 1
         self.finished = bool(done or self.public_state.get("finished", False))
         if self.finished:
             self._record_termination("completed", "engine_finished")
@@ -1141,7 +1142,6 @@ class ViewerSession:
             self._round_action_counts = [0] * 8
             self._non_improving_movement_streak = [0] * 8
             self._backline_fallback_checked = False
-        self.step_count += 1
         after = self._snapshot_for_event()
         self._emit("step_completed", {
             "actions_submitted": actions,
