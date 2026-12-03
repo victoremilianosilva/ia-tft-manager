@@ -664,7 +664,7 @@ class ViewerWindow(QMainWindow):
         top.addWidget(self.audit_button)
         self.publish_button = QPushButton("Publicar auditoria")
         self.publish_button.setToolTip(
-            "Enviar a sessão finalizada para armazenamento privado e publicar um Artifact no GitHub Actions"
+            "Publicar a sessão finalizada em um repositório GitHub privado para consulta da auditoria"
         )
         self.publish_button.clicked.connect(self._publish_audit_bundle)
         self.publish_button.setEnabled(False)
@@ -1205,13 +1205,15 @@ class ViewerWindow(QMainWindow):
 
     def _on_audit_publish_completed(self, result):
         self._published_session_dir = self._publishing_session_dir
-        self.status_label.setText("Auditoria enviada; o GitHub Actions está preparando o Artifact.")
+        self.status_label.setText("Auditoria publicada no repositório GitHub privado.")
         QMessageBox.information(
             self, "Auditoria publicada",
-            "Sessão enviada e validada no armazenamento privado.\n"
+            "Sessão publicada e validada no repositório privado.\n"
             f"Match: {result['match_id']}\n"
-            f"SHA-256: {result['sha256']}\n"
-            "O GitHub Actions publicará o Artifact em seguida."
+            f"Arquivos: {result['file_count']} · Partes: {result['part_count']}\n"
+            f"Snapshot: {result['snapshot_id']}\n"
+            f"Manifesto: {result['manifest_url']}\n"
+            f"Consulta: {result['latest_url']}"
         )
 
     def _on_audit_publish_failed(self, message):
