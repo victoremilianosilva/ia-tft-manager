@@ -1110,9 +1110,19 @@ class ViewerSession:
                 actions, timer_enabled=wall_clock_enabled, timer_expired=timer_expired
             )
         except Exception as exc:
-            self._record_termination("failed", "step_error", exc)
-            self._flush_close_log()
-            self._persist_composition_diagnostics()
+            # Cleanup failures must never replace the original native step error.
+            try:
+                self._record_termination("failed", "step_error", exc)
+            except Exception:
+                pass
+            try:
+                self._flush_close_log()
+            except Exception:
+                pass
+            try:
+                self._persist_composition_diagnostics()
+            except Exception:
+                pass
             raise
         self.obs = obs
         self.last_actions = actions
