@@ -2,6 +2,7 @@ from viewer.integrated_audit import (
     build_integrated_audit_index, format_integrated_audit_markdown,
     normalize_ppo_action, normalize_evaluator_action, classify_semantic_pair,
     build_action_evaluator_decision_audit, format_action_evaluator_decision_audit,
+    build_economic_controller_decision_audit, format_economic_controller_decision_audit,
 )
 
 
@@ -660,3 +661,168 @@ def test_action_evaluator_audit_does_not_choose_between_duplicate_contexts():
     assert audit["records"][0]["action_match_status"] == "ambiguous_context"
     assert audit["records"][0]["action_name"] is None
     assert audit["reconciliation"]["action_without_context"] == 0
+
+
+def test_economic_controller_audit_separates_execution_evidence_quality_and_posture_availability():
+    contexts = []
+    actions = []
+    compositions = []
+
+    def add_decision(sequence, evaluator_status, economic_context=None, evidence_consumed=None,
+                     evidence_rejected=None, bridge_quality="valid", bridge_posture=None,
+                     bridge_source="EconomicController", stale=False):
+        identity = {
+            "match_id": 42, "player_id": 0, "round": 3, "sequence": sequence,
+            "composition_id": "comp-a", "composition_version": 4,
+        }
+        evaluator = {
+            "status": evaluator_status,
+            "diagnostic_identity": {
+                "engine_match_id": 42, "player_id": 0, "round": 3, "sequence": sequence,
+                "composition_id": "comp-a", "composition_version": 4,
+            },
+            "evaluator_identity": identity,
+        }
+        if economic_context is not None:
+            evaluator["contextual_evaluator"] = {
+                "economic_context": economic_context,
+                "evidence_consumed": evidence_consumed or {"economy": False},
+                "evidence_rejected": evidence_rejected or [],
+            }
+        contexts.append({
+            "match_id": "match-a", "player_id": 0, "round": 3,
+            "player_decision_sequence": sequence, "decision_sequence": sequence,
+            "engine_match_id": 42, "composition_id": "comp-a",
+            "composition_version": 4, "shadow_evaluator_at_decision": evaluator,
+        })
+        action = _decision(action="BUY")
+        action.update({
+            "match_id": "match-a", "player_id": 0, "round": 3, "step": sequence,
+            "player_decision_sequence": sequence, "decision_sequence": sequence,
+            "engine_match_id": 42, "composition_id": "comp-a",
+            "composition_version": 4, "legal_action_audit": {"action_source": "policy"},
+        })
+        actions.append(action)
+        if bridge_posture is not None or bridge_source is not None:
+            posture_payload = {
+                "value": bridge_posture, "source": bridge_source,
+                "quality": "stale" if stale else (
+                    "missing" if bridge_posture is None else "valid"
+                ),
+                "origin": "recommended",
+                "reason": (
+                    "economic_decision_insufficient_evidence"
+                    if bridge_posture is None else "shadow_recommendation_only"
+                ),
+            }
+            compositions.append({
+                "match_id": "match-a", "engine_match_id": 42, "player_id": 0,
+                "round": 3, "sequence": sequence, "composition_id": "comp-a",
+                "composition_version": 4, "stale": stale,
+                "context_bridge": {
+                    "metadata": {"quality": bridge_quality, "reason": "fixture"},
+                    "recommended": {
+                        "economic_posture": posture_payload,
+                        "economic_confidence": {
+                            "value": 0.7, "origin": "recommended", "quality": "valid",
+                        },
+                    },
+                },
+            })
+
+    add_decision(
+        20, "available",
+        {"posture_available": True, "posture": 3, "confidence_available": True,
+         "confidence_not_probability": 0.7, "evidence_used": ["gold"],
+         "evidence_missing": ["projected_next_round_income"], "evidence_invalid": []},
+        {"economy": True}, bridge_posture="INVEST_EXPERIENCE",
+    )
+    add_decision(
+        21, "available",
+        {"posture_available": False, "posture": 0, "evidence_used": [],
+         "evidence_missing": ["hp", "gold"], "evidence_invalid": []},
+        {"economy": True}, bridge_posture=None,
+    )
+    add_decision(
+        22, "stale",
+        {"posture_available": True, "posture": 3, "evidence_used": ["gold"],
+         "evidence_missing": [], "evidence_invalid": []},
+        {"economy": True}, bridge_posture="INVEST_EXPERIENCE", stale=True,
+    )
+    add_decision(
+        23, "available",
+        {"posture_available": False, "posture": 0, "evidence_used": [],
+         "evidence_missing": [], "evidence_invalid": ["hp"]},
+        {"economy": True}, ["EconomicController:invalid_hp"],
+        bridge_quality="incompatible", bridge_posture=None,
+    )
+    add_decision(24, "unavailable", economic_context=None, bridge_source=None)
+
+    action_audit = build_action_evaluator_decision_audit(
+        contexts, actions, match_id="match-a"
+    )
+    audit = build_economic_controller_decision_audit(action_audit, compositions)
+
+    assert audit["decision_context_count"] == 5
+    assert audit["correlated_action_count"] == 5
+    assert audit["composition_identity_matched_count"] == 4
+    assert audit["controller_execution_count"] == 4
+    assert audit["correlated_controller_execution_count"] == 4
+    assert audit["status_counts"] == {
+        "available": 1, "insufficient_evidence": 1, "stale": 1,
+        "invalid": 1, "not_evaluated": 1,
+    }
+    insufficient = next(item for item in audit["records"] if item["player_decision_sequence"] == 21)
+    assert insufficient["status"] == "insufficient_evidence"
+    assert insufficient["posture"] is None
+    assert insufficient["controller_executed"] is True
+    invalid = next(item for item in audit["records"] if item["player_decision_sequence"] == 23)
+    assert invalid["status"] == "invalid"
+    assert invalid["evidence_invalid"] == ["hp"]
+    available = next(item for item in audit["records"] if item["player_decision_sequence"] == 20)
+    assert available["posture"] == "INVEST_EXPERIENCE"
+    assert available["confidence_not_probability"] == 0.7
+
+    markdown = format_economic_controller_decision_audit(audit)
+    assert "Execuções observadas do controller: **4**" in markdown
+    assert "insufficient_evidence" in markdown
+    assert "EconomicController:invalid_hp" in markdown
+    assert "0 / 592" not in markdown
+
+
+def test_economic_controller_does_not_claim_execution_without_execution_evidence():
+    action = _decision()
+    action.update({
+        "match_id": "match-a", "player_id": 0, "round": 3, "step": 1,
+        "player_decision_sequence": 1, "decision_sequence": 1,
+        "engine_match_id": 42, "composition_id": "comp-a",
+        "composition_version": 4,
+    })
+    context = {
+        "match_id": "match-a", "player_id": 0, "round": 3,
+        "player_decision_sequence": 1, "decision_sequence": 1,
+        "engine_match_id": 42, "composition_id": "comp-a",
+        "composition_version": 4,
+        "shadow_evaluator_at_decision": {
+            "status": "available",
+            "diagnostic_identity": {
+                "engine_match_id": 42, "player_id": 0, "round": 3, "sequence": 1,
+                "composition_id": "comp-a", "composition_version": 4,
+            },
+            "evaluator_identity": {
+                "match_id": 42, "player_id": 0, "round": 3, "sequence": 1,
+                "composition_id": "comp-a", "composition_version": 4,
+            },
+            "contextual_evaluator": {
+                "economic_context": {"posture_available": False, "posture": 0},
+                "evidence_consumed": {"economy": False},
+                "evidence_rejected": [],
+            },
+        },
+    }
+    action_audit = build_action_evaluator_decision_audit([context], [action], match_id="match-a")
+    audit = build_economic_controller_decision_audit(action_audit, [])
+    assert audit["controller_execution_count"] == 0
+    assert audit["status_counts"]["not_evaluated"] == 1
+    assert audit["records"][0]["posture"] is None
+
