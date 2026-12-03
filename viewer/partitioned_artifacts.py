@@ -292,12 +292,13 @@ class PartitionedJsonlWriter:
         self._write_manifest()
 
 
-def read_partitioned_jsonl(manifest_path: str | Path, *, verify: bool = True) -> list[dict[str, Any]]:
+def iter_partitioned_jsonl(manifest_path: str | Path, *, verify: bool = True):
+    """Yield records part-by-part, keeping audit memory bounded by one artifact."""
     manifest_file = Path(manifest_path)
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
     if manifest.get("schema_version") != 1 or manifest.get("format") != "partitioned_jsonl":
         raise ValueError(f"Manifesto JSONL incompatível: {manifest_file}")
-    records: list[dict[str, Any]] = []
+    total = 0
     for expected_index, part in enumerate(manifest.get("parts", []), 1):
         if int(part.get("index", -1)) != expected_index:
             raise ValueError("Índice de partes JSONL fora de ordem.")
@@ -306,9 +307,17 @@ def read_partitioned_jsonl(manifest_path: str | Path, *, verify: bool = True) ->
             len(payload) != int(part["size_bytes"]) or _sha256(payload) != part["sha256"]
         ):
             raise ValueError(f"Integridade inválida na parte JSONL: {part['path']}")
+        part_count = 0
         for line in payload.splitlines():
             if line:
-                records.append(json.loads(line.decode("utf-8")))
-    if verify and len(records) != int(manifest.get("record_count", -1)):
+                yield json.loads(line.decode("utf-8"))
+                part_count += 1
+                total += 1
+        if verify and part_count != int(part.get("record_count", -1)):
+            raise ValueError(f"Contagem de registros divergente na parte: {part['path']}")
+    if verify and total != int(manifest.get("record_count", -1)):
         raise ValueError("Contagem de registros JSONL divergente.")
-    return records
+
+
+def read_partitioned_jsonl(manifest_path: str | Path, *, verify: bool = True) -> list[dict[str, Any]]:
+    return list(iter_partitioned_jsonl(manifest_path, verify=verify))
