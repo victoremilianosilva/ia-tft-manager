@@ -64,7 +64,7 @@ def test_partitioned_jsonl_rotates_and_round_trips_without_loss(tmp_path):
         metadata={"match_id": "match-1"},
     )
     expected = [
-        {"decision_sequence": index, "player_id": index % 8, "unicode": "ação-" + "x" * 400}
+        {"decision_sequence": index, "player_id": index % 8, "unicode": "ação-🙂" + "x" * 400, "precise": 1.2345678901234567, "nested": {"array": [1, 2, {"ok": True}]}}
         for index in range(1, 7)
     ]
     for record in expected:
@@ -131,9 +131,9 @@ def test_consolidated_quality_audit_preserves_sources_and_excludes_old_compariso
     from scripts.audit_viewer_match import build_consolidated_quality_audit
 
     documents = {
-        "audit_report.md": "# Resumo\n\nConteúdo geral preservado.\n",
+        "audit_report_geral.md": "# Resumo\n\nConteúdo geral preservado.\n",
         "audit_economia.md": "# Economia\n\nEvidência econômica integral.\n",
-        "audit_composition_vs_ppo.md": "# Comparação antiga\n\nNão deve ser relatório principal.\n",
+        "audit_composition_vs_ppo.md": "# Comparação antiga\n\nNão deve ser relatório principal.\n",\n        "audit_divergencias.md": "# Divergências antigas\n\nNão deve ser relatório principal.\n",
         "audit_integrado.md": "# Comparação integrada\n\nNão deve ser relatório principal.\n",
     }
     result = build_consolidated_quality_audit(documents, max_chapter_chars=1024)
@@ -143,7 +143,7 @@ def test_consolidated_quality_audit_preserves_sources_and_excludes_old_compariso
     assert "Conteúdo geral preservado." in chapters
     assert "Evidência econômica integral." in chapters
     assert "Comparação antiga" not in chapters
-    assert "Comparação integrada" not in chapters
+    assert "Comparação integrada" not in chapters\n    assert "Divergências antigas" not in chapters
 
 
 def test_decision_context_audit_verifies_and_summarizes_partitioned_context(tmp_path):
