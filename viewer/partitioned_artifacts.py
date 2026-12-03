@@ -566,10 +566,9 @@ class PartitionedJsonlWriter:
         part["size_bytes"] += len(line)
         part["record_count"] += 1
         part["sha256"] = self._hasher.hexdigest()
-        sequence = record.get(
-            "player_decision_sequence",
-            record.get("decision_sequence", record.get("sequence_id")),
-        )
+        sequence = record.get("player_decision_sequence")
+        if sequence is None:
+            sequence = record.get("decision_sequence", record.get("sequence_id"))
         if type(sequence) is int:
             if part["first_sequence"] is None:
                 part["first_sequence"] = sequence
@@ -674,10 +673,9 @@ def iter_partitioned_jsonl(manifest_path: str | Path, *, verify: bool = True):
             if line:
                 record = json.loads(line.decode("utf-8"))
                 if isinstance(record, dict):
-                    sequence = record.get(
-                        "player_decision_sequence",
-                        record.get("decision_sequence", record.get("sequence_id")),
-                    )
+                    sequence = record.get("player_decision_sequence")
+                    if sequence is None:
+                        sequence = record.get("decision_sequence", record.get("sequence_id"))
                     if type(sequence) is int:
                         sequence_records.append({
                             "player_id": record.get("player_id"),
