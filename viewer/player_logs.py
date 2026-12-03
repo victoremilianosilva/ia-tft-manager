@@ -1590,7 +1590,7 @@ class PlayerJsonLogWriter:
             "=" * 58,
             "",
         ]
-        return "\n".join(header) + "\n"
+        return "\n".join(header)
 
     def _render_legacy_records(self, player_id: int) -> list[tuple[int, str]]:
         records = []
@@ -1605,7 +1605,7 @@ class PlayerJsonLogWriter:
         return self._render_legacy_header(player_id) + "".join(
             line if line.endswith("\n") else line + "\n"
             for _, line in self._render_legacy_records(player_id)
-        ).rstrip() + "\n"
+        )
 
     def flush(self, *, force: bool = False):
         if self._closed:
