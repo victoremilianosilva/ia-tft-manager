@@ -913,6 +913,8 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
                     "record_count": part.get("entry_count", part.get("record_count", 0)),
                     "first_sequence": part.get("first_sequence"),
                     "last_sequence": part.get("last_sequence"),
+                    "first_round": part.get("first_round"),
+                    "last_round": part.get("last_round"),
                 }
                 for part in parts
             ]
