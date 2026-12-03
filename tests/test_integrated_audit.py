@@ -784,7 +784,7 @@ def test_economic_controller_audit_separates_execution_evidence_quality_and_post
     assert available["confidence_not_probability"] == 0.7
 
     markdown = format_economic_controller_decision_audit(audit)
-    assert "Execuções observadas do controller: **4**" in markdown
+    assert "Execuções observadas do controller: 4" in markdown
     assert "insufficient_evidence" in markdown
     assert "EconomicController:invalid_hp" in markdown
     assert "0 / 592" not in markdown
