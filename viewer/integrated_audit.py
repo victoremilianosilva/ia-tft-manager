@@ -1174,31 +1174,35 @@ def build_economic_controller_decision_audit(
         evidence_invalid = economic.get("evidence_invalid")
         evidence_invalid = evidence_invalid if isinstance(evidence_invalid, list) else []
 
+        economic_rejections = [
+            str(item) for item in evidence_rejected
+            if str(item).startswith(("EconomicController:", "PlannerEvidenceSnapshot:"))
+        ]
         execution_evidence = []
         if bridge_posture.get("source") == "EconomicController":
             execution_evidence.append("context_bridge.recommended.economic_posture.source")
         if evidence_consumed.get("economy") is True:
             execution_evidence.append("contextual_evaluator.evidence_consumed.economy")
-        if any(str(item).startswith("EconomicController:") for item in evidence_rejected):
-            execution_evidence.append("contextual_evaluator.evidence_rejected")
+        if economic_rejections:
+            execution_evidence.append("contextual_evaluator.economic_evidence_rejection")
         controller_executed = bool(execution_evidence)
         evidence_accepted = evidence_consumed.get("economy")
         bridge_quality = str(bridge_metadata.get("quality") or "").lower()
         posture_quality = str(bridge_posture.get("quality") or "").lower()
         evaluator_status = str(decision.get("evaluator_status") or "unavailable").lower()
-        rejected_text = " ".join(str(item).lower() for item in evidence_rejected)
+        economic_rejected_text = " ".join(item.lower() for item in economic_rejections)
         is_stale = (
             evaluator_status == "stale"
             or bool(composition_record and composition_record.get("stale"))
             or bridge_quality == "stale"
             or posture_quality == "stale"
-            or "stale" in rejected_text
+            or "stale" in economic_rejected_text
         )
         is_invalid = (
             bridge_quality == "incompatible"
             or posture_quality == "incompatible"
             or bool(evidence_invalid)
-            or any(token in rejected_text for token in ("identity_mismatch", "invalid", "provenance"))
+            or any(token in economic_rejected_text for token in ("identity_mismatch", "invalid", "provenance"))
         )
 
         posture_value = bridge_posture.get("value")
@@ -1261,7 +1265,7 @@ def build_economic_controller_decision_audit(
         correlated_to_action = decision.get("action_match_status") == "matched"
         evidence_status = (
             "accepted" if evidence_accepted is True
-            else "rejected" if evidence_rejected
+            else "rejected" if economic_rejections
             else "not_accepted" if controller_executed and evidence_accepted is False
             else "not_recorded"
         )
