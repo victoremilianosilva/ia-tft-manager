@@ -1105,6 +1105,8 @@ class ViewerSession:
                     "decision_sequence": previous_diagnostic.get("decision_sequence"),
                     "player_decision_sequence": previous_diagnostic.get("player_decision_sequence"),
                     "engine_match_id": previous_diagnostic.get("engine_match_id"),
+                    "composition_id": previous_diagnostic.get("composition_id"),
+                    "composition_version": previous_diagnostic.get("composition_version"),
                 }
                 self._emit("backline_fallback", {
                     "player_id": player_id,
@@ -1128,6 +1130,8 @@ class ViewerSession:
                     "decision_sequence": previous_diagnostics[player_id].get("decision_sequence"),
                     "player_decision_sequence": previous_diagnostics[player_id].get("player_decision_sequence"),
                     "engine_match_id": previous_diagnostics[player_id].get("engine_match_id"),
+                    "composition_id": previous_diagnostics[player_id].get("composition_id"),
+                    "composition_version": previous_diagnostics[player_id].get("composition_version"),
                 }
                 for player_id, action in enumerate(actions)
             ]
@@ -1141,6 +1145,8 @@ class ViewerSession:
                     "decision_sequence": previous_diagnostic.get("decision_sequence"),
                     "player_decision_sequence": previous_diagnostic.get("player_decision_sequence"),
                     "engine_match_id": previous_diagnostic.get("engine_match_id"),
+                    "composition_id": previous_diagnostic.get("composition_id"),
+                    "composition_version": previous_diagnostic.get("composition_version"),
                 }
 
         # One native step is a simultaneous eight-seat lobby step. Only the
