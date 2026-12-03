@@ -844,6 +844,9 @@ class ViewerSession:
             "entropy": float(entropy[0].item()),
             "value_estimate": float(value[0].item()),
             "distributions": diagnostics[0],
+            "decision_sequence": snapshot.get("decision_sequence"),
+            "player_decision_sequence": player_sequences[player_id],
+            "engine_match_id": snapshot.get("episode_id"),
         }
         if self._decision_context_writer is not None:
             viewer_players = self.audit_snapshot.get("players", []) if isinstance(self.audit_snapshot, dict) else []
@@ -1077,10 +1080,14 @@ class ViewerSession:
                     continue
                 fallback_actions[player_id] = fallback
                 actions[player_id] = fallback
+                previous_diagnostic = diagnostics[player_id]
                 diagnostics[player_id] = {
                     "action_name": "MOVE_BENCH",
                     "action": fallback,
                     "status": "viewer_backline_fallback_at_5s",
+                    "decision_sequence": previous_diagnostic.get("decision_sequence"),
+                    "player_decision_sequence": previous_diagnostic.get("player_decision_sequence"),
+                    "engine_match_id": previous_diagnostic.get("engine_match_id"),
                 }
                 self._emit("backline_fallback", {
                     "player_id": player_id,
@@ -1101,10 +1108,14 @@ class ViewerSession:
             ]
             for player_id, fallback in fallback_actions.items():
                 actions[player_id] = fallback
+                previous_diagnostic = diagnostics[player_id]
                 diagnostics[player_id] = {
                     "action_name": "MOVE_BENCH",
                     "action": fallback,
                     "status": "viewer_backline_fallback_at_5s",
+                    "decision_sequence": previous_diagnostic.get("decision_sequence"),
+                    "player_decision_sequence": previous_diagnostic.get("player_decision_sequence"),
+                    "engine_match_id": previous_diagnostic.get("engine_match_id"),
                 }
 
         # One native step is a simultaneous eight-seat lobby step. Only the
