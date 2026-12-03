@@ -1,107 +1,65 @@
 # Publicação privada das auditorias do Viewer
 
-Este fluxo é **exclusivo do aplicativo desktop Viewer**. O treinamento PPO, `Trainer`, rollouts, checkpoints e `scripts/train_main.py` não importam nem executam o publicador.
-
-**Importante:** o repositório `victoremilianosilva/ia-tft-manager` é público. Por isso, os bundles de partidas não devem ser publicados como Artifacts nele. O destino obrigatório é um repositório GitHub **privado** dedicado às auditorias. O workflow deste repositório é um modelo para copiar para esse destino privado.
+A publicação é **exclusiva do aplicativo desktop Viewer**. O treinamento PPO, \`Trainer\`, rollouts, checkpoints e \`scripts/train_main.py\` não importam nem executam o publicador.
 
 ## Fluxo
 
-1. O Viewer encerra a partida (ou registra uma falha) e fecha os writers.
-2. Ao clicar em **Publicar auditoria**, o Viewer valida `viewer_artifacts.manifest.json`, empacota todos os arquivos da pasta da sessão e confere novamente cada SHA-256.
-3. O bundle ZIP é enviado em uma thread de background para um bucket privado compatível com S3. O SDK executa multipart upload e retries de partes durante a operação.
-4. O Viewer envia um `repository_dispatch` para o repositório privado com apenas `match_id`, chave do objeto, SHA-256, tamanho e revisão.
-5. O workflow instalado no repositório privado baixa o bundle, valida tamanho, hash, inventário e manifesto da sessão, e publica o ZIP como Artifact privado.
+1. O Viewer encerra a partida e finaliza os writers.
+2. Ao clicar em **Publicar auditoria**, o Viewer valida \`viewer_artifacts.manifest.json\` e calcula o inventário SHA-256 dos arquivos da sessão.
+3. O Viewer envia os arquivos diretamente para um repositório GitHub **privado**, usando a Git Database API. Não há bucket, S3, R2, servidor externo, GitHub Actions ou dependência adicional.
+4. Os arquivos são divididos em partes de até 192 KiB. Arquivos UTF-8 continuam como texto legível; arquivos com bytes que não formam UTF-8 são armazenados em Base64, identificado no manifesto.
+5. Um único commit publica as partes, \`publication_manifest.json\` e o ponteiro \`sessions/<match_id>/latest.json\`.
 
-Os bytes originais dos arquivos de sessão não são reserializados nem resumidos. O inventário interno registra tamanho e SHA-256 de cada arquivo. Arquivos temporários `.tmp`/`.temp`, links simbólicos, partes órfãs e sessões com manifesto inválido bloqueiam a publicação.
+Os bytes originais são preservados. O manifesto contém o tamanho e SHA-256 de cada arquivo e de cada parte. O publicador valida o repositório como privado **antes de enviar qualquer blob** e bloqueia arquivos temporários, links simbólicos e sessões com manifesto inválido.
 
 ## 1. Criar o destino privado
 
-Crie um repositório GitHub privado dedicado, por exemplo `ia-tft-manager-audits`. Não use o repositório público do projeto como destino.
+O repositório de código \`victoremilianosilva/ia-tft-manager\` é público e **nunca será usado para armazenar logs de partidas**.
 
-Depois que a PR que contém este código estiver incorporada em `new-arquiteture`, copie o arquivo `.github/workflows/viewer-audit-artifact.yml` do projeto para o repositório privado, no mesmo caminho `.github/workflows/viewer-audit-artifact.yml`. O workflow do destino privado faz checkout do código público em `new-arquiteture` apenas para executar o verificador; o bundle e o Artifact ficam no repositório privado.
+Crie um repositório GitHub privado dedicado, por exemplo \`ia-tft-manager-audits\`. Inicialize-o com um README para que a branch padrão exista. Conceda acesso a esse repositório à integração GitHub usada pelo ChatGPT; sem esse acesso, os arquivos não poderão ser consultados nesta conversa.
 
-O workflow precisa estar na branch padrão do repositório privado para receber `repository_dispatch`.
+## 2. Token do Viewer
 
-## 2. Armazenamento privado
-
-Crie um bucket privado em AWS S3 ou Cloudflare R2. Não habilite acesso público.
-
-Para R2, use:
-- Endpoint: `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`
-- Região: `auto`
-- Bucket: nome do bucket privado
-- Access key/secret: credenciais S3 do R2
-
-Use credenciais separadas:
-- **Viewer publisher:** permissão de escrita no prefixo de auditorias, incluindo multipart upload.
-- **GitHub Actions:** somente leitura (`GetObject`) no mesmo prefixo.
+Crie um token fine-grained com acesso **somente ao repositório privado de auditorias** e permissão \`Contents: Read and write\`. O token é usado pelo Viewer para criar blobs, árvores e commits.
 
 Configure estas variáveis no processo que inicia o Viewer:
 
 | Variável | Uso |
 |---|---|
-| `TFT_VIEWER_AUDIT_S3_BUCKET` | Nome do bucket |
-| `TFT_VIEWER_AUDIT_S3_ENDPOINT_URL` | Endpoint S3; vazio para AWS S3 padrão |
-| `TFT_VIEWER_AUDIT_S3_REGION` | Região AWS ou `auto` no R2 |
-| `TFT_VIEWER_AUDIT_S3_ACCESS_KEY_ID` | Access key de escrita do Viewer |
-| `TFT_VIEWER_AUDIT_S3_SECRET_ACCESS_KEY` | Secret key de escrita do Viewer |
-| `TFT_VIEWER_AUDIT_GITHUB_REPOSITORY` | Repositório privado `owner/name` |
-| `TFT_VIEWER_AUDIT_GITHUB_TOKEN` | Token fine-grained para disparar `repository_dispatch` |
-| `TFT_VIEWER_AUDIT_OBJECT_PREFIX` | Opcional; padrão `tft-viewer-audits` |
+| \`TFT_VIEWER_AUDIT_GITHUB_REPOSITORY\` | Repositório privado \`owner/name\` |
+| \`TFT_VIEWER_AUDIT_GITHUB_TOKEN\` | Token fine-grained com \`Contents: Read and write\` |
+| \`TFT_VIEWER_AUDIT_GITHUB_BRANCH\` | Opcional; branch padrão do repositório, normalmente \`main\` |
 
-O token fine-grained do Viewer deve ter acesso somente ao repositório privado de auditoria e permissão **Contents: Read and write**, necessária para `repository_dispatch`. Nunca coloque esse token em arquivos versionados ou logs. O código não o imprime.
+Exemplo no PowerShell:
 
-No PowerShell, defina as variáveis antes de iniciar o Viewer:
-
-```powershell
-$env:TFT_VIEWER_AUDIT_S3_BUCKET = "meu-bucket-privado"
-$env:TFT_VIEWER_AUDIT_S3_ENDPOINT_URL = "https://<ACCOUNT_ID>.r2.cloudflarestorage.com"
-$env:TFT_VIEWER_AUDIT_S3_REGION = "auto"
-$env:TFT_VIEWER_AUDIT_S3_ACCESS_KEY_ID = "..."
-$env:TFT_VIEWER_AUDIT_S3_SECRET_ACCESS_KEY = "..."
+\`\`\`powershell
 $env:TFT_VIEWER_AUDIT_GITHUB_REPOSITORY = "victoremilianosilva/ia-tft-manager-audits"
 $env:TFT_VIEWER_AUDIT_GITHUB_TOKEN = "..."
+$env:TFT_VIEWER_AUDIT_GITHUB_BRANCH = "main"
 python -m viewer.main
-```
+\`\`\`
 
-Instale a dependência somente no ambiente do Viewer:
+O token não deve ser colocado em arquivos versionados nem compartilhado. O Viewer não o escreve nos logs.
 
-```powershell
-python -m pip install -r viewer/requirements.txt
-```
+## 3. Publicar e consultar
 
-## 3. Secrets do repositório privado
+1. Execute a partida no Viewer e aguarde o encerramento.
+2. Clique em **Publicar auditoria**.
+3. O Viewer valida os dados, publica os blobs e cria um commit no repositório privado.
+4. O resultado informa o caminho do manifesto e o ponteiro \`latest.json\`.
 
-Cadastre no repositório privado de auditoria:
+Para localizar uma sessão, consulte \`sessions/<match_id>/latest.json\`. Ele informa o \`snapshot_id\` e o caminho de \`publication_manifest.json\`. O manifesto lista os caminhos de todas as partes e o modo de reconstrução de cada arquivo.
 
-- `VIEWER_AUDIT_S3_BUCKET`
-- `VIEWER_AUDIT_S3_ENDPOINT_URL`
-- `VIEWER_AUDIT_S3_REGION`
-- `VIEWER_AUDIT_S3_ACCESS_KEY_ID` (credencial somente leitura)
-- `VIEWER_AUDIT_S3_SECRET_ACCESS_KEY` (credencial somente leitura)
+Com a integração GitHub autorizada no repositório privado, a auditoria pode ler o ponteiro, o manifesto e os arquivos de texto diretamente. Não é necessário anexar ZIP ou JSONL no chat.
 
-Opcionalmente, cadastre a variável `TFT_VIEWER_AUDIT_OBJECT_PREFIX` se tiver alterado o prefixo padrão no Viewer. O valor precisa ser idêntico nos dois lados.
+## Retenção e limites
 
-## 4. Como acessar a auditoria
+- Cada parte tem no máximo 192 KiB de bytes originais. Isso mantém os arquivos individuais pequenos e legíveis pelo conector.
+- O conteúdo original é preservado por concatenação das partes; entradas não UTF-8 são representadas em Base64.
+- Cada publicação cria um commit no repositório privado. Os dados permanecem no histórico Git; não existe expiração automática nesta implementação.
+- O tamanho do repositório cresce conforme as partidas publicadas. Use o repositório dedicado apenas para auditorias e acompanhe seu tamanho.
+- Repetir a publicação mantém o mesmo \`snapshot_id\` quando o conteúdo e a revisão de origem são iguais.
 
-Depois de clicar em **Publicar auditoria** no Viewer:
+## Isolamento
 
-1. Abra o repositório privado de auditoria e entre em **Actions**.
-2. Abra a execução **Viewer audit artifact publication** correspondente ao `match_id`.
-3. Baixe o Artifact `viewer-audit-<match_id>`.
-
-A integração do GitHub no ChatGPT precisa ter acesso ao repositório privado de auditoria. Com essa permissão, ela pode listar e baixar o Artifact; assim os arquivos completos chegam à auditoria sem anexos manuais no chat.
-
-## Retenção, retries e custos
-
-O GitHub Actions Artifact fica retido por 14 dias. O bucket privado é a cópia durável; configure nele uma regra de lifecycle e orçamento compatíveis com o volume de sessões. O upload usa multipart e retries durante a operação. Se a publicação falhar após o upload e antes do dispatch, repetir a ação reutiliza a chave baseada no SHA-256. Uma interrupção completa do processo exige repetir o upload; não há retomada de partes entre reinicializações do Viewer.
-
-O Viewer só publica quando o usuário aciona o botão, depois que os logs foram finalizados. O upload ocorre em background e não bloqueia o engine nem altera os dados da partida.
-
-## Falhas
-
-- Configuração ausente: a publicação é recusada antes do upload; os logs locais permanecem intactos.
-- Manifesto, parte ou hash inválido: o bundle não é enviado.
-- Falha de upload: o evento GitHub não é disparado.
-- Falha de `repository_dispatch`: o objeto permanece no bucket; a mensagem do Viewer informa a falha. A publicação pode ser repetida.
-- Falha de download/verificação no Actions: o workflow falha e nenhum Artifact é publicado.
+O botão **Publicar auditoria** continua habilitado somente após a sessão terminar ou falhar. A publicação roda na thread de background do Viewer e não bloqueia o engine. \`viewer/audit_publication.py\` é importado sob demanda pela interface; PPO, Trainer, rollout, rewards, checkpoints e entrypoints de treinamento não executam essa funcionalidade.
