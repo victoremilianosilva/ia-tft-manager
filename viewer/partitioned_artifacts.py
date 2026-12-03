@@ -765,6 +765,12 @@ def finalize_partitioned_raw_jsonl(base_path: str | Path, *, max_bytes: int = 2 
     source = base.read_bytes()
     if not source:
         return None
+    try:
+        existing_pointer = json.loads(source.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        existing_pointer = {}
+    if existing_pointer.get("log_format") == "tft_raw_jsonl_partitioned":
+        raise ValueError(f"Manifesto JSONL bruto ausente ou incompatível: {manifest_path}")
     limit_bytes, limit_records = max(1024, int(max_bytes)), max(1, int(max_records))
     chunks: list[bytes] = []
     current = bytearray()
