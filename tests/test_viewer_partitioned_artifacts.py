@@ -269,6 +269,7 @@ def test_structured_player_json_is_partitioned_and_round_trips_exactly(tmp_path)
     )
     assert manifest["entry_count"] == len(document["entries"])
     assert len(manifest["parts"]) > 1
+    assert any(part["oversized_record"] for part in manifest["parts"])
     pointer = json.loads(base.read_text(encoding="utf-8"))
     assert pointer["log_format"] == "tft_player_log_partitioned"
     assert read_partitioned_json_document(base) == document
