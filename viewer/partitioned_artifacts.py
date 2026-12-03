@@ -697,3 +697,131 @@ def recover_partitioned_jsonl(manifest_path: str | Path) -> dict[str, Any]:
 
 def read_partitioned_jsonl(manifest_path: str | Path, *, verify: bool = True) -> list[dict[str, Any]]:
     return list(iter_partitioned_jsonl(manifest_path, verify=verify))
+
+
+def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
+    """Validate and index every per-player/context log artifact in one small root manifest."""
+    root = Path(session_dir)
+    artifacts: list[dict[str, Any]] = []
+    orphaned: list[dict[str, str]] = []
+    total_bytes = 0
+    total_records = 0
+    total_parts = 0
+
+    def add_artifact(base: Path, kind: str, manifest_path: Path | None = None):
+        nonlocal total_bytes, total_records, total_parts
+        if manifest_path is not None and manifest_path.is_file():
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            parts = manifest.get("parts", [])
+            for part in parts:
+                part_path = root / str(part["path"])
+                payload = part_path.read_bytes()
+                if (
+                    len(payload) != int(part["size_bytes"])
+                    or _sha256(payload) != part["sha256"]
+                ):
+                    raise ValueError(
+                        f"Integridade inválida ao montar manifesto da sessão: {part_path.name}"
+                    )
+            size_bytes = sum(int(part["size_bytes"]) for part in parts)
+            record_count = int(
+                manifest.get("entry_count", manifest.get("record_count", 0))
+            )
+            total_bytes += size_bytes
+            total_records += record_count
+            total_parts += len(parts)
+            artifacts.append({
+                "name": base.name,
+                "format": kind,
+                "partitioned": True,
+                "manifest": manifest_path.name,
+                "manifest_sha256": _sha256(manifest_path.read_bytes()),
+                "record_count": record_count,
+                "part_count": len(parts),
+                "size_bytes": size_bytes,
+                "parts": [
+                    {
+                        "index": part["index"],
+                        "path": part["path"],
+                        "size_bytes": part["size_bytes"],
+                        "sha256": part["sha256"],
+                        "record_count": part.get("record_count", part.get("entry_count", 0)),
+                        "first_sequence": part.get("first_sequence"),
+                        "last_sequence": part.get("last_sequence"),
+                    }
+                    for part in parts
+                ],
+            })
+        elif base.is_file():
+            payload = base.read_bytes()
+            if payload.startswith(b"TFT PLAYER LOG"):
+                raise ValueError(f"Manifesto .tft ausente para {base.name}")
+            try:
+                pointer = json.loads(payload.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                pointer = {}
+            if pointer.get("log_format") == "tft_player_log_partitioned":
+                raise ValueError(f"Manifesto JSON ausente para {base.name}")
+            size_bytes = len(payload)
+            total_bytes += size_bytes
+            artifacts.append({
+                "name": base.name,
+                "format": kind,
+                "partitioned": False,
+                "record_count": None,
+                "part_count": 1,
+                "size_bytes": size_bytes,
+                "sha256": _sha256(payload),
+                "parts": [{
+                    "index": 1,
+                    "path": base.name,
+                    "size_bytes": size_bytes,
+                    "sha256": _sha256(payload),
+                    "record_count": None,
+                }],
+            })
+
+    for player_number in range(1, 9):
+        tft = root / f"player_{player_number}_log.tft"
+        tft_manifest = root / f"{tft.name}.manifest.json"
+        add_artifact(tft, "tft_player_text", tft_manifest)
+        for name in find_orphaned_partition_files(tft):
+            orphaned.append({"artifact": tft.name, "path": name})
+        structured = root / f"player_{player_number}_log.json"
+        structured_manifest = _json_document_manifest_path(structured)
+        add_artifact(structured, "tft_player_structured_json", structured_manifest)
+        for name in find_orphaned_json_document_parts(structured):
+            orphaned.append({"artifact": structured.name, "path": name})
+
+    context_manifest = root / "decision_context.manifest.json"
+    context_base = root / "decision_context.jsonl"
+    if context_manifest.is_file():
+        add_artifact(context_base, "decision_context_jsonl", context_manifest)
+        for name in find_orphaned_jsonl_parts(context_manifest):
+            orphaned.append({"artifact": context_base.name, "path": name})
+
+    metadata = {}
+    metadata_path = root / "metadata.json"
+    if metadata_path.is_file():
+        try:
+            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            metadata = {}
+    result = {
+        "schema_version": 1,
+        "format": "viewer_session_artifacts",
+        "session_id": metadata.get("match_id") or root.name,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "artifact_count": len(artifacts),
+        "part_count": total_parts,
+        "record_count": total_records,
+        "payload_size_bytes": total_bytes,
+        "orphaned_part_count": len(orphaned),
+        "orphaned_parts": orphaned,
+        "artifacts": artifacts,
+    }
+    _atomic_write(
+        root / "viewer_artifacts.manifest.json",
+        (json.dumps(result, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
+    )
+    return result
