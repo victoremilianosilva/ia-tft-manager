@@ -2753,6 +2753,104 @@ def split_markdown_into_three_parts(markdown: str) -> list[str]:
     return parts
 
 
+def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
+    """Validate and summarize the exact inference-context stream without loading it all."""
+    from viewer.partitioned_artifacts import iter_partitioned_jsonl
+
+    manifest_path = session_root / "decision_context.manifest.json"
+    if not manifest_path.is_file():
+        return None
+    records_by_player = {}
+    producers = Counter()
+    namespaces = Counter()
+    missing_input_fields = Counter()
+    total = 0
+    for record in iter_partitioned_jsonl(manifest_path, verify=True):
+        total += 1
+        player = str(record.get("player_id", "unknown"))
+        state = records_by_player.setdefault(player, {
+            "count": 0, "sequences": [], "observation_shapes": set(),
+            "semantic_hashes": set(),
+        })
+        state["count"] += 1
+        sequence = record.get("player_decision_sequence")
+        if isinstance(sequence, int):
+            state["sequences"].append(sequence)
+        observation = (record.get("policy_input") or {}).get("observation")
+        if isinstance(observation, list):
+            shape = [len(observation)]
+            if observation and isinstance(observation[0], list):
+                shape.append(len(observation[0]))
+            state["observation_shapes"].add(tuple(shape))
+        semantic = (record.get("policy_input") or {}).get("semantic_state") or {}
+        for digest in semantic.get("hashes", []) if isinstance(semantic.get("hashes"), list) else []:
+            state["semantic_hashes"].add(str(digest))
+        provenance = record.get("native_provenance") or {}
+        producers[str(provenance.get("producer") or "not_provided")] += 1
+        namespaces[str(provenance.get("source_namespace") or "not_provided")] += 1
+        for field in ("observation", "action_masks", "semantic_state"):
+            if field not in (record.get("policy_input") or {}):
+                missing_input_fields[field] += 1
+
+    player_summary = {}
+    gap_count = 0
+    for player, state in sorted(records_by_player.items(), key=lambda item: int(item[0]) if item[0].isdigit() else 9999):
+        sequences = sorted(set(state["sequences"]))
+        gaps = sum(max(0, right - left - 1) for left, right in zip(sequences, sequences[1:]))
+        gap_count += gaps
+        player_summary[player] = {
+            "decision_count": state["count"],
+            "player_sequence_gaps": gaps,
+            "observation_shapes": [list(shape) for shape in sorted(state["observation_shapes"])],
+            "semantic_hash_count": len(state["semantic_hashes"]),
+        }
+    metrics = {
+        "manifest": manifest_path.name,
+        "record_count": total,
+        "players": player_summary,
+        "producer_counts": dict(producers),
+        "source_namespace_counts": dict(namespaces),
+        "missing_policy_input_fields": dict(missing_input_fields),
+        "player_sequence_gap_count": gap_count,
+        "integrity_verified": True,
+    }
+    lines = [
+        "# Contexto exato entregue à IA",
+        "",
+        f"- Decisões registradas: {total}.",
+        f"- Jogadores com decisões: {len(player_summary)}.",
+        f"- Lacunas de sequência por jogador: {gap_count}.",
+        "- Integridade dos artefatos: SHA-256 e contagens verificados.",
+        "",
+        "## Decisões por jogador",
+        "",
+        "| Jogador | Decisões | Lacunas de sequência | Dimensões da observação | Hashes semânticos |",
+        "|---|---:|---:|---|---:|",
+    ]
+    for player, values in player_summary.items():
+        shapes = ", ".join("×".join(map(str, shape)) for shape in values["observation_shapes"]) or "indisponível"
+        lines.append(
+            f"| {player} | {values['decision_count']} | {values['player_sequence_gaps']} | "
+            f"{shapes} | {values['semantic_hash_count']} |"
+        )
+    lines.extend(["", "## Proveniência nativa", ""])
+    lines.extend(f"- Producer {key}: {value}" for key, value in sorted(producers.items()))
+    lines.extend(["", "## Namespace de origem", ""])
+    lines.extend(f"- {key}: {value}" for key, value in sorted(namespaces.items()))
+    lines.extend(["", "## Integridade do payload", ""])
+    if missing_input_fields:
+        lines.append(f"- Campos de entrada ausentes: {dict(missing_input_fields)}.")
+    else:
+        lines.append("- Todos os registros contêm observação, máscaras e estado semântico.")
+    lines.extend([
+        "",
+        "O payload completo, sem resumo ou arredondamento, está nos arquivos "
+        "decision_context.part-*.jsonl; o manifesto lista a ordem e os hashes.",
+        "",
+    ])
+    return metrics, "\n".join(lines)
+
+
 def build_consolidated_quality_audit(
     documents: dict[str, str], *, max_chapter_chars: int = 500_000
 ) -> dict[str, str]:
@@ -3086,6 +3184,16 @@ def main() -> int:
     }
     # Keep the correlation index in structured audit data; the user-facing
     # report focuses on game quality rather than evaluator/baseline comparisons.
+
+    context_audit = build_decision_context_audit(session_root)
+    if context_audit is not None:
+        context_metrics, context_markdown = context_audit
+        report["decision_context_metrics"] = context_metrics
+        markdown_documents["audit_contexto_ia.md"] = context_markdown
+    else:
+        report.setdefault("notes", []).append(
+            "A sessão não contém decision_context.manifest.json; contexto exato da inferência indisponível."
+        )
 
     # Create one navigable primary audit from all game-quality evidence.
     markdown_documents.update(build_consolidated_quality_audit(markdown_documents))
