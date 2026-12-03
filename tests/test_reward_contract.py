@@ -243,7 +243,8 @@ def test_trainer_audits_native_rewards_and_events_before_rollout_ingestion():
     event_check = source.index("validate_native_action_event_contexts(")
     rollout_ingestion = source.index("rollout.add(", event_check)
     assert reward_check < event_check < rollout_ingestion
-    assert "np.shares_memory(rewards_raw, native_rewards)" in source
+    normalized_source = " ".join(source.split())
+    assert "np.shares_memory(rewards_raw, native_rewards)" in normalized_source
 
 
 def test_reward_outcome_ledger_rejects_duplicate_combat_and_placement_credits():
