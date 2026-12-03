@@ -128,6 +128,7 @@ void validated_item_snapshot_protects_outside_target_unit() {
     ctx.match_id = 99;
     ctx.player_id = 0;
     ctx.round = 12;
+    ctx.sequence = 31;
     ctx.owned_units = {{8, 1, 1, false, {}}};
     CompositionTransitionPlan transition;
     transition.sell_candidate_unit_ids = {8};
@@ -138,11 +139,13 @@ void validated_item_snapshot_protects_outside_target_unit() {
     evidence.composition_id = active.candidate.composition_id;
     evidence.composition_version = active.version;
     evidence.round = 12;
+    evidence.sequence = 31;
     evidence.items.metadata.source = "ItemEngine";
     evidence.items.metadata.source_round = 12;
     evidence.items.metadata.expected_round = 12;
     evidence.items.metadata.quality = EvidenceQuality::Valid;
     evidence.items.metadata.available = true;
+    evidence.items.metadata.source_sequence = 31;
     evidence.items.metadata.uncertainty = 0.0;
     evidence.items.metadata.calibration_version = "fixture.v1";
     evidence.items.metadata.unavailable_reason.clear();
@@ -155,6 +158,15 @@ void validated_item_snapshot_protects_outside_target_unit() {
             protected_unit = unit.intent == UnitIntent::Hold && unit.sale_restricted;
     assert(protected_unit);
     assert(!result.evidence_rejected.empty()); // Board evidence was intentionally absent.
+
+    auto mismatched_evidence = evidence;
+    mismatched_evidence.items.metadata.source_sequence = 30;
+    auto mismatched_context = ctx;
+    mismatched_context.planner_evidence = &mismatched_evidence;
+    const auto mismatched_result = UnitPriorityPlanner{}.resolve(active, mismatched_context);
+    assert(std::find(mismatched_result.evidence_consumed.begin(),
+        mismatched_result.evidence_consumed.end(), "ItemEngine:equipped_item_risk") ==
+        mismatched_result.evidence_consumed.end());
 }
 
 void board_gap_increases_matching_missing_unit_priority() {
