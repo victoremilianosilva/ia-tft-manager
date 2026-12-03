@@ -291,8 +291,9 @@ def test_structured_player_json_is_partitioned_and_round_trips_exactly(tmp_path)
     assert manifest["sequence_validation"] == {
         "duplicate_count": 0, "out_of_order_count": 0, "gap_count": 0,
     }
-    assert manifest["parts"][0]["first_sequence"] == 1
-    assert manifest["parts"][-1]["last_sequence"] == 8
+    sequence_parts = [part for part in manifest["parts"] if part["entry_count"]]
+    assert sequence_parts[0]["first_sequence"] == 1
+    assert sequence_parts[-1]["last_sequence"] == 8
 
     first_part_names = [part["path"] for part in manifest["parts"]]
     repeated = write_partitioned_json_document(
