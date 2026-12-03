@@ -7,6 +7,10 @@ from viewer.partitioned_artifacts import (
     write_session_artifact_manifest,
 )
 from viewer.session import ViewerSession
+from viewer.integrated_audit import (
+    build_integrated_audit_index,
+    format_integrated_audit_markdown,
+)
 
 
 def _session_with_metadata(tmp_path, monkeypatch):
@@ -85,3 +89,25 @@ def test_artifact_manifest_exposes_and_validates_termination(tmp_path, monkeypat
         tmp_path / "viewer_artifacts.manifest.json"
     )
     assert validated["termination"]["last_step"] == 42
+
+
+
+def test_integrated_audit_reports_incomplete_session_without_inventing_winner():
+    index = build_integrated_audit_index(
+        [], [], [], match_id="termination-test",
+        session_metadata={
+            "termination_status": "interrupted",
+            "termination_reason": "manual_close",
+            "last_round": 6,
+            "last_stage": 6,
+            "last_step": 42,
+            "alive_player_ids": [1, 5],
+            "winner_id": None,
+        },
+    )
+
+    report = format_integrated_audit_markdown(index)
+    assert "## Encerramento da sessão" in report
+    assert "- Status: interrupted" in report
+    assert "- Motivo: manual_close" in report
+    assert "A sessão não possui confirmação de conclusão da partida" in report
