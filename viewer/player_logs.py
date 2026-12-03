@@ -1343,6 +1343,9 @@ class PlayerJsonLogWriter:
                     "ANVIL_CHOICE" if item_audit.get("decision", {}).get("is_anvil_choice")
                     else ACTION_NAMES.get(action_type, "UNKNOWN")
                 ),
+                "decision_sequence": diagnostic.get("decision_sequence"),
+                "player_decision_sequence": diagnostic.get("player_decision_sequence"),
+                "engine_match_id": diagnostic.get("engine_match_id"),
                 "reward": reward,
                 "action_reward": action_rewards[player_id] if isinstance(action_rewards, list) and player_id < len(action_rewards) else None,
                 "combat_reward": combat_rewards[player_id] if isinstance(combat_rewards, list) and player_id < len(combat_rewards) else None,
