@@ -253,7 +253,6 @@ class ViewerSession:
             current_obs_dim,
             ACTION_DIMS,
             semantic_vocab_size=semantic_vocab_size,
-            require_semantic_state=True,
         )
         _validate_viewer_checkpoint_payload(
             payload,
