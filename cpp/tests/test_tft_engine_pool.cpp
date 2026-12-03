@@ -282,7 +282,10 @@ int main(int argc, char** argv) {
         std::map<std::string, std::int32_t> semantic_catalog;
         for (const auto& champion : catalog.all())
             semantic_catalog.emplace(champion.api_name, champion.internal_id);
-        const auto assert_semantic_projection_parity = [&](const auto& result) {
+        const auto assert_semantic_projection_parity = [&](const auto& result_owner) {
+            require(static_cast<bool>(result_owner),
+                    "Resultado nativo sem owner do StepResult.");
+            const auto& result = *result_owner;
             for (std::size_t player = 0; player < tft::kPlayersPerLobby; ++player) {
                 std::vector<double> audit_numeric;
                 std::vector<double> native_numeric;
