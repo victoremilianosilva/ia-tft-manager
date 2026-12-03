@@ -990,26 +990,50 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
     for reason, count in sorted((audit.get("evaluator_reason_counts") or {}).items()):
         lines.append(f"| {reason} | {count} |")
     lines.extend(["", "## Decisões correlacionadas", "",
-                  "| Jogador | Round | Step | PPO | Origem | Evaluator | Recomendação contextual | Candidato selecionado/score | Rationale | Custo oportunidade | Resolução nativa |",
-                  "|---:|---:|---|---|---|---|---|---|---|---:|---|"])
+                  "| Jogador | Round | Step | PPO | Origem | Evaluator | Baseline | Contextual | Divergiu | Candidatos e scores (até 4) | Rationale | Custo oportunidade selecionado | Resolução nativa |",
+                  "|---:|---:|---:|---|---|---|---|---|---|---|---|---:|---|"])
+    def action_label(value):
+        try:
+            return ACTION_KIND_NAMES.get(int(value), str(value))
+        except (TypeError, ValueError):
+            return "—"
     for record in audit.get("records", []):
         contextual = record.get("contextual") or {}
+        baseline = record.get("baseline") or {}
         action = contextual.get("recommended_action")
-        candidates = contextual.get("candidates") or []
-        selected = [item for item in candidates if isinstance(item, dict) and item.get("selected")]
+        candidates = [
+            item for item in (contextual.get("candidates") or [])
+            if isinstance(item, dict)
+        ]
+        def candidate_score(item):
+            components = item.get("components") or {}
+            value = components.get("total_score") if isinstance(components, dict) else None
+            return float(value) if isinstance(value, (int, float)) else float("-inf")
+        ranked = sorted(candidates, key=candidate_score, reverse=True)[:4]
+        selected = [item for item in candidates if item.get("selected")]
+        if selected and selected[0] not in ranked:
+            ranked.append(selected[0])
+        candidate_summaries = []
+        for candidate in ranked:
+            components = candidate.get("components") or {}
+            score = components.get("total_score", "—") if isinstance(components, dict) else "—"
+            opportunity_value = components.get("opportunity_cost") if isinstance(components, dict) else None
+            opportunity_valid = isinstance(components, dict) and components.get("opportunity_cost_available") is True
+            marker = "*" if candidate.get("selected") else ""
+            candidate_summaries.append(
+                f"{marker}{action_label(candidate.get('kind'))}#{candidate.get('champion_id', '—')}"
+                f"[{score}; opp={opportunity_value if opportunity_valid else 'n/a'}]"
+            )
+        candidates_summary = "; ".join(candidate_summaries) if candidate_summaries else "indisponíveis"
         selected_components = (
             selected[0].get("components") if selected and isinstance(selected[0].get("components"), dict)
             else {}
-        )
-        selected_summary = (
-            f"{selected[0].get('kind')}#{selected[0].get('candidate_id')} "
-            f"score={selected_components.get('total_score', '—')}"
-            if selected else "nenhum"
         )
         rationale = contextual.get("rationale") or "—"
         opportunity = selected_components.get("opportunity_cost")
         if selected_components.get("opportunity_cost_available") is not True:
             opportunity = "indisponível"
+        comparison = record.get("comparison") or {}
         resolution = record.get("native_action_resolution") or {}
         resolution_status = (
             "accepted" if isinstance(resolution, dict) and resolution.get("accepted")
@@ -1019,8 +1043,9 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
             f"| {record.get('player_id', '—')} | {record.get('round', '—')} | "
             f"{record.get('action_step') if record.get('action_step') is not None else '—'} | "
             f"{record.get('action_name') or 'sem ação'} | {record.get('action_source') or 'origem indisponível'} | "
-            f"{record.get('evaluator_status')} | {action if action is not None else '—'} | "
-            f"{selected_summary} | {rationale} | {opportunity} | {resolution_status} |"
+            f"{record.get('evaluator_status')} | {action_label(baseline.get('recommended_action'))} | "
+            f"{action_label(action)} | {comparison.get('diverged', '—')} | {candidates_summary} | "
+            f"{rationale} | {opportunity} | {resolution_status} |"
         )
     lines.extend(["", "## Limitações", ""])
     lines.extend(f"- {item}" for item in audit.get("limitations", []))
