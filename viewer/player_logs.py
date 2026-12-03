@@ -1331,6 +1331,13 @@ class PlayerJsonLogWriter:
                     economic_diagnostics["measurable_improvement"] = level_up
             else:
                 economic_diagnostics["cost_source"] = "gold_delta_fallback"
+            before_direction_change_count = before_state.get("composition_direction_change_count")
+            after_direction_change_count = after_state.get("composition_direction_change_count")
+            direction_change_count_increased = (
+                before_direction_change_count is not None
+                and after_direction_change_count is not None
+                and after_direction_change_count > before_direction_change_count
+            )
             primary_data = {
                 "action": action, "action_name": (
                     "ANVIL_CHOICE" if item_audit.get("decision", {}).get("is_anvil_choice")
@@ -1402,8 +1409,7 @@ class PlayerJsonLogWriter:
                             "reason": after_state.get("composition_direction_change_reason"),
                             "change_count": after_state.get("composition_direction_change_count"),
                         }
-                        if after_state.get("composition_direction_change_count", 0)
-                        > before_state.get("composition_direction_change_count", 0)
+                        if direction_change_count_increased
                         else None
                     ),
                     "candidate_direction": after_state.get("composition_candidate_direction"),

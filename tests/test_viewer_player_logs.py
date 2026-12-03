@@ -104,6 +104,10 @@ def test_writes_only_tft_logs_per_player_and_keeps_structured_diagnostics_in_mem
     }]), encoding="utf-8")
 
     before = _snapshot(with_unit=True)
+    # The native semantic contract may leave this optional diagnostic unavailable
+    # for players without a legacy StrategyInfo projection.
+    for player_id in range(1, 8):
+        before["audit_players"][player_id]["strategy_info"]["composition_direction_change_count"] = None
     after = json.loads(json.dumps(before))
     after["audit_players"][0]["board"][0] = after["audit_players"][0]["bench"][0]
     after["audit_players"][0]["bench"][0] = _unit()
@@ -278,6 +282,12 @@ def test_writes_only_tft_logs_per_player_and_keeps_structured_diagnostics_in_mem
     player2_action = next(item for item in player2["entries"] if item["event_type"] == "action")
     assert "Vazio" in player2_action["text"]
     assert player2_action["payload"]["state_after"]["board"][0]["occupied"] is False
+    for player_id in range(1, 8):
+        action = next(
+            entry for entry in writer.documents[player_id]["entries"]
+            if entry["event_type"] == "action"
+        )
+        assert action["payload"]["composition_diagnostics"]["direction_event"] is None
 
 
 def _economic_entry(sequence, action, diagnostics, gold, stage=2, round_number=3):
