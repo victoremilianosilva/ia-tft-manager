@@ -3,6 +3,11 @@ from scripts.audit_viewer_match import (
     load_action_evaluator_context_records,
     build_consolidated_quality_audit,
 )
+from viewer.integrated_audit import (
+    build_action_evaluator_decision_audit,
+    format_action_evaluator_decision_audit,
+)
+from viewer.session import _shadow_evaluator_context_for_decision
 from viewer.partitioned_artifacts import PartitionedJsonlWriter
 
 
@@ -83,12 +88,81 @@ def test_main_audit_loads_exact_decision_contexts_and_publishes_evaluator_chapte
     assert len(records) == 1
     assert records[0]["player_decision_sequence"] == 20
 
+    identity = {
+        "match_id": 42, "player_id": 0, "round": 3, "sequence": 20,
+        "composition_id": "comp-a", "composition_version": 4,
+    }
+    shadow = {
+        "engine_match_id": 42, "player_id": 0, "round": 3, "sequence": 20,
+        "composition_id": "comp-a", "composition_version": 4,
+        "action_evaluator_comparison": {
+            "baseline": {
+                "recommended_action": 6,
+                "candidate_scores": [{
+                    "kind": 1, "champion_id": "TFT_Test_Briar",
+                    "total_score": 1.2, "selected": True,
+                }],
+            },
+            "contextual": {
+                "identity": identity,
+                "recommended_action": 1,
+                "recommended_champion_id": "TFT_Test_Briar",
+                "rationale": "native_board_upgrade",
+                "candidates": [{
+                    "kind": 1, "champion_id": "TFT_Test_Briar",
+                    "candidate_id": "briar-buy", "selected": True,
+                    "components": {
+                        "total_score": 2.4,
+                        "opportunity_cost_available": True,
+                        "opportunity_cost": 1.5,
+                    },
+                }],
+            },
+            "candidate_generation": {"candidates": [{"candidate_id": "briar-buy"}]},
+            "comparison": {
+                "comparison_available": True,
+                "same_initial_candidate_set": True,
+                "diverged": True,
+            },
+            "native_action_resolution": {
+                "resolution": {"accepted": True, "reason": "identity_and_mask_valid"},
+                "validation": {"reason": "validated"},
+                "execution": {"attempted": False, "status": "not_attempted_shadow_only"},
+                "shadow_only": True,
+            },
+        },
+    }
+    context = {
+        "match_id": "match-a", "player_id": 0, "round": 3,
+        "player_decision_sequence": 9, "decision_sequence": 20,
+        "engine_match_id": 42,
+        "shadow_evaluator_at_decision": _shadow_evaluator_context_for_decision(
+            {"shadow_composition": shadow}
+        ),
+    }
+    action = {
+        "match_id": "match-a", "player": "Jogador 1", "round": 3,
+        "step": 10, "player_decision_sequence": 9,
+        "decision_sequence": 20, "engine_match_id": 42,
+        "action_name": "BUY",
+        "legal_action_audit": {"action_source": "policy"},
+    }
+    decision_audit = build_action_evaluator_decision_audit(
+        [context], [action], match_id="match-a"
+    )
+    evaluator_markdown = format_action_evaluator_decision_audit(decision_audit)
     consolidated = build_consolidated_quality_audit({
-        "audit_action_evaluator_por_decisao.md": "# Action Evaluator por decisão PPO\n\nCobertura e reconciliação.",
-        "audit_sessao_integrado.md": "# Auditoria integrada\n\nEncerramento e correlação.",
+        "audit_action_evaluator_por_decisao.md": evaluator_markdown,
+        "audit_sessao_integrado.md": "# Auditoria integrada\\n\\nEncerramento e correlação.",
     })
     index = consolidated["audit_qualidade_partida.md"]
+    chapters = [
+        body for name, body in consolidated.items()
+        if name.startswith("audit_qualidade_partida_capitulo_")
+    ]
     assert "Action Evaluator Por Decisão Ppo" in index
     assert "Auditoria Integrada" in index
-    assert any("Action Evaluator por decisão PPO" in body for name, body in consolidated.items()
-               if name.startswith("audit_qualidade_partida_capitulo_"))
+    assert any("TFT_Test_Briar" in body for body in chapters)
+    assert any("native_board_upgrade" in body for body in chapters)
+    assert any("1.5" in body for body in chapters)
+    assert any("accepted: identity_and_mask_valid" in body for body in chapters)
