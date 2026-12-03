@@ -2783,6 +2783,9 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
     records_by_player = {}
     producers = Counter()
     namespaces = Counter()
+    future_projection_status = Counter()
+    policy_logit_heads = Counter()
+    viewer_only_context_count = 0
     missing_input_fields = Counter()
     total = 0
     for record in iter_partitioned_jsonl(manifest_path, verify=True):
@@ -2808,6 +2811,16 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
         provenance = record.get("native_provenance") or {}
         producers[str(provenance.get("producer") or "not_provided")] += 1
         namespaces[str(provenance.get("source_namespace") or "not_provided")] += 1
+        future_projection_status[str(
+            (record.get("future_projection_delivery") or {}).get("status") or "not_provided"
+        )] += 1
+        viewer_only_context_count += int(
+            record.get("viewer_only_context_not_passed_to_policy") is not None
+        )
+        policy_output = record.get("policy_output") or {}
+        for distribution in policy_output.get("distributions", []) if isinstance(policy_output.get("distributions"), list) else []:
+            if isinstance(distribution, dict) and distribution.get("logits") is not None:
+                policy_logit_heads[str(distribution.get("head") or "unknown")] += 1
         for field in ("observation", "action_masks", "semantic_state"):
             if field not in (record.get("policy_input") or {}):
                 missing_input_fields[field] += 1
@@ -2835,6 +2848,9 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
         "players": player_summary,
         "producer_counts": dict(producers),
         "source_namespace_counts": dict(namespaces),
+        "future_projection_status_counts": dict(future_projection_status),
+        "viewer_only_context_record_count": viewer_only_context_count,
+        "policy_logit_head_counts": dict(policy_logit_heads),
         "missing_policy_input_fields": dict(missing_input_fields),
         "player_sequence_gap_count": gap_count,
         "player_sequence_duplicate_count": sum(
@@ -2869,6 +2885,18 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
             f"{values['player_sequence_duplicates']} | {values['player_sequence_out_of_order']} | "
             f"{shapes} | {values['semantic_hash_count']} |"
         )
+    lines.extend(["", "## Projeções futuras e contexto disponível", ""])
+    lines.extend(
+        f"- Projeções futuras {key}: {value}"
+        for key, value in sorted(future_projection_status.items())
+    )
+    lines.append(
+        f"- Registros com contexto adicional disponível apenas ao Viewer: {viewer_only_context_count}."
+    )
+    lines.extend(
+        f"- Cabeça de política com logits capturados ({key}): {value}"
+        for key, value in sorted(policy_logit_heads.items())
+    )
     lines.extend(["", "## Proveniência nativa", ""])
     lines.extend(f"- Producer {key}: {value}" for key, value in sorted(producers.items()))
     lines.extend(["", "## Namespace de origem", ""])
