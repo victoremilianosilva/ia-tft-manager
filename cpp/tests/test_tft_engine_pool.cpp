@@ -1394,8 +1394,8 @@ int main(int argc, char** argv) {
                 "Runtime nativo nao reinicializou com versao e isolamento corretos apos reset.");
 
         // Exercise a real engine-produced pivot without Composition Intelligence
-        // or an audit sidecar. Pick two compact native trait groups so every
-        // generated destination unit can be physically owned in this fixture.
+        // or an audit sidecar. Keep each trait group within the generator's
+        // eight-unit initial target so discovery references fit the candidate.
         tft::TFTEngine native_pivot_engine(20261116, json_path);
         (void)reset_on_heap(native_pivot_engine, 20261116);
         const auto native_pivot_initial_snapshot = audit_snapshot_on_heap(native_pivot_engine);
@@ -1409,7 +1409,7 @@ int main(int argc, char** argv) {
         bool found_pivot_trait_pair = false;
         for (auto first = trait_groups.begin();
              first != trait_groups.end() && !found_pivot_trait_pair; ++first) {
-            if (first->second.size() < 2 || first->second.size() > 10 ||
+            if (first->second.size() < 2 || first->second.size() > 8 ||
                 std::none_of(first->second.begin(), first->second.end(),
                     [](const auto* unit) { return unit->combat_profile.is_carry; }) ||
                 std::none_of(first->second.begin(), first->second.end(),
@@ -1420,7 +1420,7 @@ int main(int argc, char** argv) {
                 continue;
             }
             for (auto second = std::next(first); second != trait_groups.end(); ++second) {
-                if (second->second.size() < 2 || second->second.size() > 10 ||
+                if (second->second.size() < 2 || second->second.size() > 8 ||
                     std::none_of(second->second.begin(), second->second.end(),
                         [](const auto* unit) { return unit->combat_profile.is_carry; }) ||
                     std::none_of(second->second.begin(), second->second.end(),
