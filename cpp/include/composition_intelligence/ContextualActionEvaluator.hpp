@@ -89,7 +89,6 @@ struct ContextualActionEvaluation {
     double economy_pressure{0.0}; // diagnostic only; liquidity is scored from marginal gold delta
     std::vector<std::string> economic_evidence_used;
     std::vector<std::string> economic_evidence_missing;
-    std::vector<std::string> economic_evidence_invalid;
     bool projected_income_available{false};
     bool incoming_damage_available{false};
     bool elimination_risk_available{false};
@@ -117,6 +116,8 @@ struct ContextualActionEvaluation {
     std::string combat_calibration_report_sha256;
     std::string combat_dataset_version;
     std::vector<std::string> combat_replay_artifact_ids;
+    // Appended to preserve existing aggregate initialization order.
+    std::vector<std::string> economic_evidence_invalid;
 
     nlohmann::json to_json() const {
         nlohmann::json items = nlohmann::json::array();
