@@ -3220,12 +3220,14 @@ struct TFTEngine::Impl {
                 evidence.composition_id = active ? active->candidate.composition_id : "";
                 evidence.composition_version = version;
                 evidence.round = round_id;
+                evidence.sequence = strategic_context_sequences[i];
                 if (version > 0) {
                     evidence.economy = ci::PlannerEvidenceAdapters::economic(
                         strategic_context, economic_decision, round_id,
                         static_cast<std::int32_t>(i));
                     evidence.board = ci::PlannerEvidenceAdapters::board(
-                        board_evaluation(i), round_id, round_id);
+                        board_evaluation(i), round_id, round_id,
+                        strategic_context_sequences[i]);
                     if (player_envs[i].item_engine) {
                         items::ItemPlayerState item_state;
                         item_state.components = player_envs[i].item_engine->components();
@@ -3261,7 +3263,8 @@ struct TFTEngine::Impl {
                         }
                         evidence.items = ci::PlannerEvidenceAdapters::item(
                             *player_envs[i].item_engine, item_state, item_bindings,
-                            round_id, round_id, fit_cache.get());
+                            round_id, round_id, fit_cache.get(),
+                            strategic_context_sequences[i]);
                     }
                 }
                 if (composition_diagnostics_debug) runtime.mark_stage("planner_evidence", version > 0 ? "completed" : "skipped",
