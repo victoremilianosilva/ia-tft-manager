@@ -17,6 +17,7 @@ void economy_test(){
  d.economy_pressure=.7;d.confidence=.8;
  auto e=PlannerEvidenceAdapters::economic(c,d,12,4);
  assert(e.metadata.available&&e.metadata.quality==EvidenceQuality::Valid&&e.gold==38&&e.xp_to_next==8);
+ assert(e.metadata.source_sequence==31&&e.metadata.unavailable_reason.empty());
  assert(e.posture==tft::strategy::EconomicPosture::InvestExperience);
  assert(e.gold_available&&e.level_available&&e.xp_available&&e.xp_to_next_available);
  assert(e.interest_available&&!e.projected_income_available);
@@ -90,8 +91,9 @@ void board_test(){
  tft::strategy::BoardEvaluationResult r;r.unit_count=6;r.frontline_count=2;r.carry_count=2;
  r.positional_score=.8;r.structural_score=.7;r.synergy_score=.6;r.total_score=.72;
  r.strategic_fit_score=.4;r.exposed_carry_count=1;
- auto e=PlannerEvidenceAdapters::board(r,12,12);
+ auto e=PlannerEvidenceAdapters::board(r,12,12,31);
  assert(e.metadata.available&&e.frontline_count==2&&e.exposed_carry_count==1);
+ assert(e.metadata.source_sequence==31&&e.metadata.calibration_version=="native-board-heuristic.v1");
  assert(std::abs(e.total_score-.72)<1e-9);
  r.unit_count=0;auto missing=PlannerEvidenceAdapters::board(r,12,12);
  assert(!missing.metadata.available&&missing.metadata.quality==EvidenceQuality::Missing);
@@ -105,8 +107,9 @@ void item_test(){
  const std::vector<ItemUnitBinding> bindings{{42,profile,
   "derived:UnitCombatClassifier(ChampionDefinition+observed_stats+ability+items)",
   "derived:ActiveCompositionManager.core_unit_catalog_traits","comp-A",5}};
- auto e=PlannerEvidenceAdapters::item(engine,state,bindings,12,12);
+ auto e=PlannerEvidenceAdapters::item(engine,state,bindings,12,12,nullptr,31);
  assert(e.metadata.available&&e.units.size()==1&&e.units[0].has_equipped_items&&e.units[0].has_inventory_candidate);
+ assert(e.metadata.source_sequence==31&&e.metadata.calibration_version=="native-item-fit.v1");
  assert(e.units[0].role_source.find("UnitCombatClassifier")!=std::string::npos);
  assert(e.units[0].composition_source.find("ActiveCompositionManager")!=std::string::npos);
  assert(e.units[0].composition_id=="comp-A"&&e.units[0].composition_version==5);
@@ -119,7 +122,7 @@ void item_test(){
 void identity_and_source_freshness_are_enforced() {
  PlannerEvidenceSnapshot snapshot;
  snapshot.match_id=77;snapshot.player_id=2;snapshot.composition_id="comp-A";
- snapshot.composition_version=5;snapshot.round=16;
+ snapshot.composition_version=5;snapshot.round=16;snapshot.sequence=31;
  const auto set_valid=[&](EvidenceSourceMetadata& m,const std::string& source) {
   m.source=source;m.source_round=16;m.expected_round=16;
   m.quality=EvidenceQuality::Valid;m.available=true;
@@ -128,7 +131,12 @@ void identity_and_source_freshness_are_enforced() {
  set_valid(snapshot.board.metadata,"BoardEvaluation");
  set_valid(snapshot.items.metadata,"ItemEngine");
  assert(PlannerEvidenceAdapters::snapshot_identity_matches(snapshot,77,2,"comp-A",5,16));
+ assert(PlannerEvidenceAdapters::snapshot_identity_matches(snapshot,77,2,"comp-A",5,16,31));
+ assert(!PlannerEvidenceAdapters::snapshot_identity_matches(snapshot,77,2,"comp-A",5,16,32));
  assert(PlannerEvidenceAdapters::source_matches(snapshot.economy.metadata,16));
+ snapshot.economy.metadata.source_sequence=31;
+ assert(PlannerEvidenceAdapters::source_matches(snapshot.economy.metadata,16,31));
+ assert(!PlannerEvidenceAdapters::source_matches(snapshot.economy.metadata,16,32));
  assert(!PlannerEvidenceAdapters::snapshot_identity_matches(snapshot,77,1,"comp-A",5,16));
  assert(!PlannerEvidenceAdapters::snapshot_identity_matches(snapshot,77,2,"comp-A",6,16));
  assert(!PlannerEvidenceAdapters::source_matches(snapshot.board.metadata,17));
