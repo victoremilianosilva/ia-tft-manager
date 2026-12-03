@@ -17,7 +17,9 @@ import torch
 from policy import TFTPolicy, ACTION_DIMS
 from cpp_lobby_env import CppTFTLobbyWrapper
 from viewer.player_logs import PlayerJsonLogWriter, _jsonable
-from viewer.partitioned_artifacts import PartitionedJsonlWriter, read_partitioned_text
+from viewer.partitioned_artifacts import (
+    PartitionedJsonlWriter, read_partitioned_text, read_partitioned_json_document,
+)
 from checkpoint_contract import (
     validate_checkpoint_lineage_contract,
     validate_native_ppo_input_contract,
@@ -1001,8 +1003,8 @@ class ViewerSession:
             ]
         elif source.suffix.casefold() == ".json":
             try:
-                document = json.loads(source.read_text(encoding="utf-8"))
-            except json.JSONDecodeError as exc:
+                document = read_partitioned_json_document(source)
+            except (OSError, ValueError) as exc:
                 raise ValueError(f"Log JSON inválido: {exc}") from exc
             if not isinstance(document, dict) or document.get("schema_version") not in (1, 2):
                 raise ValueError("Versão ou estrutura do log JSON não suportada.")
