@@ -13,12 +13,14 @@
 #include <iostream>
 #include <iterator>
 #include <limits>
+#include <memory>
 #include <map>
 #include <limits>
 #include <stdexcept>
 #include <string>
 #include <unordered_set>
 #include <vector>
+#include <utility>
 
 void require(bool condition, const std::string& message) {
     if (!condition) {
@@ -55,6 +57,31 @@ tft::StepResult step_with_pending_anvils(
     return engine.step(actions);
 }
 
+
+#if defined(_MSC_VER)
+#define TFT_TEST_NOINLINE __declspec(noinline)
+#elif defined(__GNUC__) || defined(__clang__)
+#define TFT_TEST_NOINLINE __attribute__((noinline))
+#else
+#define TFT_TEST_NOINLINE
+#endif
+
+// These integration snapshots contain large fixed-size semantic feature blocks.
+// Keep their return-value temporaries out of the monolithic test main() frame.
+TFT_TEST_NOINLINE std::unique_ptr<tft::AuditSnapshot> audit_snapshot_on_heap(
+    tft::TFTEngine& engine
+) {
+    return std::make_unique<tft::AuditSnapshot>(engine.get_audit_snapshot());
+}
+
+TFT_TEST_NOINLINE std::unique_ptr<tft::StepResult> step_with_pending_anvils_on_heap(
+    tft::TFTEngine& engine,
+    std::array<tft::PlayerAction, tft::kPlayersPerLobby> actions
+) {
+    return std::make_unique<tft::StepResult>(
+        step_with_pending_anvils(engine, std::move(actions)));
+}
+
 int main(int argc, char** argv) {
     try {
         require(argc >= 2 && argc <= 4, "Informe catalogo de campeoes, opcionalmente catalogo de itens de fixture e catalogo real para testes de bigorna.");
@@ -68,14 +95,14 @@ int main(int argc, char** argv) {
 
         // Physical UnitInstance UUIDs are unique across the whole Engine
         // episode, while the Engine-instance + episode envelope scopes them.
-        const auto identity_before_reset = engine.get_audit_snapshot();
+        const auto identity_before_reset = audit_snapshot_on_heap(engine);
         const auto engine_instance_before_reset = engine.engine_instance_id();
-        require(identity_before_reset.engine_instance_id == engine_instance_before_reset,
+        require(identity_before_reset->engine_instance_id == engine_instance_before_reset,
                 "AuditSnapshot perdeu a identidade da instância da Engine.");
-        require(!identity_before_reset.players[0].bench[0].uuid.empty(),
+        require(!identity_before_reset->players[0].bench[0].uuid.empty(),
                 "Unidade inicial do banco não recebeu UUID.");
         std::unordered_set<std::string> episode_unit_ids;
-        for (const auto& player : identity_before_reset.players) {
+        for (const auto& player : identity_before_reset->players) {
             for (const auto& unit : player.board) {
                 if (unit.occupied) {
                     require(!unit.uuid.empty(), "Unidade do tabuleiro sem UUID.");
@@ -110,17 +137,17 @@ int main(int argc, char** argv) {
                 }
             }
         };
-        require_unique_active_uuid_ownership(identity_before_reset);
-        const auto initial_episode_id = identity_before_reset.episode_id;
-        const auto initial_owned_uuid = identity_before_reset.players[0].bench[0].uuid;
+        require_unique_active_uuid_ownership(*identity_before_reset);
+        const auto initial_episode_id = identity_before_reset->episode_id;
+        const auto initial_owned_uuid = identity_before_reset->players[0].bench[0].uuid;
 
         // Same seed may reproduce the factory UUID stream; a different
         // Engine-instance scope must still make the physical identity distinct.
         tft::TFTEngine independent_engine(12345, json_path);
-        const auto independent_identity = independent_engine.get_audit_snapshot();
-        require(independent_identity.engine_instance_id != engine_instance_before_reset,
+        const auto independent_identity = audit_snapshot_on_heap(independent_engine);
+        require(independent_identity->engine_instance_id != engine_instance_before_reset,
                 "Duas instâncias independentes receberam o mesmo engine_instance_id.");
-        require(independent_identity.players[0].bench[0].uuid == initial_owned_uuid,
+        require(independent_identity->players[0].bench[0].uuid == initial_owned_uuid,
                 "O fixture deixou de reproduzir o UUID da fábrica com seed idêntica.");
 
         const auto initial_state = engine.get_public_state();
@@ -149,9 +176,9 @@ int main(int argc, char** argv) {
         fixture_item.attack_damage = 15.0f;
         require(engine.set_unit_items_for_testing(0, true, 0, {fixture_item}),
                 "Nao foi possivel anexar item à unidade de fixture.");
-        const auto equipped_audit = engine.get_audit_snapshot();
-        require(equipped_audit.players[0].board[0].item_ids.size() == 1 &&
-                    equipped_audit.players[0].board[0].item_ids[0] == "fixture_blade",
+        const auto equipped_audit = audit_snapshot_on_heap(engine);
+        require(equipped_audit->players[0].board[0].item_ids.size() == 1 &&
+                    equipped_audit->players[0].board[0].item_ids[0] == "fixture_blade",
                 "Snapshot nativo nao expõe o item equipado na unidade.");
         require(!engine.set_unit_items_for_testing(
                     0, true, 0, {fixture_item, fixture_item, fixture_item, fixture_item}),
@@ -198,15 +225,15 @@ int main(int argc, char** argv) {
         // O reset devolve as ofertas antigas e gera lojas novas sem
         // duplicar nem perder cópias do pool compartilhado.
         engine.reset(12345);
-        const auto identity_after_reset = engine.get_audit_snapshot();
-        require(identity_after_reset.engine_instance_id == engine_instance_before_reset,
+        const auto identity_after_reset = audit_snapshot_on_heap(engine);
+        require(identity_after_reset->engine_instance_id == engine_instance_before_reset,
                 "Reset alterou a identidade da instância da Engine.");
-        require(identity_after_reset.episode_id > initial_episode_id,
+        require(identity_after_reset->episode_id > initial_episode_id,
                 "Reset não avançou a identidade do episódio.");
-        require(identity_after_reset.players[0].bench[0].uuid == initial_owned_uuid,
+        require(identity_after_reset->players[0].bench[0].uuid == initial_owned_uuid,
                 "O teste não confirmou a repetição esperada do UUID da fábrica após reset com mesmo seed.");
-        require_unique_active_uuid_ownership(identity_after_reset);
-        require(identity_after_reset.engine_instance_id != independent_identity.engine_instance_id,
+        require_unique_active_uuid_ownership(*identity_after_reset);
+        require(identity_after_reset->engine_instance_id != independent_identity->engine_instance_id,
                 "Escopos de Engine independentes foram confundidos após reset.");
         const auto total_after_reset = engine.pool_total_available();
         require(total_after_reset == total_with_initial_shops,
@@ -313,7 +340,7 @@ int main(int argc, char** argv) {
         }
         auto combat_distribution =
             tft::combat_evidence::CombatPredictionCalibrator{}.calibrate_for_cohort(
-                combat_outcomes, identity_after_reset.episode_id, 0, 1, 15,
+                combat_outcomes, identity_after_reset->episode_id, 0, 1, 15,
                 combat_cohort, 30);
         tft::combat_evidence::CalibrationAcceptanceCriteria combat_criteria;
         combat_criteria.approved = true;
@@ -375,9 +402,9 @@ int main(int argc, char** argv) {
         experimental_combat_risk.source = "experimental_replay_cohort_distribution.v1";
         require(!engine.publish_combat_prediction_evidence(experimental_combat_risk),
                 "A Engine não pode aceitar projeção experimental como evidência econômica.");
-        const auto first_prediction_step = step_with_pending_anvils(engine, actions);
-        require(std::any_of(first_prediction_step.events.begin(),
-            first_prediction_step.events.end(), [](const auto& event) {
+        const auto first_prediction_step = step_with_pending_anvils_on_heap(engine, actions);
+        require(std::any_of(first_prediction_step->events.begin(),
+            first_prediction_step->events.end(), [](const auto& event) {
                 return event.find("COMBAT_PREDICTION_EVIDENCE_APPLIED") != std::string::npos;
             }), "Risco calibrado não chegou ao contexto econômico Shadow.");
         require(!engine.publish_combat_prediction_evidence(calibrated_combat_risk),
@@ -441,18 +468,18 @@ int main(int argc, char** argv) {
         }
         require(buy_slot >= 0, "Nenhum slot de compra válido foi mascarado.");
         actions[0].values = {0, buy_slot, 0, 0, 0, 0};
-        const auto bought = step_with_pending_anvils(engine, actions);
-        require(bought.players[0].gold >= 0,
+        const auto bought = step_with_pending_anvils_on_heap(engine, actions);
+        require(bought->players[0].gold >= 0,
                 "Compra deixou ouro negativo.");
-        require(std::abs(bought.rewards[0] - bought.action_rewards[0]) < 1e-6f,
+        require(std::abs(bought->rewards[0] - bought->action_rewards[0]) < 1e-6f,
                 "Compra sem combate deve retornar apenas a recompensa da acao.");
-        require(bought.action_rewards[0] > -0.25f && bought.action_rewards[0] < 0.50f,
+        require(bought->action_rewards[0] > -0.25f && bought->action_rewards[0] < 0.50f,
                 "Recompensa de compra com shaping economico deve permanecer limitada.");
 
         // Physical copy accounting is a native producer contract. Validate it
         // directly from the same atomic audit snapshot consumed by PPO/training.
-        const auto native_strategy_snapshot = engine.get_audit_snapshot();
-        const auto& native_player = native_strategy_snapshot.players[0];
+        const auto native_strategy_snapshot = audit_snapshot_on_heap(engine);
+        const auto& native_player = native_strategy_snapshot->players[0];
         const auto& native_strategy = native_player.strategic_state;
         std::size_t physical_owned_units = 0;
         for (const auto& unit : native_player.board)
@@ -509,11 +536,11 @@ int main(int argc, char** argv) {
 
         const auto pool_before_sale = engine.pool_total_available();
         actions[0].values = {5, 0, 0, 0, 0, 0};
-        const auto sold = step_with_pending_anvils(engine, actions);
+        const auto sold = step_with_pending_anvils_on_heap(engine, actions);
         require(engine.pool_total_available() == pool_before_sale + 1,
                 "Venda não devolveu exatamente uma cópia ao pool.");
         const auto sale_gold_delta =
-            sold.players[0].gold - bought.players[0].gold;
+            sold->players[0].gold - bought->players[0].gold;
         require(
             sale_gold_delta == 1 || sale_gold_delta == 2,
             "Venda deveria creditar somente o valor do campeão; "
@@ -606,13 +633,13 @@ int main(int argc, char** argv) {
         // Mesmo quando todos enviam PASS, o treinamento aguarda 15 ações.
         const auto round_before_pass = engine.round();
         actions[0].values = {6, 0, 0, 0, 0, 0};
-        const auto after_pass = step_with_pending_anvils(engine, actions);
+        const auto after_pass = step_with_pending_anvils_on_heap(engine, actions);
         require(
             engine.round() == round_before_pass,
             "PASS encerrou a rodada antes de completar 15 ações."
         );
         bool resolved_too_early = false;
-        for (const auto& event : after_pass.events) {
+        for (const auto& event : after_pass->events) {
             if (event == "ROUND_RESOLVED") {
                 resolved_too_early = true;
                 break;
@@ -624,14 +651,14 @@ int main(int argc, char** argv) {
         // A agenda oficial tem abertura/PvE até 1-4; o primeiro PvP ocorre em 2-1.
         // Como só o jogador 0 possui unidade no tabuleiro, a primeira rodada PvP
         // deve conceder a ele uma vitória automática contra uma equipe vazia.
-        auto combat_round = after_pass;
+        auto combat_round = std::make_unique<tft::StepResult>(*after_pass);
         for (int wait = 0;
              wait < 80 && combat_round.players[0].wins == 0;
              ++wait) {
             for (auto& action : actions) {
                 action.values = {6, 0, 0, 0, 0, 0};
             }
-            combat_round = step_with_pending_anvils(engine, actions);
+            combat_round = step_with_pending_anvils_on_heap(engine, actions);
         }
         require(
             combat_round.players[0].wins >= 1,
@@ -697,13 +724,13 @@ int main(int argc, char** argv) {
         require(masks_before_reroll[0].type_mask[1] == 1,
                 "REROLL deveria estar habilitado com ouro suficiente.");
         actions[0].values = {1, 0, 0, 0, 0, 0};
-        const auto rerolled = step_with_pending_anvils(engine, actions);
-        require(rerolled.players[0].gold == gold_before_reroll - 2,
+        const auto rerolled = step_with_pending_anvils_on_heap(engine, actions);
+        require(rerolled->players[0].gold == gold_before_reroll - 2,
                 "REROLL não descontou exatamente 2 de ouro.");
         require(engine.round() == round_before_economic_actions,
                 "REROLL encerrou a rodada sem PASS.");
         actions[0].values = {6, 0, 0, 0, 0, 0};
-        auto next_round = step_with_pending_anvils(engine, actions);
+        auto next_round = step_with_pending_anvils_on_heap(engine, actions);
         for (int action = 2; action < 15; ++action) {
             next_round = step_with_pending_anvils(engine, actions);
         }
@@ -712,21 +739,21 @@ int main(int argc, char** argv) {
 
         // Com renda da rodada e bônus de vitória, deve haver ouro suficiente
         // para comprar XP. O nível/XP são verificados no estado público.
-        const auto gold_before_xp = next_round.players[0].gold;
+        const auto gold_before_xp = next_round->players[0].gold;
         require(gold_before_xp >= 4,
                 "Pré-condição econômica inesperada para testar compra de XP.");
         const auto masks_before_xp = engine.get_action_masks();
         require(masks_before_xp[0].type_mask[2] == 1,
                 "BUY_XP deveria estar habilitado com ouro suficiente.");
-        const auto level_before_xp = next_round.players[0].level;
-        const auto xp_before_xp = next_round.players[0].xp;
+        const auto level_before_xp = next_round->players[0].level;
+        const auto xp_before_xp = next_round->players[0].xp;
         actions[0].values = {2, 0, 0, 0, 0, 0};
-        const auto bought_xp = step_with_pending_anvils(engine, actions);
-        require(bought_xp.players[0].gold == gold_before_xp - 4,
+        const auto bought_xp = step_with_pending_anvils_on_heap(engine, actions);
+        require(bought_xp->players[0].gold == gold_before_xp - 4,
                 "BUY_XP não descontou exatamente 4 de ouro.");
         require(level_before_xp == 4 && xp_before_xp == 4,
                 "Progressão de XP passivo divergiu antes da compra de XP.");
-        require(bought_xp.players[0].level == 4 && bought_xp.players[0].xp == 8,
+        require(bought_xp->players[0].level == 4 && bought_xp->players[0].xp == 8,
                 "BUY_XP deveria adicionar exatamente 4 XP sem subir de nível neste estado.");
         require(engine.round() == round_before_economic_actions + 1,
                 "BUY_XP encerrou a rodada sem PASS.");
@@ -824,24 +851,24 @@ int main(int argc, char** argv) {
             require(reversal_engine.set_shop_offer_for_testing(0, 0, target->api_name),
                     ("Nao foi possivel colocar " + target_name + " na loja de teste.").c_str());
 
-            const auto before_buy = reversal_engine.get_audit_snapshot();
-            require_unique_active_uuid_ownership(before_buy);
+            const auto before_buy = audit_snapshot_on_heap(reversal_engine);
+            require_unique_active_uuid_ownership(*before_buy);
             std::array<tft::PlayerAction, tft::kPlayersPerLobby> reversal_actions{};
             for (auto& action : reversal_actions)
                 action.values = {6, 0, 0, 0, 0, 0};
             reversal_actions[0].values = {0, 0, 0, 0, 0, 0};
-            const auto buy_result = step_with_pending_anvils(reversal_engine, reversal_actions);
-            require(std::abs(buy_result.action_rewards[0]) < 1e-6f,
+            const auto buy_result = step_with_pending_anvils_on_heap(reversal_engine, reversal_actions);
+            require(std::abs(buy_result->action_rewards[0]) < 1e-6f,
                     "Compra deve permanecer neutra no Reward Contract v1.");
 
-            const auto after_buy = reversal_engine.get_audit_snapshot();
-            require_unique_active_uuid_ownership(after_buy);
+            const auto after_buy = audit_snapshot_on_heap(reversal_engine);
+            require_unique_active_uuid_ownership(*after_buy);
             std::int32_t purchased_slot = -1;
-            for (std::size_t slot = 0; slot < after_buy.players[0].bench.size(); ++slot) {
-                const auto& unit = after_buy.players[0].bench[slot];
+            for (std::size_t slot = 0; slot < after_buy->players[0].bench.size(); ++slot) {
+                const auto& unit = after_buy->players[0].bench[slot];
                 const bool existed_before = std::any_of(
-                    before_buy.players[0].bench.begin(),
-                    before_buy.players[0].bench.end(),
+                    before_buy->players[0].bench.begin(),
+                    before_buy->players[0].bench.end(),
                     [&](const auto& old_unit) {
                         return old_unit.occupied && old_unit.uuid == unit.uuid;
                     });
@@ -853,13 +880,13 @@ int main(int argc, char** argv) {
             require(purchased_slot >= 0,
                     ("Compra de " + target_name + " nao deixou a nova copia no banco.").c_str());
             reversal_actions[0].values = {5, 0, purchased_slot, 0, 0, 0};
-            const auto sell_result = step_with_pending_anvils(reversal_engine, reversal_actions);
-            require(std::abs(sell_result.action_rewards[0]) < 1e-6f,
+            const auto sell_result = step_with_pending_anvils_on_heap(reversal_engine, reversal_actions);
+            require(std::abs(sell_result->action_rewards[0]) < 1e-6f,
                     ("Venda imediata de " + target_name +
                      " nao permaneceu neutra no Reward Contract v1.").c_str());
-            const auto after_sell = reversal_engine.get_audit_snapshot();
-            require_unique_active_uuid_ownership(after_sell);
-            require(!after_sell.players[0].bench[static_cast<std::size_t>(purchased_slot)].occupied,
+            const auto after_sell = audit_snapshot_on_heap(reversal_engine);
+            require_unique_active_uuid_ownership(*after_sell);
+            require(!after_sell->players[0].bench[static_cast<std::size_t>(purchased_slot)].occupied,
                     ("Venda de " + target_name + " nao removeu a unidade comprada.").c_str());
         }
 
@@ -884,16 +911,16 @@ int main(int argc, char** argv) {
             for (auto& action : paired_actions) action.values = {6, 0, 0, 0, 0, 0};
             isolated_actions[0].values = {5, 0, 0, 0, 0, 0};
             paired_actions[0].values = {5, 0, 0, 0, 0, 0};
-            const auto isolated_sale = step_with_pending_anvils(isolated_sale_engine, isolated_actions);
-            const auto paired_sale = step_with_pending_anvils(paired_sale_engine, paired_actions);
-            require(std::abs(isolated_sale.action_rewards[0]) < 1e-6f &&
-                    std::abs(paired_sale.action_rewards[0]) < 1e-6f,
+            const auto isolated_sale = step_with_pending_anvils_on_heap(isolated_sale_engine, isolated_actions);
+            const auto paired_sale = step_with_pending_anvils_on_heap(paired_sale_engine, paired_actions);
+            require(std::abs(isolated_sale->action_rewards[0]) < 1e-6f &&
+                    std::abs(paired_sale->action_rewards[0]) < 1e-6f,
                     "Venda de unidade isolada ou de par deve ser neutra no Reward Contract v1.");
-            const auto isolated_after = isolated_sale_engine.get_audit_snapshot();
-            const auto paired_after = paired_sale_engine.get_audit_snapshot();
-            require(!isolated_after.players[0].bench[0].occupied &&
-                    !paired_after.players[0].bench[0].occupied &&
-                    paired_after.players[0].bench[1].occupied,
+            const auto isolated_after = audit_snapshot_on_heap(isolated_sale_engine);
+            const auto paired_after = audit_snapshot_on_heap(paired_sale_engine);
+            require(!isolated_after->players[0].bench[0].occupied &&
+                    !paired_after->players[0].bench[0].occupied &&
+                    paired_after->players[0].bench[1].occupied,
                     "Venda deve remover apenas a unidade selecionada e preservar a outra copia do par.");
         }
 
@@ -907,12 +934,12 @@ int main(int argc, char** argv) {
                     "Nao foi possivel carregar componentes de fixture.");
             require(item_action_engine.add_completed_item_for_testing(0, "guard_plate"),
                     "Nao foi possivel carregar item completo para testar observacao semantica.");
-            const auto initial_item_audit = item_action_engine.get_audit_snapshot();
-            require(std::find(initial_item_audit.players[0].item_component_catalog.begin(),
-                              initial_item_audit.players[0].item_component_catalog.end(), "sword") !=
-                        initial_item_audit.players[0].item_component_catalog.end(),
+            const auto initial_item_audit = audit_snapshot_on_heap(item_action_engine);
+            require(std::find(initial_item_audit->players[0].item_component_catalog.begin(),
+                              initial_item_audit->players[0].item_component_catalog.end(), "sword") !=
+                        initial_item_audit->players[0].item_component_catalog.end(),
                     "Snapshot nao expoe catalogo ordenado de componentes.");
-            const auto& item_player = initial_item_audit.players[0];
+            const auto& item_player = initial_item_audit->players[0];
             const auto sword_component = std::find(
                 item_player.item_component_catalog.begin(),
                 item_player.item_component_catalog.end(), "sword"
@@ -957,18 +984,18 @@ int main(int argc, char** argv) {
             for (auto& action : item_actions) action.values = {6, 0, 0, 0, 0, 0};
             item_actions[0].values = {8, 0, 1, 0, 0, 0};
             (void)step_with_pending_anvils(item_action_engine, item_actions);
-            auto item_audit = item_action_engine.get_audit_snapshot();
-            require(item_audit.players[0].board[0].item_ids.size() == 1 &&
-                    item_audit.players[0].board[0].item_ids[0] == "damage_blade",
+            auto item_audit = audit_snapshot_on_heap(item_action_engine);
+            require(item_audit->players[0].board[0].item_ids.size() == 1 &&
+                    item_audit->players[0].board[0].item_ids[0] == "damage_blade",
                     "CRAFT_AND_EQUIP nao integrou o item ao CombatUnit da instancia.");
-            require(item_audit.players[0].last_item_action_kind == "craft_and_equip" &&
-                    item_audit.players[0].last_item_id == "damage_blade" &&
-                    item_audit.players[0].last_item_first_component == "sword" &&
-                    item_audit.players[0].last_item_second_component == "bow" &&
-                    item_audit.players[0].last_item_target_on_board &&
-                    item_audit.players[0].last_item_target_slot == 0 &&
-                    !item_audit.players[0].last_item_target_uuid.empty() &&
-                    item_audit.players[0].last_item_fit > 0.0,
+            require(item_audit->players[0].last_item_action_kind == "craft_and_equip" &&
+                    item_audit->players[0].last_item_id == "damage_blade" &&
+                    item_audit->players[0].last_item_first_component == "sword" &&
+                    item_audit->players[0].last_item_second_component == "bow" &&
+                    item_audit->players[0].last_item_target_on_board &&
+                    item_audit->players[0].last_item_target_slot == 0 &&
+                    !item_audit->players[0].last_item_target_uuid.empty() &&
+                    item_audit->players[0].last_item_fit > 0.0,
                     "Auditoria nao preservou receita, item, alvo e compatibilidade do craft.");
 
             masks = item_action_engine.get_action_masks();
@@ -977,14 +1004,14 @@ int main(int argc, char** argv) {
             item_actions[0].values = {7, 0, 0, 0, 0, 0};
             (void)step_with_pending_anvils(item_action_engine, item_actions);
             item_audit = item_action_engine.get_audit_snapshot();
-            require(item_audit.players[0].board[0].item_ids.size() == 2,
+            require(item_audit->players[0].board[0].item_ids.size() == 2,
                     "EQUIP_FROM_INVENTORY nao anexou o item ao estado de combate.");
-            require(item_audit.players[0].last_item_action_kind == "equip_inventory_item" &&
-                    item_audit.players[0].last_item_id == "guard_plate" &&
-                    item_audit.players[0].last_item_target_on_board &&
-                    item_audit.players[0].last_item_target_slot == 0 &&
-                    item_audit.players[0].last_item_target_uuid ==
-                        item_audit.players[0].board[0].uuid,
+            require(item_audit->players[0].last_item_action_kind == "equip_inventory_item" &&
+                    item_audit->players[0].last_item_id == "guard_plate" &&
+                    item_audit->players[0].last_item_target_on_board &&
+                    item_audit->players[0].last_item_target_slot == 0 &&
+                    item_audit->players[0].last_item_target_uuid ==
+                        item_audit->players[0].board[0].uuid,
                     "Auditoria nao identificou item e alvo da equipagem normal.");
 
             // End-to-end: read the exact CombatTeam assembled by the same
@@ -1083,7 +1110,7 @@ int main(int argc, char** argv) {
                 }
             };
 
-            tft::StepResult round_result;
+            auto round_result = std::make_unique<tft::StepResult>();
             const auto advance_until = [&](std::uint32_t target_round) {
                 std::vector<std::string> accumulated_events;
                 while (loot_engine.round() < target_round) {
@@ -1091,11 +1118,11 @@ int main(int argc, char** argv) {
                     accumulated_events.insert(accumulated_events.end(),
                                                step.events.begin(), step.events.end());
                 }
-                round_result.events = std::move(accumulated_events);
+                round_result->events = std::move(accumulated_events);
             };
 
             advance_until(11);
-            require(contains_event(round_result, "COMPONENT_LOOT_GRANTED:"),
+            require(contains_event(*round_result, "COMPONENT_LOOT_GRANTED:"),
                     "O loot normal de 2-7 nao concedeu componente diretamente.");
             require_no_pending_choice();
 
@@ -1221,10 +1248,10 @@ int main(int argc, char** argv) {
         require(native_only_engine.set_unit_for_testing(
                     0, false, 1, native_frontline_fixture->api_name, 1),
                 "Nao foi possivel preparar frontline do runtime nativo sem CI.");
-        const auto native_only_snapshot = native_only_engine.get_audit_snapshot();
-        require(native_only_snapshot.players[0].strategic_state.direction_valid,
+        const auto native_only_snapshot = audit_snapshot_on_heap(native_only_engine);
+        require(native_only_snapshot->players[0].strategic_state.direction_valid,
                 "Runtime nativo nao selecionou direcao com Composition Intelligence desligada.");
-        require(native_only_snapshot.players[0].strategic_state.active_composition_valid,
+        require(native_only_snapshot->players[0].strategic_state.active_composition_valid,
                 "Runtime nativo nao publicou composicao com Composition Intelligence desligada.");
 
         require(native_only_engine.set_unit_for_testing(
@@ -1232,24 +1259,24 @@ int main(int argc, char** argv) {
                 native_only_engine.set_unit_for_testing(
                     1, false, 1, native_frontline_fixture->api_name, 1),
                 "Nao foi possivel inicializar o runtime nativo do segundo jogador.");
-        const auto two_player_native_snapshot = native_only_engine.get_audit_snapshot();
-        require(two_player_native_snapshot.players[0].strategic_state.active_composition_version == 1 &&
-                    two_player_native_snapshot.players[1].strategic_state.active_composition_version == 1,
+        const auto two_player_native_snapshot = audit_snapshot_on_heap(native_only_engine);
+        require(two_player_native_snapshot->players[0].strategic_state.active_composition_version == 1 &&
+                    two_player_native_snapshot->players[1].strategic_state.active_composition_version == 1,
                 "Managers nativos nao mantiveram versoes isoladas por jogador.");
 
         require(native_only_engine.set_unit_for_testing(
                     0, false, 2, native_carry_fixture->api_name, 1),
                 "Nao foi possivel atualizar evidencias durante a manutencao nativa.");
-        const auto maintained_native_snapshot = native_only_engine.get_audit_snapshot();
-        require(maintained_native_snapshot.players[0].strategic_state.active_composition_version == 1,
+        const auto maintained_native_snapshot = audit_snapshot_on_heap(native_only_engine);
+        require(maintained_native_snapshot->players[0].strategic_state.active_composition_version == 1,
                 "A manutencao nativa substituiu indevidamente a composicao ativa.");
 
         (void)native_only_engine.reset(20261115);
-        const auto reset_native_snapshot = native_only_engine.get_audit_snapshot();
-        require(!reset_native_snapshot.players[0].strategic_state.active_composition_valid &&
-                    !reset_native_snapshot.players[0].strategic_state.direction_valid &&
-                    !reset_native_snapshot.players[1].strategic_state.active_composition_valid &&
-                    !reset_native_snapshot.players[1].strategic_state.direction_valid,
+        const auto reset_native_snapshot = audit_snapshot_on_heap(native_only_engine);
+        require(!reset_native_snapshot->players[0].strategic_state.active_composition_valid &&
+                    !reset_native_snapshot->players[0].strategic_state.direction_valid &&
+                    !reset_native_snapshot->players[1].strategic_state.active_composition_valid &&
+                    !reset_native_snapshot->players[1].strategic_state.direction_valid,
                 "Reset nao limpou o estado nativo isolado dos jogadores.");
 
         require(native_only_engine.set_unit_for_testing(
@@ -1257,10 +1284,10 @@ int main(int argc, char** argv) {
                 native_only_engine.set_unit_for_testing(
                     0, false, 1, native_frontline_fixture->api_name, 1),
                 "Nao foi possivel reinicializar o runtime apos reset.");
-        const auto reinitialized_native_snapshot = native_only_engine.get_audit_snapshot();
-        require(reinitialized_native_snapshot.players[0].strategic_state.active_composition_valid &&
-                    reinitialized_native_snapshot.players[0].strategic_state.active_composition_version == 1 &&
-                    !reinitialized_native_snapshot.players[1].strategic_state.active_composition_valid,
+        const auto reinitialized_native_snapshot = audit_snapshot_on_heap(native_only_engine);
+        require(reinitialized_native_snapshot->players[0].strategic_state.active_composition_valid &&
+                    reinitialized_native_snapshot->players[0].strategic_state.active_composition_version == 1 &&
+                    !reinitialized_native_snapshot->players[1].strategic_state.active_composition_valid,
                 "Runtime nativo nao reinicializou com versao e isolamento corretos apos reset.");
 
         // Exercise a real engine-produced pivot without Composition Intelligence
@@ -1268,8 +1295,8 @@ int main(int argc, char** argv) {
         // generated destination unit can be physically owned in this fixture.
         tft::TFTEngine native_pivot_engine(20261116, json_path);
         (void)native_pivot_engine.reset(20261116);
-        const auto initial_pivot_shop =
-            native_pivot_engine.get_audit_snapshot().players[0].shop;
+        const auto native_pivot_initial_snapshot = audit_snapshot_on_heap(native_pivot_engine);
+        const auto initial_pivot_shop = native_pivot_initial_snapshot->players[0].shop;
         std::map<std::string, std::vector<const tft::ChampionDefinition*>> trait_groups;
         for (const auto& definition : catalog.all()) {
             for (const auto& trait : definition.traits)
@@ -1355,12 +1382,12 @@ int main(int argc, char** argv) {
                         0, on_board, slot, definition->api_name, star),
                     "Nao foi possivel preparar unidade fisica para pivot nativo.");
         }
-        auto native_pivot_snapshot = native_pivot_engine.get_audit_snapshot();
-        require(native_pivot_snapshot.players[0].strategic_state.direction_valid &&
-                    native_pivot_snapshot.players[0].strategic_state.active_composition_valid,
+        auto native_pivot_snapshot = audit_snapshot_on_heap(native_pivot_engine);
+        require(native_pivot_snapshot->players[0].strategic_state.direction_valid &&
+                    native_pivot_snapshot->players[0].strategic_state.active_composition_valid,
                 "Fixture nativo nao inicializou direcao e composicao antes do pivot.");
         const auto& native_pivot_state =
-            native_pivot_snapshot.players[0].strategic_state;
+            native_pivot_snapshot->players[0].strategic_state;
         require(native_pivot_state.pivot_candidate_valid &&
                     !native_pivot_state.pivot_candidate_identity.empty() &&
                     !native_pivot_state.pivot_target_composition_identity.empty(),
