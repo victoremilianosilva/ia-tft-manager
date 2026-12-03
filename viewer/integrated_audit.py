@@ -836,7 +836,21 @@ def build_action_evaluator_decision_audit(
     matched_action_keys = set()
     status_counts: Counter[str] = Counter()
     reason_counts: Counter[str] = Counter()
-    reconciliation = Counter()
+    reconciliation = Counter({
+        "context_identity_unavailable": 0,
+        "ambiguous_action_identity": 0,
+        "inference_without_action": 0,
+        "matched_context_action": 0,
+        "evaluator_available_for_action": 0,
+        "action_without_context": 0,
+        "action_identity_unavailable": 0,
+        "forced_or_fallback_actions": 0,
+        "forced_or_fallback_without_context": 0,
+        "policy_actions": 0,
+        "policy_action_without_context": 0,
+        "action_source_unavailable": 0,
+        "action_without_context_source_unknown": 0,
+    })
     identity_mismatches = []
     for context in decision_context_records or []:
         if not isinstance(context, dict):
