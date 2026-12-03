@@ -425,3 +425,16 @@ def test_gitignore_only_unignores_viewer_session_audit_sidecars():
             cwd=repo_root, check=False,
         )
         assert result.returncode == 0, f"{relative} should remain ignored"
+
+
+def test_root_manifest_validation_detects_new_orphaned_partition(tmp_path):
+    base = tmp_path / "decision_context.jsonl"
+    writer = PartitionedJsonlWriter(base, max_bytes=1024, max_records=1)
+    writer.append({"decision_sequence": 1, "payload": "a" * 1200})
+    writer.close()
+    write_session_artifact_manifest(tmp_path)
+
+    orphan = tmp_path / "decision_context.part-999999.jsonl"
+    orphan.write_text('{"decision_sequence":999}\\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="Partes extras não indexadas"):
+        validate_session_artifact_manifest(tmp_path / "viewer_artifacts.manifest.json")
