@@ -726,6 +726,31 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
             total_bytes += size_bytes
             total_records += record_count
             total_parts += len(parts)
+            indexed_parts = [
+                {
+                    "index": part["index"],
+                    "path": part["path"],
+                    "size_bytes": part["size_bytes"],
+                    "sha256": part["sha256"],
+                    "record_count": part.get("entry_count", part.get("record_count", 0)),
+                    "first_sequence": part.get("first_sequence"),
+                    "last_sequence": part.get("last_sequence"),
+                }
+                for part in parts
+            ]
+            if base.is_file():
+                pointer_payload = base.read_bytes()
+                indexed_parts.insert(0, {
+                    "index": 0,
+                    "path": base.name,
+                    "size_bytes": len(pointer_payload),
+                    "sha256": _sha256(pointer_payload),
+                    "record_count": 0,
+                    "role": "partition_pointer",
+                })
+                size_bytes += len(pointer_payload)
+                total_bytes += len(pointer_payload)
+                total_parts += 1
             artifacts.append({
                 "name": base.name,
                 "format": kind,
@@ -734,20 +759,9 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
                 "manifest": manifest_path.name,
                 "manifest_sha256": _sha256(manifest_path.read_bytes()),
                 "record_count": record_count,
-                "part_count": len(parts),
+                "part_count": len(indexed_parts),
                 "size_bytes": size_bytes,
-                "parts": [
-                    {
-                        "index": part["index"],
-                        "path": part["path"],
-                        "size_bytes": part["size_bytes"],
-                        "sha256": part["sha256"],
-                        "record_count": part.get("entry_count", part.get("record_count", 0)),
-                        "first_sequence": part.get("first_sequence"),
-                        "last_sequence": part.get("last_sequence"),
-                    }
-                    for part in parts
-                ],
+                "parts": indexed_parts,
             })
         elif base.is_file():
             payload = base.read_bytes()
