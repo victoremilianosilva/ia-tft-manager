@@ -1100,8 +1100,10 @@ def build_economic_controller_decision_audit(
         6: "EMERGENCY_INVESTMENT",
     }
 
-    def identity_key(match, engine_match, player, round_value, sequence, composition, version):
-        values = (match, engine_match, player, round_value, sequence, composition, version)
+    def identity_key(engine_match, player, round_value, sequence, composition, version):
+        # Composition diagnostics are session-scoped inputs; their match_id is
+        # the native engine match id, not the Viewer session UUID.
+        values = (engine_match, player, round_value, sequence, composition, version)
         if any(value is None for value in values):
             return None
         return tuple(str(value) for value in values)
@@ -1112,11 +1114,10 @@ def build_economic_controller_decision_audit(
             continue
         correlation = source.get("correlation") if isinstance(source.get("correlation"), dict) else {}
         key = identity_key(
-            source.get("match_id") or correlation.get("match_id"),
-            source.get("engine_match_id", correlation.get("engine_match_id")),
+            source.get("engine_match_id") or source.get("match_id") or correlation.get("engine_match_id"),
             source.get("player_id", correlation.get("player_id")),
             source.get("round", correlation.get("round")),
-            source.get("sequence", correlation.get("sequence_id")),
+            source.get("sequence", correlation.get("sequence")),
             source.get("composition_id"),
             source.get("composition_version"),
         )
@@ -1134,7 +1135,6 @@ def build_economic_controller_decision_audit(
         diagnostic = decision.get("diagnostic_identity")
         diagnostic = diagnostic if isinstance(diagnostic, dict) else {}
         key = identity_key(
-            decision.get("match_id"),
             diagnostic.get("engine_match_id"),
             decision.get("player_id"),
             decision.get("round"),
