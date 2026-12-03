@@ -3259,6 +3259,8 @@ def main() -> int:
             build_action_evaluator_decision_audit,
             format_integrated_audit_markdown,
             format_action_evaluator_decision_audit,
+            build_economic_controller_decision_audit,
+            format_economic_controller_decision_audit,
         )
     except ImportError:
         from integrated_audit import (
@@ -3330,6 +3332,44 @@ def main() -> int:
     markdown_documents["audit_action_evaluator_por_decisao.md"] = (
         format_action_evaluator_decision_audit(evaluator_decision_audit)
     )
+    economic_controller_audit = build_economic_controller_decision_audit(
+        evaluator_decision_audit, composition_records
+    )
+    report["economic_controller_decision_audit"] = economic_controller_audit
+    report["economic_controller_decision_metrics"] = {
+        "schema_version": economic_controller_audit["schema_version"],
+        "decision_context_count": economic_controller_audit["decision_context_count"],
+        "records_with_identity": economic_controller_audit["records_with_identity"],
+        "correlated_action_count": economic_controller_audit["correlated_action_count"],
+        "composition_identity_matched_count": economic_controller_audit["composition_identity_matched_count"],
+        "controller_execution_count": economic_controller_audit["controller_execution_count"],
+        "correlated_controller_execution_count": economic_controller_audit["correlated_controller_execution_count"],
+        "posture_available_count": economic_controller_audit["posture_available_count"],
+        "status_counts": economic_controller_audit["status_counts"],
+        "correlated_status_counts": economic_controller_audit["correlated_status_counts"],
+        "execution_rate_over_correlated_actions": economic_controller_audit["execution_rate_over_correlated_actions"],
+        "availability_rate_over_correlated_actions": economic_controller_audit["availability_rate_over_correlated_actions"],
+    }
+    markdown_documents["audit_economia.md"] = (
+        format_economic_controller_decision_audit(economic_controller_audit)
+    )
+    integrated_index["producer_counts"]["economic_controller"] = (
+        economic_controller_audit["controller_execution_count"]
+    )
+    integrated_index["source_presence"]["economic_controller"] = (
+        economic_controller_audit["controller_execution_count"] > 0
+    )
+    integrated_index["missing_producers"] = [
+        name for name, present in integrated_index["source_presence"].items() if not present
+    ]
+    integrated_index["economic_controller_decision_metrics"] = (
+        report["economic_controller_decision_metrics"]
+    )
+    report["integrated_audit_index"] = integrated_index
+    report["integrated_audit_metrics"]["economic_controller_decision_metrics"] = (
+        report["economic_controller_decision_metrics"]
+    )
+
     evaluator_baseline_count = sum(
         bool(record.get("baseline")) for record in evaluator_decision_audit.get("records", [])
     )
