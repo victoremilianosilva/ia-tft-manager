@@ -301,7 +301,11 @@ def test_structured_player_json_is_partitioned_and_round_trips_exactly(tmp_path)
             {
                 "sequence_id": index,
                 "text": "ação-🙂-" + "x" * 1200,
-                "payload": {"float": 1.2345678901234567, "items": [1, 2, {"ok": True}]},
+                "payload": {
+                    "float": 1.2345678901234567,
+                    "items": [1, 2, {"ok": True}],
+                    "large_array": list(range(4096)),
+                },
             }
             for index in range(1, 9)
         ],
