@@ -119,20 +119,20 @@ int main(int argc, char** argv) {
         tft::TFTEngine semantic_only_engine(54321, json_path, item_catalog_path);
         const auto semantic_only_reset = reset_on_heap(semantic_only_engine, 54321, false);
         require(semantic_only_reset->native_decision_state &&
-                !semantic_only_reset.native_decision_state->audit_snapshot,
+                !semantic_only_reset->native_decision_state->audit_snapshot,
                 "PPO reset capture must omit the full audit snapshot when requested.");
-        require(semantic_only_reset.native_decision_state->semantic_projection.engine_instance_id ==
-                    semantic_only_reset.engine_instance_id,
+        require(semantic_only_reset->native_decision_state->semantic_projection.engine_instance_id ==
+                    semantic_only_reset->engine_instance_id,
                 "Semantic-only reset must retain exact decision identity.");
         std::array<tft::PlayerAction, tft::kPlayersPerLobby> semantic_only_actions{};
         for (auto& action : semantic_only_actions) action.values = {6, 0, 0, 0, 0, 0};
         const auto semantic_only_step = step_on_heap(
             semantic_only_engine, semantic_only_actions, false, false, false);
         require(semantic_only_step->native_decision_state &&
-                !semantic_only_step.native_decision_state->audit_snapshot,
+                !semantic_only_step->native_decision_state->audit_snapshot,
                 "PPO step capture must omit the full audit snapshot when requested.");
-        require(semantic_only_step.native_decision_state->semantic_projection.snapshot_sequence ==
-                    semantic_only_step.decision_sequence,
+        require(semantic_only_step->native_decision_state->semantic_projection.snapshot_sequence ==
+                    semantic_only_step->decision_sequence,
                 "Semantic-only step must retain the exact published decision sequence.");
         semantic_only_engine.close();
 
@@ -746,7 +746,7 @@ int main(int argc, char** argv) {
         // deve conceder a ele uma vitória automática contra uma equipe vazia.
         auto combat_round = std::make_unique<tft::StepResult>(*after_pass);
         for (int wait = 0;
-             wait < 80 && combat_round.players[0].wins == 0;
+             wait < 80 && combat_round->players[0].wins == 0;
              ++wait) {
             for (auto& action : actions) {
                 action.values = {6, 0, 0, 0, 0, 0};
@@ -754,28 +754,28 @@ int main(int argc, char** argv) {
             combat_round = step_with_pending_anvils_on_heap(engine, actions);
         }
         require(
-            combat_round.players[0].wins >= 1,
+            combat_round->players[0].wins >= 1,
             "Equipe com unidades não recebeu vitória automática na primeira rodada PvP."
         );
         require(
-            combat_round.players[0].opponent_id.has_value(),
+            combat_round->players[0].opponent_id.has_value(),
             "Matchmaking não registrou o oponente do jogador 0."
         );
         const auto opponent_id = static_cast<std::size_t>(
-            *combat_round.players[0].opponent_id
+            *combat_round->players[0].opponent_id
         );
         require(opponent_id < tft::kPlayersPerLobby && opponent_id != 0,
                 "Matchmaking atribuiu um oponente inválido.");
         require(
-            combat_round.players[opponent_id].losses >= 1,
+            combat_round->players[opponent_id].losses >= 1,
             "A derrota automática não foi registrada no oponente."
         );
         require(
-            combat_round.players[opponent_id].damage_taken >= 1.0f,
+            combat_round->players[opponent_id].damage_taken >= 1.0f,
             "Dano ao jogador não incluiu os sobreviventes da vitória automática."
         );
         bool saw_auto_win = false;
-        for (const auto& event : combat_round.events) {
+        for (const auto& event : combat_round->events) {
             if (event.find("AUTO_WIN_EMPTY_BOARD") != std::string::npos) {
                 saw_auto_win = true;
                 break;
@@ -785,7 +785,7 @@ int main(int argc, char** argv) {
                 "Faltou evento de diagnóstico para vitória automática.");
         bool saw_winner_zero_damage = false;
         bool saw_loser_positive_damage = false;
-        for (const auto& event : combat_round.events) {
+        for (const auto& event : combat_round->events) {
             constexpr const char* prefix = "COMBAT_OUTCOME_V1:";
             if (event.rfind(prefix, 0) != 0) continue;
             const auto outcome = nlohmann::json::parse(
