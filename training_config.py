@@ -47,7 +47,7 @@ class TrainingConfig:
     lobby_workers: int = 0
     device: str = "cpu"
     total_updates: int = 280
-    checkpoint_path: str = "checkpoints/native_ppo/seed_42.pt"
+    checkpoint_path: str = "native_ppo_checkpoint.pt"
     seed: int = 42
     log_dir: str = "tft_logs/native_ppo"
     run_manifest_path: str = "training_runs/native_ppo/run_manifest.json"
