@@ -1,4 +1,9 @@
-from scripts.audit_viewer_match import markdown_full_report
+from scripts.audit_viewer_match import (
+    markdown_full_report,
+    load_action_evaluator_context_records,
+    build_consolidated_quality_audit,
+)
+from viewer.partitioned_artifacts import PartitionedJsonlWriter
 
 
 def test_full_report_keeps_summary_and_adds_decision_evidence():
@@ -58,3 +63,32 @@ def test_full_report_handles_empty_decision_timeline():
     })
     assert "Decisões com timeline: 0" in full
     assert "~~~json" not in full
+
+
+
+def test_main_audit_loads_exact_decision_contexts_and_publishes_evaluator_chapter(tmp_path):
+    writer = PartitionedJsonlWriter(tmp_path / "decision_context.jsonl")
+    writer.append({
+        "record_type": "policy_decision_context",
+        "match_id": "match-a",
+        "player_id": 0,
+        "round": 3,
+        "player_decision_sequence": 20,
+        "shadow_evaluator_at_decision": {"status": "stale", "stale_reason": "snapshot_stale"},
+    })
+    writer.append({"record_type": "unrelated_record"})
+    writer.close()
+
+    records = load_action_evaluator_context_records(tmp_path)
+    assert len(records) == 1
+    assert records[0]["player_decision_sequence"] == 20
+
+    consolidated = build_consolidated_quality_audit({
+        "audit_action_evaluator_por_decisao.md": "# Action Evaluator por decisão PPO\n\nCobertura e reconciliação.",
+        "audit_sessao_integrado.md": "# Auditoria integrada\n\nEncerramento e correlação.",
+    })
+    index = consolidated["audit_qualidade_partida.md"]
+    assert "Action Evaluator Por Decisão Ppo" in index
+    assert "Auditoria Integrada" in index
+    assert any("Action Evaluator por decisão PPO" in body for name, body in consolidated.items()
+               if name.startswith("audit_qualidade_partida_capitulo_"))
