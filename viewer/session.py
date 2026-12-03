@@ -160,6 +160,10 @@ def _shadow_auxiliary_supervision_for_decision(evaluator_context: Any) -> dict:
     if len(selected) != 1:
         return {"eligible": False, "reason": "no_unique_same_sequence_selected_candidate"}
     candidate = selected[0]
+    target_action = contextual.get("recommended_action")
+    target_champion = contextual.get("recommended_champion_id")
+    if candidate.get("kind") != target_action or candidate.get("champion_id") != target_champion:
+        return {"eligible": False, "reason": "selected_candidate_does_not_match_recommendation"}
     candidate_id = candidate.get("candidate_id")
     if not isinstance(candidate_id, str) or not candidate_id:
         return {"eligible": False, "reason": "selected_candidate_identity_missing"}
@@ -167,8 +171,8 @@ def _shadow_auxiliary_supervision_for_decision(evaluator_context: Any) -> dict:
         "eligible": True,
         "label_source": "contextual_evaluator_shadow",
         "source_sequence": identity.get("sequence"),
-        "target_action_kind": contextual.get("recommended_action"),
-        "target_champion_id": contextual.get("recommended_champion_id"),
+        "target_action_kind": target_action,
+        "target_champion_id": target_champion,
         "target_candidate_id": candidate_id,
         "evaluator_score_not_probability": contextual.get("confidence_not_probability"),
         "candidate_score": (candidate.get("components") or {}).get("total_score")
