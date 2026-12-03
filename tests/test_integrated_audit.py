@@ -523,3 +523,38 @@ def test_action_evaluator_audit_keeps_missing_context_and_ambiguous_actions_unav
     assert audit["reconciliation"]["action_without_context"] == 3
     assert audit["reconciliation"]["action_identity_unavailable"] == 1
     assert audit["reconciliation"]["forced_or_fallback_without_context"] == 1
+
+
+
+def test_action_evaluator_audit_rejects_action_with_mismatched_engine_sequence():
+    context = {
+        "match_id": "match-a", "player_id": 0, "round": 3,
+        "player_decision_sequence": 9,
+        "decision_sequence": 90, "engine_match_id": 42,
+        "shadow_evaluator_at_decision": {
+            "status": "available",
+            "diagnostic_identity": {
+                "engine_match_id": 42, "player_id": 0, "round": 3, "sequence": 90,
+                "composition_id": "comp-a", "composition_version": 2,
+            },
+            "evaluator_identity": {
+                "match_id": 42, "player_id": 0, "round": 3, "sequence": 90,
+                "composition_id": "comp-a", "composition_version": 2,
+            },
+            "contextual_evaluator": {"recommended_action": 1, "candidates": []},
+        },
+    }
+    action = _decision()
+    action.update({
+        "match_id": "match-a", "step": 9,
+        "player_decision_sequence": 9, "decision_sequence": 91,
+        "engine_match_id": 42,
+    })
+
+    audit = build_action_evaluator_decision_audit([context], [action], match_id="match-a")
+
+    assert audit["matched_action_count"] == 0
+    assert audit["reconciliation"]["action_context_identity_mismatch"] == 1
+    assert audit["records"][0]["action_match_status"] == "identity_mismatch"
+    markdown = format_action_evaluator_decision_audit(audit)
+    assert "identity_mismatch" in markdown
