@@ -1257,6 +1257,7 @@ py::dict action_context_from_step_result(const py::dict& step_result) {
     action_context["episode_id"] = step_result["episode_id"];
     action_context["decision_sequence"] = step_result["decision_sequence"];
     action_context["player_decision_sequences"] = step_result["player_decision_sequences"];
+    action_context["combat_reward_round"] = step_result["combat_reward_round"];
     action_context["action_mask_contract_id"] = step_result["action_mask_contract_id"];
     action_context["action_mask_contract_version"] = step_result["action_mask_contract_version"];
     action_context["action_mask_layout"] = step_result["action_mask_layout"];
@@ -1333,6 +1334,7 @@ py::dict step_to_dict(
         );
     }
     result["round"] = step.round;
+    result["combat_reward_round"] = step.combat_reward_round;
     result["stage"] = step.stage;
     result["alive_players"] = step.alive_players;
     if (include_inspection_context)
@@ -1441,6 +1443,7 @@ py::dict step_to_dict(
         rollout_action_context["decision_sequence"] = result["decision_sequence"];
         rollout_action_context["player_decision_sequences"] = result["player_decision_sequences"];
         rollout_action_context["round"] = result["round"];
+        rollout_action_context["combat_reward_round"] = result["combat_reward_round"];
         rollout_action_context["action_mask_contract_id"] = result["action_mask_contract_id"];
         rollout_action_context["action_mask_contract_version"] = result["action_mask_contract_version"];
         rollout_action_context["action_mask_layout"] = result["action_mask_layout"];
@@ -1631,7 +1634,7 @@ public:
         std::string engine_instance_id;
         std::uint64_t episode_id{0}, decision_sequence{0};
         std::array<std::uint64_t, kPlayers> player_decision_sequences{};
-        std::uint32_t round{0}, stage{1};
+        std::uint32_t round{0}, combat_reward_round{0}, stage{1};
         std::size_t trace_offset{0}, trace_count{0};
         std::size_t outcome_offset{0}, outcome_count{0};
         std::size_t temporal_offset{0}, temporal_count{0};
@@ -1642,7 +1645,7 @@ public:
         row.episode_id = step.episode_id;
         row.decision_sequence = step.decision_sequence;
         row.player_decision_sequences = step.player_decision_sequences;
-        row.round = step.round; row.stage = step.stage;
+        row.round = step.round; row.combat_reward_round = step.combat_reward_round; row.stage = step.stage;
         row.trace_offset = traces_.size(); row.trace_count = step.action_traces.size();
         for (auto& e : step.action_traces) traces_.push_back(std::move(e));
         row.outcome_offset = outcomes_.size(); row.outcome_count = step.action_outcome_events.size();
@@ -1658,6 +1661,7 @@ public:
     const std::string& engine_instance_id(std::size_t i) const { return at(i).engine_instance_id; }
     std::uint64_t episode_id(std::size_t i) const { return at(i).episode_id; }
     std::uint32_t round(std::size_t i) const { return at(i).round; }
+    std::uint32_t combat_reward_round(std::size_t i) const { return at(i).combat_reward_round; }
     void validate_for_rollout() const {
         if (lobbies_.empty()) throw std::runtime_error("Native rollout event carrier cannot be empty.");
         std::size_t expected_trace_offset = 0;
@@ -1745,7 +1749,7 @@ public:
         d["contract_id"]="tft.engine.action-context"; d["contract_version"]=1;
         d["engine_instance_id"]=r.engine_instance_id; d["episode_id"]=r.episode_id;
         d["decision_sequence"]=r.decision_sequence; d["player_decision_sequences"]=r.player_decision_sequences;
-        d["round"]=r.round; d["stage"]=r.stage;
+        d["round"]=r.round; d["combat_reward_round"]=r.combat_reward_round; d["stage"]=r.stage;
         d["action_mask_contract_id"]="tft.action-masks.packed"; d["action_mask_contract_version"]=1;
         d["action_mask_layout"]="type,shop,bench_source,board_target,board_source,board_move_target,bench_move_source,bench_to_board_target,item_inventory,item_component_first,item_component_pair,item_target";
         py::list traces;
@@ -2143,7 +2147,7 @@ public:
             py::dict rollout_context;
             for (const char* key : {
                 "contract_id", "contract_version", "engine_instance_id", "episode_id",
-                "decision_sequence", "player_decision_sequences", "round", "stage",
+                "decision_sequence", "player_decision_sequences", "round", "combat_reward_round", "stage",
                 "action_mask_contract_id", "action_mask_contract_version", "action_mask_layout",
                 "action_traces", "action_outcome_events", "temporal_events"
             }) {
@@ -3207,6 +3211,7 @@ PYBIND11_MODULE(tft_engine, module) {
         .def("engine_instance_id", &NativeRolloutActionContextBatch::engine_instance_id, py::arg("lobby_index"))
         .def("episode_id", &NativeRolloutActionContextBatch::episode_id, py::arg("lobby_index"))
         .def("round", &NativeRolloutActionContextBatch::round, py::arg("lobby_index"))
+        .def("combat_reward_round", &NativeRolloutActionContextBatch::combat_reward_round, py::arg("lobby_index"))
         .def("__getitem__", &NativeRolloutActionContextBatch::to_dict, py::arg("lobby_index"));
 
     py::class_<NativeSemanticIdentityRows, std::shared_ptr<NativeSemanticIdentityRows>>(module, "NativeSemanticIdentityRows")

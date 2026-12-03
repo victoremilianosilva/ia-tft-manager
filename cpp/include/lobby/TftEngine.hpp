@@ -879,6 +879,8 @@ struct StepResult {
     // Per-player decision-snapshot sequence; advances with every published row.
     std::array<std::uint64_t, kPlayersPerLobby> player_decision_sequences{};
     std::uint32_t round{0};
+    // Round that produced combat_rewards; distinct from the next decision snapshot round.
+    std::uint32_t combat_reward_round{0};
     std::uint32_t stage{1};
     std::int32_t alive_players{8};
     // Structured native facts captured atomically with observations and masks.
