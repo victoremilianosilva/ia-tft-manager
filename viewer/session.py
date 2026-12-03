@@ -1055,6 +1055,7 @@ class ViewerSession:
             else 0.0
         )
         fallback_actions: dict[int, list[int]] = {}
+        fallback_diagnostics: dict[int, dict] = {}
         if (
             wall_clock_enabled
             and elapsed >= self.config.backline_fallback_seconds
@@ -1081,6 +1082,7 @@ class ViewerSession:
                 fallback_actions[player_id] = fallback
                 actions[player_id] = fallback
                 previous_diagnostic = diagnostics[player_id]
+                fallback_diagnostics[player_id] = previous_diagnostic
                 diagnostics[player_id] = {
                     "action_name": "MOVE_BENCH",
                     "action": fallback,
@@ -1108,7 +1110,7 @@ class ViewerSession:
             ]
             for player_id, fallback in fallback_actions.items():
                 actions[player_id] = fallback
-                previous_diagnostic = diagnostics[player_id]
+                previous_diagnostic = fallback_diagnostics.get(player_id, {})
                 diagnostics[player_id] = {
                     "action_name": "MOVE_BENCH",
                     "action": fallback,
