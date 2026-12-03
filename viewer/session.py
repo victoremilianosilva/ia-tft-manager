@@ -56,6 +56,52 @@ def _configure_viewer_shadow_diagnostics() -> None:
     os.environ["TFT_COMPOSITION_DIAGNOSTICS_MODE"] = "debug"
 
 
+def _shadow_evaluator_context_for_decision(player_context: Any) -> dict:
+    """Return the evaluator result correlated to this exact native decision state."""
+    if not isinstance(player_context, Mapping):
+        return {"status": "unavailable", "reason": "player_context_unavailable"}
+    shadow = player_context.get("shadow_composition")
+    if not isinstance(shadow, Mapping):
+        return {"status": "unavailable", "reason": "shadow_snapshot_unavailable"}
+    comparison = shadow.get("action_evaluator_comparison")
+    if not isinstance(comparison, Mapping):
+        return {
+            "status": "stale" if shadow.get("stale") else "unavailable",
+            "reason": shadow.get("stale_reason") or "evaluator_comparison_unavailable",
+            "diagnostic_identity": {
+                "engine_match_id": shadow.get("engine_match_id"),
+                "player_id": shadow.get("player_id"),
+                "round": shadow.get("round"),
+                "sequence": shadow.get("sequence"),
+                "composition_id": shadow.get("composition_id"),
+                "composition_version": shadow.get("composition_version"),
+            },
+        }
+    contextual = comparison.get("contextual")
+    contextual = contextual if isinstance(contextual, Mapping) else None
+    identity = contextual.get("identity") if contextual else None
+    return {
+        "status": "stale" if shadow.get("stale") or (contextual and contextual.get("stale")) else "available",
+        "stale": bool(shadow.get("stale") or (contextual and contextual.get("stale"))),
+        "stale_reason": shadow.get("stale_reason") or (contextual.get("stale_reason") if contextual else None),
+        "diagnostic_identity": {
+            "engine_match_id": shadow.get("engine_match_id"),
+            "player_id": shadow.get("player_id"),
+            "round": shadow.get("round"),
+            "sequence": shadow.get("sequence"),
+            "composition_id": shadow.get("composition_id"),
+            "composition_version": shadow.get("composition_version"),
+        },
+        "evaluator_identity": identity,
+        "contextual_evaluator": contextual,
+        "baseline_evaluator": comparison.get("baseline"),
+        "candidate_generation": comparison.get("candidate_generation"),
+        "comparison": comparison.get("comparison"),
+        "strategic_positioning": comparison.get("strategic_positioning"),
+        "native_action_resolution": comparison.get("native_action_resolution"),
+    }
+
+
 def _validate_critic_mask_checkpoint_payload(payload: dict, state_dict: dict) -> None:
     contract = payload.get("critic_mask_input_contract")
     if contract is None:
@@ -330,6 +376,7 @@ class ViewerSession:
                 "log_format": "structured JSON sidecar plus legacy UTF-8 TFT text log, one pair per player",
                 "composition_diagnostics": {
                     "mode": os.environ.get("TFT_COMPOSITION_DIAGNOSTICS_MODE", "off"),
+                    "intelligence_enabled": os.environ.get("TFT_COMPOSITION_INTELLIGENCE_ENABLED") == "1",
                     "file": "composition_diagnostics.jsonl",
                     "schema_version": 1,
                     "correlation_envelope_version": 1,
@@ -694,6 +741,9 @@ class ViewerSession:
                     "fields": _jsonable(native_projection_fields),
                 },
                 "viewer_only_context_not_passed_to_policy": _jsonable(viewer_only_player_context),
+                "shadow_evaluator_at_decision": _jsonable(
+                    _shadow_evaluator_context_for_decision(viewer_only_player_context)
+                ),
                 "native_provenance": {
                     "contract_id": native_snapshot.get("contract_id"),
                     "contract_version": native_snapshot.get("contract_version"),
