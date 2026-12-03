@@ -45,7 +45,6 @@
 #include "strategy/StrategicEvidenceContext.hpp"
 #include "strategy/StrategicPlanner.hpp"
 #include "strategy/EconomicController.hpp"
-#include "strategy/ActionEvaluator.hpp"
 #include "strategy/UnifiedStrategicRuntime.hpp"
 
 #include "decision/ActionMaskEngine.hpp"
@@ -2961,11 +2960,8 @@ struct TFTEngine::Impl {
             // Economic posture and marginal action are independent shadow
             // evaluations. Neither is allowed to alter the policy action path.
             static const strategy::EconomicController economic_controller{};
-            static const strategy::ActionEvaluator action_evaluator{};
             const auto economic_decision =
                 economic_controller.evaluate(evidence_context.planner_context);
-            auto action_decision = action_evaluator.evaluate(
-                evidence_context.planner_context, economic_decision);
 
             // Composition Intelligence remains opt-in for engine consumers; native
             // PPO training explicitly enables it in train_native.py.
@@ -3406,8 +3402,6 @@ struct TFTEngine::Impl {
                 if (composition_diagnostics_debug) runtime.mark_stage("action_candidate_generation",
                     candidate_build.status == "candidates_generated" ? "completed" : "unavailable",
                     candidate_build.status, active);
-                action_decision = action_evaluator.evaluate(
-                    evidence_context.planner_context, economic_decision);
 
                 // The frozen baseline evaluator exists only for diagnostics/comparison.
                 // It is not a PPO input and is skipped in the normal training mode.
