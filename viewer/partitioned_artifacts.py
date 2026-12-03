@@ -820,6 +820,7 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
                 "record_count": record_count,
                 "part_count": len(indexed_parts),
                 "size_bytes": size_bytes,
+                "sequence_validation": manifest.get("sequence_validation"),
                 "parts": indexed_parts,
             })
         elif base.is_file():
@@ -936,6 +937,11 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
         "part_count": total_parts,
         "record_count": total_records,
         "payload_size_bytes": total_bytes,
+        "sequence_validation": {
+            artifact["name"]: artifact["sequence_validation"]
+            for artifact in artifacts
+            if artifact.get("sequence_validation") is not None
+        },
         "orphaned_part_count": len(orphaned),
         "orphaned_parts": orphaned,
         "artifacts": artifacts,
