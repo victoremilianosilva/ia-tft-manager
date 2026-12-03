@@ -1346,6 +1346,8 @@ class PlayerJsonLogWriter:
                 "decision_sequence": diagnostic.get("decision_sequence"),
                 "player_decision_sequence": diagnostic.get("player_decision_sequence"),
                 "engine_match_id": diagnostic.get("engine_match_id"),
+                "composition_id": diagnostic.get("composition_id"),
+                "composition_version": diagnostic.get("composition_version"),
                 "reward": reward,
                 "action_reward": action_rewards[player_id] if isinstance(action_rewards, list) and player_id < len(action_rewards) else None,
                 "combat_reward": combat_rewards[player_id] if isinstance(combat_rewards, list) and player_id < len(combat_rewards) else None,
