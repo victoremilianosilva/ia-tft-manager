@@ -1485,16 +1485,31 @@ int main(int argc, char** argv) {
                         0, on_board, slot, definition->api_name, star),
                     "Nao foi possivel preparar unidade fisica para pivot nativo.");
         }
+        // The refresh that first publishes the active composition cannot also
+        // build a pivot proposal from that source: pivot generation runs before
+        // the state-machine refresh. Trigger one subsequent native refresh with
+        // the same physical unit so the producer observes the newly active source.
+        const auto* pivot_refresh_unit = pivot_fixture_units.front();
+        const auto pivot_refresh_star =
+            pivot_refresh_unit->combat_profile.is_carry ? 2 : 1;
+        require(native_pivot_engine.set_unit_for_testing(
+                    0, true, 0, pivot_refresh_unit->api_name, pivot_refresh_star),
+                "Nao foi possivel executar a segunda avaliacao nativa do pivot.");
         auto native_pivot_snapshot = audit_snapshot_on_heap(native_pivot_engine);
         require(native_pivot_snapshot->players[0].strategic_state.direction_valid &&
                     native_pivot_snapshot->players[0].strategic_state.active_composition_valid,
                 "Fixture nativo nao inicializou direcao e composicao antes do pivot.");
         const auto& native_pivot_state =
             native_pivot_snapshot->players[0].strategic_state;
-        require(native_pivot_state.pivot_candidate_valid &&
-                    !native_pivot_state.pivot_candidate_identity.empty() &&
-                    !native_pivot_state.pivot_target_composition_identity.empty(),
-                "Engine nao projetou candidato/destino de pivot a partir das evidencias nativas. "
+        const bool native_pivot_pending =
+            native_pivot_state.pivot_candidate_valid &&
+            !native_pivot_state.pivot_candidate_identity.empty() &&
+            !native_pivot_state.pivot_target_composition_identity.empty();
+        const bool native_pivot_committed =
+            native_pivot_state.pivot_generation_diagnostic_for_diagnostics.find(
+                ";pivot_committed_atomically") != std::string::npos;
+        require(native_pivot_pending || native_pivot_committed,
+                "Engine nao publicou nem confirmou atomicamente o pivot nativo. "
                 "refresh_failed=" + std::to_string(native_pivot_state.strategic_refresh_failed) +
                 " refresh_reason=" + native_pivot_state.strategic_refresh_failure_reason +
                 " direction=" + native_pivot_state.direction_identity +
@@ -1504,13 +1519,34 @@ int main(int argc, char** argv) {
                 " active_version=" + std::to_string(native_pivot_state.active_composition_version) +
                 " pivot_identity=" + native_pivot_state.pivot_candidate_identity +
                 " pivot_target=" + native_pivot_state.pivot_target_composition_identity);
-        require(native_pivot_state.pivot_source_composition_version > 0 &&
-                    native_pivot_state.pivot_source_composition_version ==
-                        native_pivot_state.active_composition_version,
+        const auto source_version_marker =
+            native_pivot_state.pivot_generation_diagnostic_for_diagnostics.find(
+                ";source_version=");
+        require(source_version_marker != std::string::npos,
+                "Diagnostico do pivot nativo nao preservou a versao da composicao de origem: " +
+                    native_pivot_state.pivot_generation_diagnostic_for_diagnostics);
+        const auto source_version_start =
+            source_version_marker + std::string(";source_version=").size();
+        const auto source_version_end =
+            native_pivot_state.pivot_generation_diagnostic_for_diagnostics.find(
+                ';', source_version_start);
+        const auto source_version_text =
+            native_pivot_state.pivot_generation_diagnostic_for_diagnostics.substr(
+                source_version_start,
+                source_version_end == std::string::npos
+                    ? std::string::npos : source_version_end - source_version_start);
+        const auto pivot_source_version = static_cast<std::uint64_t>(
+            std::stoull(source_version_text));
+        const auto expected_active_version = native_pivot_committed
+            ? pivot_source_version + 1
+            : pivot_source_version;
+        require(pivot_source_version > 0 &&
+                    native_pivot_state.active_composition_version == expected_active_version,
                 "Proposta de pivot nativa perdeu a identidade/versionamento da origem: source_version=" +
-                    std::to_string(native_pivot_state.pivot_source_composition_version) +
+                    std::to_string(pivot_source_version) +
                     " active_version=" +
-                    std::to_string(native_pivot_state.active_composition_version));
+                    std::to_string(native_pivot_state.active_composition_version) +
+                    " committed=" + std::to_string(native_pivot_committed));
 
 #ifdef _WIN32
         _putenv_s("TFT_COMPOSITION_INTELLIGENCE_SHADOW", "1");

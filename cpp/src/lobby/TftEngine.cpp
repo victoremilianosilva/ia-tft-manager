@@ -2328,7 +2328,9 @@ struct TFTEngine::Impl {
                         pivot_generation_diagnostic =
                             "pivot_input_built:" + selected_direction +
                             ";preliminary_score=" +
-                            std::to_string(best_feasible_pivot_score);
+                            std::to_string(best_feasible_pivot_score) +
+                            ";source_version=" +
+                            std::to_string(native_input.pivot_candidate->source_composition_version);
                     }
                 }
 
@@ -2353,8 +2355,19 @@ struct TFTEngine::Impl {
                 if (native_result.anchors.pivot_candidate.is_valid()) {
                     pivot_generation_diagnostic += ";pivot_published";
                 } else if (native_input.pivot_candidate) {
-                    pivot_generation_diagnostic += ";runtime_rejected:" +
-                        native_result.diagnostics.transition_reason;
+                    const bool pivot_committed =
+                        native_result.diagnostics.pivot_confirmation &&
+                        native_result.diagnostics.pivot_confirmation->status ==
+                            strategy::PivotConfirmationStatus::Confirmed;
+                    if (pivot_committed) {
+                        // Confirmation atomically publishes the destination and
+                        // clears the transient candidate from the canonical snapshot.
+                        // Do not misreport that successful promotion as rejection.
+                        pivot_generation_diagnostic += ";pivot_committed_atomically";
+                    } else {
+                        pivot_generation_diagnostic += ";runtime_rejected:" +
+                            native_result.diagnostics.transition_reason;
+                    }
                 }
                 strategic_pivot_generation_diagnostics[i] =
                     std::move(pivot_generation_diagnostic);
