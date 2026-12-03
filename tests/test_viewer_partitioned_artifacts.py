@@ -56,7 +56,7 @@ def test_large_tft_is_split_between_complete_records_and_round_trips(tmp_path):
 
 def test_tft_partition_round_trip_preserves_blank_records_and_original_sequence_order(tmp_path):
     base = tmp_path / "player_1_log.tft"
-    header = "TFT LOG\\n"
+    header = "TFT LOG\n"
     records = [
         (3, "first-" + "x" * 600),
         (1, ""),
@@ -67,7 +67,7 @@ def test_tft_partition_round_trip_preserves_blank_records_and_original_sequence_
     )
 
     assert read_partitioned_text(base) == (
-        header + "first-" + "x" * 600 + "\\n\\n" + "last-" + "y" * 600 + "\\n"
+        header + "first-" + "x" * 600 + "\n\n" + "last-" + "y" * 600 + "\n"
     )
     assert manifest["record_count"] == 3
     assert manifest["parts"][0]["first_sequence"] == 3
