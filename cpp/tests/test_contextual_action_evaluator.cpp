@@ -171,6 +171,7 @@ void invalid_candidates_and_equipped_sales_are_rejected() {
     auto set_valid = [&](EvidenceSourceMetadata& m, const std::string& name) {
         m.source=name; m.source_round=8; m.expected_round=8;
         m.quality=EvidenceQuality::Valid; m.available=true; m.reason="valid";
+        m.uncertainty=0.0; m.calibration_version="fixture.v1"; m.unavailable_reason.clear();
     };
     set_valid(evidence.economy.metadata,"EconomicController");
     set_valid(evidence.board.metadata,"BoardEvaluation");
@@ -503,6 +504,9 @@ void economic_posture_is_explanatory_not_a_fixed_action_rule() {
     economy.metadata.expected_round = 8;
     economy.metadata.quality = EvidenceQuality::Valid;
     economy.metadata.available = true;
+    economy.metadata.uncertainty = 0.0;
+    economy.metadata.calibration_version = "fixture.v1";
+    economy.metadata.unavailable_reason.clear();
     economy.sufficient_evidence = true;
     economy.confidence = 0.73;
     economy.evidence_used = {"gold"};
@@ -666,6 +670,9 @@ void validated_survival_and_streak_evidence_adjust_board_improvement_value() {
     economy.metadata.expected_round = 8;
     economy.metadata.quality = EvidenceQuality::Valid;
     economy.metadata.available = true;
+    economy.metadata.uncertainty = 0.0;
+    economy.metadata.calibration_version = "fixture.v1";
+    economy.metadata.unavailable_reason.clear();
     economy.survival_evidence_available = true;
     economy.survival_pressure = 1.0;
     economy.streak_evidence_available = true;
