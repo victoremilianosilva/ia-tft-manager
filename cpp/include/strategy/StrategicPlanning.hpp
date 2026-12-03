@@ -148,7 +148,7 @@ struct ActionCandidateScore {
     bool selected{false};
 };
 
-struct StrategicCandidateGenerationDiagnostics {struct StrategicCandidateGenerationDiagnostics {
+struct StrategicCandidateGenerationDiagnostics {
     std::uint32_t anchors_considered{0};
     std::uint32_t rejected_cost_below_four{0};
     std::uint32_t rejected_missing_champion_definition{0};
