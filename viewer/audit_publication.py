@@ -23,6 +23,7 @@ from typing import Any, Callable, Mapping
 from viewer.partitioned_artifacts import validate_session_artifact_manifest
 
 PUBLICATION_FORMAT = "tft_viewer_audit_repository"
+DEFAULT_AUDIT_REPOSITORY = "victoremilianosilva/ia-tft-logs"
 PUBLICATION_SCHEMA_VERSION = 1
 MAX_PART_SOURCE_BYTES = 192 * 1024
 MATCH_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
@@ -40,7 +41,7 @@ class PublicationConfig:
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> "PublicationConfig":
         env = os.environ if environ is None else environ
-        repository = env.get("TFT_VIEWER_AUDIT_GITHUB_REPOSITORY", "").strip()
+        repository = env.get("TFT_VIEWER_AUDIT_GITHUB_REPOSITORY", DEFAULT_AUDIT_REPOSITORY).strip()
         token = env.get("TFT_VIEWER_AUDIT_GITHUB_TOKEN", "").strip()
         branch = env.get("TFT_VIEWER_AUDIT_GITHUB_BRANCH", "main").strip() or "main"
         if not REPOSITORY_PATTERN.fullmatch(repository):
