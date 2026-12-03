@@ -838,6 +838,7 @@ def build_action_evaluator_decision_audit(
     reconciliation = Counter({
         "context_identity_unavailable": 0,
         "ambiguous_action_identity": 0,
+        "action_context_identity_mismatch": 0,
         "inference_without_action": 0,
         "matched_context_action": 0,
         "evaluator_available_for_action": 0,
@@ -894,14 +895,48 @@ def build_action_evaluator_decision_audit(
                         "player_decision_sequence": player_sequence,
                         "diagnostic_identity": diagnostic, "evaluator_identity": identity,
                     })
-        action = matches[0] if len(matches) == 1 else None
+        action_candidate = matches[0] if len(matches) == 1 else None
+        action = None
+        action_match_status = "unavailable"
         if len(matches) > 1:
+            action_match_status = "ambiguous"
             reconciliation["ambiguous_action_identity"] += 1
-        elif action is None:
+        elif action_candidate is None:
             reconciliation["inference_without_action"] += 1
         else:
-            matched_action_keys.add(key)
-            reconciliation["matched_context_action"] += 1
+            action_identity_pairs = (
+                (context.get("engine_match_id"), action_candidate.get("engine_match_id")),
+                (context.get("decision_sequence"), action_candidate.get("decision_sequence")),
+                (context.get("player_decision_sequence"), action_candidate.get("player_decision_sequence")),
+            )
+            action_identity_valid = all(
+                left is not None and right is not None and str(left) == str(right)
+                for left, right in action_identity_pairs
+            )
+            if action_identity_valid:
+                action = action_candidate
+                action_match_status = "matched"
+                matched_action_keys.add(key)
+                reconciliation["matched_context_action"] += 1
+            else:
+                action_match_status = "identity_mismatch"
+                reconciliation["action_context_identity_mismatch"] += 1
+                if len(identity_mismatches) < 100:
+                    identity_mismatches.append({
+                        "match_id": context_match, "player_id": pid, "round": rnd,
+                        "player_decision_sequence": player_sequence,
+                        "action_identity": {
+                            "engine_match_id": action_candidate.get("engine_match_id"),
+                            "decision_sequence": action_candidate.get("decision_sequence"),
+                            "player_decision_sequence": action_candidate.get("player_decision_sequence"),
+                        },
+                        "context_identity": {
+                            "engine_match_id": context.get("engine_match_id"),
+                            "decision_sequence": context.get("decision_sequence"),
+                            "player_decision_sequence": context.get("player_decision_sequence"),
+                        },
+                    })
+        action_for_record = action or action_candidate
         if action is not None and status == "available":
             reconciliation["evaluator_available_for_action"] += 1
         status_counts[status] += 1
@@ -915,18 +950,22 @@ def build_action_evaluator_decision_audit(
             "player_id": pid,
             "round": rnd,
             "player_decision_sequence": player_sequence,
-            "action_step": action.get("step") if action else None,
+            "action_step": action_for_record.get("step") if action_for_record else None,
             "action_player_decision_sequence": (
-                action.get("player_decision_sequence") if action else None
+                action_for_record.get("player_decision_sequence") if action_for_record else None
             ),
-            "action_name": action.get("action_name") if action else None,
+            "action_decision_sequence": (
+                action_for_record.get("decision_sequence") if action_for_record else None
+            ),
+            "action_engine_match_id": (
+                action_for_record.get("engine_match_id") if action_for_record else None
+            ),
+            "action_name": action_for_record.get("action_name") if action_for_record else None,
             "action_source": (
-                ((action.get("legal_action_audit") or {}).get("action_source"))
-                if action else None
+                ((action_for_record.get("legal_action_audit") or {}).get("action_source"))
+                if action_for_record else None
             ),
-            "action_match_status": "matched" if action else (
-                "ambiguous" if len(matches) > 1 else "unavailable"
-            ),
+            "action_match_status": action_match_status,
             "evaluator_status": status,
             "evaluator_reason": reason,
             "evaluator_identity": identity,
