@@ -832,3 +832,42 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
         (json.dumps(result, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
     )
     return result
+
+
+def validate_session_artifact_manifest(
+    manifest_path: str | Path,
+) -> dict[str, Any]:
+    """Validate every file and hash referenced by the Viewer session root manifest."""
+    path = Path(manifest_path)
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    if manifest.get("schema_version") != 1 or manifest.get("format") != "viewer_session_artifacts":
+        raise ValueError(f"Manifesto raiz de artefatos incompatível: {path}")
+    total_bytes = 0
+    total_parts = 0
+    total_records = 0
+    for artifact in manifest.get("artifacts", []):
+        artifact_manifest = artifact.get("manifest")
+        if artifact_manifest:
+            manifest_file = path.parent / artifact_manifest
+            payload = manifest_file.read_bytes()
+            if _sha256(payload) != artifact.get("manifest_sha256"):
+                raise ValueError(f"Manifesto de artefato corrompido: {artifact_manifest}")
+        for part in artifact.get("parts", []):
+            part_path = path.parent / str(part["path"])
+            payload = part_path.read_bytes()
+            if (
+                len(payload) != int(part["size_bytes"])
+                or _sha256(payload) != part["sha256"]
+            ):
+                raise ValueError(f"Artefato corrompido ou incompleto: {part_path.name}")
+            total_bytes += len(payload)
+            total_parts += 1
+            if isinstance(part.get("record_count"), int):
+                total_records += part["record_count"]
+    if total_bytes != int(manifest.get("payload_size_bytes", -1)):
+        raise ValueError("Tamanho total divergente no manifesto raiz.")
+    if total_parts != int(manifest.get("part_count", -1)):
+        raise ValueError("Quantidade de partes divergente no manifesto raiz.")
+    if total_records != int(manifest.get("record_count", -1)):
+        raise ValueError("Quantidade de registros divergente no manifesto raiz.")
+    return manifest
