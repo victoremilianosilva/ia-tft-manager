@@ -2764,12 +2764,22 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
     """Validate and summarize the exact inference-context stream without loading it all."""
     from viewer.partitioned_artifacts import (
         find_orphaned_jsonl_parts, iter_partitioned_jsonl,
+        recover_partitioned_jsonl,
     )
 
     manifest_path = session_root / "decision_context.manifest.json"
     if not manifest_path.is_file():
         return None
+    manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
     orphaned_parts = find_orphaned_jsonl_parts(manifest_path)
+    has_uncommitted_tail = any(
+        (session_root / part["path"]).stat().st_size != int(part["size_bytes"])
+        for part in manifest_data.get("parts", [])
+        if (session_root / part["path"]).is_file()
+    )
+    if orphaned_parts or has_uncommitted_tail:
+        manifest_data = recover_partitioned_jsonl(manifest_path)
+        orphaned_parts = find_orphaned_jsonl_parts(manifest_path)
     records_by_player = {}
     producers = Counter()
     namespaces = Counter()
