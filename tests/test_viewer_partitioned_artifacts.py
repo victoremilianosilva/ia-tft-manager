@@ -559,6 +559,9 @@ def test_raw_shadow_jsonl_partition_is_byte_exact_and_detects_corruption(tmp_pat
     assert len(manifest["parts"]) == 5
     assert base.read_bytes() != original  # compact pointer replaces the monolith
     assert read_partitioned_raw_jsonl(base) == original
+    base.write_bytes(original)  # crash after manifest persistence, before pointer replacement
+    assert finalize_partitioned_raw_jsonl(base, max_bytes=1024, max_records=1) == manifest
+    assert json.loads(base.read_text(encoding="utf-8"))["log_format"] == "tft_raw_jsonl_partitioned"
     assert finalize_partitioned_raw_jsonl(base, max_bytes=1024, max_records=1) == manifest
     assert read_partitioned_raw_jsonl(base) == original
     assert manifest["source_sha256"]
