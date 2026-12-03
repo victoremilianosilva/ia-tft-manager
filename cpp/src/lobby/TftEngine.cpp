@@ -1711,6 +1711,19 @@ struct TFTEngine::Impl {
         const auto signature = board_evaluation_signature(player_index);
         if (cached.matches(signature))
             return cached.value();
+        const auto result = board_evaluation_impl(player_index, nullptr);
+        cached.store(signature, result);
+        return result;
+    }
+
+    strategy::BoardEvaluationResult board_evaluation_without_unit(
+        std::size_t player_index, const std::string& unit_uuid) const {
+        if (unit_uuid.empty()) return {};
+        return board_evaluation_impl(player_index, &unit_uuid);
+    }
+
+    strategy::BoardEvaluationResult board_evaluation_impl(
+        std::size_t player_index, const std::string* excluded_uuid) const {
         // Board evaluation consumes the same native composition version as
         const auto active_composition =
             composition_intelligence_players[player_index].active.current();
@@ -1734,7 +1747,7 @@ struct TFTEngine::Impl {
         std::vector<strategy::BoardUnitProfile> board_profiles(kBoardSlots);
         for (std::size_t slot = 0; slot < kBoardSlots; ++slot) {
             const auto& unit = player_envs[player_index].board[slot];
-            if (!unit) continue;
+            if (!unit || (excluded_uuid && unit->uuid == *excluded_uuid)) continue;
             const auto* def = catalog->find_by_id(unit->champion_internal_id);
             if (def) {
                 board_roles[slot] = classify_unit(*unit, *def).positioning_role;
@@ -1784,7 +1797,8 @@ struct TFTEngine::Impl {
         if (native_main_carry_id >= 0) {
             for (std::size_t slot = 0; slot < kBoardSlots; ++slot) {
                 const auto& unit = player_envs[player_index].board[slot];
-                if (unit && unit->champion_internal_id == native_main_carry_id &&
+                if (unit && (!excluded_uuid || unit->uuid != *excluded_uuid) &&
+                    unit->champion_internal_id == native_main_carry_id &&
                     board_roles[slot] == PositioningEngine::carry) {
                     main_carry_positions.push_back(static_cast<int>(slot));
                     break;
@@ -1806,11 +1820,9 @@ struct TFTEngine::Impl {
 
         // Trait milestones contribute a bounded coherence diagnostic. The
         // separate synergy reward remains the primary active-trait signal.
-        const auto result = strategy::BoardEvaluation::evaluate(
+        return strategy::BoardEvaluation::evaluate(
             board_roles, bench_profiles, 0.0, main_carry_positions,
             board_profiles, strategic_context);
-        cached.store(signature, result);
-        return result;
     }
 
     double positioning_score(std::size_t player_index) const {
@@ -2983,6 +2995,9 @@ struct TFTEngine::Impl {
                 std::unordered_map<std::int32_t, ci::UnitPriorityEvidence> unit_evidence;
                 std::unordered_set<std::int32_t> on_board_ids;
                 std::unordered_map<std::string, std::int32_t> board_trait_counts;
+                std::unordered_map<std::int32_t, double> board_contribution_sum;
+                std::unordered_map<std::int32_t, double> synergy_contribution_sum;
+                std::unordered_map<std::int32_t, std::int32_t> contribution_samples;
                 for (const auto& board_unit : player_envs[i].board) {
                     if (!board_unit) continue;
                     const auto* definition = catalog->find_by_id(board_unit->champion_internal_id);
@@ -3014,6 +3029,69 @@ struct TFTEngine::Impl {
                         observed.synergy_contribution = 0.0;
                         observed.board_contribution_available = false;
                         observed.synergy_contribution_available = false;
+                    }
+                    // Attribute each occupied physical board slot independently.
+                    // The normalized values are deterministic same-snapshot
+                    // counterfactual signals, not calibrated future-value estimates.
+                    if (on_board && !unit.uuid.empty()) {
+                        const auto full_board = board_evaluation(i);
+                        const auto without_unit = board_evaluation_without_unit(i, unit.uuid);
+                        if (full_board.unit_count > without_unit.unit_count) {
+                            const auto marginal = strategy::BoardEvaluation::marginal_contribution(
+                                [&]() {
+                                    std::vector<int> roles(kBoardSlots, -1);
+                                    std::vector<strategy::BoardUnitProfile> profiles(kBoardSlots);
+                                    for (std::size_t slot = 0; slot < kBoardSlots; ++slot) {
+                                        const auto& board_unit = player_envs[i].board[slot];
+                                        if (!board_unit) continue;
+                                        const auto* board_definition = catalog->find_by_id(
+                                            board_unit->champion_internal_id);
+                                        if (!board_definition) continue;
+                                        strategy::UnitCombatSignals signals;
+                                        signals.base_role = board_definition->combat_profile.role;
+                                        signals.attack_range = board_definition->stats.attack_range > 0.0
+                                            ? board_definition->stats.attack_range
+                                            : board_definition->combat_profile.attack_range;
+                                        signals.max_health = board_definition->stats.max_hp;
+                                        signals.armor = board_definition->stats.armor;
+                                        signals.magic_resist = board_definition->stats.magic_resist;
+                                        signals.attack_damage = board_definition->stats.attack_damage;
+                                        signals.attack_speed = board_definition->stats.attack_speed;
+                                        signals.ability_text = board_definition->ability.description + " " +
+                                            board_definition->ability.name;
+                                        for (const auto& item : board_unit->items) {
+                                            signals.item_health += item.health;
+                                            signals.item_armor += item.armor;
+                                            signals.item_magic_resist += item.magic_resist;
+                                            signals.item_attack_damage += item.attack_damage;
+                                            signals.item_attack_speed += item.attack_speed;
+                                            signals.item_ability_power += item.ability_power;
+                                            signals.item_crit += item.critical_strike_chance;
+                                        }
+                                        roles[slot] = strategy::UnitCombatClassifier::classify(
+                                            signals).positioning_role;
+                                        auto& profile = profiles[slot];
+                                        profile.champion_id = board_unit->champion_internal_id;
+                                        profile.role = roles[slot];
+                                        profile.star = board_unit->star;
+                                        profile.cost = board_definition->cost;
+                                        profile.traits = board_definition->traits;
+                                        for (const auto& item : board_unit->items)
+                                            if (!item.grants_trait.empty() &&
+                                                std::find(profile.traits.begin(), profile.traits.end(),
+                                                    item.grants_trait) == profile.traits.end())
+                                                profile.traits.push_back(item.grants_trait);
+                                    }
+                                    return roles;
+                                }(), 0, {}, 0.0, {}, {}, {});
+                            (void)marginal;
+                            const double board_delta = full_board.total_score - without_unit.total_score;
+                            const double synergy_delta =
+                                full_board.trait_coherence_score - without_unit.trait_coherence_score;
+                            board_contribution_sum[id] += std::clamp(0.5 + board_delta, 0.0, 1.0);
+                            synergy_contribution_sum[id] += std::clamp(0.5 + 3.0 * synergy_delta, 0.0, 1.0);
+                            ++contribution_samples[id];
+                        }
                     }
                     observed.champion_id = id;
                     const auto physical_tiers = physical_star_counts_by_unit.find(id);
