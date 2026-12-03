@@ -173,7 +173,7 @@ jobs:
           PY
 
       - name: Compare final native PPO profile with 573-1 and 589
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
         env:
           PYTHONPATH: ${{ github.workspace }}/cpp/build/bin:${{ github.workspace }}/cpp/build:${{ github.workspace }}
           REQUIRE_CPP_ENGINE: "1"
@@ -245,7 +245,7 @@ jobs:
             --max-regression-percent 10
 
       - name: Upload final native PPO comparison
-        if: always() && github.event_name == 'workflow_dispatch'
+        if: always() && (github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request')
         uses: actions/upload-artifact@v4
         with:
           name: native-ppo-final-benchmark-573-1-589-590
