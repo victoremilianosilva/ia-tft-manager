@@ -1258,6 +1258,12 @@ def build_economic_controller_decision_audit(
                     pressure[name] = candidate.get("value")
 
         correlated_to_action = decision.get("action_match_status") == "matched"
+        evidence_status = (
+            "accepted" if evidence_accepted is True
+            else "rejected" if evidence_rejected
+            else "not_accepted" if controller_executed and evidence_accepted is False
+            else "not_recorded"
+        )
         record = {
             "match_id": decision.get("match_id"),
             "player_id": decision.get("player_id"),
@@ -1275,6 +1281,7 @@ def build_economic_controller_decision_audit(
             "controller_executed": controller_executed,
             "execution_evidence": execution_evidence,
             "evidence_accepted": evidence_accepted,
+            "evidence_status": evidence_status,
             "status": status,
             "posture": posture,
             "posture_available": posture_available,
@@ -1409,11 +1416,7 @@ def format_economic_controller_decision_audit(audit: dict) -> str:
         "|---:|---|---:|---:|---|---|---|---|---|---|---:|---|---|---|---|---|---|",
     ])
     for record in audit.get("records", []):
-        evidence_status = (
-            "accepted" if record.get("evidence_accepted") is True
-            else "rejected" if record.get("evidence_rejected")
-            else "not_recorded"
-        )
+        evidence_status = record.get("evidence_status") or "not_recorded"
         lines.append("| " + " | ".join(str(value).replace("|", r"\|").replace("\n", " ") for value in (
             record.get("player_id", "—"),
             record.get("round", "—"),
