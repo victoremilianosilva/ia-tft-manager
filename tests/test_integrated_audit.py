@@ -398,9 +398,11 @@ def test_action_evaluator_audit_joins_only_exact_player_round_and_step_identity(
     action["step"] = 20
     action["match_id"] = "match-a"
     action["action_name"] = "BUY"
+    action["legal_action_audit"] = {"action_source": "policy"}
     second_action = _decision(action="PASS", round_number=3)
     second_action["step"] = 22
     second_action["match_id"] = "match-a"
+    second_action["legal_action_audit"] = {"action_source": "forced_or_fallback"}
 
     identity = {
         "match_id": 42, "player_id": 0, "round": 3, "sequence": 20,
@@ -415,8 +417,15 @@ def test_action_evaluator_audit_joins_only_exact_player_round_and_step_identity(
         "evaluator_identity": identity,
         "contextual_evaluator": {
             "recommended_action": "BUY_UNIT",
-            "expected_opportunity_cost": 2.5,
-            "candidates": [{"selected": True, "opportunity_cost": 2.5}],
+            "rationale": "validated_board_upgrade",
+            "candidates": [{
+                "selected": True, "kind": 1, "candidate_id": "candidate-1",
+                "components": {
+                    "total_score": 1.8,
+                    "opportunity_cost_available": True,
+                    "opportunity_cost": 2.5,
+                },
+            }],
         },
         "baseline_evaluator": {"recommended_action": "HOLD"},
         "comparison": {"comparison_available": True, "diverged": True},
@@ -457,11 +466,15 @@ def test_action_evaluator_audit_joins_only_exact_player_round_and_step_identity(
     assert audit["identity_mismatch_count"] == 1
     assert audit["reconciliation"]["inference_without_action"] == 1
     assert audit["reconciliation"]["action_without_context"] == 0
-    assert audit["records"][0]["contextual"]["expected_opportunity_cost"] == 2.5
+    assert audit["reconciliation"]["forced_or_fallback_actions"] == 1
+    assert audit["reconciliation"]["policy_actions"] == 1
 
     markdown = format_action_evaluator_decision_audit(audit)
     assert "# Action Evaluator por decisão PPO" in markdown
     assert "Custo oportunidade" in markdown
+    assert "score=1.8" in markdown
+    assert "validated_board_upgrade" in markdown
+    assert "2.5" in markdown
     assert "composition_version_changed" in markdown
 
 
