@@ -398,12 +398,16 @@ def test_action_evaluator_audit_joins_only_exact_player_round_and_step_identity(
     action = _decision()
     action["step"] = 20
     action["player_decision_sequence"] = 20
+    action["decision_sequence"] = 20
+    action["engine_match_id"] = 42
     action["match_id"] = "match-a"
     action["action_name"] = "BUY"
     action["legal_action_audit"] = {"action_source": "policy"}
     second_action = _decision(action="PASS", round_number=3)
     second_action["step"] = 22
     second_action["player_decision_sequence"] = 22
+    second_action["decision_sequence"] = 22
+    second_action["engine_match_id"] = 42
     second_action["match_id"] = "match-a"
     second_action["legal_action_audit"] = {"action_source": "forced_or_fallback"}
 
@@ -437,11 +441,13 @@ def test_action_evaluator_audit_joins_only_exact_player_round_and_step_identity(
         {
             "match_id": "match-a", "player_id": 0, "round": 3,
             "player_decision_sequence": 20,
+            "decision_sequence": 20, "engine_match_id": 42,
             "shadow_evaluator_at_decision": available,
         },
         {
             "match_id": "match-a", "player_id": 0, "round": 3,
             "player_decision_sequence": 21,
+            "decision_sequence": 21, "engine_match_id": 42,
             "shadow_evaluator_at_decision": {
                 "status": "stale", "stale_reason": "composition_version_changed",
             },
@@ -449,6 +455,7 @@ def test_action_evaluator_audit_joins_only_exact_player_round_and_step_identity(
         {
             "match_id": "match-a", "player_id": 0, "round": 3,
             "player_decision_sequence": 22,
+            "decision_sequence": 22, "engine_match_id": 42,
             "shadow_evaluator_at_decision": {
                 **available,
                 "evaluator_identity": {**identity, "sequence": 999},
@@ -485,12 +492,15 @@ def test_action_evaluator_audit_keeps_missing_context_and_ambiguous_actions_unav
     contexts = [{
         "match_id": "match-a", "player_id": 0, "round": 3,
         "player_decision_sequence": 5,
+        "decision_sequence": 5, "engine_match_id": 42,
         "shadow_evaluator_at_decision": {"status": "unavailable", "reason": "no_snapshot"},
     }]
     actions = [_decision(), _decision()]
     for action in actions:
         action["step"] = 5
         action["player_decision_sequence"] = 5
+        action["decision_sequence"] = 5
+        action["engine_match_id"] = 42
         action["match_id"] = "match-a"
     forced_without_inference = _decision(action="MOVE_BENCH")
     forced_without_inference["step"] = 6
