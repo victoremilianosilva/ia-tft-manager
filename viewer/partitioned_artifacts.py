@@ -801,8 +801,45 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
     elif context_base.is_file():
         raise ValueError("Manifesto do contexto de decisão ausente.")
 
-    metadata = {}
+    def add_plain_artifact(base: Path, kind: str, record_count: int):
+        nonlocal total_bytes, total_records, total_parts
+        if not base.is_file():
+            return
+        payload = base.read_bytes()
+        size_bytes = len(payload)
+        total_bytes += size_bytes
+        total_records += record_count
+        total_parts += 1
+        artifacts.append({
+            "name": base.name,
+            "format": kind,
+            "complete": True,
+            "partitioned": False,
+            "record_count": record_count,
+            "part_count": 1,
+            "size_bytes": size_bytes,
+            "sha256": _sha256(payload),
+            "parts": [{
+                "index": 1,
+                "path": base.name,
+                "size_bytes": size_bytes,
+                "sha256": _sha256(payload),
+                "record_count": record_count,
+            }],
+        })
+
     metadata_path = root / "metadata.json"
+    add_plain_artifact(metadata_path, "viewer_session_metadata_json", 1)
+    # These native Shadow sidecars are consumed by offline audit and must travel
+    # with the session, not remain invisible local-only files.
+    for sidecar_name in ("composition_diagnostics.jsonl", "strategic_direction_pivot.jsonl"):
+        sidecar = root / sidecar_name
+        if sidecar.is_file():
+            with sidecar.open("rb") as stream:
+                record_count = sum(1 for line in stream if line.strip())
+            add_plain_artifact(sidecar, "viewer_shadow_jsonl", record_count)
+
+    metadata = {}
     if metadata_path.is_file():
         try:
             metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
