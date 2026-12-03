@@ -436,6 +436,12 @@ def test_action_evaluator_audit_joins_only_exact_native_player_sequence_identity
         },
         "baseline_evaluator": {"recommended_action": "HOLD"},
         "comparison": {"comparison_available": True, "diverged": True},
+        "native_action_resolution": {
+            "resolution": {"accepted": True, "reason": "identity_and_mask_valid"},
+            "validation": {"reason": "validated"},
+            "execution": {"attempted": False, "status": "not_attempted_shadow_only"},
+            "shadow_only": True,
+        },
     }
     contexts = [
         {
@@ -486,6 +492,7 @@ def test_action_evaluator_audit_joins_only_exact_native_player_sequence_identity
     assert "validated_board_upgrade" in markdown
     assert "2.5" in markdown
     assert "composition_version_changed" in markdown
+    assert "accepted: identity_and_mask_valid" in markdown
 
 
 def test_action_evaluator_audit_keeps_missing_context_and_ambiguous_actions_unavailable():
