@@ -412,6 +412,8 @@ def test_root_session_manifest_indexes_and_validates_all_player_and_context_arti
     assert {artifact["format"] for artifact in validated["artifacts"]} == {
         "tft_player_text", "tft_player_structured_json", "decision_context_jsonl"
     }
+    assert validated["sequence_validation"]["player_1_log.tft"]["gap_count"] == 0
+    assert validated["sequence_validation"]["player_1_log.json"]["gap_count"] == 0
 
 
 def test_root_manifest_indexes_metadata_and_shadow_sidecars_and_detects_corruption(tmp_path):
