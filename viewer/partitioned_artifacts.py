@@ -219,6 +219,177 @@ def write_partitioned_text(
     return manifest
 
 
+def _json_document_manifest_path(base_path: Path) -> Path:
+    return base_path.with_name(base_path.name + ".manifest.json")
+
+
+def write_partitioned_json_document(
+    base_path: str | Path,
+    document: dict[str, Any],
+    *,
+    max_bytes: int = 5 * 1024 * 1024,
+    max_records: int = 2000,
+) -> dict[str, Any]:
+    """Persist a structured player log as legacy JSON or lossless JSONL parts."""
+    base = Path(base_path)
+    base.parent.mkdir(parents=True, exist_ok=True)
+    max_bytes = max(1024, int(max_bytes))
+    max_records = max(1, int(max_records))
+    full_payload = (json.dumps(document, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    manifest_path = _json_document_manifest_path(base)
+    previous = {}
+    if manifest_path.is_file():
+        try:
+            previous = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            previous = {}
+    old_parts = [
+        base.parent / part["path"]
+        for part in previous.get("parts", [])
+        if isinstance(part, dict) and part.get("path")
+    ]
+    entries = list(document.get("entries", []) or [])
+    if len(full_payload) <= max_bytes and len(entries) <= max_records:
+        _atomic_write(base, full_payload)
+        manifest_path.unlink(missing_ok=True)
+        for path in old_parts:
+            path.unlink(missing_ok=True)
+        return {
+            "partitioned": False,
+            "entry_count": len(entries),
+            "size_bytes": len(full_payload),
+            "parts": [],
+        }
+
+    metadata = {key: value for key, value in document.items() if key != "entries"}
+    records = [{"record_type": "document_metadata", "document": metadata}]
+    records.extend({"record_type": "entry", "entry": entry} for entry in entries)
+    encoded = [
+        (json.dumps(record, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n").encode("utf-8")
+        for record in records
+    ]
+    generation = int(previous.get("generation", 0)) + 1
+    groups: list[list[bytes]] = []
+    current: list[bytes] = []
+    current_size = 0
+    for record in encoded:
+        if current and (
+            current_size + len(record) > max_bytes or len(current) >= max_records
+        ):
+            groups.append(current)
+            current = []
+            current_size = 0
+        current.append(record)
+        current_size += len(record)
+    if current:
+        groups.append(current)
+
+    parts = []
+    new_paths = []
+    for index, group in enumerate(groups, 1):
+        payload = b"".join(group)
+        filename = f"{base.stem}.g{generation:06d}.part-{index:06d}.jsonl"
+        path = base.parent / filename
+        _atomic_write(path, payload)
+        new_paths.append(path)
+        entries_in_part = max(0, len(group) - (1 if index == 1 else 0))
+        parts.append({
+            "index": index,
+            "path": filename,
+            "record_count": len(group),
+            "entry_count": entries_in_part,
+            "size_bytes": len(payload),
+            "sha256": _sha256(payload),
+            "oversized_record": len(payload) > max_bytes and len(group) <= 1,
+        })
+    manifest = {
+        "schema_version": 1,
+        "format": "tft_player_json_partitions",
+        "generation": generation,
+        "match_id": document.get("match_id"),
+        "player_id": document.get("player_id"),
+        "record_count": len(records),
+        "entry_count": len(entries),
+        "size_bytes": sum(part["size_bytes"] for part in parts),
+        "max_part_bytes": max_bytes,
+        "max_records_per_part": max_records,
+        "parts": parts,
+    }
+    _atomic_write(
+        manifest_path,
+        (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
+    )
+    pointer = {
+        "schema_version": 1,
+        "log_format": "tft_player_log_partitioned",
+        "manifest": manifest_path.name,
+        "generation": generation,
+        "entry_count": len(entries),
+    }
+    _atomic_write(
+        base,
+        (json.dumps(pointer, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
+    )
+    for path in old_parts:
+        if path.exists() and path not in new_paths:
+            path.unlink()
+    return manifest
+
+
+def read_partitioned_json_document(
+    base_path: str | Path, *, verify: bool = True
+) -> dict[str, Any]:
+    """Read a legacy structured player JSON file or reconstruct its JSONL parts."""
+    base = Path(base_path)
+    manifest_path = _json_document_manifest_path(base)
+    if not manifest_path.is_file():
+        document = json.loads(base.read_text(encoding="utf-8-sig"))
+        if not isinstance(document, dict) or not isinstance(document.get("entries"), list):
+            raise ValueError(f"Log JSON não reconhecido: {base}")
+        return document
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("schema_version") != 1 or manifest.get("format") != "tft_player_json_partitions":
+        raise ValueError(f"Manifesto JSON de player incompatível: {manifest_path}")
+    metadata = None
+    entries = []
+    total_records = 0
+    for expected_index, part in enumerate(manifest.get("parts", []), 1):
+        if int(part.get("index", -1)) != expected_index:
+            raise ValueError("Índice de partes JSON do player fora de ordem.")
+        payload = (base.parent / part["path"]).read_bytes()
+        if verify and (
+            len(payload) != int(part["size_bytes"]) or _sha256(payload) != part["sha256"]
+        ):
+            raise ValueError(f"Integridade inválida na parte JSON do player: {part['path']}")
+        part_count = 0
+        for line in payload.splitlines():
+            if not line:
+                continue
+            record = json.loads(line.decode("utf-8"))
+            if record.get("record_type") == "document_metadata":
+                if metadata is not None or expected_index != 1:
+                    raise ValueError("Metadados do log JSON fora da primeira posição.")
+                metadata = record.get("document")
+            elif record.get("record_type") == "entry":
+                entries.append(record.get("entry"))
+            else:
+                raise ValueError("Registro desconhecido no log JSON particionado.")
+            part_count += 1
+            total_records += 1
+        if verify and part_count != int(part.get("record_count", -1)):
+            raise ValueError(f"Contagem divergente na parte JSON do player: {part['path']}")
+    if metadata is None:
+        raise ValueError("Log JSON particionado sem metadados iniciais.")
+    if verify and (
+        total_records != int(manifest.get("record_count", -1))
+        or len(entries) != int(manifest.get("entry_count", -1))
+    ):
+        raise ValueError("Contagem total divergente no manifesto JSON do player.")
+    metadata["entries"] = entries
+    return metadata
+
+
+
 class PartitionedJsonlWriter:
     """Append-only JSONL stream with bounded, atomically replaced parts."""
 
