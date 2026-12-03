@@ -835,7 +835,7 @@ def test_economic_controller_does_not_claim_execution_without_execution_evidence
             "contextual_evaluator": {
                 "economic_context": {"posture_available": False, "posture": 0},
                 "evidence_consumed": {"economy": False},
-                "evidence_rejected": [],
+                "evidence_rejected": ["BoardEvaluation:identity_mismatch"],
             },
         },
     }
