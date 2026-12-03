@@ -3268,6 +3268,8 @@ def main() -> int:
             build_action_evaluator_decision_audit,
             format_integrated_audit_markdown,
             format_action_evaluator_decision_audit,
+            build_economic_controller_decision_audit,
+            format_economic_controller_decision_audit,
         )
     session_match_id = (report.get("session_metadata") or {}).get("match_id")
     integrated_index = build_integrated_audit_index(
