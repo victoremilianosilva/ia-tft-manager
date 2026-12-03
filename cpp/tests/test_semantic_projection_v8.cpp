@@ -4,6 +4,7 @@
 #include <cmath>
 #include <map>
 #include <limits>
+#include <memory>
 #include <string>
 #include <thread>
 #include <vector>
@@ -15,21 +16,21 @@ int main() {
     using tft::semantic_v8::project_player;
     using tft::semantic_v8::Projection;
 
-    AuditSnapshot snapshot;
-    snapshot.engine_instance_id = "semantic-projection-test-engine";
-    snapshot.episode_id = 41;
-    snapshot.snapshot_sequence = 9;
-    snapshot.player_decision_sequences[0] = 7;
-    snapshot.round = 12;
-    snapshot.stage = 3;
+    auto snapshot = std::make_unique<AuditSnapshot>();
+    snapshot->engine_instance_id = "semantic-projection-test-engine";
+    snapshot->episode_id = 41;
+    snapshot->snapshot_sequence = 9;
+    snapshot->player_decision_sequences[0] = 7;
+    snapshot->round = 12;
+    snapshot->stage = 3;
 
-    auto& player = snapshot.players[0];
+    auto& player = snapshot->players[0];
     player.player_id = 0;
     auto& strategic = player.strategic_state;
     strategic.player_id = 0;
-    strategic.episode_id = snapshot.episode_id;
-    strategic.player_decision_sequence = snapshot.player_decision_sequences[0];
-    strategic.round = snapshot.round;
+    strategic.episode_id = snapshot->episode_id;
+    strategic.player_decision_sequence = snapshot->player_decision_sequences[0];
+    strategic.round = snapshot->round;
     strategic.active_composition_valid = true;
     strategic.active_composition_id = "composition:test";
     strategic.active_composition_version = 4;
@@ -87,7 +88,7 @@ int main() {
         static_cast<Projection&>(result) = project_player(input, 0, 0, catalog, result.numeric);
         return result;
     };
-    const auto projection = project_for_test(snapshot);
+    const auto projection = project_for_test(*snapshot);
 
     // Production bindings share this immutable reverse index across all
     // players/lobbies. Verify the indexed path is byte-for-byte equivalent to
@@ -101,23 +102,23 @@ int main() {
         shared_catalog_ids.end());
     std::vector<double> indexed_numeric;
     const auto shared_item_fingerprint =
-        tft::semantic_v8::item_catalog_fingerprint(snapshot.players[0]);
+        tft::semantic_v8::item_catalog_fingerprint(snapshot->players[0]);
     const auto indexed_projection = project_player(
-        snapshot, 0, 0, catalog, indexed_numeric, &shared_catalog_ids,
-        &shared_item_fingerprint, &snapshot);
+        *snapshot, 0, 0, catalog, indexed_numeric, &shared_catalog_ids,
+        &shared_item_fingerprint, snapshot.get());
     assert(indexed_projection.sha256 == projection.sha256);
     assert(indexed_projection.item_catalog_sha256 == projection.item_catalog_sha256);
     assert(indexed_numeric == projection.numeric);
     assert(indexed_projection.champion_ids == projection.champion_ids);
     assert(indexed_projection.trait_ids == projection.trait_ids);
 
-    auto mismatched_catalog_source = snapshot;
-    mismatched_catalog_source.players[0].item_recipe_features[0][0] += 0.25f;
+    auto mismatched_catalog_source = std::make_unique<AuditSnapshot>(*snapshot);
+    mismatched_catalog_source->players[0].item_recipe_features[0][0] += 0.25f;
     bool rejected_catalog_mismatch = false;
     try {
         std::vector<double> ignored_numeric;
-        (void)project_player(snapshot, 0, 0, catalog, ignored_numeric,
-            &shared_catalog_ids, &shared_item_fingerprint, &mismatched_catalog_source);
+        (void)project_player(*snapshot, 0, 0, catalog, ignored_numeric,
+            &shared_catalog_ids, &shared_item_fingerprint, mismatched_catalog_source.get());
     } catch (const std::runtime_error&) {
         rejected_catalog_mismatch = true;
     }
@@ -127,16 +128,16 @@ int main() {
     // audit transport. This fixture adapter is test-only; production capture
     // must be populated directly by TFTEngine at the decision boundary.
     const auto carrier_for_test = [](const AuditSnapshot& input) {
-        tft::SemanticProjectionCarrier output;
-        output.engine_instance_id = input.engine_instance_id;
-        output.episode_id = input.episode_id;
-        output.snapshot_sequence = input.snapshot_sequence;
-        output.player_decision_sequences = input.player_decision_sequences;
-        output.round = input.round;
-        output.stage = input.stage;
+        auto output = std::make_unique<tft::SemanticProjectionCarrier>();
+        output->engine_instance_id = input.engine_instance_id;
+        output->episode_id = input.episode_id;
+        output->snapshot_sequence = input.snapshot_sequence;
+        output->player_decision_sequences = input.player_decision_sequences;
+        output->round = input.round;
+        output->stage = input.stage;
         for (std::size_t index = 0; index < tft::kPlayersPerLobby; ++index) {
             const auto& source = input.players[index];
-            auto& target = output.players[index];
+            auto& target = output->players[index];
             target.player_id = source.player_id;
             const auto& ss = source.strategic_state;
             auto& ts = target.strategic_state;
@@ -229,11 +230,11 @@ int main() {
         }
         return output;
     };
-    const auto carrier = carrier_for_test(snapshot);
+    const auto carrier = carrier_for_test(*snapshot);
     std::vector<double> carrier_numeric;
     carrier_numeric.reserve(7958);
     const auto carrier_projection = project_player(
-        carrier, 0, 0, catalog, carrier_numeric);
+        *carrier, 0, 0, catalog, carrier_numeric);
     assert(carrier_projection.sha256 == projection.sha256);
     assert(carrier_projection.item_catalog_sha256 == projection.item_catalog_sha256);
     assert(carrier_numeric == projection.numeric);
@@ -249,8 +250,8 @@ int main() {
     // not only the numeric and entity buffers. Exercise empty inputs through
     // both source types so carrier changes cannot hide a mismatch behind a
     // fixture populated only with ordinary values.
-    auto empty_semantic = snapshot;
-    auto& empty_player = empty_semantic.players[0];
+    auto empty_semantic = std::make_unique<AuditSnapshot>(*snapshot);
+    auto& empty_player = empty_semantic->players[0];
     empty_player.board = {};
     empty_player.bench = {};
     empty_player.shop = {};
@@ -290,11 +291,11 @@ int main() {
     empty_player.item_inventory_target_fit = {};
     empty_player.item_recipe_target_fit = {};
     empty_player.pending_anvil_option_features = {};
-    const auto empty_legacy = project_for_test(empty_semantic);
-    const auto empty_carrier = carrier_for_test(empty_semantic);
+    const auto empty_legacy = project_for_test(*empty_semantic);
+    const auto empty_carrier = carrier_for_test(*empty_semantic);
     std::vector<double> empty_carrier_numeric;
     const auto empty_carrier_projection = project_player(
-        empty_carrier, 0, 0, catalog, empty_carrier_numeric);
+        *empty_carrier, 0, 0, catalog, empty_carrier_numeric);
     assert(empty_carrier_projection.sha256 == empty_legacy.sha256);
     assert(empty_carrier_projection.identity == empty_legacy.identity);
     assert(empty_carrier_projection.item_state_identity == empty_legacy.item_state_identity);
@@ -336,67 +337,67 @@ int main() {
 
     assert(!projection.item_catalog_sha256.empty());
     const auto original_item_catalog_hash = projection.item_catalog_sha256;
-    auto changed_item_catalog = snapshot;
-    changed_item_catalog.players[0].item_recipe_features[0][1] = 0.125f;
-    const auto changed_catalog_projection = project_for_test(changed_item_catalog);
+    auto changed_item_catalog = std::make_unique<AuditSnapshot>(*snapshot);
+    changed_item_catalog->players[0].item_recipe_features[0][1] = 0.125f;
+    const auto changed_catalog_projection = project_for_test(*changed_item_catalog);
     assert(changed_catalog_projection.item_catalog_sha256 != original_item_catalog_hash);
 
     const auto original_hash = projection.sha256;
-    auto changed = snapshot;
-    changed.players[0].strategic_state.unit_priorities[0].priority = 60;
-    const auto changed_projection = project_for_test(changed);
+    auto changed = std::make_unique<AuditSnapshot>(*snapshot);
+    changed->players[0].strategic_state.unit_priorities[0].priority = 60;
+    const auto changed_projection = project_for_test(*changed);
     assert(close(changed_projection.numeric[109], 0.6));
     assert(changed_projection.sha256 != original_hash);
 
-    auto changed_pivot = snapshot;
-    changed_pivot.players[0].strategic_state.pivot_candidate_identity = "pivot:alternative";
-    const auto changed_pivot_projection = project_for_test(changed_pivot);
+    auto changed_pivot = std::make_unique<AuditSnapshot>(*snapshot);
+    changed_pivot->players[0].strategic_state.pivot_candidate_identity = "pivot:alternative";
+    const auto changed_pivot_projection = project_for_test(*changed_pivot);
     assert(changed_pivot_projection.sha256 != original_hash);
 
-    auto changed_direction = snapshot;
-    changed_direction.players[0].strategic_state.direction_identity = "direction:alternative";
-    const auto changed_direction_projection = project_for_test(changed_direction);
+    auto changed_direction = std::make_unique<AuditSnapshot>(*snapshot);
+    changed_direction->players[0].strategic_state.direction_identity = "direction:alternative";
+    const auto changed_direction_projection = project_for_test(*changed_direction);
     assert(changed_direction_projection.sha256 != original_hash);
 
-    auto changed_item = snapshot;
-    changed_item.players[0].item_inventory_features[0][0] = 0.75f;
-    const auto changed_item_projection = project_for_test(changed_item);
+    auto changed_item = std::make_unique<AuditSnapshot>(*snapshot);
+    changed_item->players[0].item_inventory_features[0][0] = 0.75f;
+    const auto changed_item_projection = project_for_test(*changed_item);
     assert(close(changed_item_projection.numeric[1970], 0.75));
     assert(changed_item_projection.sha256 != original_hash);
 
     // Missing/unknown catalog identity is represented as unknown (ID 0), not
     // fabricated from an internal integer that is absent from the loaded catalog.
-    auto unknown = snapshot;
-    unknown.players[0].board[0].champion_id = "TFT_UnknownChampion";
-    unknown.players[0].board[0].champion_internal_id = 999;
-    unknown.players[0].strategic_state.active_unit_ids.clear();
-    unknown.players[0].strategic_state.active_core_unit_ids.clear();
-    unknown.players[0].strategic_state.direction_reference_unit_ids.clear();
-    unknown.players[0].strategic_state.pivot_reference_unit_ids.clear();
-    unknown.players[0].strategic_state.unit_copy_progress.clear();
-    unknown.players[0].strategic_state.unit_priorities.clear();
-    unknown.players[0].strategic_state.opportunity_costs.clear();
-    unknown.players[0].strategic_state.opportunity_cost_available = false;
-    unknown.players[0].strategic_state.lineup_selected_unit_ids.clear();
-    unknown.players[0].strategic_state.lineup_entry_unit_ids.clear();
-    unknown.players[0].strategic_state.planner_outputs_valid = false;
-    unknown.players[0].strategic_state.planner_output_sequence = 0;
-    const auto unknown_projection = project_for_test(unknown);
+    auto unknown = std::make_unique<AuditSnapshot>(*snapshot);
+    unknown->players[0].board[0].champion_id = "TFT_UnknownChampion";
+    unknown->players[0].board[0].champion_internal_id = 999;
+    unknown->players[0].strategic_state.active_unit_ids.clear();
+    unknown->players[0].strategic_state.active_core_unit_ids.clear();
+    unknown->players[0].strategic_state.direction_reference_unit_ids.clear();
+    unknown->players[0].strategic_state.pivot_reference_unit_ids.clear();
+    unknown->players[0].strategic_state.unit_copy_progress.clear();
+    unknown->players[0].strategic_state.unit_priorities.clear();
+    unknown->players[0].strategic_state.opportunity_costs.clear();
+    unknown->players[0].strategic_state.opportunity_cost_available = false;
+    unknown->players[0].strategic_state.lineup_selected_unit_ids.clear();
+    unknown->players[0].strategic_state.lineup_entry_unit_ids.clear();
+    unknown->players[0].strategic_state.planner_outputs_valid = false;
+    unknown->players[0].strategic_state.planner_output_sequence = 0;
+    const auto unknown_projection = project_for_test(*unknown);
     assert(unknown_projection.champion_ids[0] == 0);
     assert(close(unknown_projection.numeric[70 + 5], 0.0));
 
     // Target-profile normalization saturates at one and preserves zero as zero.
-    auto boundary = snapshot;
-    boundary.players[0].board[0].attack_damage = 500.0;
-    boundary.players[0].board[0].attack_speed = 3.0;
-    boundary.players[0].board[0].max_health = 3000.0;
-    boundary.players[0].board[0].armor = 200.0;
-    boundary.players[0].board[0].magic_resist = 200.0;
-    const auto boundary_projection = project_for_test(boundary);
-    const auto boundary_carrier = carrier_for_test(boundary);
+    auto boundary = std::make_unique<AuditSnapshot>(*snapshot);
+    boundary->players[0].board[0].attack_damage = 500.0;
+    boundary->players[0].board[0].attack_speed = 3.0;
+    boundary->players[0].board[0].max_health = 3000.0;
+    boundary->players[0].board[0].armor = 200.0;
+    boundary->players[0].board[0].magic_resist = 200.0;
+    const auto boundary_projection = project_for_test(*boundary);
+    const auto boundary_carrier = carrier_for_test(*boundary);
     std::vector<double> boundary_carrier_numeric;
     const auto boundary_carrier_projection = project_player(
-        boundary_carrier, 0, 0, catalog, boundary_carrier_numeric);
+        *boundary_carrier, 0, 0, catalog, boundary_carrier_numeric);
     assert(boundary_carrier_projection.sha256 == boundary_projection.sha256);
     assert(boundary_carrier_projection.identity == boundary_projection.identity);
     assert(boundary_carrier_projection.item_state_identity == boundary_projection.item_state_identity);
@@ -409,7 +410,7 @@ int main() {
     assert(close(boundary_projection.numeric[96], 1.0));
     assert(close(boundary_projection.numeric[97], 1.0));
 
-    const auto rejects = [&](AuditSnapshot invalid) {
+    const auto rejects = [&](const AuditSnapshot& invalid) {
         try {
             std::vector<double> numeric;
             (void)project_player(invalid, 0, 0, catalog, numeric);
@@ -418,24 +419,24 @@ int main() {
         }
         return false;
     };
-    auto invalid_item_feature = snapshot;
-    invalid_item_feature.players[0].item_recipe_target_fit[0][0] = 1.01f;
-    assert(rejects(invalid_item_feature));
-    auto non_finite_item_feature = snapshot;
-    non_finite_item_feature.players[0].item_inventory_features[0][0] =
+    auto invalid_item_feature = std::make_unique<AuditSnapshot>(*snapshot);
+    invalid_item_feature->players[0].item_recipe_target_fit[0][0] = 1.01f;
+    assert(rejects(*invalid_item_feature));
+    auto non_finite_item_feature = std::make_unique<AuditSnapshot>(*snapshot);
+    non_finite_item_feature->players[0].item_inventory_features[0][0] =
         std::numeric_limits<float>::quiet_NaN();
-    assert(rejects(non_finite_item_feature));
-    auto duplicate_priority = snapshot;
-    duplicate_priority.players[0].strategic_state.unit_priorities.push_back(
-        duplicate_priority.players[0].strategic_state.unit_priorities.front());
-    assert(rejects(duplicate_priority));
-    auto unavailable_planner_with_rows = snapshot;
-    unavailable_planner_with_rows.players[0].strategic_state.planner_outputs_valid = false;
-    assert(rejects(unavailable_planner_with_rows));
-    auto invalid_anvil = snapshot;
-    invalid_anvil.players[0].pending_anvil = false;
-    invalid_anvil.players[0].pending_anvil_sequence = 5;
-    assert(rejects(invalid_anvil));
+    assert(rejects(*non_finite_item_feature));
+    auto duplicate_priority = std::make_unique<AuditSnapshot>(*snapshot);
+    duplicate_priority->players[0].strategic_state.unit_priorities.push_back(
+        duplicate_priority->players[0].strategic_state.unit_priorities.front());
+    assert(rejects(*duplicate_priority));
+    auto unavailable_planner_with_rows = std::make_unique<AuditSnapshot>(*snapshot);
+    unavailable_planner_with_rows->players[0].strategic_state.planner_outputs_valid = false;
+    assert(rejects(*unavailable_planner_with_rows));
+    auto invalid_anvil = std::make_unique<AuditSnapshot>(*snapshot);
+    invalid_anvil->players[0].pending_anvil = false;
+    invalid_anvil->players[0].pending_anvil_sequence = 5;
+    assert(rejects(*invalid_anvil));
 
     // The process-wide static caches are shared by concurrent lobby workers.
     // Exercise cold and warm lookups concurrently against immutable catalog data.
@@ -451,7 +452,7 @@ int main() {
                 concurrent_trait_ids[worker] =
                     tft::semantic_v8::trait_id("Trait_Concurrent_Test");
                 concurrent_catalog_hashes[worker] =
-                    tft::semantic_v8::item_catalog_fingerprint(snapshot.players[0]);
+                    tft::semantic_v8::item_catalog_fingerprint(snapshot->players[0]);
             }
         });
     }
