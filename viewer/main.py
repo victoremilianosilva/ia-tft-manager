@@ -23,7 +23,9 @@ from viewer.session import ViewerSession, unit_label, ACTION_NAMES, ROOT
 from viewer.composition_plan import summarize_planned_traits, suggest_initial_positions, is_position_misplaced
 from viewer.composition_diagnostics_widget import CompositionDiagnosticsWidget
 from viewer.shadow_projection import shadow_diagnostics, shadow_lineup_entries, shadow_status_text
-from viewer.partitioned_artifacts import read_last_partitioned_jsonl_record
+from viewer.partitioned_artifacts import (
+    read_last_partitioned_jsonl_record, read_partitioned_json_document,
+)
 
 APP_STYLE = """
 QMainWindow, QWidget { background: #0b1020; color: #e5e7eb; font-family: 'Segoe UI'; font-size: 10pt; }
@@ -1207,7 +1209,7 @@ class ViewerWindow(QMainWindow):
         log_text = "Ainda não há arquivo de log individual para esta sessão. Ative 'Salvar logs JSON por jogador' antes de iniciar para registrar o histórico."
         if log_path and log_path.exists():
             try:
-                log_document = json.loads(log_path.read_text(encoding="utf-8"))
+                log_document = read_partitioned_json_document(log_path)
                 entries = log_document.get("entries", [])
                 lines = []
                 for entry in entries[-250:]:
