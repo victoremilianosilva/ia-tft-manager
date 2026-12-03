@@ -556,6 +556,8 @@ def test_raw_shadow_jsonl_partition_is_byte_exact_and_detects_corruption(tmp_pat
     assert len(manifest["parts"]) == 4
     assert base.read_bytes() != original  # compact pointer replaces the monolith
     assert read_partitioned_raw_jsonl(base) == original
+    assert finalize_partitioned_raw_jsonl(base, max_bytes=1024, max_records=1) == manifest
+    assert read_partitioned_raw_jsonl(base) == original
     assert manifest["source_sha256"]
 
     orphan = tmp_path / "composition_diagnostics.deadbeef.part-999999.jsonl"
