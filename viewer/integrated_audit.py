@@ -812,7 +812,7 @@ def build_action_evaluator_decision_audit(
     *,
     match_id: str | None = None,
 ) -> dict:
-    """Reconcile evaluator evidence to PPO actions using exact player/round/step identity.
+    """Reconcile evaluator evidence using exact match/player/round/sequence/composition identity.
 
     A context is never attached to a nearby action. The native per-player
     decision sequence indexes the action, then engine match and global decision
@@ -840,7 +840,7 @@ def build_action_evaluator_decision_audit(
         rnd = _round(context.get("round"))
         player_sequence = context.get("player_decision_sequence")
         context_match = context.get("match_id") or match_id
-        if pid is not None and rnd is not None and isinstance(player_sequence, int):
+        if context_match is not None and pid is not None and rnd is not None and isinstance(player_sequence, int):
             context_key_counts[(context_match, pid, rnd, player_sequence)] += 1
     context_keys = set(context_key_counts)
 
@@ -874,7 +874,7 @@ def build_action_evaluator_decision_audit(
         pid = _player_id(context.get("player_id"))
         rnd = _round(context.get("round"))
         player_sequence = context.get("player_decision_sequence")
-        if pid is None or rnd is None or not isinstance(player_sequence, int):
+        if context_match is None or pid is None or rnd is None or not isinstance(player_sequence, int):
             reconciliation["context_identity_unavailable"] += 1
             status_counts["unavailable"] += 1
             reason_counts["decision_identity_unavailable"] += 1
@@ -958,8 +958,8 @@ def build_action_evaluator_decision_audit(
                             "engine_match_id": context.get("engine_match_id"),
                             "decision_sequence": context.get("decision_sequence"),
                             "player_decision_sequence": context.get("player_decision_sequence"),
-                            "composition_id": diagnostic.get("composition_id") if isinstance(diagnostic, dict) else None,
-                            "composition_version": diagnostic.get("composition_version") if isinstance(diagnostic, dict) else None,
+                            "composition_id": context.get("composition_id"),
+                            "composition_version": context.get("composition_version"),
                         },
                     })
         action_for_record = action or action_candidate
