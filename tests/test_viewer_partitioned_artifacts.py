@@ -6,6 +6,7 @@ from viewer.partitioned_artifacts import (
     PartitionedJsonlWriter,
     read_partitioned_jsonl,
     read_partitioned_text,
+    find_orphaned_partition_files,
     write_partitioned_text,
 )
 
@@ -171,3 +172,16 @@ def test_decision_context_audit_verifies_and_summarizes_partitioned_context(tmp_
     assert metrics["integrity_verified"] is True
     assert metrics["players"]["0"]["decision_count"] == 1
     assert "Contexto exato entregue à IA" in markdown
+
+
+def test_tft_orphaned_generation_is_detectable_without_invalidating_committed_parts(tmp_path):
+    base = tmp_path / "player_1_log.tft"
+    first = write_partitioned_text(
+        base, "header\n", [(1, "first-" + "x" * 1200 + "\n")], max_bytes=1024,
+    )
+    orphan = tmp_path / "player_1_log.g999999.part-000001.tft"
+    orphan.write_text("interrupted generation", encoding="utf-8")
+    assert find_orphaned_partition_files(base) == [orphan.name]
+    assert "first-" in read_partitioned_text(base)
+    assert first["generation"] == 1
+    assert first["sequence_validation"]["gap_count"] == 0
