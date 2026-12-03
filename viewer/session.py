@@ -19,6 +19,7 @@ from cpp_lobby_env import CppTFTLobbyWrapper
 from viewer.player_logs import PlayerJsonLogWriter, _jsonable
 from viewer.partitioned_artifacts import (
     PartitionedJsonlWriter, read_partitioned_text, read_partitioned_json_document,
+    write_session_artifact_manifest,
 )
 from checkpoint_contract import (
     validate_checkpoint_lineage_contract,
@@ -341,6 +342,7 @@ class ViewerSession:
                 "structured_player_log_max_records_per_part": int(os.environ.get("TFT_VIEWER_JSON_MAX_RECORDS", 2000)),
                 "decision_context_file": "decision_context.jsonl",
                 "decision_context_manifest": "decision_context.manifest.json",
+                "artifact_manifest": "viewer_artifacts.manifest.json",
                 "player_log_max_part_bytes": int(os.environ.get("TFT_VIEWER_TFT_MAX_BYTES", 5 * 1024 * 1024)),
                 "player_log_max_records_per_part": int(os.environ.get("TFT_VIEWER_TFT_MAX_RECORDS", 2000)),
                 "decision_context_max_part_bytes": int(os.environ.get("TFT_VIEWER_CONTEXT_MAX_BYTES", 2 * 1024 * 1024)),
@@ -972,6 +974,8 @@ class ViewerSession:
         if self._decision_context_writer is not None:
             self._decision_context_writer.close()
             self._decision_context_writer = None
+        if self._session_dir is not None:
+            write_session_artifact_manifest(self._session_dir)
 
     def load_replay(self, path: str | Path):
         source = Path(path).expanduser().resolve()
