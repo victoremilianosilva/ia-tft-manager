@@ -8,6 +8,8 @@ from viewer.integrated_audit import (
     format_action_evaluator_decision_audit,
     build_economic_controller_decision_audit,
     format_economic_controller_decision_audit,
+    build_strategic_planner_decision_audit,
+    format_strategic_planner_decision_audit,
 )
 from viewer.session import _shadow_evaluator_context_for_decision
 from viewer.partitioned_artifacts import PartitionedJsonlWriter
@@ -187,3 +189,19 @@ def test_economic_controller_decision_audit_is_published_in_consolidated_main_re
     assert any("# Economic Controller — auditoria por decisão" in body for body in chapters)
     assert any("not_evaluated" in body for body in chapters)
 
+
+
+def test_strategic_planner_audit_is_published_as_a_consolidated_chapter():
+    planner_audit = build_strategic_planner_decision_audit([], {"records": []})
+    consolidated = build_consolidated_quality_audit({
+        "audit_strategic_planner.md": format_strategic_planner_decision_audit(planner_audit),
+        "audit_sessao_integrado.md": "# Auditoria integrada\\n\\nStrategic Planner por decisão.",
+    })
+    index = consolidated["audit_qualidade_partida.md"]
+    chapters = [
+        body for name, body in consolidated.items()
+        if name.startswith("audit_qualidade_partida_capitulo_")
+    ]
+    assert "Strategic Planner" in index
+    assert any("# Strategic Planner — auditoria por decisão" in body for body in chapters)
+    assert any("Nenhum payload strategic_planner_decision" in body for body in chapters)
