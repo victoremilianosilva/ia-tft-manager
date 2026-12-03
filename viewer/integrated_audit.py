@@ -832,12 +832,25 @@ def build_action_evaluator_decision_audit(
             continue
         actions_by_identity[(event_match, pid, rnd, player_sequence)].append(event)
 
+    context_key_counts: Counter[tuple[str | None, int, int, int]] = Counter()
+    for context in decision_context_records or []:
+        if not isinstance(context, dict):
+            continue
+        pid = _player_id(context.get("player_id"))
+        rnd = _round(context.get("round"))
+        player_sequence = context.get("player_decision_sequence")
+        context_match = context.get("match_id") or match_id
+        if pid is not None and rnd is not None and isinstance(player_sequence, int):
+            context_key_counts[(context_match, pid, rnd, player_sequence)] += 1
+    context_keys = set(context_key_counts)
+
     records = []
     matched_action_keys = set()
     status_counts: Counter[str] = Counter()
     reason_counts: Counter[str] = Counter()
     reconciliation = Counter({
         "context_identity_unavailable": 0,
+        "ambiguous_context_identity": 0,
         "ambiguous_action_identity": 0,
         "action_context_identity_mismatch": 0,
         "action_context_identity_unavailable": 0,
@@ -902,7 +915,10 @@ def build_action_evaluator_decision_audit(
         action_candidate = matches[0] if len(matches) == 1 else None
         action = None
         action_match_status = "unavailable"
-        if len(matches) > 1:
+        if context_key_counts.get(key, 0) > 1:
+            reconciliation["ambiguous_context_identity"] += 1
+            action_match_status = "ambiguous_context"
+        elif len(matches) > 1:
             action_match_status = "ambiguous"
             reconciliation["ambiguous_action_identity"] += 1
         elif action_candidate is None:
@@ -912,14 +928,8 @@ def build_action_evaluator_decision_audit(
                 (context.get("engine_match_id"), action_candidate.get("engine_match_id")),
                 (context.get("decision_sequence"), action_candidate.get("decision_sequence")),
                 (context.get("player_decision_sequence"), action_candidate.get("player_decision_sequence")),
-                (
-                    diagnostic.get("composition_id") if isinstance(diagnostic, dict) else None,
-                    action_candidate.get("composition_id"),
-                ),
-                (
-                    diagnostic.get("composition_version") if isinstance(diagnostic, dict) else None,
-                    action_candidate.get("composition_version"),
-                ),
+                (context.get("composition_id"), action_candidate.get("composition_id")),
+                (context.get("composition_version"), action_candidate.get("composition_version")),
             )
             if any(left is None or right is None for left, right in action_identity_pairs):
                 action_match_status = "identity_unavailable"
@@ -1003,7 +1013,15 @@ def build_action_evaluator_decision_audit(
 
     action_count = len(action_events)
     matched_action_count = len(matched_action_keys)
-    reconciliation["action_without_context"] = max(0, action_count - matched_action_count)
+    reconciliation["action_without_context"] = sum(
+        1 for event in action_events
+        if (
+            (event.get("match_id") or match_id),
+            _player_id(event.get("player_id", event.get("player"))),
+            _round(event.get("round")),
+            event.get("player_decision_sequence"),
+        ) not in context_keys
+    )
     reconciliation["action_identity_unavailable"] = len(unindexed_actions)
     for event in action_events:
         pid = _player_id(event.get("player_id", event.get("player")))
@@ -1020,15 +1038,15 @@ def build_action_evaluator_decision_audit(
         source = legal.get("action_source") if isinstance(legal, dict) else None
         if source == "forced_or_fallback":
             reconciliation["forced_or_fallback_actions"] += 1
-            if key not in matched_action_keys:
+            if key not in context_keys:
                 reconciliation["forced_or_fallback_without_context"] += 1
         elif source == "policy":
             reconciliation["policy_actions"] += 1
-            if key not in matched_action_keys:
+            if key not in context_keys:
                 reconciliation["policy_action_without_context"] += 1
         else:
             reconciliation["action_source_unavailable"] += 1
-            if key not in matched_action_keys:
+            if key not in context_keys:
                 reconciliation["action_without_context_source_unknown"] += 1
     return {
         "schema_version": 1,
