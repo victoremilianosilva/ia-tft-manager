@@ -577,10 +577,9 @@ def find_orphaned_jsonl_parts(manifest_path: str | Path) -> list[str]:
     stem = manifest.get("stream", "decision_context.jsonl")
     suffix = Path(stem).suffix or ".jsonl"
     prefix = Path(stem).stem
-    return sorted(
-        path.name for path in manifest_file.parent.glob(f"{prefix}.part-*{suffix}")
-        if path.name not in referenced
-    )
+    candidates = set(manifest_file.parent.glob(f"{prefix}.part-*{suffix}"))
+    candidates.update(manifest_file.parent.glob(f"{prefix}.*.part-*{suffix}"))
+    return sorted(path.name for path in candidates if path.name not in referenced)
 
 
 def read_last_partitioned_jsonl_record(
