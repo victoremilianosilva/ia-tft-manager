@@ -151,9 +151,9 @@ def write_partitioned_text(
             "record_count": len(group),
             "size_bytes": len(payload),
             "sha256": _sha256(payload),
-            "oversized_record": any(
-                len(record.encode("utf-8")) > max_bytes for _, record in group
-            ),
+            "oversized_record": (
+                len(payload) > max_bytes and len(group) <= 1
+            ) or any(len(record.encode("utf-8")) > max_bytes for _, record in group),
         })
 
     manifest = {
@@ -219,10 +219,12 @@ class PartitionedJsonlWriter:
     def _open_part(self):
         index = len(self.parts) + 1
         path = self._part_path(index)
+        if not path.exists():
+            _atomic_write(path, b"")
         self.parts.append({
             "index": index, "path": path.name, "record_count": 0,
-            "size_bytes": path.stat().st_size if path.exists() else 0,
-            "sha256": _sha256(path.read_bytes()) if path.exists() else _sha256(b""),
+            "size_bytes": path.stat().st_size,
+            "sha256": _sha256(path.read_bytes()),
             "first_sequence": None, "last_sequence": None,
             "oversized_record": False,
         })
