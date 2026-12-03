@@ -135,20 +135,27 @@ def _shadow(event: dict) -> dict | None:
 
 
 def _economic_controller_available(event: dict, composition: dict | None = None) -> bool:
-    payload = event.get("economic_diagnostics")
-    if isinstance(payload, dict) and payload:
-        return True
+    """Detect controller execution evidence, not generic action economy telemetry."""
     for state in (event.get("state_after"), event.get("state_before")):
-        if isinstance(state, dict) and any(k in state for k in ("economic_controller", "economic_decision", "economic_diagnostics")):
+        if not isinstance(state, dict):
+            continue
+        legacy = state.get("shadow_planning") or {}
+        if isinstance(legacy, dict) and legacy.get("economic_posture_name") is not None:
+            return True
+        controller = state.get("economic_controller") or state.get("economic_decision")
+        if isinstance(controller, dict) and controller:
             return True
     if composition:
         bridge = composition.get("context_bridge") or {}
         recommended = bridge.get("recommended") or {} if isinstance(bridge, dict) else {}
         posture = recommended.get("economic_posture") or {} if isinstance(recommended, dict) else {}
-        if not isinstance(posture, dict):
-            posture = {}
-        quality = str(posture.get("quality") or "").lower()
-        return posture.get("value") is not None and quality in ("valid", "partial")
+        if isinstance(posture, dict):
+            # The source is emitted even when evidence is insufficient and value=null.
+            if posture.get("source") == "EconomicController":
+                return True
+            quality = str(posture.get("quality") or "").lower()
+            if posture.get("value") is not None and quality in ("valid", "partial"):
+                return True
     return False
 
 
