@@ -14,7 +14,7 @@ def test_defaults_are_valid_and_exposed():
     assert config.lobby_workers == 0
     assert config.device == "cpu"
     assert config.seed == 42
-    assert config.checkpoint_path == "checkpoints/native_ppo/seed_42.pt"
+    assert config.checkpoint_path == "native_ppo_checkpoint.pt"
 
 
 def test_environment_overrides_major_parameters(monkeypatch):
