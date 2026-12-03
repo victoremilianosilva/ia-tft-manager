@@ -890,10 +890,31 @@ def validate_session_artifact_manifest(
             raise ValueError("Estado terminal inválido no manifesto raiz da sessão.")
         if termination.get("status") == "completed" and termination.get("reason") != "engine_finished":
             raise ValueError("Partida marcada como concluída sem confirmação do Engine.")
+    artifacts = manifest.get("artifacts", [])
+    indexed_names = {str(item.get("name")) for item in artifacts}
+    required_if_present = [
+        *(f"player_{number}_log.{suffix}" for number in range(1, 9) for suffix in ("tft", "json")),
+        "metadata.json", "composition_diagnostics.jsonl", "strategic_direction_pivot.jsonl",
+        "decision_context.jsonl",
+    ]
+    unindexed = [
+        name for name in required_if_present
+        if (path.parent / name).is_file() and name not in indexed_names
+    ]
+    if unindexed:
+        raise ValueError(
+            "Artefatos produzidos não indexados no manifesto da sessão: "
+            + ", ".join(sorted(unindexed))
+        )
+    if int(manifest.get("artifact_count", -1)) != len(artifacts):
+        raise ValueError("Quantidade de artefatos divergente no manifesto raiz.")
+    if int(manifest.get("orphaned_part_count", 0)) != 0:
+        raise ValueError("Manifesto da sessão contém partes órfãs não publicáveis.")
+
     total_bytes = 0
     total_parts = 0
     total_records = 0
-    for artifact in manifest.get("artifacts", []):
+    for artifact in artifacts:
         artifact_manifest = artifact.get("manifest")
         if artifact_manifest:
             manifest_file = path.parent / artifact_manifest
@@ -919,3 +940,38 @@ def validate_session_artifact_manifest(
     if total_records != int(manifest.get("record_count", -1)):
         raise ValueError("Quantidade de registros divergente no manifesto raiz.")
     return manifest
+
+
+def session_artifact_publication_paths(manifest_path: str | Path) -> set[str]:
+    """Return every repository-relative file that must exist in the Git tree."""
+    path = Path(manifest_path).resolve()
+    manifest = validate_session_artifact_manifest(path)
+    expected = {path.name}
+    for artifact in manifest.get("artifacts", []):
+        if artifact.get("manifest"):
+            expected.add(str(artifact["manifest"]))
+        for part in artifact.get("parts", []):
+            expected.add(str(part["path"]))
+    return {str((path.parent / item).resolve().relative_to(path.parent.parent.resolve())) for item in expected}
+
+
+def validate_session_artifact_publication(
+    manifest_path: str | Path,
+    tracked_paths: Iterable[str],
+) -> dict[str, Any]:
+    """Compare local manifest closure with the paths actually present in a Git tree."""
+    path = Path(manifest_path).resolve()
+    expected = session_artifact_publication_paths(path)
+    tracked = {str(item).replace("\\\\", "/").removeprefix("./") for item in tracked_paths}
+    missing = sorted(expected - tracked)
+    if missing:
+        raise ValueError(
+            "Sessão não reproduzível no Git: arquivos do manifesto ausentes da árvore versionada: "
+            + ", ".join(missing)
+        )
+    return {
+        "status": "reproducible_in_git",
+        "expected_path_count": len(expected),
+        "tracked_path_count": len(expected & tracked),
+        "missing_paths": [],
+    }
