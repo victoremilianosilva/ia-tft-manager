@@ -1519,13 +1519,34 @@ int main(int argc, char** argv) {
                 " active_version=" + std::to_string(native_pivot_state.active_composition_version) +
                 " pivot_identity=" + native_pivot_state.pivot_candidate_identity +
                 " pivot_target=" + native_pivot_state.pivot_target_composition_identity);
-        require(native_pivot_state.pivot_source_composition_version > 0 &&
-                    native_pivot_state.pivot_source_composition_version ==
-                        native_pivot_state.active_composition_version,
+        const auto source_version_marker =
+            native_pivot_state.pivot_generation_diagnostic_for_diagnostics.find(
+                ";source_version=");
+        require(source_version_marker != std::string::npos,
+                "Diagnostico do pivot nativo nao preservou a versao da composicao de origem: " +
+                    native_pivot_state.pivot_generation_diagnostic_for_diagnostics);
+        const auto source_version_start =
+            source_version_marker + std::string(";source_version=").size();
+        const auto source_version_end =
+            native_pivot_state.pivot_generation_diagnostic_for_diagnostics.find(
+                ';', source_version_start);
+        const auto source_version_text =
+            native_pivot_state.pivot_generation_diagnostic_for_diagnostics.substr(
+                source_version_start,
+                source_version_end == std::string::npos
+                    ? std::string::npos : source_version_end - source_version_start);
+        const auto pivot_source_version = static_cast<std::uint64_t>(
+            std::stoull(source_version_text));
+        const auto expected_active_version = native_pivot_committed
+            ? pivot_source_version + 1
+            : pivot_source_version;
+        require(pivot_source_version > 0 &&
+                    native_pivot_state.active_composition_version == expected_active_version,
                 "Proposta de pivot nativa perdeu a identidade/versionamento da origem: source_version=" +
-                    std::to_string(native_pivot_state.pivot_source_composition_version) +
+                    std::to_string(pivot_source_version) +
                     " active_version=" +
-                    std::to_string(native_pivot_state.active_composition_version));
+                    std::to_string(native_pivot_state.active_composition_version) +
+                    " committed=" + std::to_string(native_pivot_committed));
 
 #ifdef _WIN32
         _putenv_s("TFT_COMPOSITION_INTELLIGENCE_SHADOW", "1");
