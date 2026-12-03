@@ -524,7 +524,9 @@ def test_action_evaluator_audit_keeps_missing_context_and_ambiguous_actions_unav
     assert audit["matched_action_count"] == 0
     assert audit["reconciliation"]["ambiguous_action_identity"] == 1
     assert audit["reconciliation"]["inference_without_action"] == 0
-    assert audit["reconciliation"]["action_without_context"] == 3
+    # Two duplicate actions share a context identity, so they are ambiguous,
+    # not actions with no context. Only the forced action has no context.
+    assert audit["reconciliation"]["action_without_context"] == 1
     assert audit["reconciliation"]["action_identity_unavailable"] == 1
     assert audit["reconciliation"]["forced_or_fallback_without_context"] == 1
 
@@ -593,3 +595,34 @@ def test_action_evaluator_audit_rejects_action_with_mismatched_composition_versi
     assert audit["matched_action_count"] == 0
     assert audit["reconciliation"]["action_context_identity_mismatch"] == 1
     assert audit["records"][0]["action_match_status"] == "identity_mismatch"
+
+
+
+def test_action_context_is_not_counted_as_missing_when_evaluator_is_unavailable():
+    context = {
+        "match_id": "match-a", "player_id": 0, "round": 3,
+        "player_decision_sequence": 12,
+        "decision_sequence": 120, "engine_match_id": 42,
+        "composition_id": "comp-a", "composition_version": 7,
+        "shadow_evaluator_at_decision": {
+            "status": "unavailable", "reason": "shadow_snapshot_unavailable",
+        },
+    }
+    action = _decision()
+    action.update({
+        "match_id": "match-a", "step": 12,
+        "player_decision_sequence": 12, "decision_sequence": 120,
+        "engine_match_id": 42, "composition_id": "comp-a",
+        "composition_version": 7,
+        "legal_action_audit": {"action_source": "policy"},
+    })
+
+    audit = build_action_evaluator_decision_audit(
+        [context], [action], match_id="match-a"
+    )
+
+    assert audit["matched_action_count"] == 1
+    assert audit["evaluator_status_counts"] == {"unavailable": 1}
+    assert audit["reconciliation"]["action_without_context"] == 0
+    assert audit["reconciliation"]["policy_action_without_context"] == 0
+    assert audit["reconciliation"]["evaluator_available_for_action"] == 0
