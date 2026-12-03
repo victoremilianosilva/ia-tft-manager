@@ -146,7 +146,14 @@ def test_writes_only_tft_logs_per_player_and_keeps_structured_diagnostics_in_mem
         before=before,
         after=after,
         actions=actions,
-        diagnostics=[{"action_name": "MOVE_BENCH", "value_estimate": 0.3} for _ in range(8)],
+        diagnostics=[
+            {
+                "action_name": "MOVE_BENCH", "value_estimate": 0.3,
+                "decision_sequence": 101, "player_decision_sequence": 11,
+                "engine_match_id": 7,
+            } if player_id == 0 else {"action_name": "MOVE_BENCH", "value_estimate": 0.3}
+            for player_id in range(8)
+        ],
         rewards=[0.05] * 8,
         info=_empty_info(events=["ECONOMIC_ACTION player 0 action_cost=0 sale_proceeds=0 gold_before=10 gold_after=10 interest_before=1 interest_after=1 level_before=2 level_after=2 xp_before=0 xp_after=0"]),
         step=1,
@@ -194,6 +201,9 @@ def test_writes_only_tft_logs_per_player_and_keeps_structured_diagnostics_in_mem
     assert "MOVE Bench -> Board" in action_entry["text"]
     assert "Briar (i:2.0)" in action_entry["text"]
     assert action_entry["payload"]["state_after"]["board"][0]["name"] == "Briar"
+    assert action_entry["payload"]["player_decision_sequence"] == 11
+    assert action_entry["payload"]["decision_sequence"] == 101
+    assert action_entry["payload"]["engine_match_id"] == 7
     economics = action_entry["payload"]["economic_diagnostics"]
     assert economics["gold_before"] == 10
     assert economics["gold_after"] == 10  # action-time balance, before round income
