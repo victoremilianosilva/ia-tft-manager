@@ -67,6 +67,8 @@ def test_diagnostics_do_not_change_deterministic_actions_or_values():
         for item in player:
             assert abs(sum(item["probabilities"]) - 1.0) < 1e-5
             assert 0.0 <= item["selected_probability"] <= 1.0
+            assert len(item["logits"]) == len(item["probabilities"])
+            assert all(isinstance(value, float) for value in item["logits"])
             assert len(item["top_choices"]) == 3
 
 
