@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "format": "tft_player_json_partitions",
+  "generation": 37,
+  "match_id": "1b270c6d-d62f-4cf8-aff2-e8f3c160adaa",
+  "player_id": 5,
+  "record_count": 392,
+  "entry_count": 391,
+  "size_bytes": 14061202,
+  "max_part_bytes": 5242880,
+  "max_records_per_part": 2000,
+  "parts": [
+    {
+      "index": 1,
+      "path": "player_6_log.g000037.part-000001.jsonl",
+      "record_count": 142,
+      "entry_count": 141,
+      "size_bytes": 5241911,
+      "sha256": "af9c5a4212728d1db838dcacab4051b447ee6386b2ee9dd99a56850b0b7f2fbf",
+      "oversized_record": false
+    },
+    {
+      "index": 2,
+      "path": "player_6_log.g000037.part-000002.jsonl",
+      "record_count": 142,
+      "entry_count": 142,
+      "size_bytes": 5166757,
+      "sha256": "e9c9b99349d1bec24424cc4d88966dcffadf56b25495a064fb6399e55f76ff32",
+      "oversized_record": false
+    },
+    {
+      "index": 3,
+      "path": "player_6_log.g000037.part-000003.jsonl",
+      "record_count": 108,
+      "entry_count": 108,
+      "size_bytes": 3652534,
+      "sha256": "9e19f730c353696bec94155c3acf517e5b3c0cd638aa28971be552f438270b13",
+      "oversized_record": false
+    }
+  ]
+}

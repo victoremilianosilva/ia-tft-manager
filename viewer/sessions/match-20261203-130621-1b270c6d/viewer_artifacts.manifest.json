@@ -1,0 +1,1894 @@
+{
+  "schema_version": 1,
+  "format": "viewer_session_artifacts",
+  "session_id": "1b270c6d-d62f-4cf8-aff2-e8f3c160adaa",
+  "created_at": "2026-12-03T16:30:51.498740+00:00",
+  "artifact_count": 17,
+  "part_count": 187,
+  "record_count": 3761,
+  "payload_size_bytes": 383204164,
+  "orphaned_part_count": 0,
+  "orphaned_parts": [],
+  "artifacts": [
+    {
+      "name": "player_1_log.tft",
+      "format": "tft_player_text",
+      "complete": true,
+      "partitioned": false,
+      "record_count": null,
+      "part_count": 1,
+      "size_bytes": 127169,
+      "sha256": "7333e70ae9ff4bf6009a5425232c07fa6e1dbd40358a24ff7e6b2ada3c3ecc75",
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_1_log.tft",
+          "size_bytes": 127169,
+          "sha256": "7333e70ae9ff4bf6009a5425232c07fa6e1dbd40358a24ff7e6b2ada3c3ecc75",
+          "record_count": null
+        }
+      ]
+    },
+    {
+      "name": "player_1_log.json",
+      "format": "tft_player_structured_json",
+      "partitioned": true,
+      "complete": true,
+      "manifest": "player_1_log.json.manifest.json",
+      "manifest_sha256": "5d55a77d6913a03f6326da3a1e23e6393378045acb46c349fda957dd1a9f6628",
+      "record_count": 389,
+      "part_count": 3,
+      "size_bytes": 13824334,
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_1_log.g000038.part-000001.jsonl",
+          "size_bytes": 5161327,
+          "sha256": "341dad47972c9e2f57de62fce56bf28f28da8387761cac5a657022c56bfbb8a2",
+          "record_count": 125,
+          "first_sequence": null,
+          "last_sequence": null
+        },
+        {
+          "index": 2,
+          "path": "player_1_log.g000038.part-000002.jsonl",
+          "size_bytes": 5231088,
+          "sha256": "e95bd425e6c2561b03c86fdd920485d0dc4459d8af710520811b9bd5da32cfea",
+          "record_count": 145,
+          "first_sequence": null,
+          "last_sequence": null
+        },
+        {
+          "index": 3,
+          "path": "player_1_log.g000038.part-000003.jsonl",
+          "size_bytes": 3431919,
+          "sha256": "54de377b2d9e07e415a726129f99e6f59c7a61a7566055b70e82f96a0c6cdf02",
+          "record_count": 119,
+          "first_sequence": null,
+          "last_sequence": null
+        }
+      ]
+    },
+    {
+      "name": "player_2_log.tft",
+      "format": "tft_player_text",
+      "complete": true,
+      "partitioned": false,
+      "record_count": null,
+      "part_count": 1,
+      "size_bytes": 130777,
+      "sha256": "d4b313e4dd461c2e10dc89b4eb95b1d8d78605c06267776f4bcdb13a5f59451a",
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_2_log.tft",
+          "size_bytes": 130777,
+          "sha256": "d4b313e4dd461c2e10dc89b4eb95b1d8d78605c06267776f4bcdb13a5f59451a",
+          "record_count": null
+        }
+      ]
+    },
+    {
+      "name": "player_2_log.json",
+      "format": "tft_player_structured_json",
+      "partitioned": true,
+      "complete": true,
+      "manifest": "player_2_log.json.manifest.json",
+      "manifest_sha256": "749c39fbe1bbbe14d808d6515893cd4830692b3caa2538d5ddf28ec7e5ffeac2",
+      "record_count": 388,
+      "part_count": 3,
+      "size_bytes": 13791945,
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_2_log.g000038.part-000001.jsonl",
+          "size_bytes": 5150803,
+          "sha256": "e6ffe9fa13dbea9593778946aa23d8d8f80dffbacf1e5b516b2f864c9dbac736",
+          "record_count": 119,
+          "first_sequence": null,
+          "last_sequence": null
+        },
+        {
+          "index": 2,
+          "path": "player_2_log.g000038.part-000002.jsonl",
+          "size_bytes": 5112386,
+          "sha256": "7e59efea6f765d0b4c75d364cbb20636c5753f40264ad0f4b180bc38b5db15dc",
+          "record_count": 143,
+          "first_sequence": null,
+          "last_sequence": null
+        },
+        {
+          "index": 3,
+          "path": "player_2_log.g000038.part-000003.jsonl",
+          "size_bytes": 3528756,
+          "sha256": "40efeb356df6433a7f555ef7530cb33bfb873bd5d9d171f9550bafe40beae7b4",
+          "record_count": 126,
+          "first_sequence": null,
+          "last_sequence": null
+        }
+      ]
+    },
+    {
+      "name": "player_3_log.tft",
+      "format": "tft_player_text",
+      "complete": true,
+      "partitioned": false,
+      "record_count": null,
+      "part_count": 1,
+      "size_bytes": 112618,
+      "sha256": "46f294d7860a9038177124f6ea2ba8637fbab6af9129a3a0671d60ad5934326f",
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_3_log.tft",
+          "size_bytes": 112618,
+          "sha256": "46f294d7860a9038177124f6ea2ba8637fbab6af9129a3a0671d60ad5934326f",
+          "record_count": null
+        }
+      ]
+    },
+    {
+      "name": "player_3_log.json",
+      "format": "tft_player_structured_json",
+      "partitioned": true,
+      "complete": true,
+      "manifest": "player_3_log.json.manifest.json",
+      "manifest_sha256": "3463534c3852f70f423092ba48618233c89abffdc34b459aacdcafdd6340977c",
+      "record_count": 384,
+      "part_count": 3,
+      "size_bytes": 13100268,
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_3_log.g000038.part-000001.jsonl",
+          "size_bytes": 5152152,
+          "sha256": "2779da43c3802ac8d5df4265ef53d167b757f890e6e7dbc9a7d6844c7b2dbb1e",
+          "record_count": 126,
+          "first_sequence": null,
+          "last_sequence": null
+        },
+        {
+          "index": 2,
+          "path": "player_3_log.g000038.part-000002.jsonl",
+          "size_bytes": 5157603,
+          "sha256": "ff060c11e0c008b4d5f9c87fa21f27157a8cc94d83bf6fd08bbb1043954d68bc",
+          "record_count": 144,
+          "first_sequence": null,
+          "last_sequence": null
+        },
+        {
+          "index": 3,
+          "path": "player_3_log.g000038.part-000003.jsonl",
+          "size_bytes": 2790513,
+          "sha256": "ffeca9d6c0fb5da682374de626926c643ac690b8046d0cc6ad0266c033da7b7d",
+          "record_count": 114,
+          "first_sequence": null,
+          "last_sequence": null
+        }
+      ]
+    },
+    {
+      "name": "player_4_log.tft",
+      "format": "tft_player_text",
+      "complete": true,
+      "partitioned": false,
+      "record_count": null,
+      "part_count": 1,
+      "size_bytes": 137946,
+      "sha256": "7a545cf68ca6265a5407c3ccdd260312fb2ec842ef529a5ba310fbcd1a31c8c8",
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_4_log.tft",
+          "size_bytes": 137946,
+          "sha256": "7a545cf68ca6265a5407c3ccdd260312fb2ec842ef529a5ba310fbcd1a31c8c8",
+          "record_count": null
+        }
+      ]
+    },
+    {
+      "name": "player_4_log.json",
+      "format": "tft_player_structured_json",
+      "partitioned": true,
+      "complete": true,
+      "manifest": "player_4_log.json.manifest.json",
+      "manifest_sha256": "18c01c4c31f791bd71e2d9a9e3d617312a6201e9e6ccea61a9cc58a0702a81d0",
+      "record_count": 388,
+      "part_count": 3,
+      "size_bytes": 13583000,
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_4_log.g000037.part-000001.jsonl",
+          "size_bytes": 5227826,
+          "sha256": "31e2d658ca7d256fc636d79db943492d419a0fd3f97544b20086924f15fafd19",
+          "record_count": 137,
+          "first_sequence": null,
+          "last_sequence": null
+        },
+        {
+          "index": 2,
+          "path": "player_4_log.g000037.part-000002.jsonl",
+          "size_bytes": 5219490,
+          "sha256": "d5a10e32609bb6d42a09cdef6d2ffc73e9a2a83b5f9d7c1114613ff6c1ef3044",
+          "record_count": 153,
+          "first_sequence": null,
+          "last_sequence": null
+        },
+        {
+          "index": 3,
+          "path": "player_4_log.g000037.part-000003.jsonl",
+          "size_bytes": 3135684,
+          "sha256": "f625ff942a4e0709535c307a7652be28205912b3ef6b20002676450d4b688fc9",
+          "record_count": 98,
+          "first_sequence": null,
+          "last_sequence": null
+        }
+      ]
+    },
+    {
+      "name": "player_5_log.tft",
+      "format": "tft_player_text",
+      "complete": true,
+      "partitioned": false,
+      "record_count": null,
+      "part_count": 1,
+      "size_bytes": 134191,
+      "sha256": "40da61f09da9a8286a7755438f73fb39e12b29e9fd6f8dd15a2948c8280eca03",
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_5_log.tft",
+          "size_bytes": 134191,
+          "sha256": "40da61f09da9a8286a7755438f73fb39e12b29e9fd6f8dd15a2948c8280eca03",
+          "record_count": null
+        }
+      ]
+    },
+    {
+      "name": "player_5_log.json",
+      "format": "tft_player_structured_json",
+      "partitioned": true,
+      "complete": true,
+      "manifest": "player_5_log.json.manifest.json",
+      "manifest_sha256": "3ba4ff15deb3bbec53c8b4d9f2957307275f30eb69330f8870560c7afbbf67a1",
+      "record_count": 397,
+      "part_count": 3,
+      "size_bytes": 15066352,
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_5_log.g000038.part-000001.jsonl",
+          "size_bytes": 5239530,
+          "sha256": "0a61d8047c182d2fd0b9d10e96c6e6225a46a00d9e7af3d255920dec9354f6a3",
+          "record_count": 120,
+          "first_sequence": null,
+          "last_sequence": null
+        },
+        {
+          "index": 2,
+          "path": "player_5_log.g000038.part-000002.jsonl",
+          "size_bytes": 5161444,
+          "sha256": "29d8ba43de444e314006b902dab28cd2b8972fc19aea0f461a708bf25f4a1c8d",
+          "record_count": 143,
+          "first_sequence": null,
+          "last_sequence": null
+        },
+        {
+          "index": 3,
+          "path": "player_5_log.g000038.part-000003.jsonl",
+          "size_bytes": 4665378,
+          "sha256": "86c58f4b58c8103358a3020cafa3476a7dec3862ddeb48e073c9a9b6fba40ce4",
+          "record_count": 134,
+          "first_sequence": null,
+          "last_sequence": null
+        }
+      ]
+    },
+    {
+      "name": "player_6_log.tft",
+      "format": "tft_player_text",
+      "complete": true,
+      "partitioned": false,
+      "record_count": null,
+      "part_count": 1,
+      "size_bytes": 139540,
+      "sha256": "68ee2346b7c763559458b9e2457fbada68006d8114e82caa3c6904f1e436556e",
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_6_log.tft",
+          "size_bytes": 139540,
+          "sha256": "68ee2346b7c763559458b9e2457fbada68006d8114e82caa3c6904f1e436556e",
+          "record_count": null
+        }
+      ]
+    },
+    {
+      "name": "player_6_log.json",
+      "format": "tft_player_structured_json",
+      "partitioned": true,
+      "complete": true,
+      "manifest": "player_6_log.json.manifest.json",
+      "manifest_sha256": "acb09296404a69bfe4587f3ae18be7ebae2477c18a8ddad308789cd570419b04",
+      "record_count": 391,
+      "part_count": 3,
+      "size_bytes": 14061202,
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_6_log.g000037.part-000001.jsonl",
+          "size_bytes": 5241911,
+          "sha256": "af9c5a4212728d1db838dcacab4051b447ee6386b2ee9dd99a56850b0b7f2fbf",
+          "record_count": 141,
+          "first_sequence": null,
+          "last_sequence": null
+        },
+        {
+          "index": 2,
+          "path": "player_6_log.g000037.part-000002.jsonl",
+          "size_bytes": 5166757,
+          "sha256": "e9c9b99349d1bec24424cc4d88966dcffadf56b25495a064fb6399e55f76ff32",
+          "record_count": 142,
+          "first_sequence": null,
+          "last_sequence": null
+        },
+        {
+          "index": 3,
+          "path": "player_6_log.g000037.part-000003.jsonl",
+          "size_bytes": 3652534,
+          "sha256": "9e19f730c353696bec94155c3acf517e5b3c0cd638aa28971be552f438270b13",
+          "record_count": 108,
+          "first_sequence": null,
+          "last_sequence": null
+        }
+      ]
+    },
+    {
+      "name": "player_7_log.tft",
+      "format": "tft_player_text",
+      "complete": true,
+      "partitioned": false,
+      "record_count": null,
+      "part_count": 1,
+      "size_bytes": 134508,
+      "sha256": "50fc24b1799c2d05476083becdc71e423deea976dff3fbecad00ca30502b9a85",
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_7_log.tft",
+          "size_bytes": 134508,
+          "sha256": "50fc24b1799c2d05476083becdc71e423deea976dff3fbecad00ca30502b9a85",
+          "record_count": null
+        }
+      ]
+    },
+    {
+      "name": "player_7_log.json",
+      "format": "tft_player_structured_json",
+      "partitioned": true,
+      "complete": true,
+      "manifest": "player_7_log.json.manifest.json",
+      "manifest_sha256": "365f2ac2f76e23ffc50ef61c17e6cdc9b26299106ac90c1368443190f6fc7f5c",
+      "record_count": 386,
+      "part_count": 3,
+      "size_bytes": 13714145,
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_7_log.g000038.part-000001.jsonl",
+          "size_bytes": 5241238,
+          "sha256": "835fef40c367200ea2ae7fd793336f3f5ea068340deeb1fa4bb831bb0d15f698",
+          "record_count": 125,
+          "first_sequence": null,
+          "last_sequence": null
+        },
+        {
+          "index": 2,
+          "path": "player_7_log.g000038.part-000002.jsonl",
+          "size_bytes": 5150178,
+          "sha256": "333ce8c4fc78ed4d0c9d43d6326398b54f8470c3622d5ab18e5c6a2a94c4a587",
+          "record_count": 144,
+          "first_sequence": null,
+          "last_sequence": null
+        },
+        {
+          "index": 3,
+          "path": "player_7_log.g000038.part-000003.jsonl",
+          "size_bytes": 3322729,
+          "sha256": "3e54402ce8a5e83a5fe85b6cfe4bb998e5a8af4ec00ddde3017c3f13737644e3",
+          "record_count": 117,
+          "first_sequence": null,
+          "last_sequence": null
+        }
+      ]
+    },
+    {
+      "name": "player_8_log.tft",
+      "format": "tft_player_text",
+      "complete": true,
+      "partitioned": false,
+      "record_count": null,
+      "part_count": 1,
+      "size_bytes": 133585,
+      "sha256": "03d3d19758e0bde4c54b62e803feb4b90e90a0c642e09971b75fbbade42d8857",
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_8_log.tft",
+          "size_bytes": 133585,
+          "sha256": "03d3d19758e0bde4c54b62e803feb4b90e90a0c642e09971b75fbbade42d8857",
+          "record_count": null
+        }
+      ]
+    },
+    {
+      "name": "player_8_log.json",
+      "format": "tft_player_structured_json",
+      "partitioned": true,
+      "complete": true,
+      "manifest": "player_8_log.json.manifest.json",
+      "manifest_sha256": "45909265a5ee74fb7906f54257559f5021142f79b7b7a9e539eb9e11dde409d2",
+      "record_count": 383,
+      "part_count": 3,
+      "size_bytes": 13307683,
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_8_log.g000038.part-000001.jsonl",
+          "size_bytes": 5224915,
+          "sha256": "f115827c07462d0b154a5ae824c3c97d2c503144d3534ca5f351589df2cd2470",
+          "record_count": 135,
+          "first_sequence": null,
+          "last_sequence": null
+        },
+        {
+          "index": 2,
+          "path": "player_8_log.g000038.part-000002.jsonl",
+          "size_bytes": 5186836,
+          "sha256": "276f5bb28bc073d5b78e2f7320056523947670a305e2953cb1775654acdd295d",
+          "record_count": 135,
+          "first_sequence": null,
+          "last_sequence": null
+        },
+        {
+          "index": 3,
+          "path": "player_8_log.g000038.part-000003.jsonl",
+          "size_bytes": 2895932,
+          "sha256": "d58e9916bacb6ee12fd87f2cfb6cfcc5e415ba808af028e8ed9b0c3c8765610b",
+          "record_count": 113,
+          "first_sequence": null,
+          "last_sequence": null
+        }
+      ]
+    },
+    {
+      "name": "decision_context.jsonl",
+      "format": "decision_context_jsonl",
+      "partitioned": true,
+      "complete": true,
+      "manifest": "decision_context.manifest.json",
+      "manifest_sha256": "5b281e8d0100ad94878189d94562579f978638ac280f3beb3345279299369997",
+      "record_count": 655,
+      "part_count": 155,
+      "size_bytes": 271704901,
+      "parts": [
+        {
+          "index": 1,
+          "path": "decision_context.jsonl",
+          "size_bytes": 2032396,
+          "sha256": "103738b78ae34b95dd9670628e1fa42bd506016cb380b900cf313f2d834f9caa",
+          "record_count": 11,
+          "first_sequence": 1,
+          "last_sequence": 2
+        },
+        {
+          "index": 2,
+          "path": "decision_context.part-000002.jsonl",
+          "size_bytes": 1979702,
+          "sha256": "167f769c1b62d9c44cec7464bdd5b02f5d10f56e647510ad9cec47fc729f493c",
+          "record_count": 9,
+          "first_sequence": 2,
+          "last_sequence": 4
+        },
+        {
+          "index": 3,
+          "path": "decision_context.part-000003.jsonl",
+          "size_bytes": 1912394,
+          "sha256": "14a9668710aaf1ebb3bc92e19fdf3d662d9c3d1d8956fb1d95b51c54ffb49265",
+          "record_count": 7,
+          "first_sequence": 5,
+          "last_sequence": 8
+        },
+        {
+          "index": 4,
+          "path": "decision_context.part-000004.jsonl",
+          "size_bytes": 2076369,
+          "sha256": "f028722d87fb2fe11bd7704fe5d97814045f9612071fff0cb0e8de8db029d50f",
+          "record_count": 7,
+          "first_sequence": 8,
+          "last_sequence": 9
+        },
+        {
+          "index": 5,
+          "path": "decision_context.part-000005.jsonl",
+          "size_bytes": 1808530,
+          "sha256": "712c21a702c6edeecb4f584443d9119db82a2cddef5d2c53b4799e484f66922c",
+          "record_count": 6,
+          "first_sequence": 9,
+          "last_sequence": 10
+        },
+        {
+          "index": 6,
+          "path": "decision_context.part-000006.jsonl",
+          "size_bytes": 1900944,
+          "sha256": "d67fadfe54e1b6ebda1ef93043052f7b5040b7a1e39a8756b5a35de9dd49c7a5",
+          "record_count": 6,
+          "first_sequence": 10,
+          "last_sequence": 11
+        },
+        {
+          "index": 7,
+          "path": "decision_context.part-000007.jsonl",
+          "size_bytes": 1986904,
+          "sha256": "9396a35de484e169635260b284eb98562100ed3ba08edf7ef5aa85c740a8a2b2",
+          "record_count": 6,
+          "first_sequence": 11,
+          "last_sequence": 12
+        },
+        {
+          "index": 8,
+          "path": "decision_context.part-000008.jsonl",
+          "size_bytes": 2049767,
+          "sha256": "227941f6228df37cec5835f1987e77d0560e6f33bc153aa1a6536eab75bbb73d",
+          "record_count": 6,
+          "first_sequence": 12,
+          "last_sequence": 13
+        },
+        {
+          "index": 9,
+          "path": "decision_context.part-000009.jsonl",
+          "size_bytes": 1784686,
+          "sha256": "6b66aa3e6d66c7251b0b0a8dab8833ebb9cffbc0e6c08bdc1423b18f5eb1a373",
+          "record_count": 5,
+          "first_sequence": 13,
+          "last_sequence": 13
+        },
+        {
+          "index": 10,
+          "path": "decision_context.part-000010.jsonl",
+          "size_bytes": 1861320,
+          "sha256": "0649c8bd209e9a8b9bf1931850b64bd6ec8c4c612dc8586e051759cf1508f0fe",
+          "record_count": 5,
+          "first_sequence": 13,
+          "last_sequence": 14
+        },
+        {
+          "index": 11,
+          "path": "decision_context.part-000011.jsonl",
+          "size_bytes": 1869747,
+          "sha256": "5b4dc91115eba0ae622845e856e93fbe51460a042ab84f41185e749978910c6f",
+          "record_count": 5,
+          "first_sequence": 14,
+          "last_sequence": 14
+        },
+        {
+          "index": 12,
+          "path": "decision_context.part-000012.jsonl",
+          "size_bytes": 1986918,
+          "sha256": "a36e60f395d2c6c6a976f11f32d32b3e996454b4bf8a78396148f464165b1018",
+          "record_count": 5,
+          "first_sequence": 15,
+          "last_sequence": 15
+        },
+        {
+          "index": 13,
+          "path": "decision_context.part-000013.jsonl",
+          "size_bytes": 1983426,
+          "sha256": "d782a12bf4f149fa9921886295fae1cfb488d0100647ffeb7c3623283ee652bf",
+          "record_count": 5,
+          "first_sequence": 15,
+          "last_sequence": 16
+        },
+        {
+          "index": 14,
+          "path": "decision_context.part-000014.jsonl",
+          "size_bytes": 2032656,
+          "sha256": "25be28b7ec1a7a2baa3799f793b9e986ab46bd2713c65dd2452d3234c90c0192",
+          "record_count": 5,
+          "first_sequence": 16,
+          "last_sequence": 17
+        },
+        {
+          "index": 15,
+          "path": "decision_context.part-000015.jsonl",
+          "size_bytes": 2043923,
+          "sha256": "0a2a968b606f39d8ce8409d88d698050619b3f9505ef2911e89aa2d478cc2740",
+          "record_count": 5,
+          "first_sequence": 17,
+          "last_sequence": 19
+        },
+        {
+          "index": 16,
+          "path": "decision_context.part-000016.jsonl",
+          "size_bytes": 2063642,
+          "sha256": "d25cfc71eae122d3865d5ec50981e308f9926c3ae6c4d864f38e1226a4e90582",
+          "record_count": 5,
+          "first_sequence": 19,
+          "last_sequence": 19
+        },
+        {
+          "index": 17,
+          "path": "decision_context.part-000017.jsonl",
+          "size_bytes": 2090948,
+          "sha256": "df05de05ea7ace62511d7a4c66055774cf907b78549a9dbbe50e29a61b4094ab",
+          "record_count": 5,
+          "first_sequence": 19,
+          "last_sequence": 20
+        },
+        {
+          "index": 18,
+          "path": "decision_context.part-000018.jsonl",
+          "size_bytes": 2070263,
+          "sha256": "8dc6e9d963d3f4cb455a4b59863f2356dd591f404d778ae5a2f8c724e6dc7c09",
+          "record_count": 5,
+          "first_sequence": 20,
+          "last_sequence": 20
+        },
+        {
+          "index": 19,
+          "path": "decision_context.part-000019.jsonl",
+          "size_bytes": 1679111,
+          "sha256": "f54403db3898d6b4f49dbd9c9533d18c1dd30bfb2fd41ec05c5bf70fccda0963",
+          "record_count": 4,
+          "first_sequence": 21,
+          "last_sequence": 21
+        },
+        {
+          "index": 20,
+          "path": "decision_context.part-000020.jsonl",
+          "size_bytes": 1697021,
+          "sha256": "b092996409292c97f444d177659de133884373959877daa4050000897df793b0",
+          "record_count": 4,
+          "first_sequence": 21,
+          "last_sequence": 22
+        },
+        {
+          "index": 21,
+          "path": "decision_context.part-000021.jsonl",
+          "size_bytes": 1700710,
+          "sha256": "9e17ee862f477a26ac392a59927466a2dbb2c3865e7ac81815cd5d9d226bfe20",
+          "record_count": 4,
+          "first_sequence": 22,
+          "last_sequence": 23
+        },
+        {
+          "index": 22,
+          "path": "decision_context.part-000022.jsonl",
+          "size_bytes": 1678554,
+          "sha256": "3fc76b081f07666741c7549443fa9742e182a15a2934113de27aa4af46a2fb06",
+          "record_count": 4,
+          "first_sequence": 23,
+          "last_sequence": 23
+        },
+        {
+          "index": 23,
+          "path": "decision_context.part-000023.jsonl",
+          "size_bytes": 1715962,
+          "sha256": "70c76c0409d59b4993336c5512e5bc1683f4b9fc726e326180bf949f87f39718",
+          "record_count": 4,
+          "first_sequence": 23,
+          "last_sequence": 24
+        },
+        {
+          "index": 24,
+          "path": "decision_context.part-000024.jsonl",
+          "size_bytes": 1689965,
+          "sha256": "c47deeca77f3a2b7c6685dc6d478fd82f01ccd8ef47da0f0cd0bbf9a6402760e",
+          "record_count": 4,
+          "first_sequence": 24,
+          "last_sequence": 24
+        },
+        {
+          "index": 25,
+          "path": "decision_context.part-000025.jsonl",
+          "size_bytes": 1718160,
+          "sha256": "4efe70b88a2c662734cdc1040eb3be6d0f1ce81143929d3d5ee5656bc39ea506",
+          "record_count": 4,
+          "first_sequence": 24,
+          "last_sequence": 25
+        },
+        {
+          "index": 26,
+          "path": "decision_context.part-000026.jsonl",
+          "size_bytes": 1709608,
+          "sha256": "11e28281f4520c3198b73acb4b42173e1502e1a89c10d0adde29a1a0ba0b3703",
+          "record_count": 4,
+          "first_sequence": 25,
+          "last_sequence": 26
+        },
+        {
+          "index": 27,
+          "path": "decision_context.part-000027.jsonl",
+          "size_bytes": 1702487,
+          "sha256": "e380fef178ec88f502a948f723787ecd6649e1615315ebd860328fa0fc87bf94",
+          "record_count": 4,
+          "first_sequence": 26,
+          "last_sequence": 26
+        },
+        {
+          "index": 28,
+          "path": "decision_context.part-000028.jsonl",
+          "size_bytes": 1713571,
+          "sha256": "690cb9221fcf293eb53825b49cea4c2e6bf1f8bb0edcd8bf15f4bbae5a607c9b",
+          "record_count": 4,
+          "first_sequence": 27,
+          "last_sequence": 28
+        },
+        {
+          "index": 29,
+          "path": "decision_context.part-000029.jsonl",
+          "size_bytes": 1722512,
+          "sha256": "4a9b9b075e2501d1f8d3fde4a0030df9dd2379483d7acd28e2e13e34c87468ef",
+          "record_count": 4,
+          "first_sequence": 28,
+          "last_sequence": 28
+        },
+        {
+          "index": 30,
+          "path": "decision_context.part-000030.jsonl",
+          "size_bytes": 1704655,
+          "sha256": "b63d149e4b4e18b92c2a17083ba421468b3b997faf64c959cb76e2c8c22d8743",
+          "record_count": 4,
+          "first_sequence": 28,
+          "last_sequence": 29
+        },
+        {
+          "index": 31,
+          "path": "decision_context.part-000031.jsonl",
+          "size_bytes": 1731635,
+          "sha256": "88726429aaffd0b18689997f43dbc523a58e276557312669ef319c7542fe9599",
+          "record_count": 4,
+          "first_sequence": 29,
+          "last_sequence": 29
+        },
+        {
+          "index": 32,
+          "path": "decision_context.part-000032.jsonl",
+          "size_bytes": 1706838,
+          "sha256": "9647cf24516855bee4fbf54428ea66932ea1351d02012a220c8b64c44ac7b47e",
+          "record_count": 4,
+          "first_sequence": 29,
+          "last_sequence": 30
+        },
+        {
+          "index": 33,
+          "path": "decision_context.part-000033.jsonl",
+          "size_bytes": 1730874,
+          "sha256": "be4e73392284d71167dbfb36bf4d8afeec4653ab449c0c1598bd33520026fe18",
+          "record_count": 4,
+          "first_sequence": 30,
+          "last_sequence": 30
+        },
+        {
+          "index": 34,
+          "path": "decision_context.part-000034.jsonl",
+          "size_bytes": 1716019,
+          "sha256": "7a646930d4a1d88884ba5fe7267fd5125e27c8eeb26a464f1b019e763c172882",
+          "record_count": 4,
+          "first_sequence": 30,
+          "last_sequence": 31
+        },
+        {
+          "index": 35,
+          "path": "decision_context.part-000035.jsonl",
+          "size_bytes": 1713969,
+          "sha256": "6275ac878e0a5462a85e563b27b6a33574ff0e37a7093715a5a80d5cd6f42132",
+          "record_count": 4,
+          "first_sequence": 31,
+          "last_sequence": 31
+        },
+        {
+          "index": 36,
+          "path": "decision_context.part-000036.jsonl",
+          "size_bytes": 1722631,
+          "sha256": "1a0267c66df009861eb0a018a7e9ce6f82bbaa637ff1f0f4d0e146902d447263",
+          "record_count": 4,
+          "first_sequence": 32,
+          "last_sequence": 32
+        },
+        {
+          "index": 37,
+          "path": "decision_context.part-000037.jsonl",
+          "size_bytes": 1709943,
+          "sha256": "381d7fdab4f55ba1a386ec4d7a49fd2f39f49630c5a97c74d12057f651573180",
+          "record_count": 4,
+          "first_sequence": 32,
+          "last_sequence": 32
+        },
+        {
+          "index": 38,
+          "path": "decision_context.part-000038.jsonl",
+          "size_bytes": 1741845,
+          "sha256": "384c515471add0c9a31ffed6dda48b62c627f688a5894c64fafe7d5ba61b06fc",
+          "record_count": 4,
+          "first_sequence": 33,
+          "last_sequence": 33
+        },
+        {
+          "index": 39,
+          "path": "decision_context.part-000039.jsonl",
+          "size_bytes": 1715533,
+          "sha256": "b332a4324c9962793cb99160d3783072be1bcf32c630929da716e9284c85240d",
+          "record_count": 4,
+          "first_sequence": 33,
+          "last_sequence": 33
+        },
+        {
+          "index": 40,
+          "path": "decision_context.part-000040.jsonl",
+          "size_bytes": 1731903,
+          "sha256": "bfdbe9619dca7e7d0f35236c70a582cebb3ad9344b3a576e2f066394ca9f85a6",
+          "record_count": 4,
+          "first_sequence": 34,
+          "last_sequence": 35
+        },
+        {
+          "index": 41,
+          "path": "decision_context.part-000041.jsonl",
+          "size_bytes": 1738631,
+          "sha256": "ea942545c8a8963f68991514b8dbc2129276c96a5fa2a8dba0a907b43136c668",
+          "record_count": 4,
+          "first_sequence": 36,
+          "last_sequence": 37
+        },
+        {
+          "index": 42,
+          "path": "decision_context.part-000042.jsonl",
+          "size_bytes": 1692884,
+          "sha256": "cc304d22bfe3eeef9483219c80ad46ba84201ecd7f71edd912155597c8c4f538",
+          "record_count": 4,
+          "first_sequence": 37,
+          "last_sequence": 37
+        },
+        {
+          "index": 43,
+          "path": "decision_context.part-000043.jsonl",
+          "size_bytes": 1722388,
+          "sha256": "63007aaf872c798c2c013bf7fe3ae14798f64847adaba75b39f0fa999ce07f4b",
+          "record_count": 4,
+          "first_sequence": 37,
+          "last_sequence": 38
+        },
+        {
+          "index": 44,
+          "path": "decision_context.part-000044.jsonl",
+          "size_bytes": 1699617,
+          "sha256": "2523d352d0432e91e8a8c335f0a9a16e288dd93a7c7d8d836ef2df28c7c8dbc0",
+          "record_count": 4,
+          "first_sequence": 38,
+          "last_sequence": 38
+        },
+        {
+          "index": 45,
+          "path": "decision_context.part-000045.jsonl",
+          "size_bytes": 1730333,
+          "sha256": "561828d49f3b48e1a23e8b6c94bd1b0c66147aa0028c662c8f2ad148d377d7e7",
+          "record_count": 4,
+          "first_sequence": 38,
+          "last_sequence": 39
+        },
+        {
+          "index": 46,
+          "path": "decision_context.part-000046.jsonl",
+          "size_bytes": 1715057,
+          "sha256": "66c2b5417119953a8f38d1fc4202dd23f4ed292f0c5200818649330373080e8e",
+          "record_count": 4,
+          "first_sequence": 39,
+          "last_sequence": 40
+        },
+        {
+          "index": 47,
+          "path": "decision_context.part-000047.jsonl",
+          "size_bytes": 1714887,
+          "sha256": "e5e4af0c058e2018c26e8f51ceaf7d0328ca473c7f5b429e5a7798c84ba23773",
+          "record_count": 4,
+          "first_sequence": 40,
+          "last_sequence": 41
+        },
+        {
+          "index": 48,
+          "path": "decision_context.part-000048.jsonl",
+          "size_bytes": 1693444,
+          "sha256": "d8c754786b948246494c561a87db72d9dbcd4a5748b1b47d218b1efd68de9236",
+          "record_count": 4,
+          "first_sequence": 41,
+          "last_sequence": 41
+        },
+        {
+          "index": 49,
+          "path": "decision_context.part-000049.jsonl",
+          "size_bytes": 1725885,
+          "sha256": "3d2ff4175cbb3d3eaaef90a72009b2d31e6431347fc4fea313676a2878abc43e",
+          "record_count": 4,
+          "first_sequence": 41,
+          "last_sequence": 42
+        },
+        {
+          "index": 50,
+          "path": "decision_context.part-000050.jsonl",
+          "size_bytes": 1693222,
+          "sha256": "3d09dcfd39611f494a8f6d2fe5d099d413801461427c7860cc7877c2d5244024",
+          "record_count": 4,
+          "first_sequence": 42,
+          "last_sequence": 42
+        },
+        {
+          "index": 51,
+          "path": "decision_context.part-000051.jsonl",
+          "size_bytes": 1737409,
+          "sha256": "ba4a296e2796be47878e356dd743e5a89afc17f914c1d3deb58f020493f0c73a",
+          "record_count": 4,
+          "first_sequence": 42,
+          "last_sequence": 43
+        },
+        {
+          "index": 52,
+          "path": "decision_context.part-000052.jsonl",
+          "size_bytes": 1674524,
+          "sha256": "d0c1b12e73b8742ec6f2e950f7ff34984b963ae54e116650ab61d079d7826f33",
+          "record_count": 4,
+          "first_sequence": 43,
+          "last_sequence": 46
+        },
+        {
+          "index": 53,
+          "path": "decision_context.part-000053.jsonl",
+          "size_bytes": 1712719,
+          "sha256": "332b4a3ad0d51418b154b1dc27900bdd9e557c499c4158295aa13233f82fece5",
+          "record_count": 4,
+          "first_sequence": 46,
+          "last_sequence": 46
+        },
+        {
+          "index": 54,
+          "path": "decision_context.part-000054.jsonl",
+          "size_bytes": 1711960,
+          "sha256": "ed7d488e7ff03aa1e65bf4af3d819528fda60cbcade72580f817bb811a5e4c83",
+          "record_count": 4,
+          "first_sequence": 46,
+          "last_sequence": 47
+        },
+        {
+          "index": 55,
+          "path": "decision_context.part-000055.jsonl",
+          "size_bytes": 1714979,
+          "sha256": "f3888d9c4cf965a6360724775538367fe55090253371613043f7492151981a8a",
+          "record_count": 4,
+          "first_sequence": 47,
+          "last_sequence": 47
+        },
+        {
+          "index": 56,
+          "path": "decision_context.part-000056.jsonl",
+          "size_bytes": 1713991,
+          "sha256": "fb7d0e8eb97726b42bfab9ea9889c006ac2d9a54ca30782ad2c4c84802353e40",
+          "record_count": 4,
+          "first_sequence": 47,
+          "last_sequence": 48
+        },
+        {
+          "index": 57,
+          "path": "decision_context.part-000057.jsonl",
+          "size_bytes": 1732373,
+          "sha256": "730410996b9750cd1583a3d17e57e0e940da4f623866616ff644e279aa632c60",
+          "record_count": 4,
+          "first_sequence": 48,
+          "last_sequence": 48
+        },
+        {
+          "index": 58,
+          "path": "decision_context.part-000058.jsonl",
+          "size_bytes": 1741645,
+          "sha256": "330608f8d870fda0ef18ccff9a545f2b45fd0cca1500eb29b9f07858a5da5be3",
+          "record_count": 4,
+          "first_sequence": 48,
+          "last_sequence": 49
+        },
+        {
+          "index": 59,
+          "path": "decision_context.part-000059.jsonl",
+          "size_bytes": 1734424,
+          "sha256": "411bc1368dbe0d4cea6a6e78162f4124307a5b9af321d835fd8d6fd4ceadc6ec",
+          "record_count": 4,
+          "first_sequence": 49,
+          "last_sequence": 50
+        },
+        {
+          "index": 60,
+          "path": "decision_context.part-000060.jsonl",
+          "size_bytes": 1727845,
+          "sha256": "98b0c8384c95a703845654a26cf734e6c749242ea0e5ef10779b12a4def253df",
+          "record_count": 4,
+          "first_sequence": 50,
+          "last_sequence": 50
+        },
+        {
+          "index": 61,
+          "path": "decision_context.part-000061.jsonl",
+          "size_bytes": 1727198,
+          "sha256": "d7c4bc0e338b5a89c1540c66cee68032d4bcacfe19c8d11893fce7024004bc5c",
+          "record_count": 4,
+          "first_sequence": 50,
+          "last_sequence": 51
+        },
+        {
+          "index": 62,
+          "path": "decision_context.part-000062.jsonl",
+          "size_bytes": 1734759,
+          "sha256": "d25fdf30a042eee61574c53227dea2adf939da3571d584ff438cbbec300a8348",
+          "record_count": 4,
+          "first_sequence": 51,
+          "last_sequence": 51
+        },
+        {
+          "index": 63,
+          "path": "decision_context.part-000063.jsonl",
+          "size_bytes": 1736474,
+          "sha256": "07764e9a8d3728f7c5df33ffbd5cdc5bdbab64b6093432bc224f9d7aac7878f8",
+          "record_count": 4,
+          "first_sequence": 51,
+          "last_sequence": 52
+        },
+        {
+          "index": 64,
+          "path": "decision_context.part-000064.jsonl",
+          "size_bytes": 1720801,
+          "sha256": "140c870ed015504819151bf7e250070b277bf8dcc96844344057ef2323a9be3d",
+          "record_count": 4,
+          "first_sequence": 52,
+          "last_sequence": 52
+        },
+        {
+          "index": 65,
+          "path": "decision_context.part-000065.jsonl",
+          "size_bytes": 1738011,
+          "sha256": "83cdfd1fb2d32ef937ef9c5030435681ada2381eb360f6bc5b015a195d0ab716",
+          "record_count": 4,
+          "first_sequence": 52,
+          "last_sequence": 53
+        },
+        {
+          "index": 66,
+          "path": "decision_context.part-000066.jsonl",
+          "size_bytes": 1728276,
+          "sha256": "196915ba1ad831d5c5fa92aa66948e172c187c7e4ae23d9d76f01e21ab6ee6e6",
+          "record_count": 4,
+          "first_sequence": 53,
+          "last_sequence": 53
+        },
+        {
+          "index": 67,
+          "path": "decision_context.part-000067.jsonl",
+          "size_bytes": 1738678,
+          "sha256": "59782fc4d6ea311a4128e81a89bda53ebc90cf506ac77a7c5538411bd8255fd9",
+          "record_count": 4,
+          "first_sequence": 53,
+          "last_sequence": 54
+        },
+        {
+          "index": 68,
+          "path": "decision_context.part-000068.jsonl",
+          "size_bytes": 1734982,
+          "sha256": "a00a67e6c2b89ce0d4da757704c4f9f901a9378411c8405e2dde2958cf656d52",
+          "record_count": 4,
+          "first_sequence": 54,
+          "last_sequence": 54
+        },
+        {
+          "index": 69,
+          "path": "decision_context.part-000069.jsonl",
+          "size_bytes": 1721826,
+          "sha256": "f72aa18f3332a621de2a5c67a792f919a23a6b86797191e57fc5e657dd704902",
+          "record_count": 4,
+          "first_sequence": 55,
+          "last_sequence": 56
+        },
+        {
+          "index": 70,
+          "path": "decision_context.part-000070.jsonl",
+          "size_bytes": 1727511,
+          "sha256": "d986ba45ce4587374f08ab84e09dacbdedcc1f04012a8aeafc02ca9e7a1b9c5c",
+          "record_count": 4,
+          "first_sequence": 56,
+          "last_sequence": 56
+        },
+        {
+          "index": 71,
+          "path": "decision_context.part-000071.jsonl",
+          "size_bytes": 1739376,
+          "sha256": "a885249dfbe86dfc14dae3296cf2b8b20cdd09a4de610b86f5bdf90137fe7cb9",
+          "record_count": 4,
+          "first_sequence": 56,
+          "last_sequence": 57
+        },
+        {
+          "index": 72,
+          "path": "decision_context.part-000072.jsonl",
+          "size_bytes": 1741695,
+          "sha256": "4d66b963ca6067ed50c262093166e840c1426d2b3cb07f4fdb79e780baeadc1d",
+          "record_count": 4,
+          "first_sequence": 57,
+          "last_sequence": 57
+        },
+        {
+          "index": 73,
+          "path": "decision_context.part-000073.jsonl",
+          "size_bytes": 1746323,
+          "sha256": "a01f00890d340cf1f89f59bade918c6ba2f122f1deb678dfa99bb07d54f4b7e8",
+          "record_count": 4,
+          "first_sequence": 57,
+          "last_sequence": 58
+        },
+        {
+          "index": 74,
+          "path": "decision_context.part-000074.jsonl",
+          "size_bytes": 1748363,
+          "sha256": "b9e4e612a1b2d81778963b7af117eaa8b6faa327752089366d71e0485b44999e",
+          "record_count": 4,
+          "first_sequence": 58,
+          "last_sequence": 60
+        },
+        {
+          "index": 75,
+          "path": "decision_context.part-000075.jsonl",
+          "size_bytes": 1731716,
+          "sha256": "c58d6821c13cf52e8742be0dd887806a6e066a2499e301e6b65a6391c476ebcc",
+          "record_count": 4,
+          "first_sequence": 60,
+          "last_sequence": 60
+        },
+        {
+          "index": 76,
+          "path": "decision_context.part-000076.jsonl",
+          "size_bytes": 1738880,
+          "sha256": "d24c029be7ef411d913b59906e826a6d0ba8d2b09dfae53fc0189efe069b3527",
+          "record_count": 4,
+          "first_sequence": 60,
+          "last_sequence": 61
+        },
+        {
+          "index": 77,
+          "path": "decision_context.part-000077.jsonl",
+          "size_bytes": 1740618,
+          "sha256": "3e3795dd99fd7cd49db1dd2b1fcd3eb9883d975adb4e5d4c25506d60f33d09cf",
+          "record_count": 4,
+          "first_sequence": 61,
+          "last_sequence": 61
+        },
+        {
+          "index": 78,
+          "path": "decision_context.part-000078.jsonl",
+          "size_bytes": 1726053,
+          "sha256": "e8db5ce04b8fb9b092e4812a55cbd3769010f70b8a035bfb0e17af02f501b773",
+          "record_count": 4,
+          "first_sequence": 61,
+          "last_sequence": 62
+        },
+        {
+          "index": 79,
+          "path": "decision_context.part-000079.jsonl",
+          "size_bytes": 1716826,
+          "sha256": "55e0c77650d6ddc355755c8ea4bdd123e5073d75edaf326857a0905229a625a5",
+          "record_count": 4,
+          "first_sequence": 62,
+          "last_sequence": 62
+        },
+        {
+          "index": 80,
+          "path": "decision_context.part-000080.jsonl",
+          "size_bytes": 1724727,
+          "sha256": "cc137f28f82e537bff379e5eb3b371903bc0d1b828957bba8d5142286b03dbb3",
+          "record_count": 4,
+          "first_sequence": 62,
+          "last_sequence": 63
+        },
+        {
+          "index": 81,
+          "path": "decision_context.part-000081.jsonl",
+          "size_bytes": 1732396,
+          "sha256": "5123a69d3adf5ce6b88c0ac6424449693cf5f66c6d4e9a495bf0b84644f15b89",
+          "record_count": 4,
+          "first_sequence": 63,
+          "last_sequence": 63
+        },
+        {
+          "index": 82,
+          "path": "decision_context.part-000082.jsonl",
+          "size_bytes": 1754691,
+          "sha256": "921532a05bffaf05ef785490d44a6a6edad8983f00c1e75039bd2f0289db0c60",
+          "record_count": 4,
+          "first_sequence": 63,
+          "last_sequence": 64
+        },
+        {
+          "index": 83,
+          "path": "decision_context.part-000083.jsonl",
+          "size_bytes": 1721680,
+          "sha256": "6efc36bcea4701f7bab73aa0641e0ba4e1b33d9290119ec23ddf2058239f56a2",
+          "record_count": 4,
+          "first_sequence": 65,
+          "last_sequence": 66
+        },
+        {
+          "index": 84,
+          "path": "decision_context.part-000084.jsonl",
+          "size_bytes": 1708541,
+          "sha256": "11273b1b37b8469898b1fa72601cfe4d170a6621e8fe7bdf6a9c8d55ee196340",
+          "record_count": 4,
+          "first_sequence": 66,
+          "last_sequence": 66
+        },
+        {
+          "index": 85,
+          "path": "decision_context.part-000085.jsonl",
+          "size_bytes": 1730086,
+          "sha256": "c00387738dbf2758f721b8077e0fd4300c6fe507dff9fe3b5e019f03128878a7",
+          "record_count": 4,
+          "first_sequence": 66,
+          "last_sequence": 67
+        },
+        {
+          "index": 86,
+          "path": "decision_context.part-000086.jsonl",
+          "size_bytes": 1728181,
+          "sha256": "367c9ac7d032c68a151656ce8d55c4b17e84f853297efc06f09aa186c5940bf1",
+          "record_count": 4,
+          "first_sequence": 67,
+          "last_sequence": 67
+        },
+        {
+          "index": 87,
+          "path": "decision_context.part-000087.jsonl",
+          "size_bytes": 1713550,
+          "sha256": "83ee3eaf20209854746b6da51bcee6753efee4e6f805b060bde64afaa4e04260",
+          "record_count": 4,
+          "first_sequence": 67,
+          "last_sequence": 70
+        },
+        {
+          "index": 88,
+          "path": "decision_context.part-000088.jsonl",
+          "size_bytes": 1728781,
+          "sha256": "de532a571af0e70424a17050c7c13b26d3500b576a13e6581004b4ce0590eb4f",
+          "record_count": 4,
+          "first_sequence": 70,
+          "last_sequence": 70
+        },
+        {
+          "index": 89,
+          "path": "decision_context.part-000089.jsonl",
+          "size_bytes": 1739716,
+          "sha256": "c5ad7f0bce353f4aa14924cd74decc47b379d0a3a336008fc8489fff74c71823",
+          "record_count": 4,
+          "first_sequence": 70,
+          "last_sequence": 71
+        },
+        {
+          "index": 90,
+          "path": "decision_context.part-000090.jsonl",
+          "size_bytes": 1739807,
+          "sha256": "787da152939c1612d9cb96a2ba1e186cc0514d3d940b5150e78c771f594b7518",
+          "record_count": 4,
+          "first_sequence": 71,
+          "last_sequence": 71
+        },
+        {
+          "index": 91,
+          "path": "decision_context.part-000091.jsonl",
+          "size_bytes": 1746159,
+          "sha256": "5c6ed48b4da649d7011e13d9f93fc54a475631c88f03641b79ff99b5c184d6d0",
+          "record_count": 4,
+          "first_sequence": 71,
+          "last_sequence": 72
+        },
+        {
+          "index": 92,
+          "path": "decision_context.part-000092.jsonl",
+          "size_bytes": 1709487,
+          "sha256": "fc4b86abede515d43913590768683372923482253b4df4fe68a9f8f4f179e201",
+          "record_count": 4,
+          "first_sequence": 72,
+          "last_sequence": 72
+        },
+        {
+          "index": 93,
+          "path": "decision_context.part-000093.jsonl",
+          "size_bytes": 1746446,
+          "sha256": "d6f2c2312679fbdcd3bb3b79a0c67b504d0f17ad40bf2646f0522b81643f8600",
+          "record_count": 4,
+          "first_sequence": 72,
+          "last_sequence": 73
+        },
+        {
+          "index": 94,
+          "path": "decision_context.part-000094.jsonl",
+          "size_bytes": 1721678,
+          "sha256": "a7fb042c157f04480146927e4d5b4fd4bb990209bfcb4762137f8bfaa0e60e0b",
+          "record_count": 4,
+          "first_sequence": 73,
+          "last_sequence": 73
+        },
+        {
+          "index": 95,
+          "path": "decision_context.part-000095.jsonl",
+          "size_bytes": 1745644,
+          "sha256": "f6721a8c5d60abf8f791d5b59e2fc5a9512845546777917f575c4c82181a4fe2",
+          "record_count": 4,
+          "first_sequence": 73,
+          "last_sequence": 76
+        },
+        {
+          "index": 96,
+          "path": "decision_context.part-000096.jsonl",
+          "size_bytes": 1723761,
+          "sha256": "fcec2459e36c7a658e547eeb5b5d869df58e41a8393dde5de7c4e88cd8ccd443",
+          "record_count": 4,
+          "first_sequence": 76,
+          "last_sequence": 76
+        },
+        {
+          "index": 97,
+          "path": "decision_context.part-000097.jsonl",
+          "size_bytes": 1764981,
+          "sha256": "befb85c5223b2f4d68d1068946a50b1770877bececb1b3aff72e6a6d1b92278d",
+          "record_count": 4,
+          "first_sequence": 76,
+          "last_sequence": 77
+        },
+        {
+          "index": 98,
+          "path": "decision_context.part-000098.jsonl",
+          "size_bytes": 1736357,
+          "sha256": "caf64d8ea6e703a6552515687f15845a271a34c9560645c52d67ab908aa251b6",
+          "record_count": 4,
+          "first_sequence": 77,
+          "last_sequence": 77
+        },
+        {
+          "index": 99,
+          "path": "decision_context.part-000099.jsonl",
+          "size_bytes": 1766138,
+          "sha256": "981a5262475108ea40e65f817d6a6715d264ef3d6b20ee1556b60203a0f7ee09",
+          "record_count": 4,
+          "first_sequence": 77,
+          "last_sequence": 78
+        },
+        {
+          "index": 100,
+          "path": "decision_context.part-000100.jsonl",
+          "size_bytes": 1755865,
+          "sha256": "334bd2c9337383da28a858fd258e34f4abfa13f29f861f2aa489fe101867a28d",
+          "record_count": 4,
+          "first_sequence": 78,
+          "last_sequence": 79
+        },
+        {
+          "index": 101,
+          "path": "decision_context.part-000101.jsonl",
+          "size_bytes": 1732539,
+          "sha256": "d0259fb6a464888bb28e6e7ff4405e8cef20aa0280800f071157ee1a7a83f926",
+          "record_count": 4,
+          "first_sequence": 79,
+          "last_sequence": 79
+        },
+        {
+          "index": 102,
+          "path": "decision_context.part-000102.jsonl",
+          "size_bytes": 1772546,
+          "sha256": "a155da714e526052f419eaa5001c22a628eb58781e8f9a8b8c447f24377426aa",
+          "record_count": 4,
+          "first_sequence": 79,
+          "last_sequence": 80
+        },
+        {
+          "index": 103,
+          "path": "decision_context.part-000103.jsonl",
+          "size_bytes": 1729792,
+          "sha256": "ce9154cc5723b707ddda0a0381caba51ad943f49b244fce37b7dc67e468eb6e3",
+          "record_count": 4,
+          "first_sequence": 80,
+          "last_sequence": 80
+        },
+        {
+          "index": 104,
+          "path": "decision_context.part-000104.jsonl",
+          "size_bytes": 1749147,
+          "sha256": "b9aa83c551bb08858790703ba7d71480140e9095cbf14802ecc046a5f642b596",
+          "record_count": 4,
+          "first_sequence": 80,
+          "last_sequence": 81
+        },
+        {
+          "index": 105,
+          "path": "decision_context.part-000105.jsonl",
+          "size_bytes": 1730444,
+          "sha256": "3b8b4aca694b66ff4a0d98c600508ca01f5dda975a3a5ddda3a16df68ebca711",
+          "record_count": 4,
+          "first_sequence": 81,
+          "last_sequence": 82
+        },
+        {
+          "index": 106,
+          "path": "decision_context.part-000106.jsonl",
+          "size_bytes": 1715956,
+          "sha256": "f4a68ca1baca4f49dabde42c2fc0b25e6d1e925e243bd84b144e9a49f97a7ba1",
+          "record_count": 4,
+          "first_sequence": 82,
+          "last_sequence": 82
+        },
+        {
+          "index": 107,
+          "path": "decision_context.part-000107.jsonl",
+          "size_bytes": 1750237,
+          "sha256": "041ede8a41b2178acdf186cadd83517e1d8339de4892ef75e7547d45159b4ee4",
+          "record_count": 4,
+          "first_sequence": 82,
+          "last_sequence": 83
+        },
+        {
+          "index": 108,
+          "path": "decision_context.part-000108.jsonl",
+          "size_bytes": 1734313,
+          "sha256": "5e7dd4a199123ec9fb16242df301bf4ac7e81386d10aadc4c0e85354ce532d55",
+          "record_count": 4,
+          "first_sequence": 83,
+          "last_sequence": 83
+        },
+        {
+          "index": 109,
+          "path": "decision_context.part-000109.jsonl",
+          "size_bytes": 1741691,
+          "sha256": "5fabf11e022f8ace88d6f808a3c31eab7991f0b6bf7d5aecba85020376df98d8",
+          "record_count": 4,
+          "first_sequence": 83,
+          "last_sequence": 84
+        },
+        {
+          "index": 110,
+          "path": "decision_context.part-000110.jsonl",
+          "size_bytes": 1742614,
+          "sha256": "fa42994c4fcaf84e3c041e4b08d0d999a81571377142b94849157b57d19eed9e",
+          "record_count": 4,
+          "first_sequence": 84,
+          "last_sequence": 85
+        },
+        {
+          "index": 111,
+          "path": "decision_context.part-000111.jsonl",
+          "size_bytes": 1724128,
+          "sha256": "d5b9e33ec8d91bd1a623c5a99d8e61b06cc1e7ed70fd8767f5f0314ed0a069fc",
+          "record_count": 4,
+          "first_sequence": 85,
+          "last_sequence": 85
+        },
+        {
+          "index": 112,
+          "path": "decision_context.part-000112.jsonl",
+          "size_bytes": 1730195,
+          "sha256": "bcd832288a0a9e1ca91a6928dd51d2d7346904934aec890d46c1a4f7cd82c7d5",
+          "record_count": 4,
+          "first_sequence": 85,
+          "last_sequence": 86
+        },
+        {
+          "index": 113,
+          "path": "decision_context.part-000113.jsonl",
+          "size_bytes": 1730646,
+          "sha256": "b3dffd307fbfed176f69604ad82e3129f328ad2259febd12f06d2f8a9bdd1f93",
+          "record_count": 4,
+          "first_sequence": 86,
+          "last_sequence": 86
+        },
+        {
+          "index": 114,
+          "path": "decision_context.part-000114.jsonl",
+          "size_bytes": 1731746,
+          "sha256": "70b03401f7f5180b9d8c0b12a070a88db086bdca0930fea2d36c1d60af490551",
+          "record_count": 4,
+          "first_sequence": 86,
+          "last_sequence": 87
+        },
+        {
+          "index": 115,
+          "path": "decision_context.part-000115.jsonl",
+          "size_bytes": 1731077,
+          "sha256": "6b82a9b0d50002a967c866021cb0c5aac1073e7a2be0948e019a88556d80cd7e",
+          "record_count": 4,
+          "first_sequence": 87,
+          "last_sequence": 87
+        },
+        {
+          "index": 116,
+          "path": "decision_context.part-000116.jsonl",
+          "size_bytes": 1745721,
+          "sha256": "030708f4c109041f8d3ae93ba584ed9b67fe4a3fb3ef54d8e8647bc737f3bf4b",
+          "record_count": 4,
+          "first_sequence": 87,
+          "last_sequence": 88
+        },
+        {
+          "index": 117,
+          "path": "decision_context.part-000117.jsonl",
+          "size_bytes": 1712264,
+          "sha256": "e0ddc496626cb55642b5429283ed7da7f84ce2bac8aa9cd68452fff34377537d",
+          "record_count": 4,
+          "first_sequence": 88,
+          "last_sequence": 88
+        },
+        {
+          "index": 118,
+          "path": "decision_context.part-000118.jsonl",
+          "size_bytes": 1736976,
+          "sha256": "d67c221475f433fb7549067fe3a456b4898ff6666f02c13a5773ad9c2f8ca3c1",
+          "record_count": 4,
+          "first_sequence": 88,
+          "last_sequence": 89
+        },
+        {
+          "index": 119,
+          "path": "decision_context.part-000119.jsonl",
+          "size_bytes": 1730047,
+          "sha256": "ee47ae248aeb44c14531574b02c8f562c856cdb954f8853f7e0b7df2547ce30e",
+          "record_count": 4,
+          "first_sequence": 89,
+          "last_sequence": 89
+        },
+        {
+          "index": 120,
+          "path": "decision_context.part-000120.jsonl",
+          "size_bytes": 1719487,
+          "sha256": "53e09447a52c56b8b478cbac32f579c52892429efdb781e3c1f518eed290891a",
+          "record_count": 4,
+          "first_sequence": 89,
+          "last_sequence": 90
+        },
+        {
+          "index": 121,
+          "path": "decision_context.part-000121.jsonl",
+          "size_bytes": 1725193,
+          "sha256": "d96cc84c7c52d9e8ec2786a6bd0ac63aadcef49cb89e63b50627b6f3ca462a5c",
+          "record_count": 4,
+          "first_sequence": 90,
+          "last_sequence": 90
+        },
+        {
+          "index": 122,
+          "path": "decision_context.part-000122.jsonl",
+          "size_bytes": 1732337,
+          "sha256": "01ef4b6eecb5372104c79fac557caa874bd221bb5d5839022b2999deb6d4f2be",
+          "record_count": 4,
+          "first_sequence": 90,
+          "last_sequence": 91
+        },
+        {
+          "index": 123,
+          "path": "decision_context.part-000123.jsonl",
+          "size_bytes": 1734998,
+          "sha256": "e4d9d572f1078aece407d496ca828a390a1ca9377650d5c9ae8fa1f6c9f2ae79",
+          "record_count": 4,
+          "first_sequence": 91,
+          "last_sequence": 91
+        },
+        {
+          "index": 124,
+          "path": "decision_context.part-000124.jsonl",
+          "size_bytes": 1728874,
+          "sha256": "c63e4d973ca454e9737a52f7759689fefdbd4714c9d3d33f48822a8e9240147b",
+          "record_count": 4,
+          "first_sequence": 91,
+          "last_sequence": 92
+        },
+        {
+          "index": 125,
+          "path": "decision_context.part-000125.jsonl",
+          "size_bytes": 1724280,
+          "sha256": "ad17108e7cae0424a629293ccede2044dcfccae457cd499db5835b246ece2147",
+          "record_count": 4,
+          "first_sequence": 92,
+          "last_sequence": 92
+        },
+        {
+          "index": 126,
+          "path": "decision_context.part-000126.jsonl",
+          "size_bytes": 1736967,
+          "sha256": "e85399425f04bd9b79be4237a88134f680d02864ed2daef53a324c8c8cdee33a",
+          "record_count": 4,
+          "first_sequence": 92,
+          "last_sequence": 93
+        },
+        {
+          "index": 127,
+          "path": "decision_context.part-000127.jsonl",
+          "size_bytes": 1745717,
+          "sha256": "a32d04e343054faf0c2a61362e596b6469532ac8d2b371686f2fb2098398f784",
+          "record_count": 4,
+          "first_sequence": 93,
+          "last_sequence": 93
+        },
+        {
+          "index": 128,
+          "path": "decision_context.part-000128.jsonl",
+          "size_bytes": 1740158,
+          "sha256": "099346ac9e835ebf86e1afc22758ddab358b471c5d2ddebc48471638f0a498a5",
+          "record_count": 4,
+          "first_sequence": 93,
+          "last_sequence": 94
+        },
+        {
+          "index": 129,
+          "path": "decision_context.part-000129.jsonl",
+          "size_bytes": 1723370,
+          "sha256": "6ae332e3079b9e446442c1db89f5164ad3b48a0bb05f1db1eac3ba4dd0f84208",
+          "record_count": 4,
+          "first_sequence": 95,
+          "last_sequence": 95
+        },
+        {
+          "index": 130,
+          "path": "decision_context.part-000130.jsonl",
+          "size_bytes": 1755757,
+          "sha256": "9eccd4dc2ccae7e3427effeef50577384a7cad361dd4c7f0bb0fcc9cd7d15864",
+          "record_count": 4,
+          "first_sequence": 95,
+          "last_sequence": 95
+        },
+        {
+          "index": 131,
+          "path": "decision_context.part-000131.jsonl",
+          "size_bytes": 1751901,
+          "sha256": "23f803d2369634a0f7b6068ebaae9d64cd9f60cf5f51d288e0131eb277eb8318",
+          "record_count": 4,
+          "first_sequence": 96,
+          "last_sequence": 96
+        },
+        {
+          "index": 132,
+          "path": "decision_context.part-000132.jsonl",
+          "size_bytes": 1762105,
+          "sha256": "0032e37ccd676026768172fd2c20465251ee54e75e01a8d9c397849cb7037e21",
+          "record_count": 4,
+          "first_sequence": 96,
+          "last_sequence": 96
+        },
+        {
+          "index": 133,
+          "path": "decision_context.part-000133.jsonl",
+          "size_bytes": 1754875,
+          "sha256": "335763e92454aa6c001452ccf4dc4d4a97815598350579ecdf275891f741f04c",
+          "record_count": 4,
+          "first_sequence": 97,
+          "last_sequence": 97
+        },
+        {
+          "index": 134,
+          "path": "decision_context.part-000134.jsonl",
+          "size_bytes": 1746138,
+          "sha256": "80f041b1edf5b00ecf4d238f9e391e13400e4127c58d31e3aed1493512a9c041",
+          "record_count": 4,
+          "first_sequence": 97,
+          "last_sequence": 98
+        },
+        {
+          "index": 135,
+          "path": "decision_context.part-000135.jsonl",
+          "size_bytes": 1716637,
+          "sha256": "c2ced30cca641d9ed4171a1d13590fd7f64b8a44dfc827e99e5ebfc176045fc0",
+          "record_count": 4,
+          "first_sequence": 98,
+          "last_sequence": 99
+        },
+        {
+          "index": 136,
+          "path": "decision_context.part-000136.jsonl",
+          "size_bytes": 1723237,
+          "sha256": "d98f7639586361df78b0d671abb4fb1a3c93b984ded8130b7f6e7ec08c80d47b",
+          "record_count": 4,
+          "first_sequence": 99,
+          "last_sequence": 99
+        },
+        {
+          "index": 137,
+          "path": "decision_context.part-000137.jsonl",
+          "size_bytes": 1727005,
+          "sha256": "957bce006972326b028958d0bb4a8bcefea7891a94f632f03e9c0ceddd7c8a2a",
+          "record_count": 4,
+          "first_sequence": 99,
+          "last_sequence": 100
+        },
+        {
+          "index": 138,
+          "path": "decision_context.part-000138.jsonl",
+          "size_bytes": 1734973,
+          "sha256": "2c3ba795a7d4d5c7c3bcf49f1d7f27fb69c828918fca4731a1d2c89ae5ca0191",
+          "record_count": 4,
+          "first_sequence": 100,
+          "last_sequence": 101
+        },
+        {
+          "index": 139,
+          "path": "decision_context.part-000139.jsonl",
+          "size_bytes": 1739250,
+          "sha256": "9b831ef58f19f729438ece0bf816efbf814f8911530eee78d31c7a751003b5f5",
+          "record_count": 4,
+          "first_sequence": 101,
+          "last_sequence": 102
+        },
+        {
+          "index": 140,
+          "path": "decision_context.part-000140.jsonl",
+          "size_bytes": 1742052,
+          "sha256": "9d61417b820b888fa953102f54bea2ab69efed9fdea36e04d89dbde88f701c5d",
+          "record_count": 4,
+          "first_sequence": 102,
+          "last_sequence": 102
+        },
+        {
+          "index": 141,
+          "path": "decision_context.part-000141.jsonl",
+          "size_bytes": 1753868,
+          "sha256": "debe69cf7a11b869f0531acf2b38c3ca50de8acfadbbfa296332366c9dbd6eb7",
+          "record_count": 4,
+          "first_sequence": 102,
+          "last_sequence": 103
+        },
+        {
+          "index": 142,
+          "path": "decision_context.part-000142.jsonl",
+          "size_bytes": 1724346,
+          "sha256": "93701defe7696d69d1d3aa967c40250e6099ce0da559ae697c11c70473d07ba0",
+          "record_count": 4,
+          "first_sequence": 104,
+          "last_sequence": 104
+        },
+        {
+          "index": 143,
+          "path": "decision_context.part-000143.jsonl",
+          "size_bytes": 1735666,
+          "sha256": "ba2d4907c00b9079eb1f380fcdc315299e2e621c6fb470043eb2762adea2809a",
+          "record_count": 4,
+          "first_sequence": 105,
+          "last_sequence": 105
+        },
+        {
+          "index": 144,
+          "path": "decision_context.part-000144.jsonl",
+          "size_bytes": 1739476,
+          "sha256": "45fb73326f74c8f2d999636f0396fff410b5e5a133ced25559f0759ec3fd6111",
+          "record_count": 4,
+          "first_sequence": 106,
+          "last_sequence": 107
+        },
+        {
+          "index": 145,
+          "path": "decision_context.part-000145.jsonl",
+          "size_bytes": 1730251,
+          "sha256": "d72303e7d03be4785ec1d7a601cb899d44d4accf251f2d00c8faf335343fe34e",
+          "record_count": 4,
+          "first_sequence": 107,
+          "last_sequence": 108
+        },
+        {
+          "index": 146,
+          "path": "decision_context.part-000146.jsonl",
+          "size_bytes": 1723565,
+          "sha256": "ab9c5d1a76a37469686286e7e4704a9d68268a4c66df393da3d9a55db59568f2",
+          "record_count": 4,
+          "first_sequence": 108,
+          "last_sequence": 109
+        },
+        {
+          "index": 147,
+          "path": "decision_context.part-000147.jsonl",
+          "size_bytes": 1717022,
+          "sha256": "ea06bac8dde7e964e314a6748bfa442e1845dfe00dc49cd07d291f235036c04a",
+          "record_count": 4,
+          "first_sequence": 110,
+          "last_sequence": 110
+        },
+        {
+          "index": 148,
+          "path": "decision_context.part-000148.jsonl",
+          "size_bytes": 1724698,
+          "sha256": "ae876ac068bb6491878f2209a5534657e82362683ef783a407525bad70ffc444",
+          "record_count": 4,
+          "first_sequence": 111,
+          "last_sequence": 111
+        },
+        {
+          "index": 149,
+          "path": "decision_context.part-000149.jsonl",
+          "size_bytes": 1703818,
+          "sha256": "8926da9f8f05ec171dcf3398b76541d9f299caad23e8d50ff6a184d5bf1f72f7",
+          "record_count": 4,
+          "first_sequence": 112,
+          "last_sequence": 113
+        },
+        {
+          "index": 150,
+          "path": "decision_context.part-000150.jsonl",
+          "size_bytes": 1711867,
+          "sha256": "3766f1eee3faa6136a44214f2170096411023cf912eaeeaf8802616874629e25",
+          "record_count": 4,
+          "first_sequence": 113,
+          "last_sequence": 114
+        },
+        {
+          "index": 151,
+          "path": "decision_context.part-000151.jsonl",
+          "size_bytes": 1703838,
+          "sha256": "22d70e7c4c1a31f99f177502bcb9f39927e4105491dd93dea5fd77c2a7772c77",
+          "record_count": 4,
+          "first_sequence": 115,
+          "last_sequence": 116
+        },
+        {
+          "index": 152,
+          "path": "decision_context.part-000152.jsonl",
+          "size_bytes": 1711453,
+          "sha256": "61c2aa2e598f382dffce166ce64c4bc99b681b7aa3ccc1ad3290d85cd5a46c6d",
+          "record_count": 4,
+          "first_sequence": 116,
+          "last_sequence": 117
+        },
+        {
+          "index": 153,
+          "path": "decision_context.part-000153.jsonl",
+          "size_bytes": 1703778,
+          "sha256": "517dcc70538a211511e5f2f75d9d99603062cc6b3cadf3cff6245a9d333591bb",
+          "record_count": 4,
+          "first_sequence": 117,
+          "last_sequence": 119
+        },
+        {
+          "index": 154,
+          "path": "decision_context.part-000154.jsonl",
+          "size_bytes": 1714445,
+          "sha256": "4714452eec7a2c52838abce744ed24afd116fa9239fa9a350d6dc5fe2d61c919",
+          "record_count": 4,
+          "first_sequence": 119,
+          "last_sequence": 121
+        },
+        {
+          "index": 155,
+          "path": "decision_context.part-000155.jsonl",
+          "size_bytes": 1276124,
+          "sha256": "0606866dafc51d87aec9ba3c59c9f63cc332a69d2f9069e92645e518bc13f3ce",
+          "record_count": 3,
+          "first_sequence": 121,
+          "last_sequence": 122
+        }
+      ]
+    }
+  ]
+}
