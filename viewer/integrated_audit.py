@@ -862,6 +862,8 @@ def build_action_evaluator_decision_audit(
         player_sequence = context.get("player_decision_sequence")
         if pid is None or rnd is None or not isinstance(player_sequence, int):
             reconciliation["context_identity_unavailable"] += 1
+            status_counts["unavailable"] += 1
+            reason_counts["decision_identity_unavailable"] += 1
             continue
         key = (context_match, pid, rnd, player_sequence)
         matches = actions_by_identity.get(key, [])
