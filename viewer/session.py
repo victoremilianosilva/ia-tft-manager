@@ -20,7 +20,7 @@ from cpp_lobby_env import CppTFTLobbyWrapper
 from viewer.player_logs import PlayerJsonLogWriter, _jsonable
 from viewer.partitioned_artifacts import (
     PartitionedJsonlWriter, read_partitioned_text, read_partitioned_json_document,
-    write_session_artifact_manifest,
+    write_session_artifact_manifest, finalize_partitioned_raw_jsonl,
 )
 from checkpoint_contract import (
     validate_checkpoint_lineage_contract,
@@ -1255,6 +1255,12 @@ class ViewerSession:
             self._decision_context_writer.close()
             self._decision_context_writer = None
         if self._session_dir is not None:
+            for sidecar_name in ("composition_diagnostics.jsonl", "strategic_direction_pivot.jsonl"):
+                finalize_partitioned_raw_jsonl(
+                    self._session_dir / sidecar_name,
+                    max_bytes=int(os.environ.get("TFT_VIEWER_SHADOW_MAX_BYTES", 2 * 1024 * 1024)),
+                    max_records=int(os.environ.get("TFT_VIEWER_SHADOW_MAX_RECORDS", 2000)),
+                )
             write_session_artifact_manifest(self._session_dir)
 
     def load_replay(self, path: str | Path):
