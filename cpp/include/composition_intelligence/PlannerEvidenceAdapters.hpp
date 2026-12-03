@@ -87,10 +87,11 @@ struct ItemPlannerEvidence {
  std::vector<ItemUnitPlannerEvidence> units;
 };
 struct PlannerEvidenceSnapshot {
- std::uint32_t schema_version{3}; std::uint64_t match_id{0}; std::int32_t player_id{-1};
+ std::uint32_t schema_version{4}; std::uint64_t match_id{0}; std::int32_t player_id{-1};
  std::string composition_id; std::uint64_t composition_version{0}; std::uint32_t round{0};
- std::uint64_t sequence{0};
  EconomicPlannerEvidence economy; BoardPlannerEvidence board; ItemPlannerEvidence items;
+ // Appended to preserve positional aggregate initialization of prior schema fields.
+ std::uint64_t sequence{0};
 };
 class PlannerEvidenceAdapters {
 public:
