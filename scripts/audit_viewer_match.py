@@ -2842,18 +2842,21 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
         f"- Decisões registradas: {total}.",
         f"- Jogadores com decisões: {len(player_summary)}.",
         f"- Lacunas de sequência por jogador: {gap_count}.",
+        f"- Sequências duplicadas: {sum(values['player_sequence_duplicates'] for values in player_summary.values())}.",
+        f"- Sequências fora de ordem: {sum(values['player_sequence_out_of_order'] for values in player_summary.values())}.",
         "- Integridade dos artefatos: SHA-256 e contagens verificados.",
         f"- Partes órfãs de gravações interrompidas: {len(orphaned_parts)}.",
         "",
         "## Decisões por jogador",
         "",
-        "| Jogador | Decisões | Lacunas de sequência | Dimensões da observação | Hashes semânticos |",
-        "|---|---:|---:|---|---:|",
+        "| Jogador | Decisões | Lacunas | Duplicadas | Fora de ordem | Dimensões da observação | Hashes semânticos |",
+        "|---|---:|---:|---:|---:|---|---:|",
     ]
     for player, values in player_summary.items():
         shapes = ", ".join("×".join(map(str, shape)) for shape in values["observation_shapes"]) or "indisponível"
         lines.append(
             f"| {player} | {values['decision_count']} | {values['player_sequence_gaps']} | "
+            f"{values['player_sequence_duplicates']} | {values['player_sequence_out_of_order']} | "
             f"{shapes} | {values['semantic_hash_count']} |"
         )
     lines.extend(["", "## Proveniência nativa", ""])
