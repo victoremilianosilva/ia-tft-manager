@@ -813,6 +813,15 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
         "format": "viewer_session_artifacts",
         "session_id": metadata.get("match_id") or root.name,
         "created_at": datetime.now(timezone.utc).isoformat(),
+        "termination": {
+            "status": metadata.get("termination_status", "unknown"),
+            "reason": metadata.get("termination_reason"),
+            "timestamp": metadata.get("termination_timestamp"),
+            "last_round": metadata.get("last_round"),
+            "last_stage": metadata.get("last_stage"),
+            "last_step": metadata.get("last_step"),
+            "alive_player_ids": metadata.get("alive_player_ids"),
+        },
         "artifact_count": len(artifacts),
         "part_count": total_parts,
         "record_count": total_records,
@@ -836,6 +845,14 @@ def validate_session_artifact_manifest(
     manifest = json.loads(path.read_text(encoding="utf-8"))
     if manifest.get("schema_version") != 1 or manifest.get("format") != "viewer_session_artifacts":
         raise ValueError(f"Manifesto raiz de artefatos incompatível: {path}")
+    termination = manifest.get("termination")
+    if termination is not None:
+        if not isinstance(termination, dict) or termination.get("status") not in {
+            "unknown", "running", "completed", "interrupted", "failed"
+        }:
+            raise ValueError("Estado terminal inválido no manifesto raiz da sessão.")
+        if termination.get("status") == "completed" and termination.get("reason") != "engine_finished":
+            raise ValueError("Partida marcada como concluída sem confirmação do Engine.")
     total_bytes = 0
     total_parts = 0
     total_records = 0
