@@ -1,0 +1,314 @@
+"""Lossless, bounded-size persistence primitives for Viewer artifacts."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Iterable
+
+
+def _atomic_write(path: Path, payload: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    with temporary.open("wb") as stream:
+        stream.write(payload)
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.replace(temporary, path)
+
+
+def _sha256(payload: bytes) -> str:
+    return hashlib.sha256(payload).hexdigest()
+
+
+def _manifest_path(base_path: Path) -> Path:
+    return base_path.with_name(base_path.name + ".manifest.json")
+
+
+def read_partitioned_text(base_path: str | Path, *, verify: bool = True) -> str:
+    """Read a plain legacy .tft file or reconstruct its lossless partition set."""
+    base = Path(base_path)
+    manifest_path = _manifest_path(base)
+    if not manifest_path.is_file():
+        return base.read_text(encoding="utf-8")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("format") != "tft_text_partitions" or manifest.get("schema_version") != 1:
+        raise ValueError(f"Manifesto .tft incompatível: {manifest_path}")
+    parts = manifest.get("parts")
+    if not isinstance(parts, list) or not parts:
+        raise ValueError(f"Manifesto .tft sem partes: {manifest_path}")
+    chunks: list[str] = []
+    expected_records = 0
+    for expected_index, part in enumerate(parts, 1):
+        if int(part.get("index", -1)) != expected_index:
+            raise ValueError("Índice de partes .tft fora de ordem.")
+        path = base.parent / str(part["path"])
+        payload = path.read_bytes()
+        if verify:
+            if len(payload) != int(part["size_bytes"]):
+                raise ValueError(f"Tamanho divergente na parte .tft: {path.name}")
+            if _sha256(payload) != part["sha256"]:
+                raise ValueError(f"SHA-256 divergente na parte .tft: {path.name}")
+        chunks.append(payload.decode("utf-8"))
+        expected_records += int(part.get("record_count", 0))
+    if verify and expected_records != int(manifest.get("record_count", -1)):
+        raise ValueError("Contagem de registros divergente no manifesto .tft.")
+    return "".join(chunks)
+
+
+def write_partitioned_text(
+    base_path: str | Path,
+    header: str,
+    records: Iterable[tuple[int, str]],
+    *,
+    max_bytes: int = 5 * 1024 * 1024,
+    max_records: int = 2000,
+    metadata: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Write a readable .tft log, partitioning only between complete entry records.
+
+    Small logs remain a single historical .tft file. Large logs use immutable,
+    generation-scoped .tft parts and a small manifest/pointer, so a crash before
+    manifest replacement cannot invalidate the previously committed generation.
+    """
+    base = Path(base_path)
+    base.parent.mkdir(parents=True, exist_ok=True)
+    max_bytes = max(1024, int(max_bytes))
+    max_records = max(1, int(max_records))
+    normalized = [(int(sequence), str(text)) for sequence, text in records if str(text)]
+    complete = header + "".join(text if text.endswith("\n") else text + "\n" for _, text in normalized)
+    encoded_complete = complete.encode("utf-8")
+    manifest_path = _manifest_path(base)
+    previous: dict[str, Any] = {}
+    if manifest_path.is_file():
+        try:
+            previous = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            previous = {}
+    old_part_paths = [
+        base.parent / str(part.get("path"))
+        for part in previous.get("parts", [])
+        if isinstance(part, dict) and part.get("path")
+    ]
+
+    # Keep the exact historical single-file representation while it is bounded.
+    if len(encoded_complete) <= max_bytes and len(normalized) <= max_records:
+        _atomic_write(base, encoded_complete)
+        if manifest_path.exists():
+            manifest_path.unlink()
+        for old_path in old_part_paths:
+            if old_path.exists():
+                old_path.unlink()
+        return {
+            "partitioned": False,
+            "record_count": len(normalized),
+            "size_bytes": len(encoded_complete),
+            "parts": [],
+        }
+
+    generation = int(previous.get("generation", 0)) + 1
+    groups: list[list[tuple[int, str]]] = []
+    current: list[tuple[int, str]] = []
+    current_size = len(header.encode("utf-8"))
+    current_records = 0
+    prefix = header
+    for sequence, record_text in normalized:
+        record = record_text if record_text.endswith("\n") else record_text + "\n"
+        record_size = len(record.encode("utf-8"))
+        would_overflow = current and (
+            current_size + record_size > max_bytes or current_records >= max_records
+        )
+        if would_overflow:
+            groups.append(current)
+            current = []
+            current_size = 0
+            current_records = 0
+            prefix = ""
+        current.append((sequence, record))
+        current_size += record_size
+        current_records += 1
+    if current or not groups:
+        groups.append(current)
+
+    parts: list[dict[str, Any]] = []
+    generation_paths: list[Path] = []
+    for index, group in enumerate(groups, 1):
+        part_header = header if index == 1 else ""
+        content = part_header + "".join(record for _, record in group)
+        payload = content.encode("utf-8")
+        filename = f"{base.stem}.g{generation:06d}.part-{index:06d}{base.suffix}"
+        part_path = base.parent / filename
+        _atomic_write(part_path, payload)
+        generation_paths.append(part_path)
+        sequences = [sequence for sequence, _ in group]
+        parts.append({
+            "index": index,
+            "path": filename,
+            "first_sequence": min(sequences) if sequences else None,
+            "last_sequence": max(sequences) if sequences else None,
+            "record_count": len(group),
+            "size_bytes": len(payload),
+            "sha256": _sha256(payload),
+            "oversized_record": any(
+                len(record.encode("utf-8")) > max_bytes for _, record in group
+            ),
+        })
+
+    manifest = {
+        "schema_version": 1,
+        "format": "tft_text_partitions",
+        "generation": generation,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "max_part_bytes": max_bytes,
+        "max_records_per_part": max_records,
+        "record_count": len(normalized),
+        "size_bytes": sum(part["size_bytes"] for part in parts),
+        "metadata": metadata or {},
+        "parts": parts,
+    }
+    _atomic_write(
+        manifest_path,
+        (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
+    )
+    pointer = (
+        "TFT PLAYER LOG — PARTITIONED\n"
+        f"manifest={manifest_path.name}\n"
+        f"generation={generation}\n"
+        f"parts={len(parts)} records={len(normalized)}\n"
+        "Use the Viewer to read and validate the complete ordered log.\n"
+    )
+    _atomic_write(base, pointer.encode("utf-8"))
+
+    # Only remove the prior generation after the new manifest is committed.
+    current_paths = {path.resolve() for path in generation_paths}
+    for old_path in old_part_paths:
+        if old_path.exists() and old_path.resolve() not in current_paths:
+            old_path.unlink()
+    return manifest
+
+
+class PartitionedJsonlWriter:
+    """Append-only JSONL stream with bounded parts and a verifiable manifest."""
+
+    def __init__(
+        self,
+        base_path: str | Path,
+        *,
+        max_bytes: int = 2 * 1024 * 1024,
+        max_records: int = 1000,
+        metadata: dict[str, Any] | None = None,
+    ):
+        self.base_path = Path(base_path)
+        self.base_path.parent.mkdir(parents=True, exist_ok=True)
+        self.max_bytes = max(1024, int(max_bytes))
+        self.max_records = max(1, int(max_records))
+        self.metadata = metadata or {}
+        self.manifest_path = self.base_path.with_name(self.base_path.stem + ".manifest.json")
+        self.parts: list[dict[str, Any]] = []
+        self._stream = None
+        self._hasher = hashlib.sha256()
+        self._closed = False
+        self._open_part()
+        self._write_manifest()
+
+    def _part_path(self, index: int) -> Path:
+        return self.base_path.with_name(
+            f"{self.base_path.stem}.part-{index:06d}{self.base_path.suffix}"
+        )
+
+    def _open_part(self):
+        index = len(self.parts) + 1
+        path = self._part_path(index)
+        self._stream = path.open("ab")
+        self._hasher = hashlib.sha256()
+        if path.stat().st_size:
+            existing = path.read_bytes()
+            self._hasher.update(existing)
+        self.parts.append({
+            "index": index, "path": path.name, "record_count": 0,
+            "size_bytes": path.stat().st_size, "sha256": self._hasher.hexdigest(),
+            "first_sequence": None, "last_sequence": None,
+        })
+
+    def append(self, record: dict[str, Any]) -> None:
+        if self._closed:
+            raise RuntimeError("JSONL partition writer is closed.")
+        line = (json.dumps(record, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n").encode("utf-8")
+        part = self.parts[-1]
+        if part["record_count"] and (
+            part["size_bytes"] + len(line) > self.max_bytes
+            or part["record_count"] >= self.max_records
+        ):
+            self._stream.flush()
+            os.fsync(self._stream.fileno())
+            self._stream.close()
+            self._stream = None
+            self._open_part()
+            part = self.parts[-1]
+        self._stream.write(line)
+        self._stream.flush()
+        os.fsync(self._stream.fileno())
+        self._hasher.update(line)
+        part["size_bytes"] += len(line)
+        part["record_count"] += 1
+        part["sha256"] = self._hasher.hexdigest()
+        sequence = record.get("decision_sequence", record.get("sequence_id"))
+        if sequence is not None:
+            if part["first_sequence"] is None:
+                part["first_sequence"] = sequence
+            part["last_sequence"] = sequence
+        part["oversized_record"] = len(line) > self.max_bytes
+        self._write_manifest()
+
+    def _write_manifest(self):
+        manifest = {
+            "schema_version": 1,
+            "format": "partitioned_jsonl",
+            "stream": self.base_path.name,
+            "max_part_bytes": self.max_bytes,
+            "max_records_per_part": self.max_records,
+            "record_count": sum(part["record_count"] for part in self.parts),
+            "size_bytes": sum(part["size_bytes"] for part in self.parts),
+            "metadata": self.metadata,
+            "complete": self._closed,
+            "parts": self.parts,
+        }
+        _atomic_write(
+            self.manifest_path,
+            (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
+        )
+
+    def close(self):
+        if self._closed:
+            return
+        if self._stream is not None:
+            self._stream.flush()
+            os.fsync(self._stream.fileno())
+            self._stream.close()
+            self._stream = None
+        self._closed = True
+        self._write_manifest()
+
+
+def read_partitioned_jsonl(manifest_path: str | Path, *, verify: bool = True) -> list[dict[str, Any]]:
+    manifest_file = Path(manifest_path)
+    manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+    if manifest.get("schema_version") != 1 or manifest.get("format") != "partitioned_jsonl":
+        raise ValueError(f"Manifesto JSONL incompatível: {manifest_file}")
+    records: list[dict[str, Any]] = []
+    for expected_index, part in enumerate(manifest.get("parts", []), 1):
+        if int(part.get("index", -1)) != expected_index:
+            raise ValueError("Índice de partes JSONL fora de ordem.")
+        payload = (manifest_file.parent / part["path"]).read_bytes()
+        if verify and (
+            len(payload) != int(part["size_bytes"]) or _sha256(payload) != part["sha256"]
+        ):
+            raise ValueError(f"Integridade inválida na parte JSONL: {part['path']}")
+        for line in payload.splitlines():
+            if line:
+                records.append(json.loads(line.decode("utf-8")))
+    if verify and len(records) != int(manifest.get("record_count", -1)):
+        raise ValueError("Contagem de registros JSONL divergente.")
+    return records
