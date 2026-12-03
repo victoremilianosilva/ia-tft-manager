@@ -91,49 +91,6 @@ private:
 
 class BoardEvaluation {
 public:
-    struct MarginalContribution {
-        double total_delta{0.0};
-        double synergy_delta{0.0};
-        bool available{false};
-    };
-
-    // Deterministic leave-one-physical-slot-out counterfactual. Both evaluations
-    // use the same strategy, bench, trait milestones and board snapshot; only the
-    // selected occupied slot is removed. This is a bounded heuristic signal,
-    // not a calibrated causal estimate of future combat value.
-    static MarginalContribution marginal_contribution(
-        const Roles& board,
-        std::size_t slot,
-        const std::vector<BenchUnitProfile>& bench = {},
-        double active_synergy_score = 0.0,
-        const std::vector<int>& main_carry_positions = {},
-        const std::vector<BoardUnitProfile>& unit_profiles = {},
-        const StrategicBoardContext& context = {}) {
-        MarginalContribution out;
-        if (slot >= board.size() || slot >= static_cast<std::size_t>(PositioningEngine::size) ||
-            board[slot] < PositioningEngine::tank || board[slot] > PositioningEngine::assassin ||
-            unit_profiles.size() < board.size()) {
-            return out;
-        }
-        const auto before = evaluate(board, bench, active_synergy_score,
-            main_carry_positions, unit_profiles, context);
-        auto reduced_board = board;
-        auto reduced_profiles = unit_profiles;
-        reduced_board[slot] = -1;
-        reduced_profiles[slot] = BoardUnitProfile{};
-        auto reduced_carries = main_carry_positions;
-        reduced_carries.erase(std::remove(reduced_carries.begin(), reduced_carries.end(),
-            static_cast<int>(slot)), reduced_carries.end());
-        const auto after = evaluate(reduced_board, bench, active_synergy_score,
-            reduced_carries, reduced_profiles, context);
-        out.total_delta = before.total_score - after.total_score;
-        out.synergy_delta = before.trait_coherence_score - after.trait_coherence_score;
-        out.available = std::isfinite(out.total_delta) && std::isfinite(out.synergy_delta);
-        if (!out.available) return MarginalContribution{};
-        return out;
-    }
-
-    using Roles = std::vector<int>;
     static constexpr double kSynergyWeight = 0.20;
 
     // main_carry_positions are row-major board slots identified by the
