@@ -334,6 +334,11 @@ class ViewerSession:
                 "player_log_partition_manifests": [
                     f"player_{player_id + 1}_log.tft.manifest.json" for player_id in range(8)
                 ],
+                "structured_player_log_partition_manifests": [
+                    f"player_{player_id + 1}_log.json.manifest.json" for player_id in range(8)
+                ],
+                "structured_player_log_max_part_bytes": int(os.environ.get("TFT_VIEWER_JSON_MAX_BYTES", 5 * 1024 * 1024)),
+                "structured_player_log_max_records_per_part": int(os.environ.get("TFT_VIEWER_JSON_MAX_RECORDS", 2000)),
                 "decision_context_file": "decision_context.jsonl",
                 "decision_context_manifest": "decision_context.manifest.json",
                 "player_log_max_part_bytes": int(os.environ.get("TFT_VIEWER_TFT_MAX_BYTES", 5 * 1024 * 1024)),
