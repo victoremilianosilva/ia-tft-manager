@@ -7,6 +7,8 @@ from viewer.partitioned_artifacts import (
     read_partitioned_jsonl,
     read_partitioned_text,
     find_orphaned_partition_files,
+    find_orphaned_jsonl_parts,
+    read_last_partitioned_jsonl_record,
     write_partitioned_text,
 )
 
@@ -187,3 +189,19 @@ def test_tft_orphaned_generation_is_detectable_without_invalidating_committed_pa
     assert "first-" in read_partitioned_text(base)
     assert first["generation"] == 1
     assert first["sequence_validation"]["gap_count"] == 0
+
+
+def test_decision_context_tail_reader_and_orphan_detection(tmp_path):
+    base = tmp_path / "decision_context.jsonl"
+    writer = PartitionedJsonlWriter(base, max_bytes=1500, max_records=2)
+    writer.append({"player_id": 0, "player_decision_sequence": 1, "value": "first"})
+    writer.append({"player_id": 1, "player_decision_sequence": 1, "value": "other"})
+    writer.append({"player_id": 0, "player_decision_sequence": 2, "value": "latest"})
+    writer.close()
+
+    manifest = tmp_path / "decision_context.manifest.json"
+    assert base.is_file()
+    assert read_last_partitioned_jsonl_record(manifest, player_id=0)["value"] == "latest"
+    orphan = tmp_path / "decision_context.part-999999.jsonl"
+    orphan.write_text('{"orphan":true}\n', encoding="utf-8")
+    assert find_orphaned_jsonl_parts(manifest) == [orphan.name]
