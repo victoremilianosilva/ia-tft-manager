@@ -250,10 +250,12 @@ class PartitionedJsonlWriter:
         path = self._part_path(index)
         if not path.exists():
             _atomic_write(path, b"")
+        existing = path.read_bytes()
+        self._hasher = hashlib.sha256(existing)
         self.parts.append({
             "index": index, "path": path.name, "record_count": 0,
-            "size_bytes": path.stat().st_size,
-            "sha256": _sha256(path.read_bytes()),
+            "size_bytes": len(existing),
+            "sha256": self._hasher.hexdigest(),
             "first_sequence": None, "last_sequence": None,
             "oversized_record": False,
         })
@@ -272,12 +274,16 @@ class PartitionedJsonlWriter:
             self._open_part()
             part = self.parts[-1]
         path = self.base_path.parent / part["path"]
-        existing = path.read_bytes() if path.exists() else b""
-        payload = existing + line
-        _atomic_write(path, payload)
-        part["size_bytes"] = len(payload)
+        with path.open("ab") as stream:
+            written = stream.write(line)
+            if written != len(line):
+                raise OSError(f"Append incompleto no artefato JSONL: {path}")
+            stream.flush()
+            os.fsync(stream.fileno())
+        self._hasher.update(line)
+        part["size_bytes"] += len(line)
         part["record_count"] += 1
-        part["sha256"] = _sha256(payload)
+        part["sha256"] = self._hasher.hexdigest()
         sequence = record.get("decision_sequence", record.get("sequence_id"))
         if sequence is not None:
             if part["first_sequence"] is None:
@@ -382,6 +388,118 @@ def iter_partitioned_jsonl(manifest_path: str | Path, *, verify: bool = True):
             raise ValueError(f"Contagem de registros divergente na parte: {part['path']}")
     if verify and total != int(manifest.get("record_count", -1)):
         raise ValueError("Contagem de registros JSONL divergente.")
+
+
+
+def recover_partitioned_jsonl(manifest_path: str | Path) -> dict[str, Any]:
+    """Recover complete JSONL records appended before a crash but not yet manifested.
+
+    Incomplete or invalid tails are preserved as sidecar evidence instead of
+    being silently discarded. The recovered manifest remains marked incomplete.
+    """
+    manifest_file = Path(manifest_path)
+    manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+    if manifest.get("schema_version") != 1 or manifest.get("format") != "partitioned_jsonl":
+        raise ValueError(f"Manifesto JSONL incompatível: {manifest_file}")
+    parts = manifest.get("parts", [])
+    referenced = {str(part["path"]) for part in parts}
+    recovered_records = 0
+
+    def complete_records(payload: bytes, source: Path):
+        records = []
+        consumed = 0
+        for line in payload.splitlines(keepends=True):
+            if not line.endswith(b"\n"):
+                break
+            if line.strip():
+                try:
+                    records.append(json.loads(line.decode("utf-8")))
+                except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                    evidence = source.with_name(source.name + ".invalid-tail")
+                    _atomic_write(evidence, payload[consumed:])
+                    raise ValueError(f"Registro JSONL inválido preservado em {evidence.name}") from exc
+            consumed += len(line)
+        return records, consumed
+
+    for part in parts:
+        path = manifest_file.parent / str(part["path"])
+        payload = path.read_bytes()
+        committed_size = int(part["size_bytes"])
+        if len(payload) < committed_size:
+            raise ValueError(f"Parte JSONL menor que o manifesto: {path.name}")
+        committed_prefix = payload[:committed_size]
+        if _sha256(committed_prefix) != part["sha256"]:
+            raise ValueError(f"Prefixo comprometido corrompido: {path.name}")
+        tail = payload[committed_size:]
+        if not tail:
+            continue
+        records, consumed = complete_records(tail, path)
+        if consumed < len(tail):
+            _atomic_write(path.with_name(path.name + ".incomplete-tail"), tail[consumed:])
+        if records:
+            recovered_records += len(records)
+            part["record_count"] = int(part["record_count"]) + len(records)
+            part["size_bytes"] = committed_size + consumed
+            part["sha256"] = _sha256(payload[:committed_size + consumed])
+            for record in records:
+                sequence = record.get("decision_sequence", record.get("sequence_id"))
+                if sequence is not None:
+                    if part.get("first_sequence") is None:
+                        part["first_sequence"] = sequence
+                    part["last_sequence"] = sequence
+        _atomic_write(path, payload[:committed_size + consumed])
+
+    # A crash may happen after creating the next numbered part and writing it,
+    # but before adding it to the manifest. Recover only contiguous part numbers.
+    stream_name = str(manifest.get("stream", "decision_context.jsonl"))
+    stream = Path(stream_name)
+    orphan_paths = sorted(
+        manifest_file.parent.glob(f"{stream.stem}.part-*{stream.suffix}")
+    )
+    expected_index = len(parts) + 1
+    for path in orphan_paths:
+        if path.name in referenced:
+            continue
+        match = re.search(r"\.part-(\d+)", path.name)
+        if not match or int(match.group(1)) != expected_index:
+            continue
+        payload = path.read_bytes()
+        records, consumed = complete_records(payload, path)
+        if not records:
+            continue
+        if consumed < len(payload):
+            _atomic_write(path.with_name(path.name + ".incomplete-tail"), payload[consumed:])
+        valid_payload = payload[:consumed]
+        sequence_values = [
+            record.get("decision_sequence", record.get("sequence_id"))
+            for record in records
+        ]
+        parts.append({
+            "index": expected_index,
+            "path": path.name,
+            "record_count": len(records),
+            "size_bytes": len(valid_payload),
+            "sha256": _sha256(valid_payload),
+            "first_sequence": next((value for value in sequence_values if value is not None), None),
+            "last_sequence": next((value for value in reversed(sequence_values) if value is not None), None),
+            "oversized_record": len(valid_payload) > int(manifest.get("max_part_bytes", 0)),
+        })
+        _atomic_write(path, valid_payload)
+        referenced.add(path.name)
+        recovered_records += len(records)
+        expected_index += 1
+
+    manifest["parts"] = parts
+    manifest["record_count"] = sum(int(part["record_count"]) for part in parts)
+    manifest["size_bytes"] = sum(int(part["size_bytes"]) for part in parts)
+    manifest["complete"] = False
+    manifest["recovered_after_interruption"] = True
+    manifest["recovered_record_count"] = recovered_records
+    _atomic_write(
+        manifest_file,
+        (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
+    )
+    return manifest
 
 
 def read_partitioned_jsonl(manifest_path: str | Path, *, verify: bool = True) -> list[dict[str, Any]]:
