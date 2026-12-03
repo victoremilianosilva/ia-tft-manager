@@ -336,6 +336,21 @@ def write_partitioned_json_document(
     return manifest
 
 
+
+def find_orphaned_json_document_parts(base_path: str | Path) -> list[str]:
+    """List generation-scoped structured player parts not committed by the manifest."""
+    base = Path(base_path)
+    manifest_path = _json_document_manifest_path(base)
+    if not manifest_path.is_file():
+        return sorted(path.name for path in base.parent.glob(f"{base.stem}.g*.part-*.jsonl"))
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    referenced = {str(part.get("path")) for part in manifest.get("parts", [])}
+    return sorted(
+        path.name for path in base.parent.glob(f"{base.stem}.g*.part-*.jsonl")
+        if path.name not in referenced
+    )
+
+
 def read_partitioned_json_document(
     base_path: str | Path, *, verify: bool = True
 ) -> dict[str, Any]:
