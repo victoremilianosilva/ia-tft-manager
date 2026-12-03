@@ -473,7 +473,7 @@ def test_action_evaluator_audit_joins_only_exact_player_round_and_step_identity(
     markdown = format_action_evaluator_decision_audit(audit)
     assert "# Action Evaluator por decisão PPO" in markdown
     assert "Custo oportunidade" in markdown
-    assert "score=1.8" in markdown
+    assert "1.8; opp=2.5" in markdown
     assert "validated_board_upgrade" in markdown
     assert "2.5" in markdown
     assert "composition_version_changed" in markdown
