@@ -2,6 +2,9 @@ name: TFT unified audit tests
 
 on:
   pull_request:
+  push:
+    branches:
+      - new-arquiteture
 
 jobs:
   audit-tests:
