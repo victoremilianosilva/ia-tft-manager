@@ -927,3 +927,16 @@ def test_strategic_planner_audit_keeps_insufficient_evidence_and_rejects_near_se
     assert audit["correlated_record_count"] == 0
     assert audit["records"][0]["action_match_status"] == "not_found"
     assert audit["records"][0]["ppo_action"] is None
+
+
+def test_strategic_planner_audit_marks_absent_native_payload_not_evaluated():
+    source = {
+        "engine_match_id": 42, "player_id": 1, "round": 4, "sequence": 12,
+        "composition_id": "comp-b", "composition_version": 2,
+        "context_bridge": {"metadata": {"quality": "valid"}},
+    }
+    audit = build_strategic_planner_decision_audit([source], {"records": []})
+    assert audit["status_counts"] == {"not_evaluated": 1}
+    assert audit["records"][0]["identity"] is None
+    assert audit["records"][0]["source_identity"]["composition_id"] == "comp-b"
+    assert audit["records"][0]["action_match_status"] == "identity_unavailable"
