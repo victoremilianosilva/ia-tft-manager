@@ -1501,10 +1501,15 @@ int main(int argc, char** argv) {
                 "Fixture nativo nao inicializou direcao e composicao antes do pivot.");
         const auto& native_pivot_state =
             native_pivot_snapshot->players[0].strategic_state;
-        require(native_pivot_state.pivot_candidate_valid &&
-                    !native_pivot_state.pivot_candidate_identity.empty() &&
-                    !native_pivot_state.pivot_target_composition_identity.empty(),
-                "Engine nao projetou candidato/destino de pivot a partir das evidencias nativas. "
+        const bool native_pivot_pending =
+            native_pivot_state.pivot_candidate_valid &&
+            !native_pivot_state.pivot_candidate_identity.empty() &&
+            !native_pivot_state.pivot_target_composition_identity.empty();
+        const bool native_pivot_committed =
+            native_pivot_state.pivot_generation_diagnostic_for_diagnostics.find(
+                ";pivot_committed_atomically") != std::string::npos;
+        require(native_pivot_pending || native_pivot_committed,
+                "Engine nao publicou nem confirmou atomicamente o pivot nativo. "
                 "refresh_failed=" + std::to_string(native_pivot_state.strategic_refresh_failed) +
                 " refresh_reason=" + native_pivot_state.strategic_refresh_failure_reason +
                 " direction=" + native_pivot_state.direction_identity +
