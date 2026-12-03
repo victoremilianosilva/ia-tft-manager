@@ -19,6 +19,7 @@ from viewer.partitioned_artifacts import (
     validate_session_artifact_manifest,
     validate_session_artifact_publication,
     session_artifact_publication_paths,
+    session_artifact_publication_integrity,
     write_partitioned_text,
 )
 
@@ -391,9 +392,17 @@ def test_publication_validator_requires_every_manifest_file_in_git_tree(tmp_path
     manifest_path = tmp_path / "viewer_artifacts.manifest.json"
     expected = session_artifact_publication_paths(manifest_path)
 
-    result = validate_session_artifact_publication(manifest_path, expected)
+    integrity = session_artifact_publication_integrity(manifest_path)
+    result = validate_session_artifact_publication(manifest_path, expected, integrity)
     assert result["status"] == "reproducible_in_git"
+    assert result["content_hashes_verified"] is True
     assert result["expected_path_count"] == len(expected)
+
+    mismatched = dict(integrity)
+    sidecar = next(item for item in mismatched if item.endswith("composition_diagnostics.jsonl"))
+    mismatched[sidecar] = {"size_bytes": 0, "sha256": "0" * 64}
+    with pytest.raises(ValueError, match="Conteúdo versionado diverge"):
+        validate_session_artifact_publication(manifest_path, expected, mismatched)
 
     missing = set(expected)
     missing.remove(next(item for item in missing if item.endswith("composition_diagnostics.jsonl")))
