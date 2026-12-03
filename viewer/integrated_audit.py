@@ -1195,16 +1195,16 @@ def build_economic_controller_decision_audit(
         )
 
         posture_value = bridge_posture.get("value")
-        posture = posture_value
-        if posture is None and economic.get("posture") is not None:
-            try:
-                posture = posture_names.get(int(economic.get("posture")), str(economic.get("posture")))
-            except (TypeError, ValueError):
-                posture = str(economic.get("posture"))
         posture_available = (
             economic.get("posture_available") is True
             or (posture_value is not None and posture_quality in {"valid", "partial"})
         )
+        posture = posture_value if posture_available else None
+        if posture is None and posture_available and economic.get("posture") is not None:
+            try:
+                posture = posture_names.get(int(economic.get("posture")), str(economic.get("posture")))
+            except (TypeError, ValueError):
+                posture = str(economic.get("posture"))
         posture_reason = bridge_posture.get("reason") or economic.get("reason")
         if is_stale:
             status = "stale"
@@ -1323,6 +1323,9 @@ def build_economic_controller_decision_audit(
     decision_context_count = int(decision_audit.get("decision_context_count", len(records)))
     correlated_action_count = sum(1 for item in records if item["correlated_to_action"])
     controller_execution_count = sum(1 for item in records if item["controller_executed"])
+    correlated_controller_execution_count = sum(
+        1 for item in records if item["correlated_to_action"] and item["controller_executed"]
+    )
     available_count = status_counts.get("available", 0)
     return {
         "schema_version": 1,
@@ -1336,13 +1339,14 @@ def build_economic_controller_decision_audit(
             1 for item in records if item["composition_identity_status"] == "ambiguous"
         ),
         "controller_execution_count": controller_execution_count,
+        "correlated_controller_execution_count": correlated_controller_execution_count,
         "controller_execution_evidence_counts": dict(execution_evidence_counts),
         "posture_available_count": available_count,
         "status_counts": dict(status_counts),
         "correlated_status_counts": dict(correlated_status_counts),
         "posture_counts": dict(posture_counts),
         "execution_rate_over_correlated_actions": (
-            controller_execution_count / correlated_action_count if correlated_action_count else None
+            correlated_controller_execution_count / correlated_action_count if correlated_action_count else None
         ),
         "availability_rate_over_correlated_actions": (
             correlated_status_counts.get("available", 0) / correlated_action_count
