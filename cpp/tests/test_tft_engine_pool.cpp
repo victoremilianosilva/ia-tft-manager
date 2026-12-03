@@ -321,7 +321,7 @@ int main(int argc, char** argv) {
                         "Carrier nativo divergiu das revisões da loja.");
             }
         };
-        assert_semantic_projection_parity(*reset_result);
+        assert_semantic_projection_parity(reset_result);
 
         require(identity_after_reset->episode_id > initial_episode_id,
                 "Reset não avançou a identidade do episódio.");
@@ -1036,7 +1036,7 @@ int main(int argc, char** argv) {
                 action.values = {6, 0, 0, 0, 0, 0};
             const auto item_semantic_step = step_with_pending_anvils_on_heap(
                 item_action_engine, semantic_item_actions);
-            assert_semantic_projection_parity(*item_semantic_step);
+            assert_semantic_projection_parity(item_semantic_step);
             const auto initial_item_audit = audit_snapshot_on_heap(item_action_engine);
             require(std::find(initial_item_audit->players[0].item_component_catalog.begin(),
                               initial_item_audit->players[0].item_component_catalog.end(), "sword") !=
