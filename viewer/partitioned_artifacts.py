@@ -742,7 +742,8 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
                 }
                 for part in parts
             ]
-            if base.is_file():
+            manifest_part_paths = {str(part.get("path")) for part in parts}
+            if base.is_file() and base.name not in manifest_part_paths:
                 pointer_payload = base.read_bytes()
                 indexed_parts.insert(0, {
                     "index": 0,
