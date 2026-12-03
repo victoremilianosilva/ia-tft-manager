@@ -15,7 +15,8 @@ import torch
 
 from policy import TFTPolicy, ACTION_DIMS
 from cpp_lobby_env import CppTFTLobbyWrapper
-from viewer.player_logs import PlayerJsonLogWriter
+from viewer.player_logs import PlayerJsonLogWriter, _jsonable
+from viewer.partitioned_artifacts import PartitionedJsonlWriter, read_partitioned_text
 from checkpoint_contract import (
     validate_checkpoint_lineage_contract,
     validate_native_ppo_input_contract,
@@ -181,6 +182,7 @@ class ViewerSession:
         self.started = False
         self.finished = False
         self._player_log_writer: PlayerJsonLogWriter | None = None
+        self._decision_context_writer: PartitionedJsonlWriter | None = None
         self._session_dir: Path | None = None
         self._composition_diagnostics_written = 0
         self._composition_diagnostics_episode_id: int | None = None
@@ -340,6 +342,16 @@ class ViewerSession:
                 deterministic=bool(deterministic),
                 catalog_path=CATALOG,
                 initial_snapshot=self._snapshot_for_event(),
+            )
+            self._decision_context_writer = PartitionedJsonlWriter(
+                session_dir / "decision_context.jsonl",
+                metadata={
+                    "match_id": self.match_id,
+                    "checkpoint_sha256": digest,
+                    "policy_class": "TFTPolicy",
+                    "capture_point": "immediately_before/after_policy_inference",
+                    "record_kind": "exact_policy_input_and_output",
+                },
             )
         self._emit("match_started", {
             "checkpoint_sha256": digest, "seed": int(seed),
@@ -599,6 +611,53 @@ class ViewerSession:
             "value_estimate": float(value[0].item()),
             "distributions": diagnostics[0],
         }
+        if self._decision_context_writer is not None:
+            semantic_items = {
+                key: _jsonable(value)
+                for key, value in semantic_state["items"].items()
+            }
+            shared_native_metadata = {
+                key: value for key, value in native_snapshot.items()
+                if key not in {"players", "player_decision_sequences"}
+            }
+            self._decision_context_writer.append({
+                "schema_version": 1,
+                "record_type": "policy_decision_context",
+                "match_id": self.match_id,
+                "checkpoint_sha256": self.checkpoint_sha256,
+                "policy_class": type(self.policy).__name__,
+                "deterministic": bool(self.config.deterministic),
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "player_id": int(player_id),
+                "decision_sequence": snapshot.get("decision_sequence"),
+                "player_decision_sequence": player_sequences[player_id],
+                "episode_id": snapshot.get("episode_id"),
+                "engine_instance_id": snapshot.get("engine_instance_id"),
+                "stage": snapshot.get("stage"),
+                "round": snapshot.get("round"),
+                "native_snapshot": _jsonable(shared_native_metadata),
+                "native_player_state": _jsonable(native_players[player_id]),
+                "native_provenance": {
+                    "contract_id": native_snapshot.get("contract_id"),
+                    "contract_version": native_snapshot.get("contract_version"),
+                    "producer": native_snapshot.get("producer"),
+                    "source_namespace": native_snapshot.get("source_namespace"),
+                },
+                "policy_input": {
+                    "observation": _jsonable(obs),
+                    "action_masks": _jsonable(tensor_masks),
+                    "semantic_state": {
+                        "numeric": _jsonable(semantic_state["numeric"]),
+                        "items": semantic_items,
+                        "champion_ids": _jsonable(semantic_state["champion_ids"]),
+                        "identities": _jsonable(semantic_state["identities"]),
+                        "hashes": _jsonable(semantic_state["hashes"]),
+                        "contract_id": semantic_state["contract_id"],
+                        "contract_hash": semantic_state["contract_hash"],
+                    },
+                },
+                "policy_output": _jsonable(diag),
+            })
         return action, diag
 
     def _backline_fallback_action(self, player_id: int) -> list[int] | None:
@@ -870,6 +929,9 @@ class ViewerSession:
         if self._player_log_writer is not None:
             self._player_log_writer.close()
             self._player_log_writer = None
+        if self._decision_context_writer is not None:
+            self._decision_context_writer.close()
+            self._decision_context_writer = None
 
     def load_replay(self, path: str | Path):
         source = Path(path).expanduser().resolve()
@@ -891,7 +953,7 @@ class ViewerSession:
             # Historical .tft logs are human-readable timelines, not structured
             # Engine replays. Preserve their exact text and ordering without
             # fabricating actions, board states, rewards or Engine identities.
-            lines = source.read_text(encoding="utf-8").splitlines()
+            lines = read_partitioned_text(source).splitlines()
             events = [
                 {
                     "schema_version": 1,
