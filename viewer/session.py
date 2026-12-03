@@ -1162,11 +1162,11 @@ class ViewerSession:
             except Exception:
                 pass
             try:
-                self._flush_close_log()
+                self._persist_composition_diagnostics()
             except Exception:
                 pass
             try:
-                self._persist_composition_diagnostics()
+                self._flush_close_log()
             except Exception:
                 pass
             raise
@@ -1243,6 +1243,7 @@ class ViewerSession:
                 "winner_id": self.public_state.get("winner_id"),
                 "final_snapshot": after,
             })
+            self._persist_composition_diagnostics()
             self._flush_close_log()
         return after
 
