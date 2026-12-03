@@ -978,7 +978,8 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
     lines.extend(["", "## Limitações", ""])
     lines.extend(f"- {item}" for item in audit.get("limitations", []))
     lines.append("")
-    return "\\n".join(lines)
+    return "\n".join(lines)
+
 
 def format_integrated_audit_markdown(index: dict) -> str:
     counts = index.get("producer_counts", {})
