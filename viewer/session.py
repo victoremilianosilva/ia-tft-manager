@@ -796,6 +796,12 @@ class ViewerSession:
                 key: value for key, value in native_player_state.items()
                 if any(token in str(key).casefold() for token in ("future", "projection", "horizon", "opportunity"))
             } if isinstance(native_player_state, dict) else {}
+            shadow_evaluator_context = _shadow_evaluator_context_for_decision(
+                viewer_only_player_context
+            )
+            shadow_auxiliary_supervision = _shadow_auxiliary_supervision_for_decision(
+                shadow_evaluator_context
+            )
             self._decision_context_writer.append({
                 "schema_version": 1,
                 "record_type": "policy_decision_context",
@@ -821,14 +827,8 @@ class ViewerSession:
                     "fields": _jsonable(native_projection_fields),
                 },
                 "viewer_only_context_not_passed_to_policy": _jsonable(viewer_only_player_context),
-                "shadow_evaluator_at_decision": _jsonable(
-                    _shadow_evaluator_context_for_decision(viewer_only_player_context)
-                ),
-                "shadow_auxiliary_supervision": _jsonable(
-                    _shadow_auxiliary_supervision_for_decision(
-                        _shadow_evaluator_context_for_decision(viewer_only_player_context)
-                    )
-                ),
+                "shadow_evaluator_at_decision": _jsonable(shadow_evaluator_context),
+                "shadow_auxiliary_supervision": _jsonable(shadow_auxiliary_supervision),
                 "native_provenance": {
                     "contract_id": native_snapshot.get("contract_id"),
                     "contract_version": native_snapshot.get("contract_version"),
