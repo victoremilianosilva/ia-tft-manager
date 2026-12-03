@@ -90,8 +90,9 @@ def write_partitioned_text(
     """Write a readable .tft log, partitioning only between complete entry records.
 
     Small logs remain a single historical .tft file. Large logs use immutable,
-    generation-scoped .tft parts and a small manifest/pointer, so a crash before
-    manifest replacement cannot invalidate the previously committed generation.
+    content-addressed .tft parts and a small manifest/pointer, so repeated input
+    produces stable part names and a crash before manifest replacement cannot
+    invalidate the previously committed generation.
     """
     base = Path(base_path)
     base.parent.mkdir(parents=True, exist_ok=True)
@@ -375,11 +376,11 @@ def write_partitioned_json_document(
 
 
 def find_orphaned_json_document_parts(base_path: str | Path) -> list[str]:
-    """List generation-scoped structured player parts not committed by the manifest."""
+    """List content-addressed structured player parts not committed by the manifest."""
     base = Path(base_path)
     manifest_path = _json_document_manifest_path(base)
     if not manifest_path.is_file():
-        return sorted(path.name for path in base.parent.glob(f"{base.stem}.g*.part-*.jsonl"))
+        return sorted(path.name for path in base.parent.glob(f"{base.stem}.*.part-*.jsonl"))
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     referenced = {str(part.get("path")) for part in manifest.get("parts", [])}
     return sorted(
