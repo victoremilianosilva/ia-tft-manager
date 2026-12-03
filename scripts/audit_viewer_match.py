@@ -116,6 +116,8 @@ def positions(state: dict) -> dict:
 
 
 def read_json(path: Path):
+    manifest_path = path.with_name(path.name + ".manifest.json")
+    partitioned = manifest_path.is_file()
     try:
         from viewer.partitioned_artifacts import (
             find_orphaned_json_document_parts, read_partitioned_json_document,
@@ -128,6 +130,8 @@ def read_json(path: Path):
                 file=sys.stderr,
             )
     except (OSError, ValueError, json.JSONDecodeError) as exc:
+        if partitioned:
+            raise ValueError(f"Log JSON particionado íntegro não pôde ser validado: {path}: {exc}") from exc
         print(f"[WARN] Falha lendo {path}: {exc}", file=sys.stderr)
         return None
     if not isinstance(data, dict) or not isinstance(data.get("entries"), list):
