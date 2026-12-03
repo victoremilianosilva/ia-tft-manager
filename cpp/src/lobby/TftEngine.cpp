@@ -3037,54 +3037,6 @@ struct TFTEngine::Impl {
                         const auto full_board = board_evaluation(i);
                         const auto without_unit = board_evaluation_without_unit(i, unit.uuid);
                         if (full_board.unit_count > without_unit.unit_count) {
-                            const auto marginal = strategy::BoardEvaluation::marginal_contribution(
-                                [&]() {
-                                    std::vector<int> roles(kBoardSlots, -1);
-                                    std::vector<strategy::BoardUnitProfile> profiles(kBoardSlots);
-                                    for (std::size_t slot = 0; slot < kBoardSlots; ++slot) {
-                                        const auto& board_unit = player_envs[i].board[slot];
-                                        if (!board_unit) continue;
-                                        const auto* board_definition = catalog->find_by_id(
-                                            board_unit->champion_internal_id);
-                                        if (!board_definition) continue;
-                                        strategy::UnitCombatSignals signals;
-                                        signals.base_role = board_definition->combat_profile.role;
-                                        signals.attack_range = board_definition->stats.attack_range > 0.0
-                                            ? board_definition->stats.attack_range
-                                            : board_definition->combat_profile.attack_range;
-                                        signals.max_health = board_definition->stats.max_hp;
-                                        signals.armor = board_definition->stats.armor;
-                                        signals.magic_resist = board_definition->stats.magic_resist;
-                                        signals.attack_damage = board_definition->stats.attack_damage;
-                                        signals.attack_speed = board_definition->stats.attack_speed;
-                                        signals.ability_text = board_definition->ability.description + " " +
-                                            board_definition->ability.name;
-                                        for (const auto& item : board_unit->items) {
-                                            signals.item_health += item.health;
-                                            signals.item_armor += item.armor;
-                                            signals.item_magic_resist += item.magic_resist;
-                                            signals.item_attack_damage += item.attack_damage;
-                                            signals.item_attack_speed += item.attack_speed;
-                                            signals.item_ability_power += item.ability_power;
-                                            signals.item_crit += item.critical_strike_chance;
-                                        }
-                                        roles[slot] = strategy::UnitCombatClassifier::classify(
-                                            signals).positioning_role;
-                                        auto& profile = profiles[slot];
-                                        profile.champion_id = board_unit->champion_internal_id;
-                                        profile.role = roles[slot];
-                                        profile.star = board_unit->star;
-                                        profile.cost = board_definition->cost;
-                                        profile.traits = board_definition->traits;
-                                        for (const auto& item : board_unit->items)
-                                            if (!item.grants_trait.empty() &&
-                                                std::find(profile.traits.begin(), profile.traits.end(),
-                                                    item.grants_trait) == profile.traits.end())
-                                                profile.traits.push_back(item.grants_trait);
-                                    }
-                                    return roles;
-                                }(), 0, {}, 0.0, {}, {}, {});
-                            (void)marginal;
                             const double board_delta = full_board.total_score - without_unit.total_score;
                             const double synergy_delta =
                                 full_board.trait_coherence_score - without_unit.trait_coherence_score;
@@ -3121,11 +3073,14 @@ struct TFTEngine::Impl {
                             evidence.synergy_contribution = 0.0;
                         }
                         evidence.champion_id = id;
-                        // Keep per-unit contribution unavailable rather than
-                        // substituting purchase cost and star tier for marginal board value.
-                        evidence.board_contribution = 0.0;
-                        evidence.board_contribution_available = false;
-                        evidence.synergy_contribution_available = false;
+                        // Use the averaged physical-slot counterfactual evidence
+                        // collected above. Bench-only units remain explicitly unavailable.
+                        evidence.board_contribution = observed.board_contribution;
+                        evidence.board_contribution_available =
+                            observed.board_contribution_available;
+                        evidence.synergy_contribution = observed.synergy_contribution;
+                        evidence.synergy_contribution_available =
+                            observed.synergy_contribution_available;
                         for (const auto& trait : definition->traits) {
                             const auto count = board_trait_counts[trait];
                             observed.completes_active_trait = observed.completes_active_trait ||
@@ -3133,8 +3088,11 @@ struct TFTEngine::Impl {
                         }
                         evidence.trait_completion = evidence.trait_completion ||
                             observed.completes_active_trait;
-                        // No calibrated per-unit board contribution is available; confidence stays absent.
-                        evidence.confidence = 0.0;
+                        // Confidence describes deterministic source completeness, not
+                        // a calibrated probability of winning or future unit value.
+                        evidence.confidence =
+                            evidence.board_contribution_available &&
+                            evidence.synergy_contribution_available ? 0.65 : 0.0;
                         evidence.copies_toward_next_star =
                             ci::copy_progress_toward_next_star(
                                 priority.copies_by_star, priority.highest_star);
@@ -3143,6 +3101,16 @@ struct TFTEngine::Impl {
                 for (const auto& unit : player_envs[i].board) if (unit) collect_unit(*unit, true);
                 for (const auto& unit : player_envs[i].bench) if (unit) collect_unit(*unit, false);
                 for (auto& [id, observed] : owned_evidence) {
+                    const auto samples = contribution_samples.find(id);
+                    if (samples != contribution_samples.end() && samples->second > 0) {
+                        const double count = static_cast<double>(samples->second);
+                        observed.board_contribution = std::clamp(
+                            board_contribution_sum[id] / count, 0.0, 1.0);
+                        observed.synergy_contribution = std::clamp(
+                            synergy_contribution_sum[id] / count, 0.0, 1.0);
+                        observed.board_contribution_available = true;
+                        observed.synergy_contribution_available = true;
+                    }
                     const auto priority = owned_priority.find(id);
                     const bool single_unupgraded_bench_unit = priority != owned_priority.end() &&
                         !priority->second.on_board && priority->second.copies_by_star[1] == 1 &&
