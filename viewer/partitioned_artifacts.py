@@ -58,6 +58,22 @@ def read_partitioned_text(base_path: str | Path, *, verify: bool = True) -> str:
     return "".join(chunks)
 
 
+def find_orphaned_partition_files(base_path: str | Path) -> list[str]:
+    """List immutable parts not referenced by the current manifest (crash recovery aid)."""
+    base = Path(base_path)
+    manifest_path = _manifest_path(base)
+    if not manifest_path.is_file():
+        return sorted(
+            path.name for path in base.parent.glob(f"{base.stem}.g*.part-*{base.suffix}")
+        )
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    referenced = {str(part.get("path")) for part in manifest.get("parts", [])}
+    return sorted(
+        path.name for path in base.parent.glob(f"{base.stem}.g*.part-*{base.suffix}")
+        if path.name not in referenced
+    )
+
+
 def write_partitioned_text(
     base_path: str | Path,
     header: str,
@@ -166,6 +182,21 @@ def write_partitioned_text(
         "record_count": len(normalized),
         "size_bytes": sum(part["size_bytes"] for part in parts),
         "metadata": metadata or {},
+        "sequence_validation": {
+            "duplicate_count": len([value for value in set(seq for seq, _ in normalized) if sum(1 for current, _ in normalized if current == value) > 1]),
+            "out_of_order_count": sum(
+                1 for left, right in zip(
+                    [seq for seq, _ in normalized], [seq for seq, _ in normalized][1:]
+                ) if right < left
+            ),
+            "gap_count": sum(
+                max(0, right - left - 1)
+                for left, right in zip(
+                    sorted(set(seq for seq, _ in normalized)),
+                    sorted(set(seq for seq, _ in normalized))[1:],
+                )
+            ),
+        },
         "parts": parts,
     }
     _atomic_write(
