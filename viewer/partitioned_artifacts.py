@@ -318,6 +318,21 @@ class PartitionedJsonlWriter:
 
 
 
+
+def find_orphaned_jsonl_parts(manifest_path: str | Path) -> list[str]:
+    """Detect JSONL part files not committed in the current manifest."""
+    manifest_file = Path(manifest_path)
+    manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+    referenced = {str(part.get("path")) for part in manifest.get("parts", [])}
+    stem = manifest.get("stream", "decision_context.jsonl")
+    suffix = Path(stem).suffix or ".jsonl"
+    prefix = Path(stem).stem
+    return sorted(
+        path.name for path in manifest_file.parent.glob(f"{prefix}.part-*{suffix}")
+        if path.name not in referenced
+    )
+
+
 def read_last_partitioned_jsonl_record(
     manifest_path: str | Path, *, player_id: int | None = None, verify: bool = True
 ) -> dict[str, Any] | None:
