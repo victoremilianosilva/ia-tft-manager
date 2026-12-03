@@ -298,6 +298,7 @@ std::vector<json> run_replay() {
     contradictory_economy.composition_id = f.native.composition_id;
     contradictory_economy.composition_version = f.native.composition_version;
     contradictory_economy.round = f.native.round;
+    contradictory_economy.sequence = buy.source.sequence;
     contradictory_economy.economy = rejected_economy;
     const auto economic_contradiction = ContextualActionEvaluator{}.evaluate(
         f.active, f.priorities, f.lineup, buy.source,
