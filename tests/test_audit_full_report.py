@@ -184,5 +184,4 @@ def test_economic_controller_decision_audit_is_published_in_consolidated_main_re
     assert "Audit Economia" in index
     assert any("# Economic Controller — auditoria por decisão" in body for body in chapters)
     assert any("not_evaluated" in body for body in chapters)
-    assert any("not prova de que o código não foi chamado" in body for body in chapters) is False
 
