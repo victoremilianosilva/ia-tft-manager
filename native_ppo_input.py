@@ -212,6 +212,13 @@ class NativePPOInputBatch:
             agent_count = lobby_count * PLAYERS_PER_LOBBY
             obs_dim = observations.shape[-1]
             observation_rows = observations.reshape(agent_count, obs_dim)
+            # Native observation carriers may be immutable. Torch does not
+            # support read-only NumPy-backed tensors, so copy only that tiny
+            # scalar observation carrier; writable buffers retain zero-copy.
+            if not observation_rows.flags.writeable:
+                observation_rows = np.array(
+                    observation_rows, dtype=np.float32, order="C", copy=True
+                )
             observation_tensor = torch.as_tensor(
                 observation_rows, dtype=torch.float32, device=device
             )
