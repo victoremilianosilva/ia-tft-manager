@@ -6,6 +6,7 @@
 #include <iostream>
 #include <nlohmann/json.hpp>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -214,7 +215,20 @@ int main() {
     StrategicDirectionPivotAuditRecorder failing(root);
     assert(!failing.append(player_one, input, result));
 
-    std::filesystem::remove_all(root);
+    // Close readers before removing their files. This is required on Windows,
+    // where open file handles can prevent directory cleanup.
+    stream.close();
+    runtime_stream.close();
+
+    std::error_code cleanup_error;
+    std::filesystem::remove_all(root, cleanup_error);
+    if (cleanup_error) {
+        std::cerr << "Failed to clean test directory '" << root.string()
+                  << "': " << cleanup_error.message() << " ("
+                  << cleanup_error.value() << ")\n";
+        return 1;
+    }
+
     std::cout << "Strategic direction/pivot JSONL recorder tests passed\n";
     return 0;
 }
