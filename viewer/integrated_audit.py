@@ -1717,3 +1717,147 @@ def format_integrated_audit_markdown(index: dict) -> str:
     lines += ["## Limitações explícitas", ""]
     lines.extend(f"- {item}" for item in index.get("limitations", []))
     return "\n".join(lines) + "\n"
+
+
+def build_strategic_planner_decision_audit(
+    composition_records: list[dict],
+    decision_audit: dict,
+) -> dict:
+    """Expose the native StrategicPlanner payload without recomputation or temporal joins."""
+    def key(identity):
+        if not isinstance(identity, dict):
+            return None
+        values = (
+            identity.get("engine_match_id"), identity.get("player_id"),
+            identity.get("round"), identity.get("sequence"),
+            identity.get("composition_id"), identity.get("composition_version"),
+        )
+        if any(value is None for value in values):
+            return None
+        return tuple(str(value) for value in values)
+
+    action_keys: dict[tuple, list[dict]] = defaultdict(list)
+    for action in decision_audit.get("records", []):
+        if not isinstance(action, dict):
+            continue
+        identity = action.get("diagnostic_identity")
+        action_key = key({
+            "engine_match_id": identity.get("engine_match_id"),
+            "player_id": action.get("player_id"),
+            "round": action.get("round"),
+            "sequence": identity.get("sequence"),
+            "composition_id": identity.get("composition_id"),
+            "composition_version": identity.get("composition_version"),
+        }) if isinstance(identity, dict) else None
+        if action_key is not None:
+            action_keys[action_key].append(action)
+
+    records = []
+    status_counts: Counter[str] = Counter()
+    correlated_status_counts: Counter[str] = Counter()
+    identity_unavailable = 0
+    ambiguous_action_identity = 0
+    for source in composition_records or []:
+        if not isinstance(source, dict):
+            continue
+        payload = source.get("strategic_planner_decision")
+        if not isinstance(payload, dict):
+            continue
+        identity = payload.get("identity")
+        identity_key = key(identity)
+        if identity_key is None:
+            identity_unavailable += 1
+        matches = action_keys.get(identity_key, []) if identity_key is not None else []
+        action = matches[0] if len(matches) == 1 else None
+        if len(matches) > 1:
+            ambiguous_action_identity += 1
+        status = str(payload.get("status") or "not_evaluated")
+        if status not in {"available", "insufficient_evidence", "stale", "invalid", "not_evaluated"}:
+            status = "not_evaluated"
+        status_counts[status] += 1
+        if action is not None:
+            correlated_status_counts[status] += 1
+        records.append({
+            "identity": identity,
+            "status": status,
+            "evidence": payload.get("evidence") if isinstance(payload.get("evidence"), dict) else {},
+            "decision": payload.get("decision") if isinstance(payload.get("decision"), dict) else {},
+            "commitment_after_evaluation": (
+                payload.get("commitment_after_evaluation")
+                if isinstance(payload.get("commitment_after_evaluation"), dict) else {}
+            ),
+            "action_match_status": (
+                "matched" if action is not None
+                else "ambiguous" if len(matches) > 1
+                else "not_found" if identity_key is not None
+                else "identity_unavailable"
+            ),
+            "ppo_action": action.get("action_name") if action is not None else None,
+            "native_payload_schema_version": payload.get("schema_version"),
+        })
+    return {
+        "schema_version": 1,
+        "native_payload_schema_version": 1,
+        "record_count": len(records),
+        "status_counts": dict(status_counts),
+        "correlated_status_counts": dict(correlated_status_counts),
+        "correlated_record_count": sum(correlated_status_counts.values()),
+        "identity_unavailable_count": identity_unavailable,
+        "ambiguous_action_identity_count": ambiguous_action_identity,
+        "records": records,
+        "limitations": [
+            "O relatório apresenta a saída nativa preservada; não recalcula decisões nem scores do Strategic Planner.",
+            "A correlação com decisões PPO exige match/player/round/sequence/composição/versão exatos.",
+            "Detalhes ausentes no payload nativo permanecem ausentes; não são inferidos a partir do ContextBridge.",
+            "Confiança é score não calibrado, não probabilidade.",
+        ],
+    }
+
+
+def format_strategic_planner_decision_audit(audit: dict) -> str:
+    lines = [
+        "# Strategic Planner — auditoria por decisão",
+        "",
+        f"- Schema da auditoria: v{audit.get('schema_version')}",
+        f"- Payload nativo: v{audit.get('native_payload_schema_version')}",
+        f"- Avaliações preservadas: {audit.get('record_count', 0)}",
+        f"- Avaliações correlacionadas por identidade exata: {audit.get('correlated_record_count', 0)}",
+        f"- Identidades indisponíveis: {audit.get('identity_unavailable_count', 0)}",
+        f"- Identidades de ação ambíguas: {audit.get('ambiguous_action_identity_count', 0)}",
+        "",
+        "## Estados",
+        "",
+        "| Estado | Todas | Correlacionadas |",
+        "|---|---:|---:|",
+    ]
+    statuses = sorted(set(audit.get("status_counts", {})) | set(audit.get("correlated_status_counts", {})))
+    for status in statuses:
+        lines.append(
+            f"| {status} | {audit['status_counts'].get(status, 0)} | "
+            f"{audit['correlated_status_counts'].get(status, 0)} |"
+        )
+    lines.extend(["", "## Avaliações preservadas", ""])
+    if not audit.get("records"):
+        lines.append("Nenhum payload strategic_planner_decision foi encontrado nos artefatos.")
+    for record in audit.get("records", []):
+        identity = record.get("identity") or {}
+        evidence = record.get("evidence") or {}
+        decision = record.get("decision") or {}
+        commitment = record.get("commitment_after_evaluation") or {}
+        lines.extend([
+            f"### Jogador {identity.get('player_id')} — rodada {identity.get('round')} — sequência {identity.get('sequence')}",
+            "",
+            f"- Identidade: match={identity.get('engine_match_id')}; composição={identity.get('composition_id')}@{identity.get('composition_version')}",
+            f"- Estado: {record.get('status')} — {evidence.get('quality_reason') or 'motivo não fornecido'}",
+            f"- Direção de evidência: {evidence.get('direction') or 'não fornecida'} ({evidence.get('direction_source') or 'origem não fornecida'})",
+            f"- Decisão: {decision.get('composition_decision', 'não fornecida')}; destino={decision.get('target_composition_direction') or 'não fornecido'}",
+            f"- Justificativa: {decision.get('decision_path_reason') or 'não fornecida'}",
+            f"- Confiança (não probabilidade): {decision.get('confidence_not_probability', 'não fornecida')}",
+            f"- Âncora: {decision.get('anchor_champion_id', 'não fornecida')}; score={decision.get('best_anchor_score', 'não fornecido')}; vantagem alternativa={decision.get('alternative_advantage', 'não fornecida')}",
+            f"- Histerese: revisões consecutivas={commitment.get('consecutive_reviews', 'não fornecidas')}; candidata={commitment.get('candidate_composition_direction') or 'não fornecida'}; score={commitment.get('candidate_score', 'não fornecido')}",
+            f"- Correlação PPO: {record.get('action_match_status')}; ação={record.get('ppo_action') or 'não correlacionada'}",
+            "",
+        ])
+    lines.extend(["## Limitações", ""])
+    lines.extend(f"- {item}" for item in audit.get("limitations", []))
+    return "\\n".join(lines) + "\\n"
