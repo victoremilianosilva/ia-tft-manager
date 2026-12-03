@@ -150,7 +150,8 @@ def test_writes_only_tft_logs_per_player_and_keeps_structured_diagnostics_in_mem
             {
                 "action_name": "MOVE_BENCH", "value_estimate": 0.3,
                 "decision_sequence": 101, "player_decision_sequence": 11,
-                "engine_match_id": 7,
+                "engine_match_id": 7, "composition_id": "comp-a",
+                "composition_version": 3,
             } if player_id == 0 else {"action_name": "MOVE_BENCH", "value_estimate": 0.3}
             for player_id in range(8)
         ],
@@ -204,6 +205,8 @@ def test_writes_only_tft_logs_per_player_and_keeps_structured_diagnostics_in_mem
     assert action_entry["payload"]["player_decision_sequence"] == 11
     assert action_entry["payload"]["decision_sequence"] == 101
     assert action_entry["payload"]["engine_match_id"] == 7
+    assert action_entry["payload"]["composition_id"] == "comp-a"
+    assert action_entry["payload"]["composition_version"] == 3
     economics = action_entry["payload"]["economic_diagnostics"]
     assert economics["gold_before"] == 10
     assert economics["gold_after"] == 10  # action-time balance, before round income
