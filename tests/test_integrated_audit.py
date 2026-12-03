@@ -757,6 +757,21 @@ def test_economic_controller_audit_separates_execution_evidence_quality_and_post
         bridge_quality="incompatible", bridge_posture=None,
     )
     add_decision(24, "unavailable", economic_context=None, bridge_source=None)
+    # A nearby sequence must never be joined to decision 24.
+    compositions.append({
+        "match_id": "match-a", "engine_match_id": 42, "player_id": 0,
+        "round": 3, "sequence": 25, "composition_id": "comp-a",
+        "composition_version": 4,
+        "context_bridge": {
+            "metadata": {"quality": "valid"},
+            "recommended": {
+                "economic_posture": {
+                    "value": "INVEST_EXPERIENCE", "source": "EconomicController",
+                    "quality": "valid", "origin": "recommended",
+                },
+            },
+        },
+    })
 
     action_audit = build_action_evaluator_decision_audit(
         contexts, actions, match_id="match-a"
@@ -782,10 +797,14 @@ def test_economic_controller_audit_separates_execution_evidence_quality_and_post
     available = next(item for item in audit["records"] if item["player_decision_sequence"] == 20)
     assert available["posture"] == "INVEST_EXPERIENCE"
     assert available["confidence_not_probability"] == 0.7
+    not_evaluated = next(item for item in audit["records"] if item["player_decision_sequence"] == 24)
+    assert not_evaluated["composition_identity_status"] == "not_found"
+    assert not_evaluated["controller_executed"] is False
 
     markdown = format_economic_controller_decision_audit(audit)
     assert "Execuções observadas do controller: 4" in markdown
     assert "insufficient_evidence" in markdown
+    assert "INVEST_EXPERIENCE" in markdown
     assert "EconomicController:invalid_hp" in markdown
     assert "0 / 592" not in markdown
 
