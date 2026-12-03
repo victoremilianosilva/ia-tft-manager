@@ -781,6 +781,7 @@ def finalize_partitioned_raw_jsonl(base_path: str | Path, *, max_bytes: int = 2 
     if len(chunks) == 1 and len(source) <= limit_bytes and len(source.splitlines()) <= limit_records:
         return None
     parts = []
+    sequences_by_player: dict[str, list[int]] = {}
     for index, payload in enumerate(chunks, 1):
         digest = _sha256(payload)
         name = f"{base.stem}.{digest}.part-{index:06d}{base.suffix}"
@@ -789,14 +790,43 @@ def finalize_partitioned_raw_jsonl(base_path: str | Path, *, max_bytes: int = 2 
             raise FileExistsError(f"Parte existente diverge do conteúdo: {name}")
         if not path.exists():
             _atomic_write(path, payload)
+        part_sequences, part_rounds = [], []
+        for raw_line in payload.splitlines():
+            try:
+                record = json.loads(raw_line.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                continue
+            if not isinstance(record, dict):
+                continue
+            sequence = record.get("sequence", record.get("sequence_id"))
+            if type(sequence) is int:
+                player_key = str(record.get("player_id", "unknown"))
+                sequences_by_player.setdefault(player_key, []).append(sequence)
+                part_sequences.append(sequence)
+            round_number = record.get("round")
+            if type(round_number) is int:
+                part_rounds.append(round_number)
         parts.append({"index": index, "path": name, "record_count": len(payload.splitlines()),
                       "size_bytes": len(payload), "sha256": digest,
-                      "first_sequence": None, "last_sequence": None,
+                      "first_sequence": part_sequences[0] if part_sequences else None,
+                      "last_sequence": part_sequences[-1] if part_sequences else None,
+                      "first_round": part_rounds[0] if part_rounds else None,
+                      "last_round": part_rounds[-1] if part_rounds else None,
                       "oversized_record": len(payload) > limit_bytes})
+    sequence_validation = {}
+    for player_key, values in sequences_by_player.items():
+        unique = set(values)
+        sequence_validation[player_key] = {
+            "sequence_count": len(values),
+            "duplicate_count": len(values) - len(unique),
+            "out_of_order_count": sum(right < left for left, right in zip(values, values[1:])),
+            "gap_count": max(0, max(unique) - min(unique) + 1 - len(unique)) if unique else 0,
+        }
     manifest = {"schema_version": 1, "format": "partitioned_jsonl_raw", "stream": base.name,
                 "max_part_bytes": limit_bytes, "max_records_per_part": limit_records,
                 "record_count": sum(p["record_count"] for p in parts), "size_bytes": len(source),
-                "complete": True, "parts": parts, "source_sha256": _sha256(source)}
+                "complete": True, "parts": parts, "sequence_validation": sequence_validation,
+                "source_sha256": _sha256(source)}
     manifest_path = base.with_name(base.name + ".manifest.json")
     _atomic_write(manifest_path, (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
     pointer = {"log_format": "tft_raw_jsonl_partitioned", "schema_version": 1,
