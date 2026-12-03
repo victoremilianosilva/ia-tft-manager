@@ -867,6 +867,7 @@ def build_action_evaluator_decision_audit(
         "action_without_context_source_unknown": 0,
     })
     identity_mismatches = []
+    identity_mismatch_total = 0
     for context in decision_context_records or []:
         if not isinstance(context, dict):
             continue
@@ -904,6 +905,7 @@ def build_action_evaluator_decision_audit(
                 identity_valid = all(left is not None and right is not None and str(left) == str(right)
                                      for left, right in pairs)
             if not identity_valid:
+                identity_mismatch_total += 1
                 status = "unavailable"
                 reason = "evaluator_identity_missing_or_mismatched"
                 if len(identity_mismatches) < 100:
@@ -941,6 +943,7 @@ def build_action_evaluator_decision_audit(
                 matched_action_keys.add(key)
                 reconciliation["matched_context_action"] += 1
             else:
+                identity_mismatch_total += 1
                 action_match_status = "identity_mismatch"
                 reconciliation["action_context_identity_mismatch"] += 1
                 if len(identity_mismatches) < 100:
@@ -1058,7 +1061,7 @@ def build_action_evaluator_decision_audit(
         "evaluator_status_counts": dict(status_counts),
         "evaluator_reason_counts": dict(reason_counts),
         "reconciliation": dict(reconciliation),
-        "identity_mismatch_count": len(identity_mismatches),
+        "identity_mismatch_count": identity_mismatch_total,
         "identity_mismatches": identity_mismatches,
         "records": records,
         "limitations": [
