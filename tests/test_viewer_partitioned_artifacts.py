@@ -8,6 +8,7 @@ from viewer.partitioned_artifacts import (
     read_partitioned_text,
     read_partitioned_json_document,
     write_partitioned_json_document,
+    find_orphaned_json_document_parts,
     find_orphaned_partition_files,
     find_orphaned_jsonl_parts,
     read_last_partitioned_jsonl_record,
@@ -282,3 +283,19 @@ def test_small_structured_player_json_keeps_legacy_document_format(tmp_path):
     assert json.loads(base.read_text(encoding="utf-8")) == document
     assert read_partitioned_json_document(base) == document
     assert not (tmp_path / "player_1_log.json.manifest.json").exists()
+
+
+def test_structured_player_json_integrity_and_orphan_detection(tmp_path):
+    base = tmp_path / "player_1_log.json"
+    manifest = write_partitioned_json_document(
+        base,
+        {"schema_version": 2, "entries": [{"sequence_id": 1, "text": "x" * 1400}]},
+        max_bytes=1024,
+    )
+    orphan = tmp_path / "player_1_log.g999999.part-000001.jsonl"
+    orphan.write_text('{"orphan":true}\n', encoding="utf-8")
+    assert find_orphaned_json_document_parts(base) == [orphan.name]
+    part = tmp_path / manifest["parts"][0]["path"]
+    part.write_text("corrupted", encoding="utf-8")
+    with pytest.raises(ValueError, match="Integridade inválida"):
+        read_partitioned_json_document(base)
