@@ -144,6 +144,7 @@ def test_main_audit_loads_exact_decision_contexts_and_publishes_evaluator_chapte
         "match_id": "match-a", "player": "Jogador 1", "round": 3,
         "step": 10, "player_decision_sequence": 9,
         "decision_sequence": 20, "engine_match_id": 42,
+        "composition_id": "comp-a", "composition_version": 4,
         "action_name": "BUY",
         "legal_action_audit": {"action_source": "policy"},
     }
