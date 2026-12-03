@@ -3279,6 +3279,34 @@ def main() -> int:
             "A sessão não contém decision_context.manifest.json; contexto exato da inferência indisponível."
         )
 
+    root_manifest_path = session_root / "viewer_artifacts.manifest.json"
+    if root_manifest_path.is_file():
+        from viewer.partitioned_artifacts import validate_session_artifact_manifest
+        root_manifest = validate_session_artifact_manifest(root_manifest_path)
+        report["artifact_manifest_metrics"] = {
+            "artifact_count": root_manifest["artifact_count"],
+            "part_count": root_manifest["part_count"],
+            "record_count": root_manifest["record_count"],
+            "payload_size_bytes": root_manifest["payload_size_bytes"],
+            "orphaned_part_count": root_manifest["orphaned_part_count"],
+            "integrity_verified": True,
+        }
+        markdown_documents["audit_integridade_artefatos.md"] = "\\n".join([
+            "# Integridade dos artefatos da sessão",
+            "",
+            f"- Artefatos: {root_manifest['artifact_count']}.",
+            f"- Partes: {root_manifest['part_count']}.",
+            f"- Registros indexados: {root_manifest['record_count']}.",
+            f"- Payload total: {root_manifest['payload_size_bytes']} bytes.",
+            f"- Partes órfãs detectadas: {root_manifest['orphaned_part_count']}.",
+            "- SHA-256 de todos os manifestos e partes referenciadas verificados.",
+            "",
+        ])
+    else:
+        report.setdefault("notes", []).append(
+            "Sessão sem viewer_artifacts.manifest.json; leitura em modo compatível com logs antigos."
+        )
+
     # Publish only the consolidated quality audit and its lossless chapters.
     # The old evaluator-comparison Markdown is intentionally omitted; its raw
     # correlation data remains in the internal structured report.
