@@ -117,8 +117,8 @@ int main() {
     bool rejected_catalog_mismatch = false;
     try {
         std::vector<double> ignored_numeric;
-        (void)project_player(snapshot, 0, 0, catalog, ignored_numeric,
-            &shared_catalog_ids, &shared_item_fingerprint, &mismatched_catalog_source);
+        (void)project_player(*snapshot, 0, 0, catalog, ignored_numeric,
+            &shared_catalog_ids, &shared_item_fingerprint, mismatched_catalog_source.get());
     } catch (const std::runtime_error&) {
         rejected_catalog_mismatch = true;
     }
@@ -126,7 +126,7 @@ int main() {
 
     // Exercise the encoder against the compact carrier independently of the
     // audit transport. This fixture adapter is test-only; production capture
-    // must be populated directly by TFTEngine at the decision boundary->
+    // must be populated directly by TFTEngine at the decision boundary.
     const auto carrier_for_test = [](const AuditSnapshot& input) {
         auto output = std::make_unique<tft::SemanticProjectionCarrier>();
         output->engine_instance_id = input.engine_instance_id;
