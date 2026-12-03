@@ -48,6 +48,140 @@ ACTION_NAMES = {
 }
 
 
+def _configure_viewer_shadow_diagnostics() -> None:
+    """Enable full Shadow engine diagnostics before the native lobby is constructed."""
+    os.environ["TFT_COMPOSITION_INTELLIGENCE_ENABLED"] = "1"
+    os.environ["TFT_COMPOSITION_INTELLIGENCE_SHADOW"] = "1"
+    # Debug mode retains audit snapshots and per-stage execution/skip reasons.
+    os.environ["TFT_COMPOSITION_DIAGNOSTICS_MODE"] = "debug"
+
+
+def _shadow_evaluator_context_for_decision(player_context: Any) -> dict:
+    """Return the evaluator result correlated to this exact native decision state."""
+    if not isinstance(player_context, Mapping):
+        return {"status": "unavailable", "reason": "player_context_unavailable"}
+    shadow = player_context.get("shadow_composition")
+    if not isinstance(shadow, Mapping):
+        return {"status": "unavailable", "reason": "shadow_snapshot_unavailable"}
+    comparison = shadow.get("action_evaluator_comparison")
+    if not isinstance(comparison, Mapping):
+        return {
+            "status": "stale" if shadow.get("stale") else "unavailable",
+            "reason": shadow.get("stale_reason") or "evaluator_comparison_unavailable",
+            "diagnostic_identity": {
+                "engine_match_id": shadow.get("engine_match_id"),
+                "player_id": shadow.get("player_id"),
+                "round": shadow.get("round"),
+                "sequence": shadow.get("sequence"),
+                "composition_id": shadow.get("composition_id"),
+                "composition_version": shadow.get("composition_version"),
+            },
+        }
+    contextual = comparison.get("contextual")
+    if not isinstance(contextual, Mapping):
+        return {"status": "unavailable", "reason": "contextual_evaluator_result_missing"}
+    identity = contextual.get("identity")
+    stale = bool(shadow.get("stale") or contextual.get("stale"))
+    return {
+        "status": "stale" if stale else "available",
+        "stale": stale,
+        "stale_reason": shadow.get("stale_reason") or contextual.get("stale_reason"),
+        "diagnostic_identity": {
+            "engine_match_id": shadow.get("engine_match_id"),
+            "player_id": shadow.get("player_id"),
+            "round": shadow.get("round"),
+            "sequence": shadow.get("sequence"),
+            "composition_id": shadow.get("composition_id"),
+            "composition_version": shadow.get("composition_version"),
+        },
+        "evaluator_identity": identity,
+        "contextual_evaluator": contextual,
+        "baseline_evaluator": comparison.get("baseline"),
+        "candidate_generation": comparison.get("candidate_generation"),
+        "comparison": comparison.get("comparison"),
+        "strategic_positioning": comparison.get("strategic_positioning"),
+        "native_action_resolution": comparison.get("native_action_resolution"),
+    }
+
+
+
+def _shadow_auxiliary_supervision_for_decision(evaluator_context: Any) -> dict:
+    """Build an opt-in offline label only from a fully matched, resolved Shadow result.
+
+    This is a dataset target, not an action override or PPO reward. The evaluator's
+    confidence is retained as a score, never interpreted as a probability.
+    """
+    if not isinstance(evaluator_context, Mapping):
+        return {"eligible": False, "reason": "evaluator_context_unavailable"}
+    if evaluator_context.get("status") != "available":
+        return {
+            "eligible": False,
+            "reason": evaluator_context.get("stale_reason")
+            or evaluator_context.get("reason")
+            or "evaluator_context_not_available",
+        }
+    contextual = evaluator_context.get("contextual_evaluator")
+    if not isinstance(contextual, Mapping):
+        return {"eligible": False, "reason": "contextual_evaluator_missing"}
+    identity = evaluator_context.get("evaluator_identity")
+    diagnostic = evaluator_context.get("diagnostic_identity")
+    if not isinstance(identity, Mapping) or not isinstance(diagnostic, Mapping):
+        return {"eligible": False, "reason": "evaluator_identity_missing"}
+    identity_pairs = (
+        ("match_id", "engine_match_id"),
+        ("player_id", "player_id"),
+        ("round", "round"),
+        ("sequence", "sequence"),
+        ("composition_id", "composition_id"),
+        ("composition_version", "composition_version"),
+    )
+    if any(identity.get(left) != diagnostic.get(right)
+           for left, right in identity_pairs):
+        return {"eligible": False, "reason": "evaluator_identity_mismatch"}
+    if contextual.get("stale"):
+        return {"eligible": False, "reason": "contextual_evaluator_stale"}
+    comparison = evaluator_context.get("comparison")
+    if not isinstance(comparison, Mapping) or not comparison.get("comparison_available") \
+            or not comparison.get("same_initial_candidate_set"):
+        return {"eligible": False, "reason": "candidate_comparison_not_validated"}
+    resolution = evaluator_context.get("native_action_resolution")
+    if not isinstance(resolution, Mapping) or not resolution.get("accepted"):
+        return {"eligible": False, "reason": "native_recommendation_not_resolved"}
+    candidates = contextual.get("candidates")
+    if not isinstance(candidates, Sequence) or isinstance(candidates, (str, bytes)):
+        return {"eligible": False, "reason": "evaluator_candidates_missing"}
+    selected = [
+        candidate for candidate in candidates
+        if isinstance(candidate, Mapping)
+        and candidate.get("selected")
+        and candidate.get("eligible")
+        and candidate.get("source_sequence") == identity.get("sequence")
+    ]
+    if len(selected) != 1:
+        return {"eligible": False, "reason": "no_unique_same_sequence_selected_candidate"}
+    candidate = selected[0]
+    target_action = contextual.get("recommended_action")
+    target_champion = contextual.get("recommended_champion_id")
+    if candidate.get("kind") != target_action or candidate.get("champion_id") != target_champion:
+        return {"eligible": False, "reason": "selected_candidate_does_not_match_recommendation"}
+    candidate_id = candidate.get("candidate_id")
+    if not isinstance(candidate_id, str) or not candidate_id:
+        return {"eligible": False, "reason": "selected_candidate_identity_missing"}
+    return {
+        "eligible": True,
+        "label_source": "contextual_evaluator_shadow",
+        "source_sequence": identity.get("sequence"),
+        "target_action_kind": target_action,
+        "target_champion_id": target_champion,
+        "target_candidate_id": candidate_id,
+        "evaluator_score_not_probability": contextual.get("confidence_not_probability"),
+        "candidate_score": (candidate.get("components") or {}).get("total_score")
+            if isinstance(candidate.get("components"), Mapping) else None,
+        "native_resolution_accepted": True,
+        "must_not_override_ppo_action": True,
+    }
+
+
 def _validate_critic_mask_checkpoint_payload(payload: dict, state_dict: dict) -> None:
     contract = payload.get("critic_mask_input_contract")
     if contract is None:
@@ -242,6 +376,8 @@ class ViewerSession:
                         print(result.stderr.strip())
                 except (OSError, subprocess.TimeoutExpired) as exc:
                     print(f"OP.GG meta refresh skipped: {exc}")
+        # The native engine reads these flags during construction, not per step.
+        _configure_viewer_shadow_diagnostics()
         self.lobby = CppTFTLobbyWrapper(seed=int(seed), catalog_path=str(CATALOG))
         self.obs = self.lobby.reset(seed=int(seed))
         self.champion_id_map = self.lobby.get_champion_id_map()
@@ -319,6 +455,8 @@ class ViewerSession:
                 "action_dims": list(ACTION_DIMS),
                 "log_format": "structured JSON sidecar plus legacy UTF-8 TFT text log, one pair per player",
                 "composition_diagnostics": {
+                    "mode": os.environ.get("TFT_COMPOSITION_DIAGNOSTICS_MODE", "off"),
+                    "intelligence_enabled": os.environ.get("TFT_COMPOSITION_INTELLIGENCE_ENABLED") == "1",
                     "file": "composition_diagnostics.jsonl",
                     "schema_version": 1,
                     "correlation_envelope_version": 1,
@@ -658,6 +796,12 @@ class ViewerSession:
                 key: value for key, value in native_player_state.items()
                 if any(token in str(key).casefold() for token in ("future", "projection", "horizon", "opportunity"))
             } if isinstance(native_player_state, dict) else {}
+            shadow_evaluator_context = _shadow_evaluator_context_for_decision(
+                viewer_only_player_context
+            )
+            shadow_auxiliary_supervision = _shadow_auxiliary_supervision_for_decision(
+                shadow_evaluator_context
+            )
             self._decision_context_writer.append({
                 "schema_version": 1,
                 "record_type": "policy_decision_context",
@@ -683,6 +827,8 @@ class ViewerSession:
                     "fields": _jsonable(native_projection_fields),
                 },
                 "viewer_only_context_not_passed_to_policy": _jsonable(viewer_only_player_context),
+                "shadow_evaluator_at_decision": _jsonable(shadow_evaluator_context),
+                "shadow_auxiliary_supervision": _jsonable(shadow_auxiliary_supervision),
                 "native_provenance": {
                     "contract_id": native_snapshot.get("contract_id"),
                     "contract_version": native_snapshot.get("contract_version"),

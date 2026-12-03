@@ -1711,6 +1711,19 @@ struct TFTEngine::Impl {
         const auto signature = board_evaluation_signature(player_index);
         if (cached.matches(signature))
             return cached.value();
+        const auto result = board_evaluation_impl(player_index, nullptr);
+        cached.store(signature, result);
+        return result;
+    }
+
+    strategy::BoardEvaluationResult board_evaluation_without_unit(
+        std::size_t player_index, const std::string& unit_uuid) const {
+        if (unit_uuid.empty()) return {};
+        return board_evaluation_impl(player_index, &unit_uuid);
+    }
+
+    strategy::BoardEvaluationResult board_evaluation_impl(
+        std::size_t player_index, const std::string* excluded_uuid) const {
         // Board evaluation consumes the same native composition version as
         const auto active_composition =
             composition_intelligence_players[player_index].active.current();
@@ -1734,7 +1747,7 @@ struct TFTEngine::Impl {
         std::vector<strategy::BoardUnitProfile> board_profiles(kBoardSlots);
         for (std::size_t slot = 0; slot < kBoardSlots; ++slot) {
             const auto& unit = player_envs[player_index].board[slot];
-            if (!unit) continue;
+            if (!unit || (excluded_uuid && unit->uuid == *excluded_uuid)) continue;
             const auto* def = catalog->find_by_id(unit->champion_internal_id);
             if (def) {
                 board_roles[slot] = classify_unit(*unit, *def).positioning_role;
@@ -1784,7 +1797,8 @@ struct TFTEngine::Impl {
         if (native_main_carry_id >= 0) {
             for (std::size_t slot = 0; slot < kBoardSlots; ++slot) {
                 const auto& unit = player_envs[player_index].board[slot];
-                if (unit && unit->champion_internal_id == native_main_carry_id &&
+                if (unit && (!excluded_uuid || unit->uuid != *excluded_uuid) &&
+                    unit->champion_internal_id == native_main_carry_id &&
                     board_roles[slot] == PositioningEngine::carry) {
                     main_carry_positions.push_back(static_cast<int>(slot));
                     break;
@@ -1806,11 +1820,9 @@ struct TFTEngine::Impl {
 
         // Trait milestones contribute a bounded coherence diagnostic. The
         // separate synergy reward remains the primary active-trait signal.
-        const auto result = strategy::BoardEvaluation::evaluate(
+        return strategy::BoardEvaluation::evaluate(
             board_roles, bench_profiles, 0.0, main_carry_positions,
             board_profiles, strategic_context);
-        cached.store(signature, result);
-        return result;
     }
 
     double positioning_score(std::size_t player_index) const {
@@ -2983,6 +2995,9 @@ struct TFTEngine::Impl {
                 std::unordered_map<std::int32_t, ci::UnitPriorityEvidence> unit_evidence;
                 std::unordered_set<std::int32_t> on_board_ids;
                 std::unordered_map<std::string, std::int32_t> board_trait_counts;
+                std::unordered_map<std::int32_t, double> board_contribution_sum;
+                std::unordered_map<std::int32_t, double> synergy_contribution_sum;
+                std::unordered_map<std::int32_t, std::int32_t> contribution_samples;
                 for (const auto& board_unit : player_envs[i].board) {
                     if (!board_unit) continue;
                     const auto* definition = catalog->find_by_id(board_unit->champion_internal_id);
@@ -3015,6 +3030,21 @@ struct TFTEngine::Impl {
                         observed.board_contribution_available = false;
                         observed.synergy_contribution_available = false;
                     }
+                    // Attribute each occupied physical board slot independently.
+                    // The normalized values are deterministic same-snapshot
+                    // counterfactual signals, not calibrated future-value estimates.
+                    if (on_board && !unit.uuid.empty()) {
+                        const auto full_board = board_evaluation(i);
+                        const auto without_unit = board_evaluation_without_unit(i, unit.uuid);
+                        if (full_board.unit_count > without_unit.unit_count) {
+                            const double board_delta = full_board.total_score - without_unit.total_score;
+                            const double synergy_delta =
+                                full_board.trait_coherence_score - without_unit.trait_coherence_score;
+                            board_contribution_sum[id] += std::clamp(0.5 + board_delta, 0.0, 1.0);
+                            synergy_contribution_sum[id] += std::clamp(0.5 + 3.0 * synergy_delta, 0.0, 1.0);
+                            ++contribution_samples[id];
+                        }
+                    }
                     observed.champion_id = id;
                     const auto physical_tiers = physical_star_counts_by_unit.find(id);
                     observed.copies = physical_tiers != physical_star_counts_by_unit.end()
@@ -3043,11 +3073,14 @@ struct TFTEngine::Impl {
                             evidence.synergy_contribution = 0.0;
                         }
                         evidence.champion_id = id;
-                        // Keep per-unit contribution unavailable rather than
-                        // substituting purchase cost and star tier for marginal board value.
-                        evidence.board_contribution = 0.0;
-                        evidence.board_contribution_available = false;
-                        evidence.synergy_contribution_available = false;
+                        // Use the averaged physical-slot counterfactual evidence
+                        // collected above. Bench-only units remain explicitly unavailable.
+                        evidence.board_contribution = observed.board_contribution;
+                        evidence.board_contribution_available =
+                            observed.board_contribution_available;
+                        evidence.synergy_contribution = observed.synergy_contribution;
+                        evidence.synergy_contribution_available =
+                            observed.synergy_contribution_available;
                         for (const auto& trait : definition->traits) {
                             const auto count = board_trait_counts[trait];
                             observed.completes_active_trait = observed.completes_active_trait ||
@@ -3055,8 +3088,11 @@ struct TFTEngine::Impl {
                         }
                         evidence.trait_completion = evidence.trait_completion ||
                             observed.completes_active_trait;
-                        // No calibrated per-unit board contribution is available; confidence stays absent.
-                        evidence.confidence = 0.0;
+                        // Confidence describes deterministic source completeness, not
+                        // a calibrated probability of winning or future unit value.
+                        evidence.confidence =
+                            evidence.board_contribution_available &&
+                            evidence.synergy_contribution_available ? 0.65 : 0.0;
                         evidence.copies_toward_next_star =
                             ci::copy_progress_toward_next_star(
                                 priority.copies_by_star, priority.highest_star);
@@ -3065,6 +3101,33 @@ struct TFTEngine::Impl {
                 for (const auto& unit : player_envs[i].board) if (unit) collect_unit(*unit, true);
                 for (const auto& unit : player_envs[i].bench) if (unit) collect_unit(*unit, false);
                 for (auto& [id, observed] : owned_evidence) {
+                    const auto samples = contribution_samples.find(id);
+                    if (samples != contribution_samples.end() && samples->second > 0) {
+                        const double count = static_cast<double>(samples->second);
+                        observed.board_contribution = std::clamp(
+                            board_contribution_sum[id] / count, 0.0, 1.0);
+                        observed.synergy_contribution = std::clamp(
+                            synergy_contribution_sum[id] / count, 0.0, 1.0);
+                        observed.board_contribution_available = true;
+                        observed.synergy_contribution_available = true;
+                    }
+                    // UnitPriorityEvidence is created while physical units are
+                    // collected; publish the completed per-champion aggregate only
+                    // after every physical board slot has contributed.
+                    const auto aggregated_evidence = unit_evidence.find(id);
+                    if (aggregated_evidence != unit_evidence.end()) {
+                        aggregated_evidence->second.board_contribution =
+                            observed.board_contribution;
+                        aggregated_evidence->second.board_contribution_available =
+                            observed.board_contribution_available;
+                        aggregated_evidence->second.synergy_contribution =
+                            observed.synergy_contribution;
+                        aggregated_evidence->second.synergy_contribution_available =
+                            observed.synergy_contribution_available;
+                        aggregated_evidence->second.confidence =
+                            observed.board_contribution_available &&
+                            observed.synergy_contribution_available ? 0.65 : 0.0;
+                    }
                     const auto priority = owned_priority.find(id);
                     const bool single_unupgraded_bench_unit = priority != owned_priority.end() &&
                         !priority->second.on_board && priority->second.copies_by_star[1] == 1 &&
@@ -3174,12 +3237,14 @@ struct TFTEngine::Impl {
                 evidence.composition_id = active ? active->candidate.composition_id : "";
                 evidence.composition_version = version;
                 evidence.round = round_id;
+                evidence.sequence = strategic_context_sequences[i];
                 if (version > 0) {
                     evidence.economy = ci::PlannerEvidenceAdapters::economic(
                         strategic_context, economic_decision, round_id,
                         static_cast<std::int32_t>(i));
                     evidence.board = ci::PlannerEvidenceAdapters::board(
-                        board_evaluation(i), round_id, round_id);
+                        board_evaluation(i), round_id, round_id,
+                        strategic_context_sequences[i]);
                     if (player_envs[i].item_engine) {
                         items::ItemPlayerState item_state;
                         item_state.components = player_envs[i].item_engine->components();
@@ -3215,7 +3280,8 @@ struct TFTEngine::Impl {
                         }
                         evidence.items = ci::PlannerEvidenceAdapters::item(
                             *player_envs[i].item_engine, item_state, item_bindings,
-                            round_id, round_id, fit_cache.get());
+                            round_id, round_id, fit_cache.get(),
+                            strategic_context_sequences[i]);
                     }
                 }
                 if (composition_diagnostics_debug) runtime.mark_stage("planner_evidence", version > 0 ? "completed" : "skipped",
@@ -3244,6 +3310,7 @@ struct TFTEngine::Impl {
                 priority_context.match_id = episode_id;
                 priority_context.player_id = static_cast<std::int32_t>(i);
                 priority_context.round = round_id;
+                priority_context.sequence = strategic_context_sequences[i];
                 priority_context.gold_available = economy.gold;
                 if (active) {
                     priority_context.composition_id = active->candidate.composition_id;

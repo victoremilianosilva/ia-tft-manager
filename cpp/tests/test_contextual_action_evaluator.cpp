@@ -171,6 +171,7 @@ void invalid_candidates_and_equipped_sales_are_rejected() {
     auto set_valid = [&](EvidenceSourceMetadata& m, const std::string& name) {
         m.source=name; m.source_round=8; m.expected_round=8;
         m.quality=EvidenceQuality::Valid; m.available=true; m.reason="valid";
+        m.uncertainty=0.0; m.calibration_version="fixture.v1"; m.unavailable_reason.clear();
     };
     set_valid(evidence.economy.metadata,"EconomicController");
     set_valid(evidence.board.metadata,"BoardEvaluation");
@@ -497,12 +498,17 @@ void economic_posture_is_explanatory_not_a_fixed_action_rule() {
     evidence.composition_id = "comp-a";
     evidence.composition_version = 4;
     evidence.round = 8;
+    evidence.sequence = 99;
     auto& economy = evidence.economy;
     economy.metadata.source = "EconomicController";
     economy.metadata.source_round = 8;
     economy.metadata.expected_round = 8;
     economy.metadata.quality = EvidenceQuality::Valid;
     economy.metadata.available = true;
+    economy.metadata.uncertainty = 0.0;
+    economy.metadata.calibration_version = "fixture.v1";
+    economy.metadata.unavailable_reason.clear();
+    economy.metadata.source_sequence = 99;
     economy.sufficient_evidence = true;
     economy.confidence = 0.73;
     economy.evidence_used = {"gold"};
@@ -666,6 +672,9 @@ void validated_survival_and_streak_evidence_adjust_board_improvement_value() {
     economy.metadata.expected_round = 8;
     economy.metadata.quality = EvidenceQuality::Valid;
     economy.metadata.available = true;
+    economy.metadata.uncertainty = 0.0;
+    economy.metadata.calibration_version = "fixture.v1";
+    economy.metadata.unavailable_reason.clear();
     economy.survival_evidence_available = true;
     economy.survival_pressure = 1.0;
     economy.streak_evidence_available = true;
@@ -726,6 +735,50 @@ void ineligible_candidates_do_not_fall_back_to_implicit_hold() {
     assert(result.confidence_not_probability == 0.0);
 }
 
+void stale_evidence_sequence_is_rejected_before_contextual_scoring() {
+    auto composition = active();
+    auto context = StrategicSharedContext{};
+    context.alive = true;
+    context.player_id = 0;
+    context.round = 8;
+    context.sequence = 16;
+    context.gold = 20;
+    auto current_lineup = lineup();
+    current_lineup.match_id = 77;
+    current_lineup.player_id = 0;
+    current_lineup.round = 8;
+    current_lineup.sequence = 16;
+
+    PlannerEvidenceSnapshot evidence;
+    evidence.match_id = 77;
+    evidence.player_id = 0;
+    evidence.composition_id = composition.candidate.composition_id;
+    evidence.composition_version = composition.version;
+    evidence.round = 8;
+    evidence.sequence = 15;
+    const auto mark_valid = [](EvidenceSourceMetadata& metadata) {
+        metadata.source = "fixture";
+        metadata.source_round = 8;
+        metadata.expected_round = 8;
+        metadata.quality = EvidenceQuality::Valid;
+        metadata.available = true;
+        metadata.uncertainty = 0.0;
+        metadata.calibration_version = "fixture.v1";
+        metadata.unavailable_reason.clear();
+    };
+    mark_valid(evidence.economy.metadata);
+    mark_valid(evidence.board.metadata);
+    mark_valid(evidence.items.metadata);
+
+    const auto result = ContextualActionEvaluator{}.evaluate(
+        composition, priorities(), current_lineup, context, &evidence, 77);
+    assert(result.stale);
+    assert(result.stale_reason.find("identity mismatch") != std::string::npos);
+    assert(!result.economy_evidence_consumed);
+    assert(!result.board_evidence_consumed);
+    assert(!result.item_evidence_consumed);
+}
+
 void json_is_versioned_and_shadow_only() {
     StrategicSharedContext context; context.alive=true; context.player_id=0; context.round=8;
     const auto result = ContextualActionEvaluator{}.evaluate(
@@ -759,6 +812,7 @@ int main() {
     validated_survival_and_streak_evidence_adjust_board_improvement_value();
     empty_candidate_set_is_not_a_hold_recommendation();
     ineligible_candidates_do_not_fall_back_to_implicit_hold();
+    stale_evidence_sequence_is_rejected_before_contextual_scoring();
     json_is_versioned_and_shadow_only();
     std::cout << "ContextualActionEvaluator tests passed\\n";
 }

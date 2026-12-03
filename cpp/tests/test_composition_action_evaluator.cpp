@@ -114,6 +114,9 @@ void validated_economy_and_item_evidence_reach_action_evaluator() {
         m.expected_round = 9;
         m.quality = EvidenceQuality::Valid;
         m.available = true;
+        m.uncertainty = 0.0;
+        m.calibration_version = "fixture.v1";
+        m.unavailable_reason.clear();
     };
     set_valid(evidence.economy.metadata, "EconomicController");
     set_valid(evidence.board.metadata, "BoardEvaluation");

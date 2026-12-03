@@ -248,16 +248,17 @@ public:
 
         const bool envelope_valid = evidence &&
             PlannerEvidenceAdapters::snapshot_identity_matches(*evidence, match_id,
-                context.player_id, out.composition_id, out.composition_version, context.round);
+                context.player_id, out.composition_id, out.composition_version, context.round,
+                context.sequence);
         const bool combat_evidence_valid = envelope_valid &&
             PlannerEvidenceAdapters::combat_evidence_valid(context, evidence->economy);
         const bool economy_valid = envelope_valid &&
-            PlannerEvidenceAdapters::source_matches(evidence->economy.metadata, context.round) &&
+            PlannerEvidenceAdapters::source_matches(evidence->economy.metadata, context.round, context.sequence) &&
             combat_evidence_valid;
         const bool board_valid = envelope_valid &&
-            PlannerEvidenceAdapters::source_matches(evidence->board.metadata, context.round);
+            PlannerEvidenceAdapters::source_matches(evidence->board.metadata, context.round, context.sequence);
         const bool items_valid = envelope_valid &&
-            PlannerEvidenceAdapters::source_matches(evidence->items.metadata, context.round);
+            PlannerEvidenceAdapters::source_matches(evidence->items.metadata, context.round, context.sequence);
         if (evidence && !envelope_valid)
             return stale(std::move(out), "planner evidence match/player/round/composition identity mismatch");
         out.economy_evidence_consumed = economy_valid;
