@@ -982,6 +982,12 @@ def validate_session_artifact_manifest(
         if artifact_manifest:
             manifest_file = path.parent / artifact_manifest
             payload = manifest_file.read_bytes()
+            expected_manifest_size = artifact.get("manifest_size_bytes")
+            if (
+                expected_manifest_size is not None
+                and len(payload) != int(expected_manifest_size)
+            ):
+                raise ValueError(f"Tamanho divergente no manifesto de artefato: {artifact_manifest}")
             if _sha256(payload) != artifact.get("manifest_sha256"):
                 raise ValueError(f"Manifesto de artefato corrompido: {artifact_manifest}")
         for part in artifact.get("parts", []):
