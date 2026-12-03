@@ -1072,6 +1072,365 @@ def build_action_evaluator_decision_audit(
     }
 
 
+
+def build_economic_controller_decision_audit(
+    decision_audit: dict,
+    composition_records: list[dict],
+) -> dict:
+    """Report Economic Controller evidence from exact native decision identities.
+
+    Decision-time evaluator envelopes are primary. Composition diagnostics enrich
+    them only when match/player/round/engine-sequence/composition/version all match.
+    No timestamp or nearest-snapshot fallback is permitted.
+    """
+    posture_names = {
+        0: "ACCUMULATE_RESOURCES",
+        1: "PRESERVE_WIN_STREAK",
+        2: "PRESERVE_LOSS_STREAK",
+        3: "INVEST_EXPERIENCE",
+        4: "ROLL_FOR_UPGRADES",
+        5: "STABILIZE_BOARD",
+        6: "EMERGENCY_INVESTMENT",
+    }
+
+    def identity_key(match, engine_match, player, round_value, sequence, composition, version):
+        values = (match, engine_match, player, round_value, sequence, composition, version)
+        if any(value is None for value in values):
+            return None
+        return tuple(str(value) for value in values)
+
+    composition_by_identity: dict[tuple, list[dict]] = defaultdict(list)
+    for source in composition_records or []:
+        if not isinstance(source, dict):
+            continue
+        correlation = source.get("correlation") if isinstance(source.get("correlation"), dict) else {}
+        key = identity_key(
+            source.get("match_id") or correlation.get("match_id"),
+            source.get("engine_match_id", correlation.get("engine_match_id")),
+            source.get("player_id", correlation.get("player_id")),
+            source.get("round", correlation.get("round")),
+            source.get("sequence", correlation.get("sequence_id")),
+            source.get("composition_id"),
+            source.get("composition_version"),
+        )
+        if key is not None:
+            composition_by_identity[key].append(source)
+
+    records = []
+    status_counts: Counter[str] = Counter()
+    correlated_status_counts: Counter[str] = Counter()
+    execution_evidence_counts: Counter[str] = Counter()
+    posture_counts: Counter[str] = Counter()
+    for decision in decision_audit.get("records", []):
+        if not isinstance(decision, dict):
+            continue
+        diagnostic = decision.get("diagnostic_identity")
+        diagnostic = diagnostic if isinstance(diagnostic, dict) else {}
+        key = identity_key(
+            decision.get("match_id"),
+            diagnostic.get("engine_match_id"),
+            decision.get("player_id"),
+            decision.get("round"),
+            diagnostic.get("sequence"),
+            diagnostic.get("composition_id"),
+            diagnostic.get("composition_version"),
+        )
+        composition_matches = composition_by_identity.get(key, []) if key is not None else []
+        composition_record = composition_matches[0] if len(composition_matches) == 1 else None
+        composition_identity_status = (
+            "matched" if len(composition_matches) == 1
+            else "ambiguous" if len(composition_matches) > 1
+            else "unavailable" if key is None
+            else "not_found"
+        )
+        bridge = (
+            composition_record.get("context_bridge")
+            if composition_record and isinstance(composition_record.get("context_bridge"), dict)
+            else {}
+        )
+        bridge_metadata = bridge.get("metadata") if isinstance(bridge.get("metadata"), dict) else {}
+        recommended = bridge.get("recommended") if isinstance(bridge.get("recommended"), dict) else {}
+        bridge_posture = (
+            recommended.get("economic_posture")
+            if isinstance(recommended.get("economic_posture"), dict) else {}
+        )
+        bridge_confidence = (
+            recommended.get("economic_confidence")
+            if isinstance(recommended.get("economic_confidence"), dict) else {}
+        )
+
+        contextual = decision.get("contextual") if isinstance(decision.get("contextual"), dict) else {}
+        economic = contextual.get("economic_context") if isinstance(contextual.get("economic_context"), dict) else {}
+        evidence_consumed = contextual.get("evidence_consumed") if isinstance(contextual.get("evidence_consumed"), dict) else {}
+        evidence_rejected = contextual.get("evidence_rejected")
+        evidence_rejected = evidence_rejected if isinstance(evidence_rejected, list) else []
+        evidence_invalid = economic.get("evidence_invalid")
+        evidence_invalid = evidence_invalid if isinstance(evidence_invalid, list) else []
+
+        execution_evidence = []
+        if bridge_posture.get("source") == "EconomicController":
+            execution_evidence.append("context_bridge.recommended.economic_posture.source")
+        if evidence_consumed.get("economy") is True:
+            execution_evidence.append("contextual_evaluator.evidence_consumed.economy")
+        if any(str(item).startswith("EconomicController:") for item in evidence_rejected):
+            execution_evidence.append("contextual_evaluator.evidence_rejected")
+        controller_executed = bool(execution_evidence)
+        evidence_accepted = evidence_consumed.get("economy")
+        bridge_quality = str(bridge_metadata.get("quality") or "").lower()
+        posture_quality = str(bridge_posture.get("quality") or "").lower()
+        evaluator_status = str(decision.get("evaluator_status") or "unavailable").lower()
+        rejected_text = " ".join(str(item).lower() for item in evidence_rejected)
+        is_stale = (
+            evaluator_status == "stale"
+            or bool(composition_record and composition_record.get("stale"))
+            or bridge_quality == "stale"
+            or posture_quality == "stale"
+            or "stale" in rejected_text
+        )
+        is_invalid = (
+            bridge_quality == "incompatible"
+            or posture_quality == "incompatible"
+            or bool(evidence_invalid)
+            or any(token in rejected_text for token in ("identity_mismatch", "invalid", "provenance"))
+        )
+
+        posture_value = bridge_posture.get("value")
+        posture = posture_value
+        if posture is None and economic.get("posture") is not None:
+            try:
+                posture = posture_names.get(int(economic.get("posture")), str(economic.get("posture")))
+            except (TypeError, ValueError):
+                posture = str(economic.get("posture"))
+        posture_available = (
+            economic.get("posture_available") is True
+            or (posture_value is not None and posture_quality in {"valid", "partial"})
+        )
+        posture_reason = bridge_posture.get("reason") or economic.get("reason")
+        if is_stale:
+            status = "stale"
+        elif is_invalid:
+            status = "invalid"
+        elif not controller_executed:
+            status = "not_evaluated"
+        elif posture_available:
+            status = "available"
+        elif (
+            evidence_accepted is True
+            or posture_reason == "economic_decision_insufficient_evidence"
+            or (economic and economic.get("posture_available") is False)
+        ):
+            status = "insufficient_evidence"
+        else:
+            status = "not_evaluated"
+
+        confidence = None
+        if economic.get("confidence_available") is True:
+            confidence = economic.get("confidence_not_probability")
+        elif bridge_confidence.get("value") is not None:
+            confidence = bridge_confidence.get("value")
+        confidence_origin = bridge_confidence.get("origin")
+        confidence_quality = bridge_confidence.get("quality")
+        if posture_value is not None:
+            posture_origin = bridge_posture.get("origin")
+        else:
+            posture_origin = None
+        pressure = {}
+        for name in ("survival", "board", "economy"):
+            if economic.get(f"{name}_pressure_available") is True:
+                pressure[name] = economic.get(f"{name}_pressure")
+        if not pressure:
+            for name, key_name in (
+                ("survival", "survival_pressure"),
+                ("board", "board_pressure"),
+                ("economy", "economy_pressure"),
+            ):
+                candidate = recommended.get(
+                    "economic_" + ("confidence" if name == "confidence" else name + "_pressure")
+                )
+                if isinstance(candidate, dict) and candidate.get("value") is not None:
+                    pressure[name] = candidate.get("value")
+
+        correlated_to_action = decision.get("action_match_status") == "matched"
+        record = {
+            "match_id": decision.get("match_id"),
+            "player_id": decision.get("player_id"),
+            "round": decision.get("round"),
+            "step": decision.get("action_step"),
+            "player_decision_sequence": decision.get("player_decision_sequence"),
+            "decision_sequence": decision.get("action_decision_sequence"),
+            "engine_match_id": decision.get("action_engine_match_id") or diagnostic.get("engine_match_id"),
+            "composition_id": diagnostic.get("composition_id"),
+            "composition_version": diagnostic.get("composition_version"),
+            "action_name": decision.get("action_name"),
+            "action_match_status": decision.get("action_match_status"),
+            "correlated_to_action": correlated_to_action,
+            "composition_identity_status": composition_identity_status,
+            "controller_executed": controller_executed,
+            "execution_evidence": execution_evidence,
+            "evidence_accepted": evidence_accepted,
+            "status": status,
+            "posture": posture,
+            "posture_available": posture_available,
+            "posture_origin": posture_origin,
+            "posture_quality": posture_quality or None,
+            "posture_reason": posture_reason,
+            "confidence_not_probability": confidence,
+            "confidence_origin": confidence_origin,
+            "confidence_quality": confidence_quality,
+            "pressure": pressure,
+            "evidence_used": economic.get("evidence_used") or [],
+            "evidence_missing": economic.get("evidence_missing") or [],
+            "evidence_invalid": evidence_invalid,
+            "evidence_rejected": evidence_rejected,
+            "projected_income": {
+                "available": economic.get("projected_income_available"),
+                "source": economic.get("projected_income_source"),
+                "horizon_rounds": economic.get("projected_income_horizon_rounds"),
+                "uncertainty": economic.get("projected_income_uncertainty"),
+            },
+            "incoming_damage": {
+                "available": economic.get("incoming_damage_available"),
+                "value": economic.get("incoming_damage"),
+                "source": economic.get("incoming_damage_source"),
+                "horizon_rounds": economic.get("combat_horizon_rounds"),
+                "evidence_sequence": economic.get("combat_evidence_sequence"),
+                "uncertainty": economic.get("combat_evidence_uncertainty"),
+            },
+            "elimination_risk": {
+                "available": economic.get("elimination_risk_available"),
+                "value": economic.get("elimination_risk"),
+                "source": economic.get("elimination_risk_source"),
+            },
+            "progression_available": economic.get("progression_available"),
+            "bridge_metadata": bridge_metadata,
+        }
+        records.append(record)
+        status_counts[status] += 1
+        if correlated_to_action:
+            correlated_status_counts[status] += 1
+        if controller_executed:
+            execution_evidence_counts["observed"] += 1
+        else:
+            execution_evidence_counts["not_observed"] += 1
+        if status == "available" and posture is not None:
+            posture_counts[str(posture)] += 1
+
+    identity_unavailable = int(
+        (decision_audit.get("reconciliation") or {}).get("context_identity_unavailable", 0)
+    )
+    if identity_unavailable:
+        status_counts["not_evaluated"] += identity_unavailable
+    decision_context_count = int(decision_audit.get("decision_context_count", len(records)))
+    correlated_action_count = sum(1 for item in records if item["correlated_to_action"])
+    controller_execution_count = sum(1 for item in records if item["controller_executed"])
+    available_count = status_counts.get("available", 0)
+    return {
+        "schema_version": 1,
+        "decision_context_count": decision_context_count,
+        "records_with_identity": len(records),
+        "correlated_action_count": correlated_action_count,
+        "composition_identity_matched_count": sum(
+            1 for item in records if item["composition_identity_status"] == "matched"
+        ),
+        "composition_identity_ambiguous_count": sum(
+            1 for item in records if item["composition_identity_status"] == "ambiguous"
+        ),
+        "controller_execution_count": controller_execution_count,
+        "controller_execution_evidence_counts": dict(execution_evidence_counts),
+        "posture_available_count": available_count,
+        "status_counts": dict(status_counts),
+        "correlated_status_counts": dict(correlated_status_counts),
+        "posture_counts": dict(posture_counts),
+        "execution_rate_over_correlated_actions": (
+            controller_execution_count / correlated_action_count if correlated_action_count else None
+        ),
+        "availability_rate_over_correlated_actions": (
+            correlated_status_counts.get("available", 0) / correlated_action_count
+            if correlated_action_count else None
+        ),
+        "records": records,
+        "limitations": [
+            "A execução é contabilizada somente quando há evidência explícita no ContextBridge ou no envelope do Contextual Evaluator.",
+            "A disponibilidade da postura não equivale à execução do controller; evidência insuficiente permanece em categoria própria.",
+            "A correlação com a ação PPO exige identidade nativa exata; snapshots de outro instante não são associados.",
+            "Confiança é score não calibrado, não probabilidade. Pressões e projeções são exibidas apenas quando marcadas como disponíveis.",
+            "not_evaluated significa ausência de evidência de execução no artefato, não prova de que o código não foi chamado.",
+        ],
+    }
+
+
+def format_economic_controller_decision_audit(audit: dict) -> str:
+    lines = [
+        "# Economic Controller — auditoria por decisão",
+        "",
+        f"- Schema: v{audit.get('schema_version')}",
+        f"- Contextos de decisão: {audit.get('decision_context_count', 0)}",
+        f"- Contextos com identidade analisável: {audit.get('records_with_identity', 0)}",
+        f"- Decisões correlacionadas a uma ação PPO por identidade exata: {audit.get('correlated_action_count', 0)}",
+        f"- Snapshots de Composition Diagnostics com identidade exata: {audit.get('composition_identity_matched_count', 0)}",
+        f"- Execuções observadas do controller: {audit.get('controller_execution_count', 0)}",
+        f"- Posturas disponíveis: {audit.get('posture_available_count', 0)}",
+        f"- Taxa de execução sobre ações correlacionadas: {audit.get('execution_rate_over_correlated_actions') if audit.get('execution_rate_over_correlated_actions') is not None else 'indisponível'}",
+        f"- Disponibilidade da postura sobre ações correlacionadas: {audit.get('availability_rate_over_correlated_actions') if audit.get('availability_rate_over_correlated_actions') is not None else 'indisponível'}",
+        "",
+        "## Estados por decisão",
+        "",
+        "| Estado | Todas as decisões | Ações correlacionadas |",
+        "|---|---:|---:|",
+    ]
+    statuses = sorted(set(audit.get("status_counts", {})) | set(audit.get("correlated_status_counts", {})))
+    for status in statuses:
+        lines.append(
+            f"| {status} | {audit['status_counts'].get(status, 0)} | "
+            f"{audit['correlated_status_counts'].get(status, 0)} |"
+        )
+    lines.extend(["", "## Posturas observadas", ""])
+    if audit.get("posture_counts"):
+        for posture, count in sorted(audit["posture_counts"].items()):
+            lines.append(f"- {posture}: {count}")
+    else:
+        lines.append("Nenhuma postura disponível foi comprovada nos artefatos correlacionados.")
+    lines.extend([
+        "",
+        "## Evidência econômica por decisão",
+        "",
+        "| Jogador | Round | Step | Sequência PPO | Ação | Correlação | Controller | Evidência | Estado | Postura | Confiança (score) | Origem/qualidade | Pressões | Evidência usada | Ausente | Inválida/rejeitada | Motivo |",
+        "|---:|---|---:|---:|---|---|---|---|---|---|---:|---|---|---|---|---|---|",
+    ])
+    for record in audit.get("records", []):
+        evidence_status = (
+            "accepted" if record.get("evidence_accepted") is True
+            else "rejected" if record.get("evidence_rejected")
+            else "not_recorded"
+        )
+        lines.append("| " + " | ".join(str(value).replace("|", r"\|").replace("\n", " ") for value in (
+            record.get("player_id", "—"),
+            record.get("round", "—"),
+            record.get("step") if record.get("step") is not None else "—",
+            record.get("player_decision_sequence", "—"),
+            record.get("action_name") or "—",
+            record.get("action_match_status") or "unavailable",
+            "observed" if record.get("controller_executed") else "not_observed",
+            evidence_status,
+            record.get("status"),
+            record.get("posture") or "—",
+            record.get("confidence_not_probability") if record.get("confidence_not_probability") is not None else "—",
+            f"{record.get('posture_origin') or '—'}/{record.get('posture_quality') or '—'}",
+            record.get("pressure") or "—",
+            record.get("evidence_used") or "—",
+            record.get("evidence_missing") or "—",
+            (record.get("evidence_invalid") or []) + (record.get("evidence_rejected") or []) or "—",
+            record.get("posture_reason") or "—",
+        )) + " |")
+    if not audit.get("records"):
+        lines.append("| — | — | — | — | — | — | — | — | not_evaluated | — | — | — | — | — | — | — | Nenhum envelope de decisão disponível |")
+    lines.extend(["", "## Limitações", ""])
+    lines.extend(f"- {item}" for item in audit.get("limitations", []))
+    lines.append("")
+    return "\n".join(lines)
+
+
+
 def format_action_evaluator_decision_audit(audit: dict) -> str:
     lines = [
         "# Action Evaluator por decisão PPO",
