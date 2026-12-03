@@ -68,12 +68,12 @@ def find_orphaned_partition_files(base_path: str | Path) -> list[str]:
     manifest_path = _manifest_path(base)
     if not manifest_path.is_file():
         return sorted(
-            path.name for path in base.parent.glob(f"{base.stem}.g*.part-*{base.suffix}")
+            path.name for path in base.parent.glob(f"{base.stem}.*.part-*{base.suffix}")
         )
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     referenced = {str(part.get("path")) for part in manifest.get("parts", [])}
     return sorted(
-        path.name for path in base.parent.glob(f"{base.stem}.g*.part-*{base.suffix}")
+        path.name for path in base.parent.glob(f"{base.stem}.*.part-*{base.suffix}")
         if path.name not in referenced
     )
 
@@ -297,10 +297,10 @@ def write_partitioned_json_document(
         path = base.parent / filename
         _atomic_write(path, payload)
         new_paths.append(path)
+        group_records = [json.loads(record.decode("utf-8")) for record in group]
         group_entries = [
-            json.loads(record.decode("utf-8"))["entry"]
-            for record in group
-            if json.loads(record.decode("utf-8")).get("record_type") == "entry"
+            record["entry"] for record in group_records
+            if record.get("record_type") == "entry"
         ]
         sequence_values = [
             entry.get("decision_sequence", entry.get("sequence_id"))
@@ -383,7 +383,7 @@ def find_orphaned_json_document_parts(base_path: str | Path) -> list[str]:
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     referenced = {str(part.get("path")) for part in manifest.get("parts", [])}
     return sorted(
-        path.name for path in base.parent.glob(f"{base.stem}.g*.part-*.jsonl")
+        path.name for path in base.parent.glob(f"{base.stem}.*.part-*.jsonl")
         if path.name not in referenced
     )
 
@@ -437,9 +437,18 @@ def read_partitioned_json_document(
             total_records += 1
         if verify and (
             part_count != int(part.get("record_count", -1))
-            or part_entry_count != int(part.get("entry_count", -1))
-            or (part.get("first_sequence") != (part_sequences[0] if part_sequences else None))
-            or (part.get("last_sequence") != (part_sequences[-1] if part_sequences else None))
+            or (
+                "entry_count" in part
+                and part_entry_count != int(part["entry_count"])
+            )
+            or (
+                "first_sequence" in part
+                and part.get("first_sequence") != (part_sequences[0] if part_sequences else None)
+            )
+            or (
+                "last_sequence" in part
+                and part.get("last_sequence") != (part_sequences[-1] if part_sequences else None)
+            )
         ):
             raise ValueError(f"Contagem/intervalo divergente na parte JSON do player: {part['path']}")
     if metadata is None:
