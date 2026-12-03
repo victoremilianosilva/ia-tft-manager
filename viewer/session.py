@@ -328,6 +328,11 @@ class ViewerSession:
                 },
                 "player_log_files": log_files,
                 "structured_player_log_files": structured_log_files,
+                "player_log_partition_manifests": [
+                    f"player_{player_id + 1}_log.tft.manifest.json" for player_id in range(8)
+                ],
+                "decision_context_file": "decision_context.jsonl",
+                "decision_context_manifest": "decision_context.manifest.json",
                 "decision_audit_fields": [
                     "state_before/state_after", "action_masks_before/action_masks_after",
                     "policy_diagnostics", "reward_components", "economic_diagnostics",
