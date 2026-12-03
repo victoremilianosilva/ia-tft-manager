@@ -3111,6 +3111,23 @@ struct TFTEngine::Impl {
                         observed.board_contribution_available = true;
                         observed.synergy_contribution_available = true;
                     }
+                    // UnitPriorityEvidence is created while physical units are
+                    // collected; publish the completed per-champion aggregate only
+                    // after every physical board slot has contributed.
+                    const auto aggregated_evidence = unit_evidence.find(id);
+                    if (aggregated_evidence != unit_evidence.end()) {
+                        aggregated_evidence->second.board_contribution =
+                            observed.board_contribution;
+                        aggregated_evidence->second.board_contribution_available =
+                            observed.board_contribution_available;
+                        aggregated_evidence->second.synergy_contribution =
+                            observed.synergy_contribution;
+                        aggregated_evidence->second.synergy_contribution_available =
+                            observed.synergy_contribution_available;
+                        aggregated_evidence->second.confidence =
+                            observed.board_contribution_available &&
+                            observed.synergy_contribution_available ? 0.65 : 0.0;
+                    }
                     const auto priority = owned_priority.find(id);
                     const bool single_unupgraded_bench_unit = priority != owned_priority.end() &&
                         !priority->second.on_board && priority->second.copies_by_star[1] == 1 &&
