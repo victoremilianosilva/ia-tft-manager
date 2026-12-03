@@ -562,7 +562,10 @@ def build_integrated_audit_index(
         # This is the Action Evaluator recommendation embedded in the exact PPO
         # decision event. It is a separate comparison track, not a substitute
         # for the baseline/contextual snapshot tracks below.
-        "shadow_action_evaluator": {"compared": 0, "matches": 0, "divergences": 0, "unavailable": 0},
+        "shadow_action_evaluator": {
+            "compared": 0, "matches": 0, "divergences": 0, "unavailable": 0,
+            "legacy_schema_skipped": 0,
+        },
         "method": "baseline/contextual: nearest timestamp within same player/round and at most 30 seconds; otherwise unavailable",
         "shadow_action_evaluator_method": "recommendation embedded in the exact same PPO decision event",
         "policy_action_is_not_ground_truth": True,
@@ -576,12 +579,20 @@ def build_integrated_audit_index(
     # Compare the recommendation embedded in each PPO decision first. Unlike
     # Composition Intelligence snapshots, this recommendation belongs to the
     # exact same event, so no timestamp or composition-version join is needed.
+    legacy_action_evaluator_active = any(
+        (_shadow(event) or {}).get("action_recommendation_name") is not None
+        or (event.get("strategic_planner") or {}).get("action_recommendation_name") is not None
+        for events in player_decisions.values() for event in events
+    )
     for (_event_match, pid, rnd), events in player_decisions.items():
         for event in events:
             source = "shadow_action_evaluator"
-            shadow = event.get("strategic_planner") or {}
+            shadow = event.get("strategic_planner") or _shadow(event) or {}
             ppo_semantic = event.get("semantic_normalization") or normalize_ppo_action(event.get("action"))
             raw_recommendation = shadow.get("action_recommendation_name")
+            if raw_recommendation is None and not legacy_action_evaluator_active:
+                comparison[source]["legacy_schema_skipped"] += 1
+                continue
             evaluator_semantic = normalize_evaluator_action(raw_recommendation)
             classification = classify_semantic_pair(ppo_semantic, evaluator_semantic)
             if classification == "not_comparable":
