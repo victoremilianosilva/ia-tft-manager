@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import hashlib
 import uuid
 import time
@@ -333,6 +334,10 @@ class ViewerSession:
                 ],
                 "decision_context_file": "decision_context.jsonl",
                 "decision_context_manifest": "decision_context.manifest.json",
+                "player_log_max_part_bytes": int(os.environ.get("TFT_VIEWER_TFT_MAX_BYTES", 5 * 1024 * 1024)),
+                "player_log_max_records_per_part": int(os.environ.get("TFT_VIEWER_TFT_MAX_RECORDS", 2000)),
+                "decision_context_max_part_bytes": int(os.environ.get("TFT_VIEWER_CONTEXT_MAX_BYTES", 2 * 1024 * 1024)),
+                "decision_context_max_records_per_part": int(os.environ.get("TFT_VIEWER_CONTEXT_MAX_RECORDS", 1000)),
                 "decision_audit_fields": [
                     "state_before/state_after", "action_masks_before/action_masks_after",
                     "policy_diagnostics", "reward_components", "economic_diagnostics",
@@ -350,6 +355,8 @@ class ViewerSession:
             )
             self._decision_context_writer = PartitionedJsonlWriter(
                 session_dir / "decision_context.jsonl",
+                max_bytes=int(os.environ.get("TFT_VIEWER_CONTEXT_MAX_BYTES", 2 * 1024 * 1024)),
+                max_records=int(os.environ.get("TFT_VIEWER_CONTEXT_MAX_RECORDS", 1000)),
                 metadata={
                     "match_id": self.match_id,
                     "checkpoint_sha256": digest,
@@ -617,6 +624,14 @@ class ViewerSession:
             "distributions": diagnostics[0],
         }
         if self._decision_context_writer is not None:
+            viewer_players = self.audit_snapshot.get("players", []) if isinstance(self.audit_snapshot, dict) else []
+            viewer_only_player_context = next(
+                (
+                    player for player in viewer_players
+                    if isinstance(player, dict) and int(player.get("player_id", -1)) == player_id
+                ),
+                None,
+            )
             semantic_items = {
                 key: _jsonable(value)
                 for key, value in semantic_state["items"].items()
@@ -642,6 +657,7 @@ class ViewerSession:
                 "round": snapshot.get("round"),
                 "native_snapshot": _jsonable(shared_native_metadata),
                 "native_player_state": _jsonable(native_players[player_id]),
+                "viewer_only_context_not_passed_to_policy": _jsonable(viewer_only_player_context),
                 "native_provenance": {
                     "contract_id": native_snapshot.get("contract_id"),
                     "contract_version": native_snapshot.get("contract_version"),
