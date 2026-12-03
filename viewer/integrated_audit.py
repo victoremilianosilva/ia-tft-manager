@@ -1761,8 +1761,7 @@ def build_strategic_planner_decision_audit(
         if not isinstance(source, dict):
             continue
         payload = source.get("strategic_planner_decision")
-        if not isinstance(payload, dict):
-            continue
+        payload = payload if isinstance(payload, dict) else {}
         identity = payload.get("identity")
         identity_key = key(identity)
         if identity_key is None:
@@ -1779,6 +1778,13 @@ def build_strategic_planner_decision_audit(
             correlated_status_counts[status] += 1
         records.append({
             "identity": identity,
+            "source_identity": {
+                "engine_match_id": source.get("engine_match_id") or source.get("match_id"),
+                "player_id": source.get("player_id"),
+                "round": source.get("round"),
+                "composition_id": source.get("composition_id"),
+                "composition_version": source.get("composition_version"),
+            },
             "status": status,
             "evidence": payload.get("evidence") if isinstance(payload.get("evidence"), dict) else {},
             "decision": payload.get("decision") if isinstance(payload.get("decision"), dict) else {},
