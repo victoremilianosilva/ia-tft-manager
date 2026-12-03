@@ -303,7 +303,10 @@ def write_partitioned_json_document(
             "entry_count": entries_in_part,
             "size_bytes": len(payload),
             "sha256": _sha256(payload),
-            "oversized_record": len(payload) > max_bytes and len(group) <= 1,
+            "oversized_record": (
+                any(len(record) > max_bytes for record in group)
+                or (index == 1 and len(payload) > max_bytes and len(group) <= 2)
+            ),
         })
     manifest = {
         "schema_version": 1,
