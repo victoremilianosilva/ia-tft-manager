@@ -653,7 +653,7 @@ int main(int argc, char** argv) {
         // deve conceder a ele uma vitória automática contra uma equipe vazia.
         auto combat_round = std::make_unique<tft::StepResult>(*after_pass);
         for (int wait = 0;
-             wait < 80 && combat_round.players[0].wins == 0;
+             wait < 80 && combat_round->players[0].wins == 0;
              ++wait) {
             for (auto& action : actions) {
                 action.values = {6, 0, 0, 0, 0, 0};
@@ -661,28 +661,28 @@ int main(int argc, char** argv) {
             combat_round = step_with_pending_anvils_on_heap(engine, actions);
         }
         require(
-            combat_round.players[0].wins >= 1,
+            combat_round->players[0].wins >= 1,
             "Equipe com unidades não recebeu vitória automática na primeira rodada PvP."
         );
         require(
-            combat_round.players[0].opponent_id.has_value(),
+            combat_round->players[0].opponent_id.has_value(),
             "Matchmaking não registrou o oponente do jogador 0."
         );
         const auto opponent_id = static_cast<std::size_t>(
-            *combat_round.players[0].opponent_id
+            *combat_round->players[0].opponent_id
         );
         require(opponent_id < tft::kPlayersPerLobby && opponent_id != 0,
                 "Matchmaking atribuiu um oponente inválido.");
         require(
-            combat_round.players[opponent_id].losses >= 1,
+            combat_round->players[opponent_id].losses >= 1,
             "A derrota automática não foi registrada no oponente."
         );
         require(
-            combat_round.players[opponent_id].damage_taken >= 1.0f,
+            combat_round->players[opponent_id].damage_taken >= 1.0f,
             "Dano ao jogador não incluiu os sobreviventes da vitória automática."
         );
         bool saw_auto_win = false;
-        for (const auto& event : combat_round.events) {
+        for (const auto& event : combat_round->events) {
             if (event.find("AUTO_WIN_EMPTY_BOARD") != std::string::npos) {
                 saw_auto_win = true;
                 break;
@@ -692,7 +692,7 @@ int main(int argc, char** argv) {
                 "Faltou evento de diagnóstico para vitória automática.");
         bool saw_winner_zero_damage = false;
         bool saw_loser_positive_damage = false;
-        for (const auto& event : combat_round.events) {
+        for (const auto& event : combat_round->events) {
             constexpr const char* prefix = "COMBAT_OUTCOME_V1:";
             if (event.rfind(prefix, 0) != 0) continue;
             const auto outcome = nlohmann::json::parse(
@@ -732,7 +732,7 @@ int main(int argc, char** argv) {
         actions[0].values = {6, 0, 0, 0, 0, 0};
         auto next_round = step_with_pending_anvils_on_heap(engine, actions);
         for (int action = 2; action < 15; ++action) {
-            next_round = step_with_pending_anvils(engine, actions);
+            next_round = step_with_pending_anvils_on_heap(engine, actions);
         }
         require(engine.round() == round_before_economic_actions + 1,
                 "A rodada não avançou após 15 ações por jogador.");
