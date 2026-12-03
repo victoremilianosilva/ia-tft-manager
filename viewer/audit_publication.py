@@ -207,11 +207,12 @@ def _github_request(
 
 def _upload_blob(
     request_fn: Callable[[str, str, Mapping[str, Any] | None], dict[str, Any]],
+    repository_path: str,
     content: bytes,
 ) -> str:
     result = request_fn(
         "POST",
-        "/git/blobs",
+        f"{repository_path}/git/blobs",
         {"content": base64.b64encode(content).decode("ascii"), "encoding": "base64"},
     )
     sha = str(result.get("sha", ""))
@@ -361,7 +362,7 @@ def publish_viewer_session(
             file_digest.update(source_bytes)
             source_size += len(source_bytes)
             part_path = f"{snapshot_root}/files/{path_key}/part-{index:06d}.txt"
-            blob_sha = _upload_blob(request, stored_bytes)
+            blob_sha = _upload_blob(request, repository_path, stored_bytes)
             entries.append({
                 "path": part_path,
                 "mode": "100644",
@@ -410,7 +411,7 @@ def publish_viewer_session(
     manifest_bytes = (
         json.dumps(publication_manifest, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
     ).encode("utf-8")
-    manifest_sha = _upload_blob(request, manifest_bytes)
+    manifest_sha = _upload_blob(request, repository_path, manifest_bytes)
     entries.append({"path": manifest_path, "mode": "100644", "type": "blob", "sha": manifest_sha})
 
     latest_pointer = {
@@ -425,7 +426,7 @@ def publish_viewer_session(
     }
     latest_path = f"sessions/{match_id}/latest.json"
     latest_bytes = (json.dumps(latest_pointer, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
-    latest_sha = _upload_blob(request, latest_bytes)
+    latest_sha = _upload_blob(request, repository_path, latest_bytes)
     entries.append({"path": latest_path, "mode": "100644", "type": "blob", "sha": latest_sha})
 
     commit_sha = _commit_snapshot(
