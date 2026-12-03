@@ -117,8 +117,16 @@ def positions(state: dict) -> dict:
 
 def read_json(path: Path):
     try:
-        from viewer.partitioned_artifacts import read_partitioned_json_document
+        from viewer.partitioned_artifacts import (
+            find_orphaned_json_document_parts, read_partitioned_json_document,
+        )
         data = read_partitioned_json_document(path)
+        orphaned_parts = find_orphaned_json_document_parts(path)
+        if orphaned_parts:
+            print(
+                f"[WARN] {path.name}: partes JSON órfãs de gravação interrompida: {orphaned_parts}",
+                file=sys.stderr,
+            )
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"[WARN] Falha lendo {path}: {exc}", file=sys.stderr)
         return None
