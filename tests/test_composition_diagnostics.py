@@ -1,5 +1,7 @@
 import json
 
+from viewer.partitioned_artifacts import finalize_partitioned_raw_jsonl
+
 from viewer.composition_diagnostics import (
     audit_diagnostic_records, format_composition_vs_ppo, format_diagnostic_audit, load_diagnostic_jsonl,
 )
@@ -140,3 +142,17 @@ def test_composition_vs_ppo_falls_back_to_text_log_action_counts():
     assert "**5** (reconstrução dos logs textuais)" in rendered
     assert "BUY: 3" in rendered
     assert "PASS: 2" in rendered
+
+
+def test_composition_loader_reads_lossless_partitioned_session_sidecar(tmp_path):
+    path = tmp_path / "composition_diagnostics.jsonl"
+    expected = [_record(sequence=1), _record(sequence=2)]
+    original = "".join(json.dumps(record, ensure_ascii=False) + "\n" for record in expected)
+    path.write_text(original, encoding="utf-8")
+    manifest = finalize_partitioned_raw_jsonl(path, max_bytes=1024, max_records=1)
+
+    records, errors = load_diagnostic_jsonl(path)
+
+    assert manifest is not None and len(manifest["parts"]) == 2
+    assert records == expected
+    assert errors == []
