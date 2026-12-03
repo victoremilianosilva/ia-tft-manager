@@ -762,6 +762,7 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
                 "complete": manifest.get("complete", True),
                 "manifest": manifest_path.name,
                 "manifest_sha256": _sha256(manifest_path.read_bytes()),
+                "manifest_size_bytes": manifest_path.stat().st_size,
                 "record_count": record_count,
                 "part_count": len(indexed_parts),
                 "size_bytes": size_bytes,
@@ -1003,36 +1004,74 @@ def validate_session_artifact_manifest(
     return manifest
 
 
-def session_artifact_publication_paths(manifest_path: str | Path) -> set[str]:
-    """Return every repository-relative file that must exist in the Git tree."""
+def session_artifact_publication_integrity(manifest_path: str | Path) -> dict[str, dict[str, Any]]:
+    """Return expected size/hash for each file in the published session closure."""
     path = Path(manifest_path).resolve()
     manifest = validate_session_artifact_manifest(path)
-    expected = {path.name}
+    expected: dict[str, dict[str, Any]] = {
+        path.name: {
+            "size_bytes": path.stat().st_size,
+            "sha256": _sha256(path.read_bytes()),
+        }
+    }
     for artifact in manifest.get("artifacts", []):
         if artifact.get("manifest"):
-            expected.add(str(artifact["manifest"]))
+            expected[str(artifact["manifest"])] = {
+                "size_bytes": artifact.get("manifest_size_bytes"),
+                "sha256": artifact.get("manifest_sha256"),
+            }
         for part in artifact.get("parts", []):
-            expected.add(str(part["path"]))
-    return {str((path.parent / item).resolve().relative_to(path.parent.parent.resolve())) for item in expected}
+            expected[str(part["path"])] = {
+                "size_bytes": int(part["size_bytes"]),
+                "sha256": str(part["sha256"]),
+            }
+    return {
+        str((path.parent / item).resolve().relative_to(path.parent.parent.resolve())): value
+        for item, value in expected.items()
+    }
+
+
+def session_artifact_publication_paths(manifest_path: str | Path) -> set[str]:
+    """Return every repository-relative file that must exist in the Git tree."""
+    return set(session_artifact_publication_integrity(manifest_path))
 
 
 def validate_session_artifact_publication(
     manifest_path: str | Path,
     tracked_paths: Iterable[str],
+    tracked_integrity: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Compare local manifest closure with the paths actually present in a Git tree."""
-    path = Path(manifest_path).resolve()
-    expected = session_artifact_publication_paths(path)
+    """Compare the manifest closure and content hashes with files in a Git tree."""
+    expected = session_artifact_publication_integrity(manifest_path)
     tracked = {str(item).replace("\\\\", "/").removeprefix("./") for item in tracked_paths}
-    missing = sorted(expected - tracked)
+    missing = sorted(set(expected) - tracked)
     if missing:
         raise ValueError(
             "Sessão não reproduzível no Git: arquivos do manifesto ausentes da árvore versionada: "
             + ", ".join(missing)
         )
+    if tracked_integrity is not None:
+        mismatches = []
+        for name, expected_data in expected.items():
+            actual = tracked_integrity.get(name)
+            if actual is None:
+                mismatches.append(f"{name} (conteúdo Git não recuperado)")
+                continue
+            for field in ("size_bytes", "sha256"):
+                wanted = expected_data.get(field)
+                observed = actual.get(field)
+                if wanted is not None and wanted != observed:
+                    mismatches.append(f"{name} ({field} divergente)")
+                    break
+        if mismatches:
+            raise ValueError(
+                "Conteúdo versionado diverge do manifesto/local validado: "
+                + ", ".join(mismatches)
+            )
     return {
         "status": "reproducible_in_git",
         "expected_path_count": len(expected),
-        "tracked_path_count": len(expected & tracked),
+        "tracked_path_count": len(set(expected) & tracked),
         "missing_paths": [],
+        "content_hashes_verified": tracked_integrity is not None,
     }
