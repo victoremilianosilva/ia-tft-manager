@@ -626,3 +626,31 @@ def test_action_context_is_not_counted_as_missing_when_evaluator_is_unavailable(
     assert audit["reconciliation"]["action_without_context"] == 0
     assert audit["reconciliation"]["policy_action_without_context"] == 0
     assert audit["reconciliation"]["evaluator_available_for_action"] == 0
+
+
+
+def test_action_evaluator_audit_does_not_choose_between_duplicate_contexts():
+    context = {
+        "match_id": "match-a", "player_id": 0, "round": 3,
+        "player_decision_sequence": 14, "decision_sequence": 140,
+        "engine_match_id": 42, "composition_id": "comp-a",
+        "composition_version": 1,
+        "shadow_evaluator_at_decision": {"status": "unavailable", "reason": "no_snapshot"},
+    }
+    action = _decision()
+    action.update({
+        "match_id": "match-a", "step": 14,
+        "player_decision_sequence": 14, "decision_sequence": 140,
+        "engine_match_id": 42, "composition_id": "comp-a",
+        "composition_version": 1,
+    })
+
+    audit = build_action_evaluator_decision_audit(
+        [context, dict(context)], [action], match_id="match-a"
+    )
+
+    assert audit["reconciliation"]["ambiguous_context_identity"] == 2
+    assert audit["matched_action_count"] == 0
+    assert audit["records"][0]["action_match_status"] == "ambiguous_context"
+    assert audit["records"][0]["action_name"] is None
+    assert audit["reconciliation"]["action_without_context"] == 0
