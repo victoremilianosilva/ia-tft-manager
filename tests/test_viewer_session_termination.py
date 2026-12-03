@@ -111,3 +111,26 @@ def test_integrated_audit_reports_incomplete_session_without_inventing_winner():
     assert "- Status: interrupted" in report
     assert "- Motivo: manual_close" in report
     assert "A sessão não possui confirmação de conclusão da partida" in report
+
+
+def test_close_persists_shadow_sidecars_before_writing_root_manifest(tmp_path, monkeypatch):
+    session = ViewerSession()
+    session._session_dir = tmp_path
+    (tmp_path / "metadata.json").write_text(
+        json.dumps({"match_id": "close-order-test"}), encoding="utf-8"
+    )
+
+    def persist_shadow():
+        (tmp_path / "composition_diagnostics.jsonl").write_text(
+            '{"sequence":7}\\n', encoding="utf-8"
+        )
+
+    monkeypatch.setattr(session, "_persist_composition_diagnostics", persist_shadow)
+    session.close()
+
+    manifest = validate_session_artifact_manifest(
+        tmp_path / "viewer_artifacts.manifest.json"
+    )
+    names = {artifact["name"] for artifact in manifest["artifacts"]}
+    assert "composition_diagnostics.jsonl" in names
+    assert manifest["record_count"] == 2
