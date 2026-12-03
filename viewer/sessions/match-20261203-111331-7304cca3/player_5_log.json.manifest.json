@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "format": "tft_player_json_partitions",
+  "generation": 49,
+  "match_id": "7304cca3-444d-4b39-aae5-59c4a41a56e5",
+  "player_id": 4,
+  "record_count": 431,
+  "entry_count": 430,
+  "size_bytes": 6511099,
+  "max_part_bytes": 5242880,
+  "max_records_per_part": 2000,
+  "parts": [
+    {
+      "index": 1,
+      "path": "player_5_log.g000049.part-000001.jsonl",
+      "record_count": 258,
+      "entry_count": 257,
+      "size_bytes": 5185179,
+      "sha256": "82d39135c6540f03afaed4726b913bf8568b2f4f85afd952b72c99a087911ad0",
+      "oversized_record": false
+    },
+    {
+      "index": 2,
+      "path": "player_5_log.g000049.part-000002.jsonl",
+      "record_count": 173,
+      "entry_count": 173,
+      "size_bytes": 1325920,
+      "sha256": "612f1a48b406d4840190be5a58bdee6e18aa69d57b3283e7aa6f7eb52ad648a3",
+      "oversized_record": false
+    }
+  ]
+}

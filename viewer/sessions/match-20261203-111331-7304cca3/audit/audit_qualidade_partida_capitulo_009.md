@@ -1,0 +1,2 @@
+<!-- source: audit_integridade_artefatos.md; part: 1/1 -->
+# Integridade dos artefatos da sessão\n\n- Artefatos: 17.\n- Partes: 189.\n- Registros indexados: 4552.\n- Payload total: 380890637 bytes.\n- Partes órfãs detectadas: 0.\n- SHA-256 de todos os manifestos e partes referenciadas verificados.\n
