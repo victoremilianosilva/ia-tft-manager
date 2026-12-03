@@ -168,3 +168,21 @@ def test_main_audit_loads_exact_decision_contexts_and_publishes_evaluator_chapte
     assert any("native_board_upgrade" in body for body in chapters)
     assert any("1.5" in body for body in chapters)
     assert any("accepted: identity_and_mask_valid" in body for body in chapters)
+
+def test_economic_controller_decision_audit_is_published_in_consolidated_main_report():
+    decision_audit = build_action_evaluator_decision_audit([], [], match_id="match-a")
+    economic_audit = build_economic_controller_decision_audit(decision_audit, [])
+    consolidated = build_consolidated_quality_audit({
+        "audit_economia.md": format_economic_controller_decision_audit(economic_audit),
+        "audit_sessao_integrado.md": "# Auditoria integrada\n\nEconomic Controller por decisão.",
+    })
+    index = consolidated["audit_qualidade_partida.md"]
+    chapters = [
+        body for name, body in consolidated.items()
+        if name.startswith("audit_qualidade_partida_capitulo_")
+    ]
+    assert "Audit Economia" in index
+    assert any("# Economic Controller — auditoria por decisão" in body for body in chapters)
+    assert any("not_evaluated" in body for body in chapters)
+    assert any("not prova de que o código não foi chamado" in body for body in chapters) is False
+
