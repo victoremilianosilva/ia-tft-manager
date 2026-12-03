@@ -771,7 +771,7 @@ def finalize_partitioned_raw_jsonl(base_path: str | Path, *, max_bytes: int = 2 
                     "manifest": manifest_path.name, "record_count": existing["record_count"],
                     "size_bytes": existing["size_bytes"], "sha256": existing["source_sha256"],
                 }
-                _atomic_write(base, (json.dumps(pointer, ensure_ascii=False, separators=(",", ":")) + "\\n").encode("utf-8"))
+                _atomic_write(base, (json.dumps(pointer, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8"))
             return existing
     source = base.read_bytes()
     if not source:
