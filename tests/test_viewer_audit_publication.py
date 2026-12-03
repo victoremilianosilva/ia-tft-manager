@@ -1,23 +1,27 @@
 from __future__ import annotations
 
 import ast
+import base64
+import hashlib
 import json
-import shutil
 import tempfile
 import unittest
-import zipfile
 from pathlib import Path
 
 from viewer.audit_publication import (
-    build_audit_bundle,
-    download_and_verify_dispatch_bundle,
+    MAX_PART_SOURCE_BYTES,
+    PublicationConfig,
     publish_viewer_session,
-    verify_audit_bundle,
 )
 from viewer.partitioned_artifacts import write_session_artifact_manifest
 
 
-def _make_session(root: Path) -> bytes:
+def _git_blob_sha(payload: bytes) -> str:
+    header = b"blob " + str(len(payload)).encode("ascii") + b"\0"
+    return hashlib.sha1(header + payload).hexdigest()
+
+
+def _make_session(root: Path) -> dict[str, bytes]:
     root.mkdir(parents=True, exist_ok=True)
     (root / "metadata.json").write_text(
         json.dumps({
@@ -29,21 +33,59 @@ def _make_session(root: Path) -> bytes:
     )
     raw = b'{"valid":true}\nnot-json:\xff\n{"tail":3}'
     (root / "composition_diagnostics.jsonl").write_bytes(raw)
+    unicode_log = ("decisão-á-雪\n" * 24000).encode("utf-8")
+    (root / "large_unicode.jsonl").write_bytes(unicode_log)
     write_session_artifact_manifest(root)
-    return raw
+    return {
+        "composition_diagnostics.jsonl": raw,
+        "large_unicode.jsonl": unicode_log,
+    }
 
 
-class FakeS3:
-    def __init__(self):
-        self.objects = {}
-        self.uploads = []
+class FakeGitHub:
+    """Small in-memory implementation of the Git Database endpoints used by the Viewer."""
 
-    def upload_file(self, filename, bucket, key, **kwargs):
-        self.objects[(bucket, key)] = Path(filename).read_bytes()
-        self.uploads.append((bucket, key, kwargs))
+    def __init__(self, *, private: bool = True):
+        self.private = private
+        self.blobs: dict[str, bytes] = {}
+        self.trees: dict[str, dict[str, str]] = {"empty-tree": {}}
+        self.commits = {"initial-commit": {"tree": "empty-tree"}}
+        self.head = "initial-commit"
+        self.write_count = 0
 
-    def download_file(self, bucket, key, filename):
-        Path(filename).write_bytes(self.objects[(bucket, key)])
+    def __call__(self, method, path, payload=None):
+        if method == "GET" and path == "/repos/owner/repository":
+            return {"private": self.private}
+        if method == "GET" and path == "/repos/owner/repository/git/ref/heads/main":
+            return {"object": {"sha": self.head}}
+        if method == "GET" and path.startswith("/repos/owner/repository/git/commits/"):
+            sha = path.rsplit("/", 1)[-1]
+            return {"tree": {"sha": self.commits[sha]["tree"]}}
+        if method == "POST" and path == "/repos/owner/repository/git/blobs":
+            raw = base64.b64decode(payload["content"])
+            sha = _git_blob_sha(raw)
+            self.blobs[sha] = raw
+            self.write_count += 1
+            return {"sha": sha}
+        if method == "POST" and path == "/repos/owner/repository/git/trees":
+            tree = dict(self.trees[payload["base_tree"]])
+            for entry in payload["tree"]:
+                tree[entry["path"]] = entry["sha"]
+            sha = hashlib.sha1(
+                json.dumps(sorted(tree.items()), separators=(",", ":")).encode("utf-8")
+            ).hexdigest()
+            self.trees[sha] = tree
+            return {"sha": sha}
+        if method == "POST" and path == "/repos/owner/repository/git/commits":
+            sha = hashlib.sha1(
+                json.dumps(payload, sort_keys=True).encode("utf-8")
+            ).hexdigest()
+            self.commits[sha] = {"tree": payload["tree"], "parents": payload["parents"]}
+            return {"sha": sha}
+        if method == "PATCH" and path == "/repos/owner/repository/git/refs/heads/main":
+            self.head = payload["sha"]
+            return {"ref": "refs/heads/main", "object": {"sha": self.head}}
+        raise AssertionError(f"Unexpected fake GitHub request: {method} {path}")
 
 
 class ViewerAuditPublicationTests(unittest.TestCase):
@@ -51,131 +93,105 @@ class ViewerAuditPublicationTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
         self.session_dir = self.root / "session"
-        self.raw_sidecar = _make_session(self.session_dir)
+        self.original_files = _make_session(self.session_dir)
+        self.environment = {
+            "TFT_VIEWER_AUDIT_GITHUB_REPOSITORY": "owner/repository",
+            "TFT_VIEWER_AUDIT_GITHUB_TOKEN": "never-log-this-token",
+            "TFT_VIEWER_AUDIT_GITHUB_BRANCH": "main",
+            "GITHUB_SHA": "a" * 40,
+        }
 
     def tearDown(self):
         self.temporary.cleanup()
 
-    def _environment(self):
-        return {
-            "TFT_VIEWER_AUDIT_S3_BUCKET": "private-audit",
-            "TFT_VIEWER_AUDIT_S3_ACCESS_KEY_ID": "access",
-            "TFT_VIEWER_AUDIT_S3_SECRET_ACCESS_KEY": "secret",
-            "TFT_VIEWER_AUDIT_S3_ENDPOINT_URL": "https://storage.example.test",
-            "TFT_VIEWER_AUDIT_S3_REGION": "auto",
-            "TFT_VIEWER_AUDIT_OBJECT_PREFIX": "private/tft-audits",
-            "TFT_VIEWER_AUDIT_GITHUB_REPOSITORY": "owner/repository",
-            "TFT_VIEWER_AUDIT_GITHUB_TOKEN": "never-log-this-token",
-            "GITHUB_SHA": "a" * 40,
-        }
-
-    def test_bundle_preserves_all_source_bytes_and_manifest_inventory(self):
-        bundle_path = self.root / "bundle.zip"
-        result = build_audit_bundle(self.session_dir, bundle_path, source_revision="b" * 40)
-
-        self.assertEqual(result["match_id"], "viewer-publish-test")
-        manifest = verify_audit_bundle(bundle_path)
-        self.assertEqual(manifest["source_revision"], "b" * 40)
-        self.assertIn("composition_diagnostics.jsonl", {
-            item["path"] for item in manifest["files"]
-        })
-        with zipfile.ZipFile(bundle_path) as archive:
-            self.assertEqual(
-                archive.read("composition_diagnostics.jsonl"),
-                self.raw_sidecar,
-            )
-
-    def test_corrupt_bundle_member_is_rejected(self):
-        bundle_path = self.root / "bundle.zip"
-        build_audit_bundle(self.session_dir, bundle_path)
-        corrupted = self.root / "corrupted.zip"
-        with zipfile.ZipFile(bundle_path, "r") as source, zipfile.ZipFile(
-            corrupted, "w", compression=zipfile.ZIP_DEFLATED
-        ) as target:
-            for info in source.infolist():
-                payload = source.read(info.filename)
-                if info.filename == "composition_diagnostics.jsonl":
-                    payload += b"corruption"
-                target.writestr(info.filename, payload)
-        with self.assertRaisesRegex(ValueError, "Integridade divergente"):
-            verify_audit_bundle(corrupted)
-
-    def test_incomplete_root_manifest_is_rejected_before_packaging(self):
-        (self.session_dir / "composition_diagnostics.jsonl").write_bytes(b"changed")
-        with self.assertRaises(ValueError):
-            build_audit_bundle(self.session_dir, self.root / "bundle.zip")
-
-    def test_publish_uploads_bundle_then_dispatches_only_metadata(self):
-        storage = FakeS3()
-        dispatched = []
+    def test_publishes_private_repository_snapshot_and_preserves_source_bytes(self):
+        github = FakeGitHub()
         result = publish_viewer_session(
             self.session_dir,
-            environ=self._environment(),
-            s3_client=storage,
-            dispatch_fn=lambda repository, token, payload: dispatched.append(
-                (repository, token, dict(payload))
-            ),
+            environ=self.environment,
+            request_fn=github,
         )
 
-        self.assertEqual(len(storage.uploads), 1)
-        self.assertEqual(len(dispatched), 1)
-        repository, token, payload = dispatched[0]
-        self.assertEqual(repository, "owner/repository")
-        self.assertEqual(token, "never-log-this-token")
-        self.assertEqual(payload["match_id"], "viewer-publish-test")
-        self.assertEqual(payload["sha256"], result["sha256"])
-        self.assertTrue(payload["object_key"].startswith("private/tft-audits/"))
-        self.assertNotIn("token", json.dumps(payload).lower())
-        self.assertIn(("private-audit", payload["object_key"]), storage.objects)
+        self.assertEqual(result["repository"], "owner/repository")
+        self.assertEqual(result["branch"], "main")
+        self.assertEqual(result["match_id"], "viewer-publish-test")
+        self.assertEqual(result["source_revision"], "a" * 40)
+        self.assertTrue(result["manifest_path"].endswith("/publication_manifest.json"))
+        self.assertEqual(github.head, result["commit_sha"])
 
-    def test_github_bridge_downloads_and_revalidates_the_bundle(self):
-        storage = FakeS3()
-        published = publish_viewer_session(
+        tree = github.trees[github.commits[github.head]["tree"]]
+        latest = json.loads(github.blobs[tree[result["latest_path"]]])
+        self.assertEqual(latest["snapshot_id"], result["snapshot_id"])
+        manifest = json.loads(github.blobs[tree[result["manifest_path"]]])
+        self.assertEqual(manifest["file_count"], result["file_count"])
+        self.assertGreater(manifest["part_count"], 2)
+
+        restored = {}
+        for file_entry in manifest["files"]:
+            stored_parts = [
+                github.blobs[tree[part["path"]]]
+                for part in file_entry["parts"]
+            ]
+            if file_entry["encoding"] == "base64":
+                restored[file_entry["path"]] = base64.b64decode(b"".join(stored_parts))
+            else:
+                for part in stored_parts:
+                    part.decode("utf-8")
+                restored[file_entry["path"]] = b"".join(stored_parts)
+
+            self.assertEqual(
+                hashlib.sha256(restored[file_entry["path"]]).hexdigest(),
+                file_entry["sha256"],
+            )
+
+        for name, original in self.original_files.items():
+            self.assertEqual(restored[name], original)
+
+    def test_parts_stay_small_and_utf8_boundaries_are_preserved(self):
+        github = FakeGitHub()
+        result = publish_viewer_session(
             self.session_dir,
-            environ=self._environment(),
-            s3_client=storage,
-            dispatch_fn=lambda *_: None,
+            environ=self.environment,
+            request_fn=github,
         )
-        destination = self.root / "downloaded.zip"
-        received = download_and_verify_dispatch_bundle(
-            {
-                "match_id": published["match_id"],
-                "object_key": published["object_key"],
-                "sha256": published["sha256"],
-                "size_bytes": published["size_bytes"],
-            },
-            destination,
-            environ=self._environment(),
-            s3_client=storage,
-        )
-        self.assertTrue(destination.is_file())
-        self.assertEqual(received["sha256"], published["sha256"])
-        self.assertEqual(verify_audit_bundle(destination)["match_id"], "viewer-publish-test")
+        tree = github.trees[github.commits[github.head]["tree"]]
+        manifest = json.loads(github.blobs[tree[result["manifest_path"]]])
+        large = next(item for item in manifest["files"] if item["path"] == "large_unicode.jsonl")
+        self.assertGreater(len(large["parts"]), 1)
+        for part in large["parts"]:
+            payload = github.blobs[tree[part["path"]]]
+            self.assertLessEqual(len(payload), MAX_PART_SOURCE_BYTES)
+            payload.decode("utf-8")
 
-    def test_bridge_rejects_path_traversal_and_wrong_prefix(self):
-        from viewer.audit_publication import StorageConfig, _validate_dispatch_payload
-
-        storage = StorageConfig.from_env(self._environment())
-        with self.assertRaises(ValueError):
-            _validate_dispatch_payload({
-                "match_id": "viewer-publish-test",
-                "object_key": "private/other/../bundle.zip",
-                "sha256": "a" * 64,
-                "size_bytes": 10,
-            }, storage)
+    def test_public_repository_is_rejected_before_any_write(self):
+        github = FakeGitHub(private=False)
+        with self.assertRaisesRegex(ValueError, "não é privado"):
+            publish_viewer_session(
+                self.session_dir,
+                environ=self.environment,
+                request_fn=github,
+            )
+        self.assertEqual(github.write_count, 0)
 
     def test_missing_configuration_fails_without_touching_session(self):
-        with self.assertRaisesRegex(ValueError, "Configuração de armazenamento ausente"):
+        with self.assertRaisesRegex(ValueError, "owner/name"):
             publish_viewer_session(
                 self.session_dir,
                 environ={},
-                s3_client=FakeS3(),
-                dispatch_fn=lambda *_: None,
+                request_fn=FakeGitHub(),
             )
         self.assertEqual(
             (self.session_dir / "composition_diagnostics.jsonl").read_bytes(),
-            self.raw_sidecar,
+            self.original_files["composition_diagnostics.jsonl"],
         )
+
+    def test_configuration_rejects_unsafe_branch_names(self):
+        with self.assertRaisesRegex(ValueError, "BRANCH"):
+            PublicationConfig.from_env({
+                "TFT_VIEWER_AUDIT_GITHUB_REPOSITORY": "owner/repository",
+                "TFT_VIEWER_AUDIT_GITHUB_TOKEN": "token",
+                "TFT_VIEWER_AUDIT_GITHUB_BRANCH": "../main",
+            })
 
     def test_training_entrypoints_do_not_import_viewer_publication(self):
         project_root = Path(__file__).resolve().parents[1]
