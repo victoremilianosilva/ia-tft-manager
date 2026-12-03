@@ -114,6 +114,13 @@ player_*_log.json
 *.jsonl
 **/*.jsonl
 
+# Exceções restritas: sidecars estruturados gerados pelo Viewer dentro de sessões.
+# Mantém os padrões globais acima para qualquer outro diretório.
+!viewer/sessions/
+!viewer/sessions/**/
+!viewer/sessions/**/player_*_log.json
+!viewer/sessions/**/*.jsonl
+
 # Execuções locais do fine-tuning e TensorBoard
 economy_finetuning/checkpoints/
 economy_finetuning/tensorboard/
