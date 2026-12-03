@@ -33,7 +33,10 @@ def read_partitioned_text(base_path: str | Path, *, verify: bool = True) -> str:
     base = Path(base_path)
     manifest_path = _manifest_path(base)
     if not manifest_path.is_file():
-        return base.read_text(encoding="utf-8")
+        legacy_content = base.read_text(encoding="utf-8")
+        if legacy_content.startswith("TFT PLAYER LOG — PARTITIONED"):
+            raise ValueError(f"Manifesto obrigatório do log .tft ausente: {manifest_path}")
+        return legacy_content
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if manifest.get("format") != "tft_text_partitions" or manifest.get("schema_version") != 1:
         raise ValueError(f"Manifesto .tft incompatível: {manifest_path}")
