@@ -814,9 +814,10 @@ def build_action_evaluator_decision_audit(
 ) -> dict:
     """Reconcile evaluator evidence to PPO actions using exact player/round/step identity.
 
-    A context is never attached to a nearby action. The Viewer step is the
-    decision boundary shared by its policy-context and action log records;
-    mismatched or absent identities remain explicitly unavailable.
+    A context is never attached to a nearby action. The native per-player
+    decision sequence indexes the action, then engine match and global decision
+    sequence are cross-checked against the original policy context. Mismatches
+    or absent identities remain explicitly unavailable.
     """
     actions_by_identity: dict[tuple[str | None, int, int, int], list[dict]] = defaultdict(list)
     action_events = [event for event in (decision_timeline or []) if isinstance(event, dict)]
