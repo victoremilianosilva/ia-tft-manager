@@ -23,6 +23,7 @@ from viewer.session import ViewerSession, unit_label, ACTION_NAMES, ROOT
 from viewer.composition_plan import summarize_planned_traits, suggest_initial_positions, is_position_misplaced
 from viewer.composition_diagnostics_widget import CompositionDiagnosticsWidget
 from viewer.shadow_projection import shadow_diagnostics, shadow_lineup_entries, shadow_status_text
+from viewer.partitioned_artifacts import read_last_partitioned_jsonl_record
 
 APP_STYLE = """
 QMainWindow, QWidget { background: #0b1020; color: #e5e7eb; font-family: 'Segoe UI'; font-size: 10pt; }
@@ -523,6 +524,73 @@ class PlayerCard(QFrame):
             cell.set_square_size(size)
 
 
+class DecisionContextPanel(QWidget):
+    """Separate Viewer panel for the exact native/PPO inference boundary payload."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._session = None
+        self._player_id = 0
+        layout = QVBoxLayout(self)
+        title = QLabel("Contexto exato entregue à IA")
+        title.setStyleSheet("font-weight:700;color:#93c5fd;font-size:12pt;")
+        layout.addWidget(title)
+        description = QLabel(
+            "Exibe a última decisão do jogador selecionado: observação, máscaras, "
+            "estado semântico, identidade nativa, proveniência e saída da política. "
+            "O contexto disponível apenas ao Viewer é identificado separadamente."
+        )
+        description.setWordWrap(True)
+        layout.addWidget(description)
+        self.status = QLabel("Aguardando uma sessão gravada.")
+        self.status.setObjectName("muted")
+        layout.addWidget(self.status)
+        self.payload = QPlainTextEdit()
+        self.payload.setReadOnly(True)
+        self.payload.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        layout.addWidget(self.payload, 1)
+        refresh = QPushButton("Atualizar contexto")
+        refresh.clicked.connect(self.refresh)
+        layout.addWidget(refresh)
+
+    def refresh(self, session=None, player_id=None):
+        if session is not None:
+            self._session = session
+        if player_id is not None:
+            self._player_id = int(player_id)
+        session = self._session
+        session_dir = getattr(session, "_session_dir", None) if session is not None else None
+        if session_dir is None:
+            self.status.setText("Contexto de inferência indisponível: nenhuma sessão gravada ativa.")
+            self.payload.clear()
+            return
+        manifest = Path(session_dir) / "decision_context.manifest.json"
+        if not manifest.is_file():
+            self.status.setText("Nenhuma decisão de inferência foi persistida nesta sessão.")
+            self.payload.clear()
+            return
+        try:
+            record = read_last_partitioned_jsonl_record(
+                manifest, player_id=self._player_id, verify=True
+            )
+            manifest_data = json.loads(manifest.read_text(encoding="utf-8"))
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            self.status.setText(f"Falha validando o contexto de inferência: {exc}")
+            self.payload.clear()
+            return
+        if record is None:
+            self.status.setText(f"Não há decisões registradas para o jogador {self._player_id + 1}.")
+            self.payload.clear()
+            return
+        completion = "finalizado" if manifest_data.get("complete") else "em andamento"
+        self.status.setText(
+            f"Jogador {self._player_id + 1} · round {record.get('round', '—')} · "
+            f"sequência {record.get('player_decision_sequence', '—')} · "
+            f"{manifest_data.get('record_count', 0)} decisões no stream · {completion}"
+        )
+        self.payload.setPlainText(json.dumps(record, ensure_ascii=False, indent=2))
+
+
 class ViewerWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -787,6 +855,9 @@ class ViewerWindow(QMainWindow):
         self.tabs.addTab(logs_tab, "Eventos / auditoria")
         self.composition_diagnostics = CompositionDiagnosticsWidget(self)
         self.tabs.addTab(self.composition_diagnostics, "Composition Intelligence")
+        self.decision_context_panel = DecisionContextPanel(self)
+        self.tabs.addTab(self.decision_context_panel, "Contexto exato da IA")
+        self.tabs.currentChanged.connect(self._on_main_tab_changed)
         # Player details are now opened in a modal from the player card.
         # Keep the legacy widgets alive for snapshot updates, but remove the fixed bottom panel.
         self.tabs.removeTab(0)
@@ -1076,7 +1147,13 @@ class ViewerWindow(QMainWindow):
         for card in self.cards:
             card.set_selected(card.player_id == player_id)
         self._render_selected_player()
+        if self.tabs.currentWidget() is self.decision_context_panel:
+            self.decision_context_panel.refresh(self.session, player_id)
         self._show_player_dialog(player_id)
+
+    def _on_main_tab_changed(self, _index):
+        if self.tabs.currentWidget() is self.decision_context_panel:
+            self.decision_context_panel.refresh(self.session, self.selected_player)
 
     def _show_player_dialog(self, player_id: int):
         """Show the selected seat's existing snapshot, inventory, diagnostics and log."""
@@ -1409,6 +1486,8 @@ class ViewerWindow(QMainWindow):
         self._render_selected_player()
         self._render_combat()
         self._refresh_log_view()
+        if self.tabs.currentWidget() is self.decision_context_panel:
+            self.decision_context_panel.refresh(self.session, self.selected_player)
 
     def _render_selected_player(self):
         i = self.selected_player
