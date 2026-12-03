@@ -660,6 +660,7 @@ def iter_partitioned_jsonl(manifest_path: str | Path, *, verify: bool = True):
     if manifest.get("schema_version") != 1 or manifest.get("format") != "partitioned_jsonl":
         raise ValueError(f"Manifesto JSONL incompatível: {manifest_file}")
     total = 0
+    sequence_records = []
     for expected_index, part in enumerate(manifest.get("parts", []), 1):
         if int(part.get("index", -1)) != expected_index:
             raise ValueError("Índice de partes JSONL fora de ordem.")
@@ -671,13 +672,28 @@ def iter_partitioned_jsonl(manifest_path: str | Path, *, verify: bool = True):
         part_count = 0
         for line in payload.splitlines():
             if line:
-                yield json.loads(line.decode("utf-8"))
+                record = json.loads(line.decode("utf-8"))
+                if isinstance(record, dict):
+                    sequence = record.get(
+                        "player_decision_sequence",
+                        record.get("decision_sequence", record.get("sequence_id")),
+                    )
+                    if type(sequence) is int:
+                        sequence_records.append({
+                            "player_id": record.get("player_id"),
+                            "player_decision_sequence": sequence,
+                        })
+                yield record
                 part_count += 1
                 total += 1
         if verify and part_count != int(part.get("record_count", -1)):
             raise ValueError(f"Contagem de registros divergente na parte: {part['path']}")
     if verify and total != int(manifest.get("record_count", -1)):
         raise ValueError("Contagem de registros JSONL divergente.")
+    if verify and "sequence_validation" in manifest:
+        actual_sequence_validation = _decision_sequence_validation(sequence_records)
+        if actual_sequence_validation != manifest["sequence_validation"]:
+            raise ValueError("Validação de sequência divergente no manifesto JSONL.")
 
 
 
