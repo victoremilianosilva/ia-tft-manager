@@ -143,6 +143,9 @@ void validated_item_snapshot_protects_outside_target_unit() {
     evidence.items.metadata.expected_round = 12;
     evidence.items.metadata.quality = EvidenceQuality::Valid;
     evidence.items.metadata.available = true;
+    evidence.items.metadata.uncertainty = 0.0;
+    evidence.items.metadata.calibration_version = "fixture.v1";
+    evidence.items.metadata.unavailable_reason.clear();
     evidence.items.units.push_back({8, {"equipped-item"}, {}, 0.0, 0.0, true, false});
     ctx.planner_evidence = &evidence;
     auto result = UnitPriorityPlanner{}.resolve(active, ctx);
@@ -169,6 +172,7 @@ void board_gap_increases_matching_missing_unit_priority() {
     metadata.source = "BoardEvaluation";
     metadata.source_round = 10; metadata.expected_round = 10;
     metadata.quality = EvidenceQuality::Valid; metadata.available = true;
+    metadata.uncertainty = 0.0; metadata.calibration_version = "fixture.v1"; metadata.unavailable_reason.clear();
     evidence.board.missing_frontline_count = 1;
     ctx.planner_evidence = &evidence;
     const auto result = UnitPriorityPlanner{}.resolve(active, ctx);
