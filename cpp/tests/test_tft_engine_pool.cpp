@@ -806,8 +806,9 @@ int main(int argc, char** argv) {
                 "Fixture nao alcancou stage 3 para validar a projecao nativa.");
         (void)step_with_pending_anvils(comp_engine, pass_actions);
         (void)step_with_pending_anvils(comp_engine, pass_actions);
+        const auto native_composition_snapshot = audit_snapshot_on_heap(comp_engine);
         const auto native_composition_state =
-            comp_engine.get_audit_snapshot().players[0].strategic_state;
+            native_composition_snapshot->players[0].strategic_state;
         if (native_composition_state.active_composition_valid) {
             require(native_composition_state.active_composition_version > 0 &&
                         !native_composition_state.active_composition_id.empty(),
@@ -1003,7 +1004,7 @@ int main(int argc, char** argv) {
                     "EQUIP_FROM_INVENTORY deveria estar habilitada com item e alvo validos.");
             item_actions[0].values = {7, 0, 0, 0, 0, 0};
             (void)step_with_pending_anvils(item_action_engine, item_actions);
-            item_audit = item_action_engine.get_audit_snapshot();
+            item_audit = audit_snapshot_on_heap(item_action_engine);
             require(item_audit->players[0].board[0].item_ids.size() == 2,
                     "EQUIP_FROM_INVENTORY nao anexou o item ao estado de combate.");
             require(item_audit->players[0].last_item_action_kind == "equip_inventory_item" &&
