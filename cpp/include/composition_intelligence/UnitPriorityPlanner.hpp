@@ -100,6 +100,8 @@ struct UnitPriorityContext {
     std::int32_t gold_available{-1}; // -1 means unavailable/unknown.
     // Appended to preserve positional aggregate initialization in existing consumers.
     std::vector<UnitPriorityTemporarySupport> temporary_support;
+    // Exact native decision sequence for strict planner-evidence joins.
+    std::uint64_t sequence{0};
 };
 
 struct UnitPriorityConfig {
@@ -175,14 +177,15 @@ public:
         if (context.planner_evidence) {
             const auto& snapshot = *context.planner_evidence;
             if (PlannerEvidenceAdapters::snapshot_identity_matches(snapshot, context.match_id,
-                    context.player_id, active->candidate.composition_id, active->version, context.round)) {
+                    context.player_id, active->candidate.composition_id, active->version, context.round,
+                    context.sequence)) {
                 accepted_evidence = &snapshot;
-                if (PlannerEvidenceAdapters::source_matches(snapshot.board.metadata, context.round)) {
+                if (PlannerEvidenceAdapters::source_matches(snapshot.board.metadata, context.round, context.sequence)) {
                     board_evidence_valid = true;
                     out.evidence_consumed.push_back("BoardEvaluation:role_gap_priority_context");
                 }
                 else out.evidence_rejected.push_back("BoardEvaluation:" + snapshot.board.metadata.reason);
-                if (PlannerEvidenceAdapters::source_matches(snapshot.items.metadata, context.round))
+                if (PlannerEvidenceAdapters::source_matches(snapshot.items.metadata, context.round, context.sequence))
                     out.evidence_consumed.push_back("ItemEngine:equipped_item_risk");
                 else out.evidence_rejected.push_back("ItemEngine:" + snapshot.items.metadata.reason);
             } else out.evidence_rejected.push_back("PlannerEvidenceSnapshot:identity_mismatch");
