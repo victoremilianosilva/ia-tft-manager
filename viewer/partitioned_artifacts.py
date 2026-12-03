@@ -158,7 +158,8 @@ def write_partitioned_text(
         part_header = header if index == 1 else ""
         content = part_header + "".join(record for _, record in group)
         payload = content.encode("utf-8")
-        filename = f"{base.stem}.g{generation:06d}.part-{index:06d}{base.suffix}"
+        part_digest = _sha256(payload)
+        filename = f"{base.stem}.{part_digest[:16]}.part-{index:06d}{base.suffix}"
         part_path = base.parent / filename
         _atomic_write(part_path, payload)
         generation_paths.append(part_path)
@@ -170,7 +171,7 @@ def write_partitioned_text(
             "last_sequence": max(sequences) if sequences else None,
             "record_count": len(group),
             "size_bytes": len(payload),
-            "sha256": _sha256(payload),
+            "sha256": part_digest,
             "oversized_record": (
                 len(payload) > max_bytes and len(group) <= 1
             ) or any(len(record.encode("utf-8")) > max_bytes for _, record in group),
@@ -291,27 +292,57 @@ def write_partitioned_json_document(
     new_paths = []
     for index, group in enumerate(groups, 1):
         payload = b"".join(group)
-        filename = f"{base.stem}.g{generation:06d}.part-{index:06d}.jsonl"
+        part_digest = _sha256(payload)
+        filename = f"{base.stem}.{part_digest[:16]}.part-{index:06d}.jsonl"
         path = base.parent / filename
         _atomic_write(path, payload)
         new_paths.append(path)
-        entries_in_part = max(0, len(group) - (1 if index == 1 else 0))
+        group_entries = [
+            json.loads(record.decode("utf-8"))["entry"]
+            for record in group
+            if json.loads(record.decode("utf-8")).get("record_type") == "entry"
+        ]
+        sequence_values = [
+            entry.get("decision_sequence", entry.get("sequence_id"))
+            for entry in group_entries
+            if entry.get("decision_sequence", entry.get("sequence_id")) is not None
+        ]
+        entries_in_part = len(group_entries)
         parts.append({
             "index": index,
             "path": filename,
             "record_count": len(group),
             "entry_count": entries_in_part,
+            "first_sequence": sequence_values[0] if sequence_values else None,
+            "last_sequence": sequence_values[-1] if sequence_values else None,
             "size_bytes": len(payload),
-            "sha256": _sha256(payload),
+            "sha256": part_digest,
             "oversized_record": (
                 any(len(record) > max_bytes for record in group)
                 or (index == 1 and len(payload) > max_bytes and len(group) <= 2)
             ),
         })
+    all_sequences = [
+        entry.get("decision_sequence", entry.get("sequence_id"))
+        for entry in entries
+        if entry.get("decision_sequence", entry.get("sequence_id")) is not None
+    ]
+    unique_sequences = sorted(set(all_sequences))
+    sequence_validation = {
+        "duplicate_count": len(all_sequences) - len(unique_sequences),
+        "out_of_order_count": sum(
+            1 for left, right in zip(all_sequences, all_sequences[1:]) if right < left
+        ),
+        "gap_count": sum(
+            max(0, right - left - 1)
+            for left, right in zip(unique_sequences, unique_sequences[1:])
+        ),
+    }
     manifest = {
         "schema_version": 1,
         "format": "tft_player_json_partitions",
         "generation": generation,
+        "sequence_validation": sequence_validation,
         "match_id": document.get("match_id"),
         "player_id": document.get("player_id"),
         "record_count": len(records),
@@ -383,6 +414,8 @@ def read_partitioned_json_document(
         ):
             raise ValueError(f"Integridade inválida na parte JSON do player: {part['path']}")
         part_count = 0
+        part_entry_count = 0
+        part_sequences = []
         for line in payload.splitlines():
             if not line:
                 continue
@@ -392,13 +425,23 @@ def read_partitioned_json_document(
                     raise ValueError("Metadados do log JSON fora da primeira posição.")
                 metadata = record.get("document")
             elif record.get("record_type") == "entry":
-                entries.append(record.get("entry"))
+                entry = record.get("entry")
+                entries.append(entry)
+                part_entry_count += 1
+                sequence = entry.get("decision_sequence", entry.get("sequence_id")) if isinstance(entry, dict) else None
+                if sequence is not None:
+                    part_sequences.append(sequence)
             else:
                 raise ValueError("Registro desconhecido no log JSON particionado.")
             part_count += 1
             total_records += 1
-        if verify and part_count != int(part.get("record_count", -1)):
-            raise ValueError(f"Contagem divergente na parte JSON do player: {part['path']}")
+        if verify and (
+            part_count != int(part.get("record_count", -1))
+            or part_entry_count != int(part.get("entry_count", -1))
+            or (part.get("first_sequence") != (part_sequences[0] if part_sequences else None))
+            or (part.get("last_sequence") != (part_sequences[-1] if part_sequences else None))
+        ):
+            raise ValueError(f"Contagem/intervalo divergente na parte JSON do player: {part['path']}")
     if metadata is None:
         raise ValueError("Log JSON particionado sem metadados iniciais.")
     if verify and (
