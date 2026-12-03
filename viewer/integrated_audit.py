@@ -199,9 +199,23 @@ def build_integrated_audit_index(
     composition_errors: list[str] | None = None,
     *,
     match_id: str | None = None,
+    session_metadata: dict | None = None,
 ) -> dict:
     """Correlate only by explicit session/player/round identity; never infer missing data."""
     errors = list(composition_errors or [])
+    metadata = session_metadata if isinstance(session_metadata, dict) else {}
+    termination_status = metadata.get("termination_status", "unknown")
+    if termination_status not in {"unknown", "running", "completed", "interrupted", "failed"}:
+        termination_status = "invalid"
+    termination = {
+        "status": termination_status,
+        "reason": metadata.get("termination_reason"),
+        "timestamp": metadata.get("termination_timestamp"),
+        "last_round": metadata.get("last_round"),
+        "last_stage": metadata.get("last_stage"),
+        "last_step": metadata.get("last_step"),
+        "alive_player_ids": metadata.get("alive_player_ids"),
+    }
     groups: dict[tuple, dict] = {}
     player_decisions: dict[tuple[str | None, int, int], list[dict]] = defaultdict(list)
     player_compositions: dict[tuple[str, int, int], list[dict]] = defaultdict(list)
@@ -740,6 +754,7 @@ def build_integrated_audit_index(
     return {
         "schema_version": INDEX_SCHEMA_VERSION,
         "match_id": match_id,
+        "termination": termination,
         "group_count": len(index_groups),
         "players": players,
         "groups": index_groups,
@@ -787,6 +802,20 @@ def format_integrated_audit_markdown(index: dict) -> str:
         f"- Schema do índice: v{index.get('schema_version')}",
         f"- Match: {index.get('match_id') or 'unavailable'}",
         f"- Jogadores: {', '.join(str(p + 1) for p in index.get('players', [])) or 'nenhum'}",
+        "",
+        "## Encerramento da sessão",
+        "",
+        f"- Status: {(index.get('termination') or {}).get('status', 'unknown')}",
+        f"- Motivo: {(index.get('termination') or {}).get('reason') or 'não informado'}",
+        f"- Último round/etapa: {(index.get('termination') or {}).get('last_round') or '—'} / {(index.get('termination') or {}).get('last_stage') or '—'}",
+        f"- Último step concluído: {(index.get('termination') or {}).get('last_step') if (index.get('termination') or {}).get('last_step') is not None else '—'}",
+        f"- Jogadores ainda vivos: {', '.join(str(p + 1) for p in ((index.get('termination') or {}).get('alive_player_ids') or [])) or 'não registrado'}",
+        "",
+        ("A partida foi concluída após confirmação do Engine."
+         if (index.get("termination") or {}).get("status") == "completed"
+         else "A sessão não possui confirmação de conclusão da partida; não inferir vencedor ou colocação final."
+         if (index.get("termination") or {}).get("status") in {"interrupted", "failed", "running", "unknown"}
+         else "O estado de encerramento é inválido e exige inspeção do manifesto."),
         f"- Grupos jogador/round: {index.get('group_count', 0)}",
         "",
         "## Integridade dos produtores",
