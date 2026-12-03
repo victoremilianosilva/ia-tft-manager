@@ -405,7 +405,7 @@ class ViewerSession:
             raise FileNotFoundError(f"Checkpoint não encontrado: {path}")
         if not CATALOG.is_file():
             raise FileNotFoundError(f"Catálogo de unidades não encontrado: {CATALOG}")
-        self.close()
+        self.close(reason="session_replaced")
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         payload = torch.load(path, map_location="cpu", weights_only=False)
         if not isinstance(payload, dict):
@@ -1267,6 +1267,8 @@ class ViewerSession:
         if seq != sorted(seq) or len(seq) != len(set(seq)):
             raise ValueError("Replay com sequence_id duplicado ou fora de ordem.")
 
+        if self.started and not self.finished and self._session_dir is not None:
+            self._record_termination("interrupted", "replay_loaded")
         self._flush_close_log()
         if self.lobby is not None:
             self.lobby.close()
