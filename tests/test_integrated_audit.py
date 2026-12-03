@@ -716,7 +716,7 @@ def test_economic_controller_audit_separates_execution_evidence_quality_and_post
                 ),
             }
             compositions.append({
-                "match_id": "match-a", "engine_match_id": 42, "player_id": 0,
+                "match_id": 42, "engine_match_id": 42, "player_id": 0,
                 "round": 3, "sequence": sequence, "composition_id": "comp-a",
                 "composition_version": 4, "stale": stale,
                 "context_bridge": {
@@ -759,7 +759,7 @@ def test_economic_controller_audit_separates_execution_evidence_quality_and_post
     add_decision(24, "unavailable", economic_context=None, bridge_source=None)
     # A nearby sequence must never be joined to decision 24.
     compositions.append({
-        "match_id": "match-a", "engine_match_id": 42, "player_id": 0,
+        "match_id": 42, "engine_match_id": 42, "player_id": 0,
         "round": 3, "sequence": 25, "composition_id": "comp-a",
         "composition_version": 4,
         "context_bridge": {
