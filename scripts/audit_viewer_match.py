@@ -117,8 +117,9 @@ def positions(state: dict) -> dict:
 
 def read_json(path: Path):
     try:
-        data = json.loads(path.read_text(encoding="utf-8-sig"))
-    except (OSError, json.JSONDecodeError) as exc:
+        from viewer.partitioned_artifacts import read_partitioned_json_document
+        data = read_partitioned_json_document(path)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"[WARN] Falha lendo {path}: {exc}", file=sys.stderr)
         return None
     if not isinstance(data, dict) or not isinstance(data.get("entries"), list):
