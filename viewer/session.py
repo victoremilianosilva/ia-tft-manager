@@ -1325,6 +1325,7 @@ class ViewerSession:
 
         if self.started and not self.finished and self._session_dir is not None:
             self._record_termination("interrupted", "replay_loaded")
+        self._persist_composition_diagnostics()
         self._flush_close_log()
         if self.lobby is not None:
             self.lobby.close()
@@ -1353,8 +1354,8 @@ class ViewerSession:
     def close(self, reason: str = "manual_close"):
         if self.started and not self.finished and self._session_dir is not None:
             self._record_termination("interrupted", reason)
-        self._flush_close_log()
         self._persist_composition_diagnostics()
+        self._flush_close_log()
         if self.lobby is not None:
             self.lobby.close()
             self.lobby = None
