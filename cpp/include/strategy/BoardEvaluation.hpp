@@ -91,6 +91,7 @@ private:
 
 class BoardEvaluation {
 public:
+    using Roles = std::vector<int>;
     static constexpr double kSynergyWeight = 0.20;
 
     // main_carry_positions are row-major board slots identified by the
