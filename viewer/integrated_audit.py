@@ -918,11 +918,8 @@ def build_action_evaluator_decision_audit(
     matched_action_count = len(matched_action_keys)
     reconciliation["action_without_context"] = max(0, action_count - matched_action_count)
     reconciliation["action_identity_unavailable"] = len(unindexed_actions)
-    reconciliation["context_identity_unavailable"] += 0
-    for events in actions_by_identity.values():
-        for key, event in [(key, item) for key, group in actions_by_identity.items() for item in group]:
-            if event not in events:
-                continue
+    for key, events in actions_by_identity.items():
+        for event in events:
             legal = event.get("legal_action_audit") or {}
             source = legal.get("action_source") if isinstance(legal, dict) else None
             if source == "forced_or_fallback":
