@@ -128,27 +128,7 @@ struct StrategicActionCandidate {
     double marginal_cost_uncertainty{1.0};
 };
 
-struct ActionCandidateScore {
-    StrategicActionKind kind{StrategicActionKind::None};
-    std::int32_t champion_id{-1};
-    double direct_gold_cost{0.0};
-    double lost_interest_cost{0.0};
-    double opportunity_cost{0.0};
-    double board_component{0.0};
-    double survival_component{0.0};
-    double streak_component{0.0};
-    double composition_component{0.0};
-    double upgrade_component{0.0};
-    double posture_component{0.0};
-    double direct_cost_component{0.0};
-    double lost_interest_component{0.0};
-    double opportunity_cost_component{0.0};
-    double total_score{0.0};
-    bool available{true};
-    bool selected{false};
-};
-
-struct StrategicCandidateGenerationDiagnostics {
+struct StrategicCandidateGenerationDiagnostics {struct StrategicCandidateGenerationDiagnostics {
     std::uint32_t anchors_considered{0};
     std::uint32_t rejected_cost_below_four{0};
     std::uint32_t rejected_missing_champion_definition{0};
@@ -299,23 +279,6 @@ struct EconomicControlDecision {
     std::vector<std::string> evidence_used;
     std::vector<std::string> evidence_missing;
     std::vector<std::string> evidence_invalid;
-};
-
-struct ActionEvaluation {
-    StrategicActionKind recommended_action{StrategicActionKind::None};
-    std::int32_t recommended_champion_id{-1};
-    StrategicReason reason{StrategicReason::None};
-    double expected_board_delta{0.0};
-    double expected_hp_preservation{0.0};
-    double expected_economy_cost{0.0};
-    double expected_direct_gold_cost{0.0};
-    double expected_lost_interest_cost{0.0};
-    double expected_opportunity_cost{0.0};
-    double expected_streak_value{0.0};
-    double confidence{0.0};
-    std::vector<ActionCandidateScore> candidate_scores;
-    bool differs_from_policy_action{false};
-    bool shadow_only{true};
 };
 
 struct StrategicOutcome {
