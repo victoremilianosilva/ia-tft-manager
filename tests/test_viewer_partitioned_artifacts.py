@@ -176,7 +176,9 @@ def test_decision_context_audit_verifies_and_summarizes_partitioned_context(tmp_
     assert metrics["record_count"] == 1
     assert metrics["integrity_verified"] is True
     assert metrics["players"]["0"]["decision_count"] == 1
+    assert metrics["future_projection_status_counts"]["not_provided"] == 1
     assert "Contexto exato entregue à IA" in markdown
+    assert "Projeções futuras not_provided: 1" in markdown
 
 
 def test_tft_orphaned_generation_is_detectable_without_invalidating_committed_parts(tmp_path):
