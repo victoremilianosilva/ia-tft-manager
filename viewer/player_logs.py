@@ -7,10 +7,13 @@ native board-power contribution (cost * star * 2).
 from __future__ import annotations
 
 import json
+import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+from viewer.partitioned_artifacts import write_partitioned_text
 
 ACTION_NAMES = {
     0: "BUY", 1: "REROLL", 2: "BUY_XP", 3: "MOVE_BENCH",
@@ -139,6 +142,7 @@ class PlayerJsonLogWriter:
         self, session_dir: str | Path, *, match_id: str, checkpoint_sha256: str,
         seed: int, deterministic: bool, catalog_path: str | Path,
         initial_snapshot: dict | None = None, flush_interval_steps: int = 10,
+        max_tft_bytes: int | None = None, max_tft_records: int | None = None,
     ):
         self.session_dir = Path(session_dir)
         self.session_dir.mkdir(parents=True, exist_ok=True)
@@ -147,6 +151,8 @@ class PlayerJsonLogWriter:
         self.seed = int(seed)
         self.deterministic = bool(deterministic)
         self.flush_interval_steps = max(1, int(flush_interval_steps))
+        self.max_tft_bytes = max(1024, int(max_tft_bytes or os.environ.get("TFT_VIEWER_TFT_MAX_BYTES", 5 * 1024 * 1024)))
+        self.max_tft_records = max(1, int(max_tft_records or os.environ.get("TFT_VIEWER_TFT_MAX_RECORDS", 2000)))
         self._sequence = [0] * 8
         self._pass_logged = [False] * 8
         self._dirty = set(range(8))
@@ -1572,8 +1578,7 @@ class PlayerJsonLogWriter:
             f"  Vitórias: {wins if wins is not None else '?'} | Derrotas: {losses if losses is not None else '?'}\n"
         )
 
-    def _render_legacy_log(self, player_id: int) -> str:
-        """Render the in-memory timeline as the legacy observer's plain-text log."""
+    def _render_legacy_header(self, player_id: int) -> str:
         document = self.documents[player_id]
         header = [
             "=" * 58,
@@ -1581,19 +1586,26 @@ class PlayerJsonLogWriter:
             f"Partida: {self.match_id}",
             f"Seed: {self.seed} | Política: {'determinística' if self.deterministic else 'estocástica'}",
             f"Checkpoint SHA-256: {self.checkpoint_sha256}",
-            f"Impacto (i): custo × estrelas × 2 (contribuição nativa da engine)",
+            "Impacto (i): custo × estrelas × 2 (contribuição nativa da engine)",
             "=" * 58,
             "",
         ]
-        chunks = ["\n".join(header)]
-        for entry in document["entries"]:
+        return "\n".join(header) + "\n"
+
+    def _render_legacy_records(self, player_id: int) -> list[tuple[int, str]]:
+        records = []
+        for entry in self.documents[player_id]["entries"]:
             line = str(entry.get("text", ""))
-            if not line:
-                continue
-            chunks.append(line)
-            if not line.endswith("\n"):
-                chunks.append("\n")
-        return "".join(chunks).rstrip() + "\n"
+            if line:
+                records.append((int(entry.get("sequence_id", len(records) + 1)), line))
+        return records
+
+    def _render_legacy_log(self, player_id: int) -> str:
+        """Render the complete historical text representation in memory."""
+        return self._render_legacy_header(player_id) + "".join(
+            line if line.endswith("\n") else line + "\n"
+            for _, line in self._render_legacy_records(player_id)
+        ).rstrip() + "\n"
 
     def flush(self, *, force: bool = False):
         if self._closed:
@@ -1603,9 +1615,21 @@ class PlayerJsonLogWriter:
             if player_id not in self._dirty and not force:
                 continue
             path = self.paths[player_id]
-            temporary = path.with_suffix(path.suffix + ".tmp")
-            temporary.write_text(self._render_legacy_log(player_id), encoding="utf-8")
-            temporary.replace(path)
+            document = self.documents[player_id]
+            write_partitioned_text(
+                path,
+                self._render_legacy_header(player_id),
+                self._render_legacy_records(player_id),
+                max_bytes=self.max_tft_bytes,
+                max_records=self.max_tft_records,
+                metadata={
+                    "match_id": self.match_id,
+                    "player_id": player_id,
+                    "checkpoint_sha256": self.checkpoint_sha256,
+                    "seed": self.seed,
+                    "deterministic": self.deterministic,
+                },
+            )
             # Persist a machine-readable sidecar; keep .tft readable for people.
             json_path = self.json_paths[player_id]
             json_temporary = json_path.with_suffix(json_path.suffix + ".tmp")
