@@ -452,12 +452,14 @@ def test_action_evaluator_audit_joins_only_exact_native_player_sequence_identity
             "match_id": "match-a", "player_id": 0, "round": 3,
             "player_decision_sequence": 20,
             "decision_sequence": 20, "engine_match_id": 42,
+            "composition_id": "comp-a", "composition_version": 4,
             "shadow_evaluator_at_decision": available,
         },
         {
             "match_id": "match-a", "player_id": 0, "round": 3,
             "player_decision_sequence": 21,
             "decision_sequence": 21, "engine_match_id": 42,
+            "composition_id": "comp-a", "composition_version": 4,
             "shadow_evaluator_at_decision": {
                 "status": "stale", "stale_reason": "composition_version_changed",
             },
@@ -466,6 +468,7 @@ def test_action_evaluator_audit_joins_only_exact_native_player_sequence_identity
             "match_id": "match-a", "player_id": 0, "round": 3,
             "player_decision_sequence": 22,
             "decision_sequence": 22, "engine_match_id": 42,
+            "composition_id": "comp-a", "composition_version": 4,
             "shadow_evaluator_at_decision": {
                 **available,
                 "evaluator_identity": {**identity, "sequence": 999},
@@ -504,6 +507,7 @@ def test_action_evaluator_audit_keeps_missing_context_and_ambiguous_actions_unav
         "match_id": "match-a", "player_id": 0, "round": 3,
         "player_decision_sequence": 5,
         "decision_sequence": 5, "engine_match_id": 42,
+        "composition_id": "comp-a", "composition_version": 4,
         "shadow_evaluator_at_decision": {"status": "unavailable", "reason": "no_snapshot"},
     }]
     actions = [_decision(), _decision()]
@@ -537,6 +541,7 @@ def test_action_evaluator_audit_rejects_action_with_mismatched_engine_sequence()
         "match_id": "match-a", "player_id": 0, "round": 3,
         "player_decision_sequence": 9,
         "decision_sequence": 90, "engine_match_id": 42,
+        "composition_id": "comp-a", "composition_version": 2,
         "shadow_evaluator_at_decision": {
             "status": "available",
             "diagnostic_identity": {
