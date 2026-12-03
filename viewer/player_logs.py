@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from viewer.partitioned_artifacts import write_partitioned_text
+from viewer.partitioned_artifacts import write_partitioned_text, write_partitioned_json_document
 
 ACTION_NAMES = {
     0: "BUY", 1: "REROLL", 2: "BUY_XP", 3: "MOVE_BENCH",
@@ -143,6 +143,7 @@ class PlayerJsonLogWriter:
         seed: int, deterministic: bool, catalog_path: str | Path,
         initial_snapshot: dict | None = None, flush_interval_steps: int = 10,
         max_tft_bytes: int | None = None, max_tft_records: int | None = None,
+        max_json_bytes: int | None = None, max_json_records: int | None = None,
     ):
         self.session_dir = Path(session_dir)
         self.session_dir.mkdir(parents=True, exist_ok=True)
@@ -153,6 +154,8 @@ class PlayerJsonLogWriter:
         self.flush_interval_steps = max(1, int(flush_interval_steps))
         self.max_tft_bytes = max(1024, int(max_tft_bytes or os.environ.get("TFT_VIEWER_TFT_MAX_BYTES", 5 * 1024 * 1024)))
         self.max_tft_records = max(1, int(max_tft_records or os.environ.get("TFT_VIEWER_TFT_MAX_RECORDS", 2000)))
+        self.max_json_bytes = max(1024, int(max_json_bytes or os.environ.get("TFT_VIEWER_JSON_MAX_BYTES", 5 * 1024 * 1024)))
+        self.max_json_records = max(1, int(max_json_records or os.environ.get("TFT_VIEWER_JSON_MAX_RECORDS", 2000)))
         self._sequence = [0] * 8
         self._pass_logged = [False] * 8
         self._dirty = set(range(8))
@@ -1630,13 +1633,15 @@ class PlayerJsonLogWriter:
                     "deterministic": self.deterministic,
                 },
             )
-            # Persist a machine-readable sidecar; keep .tft readable for people.
+            # Persist the machine-readable sidecar too, partitioning it when it grows.
             json_path = self.json_paths[player_id]
-            json_temporary = json_path.with_suffix(json_path.suffix + ".tmp")
-            document = self.documents[player_id]
             document["updated_at"] = datetime.now(timezone.utc).isoformat()
-            json_temporary.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-            json_temporary.replace(json_path)
+            write_partitioned_json_document(
+                json_path,
+                document,
+                max_bytes=self.max_json_bytes,
+                max_records=self.max_json_records,
+            )
             self._dirty.discard(player_id)
 
     def close(self):
