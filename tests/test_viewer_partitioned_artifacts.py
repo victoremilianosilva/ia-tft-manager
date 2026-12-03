@@ -302,6 +302,55 @@ def test_structured_player_json_is_partitioned_and_round_trips_exactly(tmp_path)
     assert [part["path"] for part in repeated["parts"]] == first_part_names
 
 
+
+def test_player_json_partition_manifest_tracks_sequence_anomalies(tmp_path):
+    base = tmp_path / "player_1_log.json"
+    document = {
+        "schema_version": 2,
+        "entries": [
+            {"sequence_id": sequence, "payload": "x" * 40}
+            for sequence in (1, 3, 3, 2, 5)
+        ],
+    }
+    manifest = write_partitioned_json_document(
+        base, document, max_bytes=1024, max_records=2,
+    )
+    assert manifest["sequence_validation"] == {
+        "duplicate_count": 1,
+        "out_of_order_count": 1,
+        "gap_count": 1,
+    }
+    assert read_partitioned_json_document(base) == document
+
+
+def test_player_partition_readers_reject_reordered_or_missing_parts(tmp_path):
+    tft = tmp_path / "player_1_log.tft"
+    tft_manifest = write_partitioned_text(
+        tft, "header\\n",
+        [(index, "record-" + str(index) + "-" + "x" * 1200) for index in range(1, 4)],
+        max_bytes=1024,
+    )
+    tft_manifest_path = tmp_path / "player_1_log.tft.manifest.json"
+    reordered = json.loads(tft_manifest_path.read_text(encoding="utf-8"))
+    reordered["parts"][0], reordered["parts"][1] = reordered["parts"][1], reordered["parts"][0]
+    tft_manifest_path.write_text(json.dumps(reordered), encoding="utf-8")
+    with pytest.raises(ValueError, match="fora de ordem"):
+        read_partitioned_text(tft)
+
+    player_json = tmp_path / "player_2_log.json"
+    json_manifest = write_partitioned_json_document(
+        player_json,
+        {"schema_version": 2, "entries": [
+            {"sequence_id": index, "payload": "x" * 1200}
+            for index in range(1, 4)
+        ]},
+        max_bytes=1024,
+    )
+    missing_part = tmp_path / json_manifest["parts"][-1]["path"]
+    missing_part.unlink()
+    with pytest.raises(FileNotFoundError):
+        read_partitioned_json_document(player_json)
+
 def test_small_structured_player_json_keeps_legacy_document_format(tmp_path):
     base = tmp_path / "player_1_log.json"
     document = {"schema_version": 2, "entries": [{"sequence_id": 1, "text": "legacy"}]}
