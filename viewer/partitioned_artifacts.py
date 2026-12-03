@@ -466,6 +466,37 @@ def read_partitioned_json_document(
 
 
 
+def _decision_sequence_validation(records: Iterable[dict[str, Any]]) -> dict[str, Any]:
+    """Validate per-player decision order without treating shared engine sequence as duplicates."""
+    sequences: dict[str, list[int]] = {}
+    for record in records:
+        if not isinstance(record, dict):
+            continue
+        player_id = record.get("player_id")
+        player_sequence = record.get(
+            "player_decision_sequence",
+            record.get("decision_sequence", record.get("sequence_id")),
+        )
+        if type(player_sequence) is not int:
+            continue
+        key = str(player_id) if type(player_id) is int else "global"
+        sequences.setdefault(key, []).append(player_sequence)
+    result = {}
+    for player, values in sequences.items():
+        unique = sorted(set(values))
+        result[player] = {
+            "sequence_count": len(values),
+            "duplicate_count": len(values) - len(unique),
+            "out_of_order_count": sum(
+                right < left for left, right in zip(values, values[1:])
+            ),
+            "gap_count": sum(
+                max(0, right - left - 1) for left, right in zip(unique, unique[1:])
+            ),
+        }
+    return result
+
+
 class PartitionedJsonlWriter:
     """Append-only JSONL stream with bounded, atomically replaced parts."""
 
@@ -484,6 +515,7 @@ class PartitionedJsonlWriter:
         self.metadata = metadata or {}
         self.manifest_path = self.base_path.with_name(self.base_path.stem + ".manifest.json")
         self.parts: list[dict[str, Any]] = []
+        self._sequence_values_by_player: dict[str, list[int]] = {}
         self._closed = False
         self._open_part()
         self._write_manifest()
@@ -534,11 +566,17 @@ class PartitionedJsonlWriter:
         part["size_bytes"] += len(line)
         part["record_count"] += 1
         part["sha256"] = self._hasher.hexdigest()
-        sequence = record.get("decision_sequence", record.get("sequence_id"))
-        if sequence is not None:
+        sequence = record.get(
+            "player_decision_sequence",
+            record.get("decision_sequence", record.get("sequence_id")),
+        )
+        if type(sequence) is int:
             if part["first_sequence"] is None:
                 part["first_sequence"] = sequence
             part["last_sequence"] = sequence
+            player_id = record.get("player_id")
+            key = str(player_id) if type(player_id) is int else "global"
+            self._sequence_values_by_player.setdefault(key, []).append(sequence)
         part["oversized_record"] = len(line) > self.max_bytes
         self._write_manifest()
 
@@ -553,6 +591,15 @@ class PartitionedJsonlWriter:
             "size_bytes": sum(part["size_bytes"] for part in self.parts),
             "metadata": self.metadata,
             "complete": self._closed,
+            "sequence_validation": _decision_sequence_validation(
+                [
+                    {"player_id": int(player), "player_decision_sequence": sequence}
+                    if player != "global"
+                    else {"player_decision_sequence": sequence}
+                    for player, values in self._sequence_values_by_player.items()
+                    for sequence in values
+                ]
+            ),
             "parts": self.parts,
         }
         _atomic_write(
