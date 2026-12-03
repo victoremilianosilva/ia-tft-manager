@@ -891,6 +891,10 @@ def build_action_evaluator_decision_audit(
             "player_decision_sequence": player_sequence,
             "action_step": action.get("step") if action else None,
             "action_name": action.get("action_name") if action else None,
+            "action_source": (
+                ((action.get("legal_action_audit") or {}).get("action_source"))
+                if action else None
+            ),
             "action_match_status": "matched" if action else (
                 "ambiguous" if len(matches) > 1 else "unavailable"
             ),
@@ -911,6 +915,16 @@ def build_action_evaluator_decision_audit(
     action_count = sum(len(events) for events in actions_by_identity.values())
     matched_action_count = len(matched_action_keys)
     reconciliation["action_without_context"] = max(0, action_count - matched_action_count)
+    for events in actions_by_identity.values():
+        for event in events:
+            legal = event.get("legal_action_audit") or {}
+            source = legal.get("action_source") if isinstance(legal, dict) else None
+            if source == "forced_or_fallback":
+                reconciliation["forced_or_fallback_actions"] += 1
+            elif source == "policy":
+                reconciliation["policy_actions"] += 1
+            else:
+                reconciliation["action_source_unavailable"] += 1
     return {
         "schema_version": 1,
         "match_id": match_id,
@@ -956,11 +970,21 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
     for reason, count in sorted((audit.get("evaluator_reason_counts") or {}).items()):
         lines.append(f"| {reason} | {count} |")
     lines.extend(["", "## Decisões correlacionadas", "",
-                  "| Jogador | Round | Step | PPO | Evaluator | Recomendação contextual | Custo oportunidade |",
-                  "|---:|---:|---:|---|---|---|---:|"])
+                  "| Jogador | Round | Step | PPO | Evaluator | Recomendação contextual | Candidato selecionado | Rationale | Custo oportunidade |",
+                  "|---:|---:|---:|---|---|---|---|---|---:|"])
     for record in audit.get("records", []):
         contextual = record.get("contextual") or {}
         action = contextual.get("recommended_action")
+        candidates = contextual.get("candidates") or []
+        selected = [item for item in candidates if isinstance(item, dict) and item.get("selected")]
+        selected_summary = (
+            f"{selected[0].get('kind')}#{selected[0].get('candidate_id')}"
+            if selected else "nenhum"
+        )
+        rationale = (
+            contextual.get("reason") or contextual.get("reason_code")
+            or contextual.get("recommendation_reason") or "—"
+        )
         opportunity = contextual.get("expected_opportunity_cost")
         if opportunity is None:
             candidates = contextual.get("candidates") or []
@@ -971,8 +995,9 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
         lines.append(
             f"| {record.get('player_id', '—')} | {record.get('round', '—')} | "
             f"{record.get('action_step') if record.get('action_step') is not None else '—'} | "
-            f"{record.get('action_name') or 'sem ação'} | {record.get('evaluator_status')} | "
-            f"{action if action is not None else '—'} | "
+            f"{record.get('action_name') or 'sem ação'} ({record.get('action_source') or 'origem indisponível'}) | "
+            f"{record.get('evaluator_status')} | {action if action is not None else '—'} | "
+            f"{selected_summary} | {rationale} | "
             f"{opportunity if opportunity is not None else '—'} |"
         )
     lines.extend(["", "## Limitações", ""])
