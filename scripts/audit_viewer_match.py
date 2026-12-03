@@ -2801,6 +2801,11 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
         player_summary[player] = {
             "decision_count": state["count"],
             "player_sequence_gaps": gaps,
+            "player_sequence_duplicates": len(state["sequences"]) - len(set(state["sequences"])),
+            "player_sequence_out_of_order": sum(
+                1 for left, right in zip(state["sequences"], state["sequences"][1:])
+                if right < left
+            ),
             "observation_shapes": [list(shape) for shape in sorted(state["observation_shapes"])],
             "semantic_hash_count": len(state["semantic_hashes"]),
         }
@@ -2812,6 +2817,12 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
         "source_namespace_counts": dict(namespaces),
         "missing_policy_input_fields": dict(missing_input_fields),
         "player_sequence_gap_count": gap_count,
+        "player_sequence_duplicate_count": sum(
+            values["player_sequence_duplicates"] for values in player_summary.values()
+        ),
+        "player_sequence_out_of_order_count": sum(
+            values["player_sequence_out_of_order"] for values in player_summary.values()
+        ),
         "integrity_verified": True,
     }
     lines = [
