@@ -1147,7 +1147,6 @@ class ViewerSession:
         self.finished = bool(done or self.public_state.get("finished", False))
         if self.finished:
             self._record_termination("completed", "engine_finished")
-            self._flush_close_log()
             self._persist_composition_diagnostics()
             # Combat advances the round; the next call starts a fresh 5-second window.
         if any(str(event).strip() == "ROUND_RESOLVED" for event in info.get("events", [])):
