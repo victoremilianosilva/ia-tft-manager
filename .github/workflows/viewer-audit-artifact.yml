@@ -20,13 +20,8 @@ jobs:
       - name: Checkout private audit repository
         uses: actions/checkout@v4
 
-      - name: Checkout TFT Manager source (public)
-        uses: actions/checkout@v4
-        with:
-          repository: victoremilianosilva/ia-tft-manager
-          ref: new-arquiteture
-          path: source
-          persist-credentials: false
+      - name: Clone public TFT Manager source
+        run: git clone --depth 1 --branch new-arquiteture https://github.com/victoremilianosilva/ia-tft-manager.git source
 
       - name: Set up Python
         uses: actions/setup-python@v5
