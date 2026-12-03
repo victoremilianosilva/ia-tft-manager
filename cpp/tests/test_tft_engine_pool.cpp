@@ -372,7 +372,7 @@ int main(int argc, char** argv) {
 
         bool invalid_sell_rejected = false;
         try {
-            (void)step_with_pending_anvils(engine, invalid_actions);
+            (void)step_with_pending_anvils_on_heap(engine, invalid_actions);
         } catch (const std::invalid_argument&) {
             invalid_sell_rejected = true;
         }
@@ -1180,17 +1180,17 @@ int main(int argc, char** argv) {
             std::array<tft::PlayerAction, tft::kPlayersPerLobby> pass_actions{};
             for (auto& action : pass_actions) action.values = {6, 0, 0, 0, 0, 0};
             const auto finish_round = [&]() {
-                tft::StepResult result;
+                auto result = std::make_unique<tft::StepResult>();
                 // PvE loot is emitted on the step that advances the round.
                 // Preserve events from every action: the final action in the
                 // round usually has no reward event and must not overwrite it.
                 for (int action = 0; action < 15; ++action) {
-                    auto step = step_with_pending_anvils(loot_engine, pass_actions);
-                    result.events.insert(result.events.end(),
-                                         step.events.begin(), step.events.end());
-                    result.observations = std::move(step.observations);
-                    result.rewards = std::move(step.rewards);
-                    result.dones = std::move(step.dones);
+                    auto step = step_with_pending_anvils_on_heap(loot_engine, pass_actions);
+                    result->events.insert(result->events.end(),
+                                          step->events.begin(), step->events.end());
+                    result->observations = std::move(step->observations);
+                    result->rewards = std::move(step->rewards);
+                    result->dones = std::move(step->dones);
                 }
                 return result;
             };
@@ -1216,7 +1216,7 @@ int main(int argc, char** argv) {
                 while (loot_engine.round() < target_round) {
                     auto step = finish_round();
                     accumulated_events.insert(accumulated_events.end(),
-                                               step.events.begin(), step.events.end());
+                                               step->events.begin(), step->events.end());
                 }
                 round_result->events = std::move(accumulated_events);
             };
