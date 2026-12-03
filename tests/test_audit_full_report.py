@@ -135,7 +135,8 @@ def test_main_audit_loads_exact_decision_contexts_and_publishes_evaluator_chapte
     context = {
         "match_id": "match-a", "player_id": 0, "round": 3,
         "player_decision_sequence": 9, "decision_sequence": 20,
-        "engine_match_id": 42,
+        "engine_match_id": 42, "composition_id": "comp-a",
+        "composition_version": 4,
         "shadow_evaluator_at_decision": _shadow_evaluator_context_for_decision(
             {"shadow_composition": shadow}
         ),
