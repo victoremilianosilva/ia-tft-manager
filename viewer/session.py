@@ -339,6 +339,49 @@ class ViewerSession:
         self._round_action_counts = [0] * 8
         self._non_improving_movement_streak = [0] * 8
         self._backline_fallback_checked = False
+        self._termination_recorded = False
+        self._termination_status = "not_started"
+
+    def _record_termination(self, status: str, reason: str, error: Exception | None = None):
+        """Persist the last observed session state without inventing match results."""
+        if self._termination_recorded or self._session_dir is None:
+            return
+        if status not in {"completed", "interrupted", "failed"}:
+            raise ValueError(f"Estado terminal inválido: {status}")
+        snapshot = self._snapshot_for_event() if self.started else {}
+        players = snapshot.get("players", []) if isinstance(snapshot, dict) else []
+        alive_player_ids = [
+            int(player["player_id"])
+            for player in players
+            if isinstance(player, dict) and player.get("alive") is True
+            and isinstance(player.get("player_id"), int)
+        ]
+        terminal = {
+            "termination_status": status,
+            "termination_reason": reason,
+            "termination_timestamp": datetime.now(timezone.utc).isoformat(),
+            "last_round": self.public_state.get("round"),
+            "last_stage": self.public_state.get("stage"),
+            "last_step": int(self.step_count),
+            "alive_player_ids": alive_player_ids,
+            "last_state": snapshot,
+        }
+        if error is not None:
+            terminal["error"] = {
+                "type": type(error).__name__,
+                "message": str(error),
+            }
+        if self._metadata_path is not None and self._metadata_path.is_file():
+            metadata = json.loads(self._metadata_path.read_text(encoding="utf-8"))
+            metadata.update(terminal)
+            temporary = self._metadata_path.with_name(self._metadata_path.name + ".tmp")
+            temporary.write_text(
+                json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+            os.replace(temporary, self._metadata_path)
+        self._termination_recorded = True
+        self._termination_status = status
+        self._emit("session_terminated", terminal)
 
     def load_checkpoint(self, checkpoint: str | Path, seed: int, deterministic: bool,
                         output_dir: str | Path, record: bool = True):
@@ -423,6 +466,8 @@ class ViewerSession:
         self.started = True
         self.finished = False
         self.step_count = 0
+        self._termination_recorded = False
+        self._termination_status = "running"
         self.last_actions = [[6, 0, 0, 0, 0, 0] for _ in range(8)]
         self.last_policy = [{} for _ in range(8)]
         self.last_rewards = np.zeros(8, dtype=np.float32)
@@ -450,6 +495,13 @@ class ViewerSession:
                 "deterministic": bool(deterministic),
                 "engine": "cpp",
                 "created_at": datetime.now(timezone.utc).isoformat(),
+                "termination_status": "running",
+                "termination_reason": None,
+                "termination_timestamp": None,
+                "last_round": int(self.public_state.get("round", 1) or 1),
+                "last_stage": int(self.public_state.get("stage", 1) or 1),
+                "last_step": 0,
+                "last_state": self._snapshot_for_event(),
                 "policy_class": "TFTPolicy",
                 "observation_dim": current_obs_dim,
                 "action_dims": list(ACTION_DIMS),
@@ -1038,9 +1090,15 @@ class ViewerSession:
 
         # One native step is a simultaneous eight-seat lobby step. Only the
         # viewer enables wall-clock waiting; training remains action-count based.
-        obs, rewards, done, info = self.lobby.step(
-            actions, timer_enabled=wall_clock_enabled, timer_expired=timer_expired
-        )
+        try:
+            obs, rewards, done, info = self.lobby.step(
+                actions, timer_enabled=wall_clock_enabled, timer_expired=timer_expired
+            )
+        except Exception as exc:
+            self._record_termination("failed", "step_error", exc)
+            self._flush_close_log()
+            self._persist_composition_diagnostics()
+            raise
         self.obs = obs
         self.last_actions = actions
         self.last_policy = diagnostics
@@ -1072,6 +1130,7 @@ class ViewerSession:
         self._refresh_audit_snapshot()
         self.finished = bool(done or self.public_state.get("finished", False))
         if self.finished:
+            self._record_termination("completed", "engine_finished")
             self._flush_close_log()
             self._persist_composition_diagnostics()
             # Combat advances the round; the next call starts a fresh 5-second window.
@@ -1219,7 +1278,9 @@ class ViewerSession:
         self.replay_cursor = max(0, min(int(index), len(self.replay_events) - 1))
         return self.replay_events[self.replay_cursor]
 
-    def close(self):
+    def close(self, reason: str = "manual_close"):
+        if self.started and not self.finished and self._session_dir is not None:
+            self._record_termination("interrupted", reason)
         self._flush_close_log()
         self._persist_composition_diagnostics()
         if self.lobby is not None:
@@ -1232,6 +1293,8 @@ class ViewerSession:
         self.finished = False
         self._metadata_path = None
         self._session_dir = None
+        self._termination_recorded = False
+        self._termination_status = "not_started"
         self._composition_diagnostics_written = 0
         self._composition_diagnostics_episode_id = None
         self._sequence = 0
