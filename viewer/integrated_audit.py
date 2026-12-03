@@ -1237,10 +1237,11 @@ def build_economic_controller_decision_audit(
             confidence = bridge_confidence.get("value")
         confidence_origin = bridge_confidence.get("origin")
         confidence_quality = bridge_confidence.get("quality")
-        if posture_value is not None:
-            posture_origin = bridge_posture.get("origin")
-        else:
-            posture_origin = None
+        posture_origin = bridge_posture.get("origin") or (
+            "EconomicController" if posture_available else None
+        )
+        if not posture_quality and posture_available:
+            posture_quality = "available"
         pressure = {}
         for name in ("survival", "board", "economy"):
             if economic.get(f"{name}_pressure_available") is True:
@@ -1387,7 +1388,9 @@ def format_economic_controller_decision_audit(audit: dict) -> str:
         f"- Decisões correlacionadas a uma ação PPO por identidade exata: {audit.get('correlated_action_count', 0)}",
         f"- Snapshots de Composition Diagnostics com identidade exata: {audit.get('composition_identity_matched_count', 0)}",
         f"- Execuções observadas do controller: {audit.get('controller_execution_count', 0)}",
+        f"- Execuções em decisões correlacionadas: {audit.get('correlated_controller_execution_count', 0)} / {audit.get('correlated_action_count', 0)}",
         f"- Posturas disponíveis: {audit.get('posture_available_count', 0)}",
+        f"- Posturas disponíveis em decisões correlacionadas: {(audit.get('correlated_status_counts') or {}).get('available', 0)} / {audit.get('correlated_action_count', 0)}",
         f"- Taxa de execução sobre ações correlacionadas: {audit.get('execution_rate_over_correlated_actions') if audit.get('execution_rate_over_correlated_actions') is not None else 'indisponível'}",
         f"- Disponibilidade da postura sobre ações correlacionadas: {audit.get('availability_rate_over_correlated_actions') if audit.get('availability_rate_over_correlated_actions') is not None else 'indisponível'}",
         "",
