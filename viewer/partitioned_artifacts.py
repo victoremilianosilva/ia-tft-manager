@@ -957,6 +957,20 @@ def validate_session_artifact_manifest(
             )
     if int(manifest.get("orphaned_part_count", 0)) != 0:
         raise ValueError("Manifesto da sessão contém partes órfãs não publicáveis.")
+    discovered_orphans: list[str] = []
+    for number in range(1, 9):
+        tft = path.parent / f"player_{number}_log.tft"
+        structured = path.parent / f"player_{number}_log.json"
+        discovered_orphans.extend(find_orphaned_partition_files(tft))
+        discovered_orphans.extend(find_orphaned_json_document_parts(structured))
+    context_manifest_path = path.parent / "decision_context.manifest.json"
+    if context_manifest_path.is_file():
+        discovered_orphans.extend(find_orphaned_jsonl_parts(context_manifest_path))
+    if discovered_orphans:
+        raise ValueError(
+            "Partes extras não indexadas encontradas após a criação do manifesto: "
+            + ", ".join(sorted(discovered_orphans))
+        )
 
     total_bytes = 0
     total_parts = 0
