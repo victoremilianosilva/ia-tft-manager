@@ -5,7 +5,9 @@ from pathlib import Path
 import pytest
 
 from viewer.partitioned_artifacts import (
-    PartitionedJsonlWriter,\n    finalize_partitioned_raw_jsonl,\n    read_partitioned_raw_jsonl,
+    PartitionedJsonlWriter,
+    finalize_partitioned_raw_jsonl,
+    read_partitioned_raw_jsonl,
     read_partitioned_jsonl,
     read_partitioned_text,
     read_partitioned_json_document,
