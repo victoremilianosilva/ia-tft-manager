@@ -3,6 +3,7 @@ from viewer.integrated_audit import (
     normalize_ppo_action, normalize_evaluator_action, classify_semantic_pair,
     build_action_evaluator_decision_audit, format_action_evaluator_decision_audit,
     build_economic_controller_decision_audit, format_economic_controller_decision_audit,
+    build_strategic_planner_decision_audit, format_strategic_planner_decision_audit,
 )
 
 
@@ -845,3 +846,84 @@ def test_economic_controller_does_not_claim_execution_without_execution_evidence
     assert audit["status_counts"]["not_evaluated"] == 1
     assert audit["records"][0]["posture"] is None
 
+
+
+def test_strategic_planner_audit_preserves_native_output_and_requires_exact_identity():
+    identity = {
+        "engine_match_id": 42, "player_id": 0, "round": 3, "sequence": 90,
+        "composition_id": "comp-a", "composition_version": 4,
+    }
+    payload = {
+        "schema_version": 1, "status": "available", "identity": identity,
+        "evidence": {
+            "quality": "complete", "quality_reason": "new_evidence_context_built",
+            "direction": "challenger", "direction_source": "native_commitment",
+        },
+        "decision": {
+            "composition_decision": 2, "target_composition_direction": "challenger",
+            "confidence_not_probability": 0.82, "best_anchor_score": 2.4,
+            "alternative_advantage": 1.1,
+            "decision_path_reason": "pivot_thresholds_and_persistence_satisfied",
+            "candidate_diagnostics": [{"champion_id": 10, "score": 2.4, "accepted": True}],
+        },
+        "commitment_after_evaluation": {
+            "consecutive_reviews": 3, "candidate_composition_direction": "challenger",
+            "candidate_score": 2.4,
+        },
+    }
+    composition = {
+        "engine_match_id": 42, "match_id": 42, "player_id": 0, "round": 3,
+        "sequence": 900, "composition_id": "comp-a", "composition_version": 4,
+        "strategic_planner_decision": payload,
+    }
+    action_audit = {"records": [{
+        "player_id": 0, "round": 3, "diagnostic_identity": identity,
+        "action_name": "BUY", "evaluator_status": "available",
+    }]}
+
+    audit = build_strategic_planner_decision_audit([composition], action_audit)
+
+    assert audit["record_count"] == 1
+    assert audit["status_counts"] == {"available": 1}
+    assert audit["correlated_record_count"] == 1
+    record = audit["records"][0]
+    assert record["decision"] == payload["decision"]
+    assert record["commitment_after_evaluation"]["consecutive_reviews"] == 3
+    assert record["action_match_status"] == "matched"
+    assert record["ppo_action"] == "BUY"
+    markdown = format_strategic_planner_decision_audit(audit)
+    assert "pivot_thresholds_and_persistence_satisfied" in markdown
+    assert "vantagem alternativa=1.1" in markdown
+
+
+def test_strategic_planner_audit_keeps_insufficient_evidence_and_rejects_near_sequence():
+    payload = {
+        "schema_version": 1, "status": "insufficient_evidence",
+        "identity": {
+            "engine_match_id": 42, "player_id": 0, "round": 3, "sequence": 90,
+            "composition_id": "comp-a", "composition_version": 4,
+        },
+        "evidence": {"quality": "partial", "quality_reason": "direction_not_established"},
+        "decision": {"decision_path_reason": "no_initial_anchor_available"},
+        "commitment_after_evaluation": {},
+    }
+    composition = {
+        "engine_match_id": 42, "player_id": 0, "round": 3, "sequence": 900,
+        "composition_id": "comp-a", "composition_version": 4,
+        "strategic_planner_decision": payload,
+    }
+    action_audit = {"records": [{
+        "player_id": 0, "round": 3,
+        "diagnostic_identity": {
+            "engine_match_id": 42, "player_id": 0, "round": 3, "sequence": 91,
+            "composition_id": "comp-a", "composition_version": 4,
+        },
+        "action_name": "HOLD",
+    }]}
+
+    audit = build_strategic_planner_decision_audit([composition], action_audit)
+
+    assert audit["status_counts"] == {"insufficient_evidence": 1}
+    assert audit["correlated_record_count"] == 0
+    assert audit["records"][0]["action_match_status"] == "not_found"
+    assert audit["records"][0]["ppo_action"] is None
