@@ -303,12 +303,43 @@ class PartitionedJsonlWriter:
             self.manifest_path,
             (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
         )
+        pointer = (
+            "PARTITIONED DECISION CONTEXT JSONL\\n"
+            f"manifest={self.manifest_path.name}\\n"
+            f"parts={len(self.parts)} records={manifest['record_count']}\\n"
+        )
+        _atomic_write(self.base_path, pointer.encode("utf-8"))
 
     def close(self):
         if self._closed:
             return
         self._closed = True
         self._write_manifest()
+
+
+
+def read_last_partitioned_jsonl_record(
+    manifest_path: str | Path, *, player_id: int | None = None, verify: bool = True
+) -> dict[str, Any] | None:
+    """Read the latest decision record for a player without materializing the full stream."""
+    manifest_file = Path(manifest_path)
+    manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+    if manifest.get("schema_version") != 1 or manifest.get("format") != "partitioned_jsonl":
+        raise ValueError(f"Manifesto JSONL incompatível: {manifest_file}")
+    for part in reversed(manifest.get("parts", [])):
+        path = manifest_file.parent / str(part["path"])
+        payload = path.read_bytes()
+        if verify and (
+            len(payload) != int(part["size_bytes"]) or _sha256(payload) != part["sha256"]
+        ):
+            raise ValueError(f"Integridade inválida na parte JSONL: {part['path']}")
+        for line in reversed(payload.splitlines()):
+            if not line:
+                continue
+            record = json.loads(line.decode("utf-8"))
+            if player_id is None or int(record.get("player_id", -1)) == int(player_id):
+                return record
+    return None
 
 
 def iter_partitioned_jsonl(manifest_path: str | Path, *, verify: bool = True):
