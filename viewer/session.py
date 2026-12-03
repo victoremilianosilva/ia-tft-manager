@@ -78,12 +78,14 @@ def _shadow_evaluator_context_for_decision(player_context: Any) -> dict:
             },
         }
     contextual = comparison.get("contextual")
-    contextual = contextual if isinstance(contextual, Mapping) else None
-    identity = contextual.get("identity") if contextual else None
+    if not isinstance(contextual, Mapping):
+        return {"status": "unavailable", "reason": "contextual_evaluator_result_missing"}
+    identity = contextual.get("identity")
+    stale = bool(shadow.get("stale") or contextual.get("stale"))
     return {
-        "status": "stale" if shadow.get("stale") or (contextual and contextual.get("stale")) else "available",
-        "stale": bool(shadow.get("stale") or (contextual and contextual.get("stale"))),
-        "stale_reason": shadow.get("stale_reason") or (contextual.get("stale_reason") if contextual else None),
+        "status": "stale" if stale else "available",
+        "stale": stale,
+        "stale_reason": shadow.get("stale_reason") or contextual.get("stale_reason"),
         "diagnostic_identity": {
             "engine_match_id": shadow.get("engine_match_id"),
             "player_id": shadow.get("player_id"),
