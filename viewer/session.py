@@ -1101,12 +1101,20 @@ class ViewerSession:
             wall_clock_enabled and elapsed >= self.config.preparation_seconds
         )
         if timer_expired:
-            # The 6-second deadline ends viewer preparation. Preserve any
-            # second-5 fallback move so it executes before combat in this batch.
+            # The 6-second deadline ends viewer preparation. Preserve the
+            # inference identity even when its proposed action is replaced by PASS.
+            previous_diagnostics = diagnostics
             actions = [[6, 0, 0, 0, 0, 0] for _ in range(8)]
             diagnostics = [
-                {"action_name": "PASS", "action": action, "status": "preparation_timeout"}
-                for action in actions
+                {
+                    "action_name": "PASS",
+                    "action": action,
+                    "status": "preparation_timeout",
+                    "decision_sequence": previous_diagnostics[player_id].get("decision_sequence"),
+                    "player_decision_sequence": previous_diagnostics[player_id].get("player_decision_sequence"),
+                    "engine_match_id": previous_diagnostics[player_id].get("engine_match_id"),
+                }
+                for player_id, action in enumerate(actions)
             ]
             for player_id, fallback in fallback_actions.items():
                 actions[player_id] = fallback
