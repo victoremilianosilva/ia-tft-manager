@@ -359,7 +359,11 @@ class ViewerSession:
                 "public_state": self.public_state,
                 "audit_snapshot": self.audit_snapshot,
             }
-        players = snapshot.get("players", []) if isinstance(snapshot, dict) else []
+        players = (
+            snapshot.get("players")
+            if isinstance(snapshot, dict) and isinstance(snapshot.get("players"), list)
+            else self.public_state.get("players", [])
+        )
         alive_player_ids = [
             int(player["player_id"])
             for player in players
