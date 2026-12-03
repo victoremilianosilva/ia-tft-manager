@@ -174,7 +174,7 @@ class ViewerAuditPublicationTests(unittest.TestCase):
         self.assertEqual(github.write_count, 0)
 
     def test_missing_configuration_fails_without_touching_session(self):
-        with self.assertRaisesRegex(ValueError, "owner/name"):
+        with self.assertRaisesRegex(ValueError, "TOKEN"):
             publish_viewer_session(
                 self.session_dir,
                 environ={},
