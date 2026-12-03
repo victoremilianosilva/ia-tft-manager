@@ -840,6 +840,7 @@ def build_action_evaluator_decision_audit(
         "context_identity_unavailable": 0,
         "ambiguous_action_identity": 0,
         "action_context_identity_mismatch": 0,
+        "action_context_identity_unavailable": 0,
         "inference_without_action": 0,
         "matched_context_action": 0,
         "evaluator_available_for_action": 0,
@@ -911,12 +912,19 @@ def build_action_evaluator_decision_audit(
                 (context.get("engine_match_id"), action_candidate.get("engine_match_id")),
                 (context.get("decision_sequence"), action_candidate.get("decision_sequence")),
                 (context.get("player_decision_sequence"), action_candidate.get("player_decision_sequence")),
+                (
+                    diagnostic.get("composition_id") if isinstance(diagnostic, dict) else None,
+                    action_candidate.get("composition_id"),
+                ),
+                (
+                    diagnostic.get("composition_version") if isinstance(diagnostic, dict) else None,
+                    action_candidate.get("composition_version"),
+                ),
             )
-            action_identity_valid = all(
-                left is not None and right is not None and str(left) == str(right)
-                for left, right in action_identity_pairs
-            )
-            if action_identity_valid:
+            if any(left is None or right is None for left, right in action_identity_pairs):
+                action_match_status = "identity_unavailable"
+                reconciliation["action_context_identity_unavailable"] += 1
+            elif all(str(left) == str(right) for left, right in action_identity_pairs):
                 action = action_candidate
                 action_match_status = "matched"
                 matched_action_keys.add(key)
@@ -932,11 +940,15 @@ def build_action_evaluator_decision_audit(
                             "engine_match_id": action_candidate.get("engine_match_id"),
                             "decision_sequence": action_candidate.get("decision_sequence"),
                             "player_decision_sequence": action_candidate.get("player_decision_sequence"),
+                            "composition_id": action_candidate.get("composition_id"),
+                            "composition_version": action_candidate.get("composition_version"),
                         },
                         "context_identity": {
                             "engine_match_id": context.get("engine_match_id"),
                             "decision_sequence": context.get("decision_sequence"),
                             "player_decision_sequence": context.get("player_decision_sequence"),
+                            "composition_id": diagnostic.get("composition_id") if isinstance(diagnostic, dict) else None,
+                            "composition_version": diagnostic.get("composition_version") if isinstance(diagnostic, dict) else None,
                         },
                     })
         action_for_record = action or action_candidate
@@ -980,7 +992,7 @@ def build_action_evaluator_decision_audit(
             "strategic_positioning": evaluator.get("strategic_positioning"),
             "native_action_resolution": evaluator.get("native_action_resolution"),
             "shadow_auxiliary_supervision": context.get("shadow_auxiliary_supervision"),
-            "correlation_semantics": "exact_match_match_player_round_player_decision_sequence",
+            "correlation_semantics": "exact_match_match_player_round_player_decision_sequence_composition_identity",
         })
 
     action_count = len(action_events)
@@ -1025,7 +1037,7 @@ def build_action_evaluator_decision_audit(
         "identity_mismatches": identity_mismatches,
         "records": records,
         "limitations": [
-            "A correlação só é aceita quando match/player/round e player_decision_sequence nativo coincidem exatamente.",
+            "A correlação só é aceita quando match/player/round/player_decision_sequence, engine decision_sequence e composição/version coincidem exatamente.",
             "Contextos sem ação, ações sem contexto e identidades ambíguas permanecem separados.",
             "Recomendação Shadow é evidência diagnóstica, não ground truth nem substituto da ação PPO.",
         ],
