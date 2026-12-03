@@ -15,6 +15,8 @@ from viewer.partitioned_artifacts import (
     recover_partitioned_jsonl,
     write_session_artifact_manifest,
     validate_session_artifact_manifest,
+    validate_session_artifact_publication,
+    session_artifact_publication_paths,
     write_partitioned_text,
 )
 
@@ -339,3 +341,59 @@ def test_root_session_manifest_indexes_and_validates_all_player_and_context_arti
     assert {artifact["format"] for artifact in validated["artifacts"]} == {
         "tft_player_text", "tft_player_structured_json", "decision_context_jsonl"
     }
+
+
+def test_root_manifest_indexes_metadata_and_shadow_sidecars_and_detects_corruption(tmp_path):
+    (tmp_path / "metadata.json").write_text(
+        json.dumps({"match_id": "sidecar-test"}), encoding="utf-8"
+    )
+    (tmp_path / "composition_diagnostics.jsonl").write_text(
+        '{"player_id":0,"sequence":1}\\n', encoding="utf-8"
+    )
+    (tmp_path / "strategic_direction_pivot.jsonl").write_text(
+        '{"player_id":0,"sequence":2}\\n{"player_id":1,"sequence":3}\\n',
+        encoding="utf-8",
+    )
+
+    root = write_session_artifact_manifest(tmp_path)
+    indexed = {artifact["name"]: artifact for artifact in root["artifacts"]}
+    assert indexed["metadata.json"]["format"] == "viewer_session_metadata_json"
+    assert indexed["composition_diagnostics.jsonl"]["record_count"] == 1
+    assert indexed["strategic_direction_pivot.jsonl"]["record_count"] == 2
+    assert root["record_count"] == 4
+
+    validate_session_artifact_manifest(tmp_path / "viewer_artifacts.manifest.json")
+    (tmp_path / "composition_diagnostics.jsonl").write_text(
+        '{"player_id":0,"sequence":999}\\n', encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="corrompido ou incompleto"):
+        validate_session_artifact_manifest(tmp_path / "viewer_artifacts.manifest.json")
+
+
+def test_root_manifest_detects_sidecar_created_after_manifest(tmp_path):
+    (tmp_path / "metadata.json").write_text("{}", encoding="utf-8")
+    write_session_artifact_manifest(tmp_path)
+    (tmp_path / "composition_diagnostics.jsonl").write_text(
+        '{"new":true}\\n', encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="não indexados"):
+        validate_session_artifact_manifest(tmp_path / "viewer_artifacts.manifest.json")
+
+
+def test_publication_validator_requires_every_manifest_file_in_git_tree(tmp_path):
+    (tmp_path / "metadata.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "composition_diagnostics.jsonl").write_text(
+        '{"sequence":1}\\n', encoding="utf-8"
+    )
+    write_session_artifact_manifest(tmp_path)
+    manifest_path = tmp_path / "viewer_artifacts.manifest.json"
+    expected = session_artifact_publication_paths(manifest_path)
+
+    result = validate_session_artifact_publication(manifest_path, expected)
+    assert result["status"] == "reproducible_in_git"
+    assert result["expected_path_count"] == len(expected)
+
+    missing = set(expected)
+    missing.remove(next(item for item in missing if item.endswith("composition_diagnostics.jsonl")))
+    with pytest.raises(ValueError, match="ausentes da árvore versionada"):
+        validate_session_artifact_publication(manifest_path, missing)
