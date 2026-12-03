@@ -242,12 +242,17 @@ def test_tft_orphaned_generation_is_detectable_without_invalidating_committed_pa
 def test_decision_context_tail_reader_and_orphan_detection(tmp_path):
     base = tmp_path / "decision_context.jsonl"
     writer = PartitionedJsonlWriter(base, max_bytes=1500, max_records=2)
-    writer.append({"player_id": 0, "player_decision_sequence": 1, "value": "first"})
-    writer.append({"player_id": 1, "player_decision_sequence": 1, "value": "other"})
-    writer.append({"player_id": 0, "player_decision_sequence": 2, "value": "latest"})
+    writer.append({"player_id": 0, "decision_sequence": 10, "player_decision_sequence": 1, "value": "first"})
+    writer.append({"player_id": 1, "decision_sequence": 11, "player_decision_sequence": 1, "value": "other"})
+    writer.append({"player_id": 0, "decision_sequence": 12, "player_decision_sequence": 2, "value": "latest"})
     writer.close()
 
     manifest = tmp_path / "decision_context.manifest.json"
+    sequence_validation = json.loads(manifest.read_text(encoding="utf-8"))["sequence_validation"]
+    assert sequence_validation == {
+        "0": {"sequence_count": 2, "duplicate_count": 0, "out_of_order_count": 0, "gap_count": 0},
+        "1": {"sequence_count": 1, "duplicate_count": 0, "out_of_order_count": 0, "gap_count": 0},
+    }
     assert base.is_file()
     assert read_last_partitioned_jsonl_record(manifest, player_id=0)["value"] == "latest"
     orphan = tmp_path / "decision_context.part-999999.jsonl"
