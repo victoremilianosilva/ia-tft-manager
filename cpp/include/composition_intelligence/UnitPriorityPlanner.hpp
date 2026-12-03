@@ -235,7 +235,7 @@ public:
             }
             const auto* ev = find_evidence(evidence, target.champion_id);
             auto owned_with_items = *found->second;
-            if (accepted_evidence && PlannerEvidenceAdapters::source_matches(accepted_evidence->items.metadata, context.round)) {
+            if (accepted_evidence && PlannerEvidenceAdapters::source_matches(accepted_evidence->items.metadata, context.round, context.sequence)) {
                 const auto item_unit = std::find_if(accepted_evidence->items.units.begin(),
                     accepted_evidence->items.units.end(), [&](const auto& item) {
                         return item.champion_id == target.champion_id;
@@ -260,7 +260,7 @@ public:
             if (emitted.count(owned_pair.first)) continue;
             const auto* ev = find_evidence(evidence, owned_pair.first);
             auto owned_with_items = *owned_pair.second;
-            if (accepted_evidence && PlannerEvidenceAdapters::source_matches(accepted_evidence->items.metadata, context.round)) {
+            if (accepted_evidence && PlannerEvidenceAdapters::source_matches(accepted_evidence->items.metadata, context.round, context.sequence)) {
                 const auto item_unit = std::find_if(accepted_evidence->items.units.begin(), accepted_evidence->items.units.end(), [&](const auto& item) { return item.champion_id == owned_pair.first; });
                 if (item_unit != accepted_evidence->items.units.end()) owned_with_items.equipped_item_ids = item_unit->equipped_item_ids;
             }
