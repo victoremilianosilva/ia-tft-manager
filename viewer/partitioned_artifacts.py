@@ -746,7 +746,7 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
                         "path": part["path"],
                         "size_bytes": part["size_bytes"],
                         "sha256": part["sha256"],
-                        "record_count": part.get("record_count", part.get("entry_count", 0)),
+                        "record_count": part.get("entry_count", part.get("record_count", 0)),
                         "first_sequence": part.get("first_sequence"),
                         "last_sequence": part.get("last_sequence"),
                     }
