@@ -1033,6 +1033,23 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
         opportunity = selected_components.get("opportunity_cost")
         if selected_components.get("opportunity_cost_available") is not True:
             opportunity = "indisponível"
+        baseline_candidates = [
+            item for item in (baseline.get("candidate_scores") or [])
+            if isinstance(item, dict)
+        ]
+        baseline_selected = next(
+            (item for item in baseline_candidates if item.get("selected")), None
+        )
+        baseline_summary = action_label(baseline.get("recommended_action"))
+        if baseline_candidates:
+            baseline_summary += f" (candidates={len(baseline_candidates)}"
+            if baseline_selected:
+                baseline_summary += (
+                    f"; selected={action_label(baseline_selected.get('kind'))}"
+                    f"#{baseline_selected.get('champion_id', '—')}"
+                    f"[{baseline_selected.get('total_score', '—')}]"
+                )
+            baseline_summary += ")"
         comparison = record.get("comparison") or {}
         resolution = record.get("native_action_resolution") or {}
         resolution_status = (
@@ -1043,7 +1060,7 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
             f"| {record.get('player_id', '—')} | {record.get('round', '—')} | "
             f"{record.get('action_step') if record.get('action_step') is not None else '—'} | "
             f"{record.get('action_name') or 'sem ação'} | {record.get('action_source') or 'origem indisponível'} | "
-            f"{record.get('evaluator_status')} | {action_label(baseline.get('recommended_action'))} | "
+            f"{record.get('evaluator_status')} | {baseline_summary} | "
             f"{action_label(action)} | {comparison.get('diverged', '—')} | {candidates_summary} | "
             f"{rationale} | {opportunity} | {resolution_status} |"
         )
