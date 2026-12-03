@@ -315,7 +315,7 @@ class ViewerSession:
                 "created_at": datetime.now(timezone.utc).isoformat(),
                 "policy_class": "TFTPolicy",
                 "observation_dim": current_obs_dim,
-                "action_dims": list(action_dims),
+                "action_dims": list(ACTION_DIMS),
                 "log_format": "structured JSON sidecar plus legacy UTF-8 TFT text log, one pair per player",
                 "composition_diagnostics": {
                     "file": "composition_diagnostics.jsonl",
