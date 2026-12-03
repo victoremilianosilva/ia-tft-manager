@@ -774,10 +774,12 @@ class TFTPolicy(nn.Module):
             top_probs = top_probs.tolist()
             top_indices = top_indices.tolist()
             all_probs = probabilities.tolist()
+            all_logits = logits.detach().tolist()
 
             for row, player_id in enumerate(row_ids):
                 item = {
                     "head": name,
+                    "logits": all_logits[row],
                     "entropy_nats": float(entropy_values[row]),
                     "entropy_normalized": float(normalized_entropy_values[row]),
                     "mask": mask_values[row] if mask_values is not None else None,
