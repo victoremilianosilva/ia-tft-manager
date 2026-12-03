@@ -45,6 +45,13 @@ def test_large_tft_is_split_between_complete_records_and_round_trips(tmp_path):
     assert all(part["record_count"] <= 3 for part in manifest["parts"])
     assert all(part["size_bytes"] <= 1024 or part["oversized_record"] for part in manifest["parts"])
 
+    first_part_names = [part["path"] for part in manifest["parts"]]
+    repeated = write_partitioned_text(
+        base, header, records, max_bytes=1024, max_records=3,
+        metadata={"match_id": "unicode-ç", "player_id": 0},
+    )
+    assert [part["path"] for part in repeated["parts"]] == first_part_names
+
 
 def test_small_tft_keeps_legacy_single_file_format(tmp_path):
     base = tmp_path / "player_1_log.tft"
@@ -281,6 +288,17 @@ def test_structured_player_json_is_partitioned_and_round_trips_exactly(tmp_path)
     assert pointer["log_format"] == "tft_player_log_partitioned"
     assert read_partitioned_json_document(base) == document
     assert all(part["size_bytes"] <= 1024 or part["oversized_record"] for part in manifest["parts"])
+    assert manifest["sequence_validation"] == {
+        "duplicate_count": 0, "out_of_order_count": 0, "gap_count": 0,
+    }
+    assert manifest["parts"][0]["first_sequence"] == 1
+    assert manifest["parts"][-1]["last_sequence"] == 8
+
+    first_part_names = [part["path"] for part in manifest["parts"]]
+    repeated = write_partitioned_json_document(
+        base, document, max_bytes=1024, max_records=3,
+    )
+    assert [part["path"] for part in repeated["parts"]] == first_part_names
 
 
 def test_small_structured_player_json_keeps_legacy_document_format(tmp_path):
