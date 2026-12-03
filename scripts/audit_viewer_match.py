@@ -2934,6 +2934,22 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
     return metrics, "\n".join(lines)
 
 
+
+def load_action_evaluator_context_records(session_root: Path) -> list[dict]:
+    """Read the exact decision-time evaluator envelopes from the partitioned stream."""
+    from viewer.partitioned_artifacts import iter_partitioned_jsonl
+
+    manifest_path = session_root / "decision_context.manifest.json"
+    if not manifest_path.is_file():
+        return []
+    return [
+        record for record in iter_partitioned_jsonl(manifest_path, verify=True)
+        if isinstance(record, dict)
+        and record.get("record_type") == "policy_decision_context"
+    ]
+
+
+
 def build_consolidated_quality_audit(
     documents: dict[str, str], *, max_chapter_chars: int = 500_000
 ) -> dict[str, str]:
