@@ -60,7 +60,7 @@ def test_tft_manifest_detects_corrupted_part(tmp_path):
 def test_partitioned_jsonl_rotates_and_round_trips_without_loss(tmp_path):
     base = tmp_path / "decision_context.jsonl"
     writer = PartitionedJsonlWriter(
-        base, max_bytes=1024, max_records=2,
+        base, max_bytes=1500, max_records=2,
         metadata={"match_id": "match-1"},
     )
     expected = [
