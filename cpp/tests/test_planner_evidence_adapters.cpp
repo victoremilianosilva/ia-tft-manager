@@ -8,7 +8,7 @@
 using namespace tft::composition_intelligence;
 
 void economy_test(){
- tft::strategy::StrategicSharedContext c;c.player_id=4;c.round=12;c.gold=38;c.level=7;c.xp=4;c.xp_to_next=8;
+ tft::strategy::StrategicSharedContext c;c.player_id=4;c.round=12;c.sequence=31;c.gold=38;c.level=7;c.xp=4;c.xp_to_next=8;
  c.interest_if_resolved_now=3;c.projected_next_round_income=8;c.win_streak=2;c.alive=true;
  c.evidence.gold=true;c.evidence.level=true;c.evidence.xp=true;c.evidence.xp_to_next=true;
  c.evidence.interest_if_resolved_now=true;c.evidence.streaks=true;
