@@ -126,6 +126,7 @@ void identity_and_source_freshness_are_enforced() {
  const auto set_valid=[&](EvidenceSourceMetadata& m,const std::string& source) {
   m.source=source;m.source_round=16;m.expected_round=16;
   m.quality=EvidenceQuality::Valid;m.available=true;
+  m.uncertainty=0.0;m.calibration_version="fixture.v1";m.unavailable_reason.clear();
  };
  set_valid(snapshot.economy.metadata,"EconomicController");
  set_valid(snapshot.board.metadata,"BoardEvaluation");
