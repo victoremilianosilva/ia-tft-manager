@@ -104,6 +104,80 @@ def _shadow_evaluator_context_for_decision(player_context: Any) -> dict:
     }
 
 
+
+def _shadow_auxiliary_supervision_for_decision(evaluator_context: Any) -> dict:
+    """Build an opt-in offline label only from a fully matched, resolved Shadow result.
+
+    This is a dataset target, not an action override or PPO reward. The evaluator's
+    confidence is retained as a score, never interpreted as a probability.
+    """
+    if not isinstance(evaluator_context, Mapping):
+        return {"eligible": False, "reason": "evaluator_context_unavailable"}
+    if evaluator_context.get("status") != "available":
+        return {
+            "eligible": False,
+            "reason": evaluator_context.get("stale_reason")
+            or evaluator_context.get("reason")
+            or "evaluator_context_not_available",
+        }
+    contextual = evaluator_context.get("contextual_evaluator")
+    if not isinstance(contextual, Mapping):
+        return {"eligible": False, "reason": "contextual_evaluator_missing"}
+    identity = evaluator_context.get("evaluator_identity")
+    diagnostic = evaluator_context.get("diagnostic_identity")
+    if not isinstance(identity, Mapping) or not isinstance(diagnostic, Mapping):
+        return {"eligible": False, "reason": "evaluator_identity_missing"}
+    identity_pairs = (
+        ("match_id", "engine_match_id"),
+        ("player_id", "player_id"),
+        ("round", "round"),
+        ("sequence", "sequence"),
+        ("composition_id", "composition_id"),
+        ("composition_version", "composition_version"),
+    )
+    if any(identity.get(left) != diagnostic.get(right)
+           for left, right in identity_pairs):
+        return {"eligible": False, "reason": "evaluator_identity_mismatch"}
+    if contextual.get("stale"):
+        return {"eligible": False, "reason": "contextual_evaluator_stale"}
+    comparison = evaluator_context.get("comparison")
+    if not isinstance(comparison, Mapping) or not comparison.get("comparison_available") \
+            or not comparison.get("same_initial_candidate_set"):
+        return {"eligible": False, "reason": "candidate_comparison_not_validated"}
+    resolution = evaluator_context.get("native_action_resolution")
+    if not isinstance(resolution, Mapping) or not resolution.get("accepted"):
+        return {"eligible": False, "reason": "native_recommendation_not_resolved"}
+    candidates = contextual.get("candidates")
+    if not isinstance(candidates, Sequence) or isinstance(candidates, (str, bytes)):
+        return {"eligible": False, "reason": "evaluator_candidates_missing"}
+    selected = [
+        candidate for candidate in candidates
+        if isinstance(candidate, Mapping)
+        and candidate.get("selected")
+        and candidate.get("eligible")
+        and candidate.get("source_sequence") == identity.get("sequence")
+    ]
+    if len(selected) != 1:
+        return {"eligible": False, "reason": "no_unique_same_sequence_selected_candidate"}
+    candidate = selected[0]
+    candidate_id = candidate.get("candidate_id")
+    if not isinstance(candidate_id, str) or not candidate_id:
+        return {"eligible": False, "reason": "selected_candidate_identity_missing"}
+    return {
+        "eligible": True,
+        "label_source": "contextual_evaluator_shadow",
+        "source_sequence": identity.get("sequence"),
+        "target_action_kind": contextual.get("recommended_action"),
+        "target_champion_id": contextual.get("recommended_champion_id"),
+        "target_candidate_id": candidate_id,
+        "evaluator_score_not_probability": contextual.get("confidence_not_probability"),
+        "candidate_score": (candidate.get("components") or {}).get("total_score")
+            if isinstance(candidate.get("components"), Mapping) else None,
+        "native_resolution_accepted": True,
+        "must_not_override_ppo_action": True,
+    }
+
+
 def _validate_critic_mask_checkpoint_payload(payload: dict, state_dict: dict) -> None:
     contract = payload.get("critic_mask_input_contract")
     if contract is None:
@@ -745,6 +819,11 @@ class ViewerSession:
                 "viewer_only_context_not_passed_to_policy": _jsonable(viewer_only_player_context),
                 "shadow_evaluator_at_decision": _jsonable(
                     _shadow_evaluator_context_for_decision(viewer_only_player_context)
+                ),
+                "shadow_auxiliary_supervision": _jsonable(
+                    _shadow_auxiliary_supervision_for_decision(
+                        _shadow_evaluator_context_for_decision(viewer_only_player_context)
+                    )
                 ),
                 "native_provenance": {
                     "contract_id": native_snapshot.get("contract_id"),
