@@ -780,6 +780,12 @@ def recover_partitioned_jsonl(manifest_path: str | Path) -> dict[str, Any]:
         expected_index += 1
 
     manifest["parts"] = parts
+    manifest["sequence_validation"] = _decision_sequence_validation(
+        json.loads(line.decode("utf-8"))
+        for part in parts
+        for line in (manifest_file.parent / str(part["path"])).read_bytes().splitlines()
+        if line
+    )
     manifest["record_count"] = sum(int(part["record_count"]) for part in parts)
     manifest["size_bytes"] = sum(int(part["size_bytes"]) for part in parts)
     manifest["complete"] = False
