@@ -388,7 +388,7 @@ int main(int argc, char** argv) {
         invalid_actions[0].values = {0, 0, 0, 0, 0, 0}; // Sem ouro.
         bool invalid_buy_rejected = false;
         try {
-            (void)step_with_pending_anvils(engine, invalid_actions);
+            (void)step_with_pending_anvils_on_heap(engine, invalid_actions);
         } catch (const std::invalid_argument&) {
             invalid_buy_rejected = true;
         }
@@ -467,7 +467,7 @@ int main(int argc, char** argv) {
         // O treinamento só resolve a preparação depois de 15 ações de cada
         // jogador; PASS conta como ação, mas não encerra a rodada sozinho.
         for (int action = 0; action < 14; ++action)
-            (void)step_with_pending_anvils(engine, actions);
+            (void)step_with_pending_anvils_on_heap(engine, actions);
         tft::combat_evidence::SurvivalRiskEvidence forged_combat_risk;
         forged_combat_risk.available = true;
         forged_combat_risk.match_id = calibrated_combat_risk.match_id;
@@ -502,7 +502,7 @@ int main(int argc, char** argv) {
         require(!engine.publish_combat_prediction_evidence(calibrated_combat_risk),
                 "A Engine não pode reutilizar evidência de uma sequência anterior.");
         for (int action = 0; action < 15; ++action) {
-            (void)step_with_pending_anvils(engine, actions);
+            (void)step_with_pending_anvils_on_heap(engine, actions);
         } // duas rodadas completas de 15 ações
 
         // Uma ação inválida do jogador 0 não pode permitir que uma compra
@@ -531,7 +531,7 @@ int main(int argc, char** argv) {
 
         bool mixed_batch_rejected = false;
         try {
-            (void)step_with_pending_anvils(engine, actions);
+            (void)step_with_pending_anvils_on_heap(engine, actions);
         } catch (const std::invalid_argument&) {
             mixed_batch_rejected = true;
         }
@@ -603,7 +603,7 @@ int main(int argc, char** argv) {
         actions[0].values = {3, 0, 8, 27, 0, 0}; // Slot 8 vazio.
         bool invalid_move_rejected = false;
         try {
-            (void)step_with_pending_anvils(engine, actions);
+            (void)step_with_pending_anvils_on_heap(engine, actions);
         } catch (const std::invalid_argument&) {
             invalid_move_rejected = true;
         }
@@ -654,7 +654,7 @@ int main(int argc, char** argv) {
         }
         require(second_buy_slot >= 0, "Nenhuma oferta válida para segunda compra.");
         actions[0].values = {0, second_buy_slot, 0, 0, 0, 0};
-        (void)step_with_pending_anvils(engine, actions);
+        (void)step_with_pending_anvils_on_heap(engine, actions);
 
         const auto bench_masks = engine.get_action_masks();
         require(bench_masks[0].type_mask[3] == 1,
@@ -677,7 +677,7 @@ int main(int argc, char** argv) {
         require(bench_slot >= 0 && board_target >= 0,
                 "ActionMaskEngine não encontrou movimento banco-tabuleiro.");
         actions[0].values = {3, 0, bench_slot, board_target, 0, 0};
-        (void)step_with_pending_anvils(engine, actions);
+        (void)step_with_pending_anvils_on_heap(engine, actions);
 
         auto metrics = engine.get_anti_loop_metrics();
         require(metrics[0].execution_attempts == 1,
@@ -707,7 +707,7 @@ int main(int argc, char** argv) {
         require(board_source >= 0 && next_target >= 0,
                 "ActionMaskEngine não encontrou movimento de tabuleiro válido.");
         actions[0].values = {4, 0, 0, 0, board_source, next_target};
-        (void)step_with_pending_anvils(engine, actions);
+        (void)step_with_pending_anvils_on_heap(engine, actions);
 
         metrics = engine.get_anti_loop_metrics();
         require(metrics[0].execution_attempts == 2,
@@ -716,7 +716,7 @@ int main(int argc, char** argv) {
                 "Movimento no tabuleiro não foi contabilizado.");
 
         actions[0].values = {4, 0, 0, 0, next_target, board_source};
-        (void)step_with_pending_anvils(engine, actions);
+        (void)step_with_pending_anvils_on_heap(engine, actions);
         metrics = engine.get_anti_loop_metrics();
         require(metrics[0].execution_attempts == 3,
                 "Tentativa de movimento reverso não foi contabilizada.");
@@ -825,7 +825,7 @@ int main(int argc, char** argv) {
         actions[0].values = {6, 0, 0, 0, 0, 0};
         auto next_round = step_with_pending_anvils_on_heap(engine, actions);
         for (int action = 2; action < 15; ++action) {
-            next_round = step_with_pending_anvils(engine, actions);
+            next_round = step_with_pending_anvils_on_heap(engine, actions);
         }
         require(engine.round() == round_before_economic_actions + 1,
                 "A rodada não avançou após 15 ações por jogador.");
@@ -893,12 +893,12 @@ int main(int argc, char** argv) {
              completed_rounds < 14 && comp_engine.stage() < 3;
              ++completed_rounds) {
             for (int action = 0; action < 15; ++action)
-                (void)step_with_pending_anvils(comp_engine, pass_actions);
+                (void)step_with_pending_anvils_on_heap(comp_engine, pass_actions);
         }
         require(comp_engine.stage() >= 3,
                 "Fixture nao alcancou stage 3 para validar a projecao nativa.");
-        (void)step_with_pending_anvils(comp_engine, pass_actions);
-        (void)step_with_pending_anvils(comp_engine, pass_actions);
+        (void)step_with_pending_anvils_on_heap(comp_engine, pass_actions);
+        (void)step_with_pending_anvils_on_heap(comp_engine, pass_actions);
         const auto native_composition_snapshot = audit_snapshot_on_heap(comp_engine);
         const auto native_composition_state =
             native_composition_snapshot->players[0].strategic_state;
@@ -1083,7 +1083,7 @@ int main(int argc, char** argv) {
             std::array<tft::PlayerAction, tft::kPlayersPerLobby> item_actions{};
             for (auto& action : item_actions) action.values = {6, 0, 0, 0, 0, 0};
             item_actions[0].values = {8, 0, 1, 0, 0, 0};
-            (void)step_with_pending_anvils(item_action_engine, item_actions);
+            (void)step_with_pending_anvils_on_heap(item_action_engine, item_actions);
             auto item_audit = audit_snapshot_on_heap(item_action_engine);
             require(item_audit->players[0].board[0].item_ids.size() == 1 &&
                     item_audit->players[0].board[0].item_ids[0] == "damage_blade",
@@ -1102,7 +1102,7 @@ int main(int argc, char** argv) {
             require(masks[0].type_mask[7] == 1,
                     "EQUIP_FROM_INVENTORY deveria estar habilitada com item e alvo validos.");
             item_actions[0].values = {7, 0, 0, 0, 0, 0};
-            (void)step_with_pending_anvils(item_action_engine, item_actions);
+            (void)step_with_pending_anvils_on_heap(item_action_engine, item_actions);
             item_audit = audit_snapshot_on_heap(item_action_engine);
             require(item_audit->players[0].board[0].item_ids.size() == 2,
                     "EQUIP_FROM_INVENTORY nao anexou o item ao estado de combate.");
@@ -1227,17 +1227,17 @@ int main(int argc, char** argv) {
             require_no_pending_choice();
 
             advance_until(25);
-            require(contains_event(round_result, "COMPONENT_LOOT_GRANTED:"),
+            require(contains_event(*round_result, "COMPONENT_LOOT_GRANTED:"),
                     "A rodada 4-7 nao concedeu componentes diretamente.");
             require_no_pending_choice();
 
             advance_until(32);
-            require(contains_event(round_result, "COMPLETED_ITEM_GRANTED:"),
+            require(contains_event(*round_result, "COMPLETED_ITEM_GRANTED:"),
                     "A rodada 5-7 nao concedeu item completo diretamente.");
             require_no_pending_choice();
 
             advance_until(39);
-            require(contains_event(round_result, "COMPLETED_ITEM_GRANTED:"),
+            require(contains_event(*round_result, "COMPLETED_ITEM_GRANTED:"),
                     "A rodada 6-7 nao concedeu item completo diretamente.");
             require_no_pending_choice();
         }
