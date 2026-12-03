@@ -3749,8 +3749,8 @@ struct TFTEngine::Impl {
                         {"player_id", evidence_context.player_id},
                         {"round", evidence_context.round},
                         {"sequence", evidence_context.sequence},
-                        {"composition_id", active.composition_id},
-                        {"composition_version", active.version}
+                        {"composition_id", active ? active->candidate.composition_id : std::string{}},
+                        {"composition_version", active ? active->version : 0}
                     }},
                     {"evidence", {
                         {"schema_version", evidence_context.schema_version},
