@@ -1,4 +1,6 @@
 import json
+import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -397,3 +399,29 @@ def test_publication_validator_requires_every_manifest_file_in_git_tree(tmp_path
     missing.remove(next(item for item in missing if item.endswith("composition_diagnostics.jsonl")))
     with pytest.raises(ValueError, match="ausentes da árvore versionada"):
         validate_session_artifact_publication(manifest_path, missing)
+
+
+def test_gitignore_only_unignores_viewer_session_audit_sidecars():
+    repo_root = Path(__file__).resolve().parents[1]
+    allowed = [
+        "viewer/sessions/match-test/player_1_log.json",
+        "viewer/sessions/match-test/composition_diagnostics.jsonl",
+        "viewer/sessions/match-test/strategic_direction_pivot.jsonl",
+    ]
+    protected = [
+        "artifacts/training_trace.jsonl",
+        "economy_finetuning/scenarios.jsonl",
+        "logs/player_1_log.json",
+    ]
+    for relative in allowed:
+        result = subprocess.run(
+            ["git", "check-ignore", "--no-index", "-q", relative],
+            cwd=repo_root, check=False,
+        )
+        assert result.returncode == 1, f"{relative} should be publishable"
+    for relative in protected:
+        result = subprocess.run(
+            ["git", "check-ignore", "--no-index", "-q", relative],
+            cwd=repo_root, check=False,
+        )
+        assert result.returncode == 0, f"{relative} should remain ignored"
