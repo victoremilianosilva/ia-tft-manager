@@ -3293,6 +3293,7 @@ struct TFTEngine::Impl {
                 priority_context.match_id = episode_id;
                 priority_context.player_id = static_cast<std::int32_t>(i);
                 priority_context.round = round_id;
+                priority_context.sequence = strategic_context_sequences[i];
                 priority_context.gold_available = economy.gold;
                 if (active) {
                     priority_context.composition_id = active->candidate.composition_id;
