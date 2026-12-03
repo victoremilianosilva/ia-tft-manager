@@ -394,7 +394,7 @@ def test_inline_shadow_with_unmapped_ppo_action_is_not_comparable():
 
 
 
-def test_action_evaluator_audit_joins_only_exact_player_round_and_step_identity():
+def test_action_evaluator_audit_joins_only_exact_native_player_sequence_identity():
     action = _decision()
     action["step"] = 20
     action["player_decision_sequence"] = 20
