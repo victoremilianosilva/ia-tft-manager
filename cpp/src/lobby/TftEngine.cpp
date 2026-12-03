@@ -2328,7 +2328,9 @@ struct TFTEngine::Impl {
                         pivot_generation_diagnostic =
                             "pivot_input_built:" + selected_direction +
                             ";preliminary_score=" +
-                            std::to_string(best_feasible_pivot_score);
+                            std::to_string(best_feasible_pivot_score) +
+                            ";source_version=" +
+                            std::to_string(native_input.pivot_candidate->source_composition_version);
                     }
                 }
 
