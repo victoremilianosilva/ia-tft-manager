@@ -94,6 +94,20 @@ def test_native_ppo_input_batch_preserves_aligned_zero_copy_carriers():
     )
 
 
+def test_native_ppo_input_copies_only_readonly_observation_carriers():
+    observations = np.zeros((1, 8, 1), dtype=np.float32)
+    observations.setflags(write=False)
+    masks = np.zeros((1, 8, 1280), dtype=np.bool_)
+
+    batch = NativePPOInputBatch.from_projection(
+        observations, masks, _native_projection(1), torch.device("cpu")
+    )
+
+    assert batch.observations.shape == (8, 1)
+    assert not np.shares_memory(batch.observations.numpy(), observations)
+    assert batch.observations.is_contiguous()
+
+
 def test_native_ppo_input_batch_rejects_misaligned_mask_contract():
     observations = np.zeros((1, 8, 1), dtype=np.float32)
     masks = np.zeros((1, 8, 1279), dtype=np.bool_)
