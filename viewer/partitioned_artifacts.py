@@ -190,7 +190,7 @@ def write_partitioned_text(
 
 
 class PartitionedJsonlWriter:
-    """Append-only JSONL stream with bounded parts and a verifiable manifest."""
+    """Append-only JSONL stream with bounded, atomically replaced parts."""
 
     def __init__(
         self,
@@ -207,8 +207,6 @@ class PartitionedJsonlWriter:
         self.metadata = metadata or {}
         self.manifest_path = self.base_path.with_name(self.base_path.stem + ".manifest.json")
         self.parts: list[dict[str, Any]] = []
-        self._stream = None
-        self._hasher = hashlib.sha256()
         self._closed = False
         self._open_part()
         self._write_manifest()
@@ -221,39 +219,34 @@ class PartitionedJsonlWriter:
     def _open_part(self):
         index = len(self.parts) + 1
         path = self._part_path(index)
-        self._stream = path.open("ab")
-        self._hasher = hashlib.sha256()
-        if path.stat().st_size:
-            existing = path.read_bytes()
-            self._hasher.update(existing)
         self.parts.append({
             "index": index, "path": path.name, "record_count": 0,
-            "size_bytes": path.stat().st_size, "sha256": self._hasher.hexdigest(),
+            "size_bytes": path.stat().st_size if path.exists() else 0,
+            "sha256": _sha256(path.read_bytes()) if path.exists() else _sha256(b""),
             "first_sequence": None, "last_sequence": None,
+            "oversized_record": False,
         })
 
     def append(self, record: dict[str, Any]) -> None:
         if self._closed:
             raise RuntimeError("JSONL partition writer is closed.")
-        line = (json.dumps(record, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n").encode("utf-8")
+        line = (
+            json.dumps(record, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n"
+        ).encode("utf-8")
         part = self.parts[-1]
         if part["record_count"] and (
             part["size_bytes"] + len(line) > self.max_bytes
             or part["record_count"] >= self.max_records
         ):
-            self._stream.flush()
-            os.fsync(self._stream.fileno())
-            self._stream.close()
-            self._stream = None
             self._open_part()
             part = self.parts[-1]
-        self._stream.write(line)
-        self._stream.flush()
-        os.fsync(self._stream.fileno())
-        self._hasher.update(line)
-        part["size_bytes"] += len(line)
+        path = self.base_path.parent / part["path"]
+        existing = path.read_bytes() if path.exists() else b""
+        payload = existing + line
+        _atomic_write(path, payload)
+        part["size_bytes"] = len(payload)
         part["record_count"] += 1
-        part["sha256"] = self._hasher.hexdigest()
+        part["sha256"] = _sha256(payload)
         sequence = record.get("decision_sequence", record.get("sequence_id"))
         if sequence is not None:
             if part["first_sequence"] is None:
@@ -283,11 +276,6 @@ class PartitionedJsonlWriter:
     def close(self):
         if self._closed:
             return
-        if self._stream is not None:
-            self._stream.flush()
-            os.fsync(self._stream.fileno())
-            self._stream.close()
-            self._stream = None
         self._closed = True
         self._write_manifest()
 
