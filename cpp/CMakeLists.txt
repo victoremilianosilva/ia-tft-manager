@@ -159,6 +159,14 @@ function(configure_tft_module target)
     endif()
 endfunction()
 
+# TftEngine.cpp is a large translation unit on MSVC and can exceed
+# the default COFF section limit without /bigobj.
+function(enable_tft_bigobj target)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /bigobj)
+    endif()
+endfunction()
+
 # =========================================================
 # Módulo: combate
 #
@@ -254,6 +262,7 @@ if(EXISTS "${TFT_LOBBY_SOURCE}")
     )
 
     configure_tft_module(tft_engine)
+    enable_tft_bigobj(tft_engine)
 
     target_compile_definitions(
         tft_engine
@@ -862,6 +871,7 @@ if(BUILD_TESTING)
     )
 
     configure_tft_module(test_tft_engine_pool)
+    enable_tft_bigobj(test_tft_engine_pool)
 
     # CombatEngine.cpp includes "CombatEngine.hpp" without the combat/ prefix.
     target_include_directories(
@@ -978,6 +988,7 @@ if(BUILD_TESTING)
     )
 
     configure_tft_module(test_tft_combat_anti_loop_soak)
+    enable_tft_bigobj(test_tft_combat_anti_loop_soak)
 
     # CombatEngine.cpp usa #include "CombatEngine.hpp" sem prefixo.
     # O teste de integração precisa também do diretório específico de combate.
