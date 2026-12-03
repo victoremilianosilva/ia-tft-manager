@@ -434,6 +434,8 @@ class PartitionedJsonlWriter:
         self._write_manifest()
 
     def _part_path(self, index: int) -> Path:
+        if index == 1:
+            return self.base_path
         return self.base_path.with_name(
             f"{self.base_path.stem}.part-{index:06d}{self.base_path.suffix}"
         )
@@ -502,12 +504,6 @@ class PartitionedJsonlWriter:
             self.manifest_path,
             (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
         )
-        pointer = (
-            "PARTITIONED DECISION CONTEXT JSONL\\n"
-            f"manifest={self.manifest_path.name}\\n"
-            f"parts={len(self.parts)} records={manifest['record_count']}\\n"
-        )
-        _atomic_write(self.base_path, pointer.encode("utf-8"))
 
     def close(self):
         if self._closed:
@@ -802,9 +798,7 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
         add_artifact(context_base, "decision_context_jsonl", context_manifest)
         for name in find_orphaned_jsonl_parts(context_manifest):
             orphaned.append({"artifact": context_base.name, "path": name})
-    elif context_base.is_file() and context_base.read_text(encoding="utf-8").startswith(
-        "PARTITIONED DECISION CONTEXT JSONL"
-    ):
+    elif context_base.is_file():
         raise ValueError("Manifesto do contexto de decisão ausente.")
 
     metadata = {}
