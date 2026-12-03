@@ -95,8 +95,9 @@ def test_auxiliary_label_requires_exact_identity_and_accepted_resolution():
             "recommended_champion_id": 42,
             "confidence_not_probability": 0.73,
             "candidates": [{
-                "selected": True, "eligible": True,
-                "source_sequence": 15, "candidate_id": "buy:42:shop-1",
+                "selected": True, "eligible": True, "kind": 1,
+                "champion_id": 42, "source_sequence": 15,
+                "candidate_id": "buy:42:shop-1",
                 "components": {"total_score": 0.81},
             }],
         },
@@ -137,8 +138,9 @@ def test_auxiliary_label_rejects_stale_or_unresolved_recommendations():
             "stale": False, "recommended_action": 1,
             "recommended_champion_id": 42,
             "candidates": [{
-                "selected": True, "eligible": True,
-                "source_sequence": 15, "candidate_id": "buy:42:shop-1",
+                "selected": True, "eligible": True, "kind": 1,
+                "champion_id": 42, "source_sequence": 15,
+                "candidate_id": "buy:42:shop-1",
             }],
         },
         "comparison": {
