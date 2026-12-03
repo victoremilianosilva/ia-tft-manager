@@ -22,7 +22,7 @@ namespace tft::composition_intelligence {
 
 // Independent contextual evaluator. It deliberately does not call or share
 // scoring code with strategy::ActionEvaluator (the frozen baseline).
-inline constexpr std::uint32_t kContextualActionEvaluatorSchemaVersion = 5;
+inline constexpr std::uint32_t kContextualActionEvaluatorSchemaVersion = 6;
 
 struct ContextualActionCandidateScore {
     std::size_t candidate_index{0};
@@ -89,6 +89,7 @@ struct ContextualActionEvaluation {
     double economy_pressure{0.0}; // diagnostic only; liquidity is scored from marginal gold delta
     std::vector<std::string> economic_evidence_used;
     std::vector<std::string> economic_evidence_missing;
+    std::vector<std::string> economic_evidence_invalid;
     bool projected_income_available{false};
     bool incoming_damage_available{false};
     bool elimination_risk_available{false};
@@ -183,6 +184,7 @@ struct ContextualActionEvaluation {
                 {"economy_pressure", economy_pressure},
                 {"evidence_used", economic_evidence_used},
                 {"evidence_missing", economic_evidence_missing},
+                {"evidence_invalid", economic_evidence_invalid},
                 {"projected_income_available", projected_income_available},
                 {"projected_income_source", projected_income_source},
                 {"projected_income_horizon_rounds", projected_income_horizon_rounds},
@@ -276,6 +278,7 @@ public:
             out.economy_pressure = evidence->economy.economy_pressure;
             out.economic_evidence_used = evidence->economy.evidence_used;
             out.economic_evidence_missing = evidence->economy.evidence_missing;
+            out.economic_evidence_invalid = evidence->economy.evidence_invalid;
             out.projected_income_available = evidence->economy.projected_income_available;
             out.projected_income_source = evidence->economy.projected_income_source;
             out.projected_income_horizon_rounds = evidence->economy.projected_income_horizon_rounds;
