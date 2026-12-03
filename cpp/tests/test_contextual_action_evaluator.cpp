@@ -498,6 +498,7 @@ void economic_posture_is_explanatory_not_a_fixed_action_rule() {
     evidence.composition_id = "comp-a";
     evidence.composition_version = 4;
     evidence.round = 8;
+    evidence.sequence = 99;
     auto& economy = evidence.economy;
     economy.metadata.source = "EconomicController";
     economy.metadata.source_round = 8;
@@ -507,6 +508,7 @@ void economic_posture_is_explanatory_not_a_fixed_action_rule() {
     economy.metadata.uncertainty = 0.0;
     economy.metadata.calibration_version = "fixture.v1";
     economy.metadata.unavailable_reason.clear();
+    economy.metadata.source_sequence = 99;
     economy.sufficient_evidence = true;
     economy.confidence = 0.73;
     economy.evidence_used = {"gold"};
