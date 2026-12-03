@@ -9,6 +9,7 @@ from viewer.partitioned_artifacts import (
     find_orphaned_partition_files,
     find_orphaned_jsonl_parts,
     read_last_partitioned_jsonl_record,
+    recover_partitioned_jsonl,
     write_partitioned_text,
 )
 
@@ -205,3 +206,33 @@ def test_decision_context_tail_reader_and_orphan_detection(tmp_path):
     orphan = tmp_path / "decision_context.part-999999.jsonl"
     orphan.write_text('{"orphan":true}\n', encoding="utf-8")
     assert find_orphaned_jsonl_parts(manifest) == [orphan.name]
+
+
+def test_jsonl_recovery_restores_committed_tail_and_orphaned_next_part(tmp_path):
+    base = tmp_path / "decision_context.jsonl"
+    writer = PartitionedJsonlWriter(base, max_bytes=1024, max_records=10)
+    writer.append({"player_id": 0, "decision_sequence": 1, "value": "committed"})
+    writer.close()
+
+    manifest_path = tmp_path / "decision_context.manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    first_part = tmp_path / manifest["parts"][0]["path"]
+    with first_part.open("ab") as stream:
+        stream.write(json.dumps({
+            "player_id": 0, "decision_sequence": 2, "value": "tail"
+        }).encode("utf-8") + b"\n")
+
+    orphan = tmp_path / "decision_context.part-000002.jsonl"
+    orphan.write_bytes(json.dumps({
+        "player_id": 1, "decision_sequence": 1, "value": "orphan"
+    }).encode("utf-8") + b"\n" + b'{"partial":')
+
+    recovered = recover_partitioned_jsonl(manifest_path)
+    assert recovered["recovered_record_count"] == 2
+    assert recovered["complete"] is False
+    assert read_partitioned_jsonl(manifest_path) == [
+        {"player_id": 0, "decision_sequence": 1, "value": "committed"},
+        {"player_id": 0, "decision_sequence": 2, "value": "tail"},
+        {"player_id": 1, "decision_sequence": 1, "value": "orphan"},
+    ]
+    assert orphan.with_name(orphan.name + ".incomplete-tail").read_bytes() == b'{"partial":'
