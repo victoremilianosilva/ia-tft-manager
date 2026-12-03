@@ -792,11 +792,11 @@ def finalize_partitioned_raw_jsonl(base_path: str | Path, *, max_bytes: int = 2 
                 "record_count": sum(p["record_count"] for p in parts), "size_bytes": len(source),
                 "complete": True, "parts": parts, "source_sha256": _sha256(source)}
     manifest_path = base.with_name(base.name + ".manifest.json")
-    _atomic_write(manifest_path, (json.dumps(manifest, ensure_ascii=False, indent=2) + "\\n").encode("utf-8"))
+    _atomic_write(manifest_path, (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
     pointer = {"log_format": "tft_raw_jsonl_partitioned", "schema_version": 1,
                "manifest": manifest_path.name, "record_count": manifest["record_count"],
                "size_bytes": len(source), "sha256": manifest["source_sha256"]}
-    _atomic_write(base, (json.dumps(pointer, ensure_ascii=False, separators=(",", ":")) + "\\n").encode("utf-8"))
+    _atomic_write(base, (json.dumps(pointer, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8"))
     return manifest
 
 
