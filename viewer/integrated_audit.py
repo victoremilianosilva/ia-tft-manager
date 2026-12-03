@@ -1119,10 +1119,20 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
             baseline_summary += ")"
         comparison = record.get("comparison") or {}
         resolution = record.get("native_action_resolution") or {}
-        resolution_status = (
-            "accepted" if isinstance(resolution, dict) and resolution.get("accepted")
-            else "not accepted/unavailable"
-        )
+        resolution_data = resolution.get("resolution") if isinstance(resolution, dict) else {}
+        validation_data = resolution.get("validation") if isinstance(resolution, dict) else {}
+        execution_data = resolution.get("execution") if isinstance(resolution, dict) else {}
+        if isinstance(resolution_data, dict) and resolution_data.get("accepted"):
+            resolution_status = f"accepted: {resolution_data.get('reason') or '—'}"
+        else:
+            resolution_status = (
+                f"not accepted: {resolution_data.get('reason') or 'unavailable'}"
+                if isinstance(resolution_data, dict) else "unavailable"
+            )
+        if isinstance(validation_data, dict) and validation_data.get("reason"):
+            resolution_status += f"; validation={validation_data.get('reason')}"
+        if isinstance(execution_data, dict) and execution_data.get("status"):
+            resolution_status += f"; execution={execution_data.get('status')}"
         lines.append(
             f"| {record.get('player_id', '—')} | {record.get('round', '—')} | "
             f"{record.get('action_step') if record.get('action_step') is not None else '—'} | "
