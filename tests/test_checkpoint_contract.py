@@ -167,7 +167,7 @@ def test_trainer_persists_lineage_for_periodic_and_final_checkpoints():
     # The payload is built once inside _save_checkpoint; periodic and final
     # checkpoint paths both delegate to that shared persistence boundary.
     assert source.count("self._build_checkpoint_payload(") == 1
-    assert source.count("self._save_checkpoint(") == 3
+    assert source.count("self._save_checkpoint(") == 2
     assert source.count(
         '"checkpoint_contract": build_checkpoint_lineage_contract('
     ) == 1
