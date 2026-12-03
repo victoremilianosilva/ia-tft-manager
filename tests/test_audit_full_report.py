@@ -6,6 +6,8 @@ from scripts.audit_viewer_match import (
 from viewer.integrated_audit import (
     build_action_evaluator_decision_audit,
     format_action_evaluator_decision_audit,
+    build_economic_controller_decision_audit,
+    format_economic_controller_decision_audit,
 )
 from viewer.session import _shadow_evaluator_context_for_decision
 from viewer.partitioned_artifacts import PartitionedJsonlWriter
