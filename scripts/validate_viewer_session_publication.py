@@ -12,7 +12,10 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from viewer.partitioned_artifacts import (\n    session_artifact_publication_integrity,\n    validate_session_artifact_publication,\n)
+from viewer.partitioned_artifacts import (
+    session_artifact_publication_integrity,
+    validate_session_artifact_publication,
+)
 
 
 def main() -> int:
