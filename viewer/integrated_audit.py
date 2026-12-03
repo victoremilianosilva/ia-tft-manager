@@ -1057,8 +1057,8 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
     for reason, count in sorted((audit.get("evaluator_reason_counts") or {}).items()):
         lines.append(f"| {reason} | {count} |")
     lines.extend(["", "## Decisões correlacionadas", "",
-                  "| Jogador | Round | Step | PPO | Origem | Evaluator | Baseline | Contextual | Divergiu | Candidatos e scores (até 4) | Rationale | Custo oportunidade selecionado | Resolução nativa |",
-                  "|---:|---:|---:|---|---|---|---|---|---|---|---|---:|---|"])
+                  "| Jogador | Round | Step | PPO | Origem | Evaluator | Correlação | Baseline | Contextual | Divergiu | Candidatos e scores (até 4) | Rationale | Custo oportunidade selecionado | Resolução nativa |",
+                  "|---:|---:|---:|---|---|---|---|---|---|---|---|---|---:|---|"])
     def action_label(value):
         try:
             return ACTION_KIND_NAMES.get(int(value), str(value))
@@ -1137,7 +1137,7 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
             f"| {record.get('player_id', '—')} | {record.get('round', '—')} | "
             f"{record.get('action_step') if record.get('action_step') is not None else '—'} | "
             f"{record.get('action_name') or 'sem ação'} | {record.get('action_source') or 'origem indisponível'} | "
-            f"{record.get('evaluator_status')} | {baseline_summary} | "
+            f"{record.get('evaluator_status')} | {record.get('action_match_status')} | {baseline_summary} | "
             f"{action_label(action)} | {comparison.get('diverged', '—')} | {candidates_summary} | "
             f"{rationale} | {opportunity} | {resolution_status} |"
         )
