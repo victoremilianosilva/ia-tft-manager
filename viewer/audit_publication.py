@@ -134,7 +134,9 @@ def _iter_source_parts(path: Path, encoding: str):
     emitted = False
     with path.open("rb") as stream:
         while True:
-            block = stream.read(MAX_PART_SOURCE_BYTES)
+            # Reserve up to three bytes for a UTF-8 code point carried from the
+            # previous block so every emitted part stays within the byte limit.
+            block = stream.read(MAX_PART_SOURCE_BYTES - 4)
             eof = not block
             data = pending + block
             if not data:
