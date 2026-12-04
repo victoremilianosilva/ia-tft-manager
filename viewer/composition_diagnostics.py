@@ -153,11 +153,11 @@ def audit_diagnostic_records(
             player_last_sequence[player_id] = player_sequence
 
         version = record.get("composition_version")
-        if type(version) is int:
-            previous_version = version_last_by_player.get(player_id)
-            if previous_version is not None and version < previous_version:
-                version_regressions += 1
-            version_last_by_player[player_id] = version
+        previous_version = version_last_by_player.get(player_id)
+        if type(version) is int and type(previous_version) is int and version < previous_version:
+            version_regressions += 1
+        # Preserve adjacency semantics: a missing version breaks the comparison chain.
+        version_last_by_player[player_id] = version
 
         if bool(record.get("stale")):
             stale_count += 1
