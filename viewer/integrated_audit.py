@@ -229,10 +229,14 @@ def build_integrated_audit_index(
     producer_counts: Counter[str] = Counter()
     legacy_action_evaluator_active = False
     missing_envelope = []
+    missing_envelope_count = 0
     bridge_identity_mismatches = []
+    bridge_identity_mismatch_count = 0
     duplicate_sequences = []
     player_sequence_conflicts = []
+    player_sequence_conflict_count = 0
     composition_sequence_conflicts = []
+    composition_sequence_conflict_count = 0
     out_of_order_sequences = []
     out_of_order_sequence_count = 0
     last_sequence_by_player: dict[tuple[str | None, int], int] = {}
@@ -272,6 +276,7 @@ def build_integrated_audit_index(
     evaluator_comparison_count = 0
     evaluator_divergence_count = 0
     incompatible_schemas = []
+    incompatible_schema_count = 0
     legacy_schema_count = 0
 
     def group_for(pid: int, rnd: int, source_match: str | None = None) -> dict:
@@ -301,10 +306,12 @@ def build_integrated_audit_index(
                 player_duplicate_count += 1
                 if identical:
                     continue
-                player_sequence_conflicts.append({
-                    "match_id": event_match, "player_id": pid,
-                    "sequence": event_sequence, "conflict": "same_sequence_different_payload",
-                })
+                player_sequence_conflict_count += 1
+                if len(player_sequence_conflicts) < 100:
+                    player_sequence_conflicts.append({
+                        "match_id": event_match, "player_id": pid,
+                        "sequence": event_sequence, "conflict": "same_sequence_different_payload",
+                    })
         group = group_for(pid, rnd, event_match)
         action = str(event.get("action_name") or event.get("raw_action") or "UNKNOWN").upper()
         category = PPO_ACTION_CATEGORIES.get(action)
@@ -401,14 +408,18 @@ def build_integrated_audit_index(
         if schema is None:
             legacy_schema_count += 1
         elif schema != 1:
-            incompatible_schemas.append({"schema_version": schema, "sequence": sequence, "player_id": pid})
+            incompatible_schema_count += 1
+            if len(incompatible_schemas) < 100:
+                incompatible_schemas.append({"schema_version": schema, "sequence": sequence, "player_id": pid})
         if pid is None or rnd is None or not record_match:
-            missing_envelope.append({
-                "sequence": sequence, "player_id": pid, "round": rnd,
-                "missing": [name for name, value in (
-                    ("match_id", record_match), ("player_id", pid), ("round", rnd)
-                ) if value is None],
-            })
+            missing_envelope_count += 1
+            if len(missing_envelope) < 100:
+                missing_envelope.append({
+                    "sequence": sequence, "player_id": pid, "round": rnd,
+                    "missing": [name for name, value in (
+                        ("match_id", record_match), ("player_id", pid), ("round", rnd)
+                    ) if value is None],
+                })
             continue
         # Records from another match are never joined into this session.
         if match_id and str(record_match) != str(match_id):
@@ -427,10 +438,12 @@ def build_integrated_audit_index(
             for field, top_value in native_identity.items():
                 bridge_value = bridge_metadata.get(field)
                 if top_value is not None and bridge_value is not None and str(top_value) != str(bridge_value):
-                    bridge_identity_mismatches.append({
-                        "player_id": pid, "round": rnd, "sequence": sequence,
-                        "field": field, "record_value": top_value, "bridge_value": bridge_value,
-                    })
+                    bridge_identity_mismatch_count += 1
+                    if len(bridge_identity_mismatches) < 100:
+                        bridge_identity_mismatches.append({
+                            "player_id": pid, "round": rnd, "sequence": sequence,
+                            "field": field, "record_value": top_value, "bridge_value": bridge_value,
+                        })
         if isinstance(sequence, int):
             key = (str(record_match), sequence)
             duplicate, identical = payload_seen("composition", record_match, pid, sequence, record)
@@ -440,10 +453,12 @@ def build_integrated_audit_index(
                     duplicate_sequences.append({"player_id": pid, "sequence": sequence})
                 if identical:
                     continue
-                composition_sequence_conflicts.append({
-                    "match_id": str(record_match), "player_id": pid,
-                    "sequence": sequence, "conflict": "same_sequence_different_payload",
-                })
+                composition_sequence_conflict_count += 1
+                if len(composition_sequence_conflicts) < 100:
+                    composition_sequence_conflicts.append({
+                        "match_id": str(record_match), "player_id": pid,
+                        "sequence": sequence, "conflict": "same_sequence_different_payload",
+                    })
             sequence_key = (str(record_match), pid)
             previous_sequence = last_sequence_by_player.get(sequence_key)
             if previous_sequence is not None and sequence < previous_sequence:
@@ -829,15 +844,15 @@ def build_integrated_audit_index(
         "producer_counts": dict(producer_counts),
         "source_presence": source_presence,
         "missing_producers": missing_producers,
-        "composition_envelope_missing_count": len(missing_envelope),
+        "composition_envelope_missing_count": missing_envelope_count,
         "composition_envelope_missing": missing_envelope[:100],
-        "bridge_identity_mismatch_count": len(bridge_identity_mismatches),
+        "bridge_identity_mismatch_count": bridge_identity_mismatch_count,
         "bridge_identity_mismatches": bridge_identity_mismatches[:100],
         "composition_duplicate_count": duplicate_comp_count,
         "player_log_duplicate_count": player_duplicate_count,
-        "player_sequence_conflict_count": len(player_sequence_conflicts),
+        "player_sequence_conflict_count": player_sequence_conflict_count,
         "player_sequence_conflicts": player_sequence_conflicts[:100],
-        "composition_sequence_conflict_count": len(composition_sequence_conflicts),
+        "composition_sequence_conflict_count": composition_sequence_conflict_count,
         "composition_sequence_conflicts": composition_sequence_conflicts[:100],
         "evaluator_comparison_count": evaluator_comparison_count,
         "evaluator_divergence_count": evaluator_divergence_count,
@@ -845,7 +860,7 @@ def build_integrated_audit_index(
         "out_of_order_sequence_count": out_of_order_sequence_count,
         "out_of_order_sequences": out_of_order_sequences[:100],
         "sequence_gaps": sequence_gap_report,
-        "incompatible_schema_count": len(incompatible_schemas),
+        "incompatible_schema_count": incompatible_schema_count,
         "incompatible_schemas": incompatible_schemas[:100],
         "legacy_schema_count": legacy_schema_count,
         "parse_errors": errors,
