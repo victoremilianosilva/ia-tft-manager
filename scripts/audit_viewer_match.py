@@ -3471,7 +3471,9 @@ def main() -> int:
         session_root / "decision_context.jsonl", context_manifest_path
     )
     integrated_checkpoint_inputs = [
-        *player_input_paths, *composition_checkpoint_inputs, *context_inputs,
+        *player_input_paths,
+        *(path for path in composition_checkpoint_inputs if Path(path).is_file()),
+        *(path for path in context_inputs if Path(path).is_file()),
     ]
     integrated_checkpoint_hit = False
     with resource_monitor.measure(
