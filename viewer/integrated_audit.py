@@ -2252,7 +2252,7 @@ def build_strategic_planner_decision_audit(
                 if isinstance(payload.get("commitment_after_evaluation"), dict) else {}
             ),
             "action_match_status": (
-                "matched" if action is not None
+                "matched" if match_count == 1
                 else "ambiguous" if match_count > 1
                 else "not_found" if identity_key is not None
                 else "identity_unavailable"
