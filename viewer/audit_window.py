@@ -79,7 +79,6 @@ class AuditWindow(QMainWindow):
         self.session_dir: Path | None = None
         self.report: dict = {}
         self.report_md = ""
-        self._publishing_automatically = False
         root = QWidget()
         self.setCentralWidget(root)
         layout = QVBoxLayout(root)
@@ -98,8 +97,9 @@ class AuditWindow(QMainWindow):
         self.publish_button = QPushButton("Envio ao GitHub desativado")
         self.publish_button.setEnabled(False)
         self.publish_button.setToolTip(
-            "A auditoria permanece local. A publicação via GitHub API está temporariamente desativada."
+            "Disponível após gerar a auditoria em uma sessão Viewer com manifesto válido."
         )
+        self.publish_button.clicked.connect(self.publish_audit)
         header.addWidget(self.publish_button)
         layout.addLayout(header)
 
