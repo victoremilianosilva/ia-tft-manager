@@ -3565,7 +3565,10 @@ def _run_main() -> int:
         r"[^A-Za-z0-9_.-]+", "_", str(session_match_id or "unknown")
     )[:64]
     evaluator_checkpoint_stage = f"action_evaluator_decisions_v2_{checkpoint_match_key}"
-    evaluator_checkpoint_inputs = [*player_input_paths, *context_inputs]
+    evaluator_checkpoint_inputs = [
+        *player_input_paths,
+        *(path for path in context_inputs if Path(path).is_file()),
+    ]
     with resource_monitor.measure(
         "action_evaluator_decisions", evaluator_checkpoint_inputs
     ) as evaluator_stage:
