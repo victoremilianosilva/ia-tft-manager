@@ -138,3 +138,28 @@ def test_checkpoint_json_writer_streams_utf8_with_matching_size_and_digest(tmp_p
     assert size_bytes == len(encoded)
     assert digest == hashlib.sha256(encoded).hexdigest()
     assert json.loads(output.read_text(encoding="utf-8")) == payload
+
+def test_main_failure_keeps_report_and_execution_status_incomplete(tmp_path, monkeypatch):
+    import sys
+    import pytest
+
+    source = tmp_path / "session"
+    source.mkdir()
+    monkeypatch.setattr(sys, "argv", ["audit_viewer_match.py", str(source)])
+
+    def fail_audit():
+        raise RuntimeError("simulated audit interruption")
+
+    monkeypatch.setattr(audit, "_run_main", fail_audit)
+
+    with pytest.raises(RuntimeError, match="simulated audit interruption"):
+        audit.main()
+
+    output = source / "audit"
+    report = json.loads((output / "audit_report.json").read_text(encoding="utf-8"))
+    status = json.loads((output / "audit_execution_status.json").read_text(encoding="utf-8"))
+    assert report["execution_status"]["status"] == "incomplete"
+    assert report["execution_status"]["complete"] is False
+    assert report["resource_metrics"]["complete"] is False
+    assert status["status"] == "incomplete"
+    assert status["complete"] is False
