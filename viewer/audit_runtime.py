@@ -20,6 +20,42 @@ def _file_sha256(path: Path, chunk_size: int = 1024 * 1024) -> str:
     return digest.hexdigest()
 
 
+def _iterencode_json_document(value: Any, encoder: json.JSONEncoder):
+    """Yield JSON text while traversing ordinary and disk-backed arrays."""
+    disk_iterator = getattr(value, "iter_json_items", None)
+    if callable(disk_iterator):
+        yield "["
+        first = True
+        for item in disk_iterator():
+            if not first:
+                yield ","
+            first = False
+            yield from _iterencode_json_document(item, encoder)
+        yield "]"
+        return
+    if isinstance(value, dict):
+        yield "{"
+        first = True
+        for key in sorted(value):
+            if not first:
+                yield ","
+            first = False
+            yield encoder.encode(key)
+            yield ":"
+            yield from _iterencode_json_document(value[key], encoder)
+        yield "}"
+        return
+    if isinstance(value, (list, tuple)):
+        yield "["
+        for index, item in enumerate(value):
+            if index:
+                yield ","
+            yield from _iterencode_json_document(item, encoder)
+        yield "]"
+        return
+    yield from encoder.iterencode(value)
+
+
 def _rss_bytes() -> int | None:
     """Return process high-water RSS, never a misleading instantaneous sample."""
     if sys.platform == "win32":
@@ -264,7 +300,7 @@ class AuditCheckpointStore:
         encoder = json.JSONEncoder(ensure_ascii=False, sort_keys=True)
         try:
             with os.fdopen(descriptor, "w", encoding="utf-8", newline="") as stream:
-                for chunk in encoder.iterencode(document):
+                for chunk in _iterencode_json_document(document, encoder):
                     encoded = chunk.encode("utf-8")
                     stream.write(chunk)
                     digest.update(encoded)
