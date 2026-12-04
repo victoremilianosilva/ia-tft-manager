@@ -3252,12 +3252,29 @@ def main() -> int:
         args.max_memory_mb * 1024 * 1024 if args.max_memory_mb is not None else None
     )
     resource_monitor = AuditResourceMonitor(max_memory_bytes=memory_budget_bytes)
+    checkpoint_store = AuditCheckpointStore(args.checkpoint_dir or (default_out / ".checkpoints"))
     player_input_paths = []
     for artifact_path in [*tft_files, *json_files]:
         player_input_paths.extend(artifact_checkpoint_inputs(artifact_path))
+    metadata_checkpoint_path = session_root / "metadata.json"
+    if metadata_checkpoint_path.is_file():
+        player_input_paths.append(metadata_checkpoint_path)
+    player_checkpoint_hit = False
     with resource_monitor.measure("player_logs", player_input_paths) as player_stage:
-        audit_session_inputs(tft_files, json_files, report, args.loop_window, args.comp_window)
+        cached_player_report = checkpoint_store.load_json("player_logs", player_input_paths)
+        if cached_player_report is not None:
+            report.clear()
+            report.update(cached_player_report)
+            report["players_seen"] = set(report.get("players_seen", []))
+            player_checkpoint_hit = True
+        else:
+            audit_session_inputs(tft_files, json_files, report, args.loop_window, args.comp_window)
+        player_stage["checkpoint_hit"] = player_checkpoint_hit
         player_stage["records_processed"] = report.get("entries_read", 0)
+    if not player_checkpoint_hit:
+        checkpoint_report = dict(report)
+        checkpoint_report["players_seen"] = sorted(report.get("players_seen", set()))
+        checkpoint_store.save_json("player_logs", player_input_paths, checkpoint_report)
     unique, seen = [], set()
     for item in report["issues"]:
         key = (item["severity"], item["code"], item["player"], item["round"], item["step"], item["message"])
@@ -3310,7 +3327,6 @@ def main() -> int:
         from audit_runtime import AuditCheckpointStore, artifact_checkpoint_inputs
 
     diagnostics_path = session_root / "composition_diagnostics.jsonl"
-    checkpoint_store = AuditCheckpointStore(args.checkpoint_dir or (out_dir / ".checkpoints"))
     composition_checkpoint_inputs = artifact_checkpoint_inputs(diagnostics_path)
     composition_stage = resource_monitor.start("composition_diagnostics", composition_checkpoint_inputs)
     composition_stage["checkpoint_dir"] = str(checkpoint_store.root)
@@ -3452,19 +3468,33 @@ def main() -> int:
     context_inputs = artifact_checkpoint_inputs(
         session_root / "decision_context.jsonl", context_manifest_path
     )
-    integrated_stage = resource_monitor.start(
-        "integrated_correlation",
-        [*composition_checkpoint_inputs, *context_inputs],
-    )
-    integrated_index = build_integrated_audit_index(
-        report.get("decision_timeline", []),
-        report.get("round_outcome_timeline", []),
-        composition_records,
-        composition_errors,
-        match_id=session_match_id,
-        session_metadata=report.get("session_metadata"),
-    )
-    resource_monitor.finish(integrated_stage, records_processed=integrated_index["evaluator_comparison_count"])
+    integrated_checkpoint_inputs = [
+        *player_input_paths, *composition_checkpoint_inputs, *context_inputs,
+    ]
+    integrated_checkpoint_hit = False
+    with resource_monitor.measure(
+        "integrated_correlation", integrated_checkpoint_inputs
+    ) as integrated_stage:
+        integrated_index = checkpoint_store.load_json(
+            "integrated_correlation", integrated_checkpoint_inputs
+        )
+        if integrated_index is None:
+            integrated_index = build_integrated_audit_index(
+                report.get("decision_timeline", []),
+                report.get("round_outcome_timeline", []),
+                composition_records,
+                composition_errors,
+                match_id=session_match_id,
+                session_metadata=report.get("session_metadata"),
+            )
+        else:
+            integrated_checkpoint_hit = True
+        integrated_stage["checkpoint_hit"] = integrated_checkpoint_hit
+        integrated_stage["records_processed"] = integrated_index["evaluator_comparison_count"]
+    if not integrated_checkpoint_hit:
+        checkpoint_store.save_json(
+            "integrated_correlation", integrated_checkpoint_inputs, integrated_index
+        )
     report["integrated_audit_index"] = integrated_index
     markdown_documents["audit_sessao_integrado.md"] = format_integrated_audit_markdown(integrated_index)
     report["integrated_audit_metrics"] = {
