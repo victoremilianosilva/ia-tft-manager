@@ -925,6 +925,7 @@ class ViewerSession:
                     if isinstance(shadow_composition, Mapping) else None
                 ),
                 "episode_id": snapshot.get("episode_id"),
+                "engine_match_id": snapshot.get("episode_id"),
                 "engine_instance_id": snapshot.get("engine_instance_id"),
                 "stage": snapshot.get("stage"),
                 "round": snapshot.get("round"),
