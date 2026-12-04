@@ -3561,6 +3561,11 @@ def main() -> int:
     # The obsolete legacy evaluator chapter is omitted; the current-schema
     # per-decision evaluator chapter and its exact correlations are published.
     quality_documents = build_consolidated_quality_audit(markdown_documents)
+    # Keep the coverage chapter both in the navigable consolidated report and
+    # as a standalone artifact that the Viewer can persist beside the reports.
+    quality_documents["audit_cobertura_artefatos.md"] = (
+        format_artifact_coverage_markdown(coverage_audit)
+    )
     markdown_documents.clear()
     markdown_documents.update(quality_documents)
 
