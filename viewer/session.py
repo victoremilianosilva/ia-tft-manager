@@ -390,7 +390,7 @@ class ViewerSession:
             metadata.update(terminal)
             temporary = self._metadata_path.with_name(self._metadata_path.name + ".tmp")
             temporary.write_text(
-                json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8"
+                json.dumps(_jsonable(metadata), ensure_ascii=False, indent=2), encoding="utf-8"
             )
             os.replace(temporary, self._metadata_path)
         self._termination_recorded = True
@@ -743,7 +743,10 @@ class ViewerSession:
         self._composition_diagnostics_written = len(lines)
 
     def _snapshot_for_event(self):
-        return {
+        # Native snapshots may contain NumPy arrays/scalars. Normalize once at
+        # the Viewer serialization boundary so metadata and audit events remain
+        # valid JSON without changing the tensors used by PPO inference.
+        return _jsonable({
             "round": self.public_state.get("round", self.audit_snapshot.get("round", 0)),
             "stage": self.public_state.get("stage", self.audit_snapshot.get("stage", 1)),
             "finished": bool(self.public_state.get("finished", False)),
@@ -751,7 +754,7 @@ class ViewerSession:
             "winner_id": self.public_state.get("winner_id"),
             "players": self.public_state.get("players", []),
             "audit_players": self.audit_snapshot.get("players", []),
-        }
+        })
 
     def _emit(self, event_type: str, payload: dict):
         self._sequence += 1
