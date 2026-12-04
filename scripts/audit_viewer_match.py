@@ -2735,6 +2735,10 @@ def audit_session_inputs(
     on_player_complete=None,
 ) -> int:
     """Audit player artifacts with a resumable boundary after each player."""
+    try:
+        from viewer.partitioned_artifacts import DiskBackedJsonEntries
+    except ImportError:
+        from partitioned_artifacts import DiskBackedJsonEntries
     json_by_player = {_player_log_key(path): path for path in json_files}
     processed_json = set()
     player_index = 0
@@ -2765,7 +2769,7 @@ def audit_session_inputs(
             audit_text(text_path, report, max_actions=max_active_actions)
             timeline = report["decision_timeline"]
             if len(timeline) > timeline_start:
-                text_timeline = report.setdefault("text_decision_timeline", [])
+                text_timeline = report.setdefault("text_decision_timeline", DiskBackedJsonEntries())
                 for event_index in range(timeline_start, len(timeline)):
                     text_timeline.append(timeline[event_index])
                 del timeline[timeline_start:]
@@ -3237,6 +3241,8 @@ def _run_main() -> int:
 
     def ensure_disk_backed_timelines(target_report: dict) -> None:
         for timeline_name in ("decision_timeline", "round_outcome_timeline", "text_decision_timeline"):
+            if timeline_name == "text_decision_timeline" and timeline_name not in target_report:
+                continue
             current = target_report.get(timeline_name)
             if isinstance(current, DiskBackedJsonEntries):
                 continue
@@ -3251,7 +3257,6 @@ def _run_main() -> int:
               "board_quality_metrics": {},
               "team_progression_metrics": {},
               "decision_audit_metrics": {}, "decision_timeline": DiskBackedJsonEntries(), "round_outcome_timeline": DiskBackedJsonEntries(),
-              "text_decision_timeline": DiskBackedJsonEntries(),
               "entries_read": 0, "diagnostics_missing": 0, "issues": [], "notes": [],
               "mask_note_added": False,
               "input_inventory": {
@@ -3951,7 +3956,9 @@ def _run_main() -> int:
     # Markdown artifact has been persisted.
     report["decision_timeline"].close()
     report["round_outcome_timeline"].close()
-    report["text_decision_timeline"].close()
+    text_timeline_store = report.get("text_decision_timeline")
+    if callable(getattr(text_timeline_store, "close", None)):
+        text_timeline_store.close()
     integrated_groups = (
         report.get("integrated_audit_index", {}).get("groups")
         if isinstance(report.get("integrated_audit_index"), dict) else None
