@@ -2772,7 +2772,7 @@ def audit_session_inputs(
                 text_timeline = report.setdefault("text_decision_timeline", DiskBackedJsonEntries())
                 for event_index in range(timeline_start, len(timeline)):
                     text_timeline.append(timeline[event_index])
-                del timeline[timeline_start:]
+                timeline.truncate(timeline_start)
         elif sidecar is not None:
             report.setdefault("notes", []).append(
                 f"{text_path.name}: JSON estruturado duplicado; priorizado {sidecar.name}."
