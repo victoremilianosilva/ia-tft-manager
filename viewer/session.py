@@ -94,9 +94,9 @@ def _shadow_evaluator_context_for_decision(player_context: Any) -> dict:
         # evaluator identity carries the per-player decision sequence used by
         # the native planner and must be compared in that namespace.
         "sequence": (
-            shadow.get("player_decision_sequence")
-            or shadow.get("player_sequence")
-            or (identity.get("sequence") if isinstance(identity, Mapping) else None)
+            shadow.get("player_sequence")
+            if shadow.get("player_sequence") is not None
+            else shadow.get("player_decision_sequence")
         ),
         "global_sequence": shadow.get("sequence"),
         "composition_id": shadow.get("composition_id"),
