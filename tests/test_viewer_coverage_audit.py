@@ -159,3 +159,16 @@ def test_unreferenced_partition_file_is_reported_as_orphan(tmp_path):
 
     assert audit["orphaned_part_files"] == ["player_1_log.abc.part-000001.jsonl"]
     assert audit["complete"] is False
+
+def test_coverage_audit_reports_incremental_artifact_progress(tmp_path):
+    (tmp_path / "metadata.json").write_text('{"match_id":"m1"}', encoding="utf-8")
+    _root_manifest(tmp_path, [
+        {"name": "metadata.json", "format": "json", "complete": True, "parts": []},
+        {"name": "viewer_artifacts.manifest.json", "format": "json", "complete": True, "parts": []},
+    ])
+    progress = []
+
+    audit = build_artifact_coverage_audit(tmp_path, progress_callback=progress.append)
+
+    assert audit["summary"]["logical_json_artifact_count"] == 1
+    assert progress == [1, 2, 3]
