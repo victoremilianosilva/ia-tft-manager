@@ -3245,9 +3245,9 @@ def main() -> int:
         except (OSError, json.JSONDecodeError):
             report.setdefault("notes", []).append("metadata.json indisponível ou inválido.")
     try:
-        from viewer.audit_runtime import AuditResourceMonitor, artifact_checkpoint_inputs
+        from viewer.audit_runtime import AuditCheckpointStore, AuditResourceMonitor, artifact_checkpoint_inputs
     except ImportError:
-        from audit_runtime import AuditResourceMonitor, artifact_checkpoint_inputs
+        from audit_runtime import AuditCheckpointStore, AuditResourceMonitor, artifact_checkpoint_inputs
     memory_budget_bytes = (
         args.max_memory_mb * 1024 * 1024 if args.max_memory_mb is not None else None
     )
