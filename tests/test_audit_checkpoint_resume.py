@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 
 from viewer.audit_runtime import AuditCheckpointStore
+from scripts import audit_viewer_match as audit
 
 
 def test_checkpoint_resumes_only_for_identical_source_fingerprints(tmp_path):
@@ -84,3 +85,38 @@ def test_checkpoint_is_bound_to_path_as_well_as_content(tmp_path):
     store.save_json("player_logs", [first], {"entries_read": 4})
 
     assert store.load_json("player_logs", [second]) is None
+
+
+def test_player_log_checkpoint_resume_replays_only_unfinished_players(tmp_path, monkeypatch):
+    first = tmp_path / "player_1_log.tft"
+    second = tmp_path / "player_2_log.tft"
+    first.write_text("legacy one", encoding="utf-8")
+    second.write_text("legacy two", encoding="utf-8")
+    store = AuditCheckpointStore(tmp_path / "checkpoints")
+    inputs = [first, second]
+    snapshot = {
+        "issues": [],
+        "players_seen": ["1"],
+        "log_files": [],
+        "processed_players": [first.name],
+        "_audit_resume_player_index": 1,
+    }
+    store.save_json("player_logs_incremental", inputs, snapshot)
+
+    resumed = store.load_json("player_logs_incremental", inputs)
+    resume_after = resumed.pop("_audit_resume_player_index")
+    resumed["players_seen"] = set(resumed["players_seen"])
+
+    def record_text(path, report, max_actions=None):
+        report.setdefault("processed_players", []).append(path.name)
+
+    progress = []
+    monkeypatch.setattr(audit, "audit_text", record_text)
+    processed = audit.audit_session_inputs(
+        [first, second], [], resumed, 20, 10,
+        start_after=resume_after, on_player_complete=progress.append,
+    )
+
+    assert processed == 2
+    assert resumed["processed_players"] == [first.name, second.name]
+    assert progress == [2]
