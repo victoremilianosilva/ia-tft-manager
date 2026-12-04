@@ -5,6 +5,8 @@ from pathlib import Path
 
 from scripts import audit_viewer_match as audit
 from viewer.player_logs import PlayerJsonLogWriter, _mask_audit
+from viewer.audit_report_io import load_audit_report
+
 
 
 def unit(name, **extra):
@@ -190,3 +192,65 @@ class UnifiedAuditRegressionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class AuditReportHandoffTests(unittest.TestCase):
+    def test_empty_report_is_reported_with_subprocess_diagnostics(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "audit_report.json"
+            path.write_text("", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "relatório JSON vazio") as raised:
+                load_audit_report(path, returncode=0, stderr="traceback: report serialization failed")
+            self.assertIn("report serialization failed", str(raised.exception))
+
+    def test_nonzero_process_exit_is_reported_before_attempting_json_parse(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "audit_report.json"
+            path.write_text("", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "código 2") as raised:
+                load_audit_report(path, returncode=2, stderr="audit crashed")
+            self.assertIn("audit crashed", str(raised.exception))
+
+    def test_malformed_json_includes_line_and_column_and_process_output(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "audit_report.json"
+            path.write_text("{", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "JSON inválido") as raised:
+                load_audit_report(path, returncode=0, stdout="audit finished")
+            self.assertIn("linha 1, coluna 2", str(raised.exception))
+            self.assertIn("audit finished", str(raised.exception))
+
+    def test_valid_report_is_loaded_as_object(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "audit_report.json"
+            path.write_text('{"entries_read": 12}', encoding="utf-8")
+            self.assertEqual(
+                load_audit_report(path, returncode=0),
+                {"entries_read": 12},
+            )
+
+    def test_non_object_json_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "audit_report.json"
+            path.write_text("[]", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "objeto JSON"):
+                load_audit_report(path, returncode=0)
+
+    def test_atomic_json_report_write_preserves_previous_file_on_replace_failure(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "audit_report.json"
+            path.write_text('{"previous": true}', encoding="utf-8")
+            original_replace = audit.os.replace
+
+            def fail_replace(source, target):
+                raise PermissionError("temporary lock")
+
+            audit.os.replace = fail_replace
+            try:
+                with self.assertRaises(PermissionError):
+                    audit._write_json_report(path, {"new": True})
+            finally:
+                audit.os.replace = original_replace
+
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"previous": True})
+            self.assertEqual(list(Path(temp).glob(".audit_report.json.*.tmp")), [])
