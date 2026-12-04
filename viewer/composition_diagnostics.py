@@ -6,7 +6,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from viewer.partitioned_artifacts import iter_partitioned_raw_jsonl_lines
-from typing import Any, Iterator
+from typing import Any, Iterable, Iterator
 
 
 def iter_diagnostic_jsonl(
