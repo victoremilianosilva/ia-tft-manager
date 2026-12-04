@@ -12,7 +12,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from viewer.partitioned_artifacts import iter_partitioned_raw_jsonl_lines
-from typing import Any, Iterator
+from typing import Any, Iterable, Iterator
 
 
 def iter_direction_pivot_jsonl(
@@ -63,7 +63,7 @@ def _version(value: Any) -> int | None:
         return None
 
 
-def audit_direction_pivot_records(records: list[dict[str, Any]], errors: list[str] | None = None) -> dict[str, Any]:
+def audit_direction_pivot_records(records: Iterable[dict[str, Any]], errors: list[str] | None = None) -> dict[str, Any]:
     phase_counts: Counter[str] = Counter()
     pivot_counts: Counter[str] = Counter()
     carry_gate_counts: Counter[str] = Counter()
@@ -79,8 +79,10 @@ def audit_direction_pivot_records(records: list[dict[str, Any]], errors: list[st
     transitions: list[dict[str, Any]] = []
     sequence_by_player: dict[str, list[int]] = defaultdict(list)
     sequence_values: list[int] = []
+    record_count = 0
 
     for record in records:
+        record_count += 1
         player = str(record.get("player_id", "unknown"))
         round_id = record.get("round")
         phase = str(record.get("phase") or "UNKNOWN").upper()
@@ -261,7 +263,7 @@ def audit_direction_pivot_records(records: list[dict[str, Any]], errors: list[st
             "confirmed_transitions": value["confirmed_transitions"],
         }
     return {
-        "record_count": len(records),
+        "record_count": record_count,
         "parse_errors": list(errors or []),
         "phase_counts": dict(phase_counts),
         "pivot_status_counts": dict(pivot_counts),
