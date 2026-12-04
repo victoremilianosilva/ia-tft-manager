@@ -2588,14 +2588,29 @@ def markdown_full_report(report: dict) -> str:
         "",
     ]
 
-    decisions = {}
+    # Keep the issue-to-decision lookup on disk. A Python dict duplicated
+    # every large decision payload while the replayable timeline was already
+    # available in SQLite-backed storage.
+    decision_lookup = sqlite3.connect("")
+    decision_lookup.execute("PRAGMA temp_store=FILE")
+    decision_lookup.execute(
+        "CREATE TABLE decisions (identity_key TEXT PRIMARY KEY, payload TEXT NOT NULL) WITHOUT ROWID"
+    )
     for decision in report.get("decision_timeline", []):
         key = (
             str(decision.get("player")),
             str(decision.get("round")),
             decision.get("step"),
         )
-        decisions[key] = decision
+        decision_lookup.execute(
+            "INSERT INTO decisions(identity_key, payload) VALUES (?, ?) "
+            "ON CONFLICT(identity_key) DO UPDATE SET payload=excluded.payload",
+            (
+                json.dumps(key, ensure_ascii=False, separators=(",", ":"), default=str),
+                json.dumps(decision, ensure_ascii=False, separators=(",", ":"), default=str),
+            ),
+        )
+    decision_lookup.commit()
 
     def compact(value, limit=5):
         if value is None:
@@ -2620,7 +2635,11 @@ def markdown_full_report(report: dict) -> str:
                 str(issue.get("round")),
                 issue.get("step"),
             )
-            decision = decisions.get(key, {})
+            decision_row = decision_lookup.execute(
+                "SELECT payload FROM decisions WHERE identity_key=?",
+                (json.dumps(key, ensure_ascii=False, separators=(",", ":"), default=str),),
+            ).fetchone()
+            decision = json.loads(decision_row[0]) if decision_row else {}
             context = decision.get("decision_context") or {}
             legal = decision.get("legal_action_audit") or {}
             rewards = decision.get("reward_components") or {}
@@ -2670,6 +2689,7 @@ def markdown_full_report(report: dict) -> str:
         "- Campos ausentes são exibidos como “—”; não são inferidos como zero.",
         "",
     ]
+    decision_lookup.close()
     return "\n".join(lines)
 
 
