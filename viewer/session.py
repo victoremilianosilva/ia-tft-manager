@@ -20,7 +20,7 @@ from cpp_lobby_env import CppTFTLobbyWrapper
 from viewer.player_logs import PlayerJsonLogWriter, _jsonable
 from viewer.partitioned_artifacts import (
     PartitionedJsonlWriter, read_partitioned_text, read_partitioned_json_document,
-    write_session_artifact_manifest,
+    write_session_artifact_manifest, finalize_partitioned_raw_jsonl,
 )
 from checkpoint_contract import (
     validate_checkpoint_lineage_contract,
@@ -339,6 +339,68 @@ class ViewerSession:
         self._round_action_counts = [0] * 8
         self._non_improving_movement_streak = [0] * 8
         self._backline_fallback_checked = False
+        self._termination_recorded = False
+        self._termination_status = "not_started"
+
+    def _record_termination(self, status: str, reason: str, error: Exception | None = None):
+        """Persist the last observed session state without inventing match results."""
+        if self._termination_recorded or self._session_dir is None:
+            return
+        if status not in {"completed", "interrupted", "failed"}:
+            raise ValueError(f"Estado terminal inválido: {status}")
+        if status == "completed" and reason != "engine_finished":
+            raise ValueError("Somente a confirmação do Engine pode concluir uma partida.")
+        try:
+            snapshot = self._snapshot_for_event() if self.started else {}
+        except Exception:
+            # Preserve the last state already observed by the Viewer; never let
+            # a secondary snapshot failure hide the original engine exception.
+            snapshot = {
+                "public_state": self.public_state,
+                "audit_snapshot": self.audit_snapshot,
+            }
+        players = (
+            snapshot.get("players")
+            if isinstance(snapshot, dict) and isinstance(snapshot.get("players"), list)
+            else self.public_state.get("players", [])
+        )
+        alive_player_ids = [
+            int(player["player_id"])
+            for player in players
+            if isinstance(player, dict) and player.get("alive") is True
+            and isinstance(player.get("player_id"), int)
+        ]
+        terminal = {
+            "termination_status": status,
+            "termination_reason": reason,
+            "termination_timestamp": datetime.now(timezone.utc).isoformat(),
+            "last_round": self.public_state.get("round"),
+            "last_stage": self.public_state.get("stage"),
+            "last_step": int(self.step_count),
+            "alive_player_ids": alive_player_ids,
+            "last_state": snapshot,
+        }
+        if error is not None:
+            terminal["error"] = {
+                "type": type(error).__name__,
+                "message": str(error),
+            }
+        if self._metadata_path is not None and self._metadata_path.is_file():
+            metadata = json.loads(self._metadata_path.read_text(encoding="utf-8"))
+            metadata.update(terminal)
+            temporary = self._metadata_path.with_name(self._metadata_path.name + ".tmp")
+            temporary.write_text(
+                json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+            os.replace(temporary, self._metadata_path)
+        self._termination_recorded = True
+        self._termination_status = status
+        try:
+            self._emit("session_terminated", terminal)
+        except Exception:
+            # The metadata file is the durable termination record; a secondary
+            # event-stream write failure must not replace the engine failure.
+            pass
 
     def load_checkpoint(self, checkpoint: str | Path, seed: int, deterministic: bool,
                         output_dir: str | Path, record: bool = True):
@@ -347,7 +409,7 @@ class ViewerSession:
             raise FileNotFoundError(f"Checkpoint não encontrado: {path}")
         if not CATALOG.is_file():
             raise FileNotFoundError(f"Catálogo de unidades não encontrado: {CATALOG}")
-        self.close()
+        self.close(reason="session_replaced")
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         payload = torch.load(path, map_location="cpu", weights_only=False)
         if not isinstance(payload, dict):
@@ -423,6 +485,8 @@ class ViewerSession:
         self.started = True
         self.finished = False
         self.step_count = 0
+        self._termination_recorded = False
+        self._termination_status = "running"
         self.last_actions = [[6, 0, 0, 0, 0, 0] for _ in range(8)]
         self.last_policy = [{} for _ in range(8)]
         self.last_rewards = np.zeros(8, dtype=np.float32)
@@ -450,6 +514,13 @@ class ViewerSession:
                 "deterministic": bool(deterministic),
                 "engine": "cpp",
                 "created_at": datetime.now(timezone.utc).isoformat(),
+                "termination_status": "running",
+                "termination_reason": None,
+                "termination_timestamp": None,
+                "last_round": int(self.public_state.get("round", 1) or 1),
+                "last_stage": int(self.public_state.get("stage", 1) or 1),
+                "last_step": 0,
+                "last_state": self._snapshot_for_event(),
                 "policy_class": "TFTPolicy",
                 "observation_dim": current_obs_dim,
                 "action_dims": list(ACTION_DIMS),
@@ -773,16 +844,26 @@ class ViewerSession:
             "entropy": float(entropy[0].item()),
             "value_estimate": float(value[0].item()),
             "distributions": diagnostics[0],
+            "decision_sequence": snapshot.get("decision_sequence"),
+            "player_decision_sequence": player_sequences[player_id],
+            "engine_match_id": snapshot.get("episode_id"),
         }
+        viewer_players = self.audit_snapshot.get("players", []) if isinstance(self.audit_snapshot, dict) else []
+        viewer_only_player_context = next(
+            (
+                player for player in viewer_players
+                if isinstance(player, dict) and int(player.get("player_id", -1)) == player_id
+            ),
+            None,
+        )
+        shadow_composition = (
+            viewer_only_player_context.get("shadow_composition")
+            if isinstance(viewer_only_player_context, Mapping) else None
+        )
+        if isinstance(shadow_composition, Mapping):
+            diag["composition_id"] = shadow_composition.get("composition_id")
+            diag["composition_version"] = shadow_composition.get("composition_version")
         if self._decision_context_writer is not None:
-            viewer_players = self.audit_snapshot.get("players", []) if isinstance(self.audit_snapshot, dict) else []
-            viewer_only_player_context = next(
-                (
-                    player for player in viewer_players
-                    if isinstance(player, dict) and int(player.get("player_id", -1)) == player_id
-                ),
-                None,
-            )
             semantic_items = {
                 key: _jsonable(value)
                 for key, value in semantic_state["items"].items()
@@ -815,6 +896,14 @@ class ViewerSession:
                 "player_id": int(player_id),
                 "decision_sequence": snapshot.get("decision_sequence"),
                 "player_decision_sequence": player_sequences[player_id],
+                "composition_id": (
+                    shadow_composition.get("composition_id")
+                    if isinstance(shadow_composition, Mapping) else None
+                ),
+                "composition_version": (
+                    shadow_composition.get("composition_version")
+                    if isinstance(shadow_composition, Mapping) else None
+                ),
                 "episode_id": snapshot.get("episode_id"),
                 "engine_instance_id": snapshot.get("engine_instance_id"),
                 "stage": snapshot.get("stage"),
@@ -981,6 +1070,7 @@ class ViewerSession:
             else 0.0
         )
         fallback_actions: dict[int, list[int]] = {}
+        fallback_diagnostics: dict[int, dict] = {}
         if (
             wall_clock_enabled
             and elapsed >= self.config.backline_fallback_seconds
@@ -1006,10 +1096,17 @@ class ViewerSession:
                     continue
                 fallback_actions[player_id] = fallback
                 actions[player_id] = fallback
+                previous_diagnostic = diagnostics[player_id]
+                fallback_diagnostics[player_id] = previous_diagnostic
                 diagnostics[player_id] = {
                     "action_name": "MOVE_BENCH",
                     "action": fallback,
                     "status": "viewer_backline_fallback_at_5s",
+                    "decision_sequence": previous_diagnostic.get("decision_sequence"),
+                    "player_decision_sequence": previous_diagnostic.get("player_decision_sequence"),
+                    "engine_match_id": previous_diagnostic.get("engine_match_id"),
+                    "composition_id": previous_diagnostic.get("composition_id"),
+                    "composition_version": previous_diagnostic.get("composition_version"),
                 }
                 self._emit("backline_fallback", {
                     "player_id": player_id,
@@ -1021,26 +1118,58 @@ class ViewerSession:
             wall_clock_enabled and elapsed >= self.config.preparation_seconds
         )
         if timer_expired:
-            # The 6-second deadline ends viewer preparation. Preserve any
-            # second-5 fallback move so it executes before combat in this batch.
+            # The 6-second deadline ends viewer preparation. Preserve the
+            # inference identity even when its proposed action is replaced by PASS.
+            previous_diagnostics = diagnostics
             actions = [[6, 0, 0, 0, 0, 0] for _ in range(8)]
             diagnostics = [
-                {"action_name": "PASS", "action": action, "status": "preparation_timeout"}
-                for action in actions
+                {
+                    "action_name": "PASS",
+                    "action": action,
+                    "status": "preparation_timeout",
+                    "decision_sequence": previous_diagnostics[player_id].get("decision_sequence"),
+                    "player_decision_sequence": previous_diagnostics[player_id].get("player_decision_sequence"),
+                    "engine_match_id": previous_diagnostics[player_id].get("engine_match_id"),
+                    "composition_id": previous_diagnostics[player_id].get("composition_id"),
+                    "composition_version": previous_diagnostics[player_id].get("composition_version"),
+                }
+                for player_id, action in enumerate(actions)
             ]
             for player_id, fallback in fallback_actions.items():
                 actions[player_id] = fallback
+                previous_diagnostic = fallback_diagnostics.get(player_id, {})
                 diagnostics[player_id] = {
                     "action_name": "MOVE_BENCH",
                     "action": fallback,
                     "status": "viewer_backline_fallback_at_5s",
+                    "decision_sequence": previous_diagnostic.get("decision_sequence"),
+                    "player_decision_sequence": previous_diagnostic.get("player_decision_sequence"),
+                    "engine_match_id": previous_diagnostic.get("engine_match_id"),
+                    "composition_id": previous_diagnostic.get("composition_id"),
+                    "composition_version": previous_diagnostic.get("composition_version"),
                 }
 
         # One native step is a simultaneous eight-seat lobby step. Only the
         # viewer enables wall-clock waiting; training remains action-count based.
-        obs, rewards, done, info = self.lobby.step(
-            actions, timer_enabled=wall_clock_enabled, timer_expired=timer_expired
-        )
+        try:
+            obs, rewards, done, info = self.lobby.step(
+                actions, timer_enabled=wall_clock_enabled, timer_expired=timer_expired
+            )
+        except Exception as exc:
+            # Cleanup failures must never replace the original native step error.
+            try:
+                self._record_termination("failed", "step_error", exc)
+            except Exception:
+                pass
+            try:
+                self._persist_composition_diagnostics()
+            except Exception:
+                pass
+            try:
+                self._flush_close_log()
+            except Exception:
+                pass
+            raise
         self.obs = obs
         self.last_actions = actions
         self.last_policy = diagnostics
@@ -1070,9 +1199,10 @@ class ViewerSession:
         self.masks = self.lobby.get_action_masks()
         self.public_state = self.lobby.get_public_state()
         self._refresh_audit_snapshot()
+        self.step_count += 1
         self.finished = bool(done or self.public_state.get("finished", False))
         if self.finished:
-            self._flush_close_log()
+            self._record_termination("completed", "engine_finished")
             self._persist_composition_diagnostics()
             # Combat advances the round; the next call starts a fresh 5-second window.
         if any(str(event).strip() == "ROUND_RESOLVED" for event in info.get("events", [])):
@@ -1082,7 +1212,6 @@ class ViewerSession:
             self._round_action_counts = [0] * 8
             self._non_improving_movement_streak = [0] * 8
             self._backline_fallback_checked = False
-        self.step_count += 1
         after = self._snapshot_for_event()
         self._emit("step_completed", {
             "actions_submitted": actions,
@@ -1114,6 +1243,7 @@ class ViewerSession:
                 "winner_id": self.public_state.get("winner_id"),
                 "final_snapshot": after,
             })
+            self._persist_composition_diagnostics()
             self._flush_close_log()
         return after
 
@@ -1125,6 +1255,12 @@ class ViewerSession:
             self._decision_context_writer.close()
             self._decision_context_writer = None
         if self._session_dir is not None:
+            for sidecar_name in ("composition_diagnostics.jsonl", "strategic_direction_pivot.jsonl"):
+                finalize_partitioned_raw_jsonl(
+                    self._session_dir / sidecar_name,
+                    max_bytes=int(os.environ.get("TFT_VIEWER_SHADOW_MAX_BYTES", 2 * 1024 * 1024)),
+                    max_records=int(os.environ.get("TFT_VIEWER_SHADOW_MAX_RECORDS", 2000)),
+                )
             write_session_artifact_manifest(self._session_dir)
 
     def load_replay(self, path: str | Path):
@@ -1194,6 +1330,9 @@ class ViewerSession:
         if seq != sorted(seq) or len(seq) != len(set(seq)):
             raise ValueError("Replay com sequence_id duplicado ou fora de ordem.")
 
+        if self.started and not self.finished and self._session_dir is not None:
+            self._record_termination("interrupted", "replay_loaded")
+        self._persist_composition_diagnostics()
         self._flush_close_log()
         if self.lobby is not None:
             self.lobby.close()
@@ -1219,9 +1358,11 @@ class ViewerSession:
         self.replay_cursor = max(0, min(int(index), len(self.replay_events) - 1))
         return self.replay_events[self.replay_cursor]
 
-    def close(self):
-        self._flush_close_log()
+    def close(self, reason: str = "manual_close"):
+        if self.started and not self.finished and self._session_dir is not None:
+            self._record_termination("interrupted", reason)
         self._persist_composition_diagnostics()
+        self._flush_close_log()
         if self.lobby is not None:
             self.lobby.close()
             self.lobby = None
@@ -1232,6 +1373,8 @@ class ViewerSession:
         self.finished = False
         self._metadata_path = None
         self._session_dir = None
+        self._termination_recorded = False
+        self._termination_status = "not_started"
         self._composition_diagnostics_written = 0
         self._composition_diagnostics_episode_id = None
         self._sequence = 0

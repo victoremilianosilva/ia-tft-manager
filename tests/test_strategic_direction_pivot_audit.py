@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 
+from viewer.partitioned_artifacts import finalize_partitioned_raw_jsonl
+
 from viewer.strategic_direction_pivot_audit import (
     audit_direction_pivot_records,
     format_direction_pivot_audit,
@@ -141,3 +143,17 @@ def test_empty_stream_report_explicitly_marks_instrumentation_gap():
     assert report["data_status"] == "NO_STRATEGIC_CYCLE_RECORDS"
     assert "Não há eventos da máquina unificada" in rendered
     assert "indisponibilidade de dados" in rendered
+
+
+def test_pivot_loader_reads_lossless_partitioned_session_sidecar(tmp_path):
+    path = tmp_path / "strategic_direction_pivot.jsonl"
+    expected = [_record(sequence=1), _record(phase="DIRECTION_REVIEW", sequence=2)]
+    original = "".join(json.dumps(record, ensure_ascii=False) + "\n" for record in expected)
+    path.write_text(original, encoding="utf-8")
+    manifest = finalize_partitioned_raw_jsonl(path, max_bytes=1024, max_records=1)
+
+    records, errors = load_direction_pivot_jsonl(path)
+
+    assert manifest is not None and len(manifest["parts"]) == 2
+    assert records == expected
+    assert errors == []

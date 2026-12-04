@@ -102,6 +102,7 @@ jobs:
           tests/test_viewer_policy_diagnostics.py
           tests/test_viewer_preparation.py
           tests/test_viewer_player_logs.py
+          tests/test_viewer_session_termination.py
           tests/test_viewer_item_and_result_logging.py
           economy_finetuning/tests
           tests/test_training_config.py

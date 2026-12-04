@@ -10,6 +10,8 @@ from __future__ import annotations
 import json
 from collections import Counter, defaultdict
 from pathlib import Path
+
+from viewer.partitioned_artifacts import read_partitioned_raw_jsonl
 from typing import Any
 
 
@@ -17,7 +19,7 @@ def load_direction_pivot_jsonl(path: str | Path) -> tuple[list[dict[str, Any]], 
     records: list[dict[str, Any]] = []
     errors: list[str] = []
     try:
-        source = Path(path).read_text(encoding="utf-8-sig")
+        source = read_partitioned_raw_jsonl(path).decode("utf-8-sig")
     except OSError as exc:
         return [], [f"Não foi possível ler {path}: {exc}"]
     for line_number, line in enumerate(source.splitlines(), 1):

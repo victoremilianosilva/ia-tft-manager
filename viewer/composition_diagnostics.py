@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 from collections import Counter, defaultdict
 from pathlib import Path
+
+from viewer.partitioned_artifacts import read_partitioned_raw_jsonl
 from typing import Any
 
 
@@ -22,7 +24,7 @@ def load_diagnostic_jsonl(path: str | Path) -> tuple[list[dict[str, Any]], list[
     The recovery happens only between decoded JSON values, so escaped newlines
     inside JSON strings are preserved.
     """
-    source = Path(path).read_text(encoding="utf-8-sig")
+    source = read_partitioned_raw_jsonl(path).decode("utf-8-sig")
     records: list[dict[str, Any]] = []
     errors: list[str] = []
     decoder = json.JSONDecoder()

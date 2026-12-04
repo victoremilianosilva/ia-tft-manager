@@ -135,20 +135,27 @@ def _shadow(event: dict) -> dict | None:
 
 
 def _economic_controller_available(event: dict, composition: dict | None = None) -> bool:
-    payload = event.get("economic_diagnostics")
-    if isinstance(payload, dict) and payload:
-        return True
+    """Detect controller execution evidence, not generic action economy telemetry."""
     for state in (event.get("state_after"), event.get("state_before")):
-        if isinstance(state, dict) and any(k in state for k in ("economic_controller", "economic_decision", "economic_diagnostics")):
+        if not isinstance(state, dict):
+            continue
+        legacy = state.get("shadow_planning") or {}
+        if isinstance(legacy, dict) and legacy.get("economic_posture_name") is not None:
+            return True
+        controller = state.get("economic_controller") or state.get("economic_decision")
+        if isinstance(controller, dict) and controller:
             return True
     if composition:
         bridge = composition.get("context_bridge") or {}
         recommended = bridge.get("recommended") or {} if isinstance(bridge, dict) else {}
         posture = recommended.get("economic_posture") or {} if isinstance(recommended, dict) else {}
-        if not isinstance(posture, dict):
-            posture = {}
-        quality = str(posture.get("quality") or "").lower()
-        return posture.get("value") is not None and quality in ("valid", "partial")
+        if isinstance(posture, dict):
+            # The source is emitted even when evidence is insufficient and value=null.
+            if posture.get("source") == "EconomicController":
+                return True
+            quality = str(posture.get("quality") or "").lower()
+            if posture.get("value") is not None and quality in ("valid", "partial"):
+                return True
     return False
 
 
@@ -199,9 +206,23 @@ def build_integrated_audit_index(
     composition_errors: list[str] | None = None,
     *,
     match_id: str | None = None,
+    session_metadata: dict | None = None,
 ) -> dict:
     """Correlate only by explicit session/player/round identity; never infer missing data."""
     errors = list(composition_errors or [])
+    metadata = session_metadata if isinstance(session_metadata, dict) else {}
+    termination_status = metadata.get("termination_status", "unknown")
+    if termination_status not in {"unknown", "running", "completed", "interrupted", "failed"}:
+        termination_status = "invalid"
+    termination = {
+        "status": termination_status,
+        "reason": metadata.get("termination_reason"),
+        "timestamp": metadata.get("termination_timestamp"),
+        "last_round": metadata.get("last_round"),
+        "last_stage": metadata.get("last_stage"),
+        "last_step": metadata.get("last_step"),
+        "alive_player_ids": metadata.get("alive_player_ids"),
+    }
     groups: dict[tuple, dict] = {}
     player_decisions: dict[tuple[str | None, int, int], list[dict]] = defaultdict(list)
     player_compositions: dict[tuple[str, int, int], list[dict]] = defaultdict(list)
@@ -548,7 +569,10 @@ def build_integrated_audit_index(
         # This is the Action Evaluator recommendation embedded in the exact PPO
         # decision event. It is a separate comparison track, not a substitute
         # for the baseline/contextual snapshot tracks below.
-        "shadow_action_evaluator": {"compared": 0, "matches": 0, "divergences": 0, "unavailable": 0},
+        "shadow_action_evaluator": {
+            "compared": 0, "matches": 0, "divergences": 0, "unavailable": 0,
+            "legacy_schema_skipped": 0,
+        },
         "method": "baseline/contextual: nearest timestamp within same player/round and at most 30 seconds; otherwise unavailable",
         "shadow_action_evaluator_method": "recommendation embedded in the exact same PPO decision event",
         "policy_action_is_not_ground_truth": True,
@@ -562,12 +586,20 @@ def build_integrated_audit_index(
     # Compare the recommendation embedded in each PPO decision first. Unlike
     # Composition Intelligence snapshots, this recommendation belongs to the
     # exact same event, so no timestamp or composition-version join is needed.
+    legacy_action_evaluator_active = any(
+        (_shadow(event) or {}).get("action_recommendation_name") is not None
+        or (event.get("strategic_planner") or {}).get("action_recommendation_name") is not None
+        for events in player_decisions.values() for event in events
+    )
     for (_event_match, pid, rnd), events in player_decisions.items():
         for event in events:
             source = "shadow_action_evaluator"
-            shadow = event.get("strategic_planner") or {}
+            shadow = event.get("strategic_planner") or _shadow(event) or {}
             ppo_semantic = event.get("semantic_normalization") or normalize_ppo_action(event.get("action"))
             raw_recommendation = shadow.get("action_recommendation_name")
+            if raw_recommendation is None and not legacy_action_evaluator_active:
+                comparison[source]["legacy_schema_skipped"] += 1
+                continue
             evaluator_semantic = normalize_evaluator_action(raw_recommendation)
             classification = classify_semantic_pair(ppo_semantic, evaluator_semantic)
             if classification == "not_comparable":
@@ -740,6 +772,7 @@ def build_integrated_audit_index(
     return {
         "schema_version": INDEX_SCHEMA_VERSION,
         "match_id": match_id,
+        "termination": termination,
         "group_count": len(index_groups),
         "players": players,
         "groups": index_groups,
@@ -779,6 +812,766 @@ def build_integrated_audit_index(
     }
 
 
+
+def build_action_evaluator_decision_audit(
+    decision_context_records: list[dict],
+    decision_timeline: list[dict],
+    *,
+    match_id: str | None = None,
+) -> dict:
+    """Reconcile evaluator evidence using exact match/player/round/sequence/composition identity.
+
+    A context is never attached to a nearby action. The native per-player
+    decision sequence indexes the action, then engine match and global decision
+    sequence are cross-checked against the original policy context. Mismatches
+    or absent identities remain explicitly unavailable.
+    """
+    actions_by_identity: dict[tuple[str | None, int, int, int], list[dict]] = defaultdict(list)
+    action_events = [event for event in (decision_timeline or []) if isinstance(event, dict)]
+    unindexed_actions = []
+    for event in action_events:
+        pid = _player_id(event.get("player_id", event.get("player")))
+        rnd = _round(event.get("round"))
+        player_sequence = event.get("player_decision_sequence")
+        event_match = event.get("match_id") or match_id
+        if pid is None or rnd is None or not isinstance(player_sequence, int) or event_match is None:
+            unindexed_actions.append(event)
+            continue
+        actions_by_identity[(event_match, pid, rnd, player_sequence)].append(event)
+
+    context_key_counts: Counter[tuple[str | None, int, int, int]] = Counter()
+    for context in decision_context_records or []:
+        if not isinstance(context, dict):
+            continue
+        pid = _player_id(context.get("player_id"))
+        rnd = _round(context.get("round"))
+        player_sequence = context.get("player_decision_sequence")
+        context_match = context.get("match_id") or match_id
+        if context_match is not None and pid is not None and rnd is not None and isinstance(player_sequence, int):
+            context_key_counts[(context_match, pid, rnd, player_sequence)] += 1
+    context_keys = set(context_key_counts)
+
+    records = []
+    matched_action_keys = set()
+    status_counts: Counter[str] = Counter()
+    reason_counts: Counter[str] = Counter()
+    reconciliation = Counter({
+        "context_identity_unavailable": 0,
+        "ambiguous_context_identity": 0,
+        "ambiguous_action_identity": 0,
+        "action_context_identity_mismatch": 0,
+        "action_context_identity_unavailable": 0,
+        "inference_without_action": 0,
+        "matched_context_action": 0,
+        "evaluator_available_for_action": 0,
+        "action_without_context": 0,
+        "action_identity_unavailable": 0,
+        "forced_or_fallback_actions": 0,
+        "forced_or_fallback_without_context": 0,
+        "policy_actions": 0,
+        "policy_action_without_context": 0,
+        "action_source_unavailable": 0,
+        "action_without_context_source_unknown": 0,
+    })
+    identity_mismatches = []
+    identity_mismatch_total = 0
+    for context in decision_context_records or []:
+        if not isinstance(context, dict):
+            continue
+        context_match = context.get("match_id") or match_id
+        pid = _player_id(context.get("player_id"))
+        rnd = _round(context.get("round"))
+        player_sequence = context.get("player_decision_sequence")
+        if context_match is None or pid is None or rnd is None or not isinstance(player_sequence, int):
+            reconciliation["context_identity_unavailable"] += 1
+            status_counts["unavailable"] += 1
+            reason_counts["decision_identity_unavailable"] += 1
+            continue
+        key = (context_match, pid, rnd, player_sequence)
+        matches = actions_by_identity.get(key, [])
+        evaluator = context.get("shadow_evaluator_at_decision")
+        if not isinstance(evaluator, dict):
+            evaluator = {"status": "unavailable", "reason": "evaluator_context_missing"}
+        status = str(evaluator.get("status") or "unavailable")
+        if status not in {"available", "stale", "unavailable"}:
+            status = "unavailable"
+        reason = evaluator.get("stale_reason") or evaluator.get("reason")
+        diagnostic = evaluator.get("diagnostic_identity")
+        identity = evaluator.get("evaluator_identity")
+        identity_valid = False
+        if status == "available":
+            if isinstance(diagnostic, dict) and isinstance(identity, dict):
+                pairs = (
+                    (identity.get("match_id"), diagnostic.get("engine_match_id")),
+                    (identity.get("player_id"), diagnostic.get("player_id")),
+                    (identity.get("round"), diagnostic.get("round")),
+                    (identity.get("sequence"), diagnostic.get("sequence")),
+                    (identity.get("composition_id"), diagnostic.get("composition_id")),
+                    (identity.get("composition_version"), diagnostic.get("composition_version")),
+                )
+                identity_valid = all(left is not None and right is not None and str(left) == str(right)
+                                     for left, right in pairs)
+            if not identity_valid:
+                identity_mismatch_total += 1
+                status = "unavailable"
+                reason = "evaluator_identity_missing_or_mismatched"
+                if len(identity_mismatches) < 100:
+                    identity_mismatches.append({
+                        "match_id": context_match, "player_id": pid, "round": rnd,
+                        "player_decision_sequence": player_sequence,
+                        "diagnostic_identity": diagnostic, "evaluator_identity": identity,
+                    })
+        action_candidate = matches[0] if len(matches) == 1 else None
+        action = None
+        action_match_status = "unavailable"
+        if context_key_counts.get(key, 0) > 1:
+            reconciliation["ambiguous_context_identity"] += 1
+            action_candidate = None
+            action_match_status = "ambiguous_context"
+        elif len(matches) > 1:
+            action_match_status = "ambiguous"
+            reconciliation["ambiguous_action_identity"] += 1
+        elif action_candidate is None:
+            reconciliation["inference_without_action"] += 1
+        else:
+            action_identity_pairs = (
+                (context.get("engine_match_id"), action_candidate.get("engine_match_id")),
+                (context.get("decision_sequence"), action_candidate.get("decision_sequence")),
+                (context.get("player_decision_sequence"), action_candidate.get("player_decision_sequence")),
+                (context.get("composition_id"), action_candidate.get("composition_id")),
+                (context.get("composition_version"), action_candidate.get("composition_version")),
+            )
+            if any(left is None or right is None for left, right in action_identity_pairs):
+                action_match_status = "identity_unavailable"
+                reconciliation["action_context_identity_unavailable"] += 1
+            elif all(str(left) == str(right) for left, right in action_identity_pairs):
+                action = action_candidate
+                action_match_status = "matched"
+                matched_action_keys.add(key)
+                reconciliation["matched_context_action"] += 1
+            else:
+                identity_mismatch_total += 1
+                action_match_status = "identity_mismatch"
+                reconciliation["action_context_identity_mismatch"] += 1
+                if len(identity_mismatches) < 100:
+                    identity_mismatches.append({
+                        "match_id": context_match, "player_id": pid, "round": rnd,
+                        "player_decision_sequence": player_sequence,
+                        "action_identity": {
+                            "engine_match_id": action_candidate.get("engine_match_id"),
+                            "decision_sequence": action_candidate.get("decision_sequence"),
+                            "player_decision_sequence": action_candidate.get("player_decision_sequence"),
+                            "composition_id": action_candidate.get("composition_id"),
+                            "composition_version": action_candidate.get("composition_version"),
+                        },
+                        "context_identity": {
+                            "engine_match_id": context.get("engine_match_id"),
+                            "decision_sequence": context.get("decision_sequence"),
+                            "player_decision_sequence": context.get("player_decision_sequence"),
+                            "composition_id": context.get("composition_id"),
+                            "composition_version": context.get("composition_version"),
+                        },
+                    })
+        action_for_record = action or action_candidate
+        if action is not None and status == "available":
+            reconciliation["evaluator_available_for_action"] += 1
+        status_counts[status] += 1
+        if reason:
+            reason_counts[str(reason)] += 1
+        comparison = evaluator.get("comparison") if isinstance(evaluator.get("comparison"), dict) else {}
+        contextual = evaluator.get("contextual_evaluator") if isinstance(evaluator.get("contextual_evaluator"), dict) else {}
+        baseline = evaluator.get("baseline_evaluator") if isinstance(evaluator.get("baseline_evaluator"), dict) else {}
+        records.append({
+            "match_id": context_match,
+            "player_id": pid,
+            "round": rnd,
+            "player_decision_sequence": player_sequence,
+            "action_step": action_for_record.get("step") if action_for_record else None,
+            "action_player_decision_sequence": (
+                action_for_record.get("player_decision_sequence") if action_for_record else None
+            ),
+            "action_decision_sequence": (
+                action_for_record.get("decision_sequence") if action_for_record else None
+            ),
+            "action_engine_match_id": (
+                action_for_record.get("engine_match_id") if action_for_record else None
+            ),
+            "action_composition_id": (
+                action_for_record.get("composition_id") if action_for_record else None
+            ),
+            "action_composition_version": (
+                action_for_record.get("composition_version") if action_for_record else None
+            ),
+            "action_name": action_for_record.get("action_name") if action_for_record else None,
+            "action_source": (
+                ((action_for_record.get("legal_action_audit") or {}).get("action_source"))
+                if action_for_record else None
+            ),
+            "action_match_status": action_match_status,
+            "evaluator_status": status,
+            "evaluator_reason": reason,
+            "evaluator_identity": identity,
+            "diagnostic_identity": diagnostic,
+            "baseline": baseline,
+            "contextual": contextual,
+            "candidate_generation": evaluator.get("candidate_generation"),
+            "comparison": comparison,
+            "strategic_positioning": evaluator.get("strategic_positioning"),
+            "native_action_resolution": evaluator.get("native_action_resolution"),
+            "shadow_auxiliary_supervision": context.get("shadow_auxiliary_supervision"),
+            "correlation_semantics": "exact_match_match_player_round_player_decision_sequence_composition_identity",
+        })
+
+    action_count = len(action_events)
+    matched_action_count = len(matched_action_keys)
+    reconciliation["action_without_context"] = sum(
+        1 for event in action_events
+        if (
+            (event.get("match_id") or match_id),
+            _player_id(event.get("player_id", event.get("player"))),
+            _round(event.get("round")),
+            event.get("player_decision_sequence"),
+        ) not in context_keys
+    )
+    reconciliation["action_identity_unavailable"] = len(unindexed_actions)
+    for event in action_events:
+        pid = _player_id(event.get("player_id", event.get("player")))
+        rnd = _round(event.get("round"))
+        player_sequence = event.get("player_decision_sequence")
+        event_match = event.get("match_id") or match_id
+        key = (
+            (event_match, pid, rnd, player_sequence)
+            if pid is not None and rnd is not None
+            and isinstance(player_sequence, int) and event_match is not None
+            else None
+        )
+        legal = event.get("legal_action_audit") or {}
+        source = legal.get("action_source") if isinstance(legal, dict) else None
+        if source == "forced_or_fallback":
+            reconciliation["forced_or_fallback_actions"] += 1
+            if key not in context_keys:
+                reconciliation["forced_or_fallback_without_context"] += 1
+        elif source == "policy":
+            reconciliation["policy_actions"] += 1
+            if key not in context_keys:
+                reconciliation["policy_action_without_context"] += 1
+        else:
+            reconciliation["action_source_unavailable"] += 1
+            if key not in context_keys:
+                reconciliation["action_without_context_source_unknown"] += 1
+    return {
+        "schema_version": 1,
+        "match_id": match_id,
+        "decision_context_count": len(decision_context_records or []),
+        "ppo_action_count": action_count,
+        "matched_action_count": matched_action_count,
+        "evaluator_status_counts": dict(status_counts),
+        "evaluator_reason_counts": dict(reason_counts),
+        "reconciliation": dict(reconciliation),
+        "identity_mismatch_count": identity_mismatch_total,
+        "identity_mismatches": identity_mismatches,
+        "records": records,
+        "limitations": [
+            "A correlação só é aceita quando match/player/round/player_decision_sequence, engine decision_sequence e composição/version coincidem exatamente.",
+            "Contextos sem ação, ações sem contexto e identidades ambíguas permanecem separados.",
+            "Recomendação Shadow é evidência diagnóstica, não ground truth nem substituto da ação PPO.",
+        ],
+    }
+
+
+
+def build_economic_controller_decision_audit(
+    decision_audit: dict,
+    composition_records: list[dict],
+) -> dict:
+    """Report Economic Controller evidence from exact native decision identities.
+
+    Decision-time evaluator envelopes are primary. Composition diagnostics enrich
+    them only when match/player/round/engine-sequence/composition/version all match.
+    No timestamp or nearest-snapshot fallback is permitted.
+    """
+    posture_names = {
+        0: "ACCUMULATE_RESOURCES",
+        1: "PRESERVE_WIN_STREAK",
+        2: "PRESERVE_LOSS_STREAK",
+        3: "INVEST_EXPERIENCE",
+        4: "ROLL_FOR_UPGRADES",
+        5: "STABILIZE_BOARD",
+        6: "EMERGENCY_INVESTMENT",
+    }
+
+    def identity_key(engine_match, player, round_value, sequence, composition, version):
+        # Composition diagnostics are session-scoped inputs; their match_id is
+        # the native engine match id, not the Viewer session UUID.
+        values = (engine_match, player, round_value, sequence, composition, version)
+        if any(value is None for value in values):
+            return None
+        return tuple(str(value) for value in values)
+
+    composition_by_identity: dict[tuple, list[dict]] = defaultdict(list)
+    for source in composition_records or []:
+        if not isinstance(source, dict):
+            continue
+        correlation = source.get("correlation") if isinstance(source.get("correlation"), dict) else {}
+        key = identity_key(
+            source.get("engine_match_id") or source.get("match_id") or correlation.get("engine_match_id"),
+            source.get("player_id", correlation.get("player_id")),
+            source.get("round", correlation.get("round")),
+            source.get("sequence", correlation.get("sequence")),
+            source.get("composition_id"),
+            source.get("composition_version"),
+        )
+        if key is not None:
+            composition_by_identity[key].append(source)
+
+    records = []
+    status_counts: Counter[str] = Counter()
+    correlated_status_counts: Counter[str] = Counter()
+    execution_evidence_counts: Counter[str] = Counter()
+    posture_counts: Counter[str] = Counter()
+    for decision in decision_audit.get("records", []):
+        if not isinstance(decision, dict):
+            continue
+        diagnostic = decision.get("diagnostic_identity")
+        diagnostic = diagnostic if isinstance(diagnostic, dict) else {}
+        key = identity_key(
+            diagnostic.get("engine_match_id"),
+            decision.get("player_id"),
+            decision.get("round"),
+            diagnostic.get("sequence"),
+            diagnostic.get("composition_id"),
+            diagnostic.get("composition_version"),
+        )
+        composition_matches = composition_by_identity.get(key, []) if key is not None else []
+        composition_record = composition_matches[0] if len(composition_matches) == 1 else None
+        composition_identity_status = (
+            "matched" if len(composition_matches) == 1
+            else "ambiguous" if len(composition_matches) > 1
+            else "unavailable" if key is None
+            else "not_found"
+        )
+        bridge = (
+            composition_record.get("context_bridge")
+            if composition_record and isinstance(composition_record.get("context_bridge"), dict)
+            else {}
+        )
+        bridge_metadata = bridge.get("metadata") if isinstance(bridge.get("metadata"), dict) else {}
+        recommended = bridge.get("recommended") if isinstance(bridge.get("recommended"), dict) else {}
+        bridge_posture = (
+            recommended.get("economic_posture")
+            if isinstance(recommended.get("economic_posture"), dict) else {}
+        )
+        bridge_confidence = (
+            recommended.get("economic_confidence")
+            if isinstance(recommended.get("economic_confidence"), dict) else {}
+        )
+
+        contextual = decision.get("contextual") if isinstance(decision.get("contextual"), dict) else {}
+        economic = contextual.get("economic_context") if isinstance(contextual.get("economic_context"), dict) else {}
+        evidence_consumed = contextual.get("evidence_consumed") if isinstance(contextual.get("evidence_consumed"), dict) else {}
+        evidence_rejected = contextual.get("evidence_rejected")
+        evidence_rejected = evidence_rejected if isinstance(evidence_rejected, list) else []
+        evidence_invalid = economic.get("evidence_invalid")
+        evidence_invalid = evidence_invalid if isinstance(evidence_invalid, list) else []
+
+        economic_rejections = [
+            str(item) for item in evidence_rejected
+            if str(item).startswith(("EconomicController:", "PlannerEvidenceSnapshot:"))
+        ]
+        execution_evidence = []
+        if bridge_posture.get("source") == "EconomicController":
+            execution_evidence.append("context_bridge.recommended.economic_posture.source")
+        if evidence_consumed.get("economy") is True:
+            execution_evidence.append("contextual_evaluator.evidence_consumed.economy")
+        if economic_rejections:
+            execution_evidence.append("contextual_evaluator.economic_evidence_rejection")
+        controller_executed = bool(execution_evidence)
+        evidence_accepted = evidence_consumed.get("economy")
+        bridge_quality = str(bridge_metadata.get("quality") or "").lower()
+        posture_quality = str(bridge_posture.get("quality") or "").lower()
+        evaluator_status = str(decision.get("evaluator_status") or "unavailable").lower()
+        economic_rejected_text = " ".join(item.lower() for item in economic_rejections)
+        is_stale = (
+            evaluator_status == "stale"
+            or bool(composition_record and composition_record.get("stale"))
+            or bridge_quality == "stale"
+            or posture_quality == "stale"
+            or "stale" in economic_rejected_text
+        )
+        is_invalid = (
+            bridge_quality == "incompatible"
+            or posture_quality == "incompatible"
+            or bool(evidence_invalid)
+            or any(token in economic_rejected_text for token in ("identity_mismatch", "invalid", "provenance"))
+        )
+
+        posture_value = bridge_posture.get("value")
+        posture_available = (
+            economic.get("posture_available") is True
+            or (posture_value is not None and posture_quality in {"valid", "partial"})
+        )
+        posture = posture_value if posture_available else None
+        if posture is None and posture_available and economic.get("posture") is not None:
+            try:
+                posture = posture_names.get(int(economic.get("posture")), str(economic.get("posture")))
+            except (TypeError, ValueError):
+                posture = str(economic.get("posture"))
+        posture_reason = bridge_posture.get("reason") or economic.get("reason")
+        if is_stale:
+            status = "stale"
+        elif is_invalid:
+            status = "invalid"
+        elif not controller_executed:
+            status = "not_evaluated"
+        elif posture_available:
+            status = "available"
+        elif (
+            evidence_accepted is True
+            or posture_reason == "economic_decision_insufficient_evidence"
+            or (economic and economic.get("posture_available") is False)
+        ):
+            status = "insufficient_evidence"
+        else:
+            status = "not_evaluated"
+
+        confidence = None
+        if economic.get("confidence_available") is True:
+            confidence = economic.get("confidence_not_probability")
+        elif bridge_confidence.get("value") is not None:
+            confidence = bridge_confidence.get("value")
+        confidence_origin = bridge_confidence.get("origin")
+        confidence_quality = bridge_confidence.get("quality")
+        posture_origin = bridge_posture.get("origin") or (
+            "EconomicController" if posture_available else None
+        )
+        if not posture_quality and posture_available:
+            posture_quality = "available"
+        pressure = {}
+        for name in ("survival", "board", "economy"):
+            if economic.get(f"{name}_pressure_available") is True:
+                pressure[name] = economic.get(f"{name}_pressure")
+        if not pressure:
+            for name, key_name in (
+                ("survival", "survival_pressure"),
+                ("board", "board_pressure"),
+                ("economy", "economy_pressure"),
+            ):
+                candidate = recommended.get(
+                    "economic_" + ("confidence" if name == "confidence" else name + "_pressure")
+                )
+                if isinstance(candidate, dict) and candidate.get("value") is not None:
+                    pressure[name] = candidate.get("value")
+
+        correlated_to_action = decision.get("action_match_status") == "matched"
+        evidence_status = (
+            "accepted" if evidence_accepted is True
+            else "rejected" if economic_rejections
+            else "not_accepted" if controller_executed and evidence_accepted is False
+            else "not_recorded"
+        )
+        record = {
+            "match_id": decision.get("match_id"),
+            "player_id": decision.get("player_id"),
+            "round": decision.get("round"),
+            "step": decision.get("action_step"),
+            "player_decision_sequence": decision.get("player_decision_sequence"),
+            "decision_sequence": decision.get("action_decision_sequence"),
+            "engine_match_id": decision.get("action_engine_match_id") or diagnostic.get("engine_match_id"),
+            "composition_id": diagnostic.get("composition_id"),
+            "composition_version": diagnostic.get("composition_version"),
+            "action_name": decision.get("action_name"),
+            "action_match_status": decision.get("action_match_status"),
+            "correlated_to_action": correlated_to_action,
+            "composition_identity_status": composition_identity_status,
+            "controller_executed": controller_executed,
+            "execution_evidence": execution_evidence,
+            "evidence_accepted": evidence_accepted,
+            "evidence_status": evidence_status,
+            "status": status,
+            "posture": posture,
+            "posture_available": posture_available,
+            "posture_origin": posture_origin,
+            "posture_quality": posture_quality or None,
+            "posture_reason": posture_reason,
+            "confidence_not_probability": confidence,
+            "confidence_origin": confidence_origin,
+            "confidence_quality": confidence_quality,
+            "pressure": pressure,
+            "evidence_used": economic.get("evidence_used") or [],
+            "evidence_missing": economic.get("evidence_missing") or [],
+            "evidence_invalid": evidence_invalid,
+            "evidence_rejected": evidence_rejected,
+            "projected_income": {
+                "available": economic.get("projected_income_available"),
+                "source": economic.get("projected_income_source"),
+                "horizon_rounds": economic.get("projected_income_horizon_rounds"),
+                "uncertainty": economic.get("projected_income_uncertainty"),
+            },
+            "incoming_damage": {
+                "available": economic.get("incoming_damage_available"),
+                "value": economic.get("incoming_damage"),
+                "source": economic.get("incoming_damage_source"),
+                "horizon_rounds": economic.get("combat_horizon_rounds"),
+                "evidence_sequence": economic.get("combat_evidence_sequence"),
+                "uncertainty": economic.get("combat_evidence_uncertainty"),
+            },
+            "elimination_risk": {
+                "available": economic.get("elimination_risk_available"),
+                "value": economic.get("elimination_risk"),
+                "source": economic.get("elimination_risk_source"),
+            },
+            "progression_available": economic.get("progression_available"),
+            "bridge_metadata": bridge_metadata,
+        }
+        records.append(record)
+        status_counts[status] += 1
+        if correlated_to_action:
+            correlated_status_counts[status] += 1
+        if controller_executed:
+            execution_evidence_counts["observed"] += 1
+        else:
+            execution_evidence_counts["not_observed"] += 1
+        if status == "available" and posture is not None:
+            posture_counts[str(posture)] += 1
+
+    identity_unavailable = int(
+        (decision_audit.get("reconciliation") or {}).get("context_identity_unavailable", 0)
+    )
+    if identity_unavailable:
+        status_counts["not_evaluated"] += identity_unavailable
+    decision_context_count = int(decision_audit.get("decision_context_count", len(records)))
+    correlated_action_count = sum(1 for item in records if item["correlated_to_action"])
+    controller_execution_count = sum(1 for item in records if item["controller_executed"])
+    correlated_controller_execution_count = sum(
+        1 for item in records if item["correlated_to_action"] and item["controller_executed"]
+    )
+    available_count = status_counts.get("available", 0)
+    return {
+        "schema_version": 1,
+        "decision_context_count": decision_context_count,
+        "records_with_identity": len(records),
+        "correlated_action_count": correlated_action_count,
+        "composition_identity_matched_count": sum(
+            1 for item in records if item["composition_identity_status"] == "matched"
+        ),
+        "composition_identity_ambiguous_count": sum(
+            1 for item in records if item["composition_identity_status"] == "ambiguous"
+        ),
+        "controller_execution_count": controller_execution_count,
+        "correlated_controller_execution_count": correlated_controller_execution_count,
+        "controller_execution_evidence_counts": dict(execution_evidence_counts),
+        "posture_available_count": available_count,
+        "status_counts": dict(status_counts),
+        "correlated_status_counts": dict(correlated_status_counts),
+        "posture_counts": dict(posture_counts),
+        "execution_rate_over_correlated_actions": (
+            correlated_controller_execution_count / correlated_action_count if correlated_action_count else None
+        ),
+        "availability_rate_over_correlated_actions": (
+            correlated_status_counts.get("available", 0) / correlated_action_count
+            if correlated_action_count else None
+        ),
+        "records": records,
+        "limitations": [
+            "A execução é contabilizada somente quando há evidência explícita no ContextBridge ou no envelope do Contextual Evaluator.",
+            "A disponibilidade da postura não equivale à execução do controller; evidência insuficiente permanece em categoria própria.",
+            "A correlação com a ação PPO exige identidade nativa exata; snapshots de outro instante não são associados.",
+            "Confiança é score não calibrado, não probabilidade. Pressões e projeções são exibidas apenas quando marcadas como disponíveis.",
+            "not_evaluated significa ausência de evidência de execução no artefato, não prova de que o código não foi chamado.",
+        ],
+    }
+
+
+def format_economic_controller_decision_audit(audit: dict) -> str:
+    lines = [
+        "# Economic Controller — auditoria por decisão",
+        "",
+        f"- Schema: v{audit.get('schema_version')}",
+        f"- Contextos de decisão: {audit.get('decision_context_count', 0)}",
+        f"- Contextos com identidade analisável: {audit.get('records_with_identity', 0)}",
+        f"- Decisões correlacionadas a uma ação PPO por identidade exata: {audit.get('correlated_action_count', 0)}",
+        f"- Snapshots de Composition Diagnostics com identidade exata: {audit.get('composition_identity_matched_count', 0)}",
+        f"- Execuções observadas do controller: {audit.get('controller_execution_count', 0)}",
+        f"- Execuções em decisões correlacionadas: {audit.get('correlated_controller_execution_count', 0)} / {audit.get('correlated_action_count', 0)}",
+        f"- Posturas disponíveis: {audit.get('posture_available_count', 0)}",
+        f"- Posturas disponíveis em decisões correlacionadas: {(audit.get('correlated_status_counts') or {}).get('available', 0)} / {audit.get('correlated_action_count', 0)}",
+        f"- Taxa de execução sobre ações correlacionadas: {audit.get('execution_rate_over_correlated_actions') if audit.get('execution_rate_over_correlated_actions') is not None else 'indisponível'}",
+        f"- Disponibilidade da postura sobre ações correlacionadas: {audit.get('availability_rate_over_correlated_actions') if audit.get('availability_rate_over_correlated_actions') is not None else 'indisponível'}",
+        "",
+        "## Estados por decisão",
+        "",
+        "| Estado | Todas as decisões | Ações correlacionadas |",
+        "|---|---:|---:|",
+    ]
+    statuses = sorted(set(audit.get("status_counts", {})) | set(audit.get("correlated_status_counts", {})))
+    for status in statuses:
+        lines.append(
+            f"| {status} | {audit['status_counts'].get(status, 0)} | "
+            f"{audit['correlated_status_counts'].get(status, 0)} |"
+        )
+    lines.extend(["", "## Posturas observadas", ""])
+    if audit.get("posture_counts"):
+        for posture, count in sorted(audit["posture_counts"].items()):
+            lines.append(f"- {posture}: {count}")
+    else:
+        lines.append("Nenhuma postura disponível foi comprovada nos artefatos correlacionados.")
+    lines.extend([
+        "",
+        "## Evidência econômica por decisão",
+        "",
+        "| Jogador | Round | Step | Sequência PPO | Ação | Correlação | Controller | Evidência | Estado | Postura | Confiança (score) | Origem/qualidade | Pressões | Evidência usada | Ausente | Inválida/rejeitada | Motivo |",
+        "|---:|---|---:|---:|---|---|---|---|---|---|---:|---|---|---|---|---|---|",
+    ])
+    for record in audit.get("records", []):
+        evidence_status = record.get("evidence_status") or "not_recorded"
+        lines.append("| " + " | ".join(str(value).replace("|", r"\|").replace("\n", " ") for value in (
+            record.get("player_id", "—"),
+            record.get("round", "—"),
+            record.get("step") if record.get("step") is not None else "—",
+            record.get("player_decision_sequence", "—"),
+            record.get("action_name") or "—",
+            record.get("action_match_status") or "unavailable",
+            "observed" if record.get("controller_executed") else "not_observed",
+            evidence_status,
+            record.get("status"),
+            record.get("posture") or "—",
+            record.get("confidence_not_probability") if record.get("confidence_not_probability") is not None else "—",
+            f"{record.get('posture_origin') or '—'}/{record.get('posture_quality') or '—'}",
+            record.get("pressure") or "—",
+            record.get("evidence_used") or "—",
+            record.get("evidence_missing") or "—",
+            (record.get("evidence_invalid") or []) + (record.get("evidence_rejected") or []) or "—",
+            record.get("posture_reason") or "—",
+        )) + " |")
+    if not audit.get("records"):
+        lines.append("| — | — | — | — | — | — | — | — | not_evaluated | — | — | — | — | — | — | — | Nenhum envelope de decisão disponível |")
+    lines.extend(["", "## Limitações", ""])
+    lines.extend(f"- {item}" for item in audit.get("limitations", []))
+    lines.append("")
+    return "\n".join(lines)
+
+
+
+def format_action_evaluator_decision_audit(audit: dict) -> str:
+    lines = [
+        "# Action Evaluator por decisão PPO",
+        "",
+        f"- Schema: v{audit.get('schema_version')}",
+        f"- Match: {audit.get('match_id') or 'unavailable'}",
+        f"- Contextos de decisão: {audit.get('decision_context_count', 0)}",
+        f"- Ações PPO observadas: {audit.get('ppo_action_count', 0)}",
+        f"- Pares context/action com identidade exata: {audit.get('matched_action_count', 0)}",
+        f"- Mismatches de identidade do evaluator: {audit.get('identity_mismatch_count', 0)}",
+        "",
+        "## Disponibilidade do evaluator",
+        "",
+        "| Estado | Decisões |",
+        "|---|---:|",
+    ]
+    for status, count in sorted((audit.get("evaluator_status_counts") or {}).items()):
+        lines.append(f"| {status} | {count} |")
+    lines.extend(["", "## Reconciliação contextos × ações", "", "| Categoria | Registros |", "|---|---:|"])
+    for category, count in sorted((audit.get("reconciliation") or {}).items()):
+        lines.append(f"| {category} | {count} |")
+    lines.extend(["", "## Motivos de indisponibilidade", "", "| Motivo | Registros |", "|---|---:|"])
+    for reason, count in sorted((audit.get("evaluator_reason_counts") or {}).items()):
+        lines.append(f"| {reason} | {count} |")
+    lines.extend(["", "## Decisões correlacionadas", "",
+                  "| Jogador | Round | Step | PPO | Origem | Evaluator | Correlação | Composição | Baseline | Contextual | Divergiu | Candidatos e scores (até 4) | Rationale | Custo oportunidade selecionado | Resolução nativa |",
+                  "|---:|---:|---:|---|---|---|---|---|---|---|---|---|---|---:|---|"])
+    def action_label(value):
+        try:
+            return ACTION_KIND_NAMES.get(int(value), str(value))
+        except (TypeError, ValueError):
+            return "—"
+    for record in audit.get("records", []):
+        contextual = record.get("contextual") or {}
+        baseline = record.get("baseline") or {}
+        action = contextual.get("recommended_action")
+        candidates = [
+            item for item in (contextual.get("candidates") or [])
+            if isinstance(item, dict)
+        ]
+        def candidate_score(item):
+            components = item.get("components") or {}
+            value = components.get("total_score") if isinstance(components, dict) else None
+            return float(value) if isinstance(value, (int, float)) else float("-inf")
+        ranked = sorted(candidates, key=candidate_score, reverse=True)[:4]
+        selected = [item for item in candidates if item.get("selected")]
+        if selected and selected[0] not in ranked:
+            ranked.append(selected[0])
+        candidate_summaries = []
+        for candidate in ranked:
+            components = candidate.get("components") or {}
+            score = components.get("total_score", "—") if isinstance(components, dict) else "—"
+            opportunity_value = components.get("opportunity_cost") if isinstance(components, dict) else None
+            opportunity_valid = isinstance(components, dict) and components.get("opportunity_cost_available") is True
+            marker = "*" if candidate.get("selected") else ""
+            candidate_summaries.append(
+                f"{marker}{action_label(candidate.get('kind'))}#{candidate.get('champion_id', '—')}"
+                f"[{score}; opp={opportunity_value if opportunity_valid else 'n/a'}]"
+            )
+        candidates_summary = "; ".join(candidate_summaries) if candidate_summaries else "indisponíveis"
+        selected_components = (
+            selected[0].get("components") if selected and isinstance(selected[0].get("components"), dict)
+            else {}
+        )
+        rationale = contextual.get("rationale") or "—"
+        opportunity = selected_components.get("opportunity_cost")
+        if selected_components.get("opportunity_cost_available") is not True:
+            opportunity = "indisponível"
+        baseline_candidates = [
+            item for item in (baseline.get("candidate_scores") or [])
+            if isinstance(item, dict)
+        ]
+        baseline_selected = next(
+            (item for item in baseline_candidates if item.get("selected")), None
+        )
+        baseline_summary = action_label(baseline.get("recommended_action"))
+        if baseline_candidates:
+            baseline_summary += f" (candidates={len(baseline_candidates)}"
+            if baseline_selected:
+                baseline_summary += (
+                    f"; selected={action_label(baseline_selected.get('kind'))}"
+                    f"#{baseline_selected.get('champion_id', '—')}"
+                    f"[{baseline_selected.get('total_score', '—')}]"
+                )
+            baseline_summary += ")"
+        comparison = record.get("comparison") or {}
+        diagnostic_identity = record.get("diagnostic_identity") or {}
+        composition_label = (
+            f"{diagnostic_identity.get('composition_id') or '—'}@"
+            f"{diagnostic_identity.get('composition_version') if diagnostic_identity.get('composition_version') is not None else '—'}"
+        )
+        resolution = record.get("native_action_resolution") or {}
+        resolution_data = resolution.get("resolution") if isinstance(resolution, dict) else {}
+        validation_data = resolution.get("validation") if isinstance(resolution, dict) else {}
+        execution_data = resolution.get("execution") if isinstance(resolution, dict) else {}
+        if isinstance(resolution_data, dict) and resolution_data.get("accepted"):
+            resolution_status = f"accepted: {resolution_data.get('reason') or '—'}"
+        else:
+            resolution_status = (
+                f"not accepted: {resolution_data.get('reason') or 'unavailable'}"
+                if isinstance(resolution_data, dict) else "unavailable"
+            )
+        if isinstance(validation_data, dict) and validation_data.get("reason"):
+            resolution_status += f"; validation={validation_data.get('reason')}"
+        if isinstance(execution_data, dict) and execution_data.get("status"):
+            resolution_status += f"; execution={execution_data.get('status')}"
+        lines.append(
+            f"| {record.get('player_id', '—')} | {record.get('round', '—')} | "
+            f"{record.get('action_step') if record.get('action_step') is not None else '—'} | "
+            f"{record.get('action_name') or 'sem ação'} | {record.get('action_source') or 'origem indisponível'} | "
+            f"{record.get('evaluator_status')} | {record.get('action_match_status')} | {composition_label} | {baseline_summary} | "
+            f"{action_label(action)} | {comparison.get('diverged', '—')} | {candidates_summary} | "
+            f"{rationale} | {opportunity} | {resolution_status} |"
+        )
+    lines.extend(["", "## Limitações", ""])
+    lines.extend(f"- {item}" for item in audit.get("limitations", []))
+    lines.append("")
+    return "\n".join(lines)
+
+
 def format_integrated_audit_markdown(index: dict) -> str:
     counts = index.get("producer_counts", {})
     lines = [
@@ -787,6 +1580,20 @@ def format_integrated_audit_markdown(index: dict) -> str:
         f"- Schema do índice: v{index.get('schema_version')}",
         f"- Match: {index.get('match_id') or 'unavailable'}",
         f"- Jogadores: {', '.join(str(p + 1) for p in index.get('players', [])) or 'nenhum'}",
+        "",
+        "## Encerramento da sessão",
+        "",
+        f"- Status: {(index.get('termination') or {}).get('status', 'unknown')}",
+        f"- Motivo: {(index.get('termination') or {}).get('reason') or 'não informado'}",
+        f"- Último round/etapa: {(index.get('termination') or {}).get('last_round') or '—'} / {(index.get('termination') or {}).get('last_stage') or '—'}",
+        f"- Último step concluído: {(index.get('termination') or {}).get('last_step') if (index.get('termination') or {}).get('last_step') is not None else '—'}",
+        f"- Jogadores ainda vivos: {', '.join(str(p + 1) for p in ((index.get('termination') or {}).get('alive_player_ids') or [])) or 'não registrado'}",
+        "",
+        ("A partida foi concluída após confirmação do Engine."
+         if (index.get("termination") or {}).get("status") == "completed"
+         else "A sessão não possui confirmação de conclusão da partida; não inferir vencedor ou colocação final."
+         if (index.get("termination") or {}).get("status") in {"interrupted", "failed", "running", "unknown"}
+         else "O estado de encerramento é inválido e exige inspeção do manifesto."),
         f"- Grupos jogador/round: {index.get('group_count', 0)}",
         "",
         "## Integridade dos produtores",
@@ -910,3 +1717,153 @@ def format_integrated_audit_markdown(index: dict) -> str:
     lines += ["## Limitações explícitas", ""]
     lines.extend(f"- {item}" for item in index.get("limitations", []))
     return "\n".join(lines) + "\n"
+
+
+def build_strategic_planner_decision_audit(
+    composition_records: list[dict],
+    decision_audit: dict,
+) -> dict:
+    """Expose the native StrategicPlanner payload without recomputation or temporal joins."""
+    def key(identity):
+        if not isinstance(identity, dict):
+            return None
+        values = (
+            identity.get("engine_match_id"), identity.get("player_id"),
+            identity.get("round"), identity.get("sequence"),
+            identity.get("composition_id"), identity.get("composition_version"),
+        )
+        if any(value is None for value in values):
+            return None
+        return tuple(str(value) for value in values)
+
+    action_keys: dict[tuple, list[dict]] = defaultdict(list)
+    for action in decision_audit.get("records", []):
+        if not isinstance(action, dict):
+            continue
+        identity = action.get("diagnostic_identity")
+        action_key = key({
+            "engine_match_id": identity.get("engine_match_id"),
+            "player_id": action.get("player_id"),
+            "round": action.get("round"),
+            "sequence": identity.get("sequence"),
+            "composition_id": identity.get("composition_id"),
+            "composition_version": identity.get("composition_version"),
+        }) if isinstance(identity, dict) else None
+        if action_key is not None:
+            action_keys[action_key].append(action)
+
+    records = []
+    status_counts: Counter[str] = Counter()
+    correlated_status_counts: Counter[str] = Counter()
+    identity_unavailable = 0
+    ambiguous_action_identity = 0
+    for source in composition_records or []:
+        if not isinstance(source, dict):
+            continue
+        payload = source.get("strategic_planner_decision")
+        payload = payload if isinstance(payload, dict) else {}
+        identity = payload.get("identity")
+        identity_key = key(identity)
+        if identity_key is None:
+            identity_unavailable += 1
+        matches = action_keys.get(identity_key, []) if identity_key is not None else []
+        action = matches[0] if len(matches) == 1 else None
+        if len(matches) > 1:
+            ambiguous_action_identity += 1
+        status = str(payload.get("status") or "not_evaluated")
+        if status not in {"available", "insufficient_evidence", "stale", "invalid", "not_evaluated"}:
+            status = "not_evaluated"
+        status_counts[status] += 1
+        if action is not None:
+            correlated_status_counts[status] += 1
+        records.append({
+            "identity": identity,
+            "source_identity": {
+                "engine_match_id": source.get("engine_match_id") or source.get("match_id"),
+                "player_id": source.get("player_id"),
+                "round": source.get("round"),
+                "composition_id": source.get("composition_id"),
+                "composition_version": source.get("composition_version"),
+            },
+            "status": status,
+            "evidence": payload.get("evidence") if isinstance(payload.get("evidence"), dict) else {},
+            "decision": payload.get("decision") if isinstance(payload.get("decision"), dict) else {},
+            "commitment_after_evaluation": (
+                payload.get("commitment_after_evaluation")
+                if isinstance(payload.get("commitment_after_evaluation"), dict) else {}
+            ),
+            "action_match_status": (
+                "matched" if action is not None
+                else "ambiguous" if len(matches) > 1
+                else "not_found" if identity_key is not None
+                else "identity_unavailable"
+            ),
+            "ppo_action": action.get("action_name") if action is not None else None,
+            "native_payload_schema_version": payload.get("schema_version"),
+        })
+    return {
+        "schema_version": 1,
+        "native_payload_schema_version": 1,
+        "record_count": len(records),
+        "status_counts": dict(status_counts),
+        "correlated_status_counts": dict(correlated_status_counts),
+        "correlated_record_count": sum(correlated_status_counts.values()),
+        "identity_unavailable_count": identity_unavailable,
+        "ambiguous_action_identity_count": ambiguous_action_identity,
+        "records": records,
+        "limitations": [
+            "O relatório apresenta a saída nativa preservada; não recalcula decisões nem scores do Strategic Planner.",
+            "A correlação com decisões PPO exige match/player/round/sequence/composição/versão exatos.",
+            "Detalhes ausentes no payload nativo permanecem ausentes; não são inferidos a partir do ContextBridge.",
+            "Confiança é score não calibrado, não probabilidade.",
+        ],
+    }
+
+
+def format_strategic_planner_decision_audit(audit: dict) -> str:
+    lines = [
+        "# Strategic Planner — auditoria por decisão",
+        "",
+        f"- Schema da auditoria: v{audit.get('schema_version')}",
+        f"- Payload nativo: v{audit.get('native_payload_schema_version')}",
+        f"- Avaliações preservadas: {audit.get('record_count', 0)}",
+        f"- Avaliações correlacionadas por identidade exata: {audit.get('correlated_record_count', 0)}",
+        f"- Identidades indisponíveis: {audit.get('identity_unavailable_count', 0)}",
+        f"- Identidades de ação ambíguas: {audit.get('ambiguous_action_identity_count', 0)}",
+        "",
+        "## Estados",
+        "",
+        "| Estado | Todas | Correlacionadas |",
+        "|---|---:|---:|",
+    ]
+    statuses = sorted(set(audit.get("status_counts", {})) | set(audit.get("correlated_status_counts", {})))
+    for status in statuses:
+        lines.append(
+            f"| {status} | {audit['status_counts'].get(status, 0)} | "
+            f"{audit['correlated_status_counts'].get(status, 0)} |"
+        )
+    lines.extend(["", "## Avaliações preservadas", ""])
+    if not audit.get("records"):
+        lines.append("Nenhum payload strategic_planner_decision foi encontrado nos artefatos.")
+    for record in audit.get("records", []):
+        identity = record.get("identity") or {}
+        evidence = record.get("evidence") or {}
+        decision = record.get("decision") or {}
+        commitment = record.get("commitment_after_evaluation") or {}
+        lines.extend([
+            f"### Jogador {identity.get('player_id')} — rodada {identity.get('round')} — sequência {identity.get('sequence')}",
+            "",
+            f"- Identidade: match={identity.get('engine_match_id')}; composição={identity.get('composition_id')}@{identity.get('composition_version')}",
+            f"- Estado: {record.get('status')} — {evidence.get('quality_reason') or 'motivo não fornecido'}",
+            f"- Direção de evidência: {evidence.get('direction') or 'não fornecida'} ({evidence.get('direction_source') or 'origem não fornecida'})",
+            f"- Decisão: {decision.get('composition_decision', 'não fornecida')}; destino={decision.get('target_composition_direction') or 'não fornecido'}",
+            f"- Justificativa: {decision.get('decision_path_reason') or 'não fornecida'}",
+            f"- Confiança (não probabilidade): {decision.get('confidence_not_probability', 'não fornecida')}",
+            f"- Âncora: {decision.get('anchor_champion_id', 'não fornecida')}; score={decision.get('best_anchor_score', 'não fornecido')}; vantagem alternativa={decision.get('alternative_advantage', 'não fornecida')}",
+            f"- Histerese: revisões consecutivas={commitment.get('consecutive_reviews', 'não fornecidas')}; candidata={commitment.get('candidate_composition_direction') or 'não fornecida'}; score={commitment.get('candidate_score', 'não fornecido')}",
+            f"- Correlação PPO: {record.get('action_match_status')}; ação={record.get('ppo_action') or 'não correlacionada'}",
+            "",
+        ])
+    lines.extend(["## Limitações", ""])
+    lines.extend(f"- {item}" for item in audit.get("limitations", []))
+    return "\\n".join(lines) + "\\n"

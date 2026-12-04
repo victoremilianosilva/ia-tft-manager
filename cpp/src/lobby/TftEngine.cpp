@@ -45,7 +45,6 @@
 #include "strategy/StrategicEvidenceContext.hpp"
 #include "strategy/StrategicPlanner.hpp"
 #include "strategy/EconomicController.hpp"
-#include "strategy/ActionEvaluator.hpp"
 #include "strategy/UnifiedStrategicRuntime.hpp"
 
 #include "decision/ActionMaskEngine.hpp"
@@ -2961,11 +2960,8 @@ struct TFTEngine::Impl {
             // Economic posture and marginal action are independent shadow
             // evaluations. Neither is allowed to alter the policy action path.
             static const strategy::EconomicController economic_controller{};
-            static const strategy::ActionEvaluator action_evaluator{};
             const auto economic_decision =
                 economic_controller.evaluate(evidence_context.planner_context);
-            auto action_decision = action_evaluator.evaluate(
-                evidence_context.planner_context, economic_decision);
 
             // Composition Intelligence remains opt-in for engine consumers; native
             // PPO training explicitly enables it in train_native.py.
@@ -3406,8 +3402,6 @@ struct TFTEngine::Impl {
                 if (composition_diagnostics_debug) runtime.mark_stage("action_candidate_generation",
                     candidate_build.status == "candidates_generated" ? "completed" : "unavailable",
                     candidate_build.status, active);
-                action_decision = action_evaluator.evaluate(
-                    evidence_context.planner_context, economic_decision);
 
                 // The frozen baseline evaluator exists only for diagnostics/comparison.
                 // It is not a PPO input and is skipped in the normal training mode.
@@ -3702,6 +3696,126 @@ struct TFTEngine::Impl {
                     ci::StrategicContextBridge::adapt(bridge_input);
 
                 diagnostic_json["context_bridge"] = context_bridge.to_json();
+
+                // Preserve the exact native StrategicPlanner result and the
+                // post-evaluation commitment state. This is diagnostic-only:
+                // no planner is re-run and no recommendation feeds PPO.
+                const auto strategic_quality_name = [](strategy::StrategicEvidenceQuality quality) {
+                    switch (quality) {
+                        case strategy::StrategicEvidenceQuality::Complete: return "complete";
+                        case strategy::StrategicEvidenceQuality::Partial: return "partial";
+                        case strategy::StrategicEvidenceQuality::Missing: return "missing";
+                        case strategy::StrategicEvidenceQuality::Stale: return "stale";
+                        case strategy::StrategicEvidenceQuality::Incompatible: return "incompatible";
+                    }
+                    return "unknown";
+                };
+                const auto strategic_status = [&]() {
+                    if (strategic_decision.composition_decision ==
+                        strategy::CompositionDecision::InsufficientEvidence)
+                        return "insufficient_evidence";
+                    switch (evidence_context.quality) {
+                        case strategy::StrategicEvidenceQuality::Complete:
+                        case strategy::StrategicEvidenceQuality::Partial: return "available";
+                        case strategy::StrategicEvidenceQuality::Missing: return "insufficient_evidence";
+                        case strategy::StrategicEvidenceQuality::Stale: return "stale";
+                        case strategy::StrategicEvidenceQuality::Incompatible: return "invalid";
+                    }
+                    return "not_evaluated";
+                };
+                nlohmann::json strategic_candidates = nlohmann::json::array();
+                for (const auto& candidate : strategic_decision.candidate_diagnostics) {
+                    strategic_candidates.push_back({
+                        {"champion_id", candidate.champion_id},
+                        {"target_composition_direction", candidate.target_composition_direction},
+                        {"score", candidate.score},
+                        {"accepted", candidate.accepted},
+                        {"evaluation_reason", candidate.evaluation_reason},
+                        {"composition_identity", candidate.composition_identity},
+                        {"candidate_unit_ids", candidate.candidate_unit_ids},
+                        {"main_carry_id", candidate.main_carry_id},
+                        {"candidate_traits", candidate.candidate_traits},
+                        {"evidence", candidate.evidence}
+                    });
+                }
+                nlohmann::json strategic_provenance = nlohmann::json::array();
+                for (const auto& item : evidence_context.provenance) {
+                    strategic_provenance.push_back({
+                        {"field", item.field}, {"source", item.source}, {"reason", item.reason}
+                    });
+                }
+                diagnostic_json["strategic_planner_decision"] = {
+                    {"schema_version", 1},
+                    {"status", strategic_status()},
+                    {"identity", {
+                        {"engine_match_id", evidence_context.match_id},
+                        {"player_id", evidence_context.player_id},
+                        {"round", evidence_context.round},
+                        {"sequence", evidence_context.sequence},
+                        {"composition_id", active ? active->candidate.composition_id : std::string{}},
+                        {"composition_version", active ? active->version : 0}
+                    }},
+                    {"evidence", {
+                        {"schema_version", evidence_context.schema_version},
+                        {"quality", strategic_quality_name(evidence_context.quality)},
+                        {"quality_code", static_cast<int>(evidence_context.quality)},
+                        {"quality_reason", evidence_context.quality_reason},
+                        {"direction", evidence_context.proposed_or_confirmed_direction},
+                        {"direction_identity", evidence_context.direction_identity},
+                        {"direction_source", evidence_context.direction_source},
+                        {"focus_traits", evidence_context.derived_focus_traits},
+                        {"provenance", strategic_provenance}
+                    }},
+                    {"decision", {
+                        {"composition_decision", static_cast<int>(strategic_decision.composition_decision)},
+                        {"progression", static_cast<int>(strategic_decision.progression)},
+                        {"economic_posture", static_cast<int>(strategic_decision.economic_posture)},
+                        {"reason", static_cast<int>(strategic_decision.reason)},
+                        {"target_composition_direction", strategic_decision.target_composition_direction},
+                        {"preserve_unit_ids", strategic_decision.preserve_unit_ids},
+                        {"replaceable_unit_ids", strategic_decision.replaceable_unit_ids},
+                        {"anchor_champion_id", strategic_decision.anchor_champion_id},
+                        {"confidence_not_probability", strategic_decision.confidence},
+                        {"estimated_transition_cost", strategic_decision.estimated_transition_cost},
+                        {"decision_path_reason", strategic_decision.decision_path_reason},
+                        {"current_direction_score", strategic_decision.current_direction_score},
+                        {"best_anchor_score", strategic_decision.best_anchor_score},
+                        {"alternative_advantage", strategic_decision.alternative_advantage},
+                        {"minimum_adapt_advantage", strategic_decision.minimum_adapt_advantage},
+                        {"required_pivot_advantage", strategic_decision.required_pivot_advantage},
+                        {"anchor_confidence", strategic_decision.anchor_confidence},
+                        {"current_direction_confidence", strategic_decision.current_direction_confidence},
+                        {"current_direction_viable", strategic_decision.current_direction_viable},
+                        {"has_anchor_candidate", strategic_decision.has_anchor_candidate},
+                        {"shadow_only", strategic_decision.shadow_only},
+                        {"candidate_generation", {
+                            {"anchors_considered", strategic_decision.candidate_generation.anchors_considered},
+                            {"rejected_cost_below_four", strategic_decision.candidate_generation.rejected_cost_below_four},
+                            {"rejected_missing_champion_definition", strategic_decision.candidate_generation.rejected_missing_champion_definition},
+                            {"rejected_empty_trait", strategic_decision.candidate_generation.rejected_empty_trait},
+                            {"rejected_duplicate_direction", strategic_decision.candidate_generation.rejected_duplicate_direction},
+                            {"rejected_direction_limit", strategic_decision.candidate_generation.rejected_direction_limit},
+                            {"rejected_empty_plan", strategic_decision.candidate_generation.rejected_empty_plan},
+                            {"rejected_anchor_not_in_plan", strategic_decision.candidate_generation.rejected_anchor_not_in_plan},
+                            {"candidates_generated", strategic_decision.candidate_generation.candidates_generated},
+                            {"no_candidate_reason", strategic_decision.candidate_generation.no_candidate_reason}
+                        }},
+                        {"candidate_diagnostics", strategic_candidates}
+                    }},
+                    {"commitment_after_evaluation", {
+                        {"progression", static_cast<int>(diagnostic_commitment.progression)},
+                        {"composition_direction", diagnostic_commitment.composition_direction},
+                        {"selected_round", diagnostic_commitment.selected_round},
+                        {"last_review_round", diagnostic_commitment.last_review_round},
+                        {"selection_reason", static_cast<int>(diagnostic_commitment.selection_reason)},
+                        {"revision_condition", static_cast<int>(diagnostic_commitment.revision_condition)},
+                        {"confidence_not_probability", diagnostic_commitment.confidence},
+                        {"consecutive_reviews", diagnostic_commitment.consecutive_reviews},
+                        {"candidate_composition_direction", diagnostic_commitment.candidate_composition_direction},
+                        {"candidate_anchor_id", diagnostic_commitment.candidate_anchor_id},
+                        {"candidate_score", diagnostic_commitment.candidate_score}
+                    }}
+                };
                 diagnostic_json["player_id"] = static_cast<std::int32_t>(i);
                 diagnostic_json["timestamp_unix_ms"] = diagnostic_timestamp_unix_ms;
                 diagnostic_json["engine_match_id"] = episode_id;

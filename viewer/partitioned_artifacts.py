@@ -68,12 +68,12 @@ def find_orphaned_partition_files(base_path: str | Path) -> list[str]:
     manifest_path = _manifest_path(base)
     if not manifest_path.is_file():
         return sorted(
-            path.name for path in base.parent.glob(f"{base.stem}.g*.part-*{base.suffix}")
+            path.name for path in base.parent.glob(f"{base.stem}.*.part-*{base.suffix}")
         )
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     referenced = {str(part.get("path")) for part in manifest.get("parts", [])}
     return sorted(
-        path.name for path in base.parent.glob(f"{base.stem}.g*.part-*{base.suffix}")
+        path.name for path in base.parent.glob(f"{base.stem}.*.part-*{base.suffix}")
         if path.name not in referenced
     )
 
@@ -90,14 +90,17 @@ def write_partitioned_text(
     """Write a readable .tft log, partitioning only between complete entry records.
 
     Small logs remain a single historical .tft file. Large logs use immutable,
-    generation-scoped .tft parts and a small manifest/pointer, so a crash before
-    manifest replacement cannot invalidate the previously committed generation.
+    content-addressed .tft parts and a small manifest/pointer, so repeated input
+    produces stable part names and a crash before manifest replacement cannot
+    invalidate the previously committed generation.
     """
     base = Path(base_path)
     base.parent.mkdir(parents=True, exist_ok=True)
     max_bytes = max(1024, int(max_bytes))
     max_records = max(1, int(max_records))
-    normalized = [(int(sequence), str(text)) for sequence, text in records if str(text)]
+    # Keep even empty records: a blank event is still an event and must survive
+    # the partition/round-trip boundary exactly.
+    normalized = [(int(sequence), str(text)) for sequence, text in records]
     complete = header + "".join(text if text.endswith("\n") else text + "\n" for _, text in normalized)
     encoded_complete = complete.encode("utf-8")
     manifest_path = _manifest_path(base)
@@ -158,7 +161,8 @@ def write_partitioned_text(
         part_header = header if index == 1 else ""
         content = part_header + "".join(record for _, record in group)
         payload = content.encode("utf-8")
-        filename = f"{base.stem}.g{generation:06d}.part-{index:06d}{base.suffix}"
+        part_digest = _sha256(payload)
+        filename = f"{base.stem}.{part_digest}.part-{index:06d}{base.suffix}"
         part_path = base.parent / filename
         _atomic_write(part_path, payload)
         generation_paths.append(part_path)
@@ -166,11 +170,11 @@ def write_partitioned_text(
         parts.append({
             "index": index,
             "path": filename,
-            "first_sequence": min(sequences) if sequences else None,
-            "last_sequence": max(sequences) if sequences else None,
+            "first_sequence": sequences[0] if sequences else None,
+            "last_sequence": sequences[-1] if sequences else None,
             "record_count": len(group),
             "size_bytes": len(payload),
-            "sha256": _sha256(payload),
+            "sha256": part_digest,
             "oversized_record": (
                 len(payload) > max_bytes and len(group) <= 1
             ) or any(len(record.encode("utf-8")) > max_bytes for _, record in group),
@@ -291,27 +295,57 @@ def write_partitioned_json_document(
     new_paths = []
     for index, group in enumerate(groups, 1):
         payload = b"".join(group)
-        filename = f"{base.stem}.g{generation:06d}.part-{index:06d}.jsonl"
+        part_digest = _sha256(payload)
+        filename = f"{base.stem}.{part_digest}.part-{index:06d}.jsonl"
         path = base.parent / filename
         _atomic_write(path, payload)
         new_paths.append(path)
-        entries_in_part = max(0, len(group) - (1 if index == 1 else 0))
+        group_records = [json.loads(record.decode("utf-8")) for record in group]
+        group_entries = [
+            record["entry"] for record in group_records
+            if record.get("record_type") == "entry"
+        ]
+        sequence_values = [
+            entry.get("decision_sequence", entry.get("sequence_id"))
+            for entry in group_entries
+            if entry.get("decision_sequence", entry.get("sequence_id")) is not None
+        ]
+        entries_in_part = len(group_entries)
         parts.append({
             "index": index,
             "path": filename,
             "record_count": len(group),
             "entry_count": entries_in_part,
+            "first_sequence": sequence_values[0] if sequence_values else None,
+            "last_sequence": sequence_values[-1] if sequence_values else None,
             "size_bytes": len(payload),
-            "sha256": _sha256(payload),
+            "sha256": part_digest,
             "oversized_record": (
                 any(len(record) > max_bytes for record in group)
                 or (index == 1 and len(payload) > max_bytes and len(group) <= 2)
             ),
         })
+    all_sequences = [
+        entry.get("decision_sequence", entry.get("sequence_id"))
+        for entry in entries
+        if entry.get("decision_sequence", entry.get("sequence_id")) is not None
+    ]
+    unique_sequences = sorted(set(all_sequences))
+    sequence_validation = {
+        "duplicate_count": len(all_sequences) - len(unique_sequences),
+        "out_of_order_count": sum(
+            1 for left, right in zip(all_sequences, all_sequences[1:]) if right < left
+        ),
+        "gap_count": sum(
+            max(0, right - left - 1)
+            for left, right in zip(unique_sequences, unique_sequences[1:])
+        ),
+    }
     manifest = {
         "schema_version": 1,
         "format": "tft_player_json_partitions",
         "generation": generation,
+        "sequence_validation": sequence_validation,
         "match_id": document.get("match_id"),
         "player_id": document.get("player_id"),
         "record_count": len(records),
@@ -344,15 +378,15 @@ def write_partitioned_json_document(
 
 
 def find_orphaned_json_document_parts(base_path: str | Path) -> list[str]:
-    """List generation-scoped structured player parts not committed by the manifest."""
+    """List content-addressed structured player parts not committed by the manifest."""
     base = Path(base_path)
     manifest_path = _json_document_manifest_path(base)
     if not manifest_path.is_file():
-        return sorted(path.name for path in base.parent.glob(f"{base.stem}.g*.part-*.jsonl"))
+        return sorted(path.name for path in base.parent.glob(f"{base.stem}.*.part-*.jsonl"))
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     referenced = {str(part.get("path")) for part in manifest.get("parts", [])}
     return sorted(
-        path.name for path in base.parent.glob(f"{base.stem}.g*.part-*.jsonl")
+        path.name for path in base.parent.glob(f"{base.stem}.*.part-*.jsonl")
         if path.name not in referenced
     )
 
@@ -383,6 +417,8 @@ def read_partitioned_json_document(
         ):
             raise ValueError(f"Integridade inválida na parte JSON do player: {part['path']}")
         part_count = 0
+        part_entry_count = 0
+        part_sequences = []
         for line in payload.splitlines():
             if not line:
                 continue
@@ -392,13 +428,32 @@ def read_partitioned_json_document(
                     raise ValueError("Metadados do log JSON fora da primeira posição.")
                 metadata = record.get("document")
             elif record.get("record_type") == "entry":
-                entries.append(record.get("entry"))
+                entry = record.get("entry")
+                entries.append(entry)
+                part_entry_count += 1
+                sequence = entry.get("decision_sequence", entry.get("sequence_id")) if isinstance(entry, dict) else None
+                if sequence is not None:
+                    part_sequences.append(sequence)
             else:
                 raise ValueError("Registro desconhecido no log JSON particionado.")
             part_count += 1
             total_records += 1
-        if verify and part_count != int(part.get("record_count", -1)):
-            raise ValueError(f"Contagem divergente na parte JSON do player: {part['path']}")
+        if verify and (
+            part_count != int(part.get("record_count", -1))
+            or (
+                "entry_count" in part
+                and part_entry_count != int(part["entry_count"])
+            )
+            or (
+                "first_sequence" in part
+                and part.get("first_sequence") != (part_sequences[0] if part_sequences else None)
+            )
+            or (
+                "last_sequence" in part
+                and part.get("last_sequence") != (part_sequences[-1] if part_sequences else None)
+            )
+        ):
+            raise ValueError(f"Contagem/intervalo divergente na parte JSON do player: {part['path']}")
     if metadata is None:
         raise ValueError("Log JSON particionado sem metadados iniciais.")
     if verify and (
@@ -409,6 +464,37 @@ def read_partitioned_json_document(
     metadata["entries"] = entries
     return metadata
 
+
+
+def _decision_sequence_validation(records: Iterable[dict[str, Any]]) -> dict[str, Any]:
+    """Validate per-player decision order without treating shared engine sequence as duplicates."""
+    sequences: dict[str, list[int]] = {}
+    for record in records:
+        if not isinstance(record, dict):
+            continue
+        player_id = record.get("player_id")
+        player_sequence = record.get(
+            "player_decision_sequence",
+            record.get("decision_sequence", record.get("sequence_id")),
+        )
+        if type(player_sequence) is not int:
+            continue
+        key = str(player_id) if type(player_id) is int else "global"
+        sequences.setdefault(key, []).append(player_sequence)
+    result = {}
+    for player, values in sequences.items():
+        unique = sorted(set(values))
+        result[player] = {
+            "sequence_count": len(values),
+            "duplicate_count": len(values) - len(unique),
+            "out_of_order_count": sum(
+                right < left for left, right in zip(values, values[1:])
+            ),
+            "gap_count": sum(
+                max(0, right - left - 1) for left, right in zip(unique, unique[1:])
+            ),
+        }
+    return result
 
 
 class PartitionedJsonlWriter:
@@ -429,6 +515,7 @@ class PartitionedJsonlWriter:
         self.metadata = metadata or {}
         self.manifest_path = self.base_path.with_name(self.base_path.stem + ".manifest.json")
         self.parts: list[dict[str, Any]] = []
+        self._sequence_values_by_player: dict[str, list[int]] = {}
         self._closed = False
         self._open_part()
         self._write_manifest()
@@ -479,11 +566,16 @@ class PartitionedJsonlWriter:
         part["size_bytes"] += len(line)
         part["record_count"] += 1
         part["sha256"] = self._hasher.hexdigest()
-        sequence = record.get("decision_sequence", record.get("sequence_id"))
-        if sequence is not None:
+        sequence = record.get("player_decision_sequence")
+        if sequence is None:
+            sequence = record.get("decision_sequence", record.get("sequence_id"))
+        if type(sequence) is int:
             if part["first_sequence"] is None:
                 part["first_sequence"] = sequence
             part["last_sequence"] = sequence
+            player_id = record.get("player_id")
+            key = str(player_id) if type(player_id) is int else "global"
+            self._sequence_values_by_player.setdefault(key, []).append(sequence)
         part["oversized_record"] = len(line) > self.max_bytes
         self._write_manifest()
 
@@ -498,6 +590,15 @@ class PartitionedJsonlWriter:
             "size_bytes": sum(part["size_bytes"] for part in self.parts),
             "metadata": self.metadata,
             "complete": self._closed,
+            "sequence_validation": _decision_sequence_validation(
+                [
+                    {"player_id": int(player), "player_decision_sequence": sequence}
+                    if player != "global"
+                    else {"player_decision_sequence": sequence}
+                    for player, values in self._sequence_values_by_player.items()
+                    for sequence in values
+                ]
+            ),
             "parts": self.parts,
         }
         _atomic_write(
@@ -522,10 +623,9 @@ def find_orphaned_jsonl_parts(manifest_path: str | Path) -> list[str]:
     stem = manifest.get("stream", "decision_context.jsonl")
     suffix = Path(stem).suffix or ".jsonl"
     prefix = Path(stem).stem
-    return sorted(
-        path.name for path in manifest_file.parent.glob(f"{prefix}.part-*{suffix}")
-        if path.name not in referenced
-    )
+    candidates = set(manifest_file.parent.glob(f"{prefix}.part-*{suffix}"))
+    candidates.update(manifest_file.parent.glob(f"{prefix}.*.part-*{suffix}"))
+    return sorted(path.name for path in candidates if path.name not in referenced)
 
 
 def read_last_partitioned_jsonl_record(
@@ -559,6 +659,7 @@ def iter_partitioned_jsonl(manifest_path: str | Path, *, verify: bool = True):
     if manifest.get("schema_version") != 1 or manifest.get("format") != "partitioned_jsonl":
         raise ValueError(f"Manifesto JSONL incompatível: {manifest_file}")
     total = 0
+    sequence_records = []
     for expected_index, part in enumerate(manifest.get("parts", []), 1):
         if int(part.get("index", -1)) != expected_index:
             raise ValueError("Índice de partes JSONL fora de ordem.")
@@ -570,13 +671,27 @@ def iter_partitioned_jsonl(manifest_path: str | Path, *, verify: bool = True):
         part_count = 0
         for line in payload.splitlines():
             if line:
-                yield json.loads(line.decode("utf-8"))
+                record = json.loads(line.decode("utf-8"))
+                if isinstance(record, dict):
+                    sequence = record.get("player_decision_sequence")
+                    if sequence is None:
+                        sequence = record.get("decision_sequence", record.get("sequence_id"))
+                    if type(sequence) is int:
+                        sequence_records.append({
+                            "player_id": record.get("player_id"),
+                            "player_decision_sequence": sequence,
+                        })
+                yield record
                 part_count += 1
                 total += 1
         if verify and part_count != int(part.get("record_count", -1)):
             raise ValueError(f"Contagem de registros divergente na parte: {part['path']}")
     if verify and total != int(manifest.get("record_count", -1)):
         raise ValueError("Contagem de registros JSONL divergente.")
+    if verify and "sequence_validation" in manifest:
+        actual_sequence_validation = _decision_sequence_validation(sequence_records)
+        if actual_sequence_validation != manifest["sequence_validation"]:
+            raise ValueError("Validação de sequência divergente no manifesto JSONL.")
 
 
 
@@ -679,6 +794,12 @@ def recover_partitioned_jsonl(manifest_path: str | Path) -> dict[str, Any]:
         expected_index += 1
 
     manifest["parts"] = parts
+    manifest["sequence_validation"] = _decision_sequence_validation(
+        json.loads(line.decode("utf-8"))
+        for part in parts
+        for line in (manifest_file.parent / str(part["path"])).read_bytes().splitlines()
+        if line
+    )
     manifest["record_count"] = sum(int(part["record_count"]) for part in parts)
     manifest["size_bytes"] = sum(int(part["size_bytes"]) for part in parts)
     manifest["complete"] = False
@@ -695,6 +816,143 @@ def read_partitioned_jsonl(manifest_path: str | Path, *, verify: bool = True) ->
     return list(iter_partitioned_jsonl(manifest_path, verify=verify))
 
 
+
+
+def finalize_partitioned_raw_jsonl(base_path: str | Path, *, max_bytes: int = 2 * 1024 * 1024, max_records: int = 2000) -> dict[str, Any] | None:
+    """Losslessly partition a closed append-only JSONL stream, preserving raw lines."""
+    base = Path(base_path)
+    if not base.is_file():
+        return None
+    manifest_path = base.with_name(base.name + ".manifest.json")
+    if manifest_path.is_file():
+        existing = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if existing.get("format") == "partitioned_jsonl_raw":
+            read_partitioned_raw_jsonl(base)
+            try:
+                pointer = json.loads(base.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+                pointer = {}
+            if pointer.get("log_format") != "tft_raw_jsonl_partitioned":
+                pointer = {
+                    "log_format": "tft_raw_jsonl_partitioned", "schema_version": 1,
+                    "manifest": manifest_path.name, "record_count": existing["record_count"],
+                    "size_bytes": existing["size_bytes"], "sha256": existing["source_sha256"],
+                }
+                _atomic_write(base, (json.dumps(pointer, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8"))
+            return existing
+    source = base.read_bytes()
+    if not source:
+        return None
+    try:
+        existing_pointer = json.loads(source.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        existing_pointer = {}
+    if existing_pointer.get("log_format") == "tft_raw_jsonl_partitioned":
+        raise ValueError(f"Manifesto JSONL bruto ausente ou incompatível: {manifest_path}")
+    limit_bytes, limit_records = max(1024, int(max_bytes)), max(1, int(max_records))
+    chunks: list[bytes] = []
+    current = bytearray()
+    count = 0
+    for line in source.splitlines(keepends=True):
+        if count and (len(current) + len(line) > limit_bytes or count >= limit_records):
+            chunks.append(bytes(current))
+            current.clear()
+            count = 0
+        current.extend(line)
+        count += 1
+    if current:
+        chunks.append(bytes(current))
+    if len(chunks) == 1 and len(source) <= limit_bytes and len(source.splitlines()) <= limit_records:
+        return None
+    parts = []
+    sequences_by_player: dict[str, list[int]] = {}
+    for index, payload in enumerate(chunks, 1):
+        digest = _sha256(payload)
+        name = f"{base.stem}.{digest}.part-{index:06d}{base.suffix}"
+        path = base.parent / name
+        if path.exists() and path.read_bytes() != payload:
+            raise FileExistsError(f"Parte existente diverge do conteúdo: {name}")
+        if not path.exists():
+            _atomic_write(path, payload)
+        part_sequences, part_rounds = [], []
+        for raw_line in payload.splitlines():
+            try:
+                record = json.loads(raw_line.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                continue
+            if not isinstance(record, dict):
+                continue
+            sequence = record.get("sequence", record.get("sequence_id"))
+            if type(sequence) is int:
+                player_key = str(record.get("player_id", "unknown"))
+                sequences_by_player.setdefault(player_key, []).append(sequence)
+                part_sequences.append(sequence)
+            round_number = record.get("round")
+            if type(round_number) is int:
+                part_rounds.append(round_number)
+        parts.append({"index": index, "path": name, "record_count": len(payload.splitlines()),
+                      "size_bytes": len(payload), "sha256": digest,
+                      "first_sequence": part_sequences[0] if part_sequences else None,
+                      "last_sequence": part_sequences[-1] if part_sequences else None,
+                      "first_round": part_rounds[0] if part_rounds else None,
+                      "last_round": part_rounds[-1] if part_rounds else None,
+                      "oversized_record": len(payload) > limit_bytes})
+    sequence_validation = {}
+    for player_key, values in sequences_by_player.items():
+        unique = set(values)
+        sequence_validation[player_key] = {
+            "sequence_count": len(values),
+            "duplicate_count": len(values) - len(unique),
+            "out_of_order_count": sum(right < left for left, right in zip(values, values[1:])),
+            "gap_count": max(0, max(unique) - min(unique) + 1 - len(unique)) if unique else 0,
+        }
+    manifest = {"schema_version": 1, "format": "partitioned_jsonl_raw", "stream": base.name,
+                "max_part_bytes": limit_bytes, "max_records_per_part": limit_records,
+                "record_count": sum(p["record_count"] for p in parts), "size_bytes": len(source),
+                "complete": True, "parts": parts, "sequence_validation": sequence_validation,
+                "source_sha256": _sha256(source)}
+    manifest_path = base.with_name(base.name + ".manifest.json")
+    _atomic_write(manifest_path, (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+    pointer = {"log_format": "tft_raw_jsonl_partitioned", "schema_version": 1,
+               "manifest": manifest_path.name, "record_count": manifest["record_count"],
+               "size_bytes": len(source), "sha256": manifest["source_sha256"]}
+    _atomic_write(base, (json.dumps(pointer, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8"))
+    return manifest
+
+
+def read_partitioned_raw_jsonl(base_path: str | Path, *, verify: bool = True) -> bytes:
+    """Reconstruct raw JSONL bytes from verified parts or read a legacy stream."""
+    base = Path(base_path)
+    manifest_path = base.with_name(base.name + ".manifest.json")
+    if not manifest_path.is_file():
+        raw = base.read_bytes()
+        try:
+            pointer = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            pointer = {}
+        if pointer.get("log_format") == "tft_raw_jsonl_partitioned":
+            raise ValueError(f"Manifesto JSONL bruto ausente: {manifest_path}")
+        return raw
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("schema_version") != 1 or manifest.get("format") != "partitioned_jsonl_raw":
+        raise ValueError(f"Manifesto JSONL bruto incompatível: {manifest_path}")
+    payloads, total = [], 0
+    for expected, part in enumerate(manifest.get("parts", []), 1):
+        if int(part.get("index", -1)) != expected:
+            raise ValueError("Índice de partes JSONL bruto fora de ordem.")
+        payload = (base.parent / str(part["path"])).read_bytes()
+        if verify and (len(payload) != int(part["size_bytes"]) or _sha256(payload) != part["sha256"]):
+            raise ValueError(f"Integridade inválida na parte JSONL bruta: {part['path']}")
+        if verify and len(payload.splitlines()) != int(part["record_count"]):
+            raise ValueError(f"Contagem divergente na parte JSONL bruta: {part['path']}")
+        payloads.append(payload)
+        total += len(payload.splitlines())
+    result = b"".join(payloads)
+    if verify and (total != int(manifest.get("record_count", -1)) or _sha256(result) != manifest.get("source_sha256")):
+        raise ValueError("Round-trip divergente no manifesto JSONL bruto.")
+    return result
+
+
 def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
     """Validate and index every per-player/context log artifact in one small root manifest."""
     root = Path(session_dir)
@@ -707,6 +965,10 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
     def add_artifact(base: Path, kind: str, manifest_path: Path | None = None):
         nonlocal total_bytes, total_records, total_parts
         if manifest_path is not None and manifest_path.is_file():
+            if not base.is_file():
+                raise FileNotFoundError(
+                    f"Arquivo-base/pointer ausente para manifesto de partes: {base.name}"
+                )
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             parts = manifest.get("parts", [])
             for part in parts:
@@ -726,6 +988,34 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
             total_bytes += size_bytes
             total_records += record_count
             total_parts += len(parts)
+            indexed_parts = [
+                {
+                    "index": part["index"],
+                    "path": part["path"],
+                    "size_bytes": part["size_bytes"],
+                    "sha256": part["sha256"],
+                    "record_count": part.get("entry_count", part.get("record_count", 0)),
+                    "first_sequence": part.get("first_sequence"),
+                    "last_sequence": part.get("last_sequence"),
+                    "first_round": part.get("first_round"),
+                    "last_round": part.get("last_round"),
+                }
+                for part in parts
+            ]
+            manifest_part_paths = {str(part.get("path")) for part in parts}
+            if base.is_file() and base.name not in manifest_part_paths:
+                pointer_payload = base.read_bytes()
+                indexed_parts.insert(0, {
+                    "index": 0,
+                    "path": base.name,
+                    "size_bytes": len(pointer_payload),
+                    "sha256": _sha256(pointer_payload),
+                    "record_count": 0,
+                    "role": "partition_pointer",
+                })
+                size_bytes += len(pointer_payload)
+                total_bytes += len(pointer_payload)
+                total_parts += 1
             artifacts.append({
                 "name": base.name,
                 "format": kind,
@@ -733,21 +1023,12 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
                 "complete": manifest.get("complete", True),
                 "manifest": manifest_path.name,
                 "manifest_sha256": _sha256(manifest_path.read_bytes()),
+                "manifest_size_bytes": manifest_path.stat().st_size,
                 "record_count": record_count,
-                "part_count": len(parts),
+                "part_count": len(indexed_parts),
                 "size_bytes": size_bytes,
-                "parts": [
-                    {
-                        "index": part["index"],
-                        "path": part["path"],
-                        "size_bytes": part["size_bytes"],
-                        "sha256": part["sha256"],
-                        "record_count": part.get("entry_count", part.get("record_count", 0)),
-                        "first_sequence": part.get("first_sequence"),
-                        "last_sequence": part.get("last_sequence"),
-                    }
-                    for part in parts
-                ],
+                "sequence_validation": manifest.get("sequence_validation"),
+                "parts": indexed_parts,
             })
         elif base.is_file():
             payload = base.read_bytes()
@@ -801,8 +1082,56 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
     elif context_base.is_file():
         raise ValueError("Manifesto do contexto de decisão ausente.")
 
-    metadata = {}
+    def add_plain_artifact(base: Path, kind: str, record_count: int):
+        nonlocal total_bytes, total_records, total_parts
+        if not base.is_file():
+            return
+        payload = base.read_bytes()
+        size_bytes = len(payload)
+        total_bytes += size_bytes
+        total_records += record_count
+        total_parts += 1
+        artifacts.append({
+            "name": base.name,
+            "format": kind,
+            "complete": True,
+            "partitioned": False,
+            "record_count": record_count,
+            "part_count": 1,
+            "size_bytes": size_bytes,
+            "sha256": _sha256(payload),
+            "parts": [{
+                "index": 1,
+                "path": base.name,
+                "size_bytes": size_bytes,
+                "sha256": _sha256(payload),
+                "record_count": record_count,
+            }],
+        })
+
     metadata_path = root / "metadata.json"
+    add_plain_artifact(metadata_path, "viewer_session_metadata_json", 1)
+    # These native Shadow sidecars are consumed by offline audit and must travel
+    # with the session, not remain invisible local-only files.
+    for sidecar_name in ("composition_diagnostics.jsonl", "strategic_direction_pivot.jsonl"):
+        sidecar = root / sidecar_name
+        sidecar_manifest = sidecar.with_name(sidecar.name + ".manifest.json")
+        if sidecar_manifest.is_file():
+            add_artifact(sidecar, "viewer_shadow_jsonl", sidecar_manifest)
+            for orphan in find_orphaned_jsonl_parts(sidecar_manifest):
+                orphaned.append({"artifact": sidecar.name, "path": orphan})
+        elif sidecar.is_file():
+            try:
+                sidecar_pointer = json.loads(sidecar.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+                sidecar_pointer = {}
+            if sidecar_pointer.get("log_format") == "tft_raw_jsonl_partitioned":
+                raise ValueError(f"Manifesto JSONL bruto ausente para {sidecar.name}")
+            with sidecar.open("rb") as stream:
+                record_count = sum(1 for line in stream if line.strip())
+            add_plain_artifact(sidecar, "viewer_shadow_jsonl", record_count)
+
+    metadata = {}
     if metadata_path.is_file():
         try:
             metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
@@ -813,10 +1142,24 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
         "format": "viewer_session_artifacts",
         "session_id": metadata.get("match_id") or root.name,
         "created_at": datetime.now(timezone.utc).isoformat(),
+        "termination": {
+            "status": metadata.get("termination_status", "unknown"),
+            "reason": metadata.get("termination_reason"),
+            "timestamp": metadata.get("termination_timestamp"),
+            "last_round": metadata.get("last_round"),
+            "last_stage": metadata.get("last_stage"),
+            "last_step": metadata.get("last_step"),
+            "alive_player_ids": metadata.get("alive_player_ids"),
+        },
         "artifact_count": len(artifacts),
         "part_count": total_parts,
         "record_count": total_records,
         "payload_size_bytes": total_bytes,
+        "sequence_validation": {
+            artifact["name"]: artifact["sequence_validation"]
+            for artifact in artifacts
+            if artifact.get("sequence_validation") is not None
+        },
         "orphaned_part_count": len(orphaned),
         "orphaned_parts": orphaned,
         "artifacts": artifacts,
@@ -836,14 +1179,92 @@ def validate_session_artifact_manifest(
     manifest = json.loads(path.read_text(encoding="utf-8"))
     if manifest.get("schema_version") != 1 or manifest.get("format") != "viewer_session_artifacts":
         raise ValueError(f"Manifesto raiz de artefatos incompatível: {path}")
+    termination = manifest.get("termination")
+    if termination is not None:
+        if not isinstance(termination, dict) or termination.get("status") not in {
+            "unknown", "running", "completed", "interrupted", "failed"
+        }:
+            raise ValueError("Estado terminal inválido no manifesto raiz da sessão.")
+        if termination.get("status") == "completed" and termination.get("reason") != "engine_finished":
+            raise ValueError("Partida marcada como concluída sem confirmação do Engine.")
+    artifacts = manifest.get("artifacts", [])
+    indexed_names = {str(item.get("name")) for item in artifacts}
+    required_if_present = [
+        *(f"player_{number}_log.{suffix}" for number in range(1, 9) for suffix in ("tft", "json")),
+        "metadata.json", "composition_diagnostics.jsonl", "strategic_direction_pivot.jsonl",
+        "decision_context.jsonl",
+    ]
+    unindexed = [
+        name for name in required_if_present
+        if (path.parent / name).is_file() and name not in indexed_names
+    ]
+    if unindexed:
+        raise ValueError(
+            "Artefatos produzidos não indexados no manifesto da sessão: "
+            + ", ".join(sorted(unindexed))
+        )
+    if int(manifest.get("artifact_count", -1)) != len(artifacts):
+        raise ValueError("Quantidade de artefatos divergente no manifesto raiz.")
+    metadata_path = path.parent / "metadata.json"
+    if metadata_path.is_file():
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        if "metadata.json" not in indexed_names:
+            raise ValueError("metadata.json existe mas não está indexado no manifesto raiz.")
+        for field in ("player_log_files", "structured_player_log_files"):
+            declared = metadata.get(field, [])
+            if not isinstance(declared, list):
+                raise ValueError(f"Lista {field} inválida em metadata.json.")
+            missing = [
+                str(name) for name in declared
+                if not (path.parent / str(name)).is_file() or str(name) not in indexed_names
+            ]
+            if missing:
+                raise ValueError(
+                    f"Logs declarados em metadata.json ausentes ou não indexados ({field}): "
+                    + ", ".join(missing)
+                )
+        context_name = metadata.get("decision_context_file")
+        context_manifest_name = metadata.get("decision_context_manifest")
+        if context_name and (
+            not (path.parent / str(context_name)).is_file()
+            or str(context_name) not in indexed_names
+        ):
+            raise ValueError("Contexto de decisão declarado está ausente ou não indexado.")
+        if context_manifest_name and not (path.parent / str(context_manifest_name)).is_file():
+            raise FileNotFoundError(
+                f"Manifesto do contexto declarado ausente: {context_manifest_name}"
+            )
+    if int(manifest.get("orphaned_part_count", 0)) != 0:
+        raise ValueError("Manifesto da sessão contém partes órfãs não publicáveis.")
+    discovered_orphans: list[str] = []
+    for number in range(1, 9):
+        tft = path.parent / f"player_{number}_log.tft"
+        structured = path.parent / f"player_{number}_log.json"
+        discovered_orphans.extend(find_orphaned_partition_files(tft))
+        discovered_orphans.extend(find_orphaned_json_document_parts(structured))
+    context_manifest_path = path.parent / "decision_context.manifest.json"
+    if context_manifest_path.is_file():
+        discovered_orphans.extend(find_orphaned_jsonl_parts(context_manifest_path))
+    if discovered_orphans:
+        raise ValueError(
+            "Partes extras não indexadas encontradas após a criação do manifesto: "
+            + ", ".join(sorted(discovered_orphans))
+        )
+
     total_bytes = 0
     total_parts = 0
     total_records = 0
-    for artifact in manifest.get("artifacts", []):
+    for artifact in artifacts:
         artifact_manifest = artifact.get("manifest")
         if artifact_manifest:
             manifest_file = path.parent / artifact_manifest
             payload = manifest_file.read_bytes()
+            expected_manifest_size = artifact.get("manifest_size_bytes")
+            if (
+                expected_manifest_size is not None
+                and len(payload) != int(expected_manifest_size)
+            ):
+                raise ValueError(f"Tamanho divergente no manifesto de artefato: {artifact_manifest}")
             if _sha256(payload) != artifact.get("manifest_sha256"):
                 raise ValueError(f"Manifesto de artefato corrompido: {artifact_manifest}")
         for part in artifact.get("parts", []):
@@ -865,3 +1286,76 @@ def validate_session_artifact_manifest(
     if total_records != int(manifest.get("record_count", -1)):
         raise ValueError("Quantidade de registros divergente no manifesto raiz.")
     return manifest
+
+
+def session_artifact_publication_integrity(manifest_path: str | Path) -> dict[str, dict[str, Any]]:
+    """Return expected size/hash for each file in the published session closure."""
+    path = Path(manifest_path).resolve()
+    manifest = validate_session_artifact_manifest(path)
+    expected: dict[str, dict[str, Any]] = {
+        path.name: {
+            "size_bytes": path.stat().st_size,
+            "sha256": _sha256(path.read_bytes()),
+        }
+    }
+    for artifact in manifest.get("artifacts", []):
+        if artifact.get("manifest"):
+            expected[str(artifact["manifest"])] = {
+                "size_bytes": artifact.get("manifest_size_bytes"),
+                "sha256": artifact.get("manifest_sha256"),
+            }
+        for part in artifact.get("parts", []):
+            expected[str(part["path"])] = {
+                "size_bytes": int(part["size_bytes"]),
+                "sha256": str(part["sha256"]),
+            }
+    return {
+        str((path.parent / item).resolve().relative_to(path.parent.parent.resolve())): value
+        for item, value in expected.items()
+    }
+
+
+def session_artifact_publication_paths(manifest_path: str | Path) -> set[str]:
+    """Return every repository-relative file that must exist in the Git tree."""
+    return set(session_artifact_publication_integrity(manifest_path))
+
+
+def validate_session_artifact_publication(
+    manifest_path: str | Path,
+    tracked_paths: Iterable[str],
+    tracked_integrity: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Compare the manifest closure and content hashes with files in a Git tree."""
+    expected = session_artifact_publication_integrity(manifest_path)
+    tracked = {str(item).replace("\\\\", "/").removeprefix("./") for item in tracked_paths}
+    missing = sorted(set(expected) - tracked)
+    if missing:
+        raise ValueError(
+            "Sessão não reproduzível no Git: arquivos do manifesto ausentes da árvore versionada: "
+            + ", ".join(missing)
+        )
+    if tracked_integrity is not None:
+        mismatches = []
+        for name, expected_data in expected.items():
+            actual = tracked_integrity.get(name)
+            if actual is None:
+                mismatches.append(f"{name} (conteúdo Git não recuperado)")
+                continue
+            for field in ("size_bytes", "sha256"):
+                wanted = expected_data.get(field)
+                observed = actual.get(field)
+                if wanted is not None and wanted != observed:
+                    mismatches.append(f"{name} ({field} divergente)")
+                    break
+        if mismatches:
+            raise ValueError(
+                "Conteúdo versionado diverge do manifesto/local validado: "
+                + ", ".join(mismatches)
+            )
+    return {
+        "status": "reproducible_in_git",
+        "expected_path_count": len(expected),
+        "tracked_path_count": len(set(expected) & tracked),
+        "missing_paths": [],
+        "content_hashes_verified": tracked_integrity is not None,
+    }

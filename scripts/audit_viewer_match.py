@@ -1713,6 +1713,11 @@ def audit_decision_context(entries: list[dict], player: str, report: dict) -> No
             stats["unit_removals"] += len(removed)
         timeline.append({
             "player": player, "step": entry.get("step"), "sequence_id": entry.get("sequence_id"),
+            "player_decision_sequence": p.get("player_decision_sequence"),
+            "decision_sequence": p.get("decision_sequence"),
+            "engine_match_id": p.get("engine_match_id"),
+            "composition_id": p.get("composition_id"),
+            "composition_version": p.get("composition_version"),
             "round": get_round(entry), "timestamp": entry.get("timestamp"),
             "action": p.get("action"), "action_name": action_name, "strategy": strategy,
             "strategy_reason": ctx.get("strategy_reason") or before.get("strategy_reason"),
@@ -2934,6 +2939,22 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
     return metrics, "\n".join(lines)
 
 
+
+def load_action_evaluator_context_records(session_root: Path) -> list[dict]:
+    """Read the exact decision-time evaluator envelopes from the partitioned stream."""
+    from viewer.partitioned_artifacts import iter_partitioned_jsonl
+
+    manifest_path = session_root / "decision_context.manifest.json"
+    if not manifest_path.is_file():
+        return []
+    return [
+        record for record in iter_partitioned_jsonl(manifest_path, verify=True)
+        if isinstance(record, dict)
+        and record.get("record_type") == "policy_decision_context"
+    ]
+
+
+
 def build_consolidated_quality_audit(
     documents: dict[str, str], *, max_chapter_chars: int = 500_000
 ) -> dict[str, str]:
@@ -3096,7 +3117,9 @@ def main() -> int:
                     key: raw_metadata.get(key) for key in (
                         "match_id", "seed", "engine", "deterministic", "created_at",
                         "checkpoint_sha256", "policy_class", "observation_dim",
-                        "action_dims", "log_format",
+                        "action_dims", "log_format", "termination_status",
+                        "termination_reason", "termination_timestamp", "last_round",
+                        "last_stage", "last_step", "alive_player_ids",
                     ) if raw_metadata.get(key) is not None
                 }
         except (OSError, json.JSONDecodeError):
@@ -3233,10 +3256,24 @@ def main() -> int:
     try:
         from viewer.integrated_audit import (
             build_integrated_audit_index,
+            build_action_evaluator_decision_audit,
+            format_integrated_audit_markdown,
+            format_action_evaluator_decision_audit,
+            build_economic_controller_decision_audit,
+            format_economic_controller_decision_audit,
+            build_strategic_planner_decision_audit,
+            format_strategic_planner_decision_audit,
         )
     except ImportError:
         from integrated_audit import (
             build_integrated_audit_index,
+            build_action_evaluator_decision_audit,
+            format_integrated_audit_markdown,
+            format_action_evaluator_decision_audit,
+            build_economic_controller_decision_audit,
+            format_economic_controller_decision_audit,
+            build_strategic_planner_decision_audit,
+            format_strategic_planner_decision_audit,
         )
     session_match_id = (report.get("session_metadata") or {}).get("match_id")
     integrated_index = build_integrated_audit_index(
@@ -3245,8 +3282,10 @@ def main() -> int:
         composition_records,
         composition_errors,
         match_id=session_match_id,
+        session_metadata=report.get("session_metadata"),
     )
     report["integrated_audit_index"] = integrated_index
+    markdown_documents["audit_sessao_integrado.md"] = format_integrated_audit_markdown(integrated_index)
     report["integrated_audit_metrics"] = {
         "schema_version": integrated_index["schema_version"],
         "group_count": integrated_index["group_count"],
@@ -3266,8 +3305,8 @@ def main() -> int:
         "incompatible_schema_count": integrated_index["incompatible_schema_count"],
         "recommendation_vs_ppo": integrated_index["recommendation_vs_ppo"],
     }
-    # Keep the correlation index in structured audit data; the user-facing
-    # report focuses on game quality rather than evaluator/baseline comparisons.
+    # The consolidated report now includes the exact per-decision evaluator
+    # comparison and reconciliation; the index remains in structured JSON too.
 
     context_audit = build_decision_context_audit(session_root)
     if context_audit is not None:
@@ -3279,6 +3318,113 @@ def main() -> int:
             "A sessão não contém decision_context.manifest.json; contexto exato da inferência indisponível."
         )
 
+    evaluator_context_records = load_action_evaluator_context_records(session_root)
+    evaluator_decision_audit = build_action_evaluator_decision_audit(
+        evaluator_context_records,
+        report.get("decision_timeline", []),
+        match_id=session_match_id,
+    )
+    report["action_evaluator_decision_audit"] = evaluator_decision_audit
+    report["action_evaluator_decision_metrics"] = {
+        "schema_version": evaluator_decision_audit["schema_version"],
+        "decision_context_count": evaluator_decision_audit["decision_context_count"],
+        "ppo_action_count": evaluator_decision_audit["ppo_action_count"],
+        "matched_action_count": evaluator_decision_audit["matched_action_count"],
+        "evaluator_status_counts": evaluator_decision_audit["evaluator_status_counts"],
+        "evaluator_reason_counts": evaluator_decision_audit["evaluator_reason_counts"],
+        "reconciliation": evaluator_decision_audit["reconciliation"],
+        "identity_mismatch_count": evaluator_decision_audit["identity_mismatch_count"],
+    }
+    markdown_documents["audit_action_evaluator_por_decisao.md"] = (
+        format_action_evaluator_decision_audit(evaluator_decision_audit)
+    )
+    economic_controller_audit = build_economic_controller_decision_audit(
+        evaluator_decision_audit, composition_records
+    )
+    report["economic_controller_decision_audit"] = economic_controller_audit
+    report["economic_controller_decision_metrics"] = {
+        "schema_version": economic_controller_audit["schema_version"],
+        "decision_context_count": economic_controller_audit["decision_context_count"],
+        "records_with_identity": economic_controller_audit["records_with_identity"],
+        "correlated_action_count": economic_controller_audit["correlated_action_count"],
+        "composition_identity_matched_count": economic_controller_audit["composition_identity_matched_count"],
+        "controller_execution_count": economic_controller_audit["controller_execution_count"],
+        "correlated_controller_execution_count": economic_controller_audit["correlated_controller_execution_count"],
+        "posture_available_count": economic_controller_audit["posture_available_count"],
+        "status_counts": economic_controller_audit["status_counts"],
+        "correlated_status_counts": economic_controller_audit["correlated_status_counts"],
+        "execution_rate_over_correlated_actions": economic_controller_audit["execution_rate_over_correlated_actions"],
+        "availability_rate_over_correlated_actions": economic_controller_audit["availability_rate_over_correlated_actions"],
+    }
+    markdown_documents["audit_economia.md"] = (
+        format_economic_controller_decision_audit(economic_controller_audit)
+    )
+    integrated_index["producer_counts"]["economic_controller"] = (
+        economic_controller_audit["controller_execution_count"]
+    )
+    integrated_index["source_presence"]["economic_controller"] = (
+        economic_controller_audit["controller_execution_count"] > 0
+    )
+    integrated_index["missing_producers"] = [
+        name for name, present in integrated_index["source_presence"].items() if not present
+    ]
+    integrated_index["economic_controller_decision_metrics"] = (
+        report["economic_controller_decision_metrics"]
+    )
+    report["integrated_audit_index"] = integrated_index
+    report["integrated_audit_metrics"]["economic_controller_decision_metrics"] = (
+        report["economic_controller_decision_metrics"]
+    )
+
+    strategic_planner_audit = build_strategic_planner_decision_audit(
+        composition_records, evaluator_decision_audit
+    )
+    report["strategic_planner_decision_audit"] = strategic_planner_audit
+    report["strategic_planner_decision_metrics"] = {
+        "schema_version": strategic_planner_audit["schema_version"],
+        "record_count": strategic_planner_audit["record_count"],
+        "correlated_record_count": strategic_planner_audit["correlated_record_count"],
+        "status_counts": strategic_planner_audit["status_counts"],
+        "correlated_status_counts": strategic_planner_audit["correlated_status_counts"],
+        "identity_unavailable_count": strategic_planner_audit["identity_unavailable_count"],
+        "ambiguous_action_identity_count": strategic_planner_audit["ambiguous_action_identity_count"],
+    }
+    markdown_documents["audit_strategic_planner.md"] = (
+        format_strategic_planner_decision_audit(strategic_planner_audit)
+    )
+    integrated_index["producer_counts"]["strategic_planner"] = strategic_planner_audit["record_count"]
+    integrated_index["source_presence"]["strategic_planner"] = strategic_planner_audit["record_count"] > 0
+    integrated_index["missing_producers"] = [
+        name for name, present in integrated_index["source_presence"].items() if not present
+    ]
+    integrated_index["strategic_planner_decision_metrics"] = report["strategic_planner_decision_metrics"]
+    report["integrated_audit_index"] = integrated_index
+    report["integrated_audit_metrics"]["strategic_planner_decision_metrics"] = (
+        report["strategic_planner_decision_metrics"]
+    )
+
+    evaluator_baseline_count = sum(
+        bool(record.get("baseline")) for record in evaluator_decision_audit.get("records", [])
+    )
+    contextual_evaluator_count = sum(
+        bool(record.get("contextual")) for record in evaluator_decision_audit.get("records", [])
+    )
+    integrated_index["producer_counts"]["action_evaluator_baseline"] = evaluator_baseline_count
+    integrated_index["producer_counts"]["contextual_action_evaluator"] = contextual_evaluator_count
+    integrated_index["source_presence"]["action_evaluator_baseline"] = evaluator_baseline_count > 0
+    integrated_index["source_presence"]["contextual_action_evaluator"] = contextual_evaluator_count > 0
+    integrated_index["missing_producers"] = [
+        name for name, present in integrated_index["source_presence"].items() if not present
+    ]
+    integrated_index["action_evaluator_decision_metrics"] = report["action_evaluator_decision_metrics"]
+    report["integrated_audit_index"] = integrated_index
+    report["integrated_audit_metrics"]["action_evaluator_decision_metrics"] = (
+        report["action_evaluator_decision_metrics"]
+    )
+    markdown_documents["audit_sessao_integrado.md"] = format_integrated_audit_markdown(
+        integrated_index
+    )
+
     root_manifest_path = session_root / "viewer_artifacts.manifest.json"
     if root_manifest_path.is_file():
         from viewer.partitioned_artifacts import validate_session_artifact_manifest
@@ -3289,17 +3435,26 @@ def main() -> int:
             "record_count": root_manifest["record_count"],
             "payload_size_bytes": root_manifest["payload_size_bytes"],
             "orphaned_part_count": root_manifest["orphaned_part_count"],
-            "integrity_verified": True,
+            "local_integrity_verified": True,
+            "git_publication_verified": False,
+            "integrity_scope": "local_filesystem_only",
+            "publication_validation_command": (
+                "python scripts/validate_viewer_session_publication.py "
+                + str(session_root) + " --ref HEAD"
+            ),
         }
         markdown_documents["audit_integridade_artefatos.md"] = "\\n".join([
-            "# Integridade dos artefatos da sessão",
+            "# Integridade e reprodutibilidade dos artefatos da sessão",
             "",
-            f"- Artefatos: {root_manifest['artifact_count']}.",
-            f"- Partes: {root_manifest['part_count']}.",
+            f"- Artefatos indexados: {root_manifest['artifact_count']}.",
+            f"- Partes físicas indexadas: {root_manifest['part_count']}.",
             f"- Registros indexados: {root_manifest['record_count']}.",
             f"- Payload total: {root_manifest['payload_size_bytes']} bytes.",
             f"- Partes órfãs detectadas: {root_manifest['orphaned_part_count']}.",
-            "- SHA-256 de todos os manifestos e partes referenciadas verificados.",
+            "- Integridade local: verificada por tamanho e SHA-256.",
+            "- Publicação no GitHub: **não verificada por esta auditoria local**.",
+            "- Não considerar esta validação local como prova de reprodutibilidade no commit.",
+            f"- Validação da árvore versionada: python scripts/validate_viewer_session_publication.py {session_root} --ref HEAD",
             "",
         ])
     else:
@@ -3307,9 +3462,9 @@ def main() -> int:
             "Sessão sem viewer_artifacts.manifest.json; leitura em modo compatível com logs antigos."
         )
 
-    # Publish only the consolidated quality audit and its lossless chapters.
-    # The old evaluator-comparison Markdown is intentionally omitted; its raw
-    # correlation data remains in the internal structured report.
+    # Publish the consolidated quality audit and its lossless chapters.
+    # The obsolete legacy evaluator chapter is omitted; the current-schema
+    # per-decision evaluator chapter and its exact correlations are published.
     quality_documents = build_consolidated_quality_audit(markdown_documents)
     markdown_documents.clear()
     markdown_documents.update(quality_documents)

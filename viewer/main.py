@@ -351,6 +351,23 @@ class StepWorker(QObject):
             self.failed.emit(traceback.format_exc())
 
 
+class AuditPublishThread(QThread):
+    completed = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, session_dir: Path, parent=None):
+        super().__init__(parent)
+        self.session_dir = Path(session_dir)
+
+    def run(self):
+        try:
+            # Lazy import keeps the publication feature out of non-Viewer paths.
+            from viewer.audit_publication import publish_viewer_session
+            self.completed.emit(publish_viewer_session(self.session_dir))
+        except Exception as exc:
+            self.failed.emit(str(exc))
+
+
 class PlayerCard(QFrame):
     selected = Signal(int)
     composition_requested = Signal(int)
@@ -607,6 +624,9 @@ class ViewerWindow(QMainWindow):
         self._step_worker = None
         self._step_round_target = None
         self._close_when_step_done = False
+        self._publish_thread = None
+        self._publishing_session_dir = None
+        self._published_session_dir = None
         self.play_timer = QTimer(self)
         self.play_timer.timeout.connect(self._on_play_tick)
         self._build_ui()
@@ -642,6 +662,13 @@ class ViewerWindow(QMainWindow):
         self.audit_button.setToolTip("Selecionar uma pasta de partida, cruzar logs e abrir as abas de auditoria")
         self.audit_button.clicked.connect(self._open_audit_window)
         top.addWidget(self.audit_button)
+        self.publish_button = QPushButton("Publicar auditoria")
+        self.publish_button.setToolTip(
+            "Publicar a sessão finalizada em um repositório GitHub privado para consulta da auditoria"
+        )
+        self.publish_button.clicked.connect(self._publish_audit_bundle)
+        self.publish_button.setEnabled(False)
+        top.addWidget(self.publish_button)
         self.round_label = QLabel("SEM PARTIDA")
         self.round_label.setStyleSheet("font-weight:700;color:#fbbf24;")
         top.addWidget(self.round_label)
@@ -1035,6 +1062,7 @@ class ViewerWindow(QMainWindow):
                 for player_number in range(1, 9):
                     self._log(f"  • player_{player_number}_log.tft")
             self._render_snapshot(snapshot)
+            self.publish_button.setEnabled(False)
             self._set_running(True)
             self.status_label.setText("Modelo em eval() · gradientes desativados · sem PPOTrainer/optimizer")
         except Exception as exc:
@@ -1103,6 +1131,7 @@ class ViewerWindow(QMainWindow):
             self.play_timer.stop()
             self._step_round_target = None
             self.status_label.setText("Partida encerrada. Logs JSON por jogador salvos; inferência não alterou os pesos.")
+            self._update_publish_button()
         elif self._step_round_target is not None:
             current_round = self.session.public_state.get("round", 0)
             if current_round == self._step_round_target:
@@ -1116,6 +1145,7 @@ class ViewerWindow(QMainWindow):
         self._step_round_target = None
         QMessageBox.critical(self, "Erro durante a partida", message)
         self._log(f"ERRO de execução: {message}")
+        self._update_publish_button()
 
     def _cleanup_step_worker(self):
         # Only release the exact thread that emitted finished. This avoids a
@@ -1135,6 +1165,69 @@ class ViewerWindow(QMainWindow):
         if self._close_when_step_done:
             self._close_when_step_done = False
             QTimer.singleShot(0, self.close)
+
+    def _update_publish_button(self):
+        session_dir = self.session._session_dir
+        terminal_status = getattr(self.session, "_termination_status", "not_started")
+        publishable = (
+            session_dir is not None
+            and Path(session_dir).is_dir()
+            and (self.session.finished or terminal_status in {"failed", "interrupted"})
+            and self._publish_thread is None
+            and str(Path(session_dir).resolve()) != self._published_session_dir
+        )
+        self.publish_button.setEnabled(bool(publishable))
+
+    def _publish_audit_bundle(self):
+        session_dir = self.session._session_dir
+        terminal_status = getattr(self.session, "_termination_status", "not_started")
+        if (
+            session_dir is None
+            or not Path(session_dir).is_dir()
+            or not (self.session.finished or terminal_status in {"failed", "interrupted"})
+        ):
+            QMessageBox.information(
+                self, "Sessão ainda não finalizada",
+                "A publicação só é liberada depois que o Viewer finalizar e fechar os logs da sessão."
+            )
+            return
+        if self._publish_thread is not None:
+            return
+        self.publish_button.setEnabled(False)
+        self.status_label.setText("Validando e publicando auditoria em segundo plano…")
+        self._publishing_session_dir = str(Path(session_dir).resolve())
+        thread = AuditPublishThread(Path(session_dir), self)
+        self._publish_thread = thread
+        thread.completed.connect(self._on_audit_publish_completed)
+        thread.failed.connect(self._on_audit_publish_failed)
+        thread.finished.connect(self._cleanup_audit_publish_thread)
+        thread.start()
+
+    def _on_audit_publish_completed(self, result):
+        self._published_session_dir = self._publishing_session_dir
+        self.status_label.setText("Auditoria publicada no repositório GitHub privado.")
+        QMessageBox.information(
+            self, "Auditoria publicada",
+            "Sessão publicada e validada no repositório privado.\n"
+            f"Match: {result['match_id']}\n"
+            f"Arquivos: {result['file_count']} · Partes: {result['part_count']}\n"
+            f"Snapshot: {result['snapshot_id']}\n"
+            f"Manifesto: {result['manifest_url']}\n"
+            f"Consulta: {result['latest_url']}"
+        )
+
+    def _on_audit_publish_failed(self, message):
+        self.status_label.setText("Falha na publicação da auditoria; os logs locais foram preservados.")
+        QMessageBox.critical(self, "Falha ao publicar auditoria", message)
+
+    def _cleanup_audit_publish_thread(self):
+        thread = self.sender()
+        if thread is None or thread is not self._publish_thread:
+            return
+        self._publish_thread = None
+        self._publishing_session_dir = None
+        thread.deleteLater()
+        self._update_publish_button()
 
     def _interval_ms(self):
         speed = float(self.speed.currentText().replace("×", ""))
@@ -1745,6 +1838,13 @@ class ViewerWindow(QMainWindow):
 
     def closeEvent(self, event):
         self.play_timer.stop()
+        if self._publish_thread is not None:
+            QMessageBox.information(
+                self, "Publicação em andamento",
+                "Aguarde o envio da auditoria terminar antes de fechar o Viewer."
+            )
+            event.ignore()
+            return
         if self._step_thread is not None:
             # A native step may be executing inside C++; do not close its
             # engine concurrently or destroy its QThread after an arbitrary

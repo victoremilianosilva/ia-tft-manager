@@ -1,9 +1,13 @@
 import json
+import subprocess
+from pathlib import Path
 
 import pytest
 
 from viewer.partitioned_artifacts import (
     PartitionedJsonlWriter,
+    finalize_partitioned_raw_jsonl,
+    read_partitioned_raw_jsonl,
     read_partitioned_jsonl,
     read_partitioned_text,
     read_partitioned_json_document,
@@ -15,6 +19,9 @@ from viewer.partitioned_artifacts import (
     recover_partitioned_jsonl,
     write_session_artifact_manifest,
     validate_session_artifact_manifest,
+    validate_session_artifact_publication,
+    session_artifact_publication_paths,
+    session_artifact_publication_integrity,
     write_partitioned_text,
 )
 
@@ -40,6 +47,34 @@ def test_large_tft_is_split_between_complete_records_and_round_trips(tmp_path):
     assert all(part["record_count"] <= 3 for part in manifest["parts"])
     assert all(part["size_bytes"] <= 1024 or part["oversized_record"] for part in manifest["parts"])
 
+    first_part_names = [part["path"] for part in manifest["parts"]]
+    repeated = write_partitioned_text(
+        base, header, records, max_bytes=1024, max_records=3,
+        metadata={"match_id": "unicode-ç", "player_id": 0},
+    )
+    assert [part["path"] for part in repeated["parts"]] == first_part_names
+
+
+
+def test_tft_partition_round_trip_preserves_blank_records_and_original_sequence_order(tmp_path):
+    base = tmp_path / "player_1_log.tft"
+    header = "TFT LOG\n"
+    records = [
+        (3, "first-" + "x" * 600),
+        (1, ""),
+        (2, "last-" + "y" * 600),
+    ]
+    manifest = write_partitioned_text(
+        base, header, records, max_bytes=1024, max_records=2,
+    )
+
+    assert read_partitioned_text(base) == (
+        header + "first-" + "x" * 600 + "\n\n" + "last-" + "y" * 600 + "\n"
+    )
+    assert manifest["record_count"] == 3
+    assert manifest["parts"][0]["first_sequence"] == 3
+    assert manifest["parts"][0]["last_sequence"] == 1
+    assert manifest["sequence_validation"]["out_of_order_count"] == 1
 
 def test_small_tft_keeps_legacy_single_file_format(tmp_path):
     base = tmp_path / "player_1_log.tft"
@@ -207,12 +242,17 @@ def test_tft_orphaned_generation_is_detectable_without_invalidating_committed_pa
 def test_decision_context_tail_reader_and_orphan_detection(tmp_path):
     base = tmp_path / "decision_context.jsonl"
     writer = PartitionedJsonlWriter(base, max_bytes=1500, max_records=2)
-    writer.append({"player_id": 0, "player_decision_sequence": 1, "value": "first"})
-    writer.append({"player_id": 1, "player_decision_sequence": 1, "value": "other"})
-    writer.append({"player_id": 0, "player_decision_sequence": 2, "value": "latest"})
+    writer.append({"player_id": 0, "decision_sequence": 10, "player_decision_sequence": 1, "value": "first"})
+    writer.append({"player_id": 1, "decision_sequence": 11, "player_decision_sequence": 1, "value": "other"})
+    writer.append({"player_id": 0, "decision_sequence": 12, "player_decision_sequence": 2, "value": "latest"})
     writer.close()
 
     manifest = tmp_path / "decision_context.manifest.json"
+    sequence_validation = json.loads(manifest.read_text(encoding="utf-8"))["sequence_validation"]
+    assert sequence_validation == {
+        "0": {"sequence_count": 2, "duplicate_count": 0, "out_of_order_count": 0, "gap_count": 0},
+        "1": {"sequence_count": 1, "duplicate_count": 0, "out_of_order_count": 0, "gap_count": 0},
+    }
     assert base.is_file()
     assert read_last_partitioned_jsonl_record(manifest, player_id=0)["value"] == "latest"
     orphan = tmp_path / "decision_context.part-999999.jsonl"
@@ -261,7 +301,11 @@ def test_structured_player_json_is_partitioned_and_round_trips_exactly(tmp_path)
             {
                 "sequence_id": index,
                 "text": "ação-🙂-" + "x" * 1200,
-                "payload": {"float": 1.2345678901234567, "items": [1, 2, {"ok": True}]},
+                "payload": {
+                    "float": 1.2345678901234567,
+                    "items": [1, 2, {"ok": True}],
+                    "large_array": list(range(4096)),
+                },
             }
             for index in range(1, 9)
         ],
@@ -276,7 +320,68 @@ def test_structured_player_json_is_partitioned_and_round_trips_exactly(tmp_path)
     assert pointer["log_format"] == "tft_player_log_partitioned"
     assert read_partitioned_json_document(base) == document
     assert all(part["size_bytes"] <= 1024 or part["oversized_record"] for part in manifest["parts"])
+    assert manifest["sequence_validation"] == {
+        "duplicate_count": 0, "out_of_order_count": 0, "gap_count": 0,
+    }
+    sequence_parts = [part for part in manifest["parts"] if part["entry_count"]]
+    assert sequence_parts[0]["first_sequence"] == 1
+    assert sequence_parts[-1]["last_sequence"] == 8
 
+    first_part_names = [part["path"] for part in manifest["parts"]]
+    repeated = write_partitioned_json_document(
+        base, document, max_bytes=1024, max_records=3,
+    )
+    assert [part["path"] for part in repeated["parts"]] == first_part_names
+
+
+
+def test_player_json_partition_manifest_tracks_sequence_anomalies(tmp_path):
+    base = tmp_path / "player_1_log.json"
+    document = {
+        "schema_version": 2,
+        "entries": [
+            {"sequence_id": sequence, "payload": "x" * 40}
+            for sequence in (1, 3, 3, 2, 5)
+        ],
+    }
+    manifest = write_partitioned_json_document(
+        base, document, max_bytes=1024, max_records=2,
+    )
+    assert manifest["sequence_validation"] == {
+        "duplicate_count": 1,
+        "out_of_order_count": 1,
+        "gap_count": 1,
+    }
+    assert read_partitioned_json_document(base) == document
+
+
+def test_player_partition_readers_reject_reordered_or_missing_parts(tmp_path):
+    tft = tmp_path / "player_1_log.tft"
+    tft_manifest = write_partitioned_text(
+        tft, "header\n",
+        [(index, "record-" + str(index) + "-" + "x" * 1200) for index in range(1, 4)],
+        max_bytes=1024,
+    )
+    tft_manifest_path = tmp_path / "player_1_log.tft.manifest.json"
+    reordered = json.loads(tft_manifest_path.read_text(encoding="utf-8"))
+    reordered["parts"][0], reordered["parts"][1] = reordered["parts"][1], reordered["parts"][0]
+    tft_manifest_path.write_text(json.dumps(reordered), encoding="utf-8")
+    with pytest.raises(ValueError, match="fora de ordem"):
+        read_partitioned_text(tft)
+
+    player_json = tmp_path / "player_2_log.json"
+    json_manifest = write_partitioned_json_document(
+        player_json,
+        {"schema_version": 2, "entries": [
+            {"sequence_id": index, "payload": "x" * 1200}
+            for index in range(1, 4)
+        ]},
+        max_bytes=1024,
+    )
+    missing_part = tmp_path / json_manifest["parts"][-1]["path"]
+    missing_part.unlink()
+    with pytest.raises(FileNotFoundError):
+        read_partitioned_json_document(player_json)
 
 def test_small_structured_player_json_keeps_legacy_document_format(tmp_path):
     base = tmp_path / "player_1_log.json"
@@ -339,3 +444,145 @@ def test_root_session_manifest_indexes_and_validates_all_player_and_context_arti
     assert {artifact["format"] for artifact in validated["artifacts"]} == {
         "tft_player_text", "tft_player_structured_json", "decision_context_jsonl"
     }
+    assert validated["sequence_validation"]["player_1_log.tft"]["gap_count"] == 0
+    assert validated["sequence_validation"]["player_1_log.json"]["gap_count"] == 0
+
+
+def test_root_manifest_indexes_metadata_and_shadow_sidecars_and_detects_corruption(tmp_path):
+    (tmp_path / "metadata.json").write_text(
+        json.dumps({"match_id": "sidecar-test"}), encoding="utf-8"
+    )
+    (tmp_path / "composition_diagnostics.jsonl").write_text(
+        '{"player_id":0,"sequence":1}\n', encoding="utf-8"
+    )
+    (tmp_path / "strategic_direction_pivot.jsonl").write_text(
+        '{"player_id":0,"sequence":2}\n{"player_id":1,"sequence":3}\n',
+        encoding="utf-8",
+    )
+
+    root = write_session_artifact_manifest(tmp_path)
+    indexed = {artifact["name"]: artifact for artifact in root["artifacts"]}
+    assert indexed["metadata.json"]["format"] == "viewer_session_metadata_json"
+    assert indexed["composition_diagnostics.jsonl"]["record_count"] == 1
+    assert indexed["strategic_direction_pivot.jsonl"]["record_count"] == 2
+    assert root["record_count"] == 4
+
+    validate_session_artifact_manifest(tmp_path / "viewer_artifacts.manifest.json")
+    (tmp_path / "composition_diagnostics.jsonl").write_text(
+        '{"player_id":0,"sequence":999}\n', encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="corrompido ou incompleto"):
+        validate_session_artifact_manifest(tmp_path / "viewer_artifacts.manifest.json")
+
+
+def test_root_manifest_detects_sidecar_created_after_manifest(tmp_path):
+    (tmp_path / "metadata.json").write_text("{}", encoding="utf-8")
+    write_session_artifact_manifest(tmp_path)
+    (tmp_path / "composition_diagnostics.jsonl").write_text(
+        '{"new":true}\n', encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="não indexados"):
+        validate_session_artifact_manifest(tmp_path / "viewer_artifacts.manifest.json")
+
+
+def test_publication_validator_requires_every_manifest_file_in_git_tree(tmp_path):
+    (tmp_path / "metadata.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "composition_diagnostics.jsonl").write_text(
+        '{"sequence":1}\n', encoding="utf-8"
+    )
+    write_session_artifact_manifest(tmp_path)
+    manifest_path = tmp_path / "viewer_artifacts.manifest.json"
+    expected = session_artifact_publication_paths(manifest_path)
+
+    integrity = session_artifact_publication_integrity(manifest_path)
+    result = validate_session_artifact_publication(manifest_path, expected, integrity)
+    assert result["status"] == "reproducible_in_git"
+    assert result["content_hashes_verified"] is True
+    assert result["expected_path_count"] == len(expected)
+
+    mismatched = dict(integrity)
+    sidecar = next(item for item in mismatched if item.endswith("composition_diagnostics.jsonl"))
+    mismatched[sidecar] = {"size_bytes": 0, "sha256": "0" * 64}
+    with pytest.raises(ValueError, match="Conteúdo versionado diverge"):
+        validate_session_artifact_publication(manifest_path, expected, mismatched)
+
+    missing = set(expected)
+    missing.remove(next(item for item in missing if item.endswith("composition_diagnostics.jsonl")))
+    with pytest.raises(ValueError, match="ausentes da árvore versionada"):
+        validate_session_artifact_publication(manifest_path, missing)
+
+
+def test_gitignore_only_unignores_viewer_session_audit_sidecars():
+    repo_root = Path(__file__).resolve().parents[1]
+    allowed = [
+        "viewer/sessions/match-test/player_1_log.json",
+        "viewer/sessions/match-test/composition_diagnostics.jsonl",
+        "viewer/sessions/match-test/strategic_direction_pivot.jsonl",
+    ]
+    protected = [
+        "artifacts/training_trace.jsonl",
+        "economy_finetuning/scenarios.jsonl",
+        "logs/player_1_log.json",
+    ]
+    for relative in allowed:
+        result = subprocess.run(
+            ["git", "check-ignore", "--no-index", "-q", relative],
+            cwd=repo_root, check=False,
+        )
+        assert result.returncode == 1, f"{relative} should be publishable"
+    for relative in protected:
+        result = subprocess.run(
+            ["git", "check-ignore", "--no-index", "-q", relative],
+            cwd=repo_root, check=False,
+        )
+        assert result.returncode == 0, f"{relative} should remain ignored"
+
+
+def test_root_manifest_validation_detects_new_orphaned_partition(tmp_path):
+    base = tmp_path / "decision_context.jsonl"
+    writer = PartitionedJsonlWriter(base, max_bytes=1024, max_records=1)
+    writer.append({"decision_sequence": 1, "payload": "a" * 1200})
+    writer.close()
+    write_session_artifact_manifest(tmp_path)
+
+    orphan = tmp_path / "decision_context.part-999999.jsonl"
+    orphan.write_text('{"decision_sequence":999}\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="Partes extras não indexadas"):
+        validate_session_artifact_manifest(tmp_path / "viewer_artifacts.manifest.json")
+
+
+
+def test_raw_shadow_jsonl_partition_is_byte_exact_and_detects_corruption(tmp_path):
+    base = tmp_path / "composition_diagnostics.jsonl"
+    original = (
+        '{"unicode":"ação","precise":0.1234567890123456789,"player_id":0,"sequence":2,"round":4}\n'
+        + '{"nested":{"items":[1,2,3]},"player_id":0,"sequence":1,"round":3}\n'
+        + '{"player_id":0,"sequence":1,"round":3}\n'
+        + '{"malformed": nope}\n'
+        + '{"last":"without newline"}'
+    ).encode("utf-8")
+    base.write_bytes(original)
+
+    manifest = finalize_partitioned_raw_jsonl(base, max_bytes=1024, max_records=1)
+    assert manifest is not None
+    assert len(manifest["parts"]) == 5
+    assert base.read_bytes() != original  # compact pointer replaces the monolith
+    assert read_partitioned_raw_jsonl(base) == original
+    base.write_bytes(original)  # crash after manifest persistence, before pointer replacement
+    assert finalize_partitioned_raw_jsonl(base, max_bytes=1024, max_records=1) == manifest
+    assert json.loads(base.read_text(encoding="utf-8"))["log_format"] == "tft_raw_jsonl_partitioned"
+    assert finalize_partitioned_raw_jsonl(base, max_bytes=1024, max_records=1) == manifest
+    assert read_partitioned_raw_jsonl(base) == original
+    assert manifest["source_sha256"]
+    assert manifest["sequence_validation"]["0"]["duplicate_count"] == 1
+    assert manifest["sequence_validation"]["0"]["out_of_order_count"] == 1
+    assert manifest["parts"][0]["first_round"] == 4
+
+    orphan = tmp_path / "composition_diagnostics.deadbeef.part-999999.jsonl"
+    orphan.write_bytes(b'{"orphan":true}\n')
+    assert orphan.name in find_orphaned_jsonl_parts(base.with_name(base.name + ".manifest.json"))
+
+    first_part = tmp_path / manifest["parts"][0]["path"]
+    first_part.write_bytes(first_part.read_bytes() + b"corrupt")
+    with pytest.raises(ValueError, match="Integridade inválida"):
+        read_partitioned_raw_jsonl(base)

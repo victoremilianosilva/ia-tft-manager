@@ -22,7 +22,7 @@ namespace tft::composition_intelligence {
 
 // Independent contextual evaluator. It deliberately does not call or share
 // scoring code with strategy::ActionEvaluator (the frozen baseline).
-inline constexpr std::uint32_t kContextualActionEvaluatorSchemaVersion = 5;
+inline constexpr std::uint32_t kContextualActionEvaluatorSchemaVersion = 6;
 
 struct ContextualActionCandidateScore {
     std::size_t candidate_index{0};
@@ -116,6 +116,8 @@ struct ContextualActionEvaluation {
     std::string combat_calibration_report_sha256;
     std::string combat_dataset_version;
     std::vector<std::string> combat_replay_artifact_ids;
+    // Appended to preserve existing aggregate initialization order.
+    std::vector<std::string> economic_evidence_invalid;
 
     nlohmann::json to_json() const {
         nlohmann::json items = nlohmann::json::array();
@@ -183,6 +185,7 @@ struct ContextualActionEvaluation {
                 {"economy_pressure", economy_pressure},
                 {"evidence_used", economic_evidence_used},
                 {"evidence_missing", economic_evidence_missing},
+                {"evidence_invalid", economic_evidence_invalid},
                 {"projected_income_available", projected_income_available},
                 {"projected_income_source", projected_income_source},
                 {"projected_income_horizon_rounds", projected_income_horizon_rounds},
@@ -276,6 +279,7 @@ public:
             out.economy_pressure = evidence->economy.economy_pressure;
             out.economic_evidence_used = evidence->economy.evidence_used;
             out.economic_evidence_missing = evidence->economy.evidence_missing;
+            out.economic_evidence_invalid = evidence->economy.evidence_invalid;
             out.projected_income_available = evidence->economy.projected_income_available;
             out.projected_income_source = evidence->economy.projected_income_source;
             out.projected_income_horizon_rounds = evidence->economy.projected_income_horizon_rounds;

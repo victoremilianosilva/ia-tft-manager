@@ -1,0 +1,216 @@
+from __future__ import annotations
+
+import ast
+import base64
+import hashlib
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from viewer.audit_publication import (
+    MAX_PART_SOURCE_BYTES,
+    PublicationConfig,
+    publish_viewer_session,
+)
+from viewer.partitioned_artifacts import write_session_artifact_manifest
+
+
+def _git_blob_sha(payload: bytes) -> str:
+    header = b"blob " + str(len(payload)).encode("ascii") + b"\0"
+    return hashlib.sha1(header + payload).hexdigest()
+
+
+def _make_session(root: Path) -> dict[str, bytes]:
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "metadata.json").write_text(
+        json.dumps({
+            "match_id": "viewer-publish-test",
+            "termination_status": "completed",
+            "termination_reason": "engine_finished",
+        }),
+        encoding="utf-8",
+    )
+    raw = b'{"valid":true}\nnot-json:\xff\n{"tail":3}'
+    (root / "composition_diagnostics.jsonl").write_bytes(raw)
+    unicode_log = ("decisão-á-雪\n" * 24000).encode("utf-8")
+    (root / "large_unicode.jsonl").write_bytes(unicode_log)
+    write_session_artifact_manifest(root)
+    return {
+        "composition_diagnostics.jsonl": raw,
+        "large_unicode.jsonl": unicode_log,
+    }
+
+
+class FakeGitHub:
+    """Small in-memory implementation of the Git Database endpoints used by the Viewer."""
+
+    def __init__(self, *, private: bool = True):
+        self.private = private
+        self.blobs: dict[str, bytes] = {}
+        self.trees: dict[str, dict[str, str]] = {"empty-tree": {}}
+        self.commits = {"initial-commit": {"tree": "empty-tree"}}
+        self.head = "initial-commit"
+        self.write_count = 0
+
+    def __call__(self, method, path, payload=None):
+        if method == "GET" and path == "/repos/owner/repository":
+            return {"private": self.private}
+        if method == "GET" and path == "/repos/owner/repository/git/ref/heads/main":
+            return {"object": {"sha": self.head}}
+        if method == "GET" and path.startswith("/repos/owner/repository/git/commits/"):
+            sha = path.rsplit("/", 1)[-1]
+            return {"tree": {"sha": self.commits[sha]["tree"]}}
+        if method == "POST" and path == "/repos/owner/repository/git/blobs":
+            raw = base64.b64decode(payload["content"])
+            sha = _git_blob_sha(raw)
+            self.blobs[sha] = raw
+            self.write_count += 1
+            return {"sha": sha}
+        if method == "POST" and path == "/repos/owner/repository/git/trees":
+            tree = dict(self.trees[payload["base_tree"]])
+            for entry in payload["tree"]:
+                tree[entry["path"]] = entry["sha"]
+            sha = hashlib.sha1(
+                json.dumps(sorted(tree.items()), separators=(",", ":")).encode("utf-8")
+            ).hexdigest()
+            self.trees[sha] = tree
+            return {"sha": sha}
+        if method == "POST" and path == "/repos/owner/repository/git/commits":
+            sha = hashlib.sha1(
+                json.dumps(payload, sort_keys=True).encode("utf-8")
+            ).hexdigest()
+            self.commits[sha] = {"tree": payload["tree"], "parents": payload["parents"]}
+            return {"sha": sha}
+        if method == "PATCH" and path == "/repos/owner/repository/git/refs/heads/main":
+            self.head = payload["sha"]
+            return {"ref": "refs/heads/main", "object": {"sha": self.head}}
+        raise AssertionError(f"Unexpected fake GitHub request: {method} {path}")
+
+
+class ViewerAuditPublicationTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+        self.session_dir = self.root / "session"
+        self.original_files = _make_session(self.session_dir)
+        self.environment = {
+            "TFT_VIEWER_AUDIT_GITHUB_REPOSITORY": "owner/repository",
+            "TFT_VIEWER_AUDIT_GITHUB_TOKEN": "never-log-this-token",
+            "TFT_VIEWER_AUDIT_GITHUB_BRANCH": "main",
+            "GITHUB_SHA": "a" * 40,
+        }
+
+    def tearDown(self):
+        self.temporary.cleanup()
+
+    def test_publishes_private_repository_snapshot_and_preserves_source_bytes(self):
+        github = FakeGitHub()
+        result = publish_viewer_session(
+            self.session_dir,
+            environ=self.environment,
+            request_fn=github,
+        )
+
+        self.assertEqual(result["repository"], "owner/repository")
+        self.assertEqual(result["branch"], "main")
+        self.assertEqual(result["match_id"], "viewer-publish-test")
+        self.assertEqual(result["source_revision"], "a" * 40)
+        self.assertTrue(result["manifest_path"].endswith("/publication_manifest.json"))
+        self.assertEqual(github.head, result["commit_sha"])
+
+        tree = github.trees[github.commits[github.head]["tree"]]
+        latest = json.loads(github.blobs[tree[result["latest_path"]]])
+        self.assertEqual(latest["snapshot_id"], result["snapshot_id"])
+        manifest = json.loads(github.blobs[tree[result["manifest_path"]]])
+        self.assertEqual(manifest["file_count"], result["file_count"])
+        self.assertGreater(manifest["part_count"], 2)
+
+        restored = {}
+        for file_entry in manifest["files"]:
+            stored_parts = [
+                github.blobs[tree[part["path"]]]
+                for part in file_entry["parts"]
+            ]
+            if file_entry["encoding"] == "base64":
+                restored[file_entry["path"]] = base64.b64decode(b"".join(stored_parts))
+            else:
+                for part in stored_parts:
+                    part.decode("utf-8")
+                restored[file_entry["path"]] = b"".join(stored_parts)
+
+            self.assertEqual(
+                hashlib.sha256(restored[file_entry["path"]]).hexdigest(),
+                file_entry["sha256"],
+            )
+
+        for name, original in self.original_files.items():
+            self.assertEqual(restored[name], original)
+
+    def test_parts_stay_small_and_utf8_boundaries_are_preserved(self):
+        github = FakeGitHub()
+        result = publish_viewer_session(
+            self.session_dir,
+            environ=self.environment,
+            request_fn=github,
+        )
+        tree = github.trees[github.commits[github.head]["tree"]]
+        manifest = json.loads(github.blobs[tree[result["manifest_path"]]])
+        large = next(item for item in manifest["files"] if item["path"] == "large_unicode.jsonl")
+        self.assertGreater(len(large["parts"]), 1)
+        for part in large["parts"]:
+            payload = github.blobs[tree[part["path"]]]
+            self.assertLessEqual(len(payload), MAX_PART_SOURCE_BYTES)
+            payload.decode("utf-8")
+
+    def test_public_repository_is_rejected_before_any_write(self):
+        github = FakeGitHub(private=False)
+        with self.assertRaisesRegex(ValueError, "não é privado"):
+            publish_viewer_session(
+                self.session_dir,
+                environ=self.environment,
+                request_fn=github,
+            )
+        self.assertEqual(github.write_count, 0)
+
+    def test_missing_configuration_fails_without_touching_session(self):
+        with self.assertRaisesRegex(ValueError, "TOKEN"):
+            publish_viewer_session(
+                self.session_dir,
+                environ={},
+                request_fn=FakeGitHub(),
+            )
+        self.assertEqual(
+            (self.session_dir / "composition_diagnostics.jsonl").read_bytes(),
+            self.original_files["composition_diagnostics.jsonl"],
+        )
+
+    def test_configuration_rejects_unsafe_branch_names(self):
+        with self.assertRaisesRegex(ValueError, "BRANCH"):
+            PublicationConfig.from_env({
+                "TFT_VIEWER_AUDIT_GITHUB_REPOSITORY": "owner/repository",
+                "TFT_VIEWER_AUDIT_GITHUB_TOKEN": "token",
+                "TFT_VIEWER_AUDIT_GITHUB_BRANCH": "../main",
+            })
+
+    def test_training_entrypoints_do_not_import_viewer_publication(self):
+        project_root = Path(__file__).resolve().parents[1]
+        for relative in ("scripts/train_main.py", "trainer.py"):
+            source = (project_root / relative).read_text(encoding="utf-8")
+            tree = ast.parse(source, filename=relative)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    self.assertFalse(
+                        any(alias.name == "viewer" or alias.name.startswith("viewer.")
+                            for alias in node.names),
+                        f"{relative} imports Viewer code",
+                    )
+                elif isinstance(node, ast.ImportFrom):
+                    self.assertFalse(
+                        node.module == "viewer" or (node.module or "").startswith("viewer."),
+                        f"{relative} imports Viewer code",
+                    )
+
+
+if __name__ == "__main__":
+    unittest.main()
