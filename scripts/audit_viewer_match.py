@@ -2607,7 +2607,16 @@ def markdown_full_report(report: dict) -> str:
             "ON CONFLICT(identity_key) DO UPDATE SET payload=excluded.payload",
             (
                 json.dumps(key, ensure_ascii=False, separators=(",", ":"), default=str),
-                json.dumps(decision, ensure_ascii=False, separators=(",", ":"), default=str),
+                json.dumps(
+                    {
+                        field: decision.get(field)
+                        for field in (
+                            "decision_context", "legal_action_audit",
+                            "reward_components", "unit_changes",
+                        )
+                    },
+                    ensure_ascii=False, separators=(",", ":"), default=str,
+                ),
             ),
         )
     decision_lookup.commit()
