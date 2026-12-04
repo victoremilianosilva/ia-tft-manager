@@ -177,9 +177,59 @@ class _DiskBackedAuditGroups:
             last_key = key
         self._connection.commit()
 
+    def sorted_values(self):
+        """Iterate finalized groups in player/round order without building a list."""
+        self._flush_all()
+        last_player = -1
+        last_round = -1
+        last_key = ""
+        while True:
+            row = self._connection.execute(
+                "SELECT group_key, player_id, round_number, payload FROM groups "
+                "WHERE (player_id, round_number, group_key) > (?, ?, ?) "
+                "ORDER BY player_id, round_number, group_key LIMIT 1",
+                (last_player, last_round, last_key),
+            ).fetchone()
+            if row is None:
+                break
+            key, player_id, round_number, payload = row
+            value = json.loads(payload)
+            yield value
+            self._flush(key, value)
+            last_player, last_round, last_key = int(player_id), int(round_number), key
+        self._connection.commit()
+
+    def __iter__(self):
+        return self.sorted_values()
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            return list(self)[index]
+        resolved = int(index)
+        count = len(self)
+        if resolved < 0:
+            resolved += count
+        if resolved < 0 or resolved >= count:
+            raise IndexError("integrated audit group index out of range")
+        row = self._connection.execute(
+            "SELECT payload FROM groups ORDER BY player_id, round_number, group_key "
+            "LIMIT 1 OFFSET ?", (resolved,),
+        ).fetchone()
+        if row is None:
+            raise IndexError("integrated audit group index out of range")
+        return json.loads(row[0])
+
+    def iter_json_items(self):
+        return self.sorted_values()
+
     def __len__(self) -> int:
         self._flush_all()
         return int(self._connection.execute("SELECT COUNT(*) FROM groups").fetchone()[0])
+
+    def __eq__(self, other):
+        if isinstance(other, (list, tuple, _DiskBackedAuditGroups)):
+            return list(self) == list(other)
+        return NotImplemented
 
     def close(self) -> None:
         connection = getattr(self, "_connection", None)
@@ -939,6 +989,7 @@ def build_integrated_audit_index(
     sequence_db.close()
 
     players = sorted({group["player_id"] for group in groups.values()})
+    group_count = len(groups)
     source_presence = {
         "strategic_planner": producer_counts["strategic_planner"] > 0,
         "economic_controller": producer_counts["economic_controller"] > 0,
@@ -957,14 +1008,13 @@ def build_integrated_audit_index(
         "outcomes": producer_counts["outcomes"] > 0,
     }
     missing_producers = [name for name, present in source_presence.items() if not present]
-    index_groups = sorted(groups.values(), key=lambda x: (x["player_id"], x["round"]))
     result = {
         "schema_version": INDEX_SCHEMA_VERSION,
         "match_id": match_id,
         "termination": termination,
-        "group_count": len(index_groups),
+        "group_count": group_count,
         "players": players,
-        "groups": index_groups,
+        "groups": groups,
         "producer_counts": dict(producer_counts),
         "source_presence": source_presence,
         "missing_producers": missing_producers,
@@ -999,7 +1049,6 @@ def build_integrated_audit_index(
             "Fontes ausentes, stale, partial ou invalid não são convertidas em zero nem substituídas por decisões artificiais.",
         ],
     }
-    groups.close()
     return result
 
 
