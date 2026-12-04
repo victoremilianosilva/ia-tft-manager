@@ -3430,7 +3430,7 @@ def main() -> int:
     session_match_id = (report.get("session_metadata") or {}).get("match_id")
     integrated_stage = resource_monitor.start(
         "integrated_correlation",
-        [diagnostics_path, session_root / "decision_context.manifest.json"],
+        [*composition_checkpoint_inputs, *context_inputs],
     )
     integrated_index = build_integrated_audit_index(
         report.get("decision_timeline", []),
@@ -3500,7 +3500,7 @@ def main() -> int:
         )
 
     evaluator_stage = resource_monitor.start(
-        "action_evaluator_decisions", [session_root / "decision_context.manifest.json"]
+        "action_evaluator_decisions", context_inputs
     )
     evaluator_context_records = load_action_evaluator_context_records(session_root)
     evaluator_decision_audit = build_action_evaluator_decision_audit(
