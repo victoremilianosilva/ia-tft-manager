@@ -1302,6 +1302,7 @@ def build_integrated_audit_index(
         "match_id": match_id,
         "termination": termination,
         "group_count": group_count,
+        "records_processed": processed_records,
         "players": players,
         "groups": groups,
         "producer_counts": dict(producer_counts),
