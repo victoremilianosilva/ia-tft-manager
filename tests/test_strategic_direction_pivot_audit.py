@@ -7,7 +7,7 @@ from viewer.partitioned_artifacts import finalize_partitioned_raw_jsonl
 from viewer.strategic_direction_pivot_audit import (
     audit_direction_pivot_records,
     format_direction_pivot_audit,
-    load_direction_pivot_jsonl,
+    load_direction_pivot_jsonl,\n    iter_direction_pivot_jsonl,
 )
 
 
@@ -157,3 +157,19 @@ def test_pivot_loader_reads_lossless_partitioned_session_sidecar(tmp_path):
     assert manifest is not None and len(manifest["parts"]) == 2
     assert records == expected
     assert errors == []
+
+
+
+def test_strategic_pivot_audit_accepts_streaming_iterator(tmp_path):
+    source = tmp_path / "strategic_direction_pivot.jsonl"
+    source.write_text(
+        "".join(json.dumps(_record(phase="SNAPSHOT", sequence=index)) + "\n" for index in range(1, 251)),
+        encoding="utf-8",
+    )
+    errors = []
+    records = iter_direction_pivot_jsonl(source, errors)
+    report = audit_direction_pivot_records(records, errors)
+
+    assert report["record_count"] == 250
+    assert report["phase_counts"]["SNAPSHOT"] == 250
+    assert report["parse_errors"] == []
