@@ -214,7 +214,7 @@ class AuditCheckpointStore:
         checkpoint_path = self._checkpoint_path(stage)
         self._atomic_write(
             checkpoint_path,
-            (json.dumps(checkpoint, ensure_ascii=False, indent=2) + "\\n").encode("utf-8"),
+            (json.dumps(checkpoint, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
         )
         return checkpoint_path
 
