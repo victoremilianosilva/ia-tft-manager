@@ -289,3 +289,32 @@ class AuditExecutionStatusTests(unittest.TestCase):
             self.assertEqual(status["status"], "completed")
             self.assertTrue(status["complete"])
 
+
+
+    def test_player_log_audit_resumes_after_last_completed_player(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            first = root / "player_1_log.tft"
+            second = root / "player_2_log.tft"
+            first.write_text("legacy log one", encoding="utf-8")
+            second.write_text("legacy log two", encoding="utf-8")
+
+            def record_text(path, report, max_actions=None):
+                report.setdefault("processed_players", []).append(path.name)
+
+            # Simulate an interruption after player 1 and resume from its
+            # persisted report snapshot. Player 1 must not be audited twice.
+            report = {"issues": [], "players_seen": set(), "log_files": [],
+                      "processed_players": [first.name]}
+            completed = []
+            with patch.object(audit, "audit_text", side_effect=record_text):
+                count = audit.audit_session_inputs(
+                    [first, second], [], report, 20, 10,
+                    start_after=1, on_player_complete=completed.append,
+                )
+
+            self.assertEqual(count, 2)
+            self.assertEqual(report["processed_players"], [first.name, second.name])
+            self.assertEqual(completed, [2])
