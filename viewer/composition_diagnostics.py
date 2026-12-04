@@ -97,19 +97,22 @@ def audit_diagnostic_records(records: list[dict[str, Any]], errors: list[str] | 
     player_sequences: dict[Any, list[int]] = defaultdict(list)
     global_sequences = [
         record.get("sequence") for record in records
-        if isinstance(record.get("sequence"), int)
+        if type(record.get("sequence")) is int
     ]
     has_player_sequences = False
     for record in records:
         player_sequence = record.get("player_sequence")
-        if isinstance(player_sequence, int):
+        if type(player_sequence) is int:
             has_player_sequences = True
             player_sequences[record.get("player_id", -1)].append(player_sequence)
     duplicate_sequences = sorted(
-        (player, sequence)
-        for player, values in player_sequences.items()
-        for sequence, count in Counter(values).items()
-        if count > 1
+        (
+            (player, sequence)
+            for player, values in player_sequences.items()
+            for sequence, count in Counter(values).items()
+            if count > 1
+        ),
+        key=lambda item: (str(item[0]), item[1]),
     )
     out_of_order = sum(
         1 for values in player_sequences.values()
