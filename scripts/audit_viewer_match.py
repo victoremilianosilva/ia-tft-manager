@@ -1736,9 +1736,9 @@ def audit_decision_context(entries: list[dict], player: str, report: dict) -> No
 
 
 def _active_entries_before_elimination(
-    entries: list[dict], *, compact_in_place: bool = False
-) -> tuple[list[dict], int]:
-    """Keep decisions made while alive; optionally compact the source list in place.
+    entries, *, compact_in_place: bool = False
+):
+    """Keep active decisions, using a second disk-backed sequence for partitioned logs.
 
     The action causing elimination remains valid because state_before was alive.
     Its terminal state is not used as a living-player final economy snapshot.
