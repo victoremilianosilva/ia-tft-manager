@@ -3171,6 +3171,10 @@ def main() -> int:
     parser.add_argument("--loop-window", type=int, default=8, help="janela para repetição de posição (mínimo 4)")
     parser.add_argument("--comp-window", type=int, default=8, help="janela para instabilidade de composição (mínimo 3)")
     parser.add_argument("--strict", action="store_true", help="retorna código 1 se houver CRITICAL/HIGH")
+    parser.add_argument(
+        "--checkpoint-dir", type=Path,
+        help="diretório de checkpoints retomáveis; padrão: <out-dir>/.checkpoints",
+    )
     args = parser.parse_args()
     if args.loop_window < 4 or args.comp_window < 3:
         parser.error("--loop-window precisa ser >= 4 e --comp-window >= 3")
@@ -3262,24 +3266,42 @@ def main() -> int:
             format_diagnostic_audit,
             ReplayableDiagnosticRecords,
         )
+        from viewer.audit_runtime import AuditCheckpointStore
     except ImportError:
         from composition_diagnostics import (
             audit_diagnostic_records,
             format_diagnostic_audit,
             ReplayableDiagnosticRecords,
         )
+        from audit_runtime import AuditCheckpointStore
 
     diagnostics_path = session_root / "composition_diagnostics.jsonl"
+    checkpoint_store = AuditCheckpointStore(args.checkpoint_dir or (out_dir / ".checkpoints"))
     composition_stage = resource_monitor.start("composition_diagnostics", [diagnostics_path])
+    composition_stage["checkpoint_dir"] = str(checkpoint_store.root)
     if diagnostics_path.is_file():
         composition_records = ReplayableDiagnosticRecords(diagnostics_path)
-        composition_errors = composition_records.errors
+        cached_composition_report = checkpoint_store.load_json(
+            "composition_diagnostics", [diagnostics_path]
+        )
+        if cached_composition_report is not None:
+            composition_report = cached_composition_report
+            composition_errors = list(composition_report.get("parse_errors", []))
+            composition_stage["checkpoint_hit"] = True
+        else:
+            composition_errors = composition_records.errors
+            composition_report = audit_diagnostic_records(composition_records, composition_errors)
+            checkpoint_store.save_json(
+                "composition_diagnostics", [diagnostics_path], composition_report
+            )
+            composition_stage["checkpoint_hit"] = False
     else:
         composition_records = ()
         composition_errors = [
             "Arquivo composition_diagnostics.jsonl não encontrado na pasta da sessão."
         ]
-    composition_report = audit_diagnostic_records(composition_records, composition_errors)
+        composition_report = audit_diagnostic_records(composition_records, composition_errors)
+        composition_stage["checkpoint_hit"] = False
     resource_monitor.finish(composition_stage, records_processed=composition_report["record_count"])
     markdown_documents["audit_composition_intelligence.md"] = (
         format_diagnostic_audit(composition_records, composition_report) + "\n"
