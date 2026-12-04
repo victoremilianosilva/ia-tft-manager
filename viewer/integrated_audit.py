@@ -86,6 +86,106 @@ def classify_semantic_pair(ppo_normalized: dict, evaluator_normalized: dict) -> 
 
 
 
+class _DiskBackedAuditGroups:
+    """Bound the in-memory correlation groups to a small LRU cache.
+
+    Group payloads are serialized to a temporary SQLite database. Iteration
+    loads one group at a time and persists mutations when the iterator resumes,
+    preserving the public dictionary-like behavior used by the audit builder.
+    """
+
+    def __init__(self, cache_size: int = 64) -> None:
+        from collections import OrderedDict
+        import tempfile
+        from pathlib import Path
+
+        self._temporary = tempfile.TemporaryDirectory(prefix="tft-integrated-groups-")
+        self._connection = sqlite3.connect(str(Path(self._temporary.name) / "groups.sqlite3"))
+        self._connection.execute("PRAGMA temp_store=FILE")
+        self._connection.execute(
+            "CREATE TABLE groups (group_key TEXT PRIMARY KEY, player_id INTEGER NOT NULL, "
+            "round_number INTEGER NOT NULL, payload TEXT NOT NULL) WITHOUT ROWID"
+        )
+        self._cache = OrderedDict()
+        self._cache_size = max(1, int(cache_size))
+
+    @staticmethod
+    def _encode_key(key: tuple) -> str:
+        return json.dumps(list(key), ensure_ascii=False, separators=(",", ":"))
+
+    def _flush(self, key: str, value: dict) -> None:
+        decoded = json.loads(key)
+        self._connection.execute(
+            "INSERT INTO groups(group_key, player_id, round_number, payload) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(group_key) DO UPDATE SET payload=excluded.payload",
+            (key, int(decoded[1]), int(decoded[2]),
+             json.dumps(value, ensure_ascii=False, separators=(",", ":"), default=str)),
+        )
+
+    def _flush_all(self) -> None:
+        for key, value in self._cache.items():
+            self._flush(key, value)
+        self._connection.commit()
+        self._cache.clear()
+
+    def setdefault(self, key: tuple, default: dict) -> dict:
+        encoded = self._encode_key(key)
+        if encoded in self._cache:
+            self._cache.move_to_end(encoded)
+            return self._cache[encoded]
+        row = self._connection.execute(
+            "SELECT payload FROM groups WHERE group_key=?", (encoded,)
+        ).fetchone()
+        value = json.loads(row[0]) if row else default
+        self._cache[encoded] = value
+        if len(self._cache) > self._cache_size:
+            evicted_key, evicted_value = self._cache.popitem(last=False)
+            self._flush(evicted_key, evicted_value)
+        return value
+
+    def values(self):
+        self._flush_all()
+        cursor = self._connection.execute(
+            "SELECT group_key, payload FROM groups ORDER BY player_id, round_number, group_key"
+        )
+        for key, payload in cursor:
+            value = json.loads(payload)
+            yield value
+            self._flush(key, value)
+        self._connection.commit()
+
+    def items(self):
+        self._flush_all()
+        cursor = self._connection.execute(
+            "SELECT group_key, payload FROM groups ORDER BY player_id, round_number, group_key"
+        )
+        for key, payload in cursor:
+            value = json.loads(payload)
+            yield tuple(json.loads(key)), value
+            self._flush(key, value)
+        self._connection.commit()
+
+    def __len__(self) -> int:
+        self._flush_all()
+        return int(self._connection.execute("SELECT COUNT(*) FROM groups").fetchone()[0])
+
+    def close(self) -> None:
+        connection = getattr(self, "_connection", None)
+        if connection is not None:
+            connection.close()
+            self._connection = None
+        temporary = getattr(self, "_temporary", None)
+        if temporary is not None:
+            temporary.cleanup()
+            self._temporary = None
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:
+            pass
+
+
 def _player_id(value: Any) -> int | None:
     if isinstance(value, int) and not isinstance(value, bool):
         return value
@@ -225,7 +325,7 @@ def build_integrated_audit_index(
         "last_step": metadata.get("last_step"),
         "alive_player_ids": metadata.get("alive_player_ids"),
     }
-    groups: dict[tuple, dict] = {}
+    groups = _DiskBackedAuditGroups()
     producer_counts: Counter[str] = Counter()
     legacy_action_evaluator_active = False
     missing_envelope = []
@@ -834,7 +934,7 @@ def build_integrated_audit_index(
     }
     missing_producers = [name for name, present in source_presence.items() if not present]
     index_groups = sorted(groups.values(), key=lambda x: (x["player_id"], x["round"]))
-    return {
+    result = {
         "schema_version": INDEX_SCHEMA_VERSION,
         "match_id": match_id,
         "termination": termination,
@@ -875,6 +975,8 @@ def build_integrated_audit_index(
             "Fontes ausentes, stale, partial ou invalid não são convertidas em zero nem substituídas por decisões artificiais.",
         ],
     }
+    groups.close()
+    return result
 
 
 
