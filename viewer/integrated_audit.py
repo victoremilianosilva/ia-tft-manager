@@ -145,24 +145,36 @@ class _DiskBackedAuditGroups:
 
     def values(self):
         self._flush_all()
-        cursor = self._connection.execute(
-            "SELECT group_key, payload FROM groups ORDER BY player_id, round_number, group_key"
-        )
-        for key, payload in cursor:
+        last_key = ""
+        while True:
+            row = self._connection.execute(
+                "SELECT group_key, payload FROM groups WHERE group_key > ? "
+                "ORDER BY group_key LIMIT 1", (last_key,)
+            ).fetchone()
+            if row is None:
+                break
+            key, payload = row
             value = json.loads(payload)
             yield value
             self._flush(key, value)
+            last_key = key
         self._connection.commit()
 
     def items(self):
         self._flush_all()
-        cursor = self._connection.execute(
-            "SELECT group_key, payload FROM groups ORDER BY player_id, round_number, group_key"
-        )
-        for key, payload in cursor:
+        last_key = ""
+        while True:
+            row = self._connection.execute(
+                "SELECT group_key, payload FROM groups WHERE group_key > ? "
+                "ORDER BY group_key LIMIT 1", (last_key,)
+            ).fetchone()
+            if row is None:
+                break
+            key, payload = row
             value = json.loads(payload)
             yield tuple(json.loads(key)), value
             self._flush(key, value)
+            last_key = key
         self._connection.commit()
 
     def __len__(self) -> int:
