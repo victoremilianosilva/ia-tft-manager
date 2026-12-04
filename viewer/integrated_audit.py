@@ -1453,6 +1453,14 @@ def build_action_evaluator_decision_audit(
             )
     reconciliation_db.commit()
 
+    def has_context_identity(identity_key: tuple | None) -> bool:
+        if identity_key is None:
+            return False
+        return reconciliation_db.execute(
+            "SELECT 1 FROM context_identity WHERE identity_key=?",
+            (encode_identity_key(identity_key),),
+        ).fetchone() is not None
+
     ppo_action_kinds = {
         "BUY": 1, "BUY_XP": 2, "REROLL": 3, "SELL": 4,
         "MOVE_BENCH": 5, "MOVE_BOARD": 5, "PASS": 6,
@@ -1723,7 +1731,12 @@ def build_action_evaluator_decision_audit(
             _player_id(event.get("player_id", event.get("player"))),
             _round(event.get("round")),
             event.get("player_decision_sequence"),
-        ) not in context_key_counts
+        ) and not has_context_identity((
+            (event.get("match_id") or match_id),
+            _player_id(event.get("player_id", event.get("player"))),
+            _round(event.get("round")),
+            event.get("player_decision_sequence"),
+        ))
     )
     reconciliation["action_identity_unavailable"] = unindexed_action_count
     for event in (decision_timeline or []):
@@ -1743,7 +1756,7 @@ def build_action_evaluator_decision_audit(
         source = legal.get("action_source") if isinstance(legal, dict) else None
         if source == "forced_or_fallback":
             reconciliation["forced_or_fallback_actions"] += 1
-            if key not in context_key_counts:
+            if not has_context_identity(key):
                 reconciliation["forced_or_fallback_without_context"] += 1
         elif source == "policy":
             reconciliation["policy_actions"] += 1
