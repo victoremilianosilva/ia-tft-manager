@@ -3951,13 +3951,37 @@ def _run_main() -> int:
     resource_monitor.finish(markdown_stage, records_processed=len(markdown_documents))
 
     report["resource_metrics"] = resource_monitor.to_dict()
-    report_for_json = dict(report)
-    _write_json_report(json_path, report_for_json)
-
     written_reports = finalize_markdown_documents(markdown_dir, markdown_documents)
 
-    # Release temporary timeline databases only after every structured and
-    # Markdown artifact has been persisted.
+    exit_code = int(
+        args.strict and any(
+            issue["severity"] in ("CRITICAL", "HIGH") for issue in report["issues"]
+        )
+    )
+    report["execution_status"] = {
+        "schema_version": 1,
+        "status": "completed",
+        "complete": True,
+        "exit_code": exit_code,
+    }
+
+    # Print before publishing the final JSON so a broken output pipe cannot
+    # leave a report marked complete when the wrapper records a failed run.
+    try:
+        print(general_md)
+        print("\\nRelatórios Markdown salvos em:")
+        for filename in written_reports:
+            print(f"- {markdown_dir / filename}")
+        print(f"\\nDados estruturados temporários: {json_path}")
+    except (BrokenPipeError, OSError):
+        pass
+
+    # The report is the final publication step. If any earlier stage fails,
+    # main() leaves the incomplete stub in place instead of rewriting a huge
+    # previous report in memory.
+    _write_json_report(json_path, dict(report))
+
+    # Release temporary stores only after every output has been persisted.
     report["decision_timeline"].close()
     report["round_outcome_timeline"].close()
     text_timeline_store = report.get("text_decision_timeline")
@@ -3968,16 +3992,11 @@ def _run_main() -> int:
         if isinstance(report.get("integrated_audit_index"), dict) else None
     )
     if callable(getattr(integrated_groups, "close", None)):
-        integrated_groups.close()
-
-    print(general_md)
-    print("\nRelatórios Markdown salvos em:")
-    for filename in written_reports:
-        print(f"- {markdown_dir / filename}")
-    print(f"\nDados estruturados temporários: {json_path}")
-    if args.strict and any(x["severity"] in ("CRITICAL", "HIGH") for x in report["issues"]):
-        return 1
-    return 0
+        try:
+            integrated_groups.close()
+        except Exception:
+            pass
+    return exit_code
 
 
 
@@ -3996,11 +4015,17 @@ def main() -> int:
         output_root.mkdir(parents=True, exist_ok=True)
         status_path = output_root / "audit_execution_status.json"
         report_path = output_root / "audit_report.json"
-        _write_json_report(status_path, {
+        running_status = {
             "schema_version": 1,
             "status": "running",
             "complete": False,
             "report_path": str(report_path),
+        }
+        _write_json_report(status_path, running_status)
+        _write_json_report(report_path, {
+            "schema_version": 1,
+            "execution_status": running_status,
+            "resource_metrics": {"complete": False, "stages": []},
         })
     except SystemExit:
         raise
@@ -4024,15 +4049,6 @@ def main() -> int:
                 _write_json_report(status_path, failure)
             except OSError:
                 pass
-        if report_path is not None and report_path.is_file():
-            try:
-                previous = json.loads(report_path.read_text(encoding="utf-8"))
-                if isinstance(previous, dict):
-                    previous["execution_status"] = failure
-                    previous.setdefault("resource_metrics", {})["complete"] = False
-                    _write_json_report(report_path, previous)
-            except (OSError, ValueError, TypeError):
-                pass
         raise
 
     completion = {
@@ -4044,19 +4060,6 @@ def main() -> int:
     }
     if status_path is not None:
         _write_json_report(status_path, completion)
-    if report_path is not None and report_path.is_file():
-        try:
-            completed_report = json.loads(report_path.read_text(encoding="utf-8"))
-            if isinstance(completed_report, dict):
-                completed_report["execution_status"] = completion
-                _write_json_report(report_path, completed_report)
-        except (OSError, ValueError, TypeError):
-            if status_path is not None:
-                _write_json_report(status_path, {
-                    **completion, "status": "incomplete", "complete": False,
-                    "error": "Could not finalize execution status inside audit_report.json",
-                })
-            raise
     return exit_code
 
 
