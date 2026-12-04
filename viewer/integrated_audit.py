@@ -1130,10 +1130,24 @@ def build_action_evaluator_decision_audit(
             continue
         key = (event_match, pid, rnd, player_sequence)
         previous_count, _ = actions_by_identity.get(key, (0, None))
-        actions_by_identity[key] = (
-            previous_count + 1,
-            event if previous_count == 0 else None,
-        )
+        if previous_count == 0:
+            legal_audit = event.get("legal_action_audit")
+            legal_audit = legal_audit if isinstance(legal_audit, dict) else {}
+            action_projection = {
+                "step": event.get("step"),
+                "player_decision_sequence": event.get("player_decision_sequence"),
+                "decision_sequence": event.get("decision_sequence"),
+                "engine_match_id": event.get("engine_match_id"),
+                "composition_id": event.get("composition_id"),
+                "composition_version": event.get("composition_version"),
+                "action_name": event.get("action_name"),
+                "legal_action_audit": {
+                    "action_source": legal_audit.get("action_source")
+                },
+            }
+        else:
+            action_projection = None
+        actions_by_identity[key] = (previous_count + 1, action_projection)
 
     context_key_counts: Counter[tuple[str | None, int, int, int]] = Counter()
     for context in decision_context_records or []:
