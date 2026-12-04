@@ -120,3 +120,21 @@ def test_player_log_checkpoint_resume_replays_only_unfinished_players(tmp_path, 
     assert processed == 2
     assert resumed["processed_players"] == [first.name, second.name]
     assert progress == [2]
+
+def test_checkpoint_json_writer_streams_utf8_with_matching_size_and_digest(tmp_path):
+    import hashlib
+
+    payload = {
+        "records": [{"sequence": index, "evidence": "ação econômica"} for index in range(25)],
+        "complete": True,
+    }
+    output = tmp_path / "streamed-output.json"
+
+    size_bytes, digest = AuditCheckpointStore._atomic_write_json(output, payload)
+
+    encoded = output.read_bytes()
+    expected = (json.dumps(payload, ensure_ascii=False, sort_keys=True) + "\\n").encode("utf-8")
+    assert encoded == expected
+    assert size_bytes == len(encoded)
+    assert digest == hashlib.sha256(encoded).hexdigest()
+    assert json.loads(output.read_text(encoding="utf-8")) == payload
