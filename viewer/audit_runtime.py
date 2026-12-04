@@ -131,7 +131,9 @@ def artifact_checkpoint_inputs(
     base = Path(base_path)
     manifest = Path(manifest_path) if manifest_path is not None else base.with_name(base.name + ".manifest.json")
     if not manifest.is_file():
-        return [base]
+        inputs = [base] if base.is_file() else []
+        inputs.extend(sorted(base.parent.glob(f"{base.stem}*.part-*"), key=lambda path: str(path)))
+        return inputs or [base]
     document = json.loads(manifest.read_text(encoding="utf-8"))
     parts = document.get("parts", [])
     if not isinstance(parts, list):
