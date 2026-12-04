@@ -96,37 +96,29 @@ Desktop.ini
 *.swp
 *.swo
 
+
+
 # ============================================================
 # Logs estruturados de partidas / auditoria (gerados localmente)
 # ============================================================
 
-# Relatório JSON gerado pela auditoria offline
 audit_report.json
-
-# Sidecars JSON individuais dos jogadores gerados pelo Viewer
 player_*_log.json
 
-# Explicitly keep training traces and economic fine-tuning inputs private/local.
-# These paths must remain ignored even when Viewer session sidecars are unignored.
-/artifacts/*.jsonl
-/economy_finetuning/*.jsonl
-/logs/*.json
-/logs/*.jsonl
-
-# ============================================================
-# Fine-tuning econômico independente (artefatos locais)
-# ============================================================
-
-# JSONL de treinamento, cenários, traces e auditorias: potencialmente enormes
+# JSONL de treinamento, cenários, traces e auditorias: potencialmente enormes.
+# As exceções abaixo mantêm somente os artefatos de sessão do Viewer versionáveis.
 *.jsonl
 **/*.jsonl
-
-# Exceções restritas: sidecars estruturados gerados pelo Viewer dentro de sessões.
-# Mantém os padrões globais acima para qualquer outro diretório.
 !viewer/sessions/
 !viewer/sessions/**/
 !viewer/sessions/**/player_*_log.json
 !viewer/sessions/**/*.jsonl
+
+# Explicitly preserve local training/fine-tuning logs.
+/artifacts/*.jsonl
+/economy_finetuning/*.jsonl
+/logs/*.json
+/logs/*.jsonl
 
 # Execuções locais do fine-tuning e TensorBoard
 economy_finetuning/checkpoints/
