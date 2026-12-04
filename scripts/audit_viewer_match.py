@@ -3706,6 +3706,7 @@ def main() -> int:
     # Publish the consolidated quality audit and its lossless chapters.
     # The obsolete legacy evaluator chapter is omitted; the current-schema
     # per-decision evaluator chapter and its exact correlations are published.
+    markdown_stage = resource_monitor.start("markdown_consolidation")
     quality_documents = build_consolidated_quality_audit(markdown_documents)
     # Keep the coverage chapter both in the navigable consolidated report and
     # as a standalone artifact that the Viewer can persist beside the reports.
@@ -3714,6 +3715,7 @@ def main() -> int:
     )
     markdown_documents.clear()
     markdown_documents.update(quality_documents)
+    resource_monitor.finish(markdown_stage, records_processed=len(markdown_documents))
 
     report["resource_metrics"] = resource_monitor.to_dict()
     report_for_json = dict(report)
