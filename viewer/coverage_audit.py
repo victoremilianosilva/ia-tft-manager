@@ -316,7 +316,9 @@ def _profile_json_artifact(
     }
 
 
-def build_artifact_coverage_audit(session_root: str | Path) -> dict[str, Any]:
+def build_artifact_coverage_audit(
+    session_root: str | Path, *, progress_callback=None
+) -> dict[str, Any]:
     """Build a conservative coverage matrix for every root-level session artifact."""
     root = Path(session_root)
     root_manifest_path = root / "viewer_artifacts.manifest.json"
@@ -379,7 +381,11 @@ def build_artifact_coverage_audit(session_root: str | Path) -> dict[str, Any]:
         if name.endswith((".json", ".jsonl"))
         and not name.endswith(".manifest.json")
     )
+    processed_records = 0
     for name in logical_candidates:
+        processed_records += 1
+        if callable(progress_callback):
+            progress_callback(processed_records)
         path = root / name
         contract = _artifact_contract(name)
         profile = _profile_json_artifact(path, root, static_references)
@@ -412,6 +418,9 @@ def build_artifact_coverage_audit(session_root: str | Path) -> dict[str, Any]:
         }
 
     for name in sorted(physical_names):
+        processed_records += 1
+        if callable(progress_callback):
+            progress_callback(processed_records)
         if name in artifacts or name in linked_manifests or name in referenced_parts:
             continue
         contract = _artifact_contract(name)
