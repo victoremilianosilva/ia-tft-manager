@@ -3270,6 +3270,7 @@ def main() -> int:
         )
 
     diagnostics_path = session_root / "composition_diagnostics.jsonl"
+    composition_stage = resource_monitor.start("composition_diagnostics", [diagnostics_path])
     if diagnostics_path.is_file():
         composition_records, composition_errors = load_diagnostic_jsonl(diagnostics_path)
     else:
@@ -3278,6 +3279,7 @@ def main() -> int:
             "Arquivo composition_diagnostics.jsonl não encontrado na pasta da sessão."
         ]
     composition_report = audit_diagnostic_records(composition_records, composition_errors)
+    resource_monitor.finish(composition_stage, records_processed=composition_report["record_count"])
     markdown_documents["audit_composition_intelligence.md"] = (
         format_diagnostic_audit(composition_records, composition_report) + "\n"
     )
@@ -3309,6 +3311,7 @@ def main() -> int:
         )
 
     strategic_cycle_path = session_root / "strategic_direction_pivot.jsonl"
+    strategic_stage = resource_monitor.start("strategic_direction_pivot", [strategic_cycle_path])
     if strategic_cycle_path.is_file():
         strategic_cycle_records, strategic_cycle_errors = load_direction_pivot_jsonl(
             strategic_cycle_path
@@ -3321,6 +3324,7 @@ def main() -> int:
     strategic_cycle_report = audit_direction_pivot_records(
         strategic_cycle_records, strategic_cycle_errors
     )
+    resource_monitor.finish(strategic_stage, records_processed=strategic_cycle_report["record_count"])
     markdown_documents["audit_direcao_pivot.md"] = (
         format_direction_pivot_audit(
             strategic_cycle_report, source_found=strategic_cycle_path.is_file()
@@ -3371,6 +3375,10 @@ def main() -> int:
             format_strategic_planner_decision_audit,
         )
     session_match_id = (report.get("session_metadata") or {}).get("match_id")
+    integrated_stage = resource_monitor.start(
+        "integrated_correlation",
+        [diagnostics_path, session_root / "decision_context.manifest.json"],
+    )
     integrated_index = build_integrated_audit_index(
         report.get("decision_timeline", []),
         report.get("round_outcome_timeline", []),
@@ -3379,6 +3387,7 @@ def main() -> int:
         match_id=session_match_id,
         session_metadata=report.get("session_metadata"),
     )
+    resource_monitor.finish(integrated_stage, records_processed=integrated_index["evaluator_comparison_count"])
     report["integrated_audit_index"] = integrated_index
     markdown_documents["audit_sessao_integrado.md"] = format_integrated_audit_markdown(integrated_index)
     report["integrated_audit_metrics"] = {
@@ -3403,7 +3412,14 @@ def main() -> int:
     # The consolidated report now includes the exact per-decision evaluator
     # comparison and reconciliation; the index remains in structured JSON too.
 
+    context_stage = resource_monitor.start(
+        "decision_context_audit", [session_root / "decision_context.manifest.json"]
+    )
     context_audit = build_decision_context_audit(session_root)
+    resource_monitor.finish(
+        context_stage,
+        records_processed=(context_audit[0].get("total_records", 0) if context_audit else 0),
+    )
     if context_audit is not None:
         context_metrics, context_markdown = context_audit
         report["decision_context_metrics"] = context_metrics
@@ -3413,11 +3429,18 @@ def main() -> int:
             "A sessão não contém decision_context.manifest.json; contexto exato da inferência indisponível."
         )
 
+    evaluator_stage = resource_monitor.start(
+        "action_evaluator_decisions", [session_root / "decision_context.manifest.json"]
+    )
     evaluator_context_records = load_action_evaluator_context_records(session_root)
     evaluator_decision_audit = build_action_evaluator_decision_audit(
         evaluator_context_records,
         report.get("decision_timeline", []),
         match_id=session_match_id,
+    )
+    resource_monitor.finish(
+        evaluator_stage,
+        records_processed=evaluator_decision_audit.get("decision_context_count", 0),
     )
     report["action_evaluator_decision_audit"] = evaluator_decision_audit
     report["action_evaluator_decision_metrics"] = {
