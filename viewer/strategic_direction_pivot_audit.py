@@ -77,8 +77,9 @@ def audit_direction_pivot_records(records: Iterable[dict[str, Any]], errors: lis
     })
     conflicts: list[dict[str, Any]] = []
     transitions: list[dict[str, Any]] = []
-    sequence_by_player: dict[str, list[int]] = defaultdict(list)
-    sequence_values: list[int] = []
+    sequence_counts: dict[str, Counter[int]] = defaultdict(Counter)
+    sequence_last: dict[str, int] = {}
+    out_of_order: Counter[str] = Counter()
     record_count = 0
 
     for record in records:
@@ -94,8 +95,11 @@ def audit_direction_pivot_records(records: Iterable[dict[str, Any]], errors: lis
             item["rounds"].add(str(round_id))
         sequence = record.get("sequence")
         if isinstance(sequence, int):
-            sequence_by_player[player].append(sequence)
-            sequence_values.append(sequence)
+            sequence_counts[player][sequence] += 1
+            previous_sequence = sequence_last.get(player)
+            if previous_sequence is not None and sequence < previous_sequence:
+                out_of_order[player] += 1
+            sequence_last[player] = sequence
 
         active = record.get("active_composition")
         direction = record.get("direction_anchor")
@@ -241,12 +245,11 @@ def audit_direction_pivot_records(records: Iterable[dict[str, Any]], errors: lis
                          {"pivot_candidate": pivot})
 
     duplicate_sequences = {
-        player: sorted(value for value, count in Counter(values).items() if count > 1)
-        for player, values in sequence_by_player.items()
+        player: sorted(value for value, count in counts.items() if count > 1)
+        for player, counts in sequence_counts.items()
     }
-    out_of_order = {
-        player: sum(1 for left, right in zip(values, values[1:]) if right < left)
-        for player, values in sequence_by_player.items()
+    out_of_order_by_player = {
+        player: out_of_order.get(player, 0) for player in sequence_counts
     }
     normalized_players = {}
     for player, value in per_player.items():
@@ -274,8 +277,8 @@ def audit_direction_pivot_records(records: Iterable[dict[str, Any]], errors: lis
         "conflicts": conflicts,
         "confirmed_transitions": transitions,
         "duplicate_sequences": duplicate_sequences,
-        "out_of_order_sequences": out_of_order,
-        "data_status": "AVAILABLE" if records else "NO_STRATEGIC_CYCLE_RECORDS",
+        "out_of_order_sequences": out_of_order_by_player,
+        "data_status": "AVAILABLE" if record_count else "NO_STRATEGIC_CYCLE_RECORDS",
         "interpretation": (
             "Auditoria observacional read-only. Ausência de campo é dado indisponível, "
             "não reprovação estratégica. Contagens repetidas são snapshots, não revisões independentes."
