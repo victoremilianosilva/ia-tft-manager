@@ -9,7 +9,7 @@ import time
 import sys
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterable, Iterator
+from typing import Any, Callable, Iterable, Iterator
 
 
 def _file_sha256(path: Path, chunk_size: int = 1024 * 1024) -> str:
@@ -66,6 +66,133 @@ def _iterencode_json_document(value: Any, encoder: json.JSONEncoder):
         yield "]"
         return
     yield from encoder.iterencode(value)
+
+
+class _StreamingJsonReader:
+    """Incrementally decode a JSON document and spill selected arrays to disk."""
+
+    def __init__(self, stream, disk_backed_arrays: dict[tuple[str, ...], Callable[[], Any]]):
+        self.stream = stream
+        self.factories = disk_backed_arrays
+        self.decoder = json.JSONDecoder()
+        self.buffer = ""
+        self.offset = 0
+        self.eof = False
+
+    def _read_more(self) -> None:
+        if self.offset:
+            self.buffer = self.buffer[self.offset:]
+            self.offset = 0
+        chunk = self.stream.read(64 * 1024)
+        if chunk:
+            self.buffer += chunk
+        else:
+            self.eof = True
+
+    def _ensure(self) -> bool:
+        while self.offset >= len(self.buffer) and not self.eof:
+            self._read_more()
+        return self.offset < len(self.buffer)
+
+    def _skip_whitespace(self) -> None:
+        while self._ensure() and self.buffer[self.offset] in " \\t\\r\\n":
+            self.offset += 1
+
+    def _peek(self) -> str:
+        if not self._ensure():
+            raise ValueError("unexpected end of JSON document")
+        return self.buffer[self.offset]
+
+    def _consume(self, expected: str) -> None:
+        self._skip_whitespace()
+        actual = self._peek()
+        if actual != expected:
+            raise ValueError(f"expected {expected!r} in JSON document, got {actual!r}")
+        self.offset += 1
+
+    def _scalar(self):
+        self._skip_whitespace()
+        while True:
+            try:
+                value, end = self.decoder.raw_decode(self.buffer, self.offset)
+            except json.JSONDecodeError:
+                if self.eof:
+                    raise
+                self._read_more()
+                continue
+            # A number/literal may be split at the end of a read chunk. Read
+            # one more chunk before accepting a token that touches that edge.
+            if end == len(self.buffer) and not self.eof:
+                self._read_more()
+                continue
+            self.offset = end
+            return value
+
+    def _object(self, path: tuple[str, ...]):
+        self._consume("{")
+        result = {}
+        self._skip_whitespace()
+        if self._peek() == "}":
+            self.offset += 1
+            return result
+        while True:
+            key = self._scalar()
+            if not isinstance(key, str):
+                raise ValueError("JSON object keys must be strings")
+            self._consume(":")
+            result[key] = self._value((*path, key))
+            self._skip_whitespace()
+            delimiter = self._peek()
+            self.offset += 1
+            if delimiter == "}":
+                return result
+            if delimiter != ",":
+                raise ValueError("expected ',' or '}' in JSON object")
+
+    def _array(self, path: tuple[str, ...]):
+        self._consume("[")
+        factory = self.factories.get(path)
+        result = factory() if factory is not None else []
+        self._skip_whitespace()
+        if self._peek() == "]":
+            self.offset += 1
+            return result
+        while True:
+            item = self._value((*path, "[]"))
+            if factory is not None:
+                result.append(item)
+            else:
+                result.append(item)
+            self._skip_whitespace()
+            delimiter = self._peek()
+            self.offset += 1
+            if delimiter == "]":
+                return result
+            if delimiter != ",":
+                raise ValueError("expected ',' or ']' in JSON array")
+
+    def _value(self, path: tuple[str, ...]):
+        self._skip_whitespace()
+        token = self._peek()
+        if token == "{":
+            return self._object(path)
+        if token == "[":
+            return self._array(path)
+        return self._scalar()
+
+    def read(self):
+        document = self._value(())
+        self._skip_whitespace()
+        if self._ensure():
+            raise ValueError("unexpected trailing content after JSON document")
+        return document
+
+
+def _load_json_streaming(
+    path: Path, disk_backed_arrays: dict[tuple[str, ...], Callable[[], Any]]
+):
+    with path.open("r", encoding="utf-8") as stream:
+        return _StreamingJsonReader(stream, disk_backed_arrays).read()
 
 
 def _rss_bytes() -> int | None:
