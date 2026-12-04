@@ -2611,6 +2611,7 @@ def markdown_full_report(report: dict) -> str:
                     {
                         field: decision.get(field)
                         for field in (
+                            "action_name", "raw_action", "strategy", "strategy_reason",
                             "decision_context", "legal_action_audit",
                             "reward_components", "unit_changes",
                         )
