@@ -1017,7 +1017,13 @@ def build_action_evaluator_decision_audit(
     sequence are cross-checked against the original policy context. Mismatches
     or absent identities remain explicitly unavailable.
     """
-    actions_by_identity: dict[tuple[str | None, int, int, int], list[dict]] = defaultdict(list)
+    # Keep one event reference per identity plus a multiplicity counter. The
+    # previous list-per-key representation allocated a list for every action
+    # and retained duplicate references even though only unique identities can
+    # be correlated.
+    actions_by_identity: dict[
+        tuple[str | None, int, int, int], tuple[int, dict | None]
+    ] = {}
     # Index the existing timeline directly. A second list of references to every
     # event doubled the timeline's pointer footprint for the whole audit.
     unindexed_action_count = 0
@@ -1033,7 +1039,12 @@ def build_action_evaluator_decision_audit(
         if pid is None or rnd is None or not isinstance(player_sequence, int) or event_match is None:
             unindexed_action_count += 1
             continue
-        actions_by_identity[(event_match, pid, rnd, player_sequence)].append(event)
+        key = (event_match, pid, rnd, player_sequence)
+        previous_count, _ = actions_by_identity.get(key, (0, None))
+        actions_by_identity[key] = (
+            previous_count + 1,
+            event if previous_count == 0 else None,
+        )
 
     context_key_counts: Counter[tuple[str | None, int, int, int]] = Counter()
     for context in decision_context_records or []:
@@ -1098,7 +1109,7 @@ def build_action_evaluator_decision_audit(
             reason_counts["decision_identity_unavailable"] += 1
             continue
         key = (context_match, pid, rnd, player_sequence)
-        matches = actions_by_identity.get(key, [])
+        match_count, action_candidate = actions_by_identity.get(key, (0, None))
         evaluator = context.get("shadow_evaluator_at_decision")
         if not isinstance(evaluator, dict):
             evaluator = {"status": "unavailable", "reason": "evaluator_context_missing"}
@@ -1131,14 +1142,15 @@ def build_action_evaluator_decision_audit(
                         "player_decision_sequence": player_sequence,
                         "diagnostic_identity": diagnostic, "evaluator_identity": identity,
                     })
-        action_candidate = matches[0] if len(matches) == 1 else None
+        if match_count != 1:
+            action_candidate = None
         action = None
         action_match_status = "unavailable"
         if context_key_counts.get(key, 0) > 1:
             reconciliation["ambiguous_context_identity"] += 1
             action_candidate = None
             action_match_status = "ambiguous_context"
-        elif len(matches) > 1:
+        elif match_count > 1:
             action_match_status = "ambiguous"
             reconciliation["ambiguous_action_identity"] += 1
         elif action_candidate is None:
