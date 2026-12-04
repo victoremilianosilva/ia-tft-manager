@@ -3184,24 +3184,12 @@ def finalize_markdown_documents(markdown_dir: Path, documents: dict[str, str]) -
 
 
 def _write_json_report(path: Path, document: dict) -> None:
-    """Publish a complete JSON report atomically; never expose a partial file."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    descriptor, temporary_name = tempfile.mkstemp(
-        prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
-    )
-    temporary = Path(temporary_name)
+    """Publish a complete JSON report atomically, streaming disk-backed arrays."""
     try:
-        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-            json.dump(document, stream, ensure_ascii=False, indent=2)
-            stream.write("\n")
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-    finally:
-        try:
-            temporary.unlink(missing_ok=True)
-        except OSError:
-            pass
+        from viewer.audit_runtime import AuditCheckpointStore
+    except ImportError:
+        from audit_runtime import AuditCheckpointStore
+    AuditCheckpointStore._atomic_write_json(path, document)
 
 def _run_main() -> int:
     # Markdown reports may contain Unicode symbols (for example Δ). The
@@ -3242,13 +3230,27 @@ def _run_main() -> int:
     if not tft_files and not json_files:
         parser.error(f"nenhum player_*_log.tft ou player_*_log.json encontrado em: {source}")
     default_out = session_root / "audit"
+    try:
+        from viewer.partitioned_artifacts import DiskBackedJsonEntries
+    except ImportError:
+        from partitioned_artifacts import DiskBackedJsonEntries
+
+    def ensure_disk_backed_timelines(target_report: dict) -> None:
+        for timeline_name in ("decision_timeline", "round_outcome_timeline"):
+            current = target_report.get(timeline_name)
+            if isinstance(current, DiskBackedJsonEntries):
+                continue
+            disk_backed = DiskBackedJsonEntries()
+            disk_backed.extend(current or ())
+            target_report[timeline_name] = disk_backed
+
     report = {"source": str(source), "log_files": [], "players_seen": set(),
               "purchase_sequence_metrics": {}, "economic_action_metrics": {},
               "composition_direction_metrics": {},
               "strategic_planner_metrics": {},
               "board_quality_metrics": {},
               "team_progression_metrics": {},
-              "decision_audit_metrics": {}, "decision_timeline": [], "round_outcome_timeline": [],
+              "decision_audit_metrics": {}, "decision_timeline": DiskBackedJsonEntries(), "round_outcome_timeline": DiskBackedJsonEntries(),
               "entries_read": 0, "diagnostics_missing": 0, "issues": [], "notes": [],
               "mask_note_added": False,
               "input_inventory": {
@@ -3315,6 +3317,7 @@ def _run_main() -> int:
             report.clear()
             report.update(cached_player_report)
             report["players_seen"] = set(report.get("players_seen", []))
+            ensure_disk_backed_timelines(report)
             player_checkpoint_hit = True
         else:
             # The latest completed player is atomically checkpointed. Its
@@ -3328,6 +3331,7 @@ def _run_main() -> int:
                 report.clear()
                 report.update(partial)
                 report["players_seen"] = set(report.get("players_seen", []))
+                ensure_disk_backed_timelines(report)
                 resource_monitor.progress(
                     player_stage, report.get("entries_read", 0)
                 )
@@ -3354,7 +3358,7 @@ def _run_main() -> int:
             seen.add(key)
             unique.append(item)
     report["issues"] = unique
-    report["decision_timeline"].sort(key=lambda e: (str(e.get("player")), e.get("step") or 0, e.get("sequence_id") or 0))
+    report["decision_timeline"].sort_decisions()
     report["players_seen"] = sorted(report["players_seen"], key=lambda x: int(x) if x.isdigit() else 9999)
     report["summary"] = dict(Counter(x["severity"] for x in unique))
     out_dir = args.out_dir or default_out
@@ -3934,6 +3938,11 @@ def _run_main() -> int:
     _write_json_report(json_path, report_for_json)
 
     written_reports = finalize_markdown_documents(markdown_dir, markdown_documents)
+
+    # Release temporary timeline databases only after every structured and
+    # Markdown artifact has been persisted.
+    report["decision_timeline"].close()
+    report["round_outcome_timeline"].close()
 
     print(general_md)
     print("\nRelatórios Markdown salvos em:")
