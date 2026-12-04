@@ -1133,3 +1133,27 @@ def test_action_evaluator_audit_reports_incremental_context_progress():
     assert progress == [1, 2]
     assert audit["decision_context_count"] == 2
     assert audit["ppo_action_count"] == 0
+
+def test_economic_and_strategic_audits_report_incremental_progress():
+    from viewer.integrated_audit import (
+        build_economic_controller_decision_audit,
+        build_strategic_planner_decision_audit,
+    )
+
+    economic_progress = []
+    economic = build_economic_controller_decision_audit(
+        {"records": [], "decision_context_count": 0, "reconciliation": {}},
+        iter([{}, {}]),
+        progress_callback=economic_progress.append,
+    )
+    assert economic["records_with_identity"] == 0
+    assert economic_progress == [1, 2]
+
+    strategic_progress = []
+    strategic = build_strategic_planner_decision_audit(
+        iter([{}, {}]),
+        {"records": []},
+        progress_callback=strategic_progress.append,
+    )
+    assert strategic["record_count"] == 2
+    assert strategic_progress == [1, 2]
