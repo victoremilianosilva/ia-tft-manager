@@ -3,7 +3,8 @@ import json
 from viewer.partitioned_artifacts import finalize_partitioned_raw_jsonl
 
 from viewer.composition_diagnostics import (
-    audit_diagnostic_records, format_composition_vs_ppo, format_diagnostic_audit, load_diagnostic_jsonl,\n    ReplayableDiagnosticRecords,
+    audit_diagnostic_records, format_composition_vs_ppo, format_diagnostic_audit, load_diagnostic_jsonl,
+    ReplayableDiagnosticRecords,
 )
 
 
