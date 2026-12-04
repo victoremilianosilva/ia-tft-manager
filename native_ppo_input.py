@@ -1,6 +1,10 @@
 """Typed, zero-copy boundary between NativeDecisionBatch and the PPO policy.
 
-The Engine owns factual projection and packed legality. This adapter performs
+The Engine owns factual projection and packed legality. The semantic carrier
+contains the raw native evidence used by strategic evaluators (economy, board,
+bench, shop, items, composition ownership, direction/pivot, priorities,
+opportunity costs and lineup state); evaluator recommendations and selected
+actions are deliberately not part of the policy input. This adapter performs
 only shape-preserving tensor views/transfers; it never reconstructs player
 state, identities, events, or action legality.
 """
