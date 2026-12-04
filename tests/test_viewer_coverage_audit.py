@@ -38,7 +38,7 @@ def test_profiles_nested_fields_types_nulls_and_candidate_destinations(tmp_path)
     assert metadata["fields"]["$.termination_status"]["null_count"] == 1
     assert metadata["fields"]["$.match_id"]["analysis_destination"]
     assert metadata["field_level_analysis_proven"] is False
-    assert "field_level_analysis_proven" not in metadata["fields"]["$.match_id"]
+    assert metadata["fields"]["$.match_id"]["field_level_analysis_proven"] is False
 
 
 def test_reports_unindexed_files_and_missing_declared_artifacts(tmp_path):
