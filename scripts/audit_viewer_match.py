@@ -3577,18 +3577,24 @@ def _run_main() -> int:
     session_manifest_inputs = [
         path for path in session_root.iterdir()
         if path.is_file()
-        and "manifest" in path.name.lower()
+        and path.suffix.lower() == ".json"
         and path.name not in {
             "audit_report.json", "audit_execution_status.json", "artifact_coverage.json"
         }
     ]
-    integrated_checkpoint_inputs = [
-        *player_input_paths,
-        *(path for path in composition_checkpoint_inputs if Path(path).is_file()),
-        *(path for path in context_inputs if Path(path).is_file()),
-        *session_manifest_inputs,
-        *(path for path in integrated_code_inputs if path.is_file()),
-    ]
+    integrated_checkpoint_inputs = sorted(
+        {
+            Path(path).resolve()
+            for path in (
+                *player_input_paths,
+                *(path for path in composition_checkpoint_inputs if Path(path).is_file()),
+                *(path for path in context_inputs if Path(path).is_file()),
+                *session_manifest_inputs,
+                *(path for path in integrated_code_inputs if path.is_file()),
+            )
+        },
+        key=str,
+    )
     integrated_checkpoint_hit = False
     with resource_monitor.measure(
         "integrated_correlation", integrated_checkpoint_inputs
