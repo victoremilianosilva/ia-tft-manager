@@ -1076,4 +1076,7 @@ def test_disk_backed_timelines_stream_to_json_in_decision_order(tmp_path):
     ]
     assert timeline[0]["action"] == "ROLL"
     assert len(timeline) == 3
+    timeline.truncate(2)
+    assert len(timeline) == 2
+    assert timeline[0]["action"] == "SELL"
     timeline.close()
