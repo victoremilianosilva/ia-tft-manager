@@ -3596,6 +3596,10 @@ def _run_main() -> int:
         evaluator_stage["records_processed"] = evaluator_decision_audit.get(
             "decision_context_count", 0
         )
+        if evaluator_stage["checkpoint_hit"]:
+            resource_monitor.progress(
+                evaluator_stage, evaluator_stage["records_processed"]
+            )
     report["action_evaluator_decision_audit"] = evaluator_decision_audit
     report["action_evaluator_decision_metrics"] = {
         "schema_version": evaluator_decision_audit["schema_version"],
