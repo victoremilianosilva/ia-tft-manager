@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 import viewer.partitioned_artifacts as partitioned_artifacts
+from scripts.audit_viewer_match import load_action_evaluator_context_records
 
 from viewer.partitioned_artifacts import (
     PartitionedJsonlWriter,
@@ -717,3 +718,24 @@ def test_partitioned_player_json_reader_streams_parts_without_read_bytes(tmp_pat
     loaded = read_partitioned_json_document(base)
 
     assert loaded == document
+
+
+
+def test_evaluator_context_loader_is_replayable_without_materializing_records(tmp_path):
+    base = tmp_path / "decision_context.jsonl"
+    writer = PartitionedJsonlWriter(base, max_bytes=4096, max_records=2)
+    for index in range(7):
+        writer.append({
+            "record_type": "policy_decision_context",
+            "player_id": index % 2,
+            "player_decision_sequence": index + 1,
+            "policy_input": {"observation": [index]},
+        })
+    writer.append({"record_type": "unrelated_event", "value": True})
+    writer.close()
+
+    contexts = load_action_evaluator_context_records(tmp_path)
+
+    assert len(contexts) == 7
+    assert [record["player_decision_sequence"] for record in contexts] == list(range(1, 8))
+    assert [record["player_decision_sequence"] for record in contexts] == list(range(1, 8))
