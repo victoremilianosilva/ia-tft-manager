@@ -2527,7 +2527,12 @@ def build_strategic_planner_decision_audit(
             return None
         return tuple(str(value) for value in values)
 
-    action_keys: dict[tuple, tuple[int, dict | None]] = {}
+    action_index_db = sqlite3.connect("")
+    action_index_db.execute("PRAGMA temp_store=FILE")
+    action_index_db.execute(
+        "CREATE TABLE action_identity (identity_key TEXT PRIMARY KEY, "
+        "match_count INTEGER NOT NULL, action_name TEXT) WITHOUT ROWID"
+    )
     processed_records = 0
     for action in decision_audit.get("records", []):
         processed_records += 1
@@ -2545,11 +2550,24 @@ def build_strategic_planner_decision_audit(
             "composition_version": identity.get("composition_version"),
         }) if isinstance(identity, dict) else None
         if action_key is not None:
-            previous_count, previous_action_name = action_keys.get(action_key, (0, None))
-            action_keys[action_key] = (
-                previous_count + 1,
-                action.get("action_name") if previous_count == 0 else None,
-            )
+            encoded_key = json.dumps(list(action_key), ensure_ascii=False, separators=(",", ":"))
+            previous = action_index_db.execute(
+                "SELECT match_count FROM action_identity WHERE identity_key=?",
+                (encoded_key,),
+            ).fetchone()
+            if previous is None:
+                action_index_db.execute(
+                    "INSERT INTO action_identity(identity_key, match_count, action_name) "
+                    "VALUES (?, 1, ?)",
+                    (encoded_key, action.get("action_name")),
+                )
+            else:
+                action_index_db.execute(
+                    "UPDATE action_identity SET match_count=match_count+1, action_name=NULL "
+                    "WHERE identity_key=?",
+                    (encoded_key,),
+                )
+    action_index_db.commit()
 
     records = _new_disk_backed_records()
     status_counts: Counter[str] = Counter()
@@ -2568,12 +2586,17 @@ def build_strategic_planner_decision_audit(
         identity_key = key(identity)
         if identity_key is None:
             identity_unavailable += 1
-        match_count, ppo_action_name = (
-            action_keys.get(identity_key, (0, None))
-            if identity_key is not None else (0, None)
+        action_row = (
+            action_index_db.execute(
+                "SELECT match_count, action_name FROM action_identity WHERE identity_key=?",
+                (json.dumps(list(identity_key), ensure_ascii=False, separators=(",", ":")),),
+            ).fetchone()
+            if identity_key is not None else None
         )
-        if match_count != 1:
-            ppo_action_name = None
+        match_count = int(action_row[0]) if action_row else 0
+        ppo_action_name = (
+            action_row[1] if match_count == 1 and action_row[1] is not None else None
+        )
         if match_count > 1:
             ambiguous_action_identity += 1
         status = str(payload.get("status") or "not_evaluated")
@@ -2607,6 +2630,7 @@ def build_strategic_planner_decision_audit(
             "ppo_action": ppo_action_name,
             "native_payload_schema_version": payload.get("schema_version"),
         })
+    action_index_db.close()
     return {
         "schema_version": 1,
         "native_payload_schema_version": 1,
