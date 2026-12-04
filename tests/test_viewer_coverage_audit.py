@@ -115,8 +115,8 @@ def test_profiles_partitioned_jsonl_stream_without_requiring_base_pointer(tmp_pa
 
 def test_stream_record_count_mismatch_is_reported_as_incomplete(tmp_path):
     (tmp_path / "decision_context.part-000001.jsonl").write_text(
-        '{"player_id":0,"action":"HOLD"}\\n'
-        '{"player_id":1,"action":"BUY"}\\n',
+        '{"player_id":0,"action":"HOLD"}\n'
+        '{"player_id":1,"action":"BUY"}\n',
         encoding="utf-8",
     )
     (tmp_path / "decision_context.manifest.json").write_text(
