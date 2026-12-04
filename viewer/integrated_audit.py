@@ -1487,7 +1487,7 @@ def build_economic_controller_decision_audit(
             return None
         return tuple(str(value) for value in values)
 
-    composition_by_identity: dict[tuple, list[dict]] = defaultdict(list)
+    composition_by_identity: dict[tuple, tuple[int, dict | None]] = {}
     processed_records = 0
     for source in composition_records or []:
         processed_records += 1
@@ -1505,7 +1505,10 @@ def build_economic_controller_decision_audit(
             source.get("composition_version"),
         )
         if key is not None:
-            composition_by_identity[key].append(source)
+            previous_count, previous_source = composition_by_identity.get(key, (0, None))
+            composition_by_identity[key] = (
+                previous_count + 1, source if previous_count == 0 else None
+            )
 
     records = _new_disk_backed_records()
     status_counts: Counter[str] = Counter()
@@ -1528,11 +1531,14 @@ def build_economic_controller_decision_audit(
             diagnostic.get("composition_id"),
             diagnostic.get("composition_version"),
         )
-        composition_matches = composition_by_identity.get(key, []) if key is not None else []
-        composition_record = composition_matches[0] if len(composition_matches) == 1 else None
+        composition_count, composition_record = (
+            composition_by_identity.get(key, (0, None)) if key is not None else (0, None)
+        )
+        if composition_count != 1:
+            composition_record = None
         composition_identity_status = (
-            "matched" if len(composition_matches) == 1
-            else "ambiguous" if len(composition_matches) > 1
+            "matched" if composition_count == 1
+            else "ambiguous" if composition_count > 1
             else "unavailable" if key is None
             else "not_found"
         )
@@ -2140,7 +2146,7 @@ def build_strategic_planner_decision_audit(
             return None
         return tuple(str(value) for value in values)
 
-    action_keys: dict[tuple, list[dict]] = defaultdict(list)
+    action_keys: dict[tuple, tuple[int, dict | None]] = {}
     processed_records = 0
     for action in decision_audit.get("records", []):
         processed_records += 1
@@ -2158,7 +2164,10 @@ def build_strategic_planner_decision_audit(
             "composition_version": identity.get("composition_version"),
         }) if isinstance(identity, dict) else None
         if action_key is not None:
-            action_keys[action_key].append(action)
+            previous_count, previous_action = action_keys.get(action_key, (0, None))
+            action_keys[action_key] = (
+                previous_count + 1, action if previous_count == 0 else None
+            )
 
     records = _new_disk_backed_records()
     status_counts: Counter[str] = Counter()
@@ -2177,9 +2186,13 @@ def build_strategic_planner_decision_audit(
         identity_key = key(identity)
         if identity_key is None:
             identity_unavailable += 1
-        matches = action_keys.get(identity_key, []) if identity_key is not None else []
-        action = matches[0] if len(matches) == 1 else None
-        if len(matches) > 1:
+        match_count, action = (
+            action_keys.get(identity_key, (0, None))
+            if identity_key is not None else (0, None)
+        )
+        if match_count != 1:
+            action = None
+        if match_count > 1:
             ambiguous_action_identity += 1
         status = str(payload.get("status") or "not_evaluated")
         if status not in {"available", "insufficient_evidence", "stale", "invalid", "not_evaluated"}:
@@ -2205,7 +2218,7 @@ def build_strategic_planner_decision_audit(
             ),
             "action_match_status": (
                 "matched" if action is not None
-                else "ambiguous" if len(matches) > 1
+                else "ambiguous" if match_count > 1
                 else "not_found" if identity_key is not None
                 else "identity_unavailable"
             ),
