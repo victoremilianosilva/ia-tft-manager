@@ -340,6 +340,10 @@ def build_artifact_coverage_audit(session_root: str | Path) -> dict[str, Any]:
         and not path.name.endswith((".tmp", ".pyc"))
     )
     physical_names = {path.name for path in physical}
+    physical_part_names = {
+        path.name for path in root.iterdir()
+        if path.is_file() and ".part-" in path.name
+    }
     referenced_parts = {
         str(part.get("path"))
         for item in declared.values()
@@ -351,6 +355,7 @@ def build_artifact_coverage_audit(session_root: str | Path) -> dict[str, Any]:
         for item in declared.values()
         if isinstance(item, dict) and item.get("manifest")
     }
+    orphaned_part_files = sorted(physical_part_names - referenced_parts)
     # Part files and per-stream manifests are implementation details linked
     # from a logical artifact, not independent unindexed session artifacts.
     undeclared_files = sorted(
@@ -469,6 +474,7 @@ def build_artifact_coverage_audit(session_root: str | Path) -> dict[str, Any]:
         root_manifest is not None
         and manifest_error is None
         and not undeclared_files
+        and not orphaned_part_files
         and not missing_declared
         and not required_missing
         and not parse_failure_names
@@ -495,6 +501,8 @@ def build_artifact_coverage_audit(session_root: str | Path) -> dict[str, Any]:
         },
         "summary": {
             "physical_file_count": len(physical_names),
+            "physical_part_file_count": len(physical_part_names),
+            "orphaned_part_file_count": len(orphaned_part_files),
             "declared_artifact_count": len(declared),
             "logical_json_artifact_count": len(logical_candidates),
             "observed_field_count": field_totals["observed_fields"],
@@ -512,6 +520,7 @@ def build_artifact_coverage_audit(session_root: str | Path) -> dict[str, Any]:
             ),
         },
         "undeclared_files": undeclared_files,
+        "orphaned_part_files": orphaned_part_files,
         "missing_declared_artifacts": missing_declared,
         "required_missing_artifacts": required_missing,
         "parse_failures": parse_failure_names,
@@ -534,7 +543,9 @@ def format_artifact_coverage_markdown(audit: dict[str, Any]) -> str:
         "",
         "## Resumo",
         "",
-        f"- Arquivos físicos encontrados: {summary['physical_file_count']}.",
+        f"- Arquivos físicos encontrados (sem partes): {summary['physical_file_count']}.",
+        f"- Arquivos de parte encontrados: {summary['physical_part_file_count']}.",
+        f"- Partes órfãs não referenciadas: {summary['orphaned_part_file_count']}.",
         f"- Artefatos declarados no manifesto: {summary['declared_artifact_count']}.",
         f"- Artefatos JSON/JSONL perfilados: {summary['logical_json_artifact_count']}.",
         f"- Campos observados: {summary['observed_field_count']}.",
@@ -559,6 +570,11 @@ def format_artifact_coverage_markdown(audit: dict[str, Any]) -> str:
             f"| {'sim' if row['declared'] else 'não'} | {row['reader'] or 'não'} "
             f"| {reports} | {row['status']} |"
         )
+    lines.extend(["", "## Partes órfãs", ""])
+    if audit["orphaned_part_files"]:
+        lines.extend(f"- `{name}`" for name in audit["orphaned_part_files"])
+    else:
+        lines.append("Nenhuma parte física órfã encontrada.")
     lines.extend(["", "## Consumidores sem fonte", ""])
     if audit["consumer_without_source"]:
         lines.extend(f"- `{name}`" for name in audit["consumer_without_source"])
