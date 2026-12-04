@@ -95,7 +95,7 @@ class _StreamingJsonReader:
         return self.offset < len(self.buffer)
 
     def _skip_whitespace(self) -> None:
-        while self._ensure() and self.buffer[self.offset] in " \\t\\r\\n":
+        while self._ensure() and self.buffer[self.offset] in " \t\r\n":
             self.offset += 1
 
     def _peek(self) -> str:
