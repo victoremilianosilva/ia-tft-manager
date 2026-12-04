@@ -753,6 +753,18 @@ def test_partitioned_player_json_entries_are_disk_backed_and_replayable(tmp_path
 
 
 
+def test_disk_backed_entries_preserve_integer_order_above_float_precision():
+    from viewer.partitioned_artifacts import DiskBackedJsonEntries
+
+    entries = DiskBackedJsonEntries()
+    first = 2**53
+    entries.append({"sequence_id": first + 1, "step": 0, "value": "later"})
+    entries.append({"sequence_id": first, "step": 0, "value": "earlier"})
+
+    assert [entry["value"] for entry in entries.iter_sorted()] == ["earlier", "later"]
+    entries.close()
+
+
 def test_disk_backed_active_filter_preserves_sorted_elimination_boundary():
     entries = partitioned_artifacts.DiskBackedJsonEntries()
     entries.append({
