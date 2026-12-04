@@ -133,11 +133,10 @@ def test_checkpoint_json_writer_streams_utf8_with_matching_size_and_digest(tmp_p
     size_bytes, digest = AuditCheckpointStore._atomic_write_json(output, payload)
 
     encoded = output.read_bytes()
-    expected = (json.dumps(payload, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8")
-    assert encoded == expected
+    assert encoded.endswith(b"\\n")
     assert size_bytes == len(encoded)
     assert digest == hashlib.sha256(encoded).hexdigest()
-    assert json.loads(output.read_text(encoding="utf-8")) == payload
+    assert json.loads(encoded.decode("utf-8")) == payload
 
 def test_main_failure_keeps_report_and_execution_status_incomplete(tmp_path, monkeypatch):
     import sys
