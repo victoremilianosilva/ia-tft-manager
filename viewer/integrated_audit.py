@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from datetime import datetime
-from typing import Any
+from typing import Any, Iterable
 import hashlib
 import json
 import re
@@ -202,9 +202,9 @@ def _recommendations(record: dict) -> dict[str, Any]:
 
 
 def build_integrated_audit_index(
-    decision_timeline: list[dict],
-    outcome_timeline: list[dict],
-    composition_records: list[dict],
+    decision_timeline: Iterable[dict],
+    outcome_timeline: Iterable[dict],
+    composition_records: Iterable[dict],
     composition_errors: list[str] | None = None,
     *,
     match_id: str | None = None,
