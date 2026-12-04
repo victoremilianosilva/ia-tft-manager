@@ -3470,44 +3470,102 @@ def main() -> int:
     root_manifest_path = session_root / "viewer_artifacts.manifest.json"
     if root_manifest_path.is_file():
         from viewer.partitioned_artifacts import validate_session_artifact_manifest
-        root_manifest = validate_session_artifact_manifest(root_manifest_path)
-        report["artifact_manifest_metrics"] = {
-            "artifact_count": root_manifest["artifact_count"],
-            "part_count": root_manifest["part_count"],
-            "record_count": root_manifest["record_count"],
-            "payload_size_bytes": root_manifest["payload_size_bytes"],
-            "orphaned_part_count": root_manifest["orphaned_part_count"],
-            "local_integrity_verified": True,
-            "git_publication_verified": False,
-            "integrity_scope": "local_filesystem_only",
-            "publication_validation_command": (
-                "python scripts/validate_viewer_session_publication.py "
-                + str(session_root) + " --ref HEAD"
-            ),
-        }
-        markdown_documents["audit_integridade_artefatos.md"] = "\\n".join([
-            "# Integridade e reprodutibilidade dos artefatos da sessão",
-            "",
-            f"- Artefatos indexados: {root_manifest['artifact_count']}.",
-            f"- Partes físicas indexadas: {root_manifest['part_count']}.",
-            f"- Registros indexados: {root_manifest['record_count']}.",
-            f"- Payload total: {root_manifest['payload_size_bytes']} bytes.",
-            f"- Partes órfãs detectadas: {root_manifest['orphaned_part_count']}.",
-            "- Integridade local: verificada por tamanho e SHA-256.",
-            "- Publicação no GitHub: **não verificada por esta auditoria local**.",
-            "- Não considerar esta validação local como prova de reprodutibilidade no commit.",
-            f"- Validação da árvore versionada: python scripts/validate_viewer_session_publication.py {session_root} --ref HEAD",
-            "",
-        ])
+        try:
+            root_manifest = validate_session_artifact_manifest(root_manifest_path)
+        except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
+            root_manifest = None
+            report["artifact_manifest_metrics"] = {
+                "local_integrity_verified": False,
+                "integrity_scope": "local_filesystem_only",
+                "validation_error": f"{type(exc).__name__}: {exc}",
+            }
+            report.setdefault("notes", []).append(
+                "Manifesto raiz presente, mas sua validação falhou: "
+                + f"{type(exc).__name__}: {exc}"
+            )
+        if root_manifest is not None:
+            report["artifact_manifest_metrics"] = {
+                "artifact_count": root_manifest["artifact_count"],
+                "part_count": root_manifest["part_count"],
+                "record_count": root_manifest["record_count"],
+                "payload_size_bytes": root_manifest["payload_size_bytes"],
+                "orphaned_part_count": root_manifest["orphaned_part_count"],
+                "local_integrity_verified": True,
+                "git_publication_verified": False,
+                "integrity_scope": "local_filesystem_only",
+                "publication_validation_command": (
+                    "python scripts/validate_viewer_session_publication.py "
+                    + str(session_root) + " --ref HEAD"
+                ),
+            }
+            markdown_documents["audit_integridade_artefatos.md"] = "\\n".join([
+                "# Integridade e reprodutibilidade dos artefatos da sessão",
+                "",
+                f"- Artefatos indexados: {root_manifest['artifact_count']}.",
+                f"- Partes físicas indexadas: {root_manifest['part_count']}.",
+                f"- Registros indexados: {root_manifest['record_count']}.",
+                f"- Payload total: {root_manifest['payload_size_bytes']} bytes.",
+                f"- Partes órfãs detectadas: {root_manifest['orphaned_part_count']}.",
+                "- Integridade local: verificada por tamanho e SHA-256.",
+                "- Publicação no GitHub: **não verificada por esta auditoria local**.",
+                "- Não considerar esta validação local como prova de reprodutibilidade no commit.",
+                f"- Validação da árvore versionada: python scripts/validate_viewer_session_publication.py {session_root} --ref HEAD",
+                "",
+            ])
     else:
         report.setdefault("notes", []).append(
             "Sessão sem viewer_artifacts.manifest.json; leitura em modo compatível com logs antigos."
         )
 
+    # Inventory every session artifact and profile observed JSON fields.
+    # Candidate destinations are not presented as proof of semantic use.
+    try:
+        from viewer.coverage_audit import (
+            build_artifact_coverage_audit,
+            format_artifact_coverage_markdown,
+        )
+    except ImportError:
+        from coverage_audit import (
+            build_artifact_coverage_audit,
+            format_artifact_coverage_markdown,
+        )
+    coverage_audit = build_artifact_coverage_audit(session_root)
+    coverage_json_path = out_dir / "artifact_coverage.json"
+    _write_json_report(coverage_json_path, coverage_audit)
+    report["artifact_coverage_metrics"] = {
+        "schema_version": coverage_audit["schema_version"],
+        "status": coverage_audit["status"],
+        "complete": coverage_audit["complete"],
+        "summary": coverage_audit["summary"],
+        "coverage_json": str(markdown_dir / "artifact_coverage.json"),
+    }
+    markdown_documents["audit_cobertura_artefatos.md"] = (
+        format_artifact_coverage_markdown(coverage_audit)
+    )
+    if not coverage_audit["complete"]:
+        report["issues"].append({
+            "severity": "HIGH",
+            "code": "ARTIFACT_COVERAGE_INCOMPLETE",
+            "player": "Sessão",
+            "round": "?",
+            "step": None,
+            "message": (
+                "A cobertura dos artefatos/campos não foi comprovada. "
+                "Consulte audit_cobertura_artefatos.md e artifact_coverage.json."
+            ),
+            "evidence": coverage_audit["summary"],
+        })
+        report["summary"]["HIGH"] = report["summary"].get("HIGH", 0) + 1
+
     # Publish the consolidated quality audit and its lossless chapters.
     # The obsolete legacy evaluator chapter is omitted; the current-schema
     # per-decision evaluator chapter and its exact correlations are published.
     quality_documents = build_consolidated_quality_audit(markdown_documents)
+    # Keep the coverage chapter both in the navigable consolidated report and
+    # as a standalone artifact that the Viewer can persist beside the reports.
+    quality_documents["audit_cobertura_artefatos.md"] = (
+        format_artifact_coverage_markdown(coverage_audit)
+    )
     markdown_documents.clear()
     markdown_documents.update(quality_documents)
 
@@ -3521,7 +3579,7 @@ def main() -> int:
     for filename in written_reports:
         print(f"- {markdown_dir / filename}")
     print(f"\nDados estruturados temporários: {json_path}")
-    if args.strict and any(x["severity"] in ("CRITICAL", "HIGH") for x in unique):
+    if args.strict and any(x["severity"] in ("CRITICAL", "HIGH") for x in report["issues"]):
         return 1
     return 0
 
