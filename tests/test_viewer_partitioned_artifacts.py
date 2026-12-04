@@ -695,3 +695,25 @@ def test_disk_backed_sequence_validation_matches_reference(tmp_path):
         "0": {"sequence_count": 4, "duplicate_count": 1, "out_of_order_count": 1, "gap_count": 1},
         "1": {"sequence_count": 2, "duplicate_count": 0, "out_of_order_count": 0, "gap_count": 1},
     }
+
+
+
+def test_partitioned_player_json_reader_streams_parts_without_read_bytes(tmp_path, monkeypatch):
+    base = tmp_path / "player_1_log.json"
+    document = {
+        "match_id": "streaming-player-json",
+        "player_id": 0,
+        "entries": [
+            {"step": index, "decision_sequence": index, "payload": "y" * 128}
+            for index in range(1, 1501)
+        ],
+    }
+    write_partitioned_json_document(base, document, max_bytes=16 * 1024)
+
+    def forbidden_read_bytes(self):
+        raise AssertionError(f"player log reader attempted to materialize {self.name}")
+
+    monkeypatch.setattr(Path, "read_bytes", forbidden_read_bytes)
+    loaded = read_partitioned_json_document(base)
+
+    assert loaded == document
