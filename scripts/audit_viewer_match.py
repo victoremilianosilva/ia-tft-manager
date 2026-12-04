@@ -4104,6 +4104,11 @@ def _run_main() -> int:
     text_timeline_store = report.get("text_decision_timeline")
     if callable(getattr(text_timeline_store, "close", None)):
         text_timeline_store.close()
+    for text_metrics in report.get("text_log_metrics", {}).values():
+        for key in ("gold_observations", "rounds", "composition_change_events"):
+            disk_records = text_metrics.get(key)
+            if callable(getattr(disk_records, "close", None)):
+                disk_records.close()
     integrated_groups = (
         report.get("integrated_audit_index", {}).get("groups")
         if isinstance(report.get("integrated_audit_index"), dict) else None
