@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from datetime import datetime
 from typing import Any
+import hashlib
 import json
 import re
 import sqlite3
@@ -225,9 +226,8 @@ def build_integrated_audit_index(
         "alive_player_ids": metadata.get("alive_player_ids"),
     }
     groups: dict[tuple, dict] = {}
-    player_decisions: dict[tuple[str | None, int, int], list[dict]] = defaultdict(list)
-    player_compositions: dict[tuple[str, int, int], list[dict]] = defaultdict(list)
     producer_counts: Counter[str] = Counter()
+    legacy_action_evaluator_active = False
     missing_envelope = []
     bridge_identity_mismatches = []
     duplicate_sequences = []
@@ -242,8 +242,28 @@ def build_integrated_audit_index(
         "CREATE TABLE global_sequences (match_id TEXT NOT NULL, sequence INTEGER NOT NULL, "
         "PRIMARY KEY (match_id, sequence)) WITHOUT ROWID"
     )
-    seen_comp_keys: dict[tuple, str] = {}
-    seen_player_event_keys: dict[tuple, str] = {}
+    sequence_db.execute(
+        "CREATE TABLE seen_payloads (namespace TEXT NOT NULL, match_id TEXT NOT NULL, "
+        "player_id INTEGER NOT NULL, sequence INTEGER NOT NULL, digest TEXT NOT NULL, "
+        "PRIMARY KEY (namespace, match_id, player_id, sequence)) WITHOUT ROWID"
+    )
+
+    def payload_seen(namespace: str, source_match: Any, pid: int, sequence: int, payload: dict):
+        encoded = json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")
+        digest = hashlib.sha256(encoded).hexdigest()
+        key = (namespace, str(source_match or ""), pid, sequence)
+        previous = sequence_db.execute(
+            "SELECT digest FROM seen_payloads WHERE namespace = ? AND match_id = ? "
+            "AND player_id = ? AND sequence = ?", key,
+        ).fetchone()
+        if previous is None:
+            sequence_db.execute(
+                "INSERT INTO seen_payloads(namespace, match_id, player_id, sequence, digest) "
+                "VALUES (?, ?, ?, ?, ?)", (*key, digest),
+            )
+            return False, False
+        return True, previous[0] == digest
+
     player_duplicate_count = 0
     duplicate_comp_count = 0
     evaluator_comparison_count = 0
@@ -273,18 +293,15 @@ def build_integrated_audit_index(
         event_match = event.get("match_id") or match_id
         event_sequence = event.get("sequence_id")
         if isinstance(event_sequence, int):
-            event_key = (event_match, pid, event_sequence)
-            signature = json.dumps(event, sort_keys=True, ensure_ascii=False, default=str)
-            if event_key in seen_player_event_keys:
+            duplicate, identical = payload_seen("player", event_match, pid, event_sequence, event)
+            if duplicate:
                 player_duplicate_count += 1
-                if seen_player_event_keys[event_key] == signature:
+                if identical:
                     continue
                 player_sequence_conflicts.append({
                     "match_id": event_match, "player_id": pid,
                     "sequence": event_sequence, "conflict": "same_sequence_different_payload",
                 })
-            else:
-                seen_player_event_keys[event_key] = signature
         group = group_for(pid, rnd, event_match)
         action = str(event.get("action_name") or event.get("raw_action") or "UNKNOWN").upper()
         category = PPO_ACTION_CATEGORIES.get(action)
@@ -323,6 +340,8 @@ def build_integrated_audit_index(
             },
         }
         shadow = _shadow(event)
+        if shadow.get("action_recommendation_name") is not None:
+            legacy_action_evaluator_active = True
         if shadow:
             decision["strategic_planner"] = shadow
             group["strategic_reviews"].append({
@@ -351,7 +370,6 @@ def build_integrated_audit_index(
             })
             producer_counts["strategic_planner"] += 1
         group["ppo_actions"].append(decision)
-        player_decisions[(event_match, pid, rnd)].append(decision)
         producer_counts["ppo"] += 1
         if _economic_controller_available(event):
             economy = event.get("economic_diagnostics") or {}
@@ -411,18 +429,17 @@ def build_integrated_audit_index(
                     })
         if isinstance(sequence, int):
             key = (str(record_match), sequence)
-            signature = json.dumps(record, sort_keys=True, ensure_ascii=False, default=str)
-            if key in seen_comp_keys:
+            duplicate, identical = payload_seen("composition", record_match, pid, sequence, record)
+            if duplicate:
                 duplicate_comp_count += 1
-                duplicate_sequences.append({"player_id": pid, "sequence": sequence})
-                if seen_comp_keys[key] == signature:
+                if len(duplicate_sequences) < 100:
+                    duplicate_sequences.append({"player_id": pid, "sequence": sequence})
+                if identical:
                     continue
                 composition_sequence_conflicts.append({
                     "match_id": str(record_match), "player_id": pid,
                     "sequence": sequence, "conflict": "same_sequence_different_payload",
                 })
-            else:
-                seen_comp_keys[key] = signature
             sequence_key = (str(record_match), pid)
             previous_sequence = last_sequence_by_player.get(sequence_key)
             if previous_sequence is not None and sequence < previous_sequence:
@@ -475,7 +492,7 @@ def build_integrated_audit_index(
             "sequence": sequence, "composition_version": item["composition_version"],
             **recommendations,
         })
-        player_compositions[(str(record_match), pid, rnd)].append(record)
+        item["timestamp"] = record.get("timestamp")
         producer_counts["composition_intelligence"] += 1
         if recommendations["baseline"] is not None:
             producer_counts["action_evaluator_baseline"] += 1
@@ -598,13 +615,10 @@ def build_integrated_audit_index(
     # Compare the recommendation embedded in each PPO decision first. Unlike
     # Composition Intelligence snapshots, this recommendation belongs to the
     # exact same event, so no timestamp or composition-version join is needed.
-    legacy_action_evaluator_active = any(
-        (_shadow(event) or {}).get("action_recommendation_name") is not None
-        or (event.get("strategic_planner") or {}).get("action_recommendation_name") is not None
-        for events in player_decisions.values() for event in events
-    )
-    for (_event_match, pid, rnd), events in player_decisions.items():
-        for event in events:
+    for decision_group in groups.values():
+        pid = decision_group["player_id"]
+        rnd = decision_group["round"]
+        for event in decision_group["ppo_actions"]:
             source = "shadow_action_evaluator"
             shadow = event.get("strategic_planner") or _shadow(event) or {}
             ppo_semantic = event.get("semantic_normalization") or normalize_ppo_action(event.get("action"))
@@ -635,15 +649,13 @@ def build_integrated_audit_index(
                     "correlation": "same_decision_event",
                 })
 
-    for key, events in player_decisions.items():
+    for key, decision_group in groups.items():
         event_match, pid, rnd = key
-        snapshots = player_compositions.get(key, [])
+        events = decision_group["ppo_actions"]
+        snapshots = decision_group["composition_snapshots"]
         usable = []
         for record in snapshots:
             rec_time = _timestamp_ms(record.get("timestamp_unix_ms"))
-            if rec_time is None:
-                corr = record.get("correlation") or {}
-                rec_time = _timestamp_ms(corr.get("timestamp_unix_ms"))
             if rec_time is None:
                 rec_time = _timestamp_ms(record.get("timestamp"))
             if rec_time is not None:
