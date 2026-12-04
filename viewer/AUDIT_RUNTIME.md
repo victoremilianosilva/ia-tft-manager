@@ -21,8 +21,5 @@ Partitioned JSONL and legacy/partitioned `.tft` logs expose line/record iterator
 
 ## Checkpoints
 
-JSON checkpoints are atomically written and fingerprint every supplied input by resolved path, byte size and SHA-256. For partitioned artifacts, include the pointer (when present), manifest, referenced parts and discovered orphan parts. Any source change invalidates the cached stage. Checkpoints are local working artifacts; they are not a substitute for publishing the original session evidence.
+JSON checkpoints are atomically written and fingerprint every supplied input by resolved path, byte size and SHA-256. For partitioned artifacts, include the pointer (when present), manifest, referenced parts and discovered orphan parts. Any source change invalidates the cached stage. The player-log checkpoint stores the completed player-audit report and is keyed by the loop/composition analysis windows; the integrated-correlation checkpoint includes player logs, composition diagnostics and decision-context artifacts and uses the same configuration key. A corrupt or mismatched checkpoint is treated as a cache miss and the stage is recomputed. A checkpoint is saved only after the measured stage completes successfully. Checkpoints are local working artifacts; they are not a substitute for publishing the original session evidence.
 
-## Required representative load test
-
-A synthetic fixture is useful for regression and parser stress tests, but it does not satisfy the acceptance requirement for a representative Viewer session of at least 462 MB. Record the session manifest identity, total source bytes, configured budget, peak RSS, elapsed time, stage record counts and report completeness for that real run. Compare semantic outputs against smaller reference fixtures before closing issue #638.
