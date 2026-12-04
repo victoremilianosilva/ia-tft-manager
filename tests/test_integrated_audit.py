@@ -1197,9 +1197,13 @@ def test_integrated_group_checkpoint_restores_disk_backed_records(tmp_path):
     store = AuditCheckpointStore(tmp_path / "checkpoints")
     store.save_json("integrated", [source], index)
 
-    restored = store.load_json("integrated", [source])
+    restored = store.load_json(
+        "integrated",
+        [source],
+        disk_backed_arrays={("groups",): _DiskBackedAuditGroups},
+    )
     assert restored is not None
-    restored["groups"] = _DiskBackedAuditGroups.from_records(restored["groups"])
+    assert isinstance(restored["groups"], _DiskBackedAuditGroups)
 
     assert len(restored["groups"]) == index["group_count"] == 2
     assert [
