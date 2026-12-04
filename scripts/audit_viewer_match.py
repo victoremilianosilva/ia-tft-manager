@@ -3260,21 +3260,22 @@ def main() -> int:
         from viewer.composition_diagnostics import (
             audit_diagnostic_records,
             format_diagnostic_audit,
-            load_diagnostic_jsonl,
+            ReplayableDiagnosticRecords,
         )
     except ImportError:
         from composition_diagnostics import (
             audit_diagnostic_records,
             format_diagnostic_audit,
-            load_diagnostic_jsonl,
+            ReplayableDiagnosticRecords,
         )
 
     diagnostics_path = session_root / "composition_diagnostics.jsonl"
     composition_stage = resource_monitor.start("composition_diagnostics", [diagnostics_path])
     if diagnostics_path.is_file():
-        composition_records, composition_errors = load_diagnostic_jsonl(diagnostics_path)
+        composition_records = ReplayableDiagnosticRecords(diagnostics_path)
+        composition_errors = composition_records.errors
     else:
-        composition_records = []
+        composition_records = ()
         composition_errors = [
             "Arquivo composition_diagnostics.jsonl não encontrado na pasta da sessão."
         ]
