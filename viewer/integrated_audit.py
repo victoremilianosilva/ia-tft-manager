@@ -844,7 +844,7 @@ def build_action_evaluator_decision_audit(
         if not isinstance(context, dict):
             continue
         pid = _player_id(context.get("player_id"))
-        rnd = _round(context.get("round"))
+        rnd = _round(context.get("player_round", context.get("round")))
         player_sequence = context.get("player_decision_sequence")
         context_match = context.get("match_id") or match_id
         if context_match is not None and pid is not None and rnd is not None and isinstance(player_sequence, int):
