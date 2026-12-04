@@ -4,6 +4,8 @@ from pathlib import Path
 
 import pytest
 
+import viewer.partitioned_artifacts as partitioned_artifacts
+
 from viewer.partitioned_artifacts import (
     PartitionedJsonlWriter,
     finalize_partitioned_raw_jsonl,
@@ -586,3 +588,46 @@ def test_raw_shadow_jsonl_partition_is_byte_exact_and_detects_corruption(tmp_pat
     first_part.write_bytes(first_part.read_bytes() + b"corrupt")
     with pytest.raises(ValueError, match="Integridade inválida"):
         read_partitioned_raw_jsonl(base)
+
+
+
+def test_atomic_write_retries_transient_windows_replace_permission_error(tmp_path, monkeypatch):
+    destination = tmp_path / "decision_context.manifest.json"
+    destination.write_text("previous", encoding="utf-8")
+    original_replace = partitioned_artifacts.os.replace
+    attempts = 0
+
+    def replace_with_transient_lock(source, target):
+        nonlocal attempts
+        attempts += 1
+        if attempts < 3:
+            raise PermissionError(5, "Access is denied", str(target))
+        original_replace(source, target)
+
+    monkeypatch.setattr(partitioned_artifacts.os, "replace", replace_with_transient_lock)
+    monkeypatch.setattr(partitioned_artifacts.time, "sleep", lambda _: None)
+
+    partitioned_artifacts._atomic_write(destination, b'{"record_count":3}')
+
+    assert attempts == 3
+    assert destination.read_bytes() == b'{"record_count":3}'
+    assert list(tmp_path.glob(".decision_context.manifest.json.*.tmp")) == []
+
+
+def test_atomic_write_preserves_previous_manifest_after_persistent_replace_lock(
+    tmp_path, monkeypatch
+):
+    destination = tmp_path / "decision_context.manifest.json"
+    destination.write_text("previous", encoding="utf-8")
+
+    def replace_with_persistent_lock(source, target):
+        raise PermissionError(5, "Access is denied", str(target))
+
+    monkeypatch.setattr(partitioned_artifacts.os, "replace", replace_with_persistent_lock)
+    monkeypatch.setattr(partitioned_artifacts.time, "sleep", lambda _: None)
+
+    with pytest.raises(PermissionError):
+        partitioned_artifacts._atomic_write(destination, b'{"record_count":3}')
+
+    assert destination.read_text(encoding="utf-8") == "previous"
+    assert list(tmp_path.glob(".decision_context.manifest.json.*.tmp")) == []

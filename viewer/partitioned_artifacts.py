@@ -5,6 +5,8 @@ import hashlib
 import json
 import os
 import re
+import tempfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
@@ -12,12 +14,33 @@ from typing import Any, Iterable
 
 def _atomic_write(path: Path, payload: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    with temporary.open("wb") as stream:
-        stream.write(payload)
-        stream.flush()
-        os.fsync(stream.fileno())
-    os.replace(temporary, path)
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
+    )
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+
+        # Windows may briefly deny replacement while antivirus/indexing or a
+        # concurrent reader holds the destination without delete sharing.
+        # Retry only the atomic replace; never unlink the previous manifest.
+        delays = (0.02, 0.05, 0.1, 0.2, 0.4)
+        for attempt, delay in enumerate(delays):
+            try:
+                os.replace(temporary, path)
+                return
+            except PermissionError:
+                if attempt == len(delays) - 1:
+                    raise
+                time.sleep(delay)
+    finally:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def _sha256(payload: bytes) -> str:
