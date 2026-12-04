@@ -4119,6 +4119,7 @@ def _run_main() -> int:
     # Release temporary stores only after every output has been persisted.
     report["decision_timeline"].close()
     report["round_outcome_timeline"].close()
+    report["issues"].close()
     text_timeline_store = report.get("text_decision_timeline")
     if callable(getattr(text_timeline_store, "close", None)):
         text_timeline_store.close()
