@@ -874,6 +874,29 @@ def test_audit_checkpoint_rejects_changed_inputs_and_corrupt_outputs(tmp_path):
 
 
 
+def test_partitioned_text_line_iterator_streams_without_materializing_parts(tmp_path, monkeypatch):
+    from viewer.partitioned_artifacts import iter_partitioned_text_lines, write_partitioned_text
+
+    source = tmp_path / "player_1_log.tft"
+    records = [(index, f"[time] event {index}\n") for index in range(1, 1201)]
+    write_partitioned_text(
+        source,
+        "TFT PLAYER LOG\n",
+        records,
+        max_bytes=1024,
+        max_records=20,
+    )
+
+    def forbidden_read_bytes(self):
+        raise AssertionError(f"text reader materialized {self.name}")
+
+    monkeypatch.setattr(Path, "read_bytes", forbidden_read_bytes)
+    lines = list(iter_partitioned_text_lines(source, verify=True))
+    assert len(lines) == 1201
+    assert lines[0] == "TFT PLAYER LOG\n"
+    assert lines[-1] == "[time] event 1200\n"
+
+
 def test_raw_jsonl_line_iterator_streams_without_read_bytes(tmp_path, monkeypatch):
     from viewer.partitioned_artifacts import iter_partitioned_raw_jsonl_lines
 
