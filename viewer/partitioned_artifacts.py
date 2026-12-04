@@ -36,7 +36,6 @@ def _atomic_write(path: Path, payload: bytes) -> None:
                 if attempt == len(delays) - 1:
                     raise
                 time.sleep(delay)
-        os.replace(temporary, path)
     finally:
         try:
             temporary.unlink(missing_ok=True)
