@@ -1157,3 +1157,27 @@ def test_economic_and_strategic_audits_report_incremental_progress():
     )
     assert strategic["record_count"] == 2
     assert strategic_progress == [1, 2]
+
+def test_integrated_groups_remain_disk_backed_through_json_publication(tmp_path):
+    import json
+
+    from viewer.audit_runtime import AuditCheckpointStore
+
+    index = build_integrated_audit_index(
+        [_decision()],
+        [{"player": "Jogador 1", "round": 3, "step": 30, "placement": 2}],
+        [_composition()],
+        match_id="match-a",
+    )
+    groups = index["groups"]
+    assert callable(getattr(groups, "iter_json_items", None))
+    assert index["group_count"] == len(groups) == 1
+
+    output = tmp_path / "integrated-index.json"
+    AuditCheckpointStore._atomic_write_json(output, index)
+    persisted = json.loads(output.read_text(encoding="utf-8"))
+
+    assert persisted["group_count"] == 1
+    assert persisted["groups"][0]["player_id"] == 0
+    assert persisted["groups"][0]["ppo_action_count"] == 1
+    groups.close()
