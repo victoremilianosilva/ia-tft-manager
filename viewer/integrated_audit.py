@@ -1009,6 +1009,7 @@ def build_action_evaluator_decision_audit(
     decision_timeline: list[dict],
     *,
     match_id: str | None = None,
+    progress_callback=None,
 ) -> dict:
     """Reconcile evaluator evidence using exact match/player/round/sequence/composition identity.
 
@@ -1093,6 +1094,8 @@ def build_action_evaluator_decision_audit(
     for context in decision_context_records or []:
         if isinstance(context, dict):
             context_record_count += 1
+            if callable(progress_callback):
+                progress_callback(context_record_count)
         if not isinstance(context, dict):
             continue
         context_match = context.get("match_id") or match_id
