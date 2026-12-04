@@ -5,11 +5,100 @@ import hashlib
 import json
 import os
 import re
+import sqlite3
 import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
+
+
+
+
+
+def _sha256_file(path: Path, *, chunk_size: int = 1024 * 1024) -> str:
+    """Hash a file with bounded memory instead of reading its full payload."""
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while chunk := stream.read(chunk_size):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+class _DiskBackedDecisionSequenceValidation:
+    """Keep exact sequence-integrity accounting on disk for large JSONL streams."""
+
+    def __init__(self):
+        self._temporary = tempfile.TemporaryDirectory(prefix="tft-audit-sequences-")
+        self._connection = sqlite3.connect(
+            str(Path(self._temporary.name) / "sequences.sqlite3")
+        )
+        self._connection.execute(
+            "CREATE TABLE sequences (player TEXT NOT NULL, ordinal INTEGER NOT NULL, value INTEGER NOT NULL)"
+        )
+        self._ordinal = 0
+
+    def add(self, record: Any) -> None:
+        if not isinstance(record, dict):
+            return
+        sequence = record.get(
+            "player_decision_sequence",
+            record.get("decision_sequence", record.get("sequence_id")),
+        )
+        if type(sequence) is not int:
+            return
+        player_id = record.get("player_id")
+        player = str(player_id) if type(player_id) is int else "global"
+        self._connection.execute(
+            "INSERT INTO sequences(player, ordinal, value) VALUES (?, ?, ?)",
+            (player, self._ordinal, sequence),
+        )
+        self._ordinal += 1
+
+    def result(self) -> dict[str, Any]:
+        self._connection.commit()
+        rows = self._connection.execute(
+            """
+            SELECT player,
+                   COUNT(*) AS sequence_count,
+                   COUNT(DISTINCT value) AS unique_count,
+                   SUM(CASE WHEN previous_value IS NOT NULL
+                                  AND value < previous_value THEN 1 ELSE 0 END)
+                       AS out_of_order_count
+            FROM (
+                SELECT player, ordinal, value,
+                       LAG(value) OVER (PARTITION BY player ORDER BY ordinal) AS previous_value
+                FROM sequences
+            )
+            GROUP BY player
+            ORDER BY player
+            """
+        ).fetchall()
+        result = {}
+        for player, count, unique_count, out_of_order in rows:
+            gap_count = self._connection.execute(
+                """
+                SELECT COALESCE(SUM(value - previous_value - 1), 0)
+                FROM (
+                    SELECT value,
+                           LAG(value) OVER (ORDER BY value) AS previous_value
+                    FROM (SELECT DISTINCT value FROM sequences WHERE player = ?)
+                )
+                WHERE previous_value IS NOT NULL AND value > previous_value + 1
+                """,
+                (player,),
+            ).fetchone()[0]
+            result[player] = {
+                "sequence_count": int(count),
+                "duplicate_count": int(count - unique_count),
+                "out_of_order_count": int(out_of_order or 0),
+                "gap_count": int(gap_count or 0),
+            }
+        return result
+
+    def close(self) -> None:
+        self._connection.close()
+        self._temporary.cleanup()
 
 
 def _atomic_write(path: Path, payload: bytes) -> None:
@@ -682,39 +771,37 @@ def iter_partitioned_jsonl(manifest_path: str | Path, *, verify: bool = True):
     if manifest.get("schema_version") != 1 or manifest.get("format") != "partitioned_jsonl":
         raise ValueError(f"Manifesto JSONL incompatível: {manifest_file}")
     total = 0
-    sequence_records = []
-    for expected_index, part in enumerate(manifest.get("parts", []), 1):
-        if int(part.get("index", -1)) != expected_index:
-            raise ValueError("Índice de partes JSONL fora de ordem.")
-        payload = (manifest_file.parent / part["path"]).read_bytes()
-        if verify and (
-            len(payload) != int(part["size_bytes"]) or _sha256(payload) != part["sha256"]
-        ):
-            raise ValueError(f"Integridade inválida na parte JSONL: {part['path']}")
-        part_count = 0
-        for line in payload.splitlines():
-            if line:
-                record = json.loads(line.decode("utf-8"))
-                if isinstance(record, dict):
-                    sequence = record.get("player_decision_sequence")
-                    if sequence is None:
-                        sequence = record.get("decision_sequence", record.get("sequence_id"))
-                    if type(sequence) is int:
-                        sequence_records.append({
-                            "player_id": record.get("player_id"),
-                            "player_decision_sequence": sequence,
-                        })
-                yield record
-                part_count += 1
-                total += 1
-        if verify and part_count != int(part.get("record_count", -1)):
-            raise ValueError(f"Contagem de registros divergente na parte: {part['path']}")
-    if verify and total != int(manifest.get("record_count", -1)):
-        raise ValueError("Contagem de registros JSONL divergente.")
-    if verify and "sequence_validation" in manifest:
-        actual_sequence_validation = _decision_sequence_validation(sequence_records)
-        if actual_sequence_validation != manifest["sequence_validation"]:
-            raise ValueError("Validação de sequência divergente no manifesto JSONL.")
+    sequence_validation = _DiskBackedDecisionSequenceValidation()
+    try:
+        for expected_index, part in enumerate(manifest.get("parts", []), 1):
+            if int(part.get("index", -1)) != expected_index:
+                raise ValueError("Índice de partes JSONL fora de ordem.")
+            part_path = manifest_file.parent / part["path"]
+            if verify and (
+                part_path.stat().st_size != int(part["size_bytes"])
+                or _sha256_file(part_path) != part["sha256"]
+            ):
+                raise ValueError(f"Integridade inválida na parte JSONL: {part['path']}")
+            part_count = 0
+            with part_path.open("rb") as stream:
+                for line in stream:
+                    if not line.strip():
+                        continue
+                    record = json.loads(line.decode("utf-8"))
+                    sequence_validation.add(record)
+                    yield record
+                    part_count += 1
+                    total += 1
+            if verify and part_count != int(part.get("record_count", -1)):
+                raise ValueError(f"Contagem de registros divergente na parte: {part['path']}")
+        if verify and total != int(manifest.get("record_count", -1)):
+            raise ValueError("Contagem de registros JSONL divergente.")
+        if verify and "sequence_validation" in manifest:
+            actual_sequence_validation = sequence_validation.result()
+            if actual_sequence_validation != manifest["sequence_validation"]:
+                raise ValueError("Validação de sequência divergente no manifesto JSONL.")
+    finally:
+        sequence_validation.close()
 
 
 
