@@ -1305,8 +1305,8 @@ def build_action_evaluator_decision_audit(
         })
 
     reconciliation["action_without_context"] = sum(
-        1 for event in action_events
-        if (
+        1 for event in (decision_timeline or [])
+        if isinstance(event, dict) and (
             (event.get("match_id") or match_id),
             _player_id(event.get("player_id", event.get("player"))),
             _round(event.get("round")),
