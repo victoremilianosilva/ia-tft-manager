@@ -1,10 +1,10 @@
 import json
 import subprocess
-
-import viewer.partitioned_artifacts as partitioned_artifacts
 from pathlib import Path
 
 import pytest
+
+import viewer.partitioned_artifacts as partitioned_artifacts
 
 from viewer.partitioned_artifacts import (
     PartitionedJsonlWriter,
