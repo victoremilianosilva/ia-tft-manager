@@ -760,7 +760,15 @@ def test_session_manifest_hashes_plain_sidecars_without_reading_whole_file(tmp_p
     def forbidden_read_bytes(self):
         raise AssertionError(f"whole-file read is forbidden: {self}")
 
+    original_read_text = Path.read_text
+
+    def forbidden_sidecar_read_text(self, *args, **kwargs):
+        if self == sidecar:
+            raise AssertionError(f"sidecar must be inspected with a bounded prefix: {self}")
+        return original_read_text(self, *args, **kwargs)
+
     monkeypatch.setattr(Path, "read_bytes", forbidden_read_bytes)
+    monkeypatch.setattr(Path, "read_text", forbidden_sidecar_read_text)
     manifest = write_session_artifact_manifest(tmp_path)
 
     artifact = next(item for item in manifest["artifacts"] if item["name"] == sidecar.name)
