@@ -1290,6 +1290,9 @@ def build_integrated_audit_index(
                 "match_id": sequence_match, "count": missing_count, "missing": missing_sample,
             })
     sequence_db.close()
+    if checkpoint is not None:
+        for suffix in ("", "-wal", "-shm"):
+            Path(str(checkpoint.work_sequences_path) + suffix).unlink(missing_ok=True)
 
     players = sorted({group["player_id"] for group in groups.values()})
     group_count = len(groups)
