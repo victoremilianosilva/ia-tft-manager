@@ -3520,6 +3520,7 @@ def _run_main() -> int:
     # planners, rewriting source logs, or treating correlation as causality.
     try:
         from viewer.integrated_audit import (
+            _DiskBackedAuditGroups,
             build_integrated_audit_index,
             build_action_evaluator_decision_audit,
             format_integrated_audit_markdown,
@@ -3531,6 +3532,7 @@ def _run_main() -> int:
         )
     except ImportError:
         from integrated_audit import (
+            _DiskBackedAuditGroups,
             build_integrated_audit_index,
             build_action_evaluator_decision_audit,
             format_integrated_audit_markdown,
@@ -3571,6 +3573,11 @@ def _run_main() -> int:
             )
         else:
             integrated_checkpoint_hit = True
+            cached_groups = integrated_index.get("groups")
+            if isinstance(cached_groups, list):
+                integrated_index["groups"] = _DiskBackedAuditGroups.from_records(
+                    cached_groups
+                )
         integrated_stage["checkpoint_hit"] = integrated_checkpoint_hit
         if integrated_checkpoint_hit:
             resource_monitor.progress(
@@ -3945,6 +3952,12 @@ def _run_main() -> int:
     report["decision_timeline"].close()
     report["round_outcome_timeline"].close()
     report["text_decision_timeline"].close()
+    integrated_groups = (
+        report.get("integrated_audit_index", {}).get("groups")
+        if isinstance(report.get("integrated_audit_index"), dict) else None
+    )
+    if callable(getattr(integrated_groups, "close", None)):
+        integrated_groups.close()
 
     print(general_md)
     print("\nRelatórios Markdown salvos em:")
