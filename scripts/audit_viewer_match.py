@@ -3230,7 +3230,10 @@ def main() -> int:
         args.max_memory_mb * 1024 * 1024 if args.max_memory_mb is not None else None
     )
     resource_monitor = AuditResourceMonitor(max_memory_bytes=memory_budget_bytes)
-    with resource_monitor.measure("player_logs", [*tft_files, *json_files]) as player_stage:
+    player_input_paths = []
+    for artifact_path in [*tft_files, *json_files]:
+        player_input_paths.extend(artifact_checkpoint_inputs(artifact_path))
+    with resource_monitor.measure("player_logs", player_input_paths) as player_stage:
         audit_session_inputs(tft_files, json_files, report, args.loop_window, args.comp_window)
         player_stage["records_processed"] = report.get("entries_read", 0)
     unique, seen = [], set()
@@ -3286,11 +3289,11 @@ def main() -> int:
 
     diagnostics_path = session_root / "composition_diagnostics.jsonl"
     checkpoint_store = AuditCheckpointStore(args.checkpoint_dir or (out_dir / ".checkpoints"))
-    composition_stage = resource_monitor.start("composition_diagnostics", [diagnostics_path])
+    composition_checkpoint_inputs = artifact_checkpoint_inputs(diagnostics_path)
+    composition_stage = resource_monitor.start("composition_diagnostics", composition_checkpoint_inputs)
     composition_stage["checkpoint_dir"] = str(checkpoint_store.root)
     if diagnostics_path.is_file():
         composition_records = ReplayableDiagnosticRecords(diagnostics_path)
-        composition_checkpoint_inputs = artifact_checkpoint_inputs(diagnostics_path)
         cached_composition_report = checkpoint_store.load_json(
             "composition_diagnostics", composition_checkpoint_inputs
         )
@@ -3344,9 +3347,9 @@ def main() -> int:
         )
 
     strategic_cycle_path = session_root / "strategic_direction_pivot.jsonl"
-    strategic_stage = resource_monitor.start("strategic_direction_pivot", [strategic_cycle_path])
+    strategic_checkpoint_inputs = artifact_checkpoint_inputs(strategic_cycle_path)
+    strategic_stage = resource_monitor.start("strategic_direction_pivot", strategic_checkpoint_inputs)
     if strategic_cycle_path.is_file():
-        strategic_checkpoint_inputs = artifact_checkpoint_inputs(strategic_cycle_path)
         cached_strategic_report = checkpoint_store.load_json(
             "strategic_direction_pivot", strategic_checkpoint_inputs
         )
