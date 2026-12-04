@@ -3537,7 +3537,7 @@ def main() -> int:
         "status": coverage_audit["status"],
         "complete": coverage_audit["complete"],
         "summary": coverage_audit["summary"],
-        "coverage_json": str(coverage_json_path),
+        "coverage_json": str(markdown_dir / "artifact_coverage.json"),
     }
     markdown_documents["audit_cobertura_artefatos.md"] = (
         format_artifact_coverage_markdown(coverage_audit)
