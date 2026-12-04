@@ -6,8 +6,13 @@ from datetime import datetime
 from typing import Any, Iterable
 import hashlib
 import json
+import os
 import re
+import shutil
 import sqlite3
+import tempfile
+import uuid
+from pathlib import Path
 
 
 def _new_disk_backed_records():
@@ -293,6 +298,154 @@ class _DiskBackedAuditGroups:
             self.close()
         except Exception:
             pass
+
+
+class _IntegratedCorrelationCheckpoint:
+    """Persist phase-boundary snapshots so an interrupted correlation can resume safely."""
+
+    SCHEMA_VERSION = 1
+
+    def __init__(self, root: str | Path, inputs: Iterable[str | Path]):
+        self.root = Path(root)
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.inputs = self._fingerprints(inputs)
+        self.manifest_path = self.root / "integrated-correlation.checkpoint.json"
+        self.work_groups_path = self.root / "integrated-correlation.work.groups.sqlite3"
+        self.work_sequences_path = self.root / "integrated-correlation.work.sequences.sqlite3"
+
+    @staticmethod
+    def _digest(path: Path) -> str:
+        digest = hashlib.sha256()
+        with path.open("rb") as stream:
+            while chunk := stream.read(1024 * 1024):
+                digest.update(chunk)
+        return digest.hexdigest()
+
+    @classmethod
+    def _fingerprints(cls, inputs: Iterable[str | Path]) -> list[dict[str, Any]]:
+        fingerprints = []
+        for path in sorted((Path(item) for item in inputs), key=lambda item: str(item)):
+            if not path.is_file():
+                raise FileNotFoundError(path)
+            fingerprints.append({
+                "path": str(path.resolve()),
+                "size_bytes": path.stat().st_size,
+                "sha256": cls._digest(path),
+            })
+        return fingerprints
+
+    def _atomic_json(self, path: Path, document: dict[str, Any]) -> None:
+        descriptor, temporary_name = tempfile.mkstemp(
+            prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
+        )
+        temporary = Path(temporary_name)
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+                json.dump(document, stream, ensure_ascii=False, sort_keys=True)
+                stream.write("\\n")
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+    def restore(self) -> dict[str, Any] | None:
+        if not self.manifest_path.is_file():
+            return None
+        try:
+            manifest = json.loads(self.manifest_path.read_text(encoding="utf-8"))
+            if (
+                manifest.get("schema_version") != self.SCHEMA_VERSION
+                or manifest.get("inputs") != self.inputs
+                or manifest.get("status") != "completed"
+                or manifest.get("phase_next") not in {"composition", "outcome", "finalize"}
+            ):
+                return None
+            snapshots = {}
+            for key in ("groups", "sequences", "state"):
+                item = manifest[key]
+                name = str(item["path"])
+                if Path(name).name != name:
+                    return None
+                path = self.root / name
+                if (
+                    not path.is_file()
+                    or path.stat().st_size != int(item["size_bytes"])
+                    or self._digest(path) != item["sha256"]
+                ):
+                    return None
+                snapshots[key] = path
+            shutil.copyfile(snapshots["groups"], self.work_groups_path)
+            shutil.copyfile(snapshots["sequences"], self.work_sequences_path)
+            state = json.loads(snapshots["state"].read_text(encoding="utf-8"))
+            if not isinstance(state, dict):
+                return None
+            state["phase_next"] = manifest["phase_next"]
+            return state
+        except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
+            return None
+
+    def save(
+        self,
+        groups_connection: sqlite3.Connection,
+        sequence_connection: sqlite3.Connection,
+        state: dict[str, Any],
+        *,
+        phase_next: str,
+    ) -> None:
+        if self._fingerprints_from_paths() != self.inputs:
+            raise RuntimeError("integrated audit inputs changed during correlation")
+        generation = uuid.uuid4().hex
+        files = {
+            "groups": self.root / f"integrated-correlation-{generation}.groups.sqlite3",
+            "sequences": self.root / f"integrated-correlation-{generation}.sequences.sqlite3",
+            "state": self.root / f"integrated-correlation-{generation}.state.json",
+        }
+        temporary_files = {
+            key: path.with_name(f".{path.name}.tmp") for key, path in files.items()
+        }
+        try:
+            for key, connection in (
+                ("groups", groups_connection), ("sequences", sequence_connection)
+            ):
+                with sqlite3.connect(str(temporary_files[key])) as destination:
+                    connection.commit()
+                    connection.backup(destination)
+            self._atomic_json(temporary_files["state"], state)
+            for key in ("groups", "sequences", "state"):
+                os.replace(temporary_files[key], files[key])
+            manifest = {
+                "schema_version": self.SCHEMA_VERSION,
+                "status": "completed",
+                "phase_next": phase_next,
+                "inputs": self.inputs,
+                **{
+                    key: {
+                        "path": path.name,
+                        "size_bytes": path.stat().st_size,
+                        "sha256": self._digest(path),
+                    }
+                    for key, path in files.items()
+                },
+            }
+            previous = None
+            if self.manifest_path.is_file():
+                try:
+                    previous = json.loads(self.manifest_path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    previous = None
+            self._atomic_json(self.manifest_path, manifest)
+            if isinstance(previous, dict):
+                for key in ("groups", "sequences", "state"):
+                    old_name = (previous.get(key) or {}).get("path")
+                    if old_name and old_name not in {path.name for path in files.values()}:
+                        (self.root / Path(old_name).name).unlink(missing_ok=True)
+        finally:
+            for path in temporary_files.values():
+                path.unlink(missing_ok=True)
+
+    def _fingerprints_from_paths(self) -> list[dict[str, Any]]:
+        return self._fingerprints(Path(item["path"]) for item in self.inputs)
 
 
 def _player_id(value: Any) -> int | None:
