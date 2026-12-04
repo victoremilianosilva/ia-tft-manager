@@ -200,22 +200,21 @@ class AuditCheckpointStore:
         self, stage: str, inputs: Iterable[str | Path], output: dict[str, Any]
     ) -> Path:
         fingerprints = self._fingerprints(inputs)
-        output_bytes = (json.dumps(output, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8")
         output_path = self.root / f"{self._checkpoint_path(stage).stem}.output.json"
-        self._atomic_write(output_path, output_bytes)
+        output_size, output_digest = self._atomic_write_json(output_path, output)
         checkpoint = {
             "schema_version": self.SCHEMA_VERSION,
             "stage": stage,
             "status": "completed",
             "inputs": fingerprints,
             "output_path": output_path.name,
-            "output_size_bytes": len(output_bytes),
-            "output_sha256": hashlib.sha256(output_bytes).hexdigest(),
+            "output_size_bytes": output_size,
+            "output_sha256": output_digest,
         }
         checkpoint_path = self._checkpoint_path(stage)
         self._atomic_write(
             checkpoint_path,
-            (json.dumps(checkpoint, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
+            (json.dumps(checkpoint, ensure_ascii=False, indent=2) + "\\n").encode("utf-8"),
         )
         return checkpoint_path
 
@@ -244,10 +243,44 @@ class AuditCheckpointStore:
                 or _file_sha256(output_path) != checkpoint["output_sha256"]
             ):
                 return None
-            output = json.loads(output_path.read_text(encoding="utf-8"))
+            # json.load reads incrementally from the file object and avoids a
+            # second, full-size Python string created by Path.read_text().
+            with output_path.open("r", encoding="utf-8") as stream:
+                output = json.load(stream)
             return output if isinstance(output, dict) else None
         except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
             return None
+
+    @staticmethod
+    def _atomic_write_json(path: Path, document: dict[str, Any]) -> tuple[int, str]:
+        """Atomically encode a JSON document in chunks without a full-size string."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        descriptor, temporary_name = tempfile.mkstemp(
+            prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
+        )
+        temporary = Path(temporary_name)
+        digest = hashlib.sha256()
+        size_bytes = 0
+        encoder = json.JSONEncoder(ensure_ascii=False, sort_keys=True)
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8", newline="") as stream:
+                for chunk in encoder.iterencode(document):
+                    encoded = chunk.encode("utf-8")
+                    stream.write(chunk)
+                    digest.update(encoded)
+                    size_bytes += len(encoded)
+                stream.write("\\n")
+                digest.update(b"\\n")
+                size_bytes += 1
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, path)
+            return size_bytes, digest.hexdigest()
+        finally:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
 
     @staticmethod
     def _atomic_write(path: Path, payload: bytes) -> None:
