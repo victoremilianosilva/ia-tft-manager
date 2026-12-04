@@ -204,7 +204,10 @@ class AuditCheckpointStore:
                 or checkpoint.get("inputs") != self._fingerprints(inputs)
             ):
                 return None
-            output_path = self.root / str(checkpoint["output_path"])
+            output_name = str(checkpoint["output_path"])
+            if Path(output_name).name != output_name:
+                return None
+            output_path = self.root / output_name
             if (
                 not output_path.is_file()
                 or output_path.stat().st_size != int(checkpoint["output_size_bytes"])
