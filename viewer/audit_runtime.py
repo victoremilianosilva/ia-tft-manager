@@ -40,11 +40,16 @@ def _rss_bytes() -> int | None:
         return None
 
 
+class AuditMemoryBudgetExceeded(RuntimeError):
+    """Raised when the audit process exceeds its configured RSS budget."""
+
+
 class AuditResourceMonitor:
     """Collect stage timing, input volume and process-memory observations."""
 
-    def __init__(self) -> None:
+    def __init__(self, max_memory_bytes: int | None = None) -> None:
         self._stages: list[dict[str, Any]] = []
+        self.max_memory_bytes = max_memory_bytes
 
     def start(self, name: str, inputs: Iterable[str | Path] = ()) -> dict[str, Any]:
         paths = [Path(item) for item in inputs]
@@ -71,6 +76,17 @@ class AuditResourceMonitor:
         stage["duration_seconds"] = round(time.perf_counter() - stage.pop("_started_at"), 6)
         stage["process_peak_rss_after_bytes"] = _rss_bytes()
         stage["process_peak_rss_bytes"] = _rss_bytes()
+        if (
+            self.max_memory_bytes is not None
+            and stage["process_peak_rss_bytes"] is not None
+            and stage["process_peak_rss_bytes"] > self.max_memory_bytes
+        ):
+            stage["status"] = "incomplete"
+            stage["memory_budget_exceeded"] = True
+            raise AuditMemoryBudgetExceeded(
+                f"process peak RSS {stage['process_peak_rss_bytes']} bytes exceeds "
+                f"configured budget {self.max_memory_bytes} bytes"
+            )
 
     @contextmanager
     def measure(
