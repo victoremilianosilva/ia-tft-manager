@@ -1790,12 +1790,13 @@ def audit_json(path: Path, doc: dict, report: dict, loop_window: int, comp_windo
         player_id = raw_id + 1 if isinstance(raw_id, int) else path.stem
     player = f"Jogador {player_id}"
     report["players_seen"].add(str(player_id))
-    report["entries_read"] += len(doc["entries"])
+    entries_total = len(doc["entries"])
+    report["entries_read"] += entries_total
     entries, ignored_after_elimination = _active_entries_before_elimination(
         doc["entries"], compact_in_place=True
     )
     report.setdefault("elimination_filter", {})[player] = {
-        "entries_total": len(doc["entries"]),
+        "entries_total": entries_total,
         "entries_analyzed_while_alive": len(entries),
         "entries_ignored_after_elimination": ignored_after_elimination,
         "active_action_count": sum(1 for entry in entries if isinstance(entry, dict) and entry.get("event_type") == "action"),
