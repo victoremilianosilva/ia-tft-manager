@@ -3567,10 +3567,27 @@ def _run_main() -> int:
     context_inputs = artifact_checkpoint_inputs(
         session_root / "decision_context.jsonl", context_manifest_path
     )
+    repository_root = Path(__file__).resolve().parents[1]
+    integrated_code_inputs = [
+        Path(__file__).resolve(),
+        repository_root / "viewer" / "integrated_audit.py",
+        repository_root / "viewer" / "partitioned_artifacts.py",
+        repository_root / "viewer" / "audit_runtime.py",
+    ]
+    session_manifest_inputs = [
+        path for path in session_root.iterdir()
+        if path.is_file()
+        and "manifest" in path.name.lower()
+        and path.name not in {
+            "audit_report.json", "audit_execution_status.json", "artifact_coverage.json"
+        }
+    ]
     integrated_checkpoint_inputs = [
         *player_input_paths,
         *(path for path in composition_checkpoint_inputs if Path(path).is_file()),
         *(path for path in context_inputs if Path(path).is_file()),
+        *session_manifest_inputs,
+        *(path for path in integrated_code_inputs if path.is_file()),
     ]
     integrated_checkpoint_hit = False
     with resource_monitor.measure(
@@ -3592,6 +3609,8 @@ def _run_main() -> int:
                 progress_callback=lambda count: resource_monitor.progress(
                     integrated_stage, count
                 ),
+                checkpoint_dir=checkpoint_store.root / "integrated-correlation",
+                checkpoint_inputs=integrated_checkpoint_inputs,
             )
         else:
             integrated_checkpoint_hit = True
