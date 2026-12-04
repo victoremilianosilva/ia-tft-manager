@@ -1020,7 +1020,7 @@ def build_action_evaluator_decision_audit(
     actions_by_identity: dict[tuple[str | None, int, int, int], list[dict]] = defaultdict(list)
     # Index the existing timeline directly. A second list of references to every
     # event doubled the timeline's pointer footprint for the whole audit.
-    unindexed_actions = []
+    unindexed_action_count = 0
     action_count = 0
     for event in decision_timeline or []:
         if not isinstance(event, dict):
@@ -1031,7 +1031,7 @@ def build_action_evaluator_decision_audit(
         player_sequence = event.get("player_decision_sequence")
         event_match = event.get("match_id") or match_id
         if pid is None or rnd is None or not isinstance(player_sequence, int) or event_match is None:
-            unindexed_actions.append(event)
+            unindexed_action_count += 1
             continue
         actions_by_identity[(event_match, pid, rnd, player_sequence)].append(event)
 
@@ -1303,8 +1303,10 @@ def build_action_evaluator_decision_audit(
             event.get("player_decision_sequence"),
         ) not in context_keys
     )
-    reconciliation["action_identity_unavailable"] = len(unindexed_actions)
+    reconciliation["action_identity_unavailable"] = unindexed_action_count
     for event in (decision_timeline or []):
+        if not isinstance(event, dict):
+            continue
         pid = _player_id(event.get("player_id", event.get("player")))
         rnd = _round(event.get("round"))
         player_sequence = event.get("player_decision_sequence")
