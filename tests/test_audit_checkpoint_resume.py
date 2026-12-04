@@ -33,6 +33,48 @@ def test_checkpoint_rejects_corrupt_output_without_returning_partial_data(tmp_pa
     assert store.load_json("integrated_correlation", [source]) is None
 
 
+def test_checkpoint_invalidates_same_size_source_changes_by_sha256(tmp_path):
+    source = tmp_path / "source.jsonl"
+    source.write_text('{"value":1}', encoding="utf-8")
+    store = AuditCheckpointStore(tmp_path / "checkpoints")
+    store.save_json("integrated_correlation", [source], {"records": [1]})
+
+    source.write_text('{"value":2}', encoding="utf-8")
+
+    assert source.stat().st_size == len('{"value":1}')
+    assert store.load_json("integrated_correlation", [source]) is None
+
+
+def test_checkpoint_rejects_output_tampering_even_when_json_remains_valid(tmp_path):
+    source = tmp_path / "source.jsonl"
+    source.write_text('{"sequence":1}', encoding="utf-8")
+    store = AuditCheckpointStore(tmp_path / "checkpoints")
+    checkpoint = store.save_json("integrated_correlation", [source], {"records": [1]})
+    metadata = json.loads(checkpoint.read_text(encoding="utf-8"))
+    output = checkpoint.parent / metadata["output_path"]
+    output.write_text('{"records":[2]}\\n', encoding="utf-8")
+
+    assert store.load_json("integrated_correlation", [source]) is None
+
+
+def test_checkpoint_repeated_resume_returns_one_canonical_result_without_appending(tmp_path):
+    source = tmp_path / "player_1_log.json"
+    source.write_text('{"entries":[{"sequence_id":1}]}', encoding="utf-8")
+    store = AuditCheckpointStore(tmp_path / "checkpoints")
+    result = {
+        "entries_read": 1,
+        "decision_timeline": [{"sequence_id": 1}],
+        "round_outcome_timeline": [],
+    }
+    store.save_json("player_logs", [source], result)
+
+    first_resume = store.load_json("player_logs", [source])
+    second_resume = store.load_json("player_logs", [source])
+
+    assert first_resume == second_resume == result
+    assert len(second_resume["decision_timeline"]) == 1
+
+
 def test_checkpoint_is_bound_to_path_as_well_as_content(tmp_path):
     first = tmp_path / "first.json"
     second = tmp_path / "second.json"
