@@ -3259,8 +3259,8 @@ def main() -> int:
     metadata_checkpoint_path = session_root / "metadata.json"
     if metadata_checkpoint_path.is_file():
         player_input_paths.append(metadata_checkpoint_path)
-    player_checkpoint_stage = f"player_logs_loop{args.loop_window}_comp{args.comp_window}"
-    integrated_checkpoint_stage = f"integrated_correlation_loop{args.loop_window}_comp{args.comp_window}"
+    player_checkpoint_stage = f"player_logs_v1_loop{args.loop_window}_comp{args.comp_window}"
+    integrated_checkpoint_stage = f"integrated_correlation_v1_loop{args.loop_window}_comp{args.comp_window}"
     player_checkpoint_hit = False
     with resource_monitor.measure("player_logs", player_input_paths) as player_stage:
         cached_player_report = checkpoint_store.load_json(player_checkpoint_stage, player_input_paths)
