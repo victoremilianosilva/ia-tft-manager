@@ -1821,7 +1821,12 @@ def build_economic_controller_decision_audit(
             return None
         return tuple(str(value) for value in values)
 
-    composition_by_identity: dict[tuple, tuple[int, dict | None]] = {}
+    composition_index_db = sqlite3.connect("")
+    composition_index_db.execute("PRAGMA temp_store=FILE")
+    composition_index_db.execute(
+        "CREATE TABLE composition_identity (identity_key TEXT PRIMARY KEY, "
+        "match_count INTEGER NOT NULL, retained_source TEXT) WITHOUT ROWID"
+    )
     processed_records = 0
     for source in composition_records or []:
         processed_records += 1
@@ -1839,8 +1844,12 @@ def build_economic_controller_decision_audit(
             source.get("composition_version"),
         )
         if key is not None:
-            previous_count, previous_source = composition_by_identity.get(key, (0, None))
-            if previous_count == 0:
+            encoded_key = json.dumps(list(key), ensure_ascii=False, separators=(",", ":"))
+            previous = composition_index_db.execute(
+                "SELECT match_count FROM composition_identity WHERE identity_key=?",
+                (encoded_key,),
+            ).fetchone()
+            if previous is None:
                 bridge = source.get("context_bridge")
                 bridge = bridge if isinstance(bridge, dict) else {}
                 metadata = bridge.get("metadata")
@@ -1860,9 +1869,18 @@ def build_economic_controller_decision_audit(
                     },
                     "stale": bool(source.get("stale")),
                 }
+                composition_index_db.execute(
+                    "INSERT INTO composition_identity(identity_key, match_count, retained_source) "
+                    "VALUES (?, 1, ?)",
+                    (encoded_key, json.dumps(retained_source, ensure_ascii=False, separators=(",", ":"))),
+                )
             else:
-                retained_source = None
-            composition_by_identity[key] = (previous_count + 1, retained_source)
+                composition_index_db.execute(
+                    "UPDATE composition_identity SET match_count=match_count+1, retained_source=NULL "
+                    "WHERE identity_key=?",
+                    (encoded_key,),
+                )
+    composition_index_db.commit()
 
     records = _new_disk_backed_records()
     status_counts: Counter[str] = Counter()
@@ -1885,11 +1903,18 @@ def build_economic_controller_decision_audit(
             diagnostic.get("composition_id"),
             diagnostic.get("composition_version"),
         )
-        composition_count, composition_record = (
-            composition_by_identity.get(key, (0, None)) if key is not None else (0, None)
+        composition_row = (
+            composition_index_db.execute(
+                "SELECT match_count, retained_source FROM composition_identity WHERE identity_key=?",
+                (json.dumps(list(key), ensure_ascii=False, separators=(",", ":")),),
+            ).fetchone()
+            if key is not None else None
         )
-        if composition_count != 1:
-            composition_record = None
+        composition_count = int(composition_row[0]) if composition_row else 0
+        composition_record = (
+            json.loads(composition_row[1])
+            if composition_count == 1 and composition_row[1] is not None else None
+        )
         composition_identity_status = (
             "matched" if composition_count == 1
             else "ambiguous" if composition_count > 1
@@ -2093,6 +2118,7 @@ def build_economic_controller_decision_audit(
     )
     available_count = status_counts.get("available", 0)
     reconciliation_db.close()
+    composition_index_db.close()
     return {
         "schema_version": 1,
         "decision_context_count": decision_context_count,
