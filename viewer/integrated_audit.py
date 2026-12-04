@@ -398,7 +398,10 @@ class _IntegratedCorrelationCheckpoint:
                 return None
             state["phase_next"] = manifest["phase_next"]
             return state
-        except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
+        except (
+            OSError, ValueError, KeyError, TypeError,
+            json.JSONDecodeError, sqlite3.DatabaseError,
+        ):
             return None
 
     def save(
