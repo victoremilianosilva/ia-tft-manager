@@ -555,17 +555,20 @@ class DiskBackedJsonEntries:
         self._temporary = tempfile.TemporaryDirectory(prefix="tft-player-entries-")
         self._connection = sqlite3.connect(str(Path(self._temporary.name) / "entries.sqlite3"))
         self._connection.execute(
-            "CREATE TABLE entries (ordinal INTEGER PRIMARY KEY, sequence_key REAL, step_key REAL, payload TEXT NOT NULL)"
+            "CREATE TABLE entries (ordinal INTEGER PRIMARY KEY, sequence_key INTEGER, step_key INTEGER, payload TEXT NOT NULL)"
         )
         self._count = 0
         self._closed = False
 
     @staticmethod
-    def _number(value: Any) -> float:
+    def _number(value: Any) -> int:
+        # Sequence and step identifiers are integral in the player-log schema.
+        # REAL silently collapses distinct integers above 2**53 and can reorder
+        # events; keep their exact value in SQLite's signed 64-bit INTEGER.
         try:
-            return float(value)
-        except (TypeError, ValueError):
-            return 0.0
+            return int(value)
+        except (TypeError, ValueError, OverflowError):
+            return 0
 
     def append(self, entry: Any) -> None:
         sequence = entry.get("sequence_id", 0) if isinstance(entry, dict) else 0
