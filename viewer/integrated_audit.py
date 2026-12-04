@@ -1372,6 +1372,8 @@ def build_action_evaluator_decision_audit(
 def build_economic_controller_decision_audit(
     decision_audit: dict,
     composition_records: list[dict],
+    *,
+    progress_callback=None,
 ) -> dict:
     """Report Economic Controller evidence from exact native decision identities.
 
@@ -1398,7 +1400,11 @@ def build_economic_controller_decision_audit(
         return tuple(str(value) for value in values)
 
     composition_by_identity: dict[tuple, list[dict]] = defaultdict(list)
+    processed_records = 0
     for source in composition_records or []:
+        processed_records += 1
+        if callable(progress_callback):
+            progress_callback(processed_records)
         if not isinstance(source, dict):
             continue
         correlation = source.get("correlation") if isinstance(source.get("correlation"), dict) else {}
@@ -1419,6 +1425,9 @@ def build_economic_controller_decision_audit(
     execution_evidence_counts: Counter[str] = Counter()
     posture_counts: Counter[str] = Counter()
     for decision in decision_audit.get("records", []):
+        processed_records += 1
+        if callable(progress_callback):
+            progress_callback(processed_records)
         if not isinstance(decision, dict):
             continue
         diagnostic = decision.get("diagnostic_identity")
@@ -2027,6 +2036,8 @@ def format_integrated_audit_markdown(index: dict) -> str:
 def build_strategic_planner_decision_audit(
     composition_records: list[dict],
     decision_audit: dict,
+    *,
+    progress_callback=None,
 ) -> dict:
     """Expose the native StrategicPlanner payload without recomputation or temporal joins."""
     def key(identity):
@@ -2042,7 +2053,11 @@ def build_strategic_planner_decision_audit(
         return tuple(str(value) for value in values)
 
     action_keys: dict[tuple, list[dict]] = defaultdict(list)
+    processed_records = 0
     for action in decision_audit.get("records", []):
+        processed_records += 1
+        if callable(progress_callback):
+            progress_callback(processed_records)
         if not isinstance(action, dict):
             continue
         identity = action.get("diagnostic_identity")
@@ -2063,6 +2078,9 @@ def build_strategic_planner_decision_audit(
     identity_unavailable = 0
     ambiguous_action_identity = 0
     for source in composition_records or []:
+        processed_records += 1
+        if callable(progress_callback):
+            progress_callback(processed_records)
         if not isinstance(source, dict):
             continue
         payload = source.get("strategic_planner_decision")
