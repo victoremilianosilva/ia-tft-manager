@@ -79,7 +79,6 @@ class AuditWindow(QMainWindow):
         self.session_dir: Path | None = None
         self.report: dict = {}
         self.report_md = ""
-        self._publish_thread: AuditPublishThread | None = None
         self._publishing_automatically = False
         root = QWidget()
         self.setCentralWidget(root)
@@ -202,7 +201,7 @@ class AuditWindow(QMainWindow):
             QMessageBox.critical(self, "Falha na auditoria", str(exc))
             self.status.setText("A auditoria falhou. Veja a mensagem de erro.")
         finally:
-            self.audit_button.setEnabled(self._publish_thread is None)
+            self.audit_button.setEnabled(True)
 
     def publish_audit(self):
         """GitHub API publication is intentionally disabled; reports stay local."""
