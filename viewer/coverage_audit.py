@@ -190,13 +190,19 @@ def _collect_static_field_references(repository_root: Path) -> dict[str, list[st
     scripts = repository_root / "scripts"
     viewer = repository_root / "viewer"
     if viewer.is_dir():
-        candidates.extend(viewer.glob("*.py"))
-    if scripts.is_dir():
-        candidates.extend(scripts.glob("audit*.py"))
-        for name in ("audit_viewer_match.py", "strategic_economic_comparison.py"):
-            candidate = scripts / name
+        for name in (
+            "integrated_audit.py", "composition_diagnostics.py",
+            "strategic_direction_pivot_audit.py", "partitioned_artifacts.py",
+            "audit_report_io.py",
+        ):
+            candidate = viewer / name
             if candidate.is_file():
                 candidates.append(candidate)
+    if scripts.is_dir():
+        candidates.extend(scripts.glob("audit*.py"))
+        candidate = scripts / "strategic_economic_comparison.py"
+        if candidate.is_file():
+            candidates.append(candidate)
     references: dict[str, set[str]] = {}
     for source in sorted(set(candidates)):
         try:
