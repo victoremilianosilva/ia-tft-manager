@@ -2588,39 +2588,42 @@ def markdown_full_report(report: dict) -> str:
         "",
     ]
 
-    # Keep the issue-to-decision lookup on disk. A Python dict duplicated
-    # every large decision payload while the replayable timeline was already
-    # available in SQLite-backed storage.
-    decision_lookup = sqlite3.connect("")
-    decision_lookup.execute("PRAGMA temp_store=FILE")
-    decision_lookup.execute(
-        "CREATE TABLE decisions (identity_key TEXT PRIMARY KEY, payload TEXT NOT NULL) WITHOUT ROWID"
-    )
-    for decision in report.get("decision_timeline", []):
-        key = (
-            str(decision.get("player")),
-            str(decision.get("round")),
-            decision.get("step"),
-        )
+    issues = report.get("issues", [])
+    decision_lookup = None
+    if issues:
+        # Keep the issue-to-decision lookup on disk. A Python dict duplicated
+        # every large decision payload while the replayable timeline was already
+        # available in SQLite-backed storage.
+        decision_lookup = sqlite3.connect("")
+        decision_lookup.execute("PRAGMA temp_store=FILE")
         decision_lookup.execute(
-            "INSERT INTO decisions(identity_key, payload) VALUES (?, ?) "
-            "ON CONFLICT(identity_key) DO UPDATE SET payload=excluded.payload",
-            (
-                json.dumps(key, ensure_ascii=False, separators=(",", ":"), default=str),
-                json.dumps(
-                    {
-                        field: decision.get(field)
-                        for field in (
-                            "action_name", "raw_action", "strategy", "strategy_reason",
-                            "decision_context", "legal_action_audit",
-                            "reward_components", "unit_changes",
-                        )
-                    },
-                    ensure_ascii=False, separators=(",", ":"), default=str,
-                ),
-            ),
+            "CREATE TABLE decisions (identity_key TEXT PRIMARY KEY, payload TEXT NOT NULL) WITHOUT ROWID"
         )
-    decision_lookup.commit()
+        for decision in report.get("decision_timeline", []):
+            key = (
+                str(decision.get("player")),
+                str(decision.get("round")),
+                decision.get("step"),
+            )
+            decision_lookup.execute(
+                "INSERT INTO decisions(identity_key, payload) VALUES (?, ?) "
+                "ON CONFLICT(identity_key) DO UPDATE SET payload=excluded.payload",
+                (
+                    json.dumps(key, ensure_ascii=False, separators=(",", ":"), default=str),
+                    json.dumps(
+                        {
+                            field: decision.get(field)
+                            for field in (
+                                "action_name", "raw_action", "strategy", "strategy_reason",
+                                "decision_context", "legal_action_audit",
+                                "reward_components", "unit_changes",
+                            )
+                        },
+                        ensure_ascii=False, separators=(",", ":"), default=str,
+                    ),
+                ),
+            )
+        decision_lookup.commit()
 
     def compact(value, limit=5):
         if value is None:
@@ -2635,7 +2638,6 @@ def markdown_full_report(report: dict) -> str:
             return f"{len(value)} itens"
         return str(value).replace("|", "/").replace("\n", " ")[:180]
 
-    issues = report.get("issues", [])
     if not issues:
         lines.append("Nenhum achado registrado.")
     else:
@@ -2699,7 +2701,8 @@ def markdown_full_report(report: dict) -> str:
         "- Campos ausentes são exibidos como “—”; não são inferidos como zero.",
         "",
     ]
-    decision_lookup.close()
+    if decision_lookup is not None:
+        decision_lookup.close()
     return "\n".join(lines)
 
 
