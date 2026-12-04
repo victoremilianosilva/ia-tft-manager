@@ -1226,8 +1226,8 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
         nonlocal total_bytes, total_records, total_parts
         if not base.is_file():
             return
-        payload = base.read_bytes()
-        size_bytes = len(payload)
+        size_bytes = base.stat().st_size
+        digest = _sha256_file(base)
         total_bytes += size_bytes
         total_records += record_count
         total_parts += 1
@@ -1239,12 +1239,12 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
             "record_count": record_count,
             "part_count": 1,
             "size_bytes": size_bytes,
-            "sha256": _sha256(payload),
+            "sha256": digest,
             "parts": [{
                 "index": 1,
                 "path": base.name,
                 "size_bytes": size_bytes,
-                "sha256": _sha256(payload),
+                "sha256": digest,
                 "record_count": record_count,
             }],
         })
