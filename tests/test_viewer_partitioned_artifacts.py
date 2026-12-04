@@ -729,6 +729,34 @@ def test_partitioned_player_json_reader_streams_parts_without_read_bytes(tmp_pat
 
 
 
+def test_legacy_player_json_entries_are_streamed_to_disk_backed_storage(tmp_path, monkeypatch):
+    from viewer.partitioned_artifacts import DiskBackedJsonEntries
+
+    base = tmp_path / "player_1_log.json"
+    expected_entries = [
+        {"sequence_id": index, "payload": "x" * 256, "nested": {"index": index}}
+        for index in range(500)
+    ]
+    document = {"schema_version": 2, "player_number": 1, "entries": expected_entries}
+    base.write_text(json.dumps(document), encoding="utf-8")
+
+    original_read_text = Path.read_text
+
+    def guarded_read_text(path, *args, **kwargs):
+        if path == base:
+            raise AssertionError("legacy player document must not be materialized with read_text")
+        return original_read_text(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", guarded_read_text)
+    loaded = read_partitioned_json_document(base)
+
+    assert isinstance(loaded["entries"], DiskBackedJsonEntries)
+    assert loaded["player_number"] == 1
+    assert len(loaded["entries"]) == len(expected_entries)
+    assert list(loaded["entries"]) == expected_entries
+    loaded["entries"].close()
+
+
 def test_partitioned_player_json_entries_are_disk_backed_and_replayable(tmp_path):
     from viewer.partitioned_artifacts import DiskBackedJsonEntries
 
