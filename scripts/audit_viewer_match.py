@@ -2840,13 +2840,18 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
         total += 1
         player = str(record.get("player_id", "unknown"))
         state = records_by_player.setdefault(player, {
-            "count": 0, "sequences": [], "observation_shapes": set(),
+            "count": 0, "sequence_counts": Counter(), "last_sequence": None,
+            "out_of_order": 0, "observation_shapes": set(),
             "semantic_hashes": set(),
         })
         state["count"] += 1
         sequence = record.get("player_decision_sequence")
         if isinstance(sequence, int):
-            state["sequences"].append(sequence)
+            state["sequence_counts"][sequence] += 1
+            previous_sequence = state["last_sequence"]
+            if previous_sequence is not None and sequence < previous_sequence:
+                state["out_of_order"] += 1
+            state["last_sequence"] = sequence
         observation = (record.get("policy_input") or {}).get("observation")
         if isinstance(observation, list):
             shape = [len(observation)]
@@ -2876,17 +2881,14 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
     player_summary = {}
     gap_count = 0
     for player, state in sorted(records_by_player.items(), key=lambda item: int(item[0]) if item[0].isdigit() else 9999):
-        sequences = sorted(set(state["sequences"]))
+        sequences = sorted(state["sequence_counts"])
         gaps = sum(max(0, right - left - 1) for left, right in zip(sequences, sequences[1:]))
         gap_count += gaps
         player_summary[player] = {
             "decision_count": state["count"],
             "player_sequence_gaps": gaps,
-            "player_sequence_duplicates": len(state["sequences"]) - len(set(state["sequences"])),
-            "player_sequence_out_of_order": sum(
-                1 for left, right in zip(state["sequences"], state["sequences"][1:])
-                if right < left
-            ),
+            "player_sequence_duplicates": sum(state["sequence_counts"].values()) - len(sequences),
+            "player_sequence_out_of_order": state["out_of_order"],
             "observation_shapes": [list(shape) for shape in sorted(state["observation_shapes"])],
             "semantic_hash_count": len(state["semantic_hashes"]),
         }
