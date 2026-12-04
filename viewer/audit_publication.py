@@ -22,10 +22,10 @@ from typing import Any, Callable, Mapping
 
 from viewer.partitioned_artifacts import validate_session_artifact_manifest
 
-PUBLICATION_FORMAT = "tft_viewer_audit_repository"
+PUBLICATION_FORMAT = "tft_viewer_audit_repository_v2"
 DEFAULT_AUDIT_REPOSITORY = "victoremilianosilva/ia-tft-logs"
-PUBLICATION_SCHEMA_VERSION = 1
-MAX_PART_SOURCE_BYTES = 192 * 1024
+PUBLICATION_SCHEMA_VERSION = 2
+MAX_PART_SOURCE_BYTES = 1024 * 1024
 MATCH_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 SHA256_PATTERN = re.compile(r"^[a-f0-9]{64}$")
 GIT_OBJECT_SHA_PATTERN = re.compile(r"^[a-f0-9]{40}$")
