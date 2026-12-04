@@ -114,12 +114,11 @@ class AuditWindow(QMainWindow):
         self.audit_button = QPushButton("Executar auditoria")
         self.audit_button.clicked.connect(self.run_audit)
         header.addWidget(self.audit_button)
-        self.publish_button = QPushButton("Publicar no GitHub")
+        self.publish_button = QPushButton("Envio ao GitHub desativado")
         self.publish_button.setEnabled(False)
         self.publish_button.setToolTip(
-            "Disponível após gerar a auditoria em uma sessão Viewer com manifesto válido."
+            "A auditoria permanece local. A publicação via GitHub API está temporariamente desativada."
         )
-        self.publish_button.clicked.connect(self.publish_audit)
         header.addWidget(self.publish_button)
         layout.addLayout(header)
 
@@ -224,90 +223,19 @@ class AuditWindow(QMainWindow):
             self.audit_button.setEnabled(self._publish_thread is None)
 
     def publish_audit(self):
-        """Retry or manually publish the current completed audit bundle."""
-        self._start_publication(automatic=False)
+        """GitHub API publication is intentionally disabled; reports stay local."""
+        self.status.setText(
+            "Auditoria salva localmente. O envio ao GitHub via API está desativado."
+        )
 
     def _start_publication(self, *, automatic: bool):
-        session_dir = self.session_dir
-        if session_dir is None or not session_dir.is_dir():
-            QMessageBox.information(
-                self, "Auditoria não disponível",
-                "Gere uma auditoria antes de publicar no GitHub."
-            )
-            return
-        if not (session_dir / "viewer_artifacts.manifest.json").is_file():
-            self.publish_button.setEnabled(False)
-            if not automatic:
-                QMessageBox.information(
-                    self, "Sessão não publicável",
-                    "Esta pasta não possui viewer_artifacts.manifest.json. "
-                    "A publicação exige uma sessão registrada pelo Viewer."
-                )
-            return
-        if self._publish_thread is not None:
-            return
-
-        self._publishing_automatically = automatic
+        """Keep automatic and manual publication disabled without network access."""
         self.publish_button.setEnabled(False)
-        self.audit_button.setEnabled(False)
         self.status.setText(
-            "Auditoria gerada. Publicando automaticamente no GitHub em segundo plano…"
-            if automatic else "Publicando auditoria no GitHub em segundo plano…"
-        )
-        thread = AuditPublishThread(session_dir, self)
-        self._publish_thread = thread
-        thread.progress.connect(self._on_publish_progress)
-        thread.completed.connect(self._on_publish_completed)
-        thread.failed.connect(self._on_publish_failed)
-        thread.finished.connect(self._cleanup_publish_thread)
-        thread.start()
-
-    def _on_publish_progress(self, message):
-        self.status.setText(f"Publicando auditoria no GitHub · {message}")
-
-    def _on_publish_completed(self, result):
-        self.status.setText(
-            "Auditoria publicada no repositório GitHub privado · "
-            f"{result['file_count']} arquivos · {result['part_count']} partes · "
-            f"{result['latest_url']}"
-        )
-        QMessageBox.information(
-                self, "Auditoria publicada",
-                "A sessão foi publicada no repositório privado.\n"
-                f"Match: {result['match_id']}\n"
-                f"Arquivos: {result['file_count']} · Partes: {result['part_count']}\n"
-                f"Manifesto: {result['manifest_url']}\n"
-                f"Consulta: {result['latest_url']}"
-            )
-
-    def _on_publish_failed(self, message):
-        self.status.setText(
-            "Auditoria gerada e mantida localmente; falha ao publicar no GitHub. "
-            "Use ‘Publicar no GitHub’ para tentar novamente."
-        )
-        QMessageBox.warning(self, "Falha ao publicar auditoria", message)
-
-    def _cleanup_publish_thread(self):
-        thread = self.sender()
-        if thread is None or thread is not self._publish_thread:
-            return
-        self._publish_thread = None
-        self._publishing_automatically = False
-        thread.deleteLater()
-        self.audit_button.setEnabled(True)
-        self.publish_button.setEnabled(
-            self.session_dir is not None
-            and (self.session_dir / "viewer_artifacts.manifest.json").is_file()
+            "Auditoria gerada e salva localmente. Envio ao GitHub via API desativado."
         )
 
     def closeEvent(self, event):
-        if self._publish_thread is not None:
-            QMessageBox.information(
-                self, "Publicação em andamento",
-                "Aguarde a publicação no GitHub terminar antes de fechar a tela de auditoria."
-            )
-            event.ignore()
-            return
         super().closeEvent(event)
 
     def _replace_tabs(self):
