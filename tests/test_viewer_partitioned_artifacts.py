@@ -750,6 +750,9 @@ def test_session_manifest_hashes_plain_sidecars_without_reading_whole_file(tmp_p
     sidecar = tmp_path / "composition_diagnostics.jsonl"
     payload = (b'{"diagnostics":{}}\n' * 8192)
     sidecar.write_bytes(payload)
+    player_log = tmp_path / "player_1_log.tft"
+    player_payload = b"legacy player log payload\n" * 4096
+    player_log.write_bytes(player_payload)
     (tmp_path / "metadata.json").write_text(
         json.dumps({"match_id": "streaming-manifest-test"}), encoding="utf-8"
     )
@@ -764,3 +767,7 @@ def test_session_manifest_hashes_plain_sidecars_without_reading_whole_file(tmp_p
     assert artifact["size_bytes"] == len(payload)
     assert artifact["sha256"] == hashlib.sha256(payload).hexdigest()
     assert artifact["record_count"] == 8192
+
+    player_artifact = next(item for item in manifest["artifacts"] if item["name"] == player_log.name)
+    assert player_artifact["size_bytes"] == len(player_payload)
+    assert player_artifact["sha256"] == hashlib.sha256(player_payload).hexdigest()
