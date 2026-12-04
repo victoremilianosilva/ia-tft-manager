@@ -1018,9 +1018,14 @@ def build_action_evaluator_decision_audit(
     or absent identities remain explicitly unavailable.
     """
     actions_by_identity: dict[tuple[str | None, int, int, int], list[dict]] = defaultdict(list)
-    action_events = [event for event in (decision_timeline or []) if isinstance(event, dict)]
+    # Index the existing timeline directly. A second list of references to every
+    # event doubled the timeline's pointer footprint for the whole audit.
     unindexed_actions = []
-    for event in action_events:
+    action_count = 0
+    for event in decision_timeline or []:
+        if not isinstance(event, dict):
+            continue
+        action_count += 1
         pid = _player_id(event.get("player_id", event.get("player")))
         rnd = _round(event.get("round"))
         player_sequence = event.get("player_decision_sequence")
@@ -1074,7 +1079,10 @@ def build_action_evaluator_decision_audit(
     })
     identity_mismatches = []
     identity_mismatch_total = 0
+    context_record_count = 0
     for context in decision_context_records or []:
+        if isinstance(context, dict):
+            context_record_count += 1
         if not isinstance(context, dict):
             continue
         context_match = context.get("match_id") or match_id
@@ -1285,7 +1293,6 @@ def build_action_evaluator_decision_audit(
             "correlation_semantics": "exact_viewer_match_player_round_player_decision_sequence_engine_episode_composition_identity",
         })
 
-    action_count = len(action_events)
     matched_action_count = len(matched_action_keys)
     reconciliation["action_without_context"] = sum(
         1 for event in action_events
@@ -1297,7 +1304,7 @@ def build_action_evaluator_decision_audit(
         ) not in context_keys
     )
     reconciliation["action_identity_unavailable"] = len(unindexed_actions)
-    for event in action_events:
+    for event in (decision_timeline or []):
         pid = _player_id(event.get("player_id", event.get("player")))
         rnd = _round(event.get("round"))
         player_sequence = event.get("player_decision_sequence")
@@ -1325,7 +1332,7 @@ def build_action_evaluator_decision_audit(
     return {
         "schema_version": 1,
         "match_id": match_id,
-        "decision_context_count": len(decision_context_records or []),
+        "decision_context_count": context_record_count,
         "ppo_action_count": action_count,
         "matched_action_count": matched_action_count,
         "evaluator_status_counts": dict(status_counts),
