@@ -2757,10 +2757,12 @@ def audit_session_inputs(
             player_metrics = report.get("elimination_filter", {}).get(f"Jogador {player_key}", {})
             max_active_actions = player_metrics.get("active_action_count") if sidecar is not None else None
             audit_text(text_path, report, max_actions=max_active_actions)
-            text_events = report["decision_timeline"][timeline_start:]
-            if text_events:
-                del report["decision_timeline"][timeline_start:]
-                report.setdefault("text_decision_timeline", []).extend(text_events)
+            timeline = report["decision_timeline"]
+            if len(timeline) > timeline_start:
+                text_timeline = report.setdefault("text_decision_timeline", [])
+                for event_index in range(timeline_start, len(timeline)):
+                    text_timeline.append(timeline[event_index])
+                del timeline[timeline_start:]
         elif sidecar is not None:
             report.setdefault("notes", []).append(
                 f"{text_path.name}: JSON estruturado duplicado; priorizado {sidecar.name}."
