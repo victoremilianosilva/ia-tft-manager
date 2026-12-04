@@ -3420,7 +3420,7 @@ def main() -> int:
     context_audit = build_decision_context_audit(session_root)
     resource_monitor.finish(
         context_stage,
-        records_processed=(context_audit[0].get("total_records", 0) if context_audit else 0),
+        records_processed=(context_audit[0].get("record_count", 0) if context_audit else 0),
     )
     if context_audit is not None:
         context_metrics, context_markdown = context_audit
