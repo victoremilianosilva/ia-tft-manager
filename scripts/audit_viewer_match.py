@@ -1834,11 +1834,17 @@ def audit_json(path: Path, doc: dict, report: dict, loop_window: int, comp_windo
     outcomes_start = len(report.setdefault("round_outcome_timeline", []))
     audit_decision_context(entries, player, report)
     document_match_id = doc.get("match_id")
-    for event in report["decision_timeline"][timeline_start:]:
+    # Stamp only records appended for this player without allocating temporary
+    # slices proportional to the player's decision/outcome count.
+    decision_timeline = report["decision_timeline"]
+    for event_index in range(timeline_start, len(decision_timeline)):
+        event = decision_timeline[event_index]
         event["source_file"] = path.name
         if document_match_id:
             event["match_id"] = document_match_id
-    for outcome in report["round_outcome_timeline"][outcomes_start:]:
+    outcome_timeline = report["round_outcome_timeline"]
+    for outcome_index in range(outcomes_start, len(outcome_timeline)):
+        outcome = outcome_timeline[outcome_index]
         outcome["source_file"] = path.name
         if document_match_id:
             outcome["match_id"] = document_match_id
