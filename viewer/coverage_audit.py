@@ -140,6 +140,8 @@ def _field_destination(artifact_name: str, field_path: str) -> str | None:
 def _iter_json_records(path: Path, session_root: Path) -> Iterable[tuple[str, Any]]:
     """Yield logical JSON records without reconstructing a partitioned document."""
     manifest_path = path.with_name(path.name + ".manifest.json")
+    if not manifest_path.is_file() and path.suffix.lower() == ".jsonl":
+        manifest_path = path.with_name(path.stem + ".manifest.json")
     if manifest_path.is_file():
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         fmt = manifest.get("format")
