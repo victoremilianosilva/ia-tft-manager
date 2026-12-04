@@ -242,11 +242,18 @@ def build_artifact_coverage_audit(session_root: str | Path) -> dict[str, Any]:
         for part in item.get("parts", [])
         if isinstance(part, dict) and part.get("path")
     }
-    # Part files are implementation details of their parent logical artifact.
+    linked_manifests = {
+        str(item.get("manifest"))
+        for item in declared.values()
+        if isinstance(item, dict) and item.get("manifest")
+    }
+    # Part files and per-stream manifests are implementation details linked
+    # from a logical artifact, not independent unindexed session artifacts.
     undeclared_files = sorted(
         name for name in physical_names
         if name not in declared
         and name not in referenced_parts
+        and name not in linked_manifests
         and name not in {".DS_Store"}
     )
     missing_declared = sorted(set(declared) - physical_names)
@@ -292,7 +299,7 @@ def build_artifact_coverage_audit(session_root: str | Path) -> dict[str, Any]:
         }
 
     for name in sorted(physical_names):
-        if name in artifacts:
+        if name in artifacts or name in linked_manifests or name in referenced_parts:
             continue
         contract = _artifact_contract(name)
         artifacts[name] = {
