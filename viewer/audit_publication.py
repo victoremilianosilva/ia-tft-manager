@@ -348,7 +348,10 @@ def publish_viewer_session(
     source_revision = env.get("GITHUB_SHA") or _detect_source_revision()
     notify("Validando manifesto e arquivos da sessão…")
     files = _read_session_files(root)
-    total_parts_estimate = sum(max(1, (size + MAX_PART_SOURCE_BYTES - 1) // MAX_PART_SOURCE_BYTES) for _, _, _, _, size in files)
+    total_parts_estimate = sum(
+        max(1, (size + MAX_PART_SOURCE_BYTES - 1) // MAX_PART_SOURCE_BYTES)
+        for _, _, _, _, size in files
+    )
     notify(f"{len(files)} arquivos validados; preparando aproximadamente {total_parts_estimate} partes…")
     snapshot_identity = {
         "match_id": match_id,
@@ -376,6 +379,7 @@ def publish_viewer_session(
         source_size = 0
 
         for index, (source_bytes, stored_bytes) in enumerate(_iter_source_parts(path, encoding), start=1):
+            notify(f"Enviando arquivo {file_index}/{len(files)}: {relative} · parte {index} · {part_count + 1}/{total_parts_estimate}")
             file_digest.update(source_bytes)
             source_size += len(source_bytes)
             part_path = f"{snapshot_root}/files/{path_key}/part-{index:06d}.txt"
@@ -393,7 +397,6 @@ def publish_viewer_session(
                 "sha256": hashlib.sha256(source_bytes).hexdigest(),
             })
             part_count += 1
-            notify(f"Enviando arquivo {file_index}/{len(files)}: {relative} · parte {index} · {part_count}/{total_parts_estimate}")
 
         after = path.stat()
         if (
