@@ -10,6 +10,7 @@ from viewer.strategic_direction_pivot_audit import iter_direction_pivot_jsonl
 
 from scripts.audit_viewer_match import (
     _active_entries_before_elimination,
+    audit_text,
     load_action_evaluator_context_records,
 )
 
@@ -727,6 +728,38 @@ def test_partitioned_player_json_reader_streams_parts_without_read_bytes(tmp_pat
     assert loaded == document
 
 
+
+
+def test_legacy_text_audit_keeps_unbounded_evidence_disk_backed(tmp_path):
+    from viewer.partitioned_artifacts import DiskBackedJsonEntries
+
+    path = tmp_path / "player_1_log.tft"
+    lines = []
+    for index in range(300):
+        lines.append(
+            f"[00:00:{index % 60:02d}] COMPROU: unidade-{index} Custo 1 | Rew: 0.1"
+        )
+        lines.append(
+            "GOLD: 20 | renda base +5 | juros +2 | sequência +1 | vitória +0"
+        )
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    report = {"players_seen": set(), "log_files": [], "issues": [], "decision_timeline": DiskBackedJsonEntries()}
+
+    audit_text(path, report)
+
+    metrics = report["text_log_metrics"]["Jogador 1"]
+    assert metrics["actions"] == 300
+    assert metrics["mean_reward"] == 0.1
+    assert isinstance(metrics["gold_observations"], DiskBackedJsonEntries)
+    assert isinstance(metrics["rounds"], DiskBackedJsonEntries)
+    assert "timeline" not in metrics
+    assert "action_rewards" not in metrics
+    assert len(report["decision_timeline"]) == 300
+    assert list(report["decision_timeline"])[-1]["raw_action"].startswith("COMPROU:")
+    report["decision_timeline"].close()
+    metrics["gold_observations"].close()
+    metrics["rounds"].close()
+    metrics["composition_change_events"].close()
 
 
 def test_legacy_player_json_entries_are_streamed_to_disk_backed_storage(tmp_path, monkeypatch):
