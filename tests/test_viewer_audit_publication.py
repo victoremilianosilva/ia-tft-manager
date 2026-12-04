@@ -237,3 +237,16 @@ class ViewerAuditPublicationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+def test_viewer_audit_window_keeps_github_api_publication_disabled():
+    from pathlib import Path
+
+    source = (
+        Path(__file__).resolve().parents[1] / "viewer" / "audit_window.py"
+    ).read_text(encoding="utf-8")
+    assert "publish_viewer_session" not in source
+    assert "AuditPublishThread" not in source
+    assert 'QPushButton("Envio ao GitHub desativado")' in source
+    assert "envio ao GitHub via API desativado" in source
