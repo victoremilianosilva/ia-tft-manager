@@ -4,8 +4,9 @@ The Engine owns factual projection and packed legality. The semantic carrier
 contains the raw native evidence used by strategic evaluators (economy, board,
 bench, shop, items, composition ownership, direction/pivot, priorities,
 opportunity costs and lineup state); evaluator recommendations and selected
-actions are deliberately not part of the policy input. This adapter performs
-only shape-preserving tensor views/transfers; it never reconstructs player
+actions are deliberately not part of the policy input. This is not a teacher-label
+or action-imitation path: the PPO receives factual evidence and must infer its
+own action values. This adapter performs only shape-preserving tensor views/transfers; it never reconstructs player
 state, identities, events, or action legality.
 """
 from __future__ import annotations
