@@ -1070,6 +1070,10 @@ def build_action_evaluator_decision_audit(
             "evaluator_identity": identity,
             "diagnostic_identity": diagnostic,
             "baseline": baseline,
+            "baseline_status": (
+                "stale" if baseline.get("stale") else
+                "available" if baseline else "unavailable"
+            ),
             "contextual": contextual,
             "evaluator_input_delivery": evaluator_input_delivery,
             "recommendation_output_passed_to_policy": (
@@ -1606,6 +1610,10 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
             (item for item in baseline_candidates if item.get("selected")), None
         )
         baseline_summary = action_label(baseline.get("recommended_action"))
+        baseline_status = record.get("baseline_status", "unavailable")
+        baseline_summary = f"{baseline_status}: {baseline_summary}"
+        if baseline.get("stale_reason"):
+            baseline_summary += f" ({baseline.get('stale_reason')})"
         if baseline_candidates:
             baseline_summary += f" (candidates={len(baseline_candidates)}"
             if baseline_selected:
