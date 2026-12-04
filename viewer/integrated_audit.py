@@ -934,8 +934,16 @@ def build_action_evaluator_decision_audit(
         elif action_candidate is None:
             reconciliation["inference_without_action"] += 1
         else:
+            # The native engine identity is the episode_id in the
+            # decision-context envelope. The Viewer session UUID is a separate
+            # outer correlation key and must not replace the engine identity.
+            context_engine_match_id = (
+                context.get("engine_match_id")
+                if context.get("engine_match_id") is not None
+                else context.get("episode_id")
+            )
             action_identity_pairs = (
-                (context.get("engine_match_id"), action_candidate.get("engine_match_id")),
+                (context_engine_match_id, action_candidate.get("engine_match_id")),
                 (context.get("decision_sequence"), action_candidate.get("decision_sequence")),
                 (context.get("player_decision_sequence"), action_candidate.get("player_decision_sequence")),
                 (context.get("composition_id"), action_candidate.get("composition_id")),
@@ -965,7 +973,7 @@ def build_action_evaluator_decision_audit(
                             "composition_version": action_candidate.get("composition_version"),
                         },
                         "context_identity": {
-                            "engine_match_id": context.get("engine_match_id"),
+                            "engine_match_id": context_engine_match_id,
                             "decision_sequence": context.get("decision_sequence"),
                             "player_decision_sequence": context.get("player_decision_sequence"),
                             "composition_id": context.get("composition_id"),
@@ -1019,7 +1027,7 @@ def build_action_evaluator_decision_audit(
             "strategic_positioning": evaluator.get("strategic_positioning"),
             "native_action_resolution": evaluator.get("native_action_resolution"),
             "shadow_auxiliary_supervision": context.get("shadow_auxiliary_supervision"),
-            "correlation_semantics": "exact_match_match_player_round_player_decision_sequence_composition_identity",
+            "correlation_semantics": "exact_viewer_match_player_round_player_decision_sequence_engine_episode_composition_identity",
         })
 
     action_count = len(action_events)
