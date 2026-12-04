@@ -74,8 +74,13 @@ class AuditResourceMonitor:
         self, stage: dict[str, Any], *, records_processed: int | None = None,
         error: BaseException | None = None,
     ) -> None:
-        stage["records_processed"] = records_processed
-        stage["progress_records"] = records_processed or 0
+        if records_processed is not None:
+            stage["records_processed"] = int(records_processed)
+            stage["progress_records"] = int(records_processed)
+        else:
+            # Preserve the last live counter when a stage is interrupted or
+            # fails before its final record total is known.
+            stage["records_processed"] = int(stage.get("progress_records", 0))
         stage["status"] = "failed" if error is not None else "completed"
         if error is not None:
             stage["error"] = f"{type(error).__name__}: {error}"
