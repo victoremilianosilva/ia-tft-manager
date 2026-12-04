@@ -3175,7 +3175,7 @@ def _write_json_report(path: Path, document: dict) -> None:
         except OSError:
             pass
 
-def main() -> int:
+def _run_main() -> int:
     # Markdown reports may contain Unicode symbols (for example Δ). The
     # Windows default console encoding can be CP1252, so never let printing
     # the already-written report turn a successful audit into exit code 1.
@@ -3785,6 +3785,86 @@ def main() -> int:
     if args.strict and any(x["severity"] in ("CRITICAL", "HIGH") for x in report["issues"]):
         return 1
     return 0
+
+
+
+def main() -> int:
+    """Run the audit with an external fail-closed execution status."""
+    status_path = None
+    report_path = None
+    try:
+        status_parser = argparse.ArgumentParser(add_help=False)
+        status_parser.add_argument("input", type=Path)
+        status_parser.add_argument("--out-dir", type=Path)
+        status_args, _ = status_parser.parse_known_args()
+        source = status_args.input
+        default_root = source if source.is_dir() else source.parent
+        output_root = status_args.out_dir or (default_root / "audit")
+        output_root.mkdir(parents=True, exist_ok=True)
+        status_path = output_root / "audit_execution_status.json"
+        report_path = output_root / "audit_report.json"
+        _write_json_report(status_path, {
+            "schema_version": 1,
+            "status": "running",
+            "complete": False,
+            "report_path": str(report_path),
+        })
+    except SystemExit:
+        raise
+    except Exception:
+        # The actual parser remains authoritative; status setup must not mask it.
+        status_path = None
+        report_path = None
+
+    try:
+        exit_code = _run_main()
+    except BaseException as exc:
+        failure = {
+            "schema_version": 1,
+            "status": "incomplete",
+            "complete": False,
+            "error": f"{type(exc).__name__}: {exc}",
+            "report_path": str(report_path) if report_path else None,
+        }
+        if status_path is not None:
+            try:
+                _write_json_report(status_path, failure)
+            except OSError:
+                pass
+        if report_path is not None and report_path.is_file():
+            try:
+                previous = json.loads(report_path.read_text(encoding="utf-8"))
+                if isinstance(previous, dict):
+                    previous["execution_status"] = failure
+                    previous.setdefault("resource_metrics", {})["complete"] = False
+                    _write_json_report(report_path, previous)
+            except (OSError, ValueError, TypeError):
+                pass
+        raise
+
+    completion = {
+        "schema_version": 1,
+        "status": "completed",
+        "complete": True,
+        "exit_code": exit_code,
+        "report_path": str(report_path) if report_path else None,
+    }
+    if status_path is not None:
+        _write_json_report(status_path, completion)
+    if report_path is not None and report_path.is_file():
+        try:
+            completed_report = json.loads(report_path.read_text(encoding="utf-8"))
+            if isinstance(completed_report, dict):
+                completed_report["execution_status"] = completion
+                _write_json_report(report_path, completed_report)
+        except (OSError, ValueError, TypeError):
+            if status_path is not None:
+                _write_json_report(status_path, {
+                    **completion, "status": "incomplete", "complete": False,
+                    "error": "Could not finalize execution status inside audit_report.json",
+                })
+            raise
+    return exit_code
 
 
 if __name__ == "__main__":
