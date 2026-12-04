@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Any
 import json
 import re
+import sqlite3
 
 
 INDEX_SCHEMA_VERSION = 1
@@ -233,11 +234,17 @@ def build_integrated_audit_index(
     player_sequence_conflicts = []
     composition_sequence_conflicts = []
     out_of_order_sequences = []
-    sequence_by_player: dict[tuple[str | None, int], list[int]] = defaultdict(list)
+    out_of_order_sequence_count = 0
+    last_sequence_by_player: dict[tuple[str | None, int], int] = {}
+    sequence_db = sqlite3.connect("")
+    sequence_db.execute("PRAGMA temp_store=FILE")
+    sequence_db.execute(
+        "CREATE TABLE global_sequences (match_id TEXT NOT NULL, sequence INTEGER NOT NULL, "
+        "PRIMARY KEY (match_id, sequence)) WITHOUT ROWID"
+    )
     seen_comp_keys: dict[tuple, str] = {}
     seen_player_event_keys: dict[tuple, str] = {}
     player_duplicate_count = 0
-    global_sequences_by_match: dict[str, list[int]] = defaultdict(list)
     duplicate_comp_count = 0
     evaluator_comparison_count = 0
     evaluator_divergence_count = 0
@@ -416,8 +423,21 @@ def build_integrated_audit_index(
                 })
             else:
                 seen_comp_keys[key] = signature
-            sequence_by_player[(str(record_match), pid)].append(sequence)
-            global_sequences_by_match[str(record_match)].append(sequence)
+            sequence_key = (str(record_match), pid)
+            previous_sequence = last_sequence_by_player.get(sequence_key)
+            if previous_sequence is not None and sequence < previous_sequence:
+                out_of_order_sequence_count += 1
+                if len(out_of_order_sequences) < 100:
+                    out_of_order_sequences.append({
+                        "match_id": sequence_key[0], "player_id": pid,
+                        "previous": previous_sequence, "current": sequence,
+                    })
+            last_sequence_by_player[sequence_key] = sequence
+            if sequence > 0:
+                sequence_db.execute(
+                    "INSERT OR IGNORE INTO global_sequences(match_id, sequence) VALUES (?, ?)",
+                    (str(record_match), sequence),
+                )
         group = group_for(pid, rnd, str(record_match))
         recommendations = _recommendations(record)
         evaluator_comparison = record.get("action_evaluator_comparison") or {}
@@ -522,14 +542,6 @@ def build_integrated_audit_index(
                     "sequence": sequence,
                     "quality": metadata.get("quality_name") or metadata.get("quality"),
                     "available": metadata.get("available"),
-                })
-
-    for (sequence_match, pid), sequences in sequence_by_player.items():
-        for left, right in zip(sequences, sequences[1:]):
-            if right < left:
-                out_of_order_sequences.append({
-                    "match_id": sequence_match, "player_id": pid,
-                    "previous": left, "current": right,
                 })
 
     for outcome in outcome_timeline or []:
@@ -742,12 +754,34 @@ def build_integrated_audit_index(
         )
 
     sequence_gap_report = []
-    for sequence_match, values in sorted(global_sequences_by_match.items()):
-        missing = sorted(set(range(1, max(values) + 1)) - set(values)) if values else []
-        if missing:
+    sequence_matches = [
+        row[0] for row in sequence_db.execute(
+            "SELECT DISTINCT match_id FROM global_sequences ORDER BY match_id"
+        )
+    ]
+    for sequence_match in sequence_matches:
+        missing_count = 0
+        missing_sample = []
+        previous = 0
+        cursor = sequence_db.execute(
+            "SELECT sequence FROM global_sequences WHERE match_id = ? ORDER BY sequence",
+            (sequence_match,),
+        )
+        for (sequence_value,) in cursor:
+            if sequence_value > previous + 1:
+                gap_size = sequence_value - previous - 1
+                missing_count += gap_size
+                remaining_sample = 100 - len(missing_sample)
+                if remaining_sample > 0:
+                    missing_sample.extend(
+                        range(previous + 1, min(sequence_value, previous + 1 + remaining_sample))
+                    )
+            previous = sequence_value
+        if missing_count:
             sequence_gap_report.append({
-                "match_id": sequence_match, "count": len(missing), "missing": missing[:100],
+                "match_id": sequence_match, "count": missing_count, "missing": missing_sample,
             })
+    sequence_db.close()
 
     players = sorted({group["player_id"] for group in groups.values()})
     source_presence = {
@@ -792,7 +826,7 @@ def build_integrated_audit_index(
         "evaluator_comparison_count": evaluator_comparison_count,
         "evaluator_divergence_count": evaluator_divergence_count,
         "duplicate_sequences": duplicate_sequences[:100],
-        "out_of_order_sequence_count": len(out_of_order_sequences),
+        "out_of_order_sequence_count": out_of_order_sequence_count,
         "out_of_order_sequences": out_of_order_sequences[:100],
         "sequence_gaps": sequence_gap_report,
         "incompatible_schema_count": len(incompatible_schemas),
