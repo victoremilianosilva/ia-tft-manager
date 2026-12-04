@@ -855,6 +855,8 @@ def build_action_evaluator_decision_audit(
         "BUY": 1, "BUY_XP": 2, "REROLL": 3, "SELL": 4,
         "MOVE_BENCH": 5, "MOVE_BOARD": 5, "PASS": 6,
     }
+    evaluator_input_delivery_counts: Counter[str] = Counter()
+    recommendation_output_leak_count = 0
     candidate_coverage_counts: Counter[str] = Counter()
     ppo_contextual_relation_counts: Counter[str] = Counter()
     records = []
@@ -995,6 +997,19 @@ def build_action_evaluator_decision_audit(
         comparison = evaluator.get("comparison") if isinstance(evaluator.get("comparison"), dict) else {}
         contextual = evaluator.get("contextual_evaluator") if isinstance(evaluator.get("contextual_evaluator"), dict) else {}
         baseline = evaluator.get("baseline_evaluator") if isinstance(evaluator.get("baseline_evaluator"), dict) else {}
+        evaluator_input_delivery = context.get("evaluator_input_delivery")
+        evaluator_input_delivery = (
+            evaluator_input_delivery if isinstance(evaluator_input_delivery, dict) else {}
+        )
+        delivery_status = str(evaluator_input_delivery.get("status") or "unavailable")
+        evaluator_input_delivery_counts[delivery_status] += 1
+        policy_input = context.get("policy_input")
+        forbidden_policy_fields = {
+            "recommended_action", "recommended_champion_id", "contextual_evaluator",
+            "shadow_evaluator_at_decision", "native_action_resolution",
+        }
+        if isinstance(policy_input, dict) and forbidden_policy_fields.intersection(policy_input):
+            recommendation_output_leak_count += 1
         action_name = action_for_record.get("action_name") if action_for_record else None
         ppo_kind = ppo_action_kinds.get(str(action_name or "").upper())
         contextual_candidates = contextual.get("candidates")
@@ -1056,6 +1071,10 @@ def build_action_evaluator_decision_audit(
             "diagnostic_identity": diagnostic,
             "baseline": baseline,
             "contextual": contextual,
+            "evaluator_input_delivery": evaluator_input_delivery,
+            "recommendation_output_passed_to_policy": (
+                evaluator_input_delivery.get("recommendation_output_passed_to_policy")
+            ),
             "candidate_generation": evaluator.get("candidate_generation"),
             "comparison": comparison,
             "baseline_contextual_diverged": comparison.get("diverged"),
@@ -1118,6 +1137,8 @@ def build_action_evaluator_decision_audit(
         "identity_mismatches": identity_mismatches,
         "ppo_candidate_coverage_counts": dict(candidate_coverage_counts),
         "ppo_contextual_relation_counts": dict(ppo_contextual_relation_counts),
+        "evaluator_input_delivery_counts": dict(evaluator_input_delivery_counts),
+        "recommendation_output_leak_count": recommendation_output_leak_count,
         "records": records,
         "limitations": [
             "A correlação só é aceita quando match/player/round/player_decision_sequence, engine decision_sequence e composição/version coincidem exatamente.",
@@ -1508,6 +1529,8 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
         f"- Match: {audit.get('match_id') or 'unavailable'}",
         f"- Contextos de decisão: {audit.get('decision_context_count', 0)}",
         f"- Ações PPO observadas: {audit.get('ppo_action_count', 0)}",
+        f"- Entrega de dados nativos ao PPO: {audit.get('evaluator_input_delivery_counts', {})}",
+        f"- Recomendações do Evaluator detectadas na entrada da política: {audit.get('recommendation_output_leak_count', 0)}",
         f"- Pares context/action com identidade exata: {audit.get('matched_action_count', 0)}",
         f"- Mismatches de identidade do evaluator: {audit.get('identity_mismatch_count', 0)}",
         "",
