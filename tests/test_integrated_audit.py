@@ -1023,3 +1023,29 @@ def test_strategic_planner_audit_marks_absent_native_payload_not_evaluated():
     assert audit["records"][0]["identity"] is None
     assert audit["records"][0]["source_identity"]["composition_id"] == "comp-b"
     assert audit["records"][0]["action_match_status"] == "identity_unavailable"
+
+def test_integrated_index_accepts_one_pass_iterables_without_changing_semantics():
+    decisions = [_decision(), _decision(action="SELL", round_number=4)]
+    decisions[1]["sequence_id"] = 8
+    outcomes = [{
+        "player": "Jogador 1", "round": 3, "step": 30,
+        "placement": 2, "combat_reward": 0.4,
+    }]
+    compositions = [_composition(), _composition(sequence=11, round_number=4)]
+
+    expected = build_integrated_audit_index(
+        decisions, outcomes, compositions, match_id="match-a"
+    )
+    actual = build_integrated_audit_index(
+        (item for item in decisions),
+        (item for item in outcomes),
+        (item for item in compositions),
+        match_id="match-a",
+    )
+
+    assert actual == expected
+    assert actual["group_count"] == 2
+    assert sum(group["ppo_action_count"] for group in actual["groups"]) == 2
+    assert sum(group["composition_snapshot_count"] for group in actual["groups"]) == 2
+    assert sum(group["outcome_count"] for group in actual["groups"]) == 1
+
