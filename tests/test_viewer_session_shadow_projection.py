@@ -55,6 +55,15 @@ def test_baseline_staleness_does_not_invalidate_contextual_evaluator():
     assert result["diagnostic_identity"]["sequence"] == 20
     assert result["diagnostic_identity"]["global_sequence"] == 1000
 
+    missing_player_sequence = {
+        "shadow_composition": {
+            **player_context["shadow_composition"],
+            "player_sequence": None,
+        }
+    }
+    missing_result = _shadow_evaluator_context_for_decision(missing_player_sequence)
+    assert missing_result["diagnostic_identity"]["sequence"] is None
+
 
 def test_viewer_refresh_uses_shadow_diagnostics_without_strategyinfo_enrichment():
     class NativeLobby:
