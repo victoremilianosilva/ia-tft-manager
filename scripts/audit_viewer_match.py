@@ -3460,10 +3460,27 @@ def main() -> int:
     # The consolidated report now includes the exact per-decision evaluator
     # comparison and reconciliation; the index remains in structured JSON too.
 
-    context_stage = resource_monitor.start(
-        "decision_context_audit", [session_root / "decision_context.manifest.json"]
+    context_manifest_path = session_root / "decision_context.manifest.json"
+    context_inputs = artifact_checkpoint_inputs(
+        session_root / "decision_context.jsonl", context_manifest_path
     )
-    context_audit = build_decision_context_audit(session_root)
+    context_stage = resource_monitor.start("decision_context_audit", context_inputs)
+    cached_context_audit = checkpoint_store.load_json("decision_context_audit", context_inputs)
+    if cached_context_audit is not None:
+        context_audit = (
+            cached_context_audit.get("metrics", {}),
+            cached_context_audit.get("markdown", ""),
+        )
+        context_stage["checkpoint_hit"] = True
+    else:
+        context_audit = build_decision_context_audit(session_root)
+        context_stage["checkpoint_hit"] = False
+        if context_audit is not None:
+            checkpoint_store.save_json(
+                "decision_context_audit",
+                context_inputs,
+                {"metrics": context_audit[0], "markdown": context_audit[1]},
+            )
     resource_monitor.finish(
         context_stage,
         records_processed=(context_audit[0].get("record_count", 0) if context_audit else 0),
