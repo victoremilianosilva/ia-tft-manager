@@ -176,8 +176,8 @@ class AuditWindow(QMainWindow):
                 legacy_report_json.unlink()
             self.session_dir = folder
             self._render_report()
-            publishable = (folder / "viewer_artifacts.manifest.json").is_file()
-            self.publish_button.setEnabled(publishable)
+            # GitHub API publication is disabled; audit generation remains local.
+            self.publish_button.setEnabled(False)
             issues = self.report.get("issues", [])
             counts = Counter(x.get("severity", "UNKNOWN") for x in issues)
             self.status.setText(
@@ -190,13 +190,10 @@ class AuditWindow(QMainWindow):
             )
             if completed.returncode not in (0, 1):
                 self.status.setText(self.status.text() + f" · auditor retornou código {completed.returncode}")
-            if publishable:
-                self._start_publication(automatic=True)
-            else:
-                self.status.setText(
-                    self.status.text()
-                    + " · publicação automática indisponível: manifesto da sessão Viewer ausente"
-                )
+            self.status.setText(
+                self.status.text()
+                + " · envio ao GitHub via API desativado; auditoria mantida localmente"
+            )
         except Exception as exc:
             QMessageBox.critical(self, "Falha na auditoria", str(exc))
             self.status.setText("A auditoria falhou. Veja a mensagem de erro.")
