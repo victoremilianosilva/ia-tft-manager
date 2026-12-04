@@ -523,33 +523,41 @@ def read_partitioned_json_document(
     for expected_index, part in enumerate(manifest.get("parts", []), 1):
         if int(part.get("index", -1)) != expected_index:
             raise ValueError("Índice de partes JSON do player fora de ordem.")
-        payload = (base.parent / part["path"]).read_bytes()
+        part_path = base.parent / part["path"]
         if verify and (
-            len(payload) != int(part["size_bytes"]) or _sha256(payload) != part["sha256"]
+            part_path.stat().st_size != int(part["size_bytes"])
+            or _sha256_file(part_path) != part["sha256"]
         ):
             raise ValueError(f"Integridade inválida na parte JSON do player: {part['path']}")
         part_count = 0
         part_entry_count = 0
-        part_sequences = []
-        for line in payload.splitlines():
-            if not line:
-                continue
-            record = json.loads(line.decode("utf-8"))
-            if record.get("record_type") == "document_metadata":
-                if metadata is not None or expected_index != 1:
-                    raise ValueError("Metadados do log JSON fora da primeira posição.")
-                metadata = record.get("document")
-            elif record.get("record_type") == "entry":
-                entry = record.get("entry")
-                entries.append(entry)
-                part_entry_count += 1
-                sequence = entry.get("decision_sequence", entry.get("sequence_id")) if isinstance(entry, dict) else None
-                if sequence is not None:
-                    part_sequences.append(sequence)
-            else:
-                raise ValueError("Registro desconhecido no log JSON particionado.")
-            part_count += 1
-            total_records += 1
+        first_sequence = None
+        last_sequence = None
+        with part_path.open("rb") as stream:
+            for line in stream:
+                if not line.strip():
+                    continue
+                record = json.loads(line.decode("utf-8"))
+                if record.get("record_type") == "document_metadata":
+                    if metadata is not None or expected_index != 1:
+                        raise ValueError("Metadados do log JSON fora da primeira posição.")
+                    metadata = record.get("document")
+                elif record.get("record_type") == "entry":
+                    entry = record.get("entry")
+                    entries.append(entry)
+                    part_entry_count += 1
+                    sequence = (
+                        entry.get("decision_sequence", entry.get("sequence_id"))
+                        if isinstance(entry, dict) else None
+                    )
+                    if sequence is not None:
+                        if first_sequence is None:
+                            first_sequence = sequence
+                        last_sequence = sequence
+                else:
+                    raise ValueError("Registro desconhecido no log JSON particionado.")
+                part_count += 1
+                total_records += 1
         if verify and (
             part_count != int(part.get("record_count", -1))
             or (
@@ -558,11 +566,11 @@ def read_partitioned_json_document(
             )
             or (
                 "first_sequence" in part
-                and part.get("first_sequence") != (part_sequences[0] if part_sequences else None)
+                and part.get("first_sequence") != first_sequence
             )
             or (
                 "last_sequence" in part
-                and part.get("last_sequence") != (part_sequences[-1] if part_sequences else None)
+                and part.get("last_sequence") != last_sequence
             )
         ):
             raise ValueError(f"Contagem/intervalo divergente na parte JSON do player: {part['path']}")
