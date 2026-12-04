@@ -3301,6 +3301,11 @@ def _run_main() -> int:
         player_input_paths.append(metadata_checkpoint_path)
     player_checkpoint_stage = f"player_logs_v2_loop{args.loop_window}_comp{args.comp_window}"
     player_incremental_stage = f"player_logs_incremental_v2_loop{args.loop_window}_comp{args.comp_window}_latest"
+    player_timeline_factories = {
+        ("decision_timeline",): DiskBackedJsonEntries,
+        ("round_outcome_timeline",): DiskBackedJsonEntries,
+        ("text_decision_timeline",): DiskBackedJsonEntries,
+    }
     integrated_checkpoint_stage = f"integrated_correlation_v1_loop{args.loop_window}_comp{args.comp_window}"
     player_checkpoint_hit = False
     standalone_json_files = [
@@ -3321,7 +3326,11 @@ def _run_main() -> int:
         )
 
     with resource_monitor.measure("player_logs", player_input_paths) as player_stage:
-        cached_player_report = checkpoint_store.load_json(player_checkpoint_stage, player_input_paths)
+        cached_player_report = checkpoint_store.load_json(
+            player_checkpoint_stage,
+            player_input_paths,
+            disk_backed_arrays=player_timeline_factories,
+        )
         resume_after = 0
         if cached_player_report is not None:
             report.clear()
@@ -3334,7 +3343,9 @@ def _run_main() -> int:
             # fingerprint covers the complete source set, so any changed input
             # invalidates the snapshot instead of mixing source generations.
             partial = checkpoint_store.load_json(
-                player_incremental_stage, player_input_paths
+                player_incremental_stage,
+                player_input_paths,
+                disk_backed_arrays=player_timeline_factories,
             )
             if partial is not None:
                 resume_after = int(partial.pop("_audit_resume_player_index", 0))
@@ -3566,7 +3577,9 @@ def _run_main() -> int:
         "integrated_correlation", integrated_checkpoint_inputs
     ) as integrated_stage:
         integrated_index = checkpoint_store.load_json(
-            integrated_checkpoint_stage, integrated_checkpoint_inputs
+            integrated_checkpoint_stage,
+            integrated_checkpoint_inputs,
+            disk_backed_arrays={("groups",): _DiskBackedAuditGroups},
         )
         if integrated_index is None:
             integrated_index = build_integrated_audit_index(
