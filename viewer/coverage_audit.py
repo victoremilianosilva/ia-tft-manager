@@ -352,6 +352,11 @@ def build_artifact_coverage_audit(session_root: str | Path) -> dict[str, Any]:
             ),
         })
 
+    consumer_without_source = sorted(
+        name for name in set(declared) | set(ARTIFACT_CONSUMERS)
+        if _artifact_contract(name)["reader"]
+        and name not in physical_names
+    )
     complete = (
         root_manifest is not None
         and manifest_error is None
@@ -360,6 +365,7 @@ def build_artifact_coverage_audit(session_root: str | Path) -> dict[str, Any]:
         and not required_missing
         and not parse_failure_names
         and not unmapped_fields
+        and not consumer_without_source
     )
     return {
         "schema_version": COVERAGE_SCHEMA_VERSION,
@@ -388,11 +394,13 @@ def build_artifact_coverage_audit(session_root: str | Path) -> dict[str, Any]:
             "missing_declared_count": len(missing_declared),
             "required_missing_count": len(required_missing),
             "parse_failure_count": len(parse_failure_names),
+            "consumer_without_source_count": len(consumer_without_source),
         },
         "undeclared_files": undeclared_files,
         "missing_declared_artifacts": missing_declared,
         "required_missing_artifacts": required_missing,
         "parse_failures": parse_failure_names,
+        "consumer_without_source": consumer_without_source,
         "unmapped_fields": unmapped_fields,
         "artifact_matrix": artifact_rows,
         "artifacts": artifacts,
@@ -419,6 +427,7 @@ def format_artifact_coverage_markdown(audit: dict[str, Any]) -> str:
         f"- Artefatos declarados ausentes: {summary['missing_declared_count']}.",
         f"- Artefatos obrigatórios ausentes: {summary['required_missing_count']}.",
         f"- Arquivos com falha de parse: {summary['parse_failure_count']}.",
+        f"- Consumidores mapeados sem fonte: {summary['consumer_without_source_count']}.",
         "",
         "## Matriz de artefatos",
         "",
@@ -432,6 +441,11 @@ def format_artifact_coverage_markdown(audit: dict[str, Any]) -> str:
             f"| {'sim' if row['declared'] else 'não'} | {row['reader'] or 'não'} "
             f"| {reports} | {row['status']} |"
         )
+    lines.extend(["", "## Consumidores sem fonte", ""])
+    if audit["consumer_without_source"]:
+        lines.extend(f"- `{name}`" for name in audit["consumer_without_source"])
+    else:
+        lines.append("Nenhum consumidor mapeado sem fonte.")
     lines.extend(["", "## Campos sem destino candidato", ""])
     if audit["unmapped_fields"]:
         lines.extend(
