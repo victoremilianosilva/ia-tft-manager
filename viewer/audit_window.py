@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -159,6 +160,10 @@ class AuditWindow(QMainWindow):
                 ]
                 completed = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
                 report_path = Path(internal_dir) / "audit_report.json"
+                coverage_source = Path(internal_dir) / "artifact_coverage.json"
+                if coverage_source.is_file():
+                    out_dir.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(coverage_source, out_dir / "artifact_coverage.json")
                 md_path = out_dir / "audit_report.md"
                 from viewer.audit_report_io import load_audit_report
 
@@ -186,7 +191,7 @@ class AuditWindow(QMainWindow):
                 f"{self.report.get('entries_read', 0)} entradas estruturadas · "
                 f"{len(issues)} achados (CRITICAL {counts['CRITICAL']}, HIGH {counts['HIGH']}, "
                 f"MEDIUM {counts['MEDIUM']}, LOW {counts['LOW']}). "
-                f"Relatórios Markdown salvos em {out_dir}"
+                f"Relatórios Markdown e artifact_coverage.json salvos em {out_dir}"
             )
             if completed.returncode not in (0, 1):
                 self.status.setText(self.status.text() + f" · auditor retornou código {completed.returncode}")
