@@ -1552,6 +1552,8 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
     for reason, count in sorted((audit.get("evaluator_reason_counts") or {}).items()):
         lines.append(f"| {reason} | {count} |")
     lines.extend(["", "## Cobertura e comparação PPO × Contextual", "",
+                  "A cobertura abaixo compara famílias de ação (kind), não prova equivalência de campeão, slot ou parâmetros.",
+                  "",
                   "| Relação | Registros |", "|---|---:|"])
     for relation, count in sorted((audit.get("ppo_contextual_relation_counts") or {}).items()):
         lines.append(f"| {relation} | {count} |")
