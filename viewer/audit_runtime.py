@@ -123,6 +123,22 @@ class AuditResourceMonitor:
         }
 
 
+
+def artifact_checkpoint_inputs(
+    base_path: str | Path, manifest_path: str | Path | None = None
+) -> list[Path]:
+    """Fingerprint a pointer, its manifest, and every referenced immutable part."""
+    base = Path(base_path)
+    manifest = Path(manifest_path) if manifest_path is not None else base.with_name(base.name + ".manifest.json")
+    if not manifest.is_file():
+        return [base]
+    document = json.loads(manifest.read_text(encoding="utf-8"))
+    parts = document.get("parts", [])
+    if not isinstance(parts, list):
+        raise ValueError(f"invalid artifact parts list in {manifest}")
+    return [base, manifest, *(base.parent / str(part["path"]) for part in parts)]
+
+
 class AuditCheckpointStore:
     """Atomically cache JSON stage outputs, bound to exact input file hashes."""
 
