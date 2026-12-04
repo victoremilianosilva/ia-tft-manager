@@ -321,6 +321,7 @@ def build_integrated_audit_index(
     *,
     match_id: str | None = None,
     session_metadata: dict | None = None,
+    progress_callback=None,
 ) -> dict:
     """Correlate only by explicit session/player/round identity; never infer missing data."""
     errors = list(composition_errors or [])
@@ -338,6 +339,14 @@ def build_integrated_audit_index(
         "alive_player_ids": metadata.get("alive_player_ids"),
     }
     groups = _DiskBackedAuditGroups()
+    processed_records = 0
+
+    def report_progress() -> None:
+        nonlocal processed_records
+        processed_records += 1
+        if callable(progress_callback):
+            progress_callback(processed_records)
+
     producer_counts: Counter[str] = Counter()
     legacy_action_evaluator_active = False
     missing_envelope = []
@@ -404,6 +413,7 @@ def build_integrated_audit_index(
         })
 
     for event in decision_timeline or []:
+        report_progress()
         if not isinstance(event, dict):
             continue
         pid = _player_id(event.get("player_id", event.get("player")))
@@ -506,6 +516,7 @@ def build_integrated_audit_index(
             producer_counts["economic_controller"] += 1
 
     for record in composition_records or []:
+        report_progress()
         if not isinstance(record, dict):
             continue
         corr = record.get("correlation") if isinstance(record.get("correlation"), dict) else {}
@@ -693,6 +704,7 @@ def build_integrated_audit_index(
                 })
 
     for outcome in outcome_timeline or []:
+        report_progress()
         if not isinstance(outcome, dict):
             continue
         pid = _player_id(outcome.get("player"))
