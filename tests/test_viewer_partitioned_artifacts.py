@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 import viewer.partitioned_artifacts as partitioned_artifacts
-from scripts.audit_viewer_match import (
+from viewer.composition_diagnostics import iter_diagnostic_jsonl\nfrom viewer.strategic_direction_pivot_audit import iter_direction_pivot_jsonl\n\nfrom scripts.audit_viewer_match import (
     _active_entries_before_elimination,
     load_action_evaluator_context_records,
 )
@@ -13,7 +13,7 @@ from scripts.audit_viewer_match import (
 from viewer.partitioned_artifacts import (
     PartitionedJsonlWriter,
     finalize_partitioned_raw_jsonl,
-    read_partitioned_raw_jsonl,
+    read_partitioned_raw_jsonl,\n    iter_partitioned_raw_jsonl_lines,
     read_partitioned_jsonl,
     read_partitioned_text,
     read_partitioned_json_document,
@@ -866,3 +866,54 @@ def test_audit_checkpoint_rejects_changed_inputs_and_corrupt_outputs(tmp_path):
     output = tmp_path / "checkpoints" / "composition.checkpoint.output.json"
     output.write_text('{"records":999}', encoding="utf-8")
     assert store.load_json("composition", [source]) is None
+
+
+
+def test_raw_jsonl_line_iterator_streams_without_read_bytes(tmp_path, monkeypatch):
+    from viewer.partitioned_artifacts import iter_partitioned_raw_jsonl_lines
+
+    source = tmp_path / "composition_diagnostics.jsonl"
+    source.write_bytes(b'{"diagnostics":{}}\\n' * 1200)
+
+    def forbidden_read_bytes(self):
+        raise AssertionError(f"raw JSONL reader materialized {self.name}")
+
+    monkeypatch.setattr(Path, "read_bytes", forbidden_read_bytes)
+    lines = list(iter_partitioned_raw_jsonl_lines(source, verify=True))
+    assert len(lines) == 1200
+    assert all(line.endswith(b"\\n") for line in lines)
+
+
+def test_composition_diagnostic_iterator_preserves_legacy_escaped_separators(tmp_path, monkeypatch):
+    source = tmp_path / "composition_diagnostics.jsonl"
+    source.write_bytes(
+        b'{"diagnostics":{"label":"escaped\\\\nvalue"}}\\\\n'
+        b'{"diagnostics":{"label":"second"}}'
+    )
+
+    def forbidden_read_bytes(self):
+        raise AssertionError(f"diagnostic iterator materialized {self.name}")
+
+    monkeypatch.setattr(Path, "read_bytes", forbidden_read_bytes)
+    errors = []
+    records = list(iter_diagnostic_jsonl(source, errors))
+    assert errors == []
+    assert len(records) == 2
+    assert records[0]["diagnostics"]["label"] == "escaped\\nvalue"
+
+
+def test_strategic_pivot_iterator_streams_jsonl_records(tmp_path, monkeypatch):
+    source = tmp_path / "strategic_direction_pivot.jsonl"
+    source.write_bytes(
+        b'{"phase":"SNAPSHOT","player_id":0}\\n' * 900
+    )
+
+    def forbidden_read_bytes(self):
+        raise AssertionError(f"pivot iterator materialized {self.name}")
+
+    monkeypatch.setattr(Path, "read_bytes", forbidden_read_bytes)
+    errors = []
+    records = list(iter_direction_pivot_jsonl(source, errors))
+    assert errors == []
+    assert len(records) == 900
+    assert records[-1]["phase"] == "SNAPSHOT"
