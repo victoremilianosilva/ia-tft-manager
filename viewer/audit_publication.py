@@ -22,10 +22,10 @@ from typing import Any, Callable, Mapping
 
 from viewer.partitioned_artifacts import validate_session_artifact_manifest
 
-PUBLICATION_FORMAT = "tft_viewer_audit_repository"
+PUBLICATION_FORMAT = "tft_viewer_audit_repository_v2"
 DEFAULT_AUDIT_REPOSITORY = "victoremilianosilva/ia-tft-logs"
-PUBLICATION_SCHEMA_VERSION = 1
-MAX_PART_SOURCE_BYTES = 192 * 1024
+PUBLICATION_SCHEMA_VERSION = 2
+MAX_PART_SOURCE_BYTES = 1024 * 1024
 MATCH_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 SHA256_PATTERN = re.compile(r"^[a-f0-9]{64}$")
 GIT_OBJECT_SHA_PATTERN = re.compile(r"^[a-f0-9]{40}$")
@@ -115,6 +115,13 @@ def _is_utf8(path: Path) -> bool:
 
 def _iter_source_parts(path: Path, encoding: str):
     """Yield (original bytes, GitHub-readable UTF-8 text bytes)."""
+    # Keep every file up to the threshold in one Git blob. Larger files are
+    # streamed in bounded chunks below.
+    if path.stat().st_size <= MAX_PART_SOURCE_BYTES:
+        raw = path.read_bytes()
+        yield raw, base64.b64encode(raw) if encoding == "base64" else raw
+        return
+
     if encoding == "base64":
         chunk_size = MAX_PART_SOURCE_BYTES - (MAX_PART_SOURCE_BYTES % 3)
         with path.open("rb") as stream:
@@ -134,7 +141,9 @@ def _iter_source_parts(path: Path, encoding: str):
     emitted = False
     with path.open("rb") as stream:
         while True:
-            block = stream.read(MAX_PART_SOURCE_BYTES)
+            # Reserve up to three bytes for a UTF-8 code point carried from the
+            # previous block so every emitted part stays within the byte limit.
+            block = stream.read(MAX_PART_SOURCE_BYTES - 4)
             eof = not block
             data = pending + block
             if not data:

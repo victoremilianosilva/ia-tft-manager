@@ -33,12 +33,15 @@ def _make_session(root: Path) -> dict[str, bytes]:
     )
     raw = b'{"valid":true}\nnot-json:\xff\n{"tail":3}'
     (root / "composition_diagnostics.jsonl").write_bytes(raw)
-    unicode_log = ("decisão-á-雪\n" * 24000).encode("utf-8")
+    unicode_log = ("decisão-á-雪\n" * 90000).encode("utf-8")
     (root / "large_unicode.jsonl").write_bytes(unicode_log)
+    near_limit = b"x" * MAX_PART_SOURCE_BYTES
+    (root / "near_limit.txt").write_bytes(near_limit)
     write_session_artifact_manifest(root)
     return {
         "composition_diagnostics.jsonl": raw,
         "large_unicode.jsonl": unicode_log,
+        "near_limit.txt": near_limit,
     }
 
 
@@ -158,6 +161,11 @@ class ViewerAuditPublicationTests(unittest.TestCase):
         manifest = json.loads(github.blobs[tree[result["manifest_path"]]])
         large = next(item for item in manifest["files"] if item["path"] == "large_unicode.jsonl")
         self.assertGreater(len(large["parts"]), 1)
+        small = next(item for item in manifest["files"] if item["path"] == "composition_diagnostics.jsonl")
+        self.assertEqual(len(small["parts"]), 1)
+        near_limit = next(item for item in manifest["files"] if item["path"] == "near_limit.txt")
+        self.assertEqual(len(near_limit["parts"]), 1)
+        self.assertEqual(near_limit["parts"][0]["source_size_bytes"], MAX_PART_SOURCE_BYTES)
         for part in large["parts"]:
             payload = github.blobs[tree[part["path"]]]
             self.assertLessEqual(len(payload), MAX_PART_SOURCE_BYTES)

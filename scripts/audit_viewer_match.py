@@ -3099,6 +3099,16 @@ def _write_json_report(path: Path, document: dict) -> None:
             pass
 
 def main() -> int:
+    # Markdown reports may contain Unicode symbols (for example Δ). The
+    # Windows default console encoding can be CP1252, so never let printing
+    # the already-written report turn a successful audit into exit code 1.
+    stdout_reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if callable(stdout_reconfigure):
+        try:
+            stdout_reconfigure(encoding="utf-8", errors="replace")
+        except (OSError, ValueError):
+            # Captured or redirected streams may not support reconfiguration.
+            pass
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("input", type=Path, help="pasta da sessão ou arquivo player log")
     parser.add_argument("--out-dir", type=Path, help="diretório temporário dos dados estruturados e relatórios internos; padrão: <entrada>/audit")
