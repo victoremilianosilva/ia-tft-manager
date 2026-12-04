@@ -21,6 +21,41 @@ def test_checkpoint_resumes_only_for_identical_source_fingerprints(tmp_path):
     assert store.load_json("player_logs", inputs) is None
 
 
+def test_checkpoint_restores_nested_text_evidence_arrays_to_disk(tmp_path):
+    from viewer.partitioned_artifacts import DiskBackedJsonEntries
+
+    source = tmp_path / "player_1_log.tft"
+    source.write_text("legacy log", encoding="utf-8")
+    store = AuditCheckpointStore(tmp_path / "checkpoints")
+    expected = {
+        "text_log_metrics": {
+            "Jogador 1": {
+                "gold_observations": [{"gold": 10}, {"gold": 20}],
+                "rounds": [{"round": "2-1"}],
+            }
+        }
+    }
+    store.save_json("player_logs_nested", [source], expected)
+
+    restored = store.load_json(
+        "player_logs_nested",
+        [source],
+        disk_backed_arrays={
+            ("text_log_metrics", "Jogador 1", "gold_observations"): DiskBackedJsonEntries,
+            ("text_log_metrics", "Jogador 1", "rounds"): DiskBackedJsonEntries,
+        },
+    )
+
+    gold = restored["text_log_metrics"]["Jogador 1"]["gold_observations"]
+    rounds = restored["text_log_metrics"]["Jogador 1"]["rounds"]
+    assert isinstance(gold, DiskBackedJsonEntries)
+    assert isinstance(rounds, DiskBackedJsonEntries)
+    assert list(gold) == expected["text_log_metrics"]["Jogador 1"]["gold_observations"]
+    assert list(rounds) == expected["text_log_metrics"]["Jogador 1"]["rounds"]
+    gold.close()
+    rounds.close()
+
+
 def test_checkpoint_rejects_corrupt_output_without_returning_partial_data(tmp_path):
     source = tmp_path / "composition_diagnostics.jsonl"
     source.write_text('{"sequence":1}\n', encoding="utf-8")
