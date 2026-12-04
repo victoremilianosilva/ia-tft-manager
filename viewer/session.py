@@ -90,9 +90,9 @@ def _shadow_evaluator_context_for_decision(player_context: Any) -> dict:
         "engine_match_id": shadow.get("engine_match_id"),
         "player_id": shadow.get("player_id"),
         "round": shadow.get("round"),
-        # CompositionDiagnostics.sequence is a stream-global counter. The
-        # evaluator identity carries the per-player decision sequence used by
-        # the native planner and must be compared in that namespace.
+        # CompositionDiagnostics.sequence is stream-global. Use its
+        # player_sequence for evaluator identity; PPO player_decision_sequence
+        # belongs to a different stream and is only a fallback for older payloads.
         "sequence": (
             shadow.get("player_sequence")
             if shadow.get("player_sequence") is not None
