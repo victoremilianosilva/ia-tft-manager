@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "format": "tft_player_json_partitions",
+  "generation": 37,
+  "sequence_validation": {
+    "duplicate_count": 0,
+    "out_of_order_count": 0,
+    "gap_count": 0
+  },
+  "match_id": "ba93fd3e-954d-4ba4-a26e-e451674f5bc3",
+  "player_id": 6,
+  "record_count": 391,
+  "entry_count": 390,
+  "size_bytes": 14876936,
+  "max_part_bytes": 5242880,
+  "max_records_per_part": 2000,
+  "parts": [
+    {
+      "index": 1,
+      "path": "player_7_log.87ce7ac404e27dfca916a9c802aeb2b2a274a0b83c52d3b5a1443f3c168ad056.part-000001.jsonl",
+      "record_count": 129,
+      "entry_count": 128,
+      "first_sequence": 1,
+      "last_sequence": 128,
+      "size_bytes": 5158572,
+      "sha256": "87ce7ac404e27dfca916a9c802aeb2b2a274a0b83c52d3b5a1443f3c168ad056",
+      "oversized_record": false
+    },
+    {
+      "index": 2,
+      "path": "player_7_log.92f87bf7cf70cf2ffcab45a4f2dde461f3855aa3f091ce8c94e815a96aecd846.part-000002.jsonl",
+      "record_count": 124,
+      "entry_count": 124,
+      "first_sequence": 129,
+      "last_sequence": 252,
+      "size_bytes": 5156244,
+      "sha256": "92f87bf7cf70cf2ffcab45a4f2dde461f3855aa3f091ce8c94e815a96aecd846",
+      "oversized_record": false
+    },
+    {
+      "index": 3,
+      "path": "player_7_log.13393d917bac747031b968cf42dd99e230adcf63be50bded1ebdd406446fda21.part-000003.jsonl",
+      "record_count": 138,
+      "entry_count": 138,
+      "first_sequence": 253,
+      "last_sequence": 390,
+      "size_bytes": 4562120,
+      "sha256": "13393d917bac747031b968cf42dd99e230adcf63be50bded1ebdd406446fda21",
+      "oversized_record": false
+    }
+  ]
+}

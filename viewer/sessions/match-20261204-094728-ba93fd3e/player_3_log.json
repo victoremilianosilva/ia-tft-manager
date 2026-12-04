@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "log_format": "tft_player_log_partitioned",
+  "manifest": "player_3_log.json.manifest.json",
+  "generation": 36,
+  "entry_count": 393
+}
