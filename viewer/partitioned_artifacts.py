@@ -575,10 +575,13 @@ class DiskBackedJsonEntries:
     def append(self, entry: Any) -> None:
         sequence = entry.get("sequence_id", 0) if isinstance(entry, dict) else 0
         step = entry.get("step", 0) if isinstance(entry, dict) else 0
-        player = (
-            entry.get("player") or entry.get("player_id") or ""
-            if isinstance(entry, dict) else ""
+        player_value = (
+            entry.get("player")
+            if isinstance(entry, dict) else None
         )
+        if player_value is None and isinstance(entry, dict):
+            player_value = entry.get("player_id")
+        player = str(player_value)
         self._connection.execute(
             "INSERT INTO entries(ordinal, player_key, sequence_key, step_key, payload) "
             "VALUES (?, ?, ?, ?, ?)",
