@@ -1766,6 +1766,7 @@ def build_action_evaluator_decision_audit(
             reconciliation["action_source_unavailable"] += 1
             if not has_context_identity(key):
                 reconciliation["action_without_context_source_unknown"] += 1
+    reconciliation_db.close()
     return {
         "schema_version": 1,
         "match_id": match_id,
@@ -2117,7 +2118,6 @@ def build_economic_controller_decision_audit(
         1 for item in records if item["correlated_to_action"] and item["controller_executed"]
     )
     available_count = status_counts.get("available", 0)
-    reconciliation_db.close()
     composition_index_db.close()
     return {
         "schema_version": 1,
