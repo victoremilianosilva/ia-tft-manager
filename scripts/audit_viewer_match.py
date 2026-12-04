@@ -3623,7 +3623,7 @@ def _run_main() -> int:
         if integrated_checkpoint_hit:
             resource_monitor.progress(
                 integrated_stage,
-                integrated_index.get("evaluator_comparison_count", 0),
+                integrated_index.get("records_processed", 0),
             )
         integrated_stage["records_processed"] = integrated_stage["progress_records"]
     if not integrated_checkpoint_hit:
