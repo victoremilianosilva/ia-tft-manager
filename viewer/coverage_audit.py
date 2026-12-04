@@ -1,0 +1,443 @@
+"""Evidence-based coverage audit for Viewer session artifacts.
+
+This module inventories the session closure and recursively profiles JSON fields.
+It deliberately distinguishes discovery/parsing from proven field-level analysis:
+a reader being invoked does not prove every field influenced a report.
+"""
+from __future__ import annotations
+
+from collections import Counter
+import json
+from pathlib import Path
+from typing import Any, Iterable
+
+
+COVERAGE_SCHEMA_VERSION = 1
+
+# These are explicit pipeline contracts, not guesses based on filenames alone.
+ARTIFACT_CONSUMERS = {
+    "metadata.json": {
+        "reader": "scripts.audit_viewer_match.main",
+        "reports": ["session_metadata", "audit_integridade_artefatos.md"],
+        "required": True,
+    },
+    "viewer_artifacts.manifest.json": {
+        "reader": "viewer.partitioned_artifacts.validate_session_artifact_manifest",
+        "reports": ["audit_integridade_artefatos.md"],
+        "required": True,
+    },
+    "decision_context.jsonl": {
+        "reader": "scripts.audit_viewer_match.build_decision_context_audit",
+        "reports": ["audit_contexto_ia.md", "audit_action_evaluator_por_decisao.md"],
+        "required": False,
+    },
+    "composition_diagnostics.jsonl": {
+        "reader": "viewer.composition_diagnostics.load_diagnostic_jsonl",
+        "reports": ["audit_composition_intelligence.md", "audit_sessao_integrado.md"],
+        "required": False,
+    },
+    "strategic_direction_pivot.jsonl": {
+        "reader": "viewer.strategic_direction_pivot_audit.load_direction_pivot_jsonl",
+        "reports": ["audit_direcao_pivot.md"],
+        "required": False,
+    },
+}
+
+PLAYER_REPORTS = [
+    "audit_report.md", "audit_report_completo.md", "audit_economia.md",
+    "audit_action_evaluator_por_decisao.md", "audit_sessao_integrado.md",
+]
+
+
+def _artifact_contract(name: str) -> dict[str, Any]:
+    if name in ARTIFACT_CONSUMERS:
+        return ARTIFACT_CONSUMERS[name]
+    if name.startswith("player_") and name.endswith(("_log.json", "_log.tft")):
+        return {
+            "reader": "scripts.audit_viewer_match.audit_session_inputs",
+            "reports": PLAYER_REPORTS,
+            "required": False,
+        }
+    if name.endswith(".manifest.json"):
+        return {
+            "reader": "viewer.partitioned_artifacts manifest reader",
+            "reports": ["audit_integridade_artefatos.md"],
+            "required": False,
+        }
+    return {"reader": None, "reports": [], "required": False}
+
+
+def _walk_fields(value: Any, prefix: str = "$"):
+    if isinstance(value, dict):
+        if not value:
+            yield prefix, "object", True
+        for key, child in value.items():
+            path = f"{prefix}.{key}"
+            yield path, _value_type(child), child is None
+            yield from _walk_fields(child, path)
+    elif isinstance(value, list):
+        if not value:
+            yield f"{prefix}[]", "array", False
+        for child in value:
+            yield from _walk_fields(child, f"{prefix}[]")
+
+
+def _value_type(value: Any) -> str:
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, int):
+        return "integer"
+    if isinstance(value, float):
+        return "number"
+    if isinstance(value, str):
+        return "string"
+    if isinstance(value, dict):
+        return "object"
+    if isinstance(value, list):
+        return "array"
+    return type(value).__name__
+
+
+def _field_destination(artifact_name: str, field_path: str) -> str | None:
+    """Return a named report destination only where the pipeline has a contract."""
+    if artifact_name == "metadata.json":
+        return "session_metadata / termination / match identity"
+    if artifact_name == "viewer_artifacts.manifest.json":
+        return "artifact integrity and publication closure"
+    if artifact_name.startswith("player_"):
+        if any(token in field_path.lower() for token in (
+            "action", "reward", "state", "gold", "shop", "purchase", "unit",
+            "board", "bench", "round", "hp", "placement", "item", "xp",
+        )):
+            return "player timeline and behavioral/economic reports (field-level use not yet proven)"
+        return None
+    if artifact_name == "decision_context.jsonl":
+        if any(token in field_path.lower() for token in (
+            "observation", "semantic", "mask", "action", "identity", "evaluator",
+            "composition", "economic", "planner", "reward", "state", "sequence",
+        )):
+            return "decision-context / PPO × Evaluator correlation reports (field-level use not yet proven)"
+        return None
+    if artifact_name == "composition_diagnostics.jsonl":
+        if any(token in field_path.lower() for token in (
+            "identity", "evidence", "candidate", "recommend", "composition",
+            "planner", "economic", "unit", "sequence", "quality", "status",
+        )):
+            return "Composition Intelligence and integrated audit (field-level use not yet proven)"
+        return None
+    if artifact_name == "strategic_direction_pivot.jsonl":
+        if any(token in field_path.lower() for token in (
+            "identity", "phase", "pivot", "direction", "candidate", "reason",
+            "sequence", "status", "decision",
+        )):
+            return "strategic direction/pivot report (field-level use not yet proven)"
+        return None
+    return None
+
+
+def _iter_json_records(path: Path, session_root: Path) -> Iterable[tuple[str, Any]]:
+    """Yield logical JSON records without reconstructing a partitioned document."""
+    manifest_path = path.with_name(path.name + ".manifest.json")
+    if manifest_path.is_file():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        fmt = manifest.get("format")
+        if fmt == "tft_player_json_partitions":
+            for part in manifest.get("parts", []):
+                part_path = session_root / str(part["path"])
+                with part_path.open("r", encoding="utf-8") as stream:
+                    for line_number, line in enumerate(stream, 1):
+                        if not line.strip():
+                            continue
+                        record = json.loads(line)
+                        if record.get("record_type") == "document_metadata":
+                            yield f"{part_path.name}:{line_number}", record.get("document", {})
+                        elif record.get("record_type") == "entry":
+                            yield f"{part_path.name}:{line_number}", record.get("entry", {})
+            return
+        if fmt == "partitioned_jsonl":
+            for part in manifest.get("parts", []):
+                part_path = session_root / str(part["path"])
+                with part_path.open("r", encoding="utf-8") as stream:
+                    for line_number, line in enumerate(stream, 1):
+                        if line.strip():
+                            yield f"{part_path.name}:{line_number}", json.loads(line)
+            return
+    if path.suffix.lower() == ".jsonl":
+        with path.open("r", encoding="utf-8") as stream:
+            for line_number, line in enumerate(stream, 1):
+                if line.strip():
+                    yield f"{path.name}:{line_number}", json.loads(line)
+        return
+    with path.open("r", encoding="utf-8-sig") as stream:
+        yield path.name, json.load(stream)
+
+
+def _profile_json_artifact(path: Path, session_root: Path) -> dict[str, Any]:
+    fields: dict[str, dict[str, Any]] = {}
+    record_count = 0
+    parse_errors: list[dict[str, Any]] = []
+    try:
+        for location, record in _iter_json_records(path, session_root):
+            record_count += 1
+            for field_path, value_type, is_null in _walk_fields(record):
+                item = fields.setdefault(field_path, {
+                    "types": Counter(), "occurrences": 0, "null_count": 0,
+                    "sample_locations": [],
+                })
+                item["types"][value_type] += 1
+                item["occurrences"] += 1
+                item["null_count"] += int(is_null)
+                if len(item["sample_locations"]) < 3 and location not in item["sample_locations"]:
+                    item["sample_locations"].append(location)
+    except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
+        parse_errors.append({"error": type(exc).__name__, "message": str(exc)})
+    normalized = {}
+    for field_path, item in sorted(fields.items()):
+        normalized[field_path] = {
+            "types": dict(item["types"]),
+            "occurrences": item["occurrences"],
+            "null_count": item["null_count"],
+            "sample_locations": item["sample_locations"],
+        }
+    return {
+        "record_count": record_count,
+        "field_count": len(normalized),
+        "fields": normalized,
+        "parse_errors": parse_errors,
+        "parse_status": "parsed" if not parse_errors else "partial_or_failed",
+    }
+
+
+def build_artifact_coverage_audit(session_root: str | Path) -> dict[str, Any]:
+    """Build a conservative coverage matrix for every root-level session artifact."""
+    root = Path(session_root)
+    root_manifest_path = root / "viewer_artifacts.manifest.json"
+    root_manifest = None
+    manifest_error = None
+    if root_manifest_path.is_file():
+        try:
+            root_manifest = json.loads(root_manifest_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            manifest_error = f"{type(exc).__name__}: {exc}"
+
+    declared = {
+        str(item.get("name")): item
+        for item in (root_manifest or {}).get("artifacts", [])
+        if isinstance(item, dict) and item.get("name")
+    }
+    physical = sorted(
+        path for path in root.iterdir()
+        if path.is_file() and path.name != "audit_report.json"
+        and not ".part-" in path.name
+        and not path.name.endswith((".tmp", ".pyc"))
+    )
+    physical_names = {path.name for path in physical}
+    referenced_parts = {
+        str(part.get("path"))
+        for item in declared.values()
+        for part in item.get("parts", [])
+        if isinstance(part, dict) and part.get("path")
+    }
+    # Part files are implementation details of their parent logical artifact.
+    undeclared_files = sorted(
+        name for name in physical_names
+        if name not in declared
+        and name not in referenced_parts
+        and name not in {".DS_Store"}
+    )
+    missing_declared = sorted(set(declared) - physical_names)
+    artifacts: dict[str, Any] = {}
+    field_totals = Counter()
+    unmapped_fields = []
+    parse_failure_names = []
+
+    logical_candidates = sorted(
+        name for name in physical_names
+        if name.endswith((".json", ".jsonl"))
+        and not name.endswith(".manifest.json")
+    )
+    for name in logical_candidates:
+        path = root / name
+        contract = _artifact_contract(name)
+        profile = _profile_json_artifact(path, root)
+        if profile["parse_errors"]:
+            parse_failure_names.append(name)
+        fields = profile["fields"]
+        for field_path, field_data in fields.items():
+            field_totals["observed_fields"] += 1
+            destination = _field_destination(name, field_path)
+            field_data["analysis_destination"] = destination
+            field_data["field_level_analysis_proven"] = False
+            field_data["consumer_mapping_status"] = (
+                "candidate_destination_only" if destination else "unmapped"
+            )
+            if destination is None:
+                unmapped_fields.append({"artifact": name, "field": field_path})
+                field_totals["unmapped_fields"] += 1
+        declared_item = declared.get(name, {})
+        artifacts[name] = {
+            "present": True,
+            "declared_in_root_manifest": name in declared,
+            "manifest_complete": declared_item.get("complete"),
+            "format": declared_item.get("format"),
+            "reader": contract["reader"],
+            "reader_execution": "executed_by_audit_pipeline" if contract["reader"] else "no_reader_mapped",
+            "candidate_reports": contract["reports"],
+            "field_level_analysis_proven": False,
+            **profile,
+        }
+
+    for name in sorted(physical_names):
+        if name in artifacts:
+            continue
+        contract = _artifact_contract(name)
+        artifacts[name] = {
+            "present": True,
+            "declared_in_root_manifest": name in declared,
+            "reader": contract["reader"],
+            "reader_execution": "manifest_or_text_reader" if contract["reader"] else "no_reader_mapped",
+            "candidate_reports": contract["reports"],
+            "field_level_analysis_proven": False,
+            "format": "text_or_manifest",
+        }
+
+    expected_required = ["metadata.json", "viewer_artifacts.manifest.json"]
+    # The root manifest's metadata declarations define which player logs should exist.
+    metadata_path = root / "metadata.json"
+    metadata = {}
+    if metadata_path.is_file():
+        try:
+            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            pass
+    for key in ("player_log_files", "structured_player_log_files"):
+        values = metadata.get(key, [])
+        if isinstance(values, list):
+            expected_required.extend(str(value) for value in values)
+    if metadata.get("decision_context_file"):
+        expected_required.append(str(metadata["decision_context_file"]))
+    required_missing = sorted({
+        name for name in expected_required if not (root / name).is_file()
+    })
+
+    artifact_rows = []
+    for name in sorted(set(declared) | physical_names):
+        item = artifacts.get(name, {})
+        contract = _artifact_contract(name)
+        artifact_rows.append({
+            "name": name,
+            "produced_or_present": name in physical_names,
+            "declared": name in declared,
+            "reader": item.get("reader", contract["reader"]),
+            "reader_execution": item.get("reader_execution", "not_applicable"),
+            "candidate_reports": item.get("candidate_reports", contract["reports"]),
+            "status": (
+                "present_and_declared" if name in physical_names and name in declared
+                else "present_but_unindexed" if name in physical_names
+                else "declared_but_missing"
+            ),
+        })
+
+    complete = (
+        root_manifest is not None
+        and manifest_error is None
+        and not undeclared_files
+        and not missing_declared
+        and not required_missing
+        and not parse_failure_names
+        and not unmapped_fields
+    )
+    return {
+        "schema_version": COVERAGE_SCHEMA_VERSION,
+        "status": "complete" if complete else "incomplete",
+        "complete": complete,
+        "completion_rule": (
+            "A sessão só é completa quando o manifesto é válido, todos os artefatos "
+            "presentes estão indexados, os declarados existem, os obrigatórios existem, "
+            "os JSON são parseáveis e todos os campos têm destino candidato mapeado. "
+            "Mapeamento de destino não prova consumo semântico do campo."
+        ),
+        "session_root": str(root),
+        "root_manifest": {
+            "present": root_manifest is not None,
+            "valid_json": root_manifest is not None and manifest_error is None,
+            "artifact_count_declared": len(declared),
+            "error": manifest_error,
+        },
+        "summary": {
+            "physical_file_count": len(physical_names),
+            "declared_artifact_count": len(declared),
+            "logical_json_artifact_count": len(logical_candidates),
+            "observed_field_count": field_totals["observed_fields"],
+            "unmapped_field_count": field_totals["unmapped_fields"],
+            "undeclared_file_count": len(undeclared_files),
+            "missing_declared_count": len(missing_declared),
+            "required_missing_count": len(required_missing),
+            "parse_failure_count": len(parse_failure_names),
+        },
+        "undeclared_files": undeclared_files,
+        "missing_declared_artifacts": missing_declared,
+        "required_missing_artifacts": required_missing,
+        "parse_failures": parse_failure_names,
+        "unmapped_fields": unmapped_fields,
+        "artifact_matrix": artifact_rows,
+        "artifacts": artifacts,
+    }
+
+
+def format_artifact_coverage_markdown(audit: dict[str, Any]) -> str:
+    summary = audit["summary"]
+    lines = [
+        "# Cobertura dos artefatos e campos da sessão",
+        "",
+        f"**Status: {audit['status'].upper()}**",
+        "",
+        audit["completion_rule"],
+        "",
+        "## Resumo",
+        "",
+        f"- Arquivos físicos encontrados: {summary['physical_file_count']}.",
+        f"- Artefatos declarados no manifesto: {summary['declared_artifact_count']}.",
+        f"- Artefatos JSON/JSONL perfilados: {summary['logical_json_artifact_count']}.",
+        f"- Campos observados: {summary['observed_field_count']}.",
+        f"- Campos sem destino candidato: {summary['unmapped_field_count']}.",
+        f"- Arquivos presentes e não indexados: {summary['undeclared_file_count']}.",
+        f"- Artefatos declarados ausentes: {summary['missing_declared_count']}.",
+        f"- Artefatos obrigatórios ausentes: {summary['required_missing_count']}.",
+        f"- Arquivos com falha de parse: {summary['parse_failure_count']}.",
+        "",
+        "## Matriz de artefatos",
+        "",
+        "| Artefato | Presente | Indexado | Leitor mapeado | Destino do relatório | Status |",
+        "|---|---:|---:|---|---|---|",
+    ]
+    for row in audit["artifact_matrix"]:
+        reports = ", ".join(row["candidate_reports"]) or "não mapeado"
+        lines.append(
+            f"| {row['name']} | {'sim' if row['produced_or_present'] else 'não'} "
+            f"| {'sim' if row['declared'] else 'não'} | {row['reader'] or 'não'} "
+            f"| {reports} | {row['status']} |"
+        )
+    lines.extend(["", "## Campos sem destino candidato", ""])
+    if audit["unmapped_fields"]:
+        lines.extend(
+            f"- `{item['artifact']}{item['field'][1:] if item['field'].startswith('$') else item['field']}`"
+            for item in audit["unmapped_fields"][:500]
+        )
+        if len(audit["unmapped_fields"]) > 500:
+            lines.append(f"- ... mais {len(audit['unmapped_fields']) - 500} campos.")
+    else:
+        lines.append("Nenhum campo sem destino candidato.")
+    lines.extend([
+        "",
+        "## Limite da evidência",
+        "",
+        "Este relatório prova descoberta e parse dos campos e registra destinos candidatos. "
+        "Ele **não** afirma que cada campo foi semanticamente usado por uma regra ou métrica. "
+        "A comprovação campo-a-campo exige instrumentação nos consumidores; por isso, "
+        "`field_level_analysis_proven` permanece falso até essa instrumentação existir.",
+        "",
+    ])
+    return "\n".join(lines)
