@@ -3697,7 +3697,11 @@ def _run_main() -> int:
         )
         if economic_controller_audit is None:
             economic_controller_audit = build_economic_controller_decision_audit(
-                evaluator_decision_audit, composition_records
+                evaluator_decision_audit,
+                composition_records,
+                progress_callback=lambda count: resource_monitor.progress(
+                    economic_stage, count
+                ),
             )
             checkpoint_store.save_json(
                 economic_checkpoint_stage,
@@ -3758,7 +3762,11 @@ def _run_main() -> int:
         )
         if strategic_planner_audit is None:
             strategic_planner_audit = build_strategic_planner_decision_audit(
-                composition_records, evaluator_decision_audit
+                composition_records,
+                evaluator_decision_audit,
+                progress_callback=lambda count: resource_monitor.progress(
+                    strategic_stage, count
+                ),
             )
             checkpoint_store.save_json(
                 strategic_checkpoint_stage,
