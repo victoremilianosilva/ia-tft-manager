@@ -6,6 +6,7 @@ import json
 import os
 import tempfile
 import time
+import sys
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterable, Iterator
@@ -32,7 +33,7 @@ def _rss_bytes() -> int | None:
 
         value = int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
         # macOS reports bytes; Linux and the BSDs commonly report KiB.
-        return value if os.name == "posix" and Path("/").anchor == "/" and value > 10**9 else value * 1024
+        return value if sys.platform == "darwin" else value * 1024
     except (ImportError, OSError, ValueError):
         return None
 
