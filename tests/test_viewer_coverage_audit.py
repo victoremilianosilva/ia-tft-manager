@@ -110,3 +110,35 @@ def test_profiles_partitioned_jsonl_stream_without_requiring_base_pointer(tmp_pa
     assert context["record_count"] == 2
     assert context["fields"]["$.observation.gold"]["types"] == {"integer": 1, "null": 1}
     assert context["fields"]["$.observation.gold"]["null_count"] == 1
+
+
+
+def test_stream_record_count_mismatch_is_reported_as_incomplete(tmp_path):
+    (tmp_path / "decision_context.part-000001.jsonl").write_text(
+        '{"player_id":0,"action":"HOLD"}\\n'
+        '{"player_id":1,"action":"BUY"}\\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "decision_context.manifest.json").write_text(
+        json.dumps({
+            "format": "partitioned_jsonl",
+            "record_count": 3,
+            "parts": [{"path": "decision_context.part-000001.jsonl"}],
+        }),
+        encoding="utf-8",
+    )
+    (tmp_path / "decision_context.jsonl").write_text("", encoding="utf-8")
+    (tmp_path / "metadata.json").write_text('{"match_id":"m1"}', encoding="utf-8")
+    _root_manifest(tmp_path, [
+        {"name": "metadata.json", "format": "json", "complete": True, "parts": []},
+        {"name": "decision_context.jsonl", "manifest": "decision_context.manifest.json",
+         "format": "jsonl", "complete": True, "parts": []},
+        {"name": "viewer_artifacts.manifest.json", "format": "json", "complete": True, "parts": []},
+    ])
+
+    audit = build_artifact_coverage_audit(tmp_path)
+
+    assert audit["record_count_mismatches"] == [{
+        "artifact": "decision_context.jsonl", "expected": 3, "observed": 2,
+    }]
+    assert audit["complete"] is False
