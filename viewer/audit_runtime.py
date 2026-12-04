@@ -137,7 +137,7 @@ class AuditCheckpointStore:
         self, stage: str, inputs: Iterable[str | Path], output: dict[str, Any]
     ) -> Path:
         fingerprints = self._fingerprints(inputs)
-        output_bytes = (json.dumps(output, ensure_ascii=False, sort_keys=True) + "\\n").encode("utf-8")
+        output_bytes = (json.dumps(output, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8")
         output_path = self.root / f"{self._checkpoint_path(stage).stem}.output.json"
         self._atomic_write(output_path, output_bytes)
         checkpoint = {
@@ -152,7 +152,7 @@ class AuditCheckpointStore:
         checkpoint_path = self._checkpoint_path(stage)
         self._atomic_write(
             checkpoint_path,
-            (json.dumps(checkpoint, ensure_ascii=False, indent=2) + "\\n").encode("utf-8"),
+            (json.dumps(checkpoint, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
         )
         return checkpoint_path
 
