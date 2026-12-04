@@ -1064,3 +1064,13 @@ def test_composition_sequence_duplicate_identity_remains_match_wide():
     assert index["composition_sequence_conflict_count"] == 1
     assert sum(group["composition_snapshot_count"] for group in index["groups"]) == 2
 
+def test_integrated_diagnostic_samples_are_bounded_but_total_counts_are_exact():
+    missing = [
+        {"sequence": index, "round": None, "player_id": None}
+        for index in range(150)
+    ]
+    index = build_integrated_audit_index([], [], missing, match_id="match-a")
+
+    assert index["composition_envelope_missing_count"] == 150
+    assert len(index["composition_envelope_missing"]) == 100
+
