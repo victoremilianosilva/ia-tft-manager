@@ -665,7 +665,7 @@ class DiskBackedJsonEntries:
             pass
 
     def __eq__(self, other: Any) -> bool:
-        if isinstance(other, (list, tuple)):
+        if isinstance(other, (list, tuple, DiskBackedJsonEntries)):
             return list(self) == list(other)
         return NotImplemented
 
