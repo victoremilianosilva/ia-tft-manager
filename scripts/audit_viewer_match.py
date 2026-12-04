@@ -1738,14 +1738,28 @@ def audit_decision_context(entries: list[dict], player: str, report: dict) -> No
 
 
 
-def _active_entries_before_elimination(entries: list[dict]) -> tuple[list[dict], int]:
-    """Keep decisions made while alive; drop elimination snapshots and later events.
+def _active_entries_before_elimination(
+    entries: list[dict], *, compact_in_place: bool = False
+) -> tuple[list[dict], int]:
+    """Keep decisions made while alive; optionally compact the source list in place.
 
     The action causing elimination remains valid because state_before was alive.
     Its terminal state is not used as a living-player final economy snapshot.
+    In-place compaction avoids retaining a second full list of large event payloads.
     """
-    active, eliminated, ignored = [], False, 0
-    for entry in sorted(entries, key=lambda e: (e.get("sequence_id", 0), e.get("step", 0))):
+    ordered = entries if compact_in_place and isinstance(entries, list) else sorted(
+        entries, key=lambda e: (e.get("sequence_id", 0), e.get("step", 0))
+    )
+    if compact_in_place:
+        ordered.sort(key=lambda e: (e.get("sequence_id", 0), e.get("step", 0)))
+        active = ordered
+        write_index = 0
+    else:
+        active = []
+        write_index = -1
+    eliminated = False
+    ignored = 0
+    for entry in ordered:
         if not isinstance(entry, dict):
             continue
         before, after = get_state(entry, "state_before"), get_state(entry, "state_after")
@@ -1757,9 +1771,15 @@ def _active_entries_before_elimination(entries: list[dict]) -> tuple[list[dict],
             ignored += 1
             eliminated = True
             continue
-        active.append(entry)
+        if compact_in_place:
+            active[write_index] = entry
+            write_index += 1
+        else:
+            active.append(entry)
         if after_dead:
             eliminated = True
+    if compact_in_place:
+        del active[write_index:]
     return active, ignored
 
 
@@ -1771,7 +1791,9 @@ def audit_json(path: Path, doc: dict, report: dict, loop_window: int, comp_windo
     player = f"Jogador {player_id}"
     report["players_seen"].add(str(player_id))
     report["entries_read"] += len(doc["entries"])
-    entries, ignored_after_elimination = _active_entries_before_elimination(doc["entries"])
+    entries, ignored_after_elimination = _active_entries_before_elimination(
+        doc["entries"], compact_in_place=True
+    )
     report.setdefault("elimination_filter", {})[player] = {
         "entries_total": len(doc["entries"]),
         "entries_analyzed_while_alive": len(entries),
@@ -1803,7 +1825,7 @@ def audit_json(path: Path, doc: dict, report: dict, loop_window: int, comp_windo
         report.setdefault("session_metadata", {}).setdefault("match_id", document_match_id)
     report["log_files"].append(str(path))
 
-    entries = sorted(entries, key=lambda e: (e.get("sequence_id", 0), e.get("step", 0)))
+    # The active-entry filter already sorted the list in place.
     recent_moves = deque(maxlen=loop_window)
     state_visits = defaultdict(lambda: deque(maxlen=loop_window))
     comp_history = deque(maxlen=comp_window)
