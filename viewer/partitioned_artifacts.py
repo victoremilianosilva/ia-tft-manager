@@ -1171,16 +1171,18 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
                 "parts": indexed_parts,
             })
         elif base.is_file():
-            payload = base.read_bytes()
-            if payload.startswith(b"TFT PLAYER LOG"):
+            with base.open("rb") as stream:
+                prefix = stream.read(64 * 1024)
+            if prefix.startswith(b"TFT PLAYER LOG"):
                 raise ValueError(f"Manifesto .tft ausente para {base.name}")
             try:
-                pointer = json.loads(payload.decode("utf-8"))
+                pointer = json.loads(prefix.decode("utf-8"))
             except (UnicodeDecodeError, json.JSONDecodeError):
                 pointer = {}
             if pointer.get("log_format") == "tft_player_log_partitioned":
                 raise ValueError(f"Manifesto JSON ausente para {base.name}")
-            size_bytes = len(payload)
+            size_bytes = base.stat().st_size
+            digest = _sha256_file(base)
             total_bytes += size_bytes
             total_parts += 1
             artifacts.append({
@@ -1191,12 +1193,12 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
                 "record_count": None,
                 "part_count": 1,
                 "size_bytes": size_bytes,
-                "sha256": _sha256(payload),
+                "sha256": digest,
                 "parts": [{
                     "index": 1,
                     "path": base.name,
                     "size_bytes": size_bytes,
-                    "sha256": _sha256(payload),
+                    "sha256": digest,
                     "record_count": None,
                 }],
             })
@@ -1262,7 +1264,9 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
                 orphaned.append({"artifact": sidecar.name, "path": orphan})
         elif sidecar.is_file():
             try:
-                sidecar_pointer = json.loads(sidecar.read_text(encoding="utf-8"))
+                with sidecar.open("rb") as stream:
+                    sidecar_prefix = stream.read(64 * 1024)
+                sidecar_pointer = json.loads(sidecar_prefix.decode("utf-8"))
             except (OSError, UnicodeDecodeError, json.JSONDecodeError):
                 sidecar_pointer = {}
             if sidecar_pointer.get("log_format") == "tft_raw_jsonl_partitioned":
