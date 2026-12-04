@@ -21,13 +21,15 @@ def _file_sha256(path: Path, chunk_size: int = 1024 * 1024) -> str:
 
 
 def _rss_bytes() -> int | None:
-    """Return current RSS when psutil exists, otherwise the process high-water RSS."""
-    try:
-        import psutil  # type: ignore[import-not-found]
+    """Return process high-water RSS, never a misleading instantaneous sample."""
+    if sys.platform == "win32":
+        try:
+            import psutil  # type: ignore[import-not-found]
 
-        return int(psutil.Process().memory_info().rss)
-    except (ImportError, OSError, AttributeError):
-        pass
+            peak = getattr(psutil.Process().memory_info(), "peak_wset", None)
+            return int(peak) if peak is not None else None
+        except (ImportError, OSError, AttributeError):
+            return None
     try:
         import resource
 
@@ -52,7 +54,7 @@ class AuditResourceMonitor:
             "input_file_count": len(paths),
             "input_bytes": sum(path.stat().st_size for path in paths if path.is_file()),
             "records_processed": None,
-            "rss_before_bytes": _rss_bytes(),
+            "process_peak_rss_before_bytes": _rss_bytes(),
             "_started_at": time.perf_counter(),
         }
         self._stages.append(stage)
@@ -67,7 +69,7 @@ class AuditResourceMonitor:
         if error is not None:
             stage["error"] = f"{type(error).__name__}: {error}"
         stage["duration_seconds"] = round(time.perf_counter() - stage.pop("_started_at"), 6)
-        stage["rss_after_bytes"] = _rss_bytes()
+        stage["process_peak_rss_after_bytes"] = _rss_bytes()
         stage["process_peak_rss_bytes"] = _rss_bytes()
 
     @contextmanager
