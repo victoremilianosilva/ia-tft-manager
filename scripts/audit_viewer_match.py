@@ -3749,9 +3749,12 @@ def _run_main() -> int:
             economic_stage["checkpoint_hit"] = False
         else:
             economic_stage["checkpoint_hit"] = True
-        economic_stage["records_processed"] = economic_controller_audit.get(
-            "decision_context_count", 0
-        )
+            resource_monitor.progress(
+                economic_stage,
+                int(composition_report.get("record_count", 0))
+                + len(evaluator_decision_audit.get("records", [])),
+            )
+        economic_stage["records_processed"] = economic_stage["progress_records"]
     report["economic_controller_decision_audit"] = economic_controller_audit
     report["economic_controller_decision_metrics"] = {
         "schema_version": economic_controller_audit["schema_version"],
@@ -3816,9 +3819,12 @@ def _run_main() -> int:
             strategic_stage["checkpoint_hit"] = False
         else:
             strategic_stage["checkpoint_hit"] = True
-        strategic_stage["records_processed"] = strategic_planner_audit.get(
-            "record_count", 0
-        )
+            resource_monitor.progress(
+                strategic_stage,
+                len(evaluator_decision_audit.get("records", []))
+                + int(composition_report.get("record_count", 0)),
+            )
+        strategic_stage["records_processed"] = strategic_stage["progress_records"]
     report["strategic_planner_decision_audit"] = strategic_planner_audit
     report["strategic_planner_decision_metrics"] = {
         "schema_version": strategic_planner_audit["schema_version"],
