@@ -728,6 +728,30 @@ def test_partitioned_player_json_reader_streams_parts_without_read_bytes(tmp_pat
 
 
 
+
+def test_partitioned_player_json_entries_are_disk_backed_and_replayable(tmp_path):
+    from viewer.partitioned_artifacts import DiskBackedJsonEntries
+
+    base = tmp_path / "player_1_log.json"
+    document = {
+        "match_id": "disk-backed-player-json",
+        "player_id": 0,
+        "entries": [
+            {"step": index, "sequence_id": index, "payload": {"large": "z" * 64}}
+            for index in range(1, 501)
+        ],
+    }
+    write_partitioned_json_document(base, document, max_bytes=4096)
+    loaded = read_partitioned_json_document(base)
+    entries = loaded["entries"]
+
+    assert isinstance(entries, DiskBackedJsonEntries)
+    assert len(entries) == 500
+    assert list(entries) == document["entries"]
+    assert list(entries.iter_sorted()) == document["entries"]
+    entries.close()
+
+
 def test_evaluator_context_loader_is_replayable_without_materializing_records(tmp_path):
     base = tmp_path / "decision_context.jsonl"
     writer = PartitionedJsonlWriter(base, max_bytes=4096, max_records=2)
