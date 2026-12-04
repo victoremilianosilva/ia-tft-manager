@@ -969,11 +969,9 @@ def _board_eval_snapshot_valid(state: dict) -> bool:
 
 def audit_board_quality(entries: list[dict], player: str, report: dict) -> None:
     """Aggregate native positional and structural diagnostics exposed by AuditSnapshot."""
-    actions = [
-        entry for entry in entries
-        if isinstance(entry, dict) and entry.get("event_type") == "action"
-        and isinstance((entry.get("payload") or {}).get("state_after"), dict)
-    ]
+    actions = (entry for entry in _ordered_entries(entries)
+               if isinstance(entry, dict) and entry.get("event_type") == "action"
+               and isinstance((entry.get("payload") or {}).get("state_after"), dict))
     totals = {
         "actions_with_metrics": 0, "positive_quality_delta": 0,
         "negative_quality_delta": 0, "neutral_quality_delta": 0,
