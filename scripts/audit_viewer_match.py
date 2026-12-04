@@ -3212,7 +3212,14 @@ def main() -> int:
                 }
         except (OSError, json.JSONDecodeError):
             report.setdefault("notes", []).append("metadata.json indisponível ou inválido.")
-    audit_session_inputs(tft_files, json_files, report, args.loop_window, args.comp_window)
+    try:
+        from viewer.audit_runtime import AuditResourceMonitor
+    except ImportError:
+        from audit_runtime import AuditResourceMonitor
+    resource_monitor = AuditResourceMonitor()
+    with resource_monitor.measure("player_logs", [*tft_files, *json_files]) as player_stage:
+        audit_session_inputs(tft_files, json_files, report, args.loop_window, args.comp_window)
+        player_stage["records_processed"] = report.get("entries_read", 0)
     unique, seen = [], set()
     for item in report["issues"]:
         key = (item["severity"], item["code"], item["player"], item["round"], item["step"], item["message"])
@@ -3615,6 +3622,7 @@ def main() -> int:
     markdown_documents.clear()
     markdown_documents.update(quality_documents)
 
+    report["resource_metrics"] = resource_monitor.to_dict()
     report_for_json = dict(report)
     _write_json_report(json_path, report_for_json)
 
