@@ -139,7 +139,11 @@ def artifact_checkpoint_inputs(
     inputs = [manifest]
     if base.is_file():
         inputs.insert(0, base)
-    inputs.extend(base.parent / str(part["path"]) for part in parts)
+    part_paths = {base.parent / str(part["path"]) for part in parts}
+    # Include orphaned part files too: adding an unreferenced tail must invalidate
+    # a cached audit so recovery/integrity checks cannot be skipped.
+    part_paths.update(base.parent.glob(f"{base.stem}*.part-*"))
+    inputs.extend(sorted(part_paths, key=lambda path: str(path)))
     return inputs
 
 
