@@ -1060,37 +1060,58 @@ def finalize_partitioned_raw_jsonl(base_path: str | Path, *, max_bytes: int = 2 
     return manifest
 
 
-def read_partitioned_raw_jsonl(base_path: str | Path, *, verify: bool = True) -> bytes:
-    """Reconstruct raw JSONL bytes from verified parts or read a legacy stream."""
+def iter_partitioned_raw_jsonl_lines(
+    base_path: str | Path, *, verify: bool = True
+):
+    """Yield raw JSONL lines from legacy or partitioned artifacts with bounded memory."""
     base = Path(base_path)
     manifest_path = base.with_name(base.name + ".manifest.json")
     if not manifest_path.is_file():
-        raw = base.read_bytes()
-        try:
-            pointer = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            pointer = {}
-        if pointer.get("log_format") == "tft_raw_jsonl_partitioned":
-            raise ValueError(f"Manifesto JSONL bruto ausente: {manifest_path}")
-        return raw
+        with base.open("rb") as stream:
+            prefix = stream.read(64 * 1024)
+            try:
+                pointer = json.loads(prefix.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                pointer = {}
+            if pointer.get("log_format") == "tft_raw_jsonl_partitioned":
+                raise ValueError(f"Manifesto JSONL bruto ausente: {manifest_path}")
+            stream.seek(0)
+            yield from stream
+        return
+
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if manifest.get("schema_version") != 1 or manifest.get("format") != "partitioned_jsonl_raw":
         raise ValueError(f"Manifesto JSONL bruto incompatível: {manifest_path}")
-    payloads, total = [], 0
+    total_records = 0
+    source_digest = hashlib.sha256()
     for expected, part in enumerate(manifest.get("parts", []), 1):
         if int(part.get("index", -1)) != expected:
             raise ValueError("Índice de partes JSONL bruto fora de ordem.")
-        payload = (base.parent / str(part["path"])).read_bytes()
-        if verify and (len(payload) != int(part["size_bytes"]) or _sha256(payload) != part["sha256"]):
+        part_path = base.parent / str(part["path"])
+        if verify and (
+            part_path.stat().st_size != int(part["size_bytes"])
+            or _sha256_file(part_path) != part["sha256"]
+        ):
             raise ValueError(f"Integridade inválida na parte JSONL bruta: {part['path']}")
-        if verify and len(payload.splitlines()) != int(part["record_count"]):
+        part_records = 0
+        with part_path.open("rb") as stream:
+            for line in stream:
+                source_digest.update(line)
+                part_records += 1
+                total_records += 1
+                yield line
+        if verify and part_records != int(part["record_count"]):
             raise ValueError(f"Contagem divergente na parte JSONL bruta: {part['path']}")
-        payloads.append(payload)
-        total += len(payload.splitlines())
-    result = b"".join(payloads)
-    if verify and (total != int(manifest.get("record_count", -1)) or _sha256(result) != manifest.get("source_sha256")):
+    if verify and (
+        total_records != int(manifest.get("record_count", -1))
+        or source_digest.hexdigest() != manifest.get("source_sha256")
+    ):
         raise ValueError("Round-trip divergente no manifesto JSONL bruto.")
-    return result
+
+
+def read_partitioned_raw_jsonl(base_path: str | Path, *, verify: bool = True) -> bytes:
+    """Compatibility wrapper; streaming consumers should use iter_partitioned_raw_jsonl_lines."""
+    return b"".join(iter_partitioned_raw_jsonl_lines(base_path, verify=verify))
 
 
 def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
