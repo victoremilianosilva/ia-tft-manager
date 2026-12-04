@@ -1760,11 +1760,11 @@ def build_action_evaluator_decision_audit(
                 reconciliation["forced_or_fallback_without_context"] += 1
         elif source == "policy":
             reconciliation["policy_actions"] += 1
-            if key not in context_key_counts:
+            if not has_context_identity(key):
                 reconciliation["policy_action_without_context"] += 1
         else:
             reconciliation["action_source_unavailable"] += 1
-            if key not in context_key_counts:
+            if not has_context_identity(key):
                 reconciliation["action_without_context_source_unknown"] += 1
     return {
         "schema_version": 1,
