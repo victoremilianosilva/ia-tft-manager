@@ -677,8 +677,21 @@ def read_partitioned_json_document(
     base = Path(base_path)
     manifest_path = _json_document_manifest_path(base)
     if not manifest_path.is_file():
-        document = json.loads(base.read_text(encoding="utf-8-sig"))
-        if not isinstance(document, dict) or not isinstance(document.get("entries"), list):
+        # Legacy single-file player documents must use the same bounded-memory
+        # path as partitioned documents. Only the entries array is spilled to
+        # SQLite; document metadata remains a small in-memory object.
+        try:
+            from viewer.audit_runtime import _load_json_streaming
+        except ImportError:
+            from audit_runtime import _load_json_streaming
+        document = _load_json_streaming(
+            base,
+            {("entries",): DiskBackedJsonEntries},
+            encoding="utf-8-sig",
+        )
+        if not isinstance(document, dict) or not isinstance(
+            document.get("entries"), DiskBackedJsonEntries
+        ):
             raise ValueError(f"Log JSON não reconhecido: {base}")
         return document
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
