@@ -3297,6 +3297,9 @@ def _run_main() -> int:
             player_input_paths,
             snapshot,
         )
+        resource_monitor.progress(
+            player_stage, report.get("entries_read", 0)
+        )
 
     with resource_monitor.measure("player_logs", player_input_paths) as player_stage:
         cached_player_report = checkpoint_store.load_json(player_checkpoint_stage, player_input_paths)
@@ -3319,6 +3322,9 @@ def _run_main() -> int:
                     report.update(partial)
                     report["players_seen"] = set(report.get("players_seen", []))
                     resume_after = completed
+                    resource_monitor.progress(
+                        player_stage, report.get("entries_read", 0)
+                    )
                     break
             audit_session_inputs(
                 tft_files,
