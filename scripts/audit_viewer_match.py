@@ -2002,7 +2002,8 @@ def audit_text(path: Path, report: dict, max_actions: int | None = None) -> None
     """
     try:
         from viewer.partitioned_artifacts import (
-            find_orphaned_partition_files, iter_partitioned_text_lines,
+            DiskBackedJsonEntries, find_orphaned_partition_files,
+            iter_partitioned_text_lines,
         )
         log_lines = iter_partitioned_text_lines(path)
         orphaned_parts = find_orphaned_partition_files(path)
@@ -2033,11 +2034,15 @@ def audit_text(path: Path, report: dict, max_actions: int | None = None) -> None
     direction_line = re.compile(r"COMP DIRECTION:\s*(?P<direction>[^|]+)\|\s*FOCUS:\s*(?P<focus>[^|]+)\|\s*LOCK:\s*(?P<lock>[^|]+)\|\s*STRENGTH:\s*(?P<strength>[\d.]+)", re.I)
     metrics = {
         "player": player, "actions": 0, "action_counts": {}, "reward_by_action": {},
-        "strategy_action_counts": {}, "gold_observations": [], "rounds": [],
-        "composition_changes": 0, "composition_change_events": [],
+        "strategy_action_counts": {},
+        "gold_observations": DiskBackedJsonEntries(),
+        "rounds": DiskBackedJsonEntries(),
+        "composition_changes": 0,
+        "composition_change_events": DiskBackedJsonEntries(),
         "position_warnings": Counter(), "item_snapshots": 0, "item_nonempty_snapshots": 0,
         "shop_snapshots": 0, "shop_offers": 0, "buy_costs": 0,
-        "strategies_seen": Counter(), "action_rewards": [], "timeline": [],
+        "strategies_seen": Counter(), "reward_sum": 0.0,
+        "timeline": DiskBackedJsonEntries(),
     }
     current_round = "?"
     current_event = None
@@ -2118,7 +2123,7 @@ def audit_text(path: Path, report: dict, max_actions: int | None = None) -> None
             bucket["sum"] += reward
             bucket["positive"] += int(reward > 0)
             bucket["negative"] += int(reward < 0)
-            metrics["action_rewards"].append(reward)
+            metrics["reward_sum"] += reward
             board_section = item_section = shop_section = False
             continue
 
@@ -2190,27 +2195,37 @@ def audit_text(path: Path, report: dict, max_actions: int | None = None) -> None
                       {k: action.get(k) for k in ("action", "strategy", "strategy_reason", "gold_after", "comp_direction", "comp_focus", "reward", "raw_action")})
     for action, bucket in metrics["reward_by_action"].items():
         bucket["mean"] = round(bucket["sum"] / bucket["count"], 5) if bucket["count"] else 0.0
-    metrics["mean_reward"] = round(sum(metrics["action_rewards"]) / len(metrics["action_rewards"]), 5) if metrics["action_rewards"] else 0.0
+    metrics["mean_reward"] = round(
+        metrics["reward_sum"] / metrics["actions"], 5
+    ) if metrics["actions"] else 0.0
+    metrics.pop("reward_sum", None)
     metrics["strategies_seen"] = dict(metrics["strategies_seen"])
     metrics["position_warnings"] = dict(metrics["position_warnings"])
-    metrics.pop("action_rewards", None)
-    report.setdefault("text_log_metrics", {})[player] = metrics
     report.setdefault("decision_timeline", []).extend(metrics["timeline"])
-    # Corroborate movement oscillations. Text labels are not unit identity; these
-    # remain candidates, never confirmed unit-level cycles.
-    moves = []
+    # Corroborate movement oscillations with a fixed-size sliding window.
+    # Text labels are not unit identity; these remain review candidates.
+    moves = deque(maxlen=4)
     for event in metrics["timeline"]:
         if event["action"] not in ("MOVE_BENCH", "MOVE_BOARD"):
             continue
         mm = MOVE_RE.search(event["raw_action"] + " | Rew: " + str(event["reward"]))
-        if mm:
-            moves.append((event["line"], event["round"], mm.group(1), mm.group(2).strip(), mm.group(3).strip(), event["reward"], event["raw_action"]))
-    for i in range(len(moves) - 3):
-        a, b, c, d = moves[i:i + 4]
-        if (a[2:5] == c[2:5] and b[2:5] == d[2:5] and a[2:5] != b[2:5]):
-            add_issue(report, "HIGH", "TEXT_MOVE_OSCILLATION", player, d[1], d[0],
-                      "Possível alternância de duas unidades; confirme identidade/estado nos snapshots estruturados.",
-                      [a[6], b[6], c[6], d[6]])
+        if not mm:
+            continue
+        moves.append((
+            event["line"], event["round"], mm.group(1), mm.group(2).strip(),
+            mm.group(3).strip(), event["reward"], event["raw_action"],
+        ))
+        if len(moves) == 4:
+            a, b, c, d = moves
+            if (a[2:5] == c[2:5] and b[2:5] == d[2:5] and a[2:5] != b[2:5]):
+                add_issue(report, "HIGH", "TEXT_MOVE_OSCILLATION", player, d[1], d[0],
+                          "Possível alternância de duas unidades; confirme identidade/estado nos snapshots estruturados.",
+                          [a[6], b[6], c[6], d[6]])
+    # The canonical text timeline is persisted separately below; do not retain
+    # a second nested copy inside per-player metrics.
+    metrics["timeline"].close()
+    metrics.pop("timeline", None)
+    report.setdefault("text_log_metrics", {})[player] = metrics
 
 
 def markdown_report(report: dict) -> str:
