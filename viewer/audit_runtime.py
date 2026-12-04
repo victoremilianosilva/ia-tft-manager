@@ -394,7 +394,11 @@ class AuditCheckpointStore:
         return checkpoint_path
 
     def load_json(
-        self, stage: str, inputs: Iterable[str | Path]
+        self,
+        stage: str,
+        inputs: Iterable[str | Path],
+        *,
+        disk_backed_arrays: dict[tuple[str, ...], Callable[[], Any]] | None = None,
     ) -> dict[str, Any] | None:
         checkpoint_path = self._checkpoint_path(stage)
         if not checkpoint_path.is_file():
@@ -418,10 +422,13 @@ class AuditCheckpointStore:
                 or _file_sha256(output_path) != checkpoint["output_sha256"]
             ):
                 return None
-            # json.load reads incrementally from the file object and avoids a
-            # second, full-size Python string created by Path.read_text().
-            with output_path.open("r", encoding="utf-8") as stream:
-                output = json.load(stream)
+            if disk_backed_arrays:
+                output = _load_json_streaming(output_path, disk_backed_arrays)
+            else:
+                # json.load avoids a second, full-size Python string created by
+                # Path.read_text() for ordinary checkpoint documents.
+                with output_path.open("r", encoding="utf-8") as stream:
+                    output = json.load(stream)
             return output if isinstance(output, dict) else None
         except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
             return None
