@@ -3252,7 +3252,7 @@ def main() -> int:
         args.max_memory_mb * 1024 * 1024 if args.max_memory_mb is not None else None
     )
     resource_monitor = AuditResourceMonitor(max_memory_bytes=memory_budget_bytes)
-    checkpoint_store = AuditCheckpointStore(args.checkpoint_dir or (default_out / ".checkpoints"))
+    checkpoint_store = AuditCheckpointStore(args.checkpoint_dir or ((args.out_dir or default_out) / ".checkpoints"))
     player_input_paths = []
     for artifact_path in [*tft_files, *json_files]:
         player_input_paths.extend(artifact_checkpoint_inputs(artifact_path))
