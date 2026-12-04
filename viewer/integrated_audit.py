@@ -108,7 +108,11 @@ class _DiskBackedAuditGroups:
     """
 
     def __init__(
-        self, cache_size: int = 64, database_path: str | Path | None = None
+        self,
+        cache_size: int = 64,
+        database_path: str | Path | None = None,
+        *,
+        delete_database_on_close: bool = False,
     ) -> None:
         from collections import OrderedDict
         import tempfile
@@ -121,6 +125,8 @@ class _DiskBackedAuditGroups:
         else:
             resolved_database = Path(database_path)
             resolved_database.parent.mkdir(parents=True, exist_ok=True)
+        self._database_path = resolved_database
+        self._delete_database_on_close = bool(delete_database_on_close)
         self._connection = sqlite3.connect(str(resolved_database))
         self._connection.execute("PRAGMA temp_store=FILE")
         self._connection.execute(
@@ -288,6 +294,11 @@ class _DiskBackedAuditGroups:
         if connection is not None:
             connection.close()
             self._connection = None
+        if getattr(self, "_delete_database_on_close", False):
+            database_path = getattr(self, "_database_path", None)
+            if database_path is not None:
+                for suffix in ("", "-wal", "-shm"):
+                    Path(str(database_path) + suffix).unlink(missing_ok=True)
         temporary = getattr(self, "_temporary", None)
         if temporary is not None:
             temporary.cleanup()
@@ -621,7 +632,10 @@ def build_integrated_audit_index(
             for path in (checkpoint.work_groups_path, checkpoint.work_sequences_path):
                 for suffix in ("", "-wal", "-shm"):
                     Path(str(path) + suffix).unlink(missing_ok=True)
-        groups = _DiskBackedAuditGroups(database_path=checkpoint.work_groups_path)
+        groups = _DiskBackedAuditGroups(
+            database_path=checkpoint.work_groups_path,
+            delete_database_on_close=True,
+        )
         sequence_db = sqlite3.connect(str(checkpoint.work_sequences_path))
     else:
         groups = _DiskBackedAuditGroups()
