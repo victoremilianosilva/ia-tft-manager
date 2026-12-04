@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 
+import numpy as np
+
 from viewer.partitioned_artifacts import (
     validate_session_artifact_manifest,
     write_session_artifact_manifest,
@@ -134,3 +136,47 @@ def test_close_persists_shadow_sidecars_before_writing_root_manifest(tmp_path, m
     names = {artifact["name"] for artifact in manifest["artifacts"]}
     assert "composition_diagnostics.jsonl" in names
     assert manifest["record_count"] == 2
+
+
+
+def test_snapshot_for_event_normalizes_nested_native_numpy_arrays():
+    session = ViewerSession()
+    session.public_state = {
+        "round": 3,
+        "stage": 2,
+        "finished": False,
+        "ranking": np.asarray([1, 2], dtype=np.int64),
+        "players": [
+            {"player_id": 0, "features": np.asarray([0.25, 0.75], dtype=np.float32)}
+        ],
+    }
+    session.audit_snapshot = {
+        "players": [
+            {"player_id": 0, "action_mask": np.asarray([[True, False]], dtype=np.bool_)}
+        ]
+    }
+
+    snapshot = session._snapshot_for_event()
+
+    assert snapshot["ranking"] == [1, 2]
+    assert snapshot["players"][0]["features"] == [0.25, 0.75]
+    assert snapshot["audit_players"][0]["action_mask"] == [[True, False]]
+    json.dumps(snapshot)
+
+
+def test_termination_fallback_normalizes_nested_native_numpy_arrays(tmp_path, monkeypatch):
+    session, _ = _session_with_metadata(tmp_path, monkeypatch)
+    session.public_state["players"][1]["native_values"] = np.asarray([4, 5], dtype=np.int64)
+    session.audit_snapshot = {
+        "players": [{"player_id": 1, "native_mask": np.asarray([True, False])}]
+    }
+
+    def unavailable_snapshot():
+        raise RuntimeError("native snapshot unavailable")
+
+    session._snapshot_for_event = unavailable_snapshot
+    session._record_termination("failed", "step_error", RuntimeError("step failed"))
+
+    metadata = json.loads(session._metadata_path.read_text(encoding="utf-8"))
+    assert metadata["last_state"]["public_state"]["players"][1]["native_values"] == [4, 5]
+    assert metadata["last_state"]["audit_snapshot"]["players"][0]["native_mask"] == [True, False]
