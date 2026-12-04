@@ -7,7 +7,8 @@ from viewer.partitioned_artifacts import finalize_partitioned_raw_jsonl
 from viewer.strategic_direction_pivot_audit import (
     audit_direction_pivot_records,
     format_direction_pivot_audit,
-    load_direction_pivot_jsonl,\n    iter_direction_pivot_jsonl,
+    load_direction_pivot_jsonl,
+    iter_direction_pivot_jsonl,
 )
 
 
