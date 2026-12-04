@@ -190,10 +190,6 @@ class UnifiedAuditRegressionTests(unittest.TestCase):
         self.assertIn("Economic posture context matched: **1**", documents["audit_buy_xp.md"])
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
-
-
 class AuditReportHandoffTests(unittest.TestCase):
     def test_empty_report_is_reported_with_subprocess_diagnostics(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -254,3 +250,7 @@ class AuditReportHandoffTests(unittest.TestCase):
 
             self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"previous": True})
             self.assertEqual(list(Path(temp).glob(".audit_report.json.*.tmp")), [])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
