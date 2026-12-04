@@ -40,7 +40,19 @@ def _iterencode_json_document(value: Any, encoder: json.JSONEncoder):
             if not first:
                 yield ","
             first = False
-            yield encoder.encode(key)
+            if isinstance(key, str):
+                json_key = key
+            elif key is None:
+                json_key = "null"
+            elif key is True:
+                json_key = "true"
+            elif key is False:
+                json_key = "false"
+            elif isinstance(key, (int, float)):
+                json_key = str(key)
+            else:
+                raise TypeError(f"unsupported JSON object key: {type(key).__name__}")
+            yield encoder.encode(json_key)
             yield ":"
             yield from _iterencode_json_document(value[key], encoder)
         yield "}"
