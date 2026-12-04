@@ -3357,6 +3357,12 @@ def _run_main() -> int:
         ("text_decision_timeline",): DiskBackedJsonEntries,
         ("issues",): DiskBackedJsonEntries,
     }
+    for text_path in tft_files:
+        text_player = f"Jogador {_player_log_key(text_path)}"
+        for field in ("gold_observations", "rounds", "composition_change_events"):
+            player_timeline_factories[
+                ("text_log_metrics", text_player, field)
+            ] = DiskBackedJsonEntries
     integrated_checkpoint_stage = f"integrated_correlation_v1_loop{args.loop_window}_comp{args.comp_window}"
     player_checkpoint_hit = False
     standalone_json_files = [
