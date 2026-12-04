@@ -572,9 +572,10 @@ def build_integrated_audit_index(
     match_id: str | None = None,
     session_metadata: dict | None = None,
     progress_callback=None,
+    checkpoint_dir: str | Path | None = None,
+    checkpoint_inputs: Iterable[str | Path] = (),
 ) -> dict:
-    """Correlate only by explicit session/player/round identity; never infer missing data."""
-    errors = list(composition_errors or [])
+    """Correlate by explicit identity, resuming safely at stream boundaries."""
     metadata = session_metadata if isinstance(session_metadata, dict) else {}
     termination_status = metadata.get("termination_status", "unknown")
     if termination_status not in {"unknown", "running", "completed", "interrupted", "failed"}:
@@ -588,8 +589,63 @@ def build_integrated_audit_index(
         "last_step": metadata.get("last_step"),
         "alive_player_ids": metadata.get("alive_player_ids"),
     }
-    groups = _DiskBackedAuditGroups()
-    processed_records = 0
+
+    checkpoint = (
+        _IntegratedCorrelationCheckpoint(checkpoint_dir, checkpoint_inputs)
+        if checkpoint_dir is not None else None
+    )
+    restored_state = checkpoint.restore() if checkpoint is not None else None
+    if restored_state is not None and restored_state.get("match_id") != match_id:
+        restored_state = None
+    if checkpoint is not None:
+        if restored_state is None:
+            for path in (checkpoint.work_groups_path, checkpoint.work_sequences_path):
+                for suffix in ("", "-wal", "-shm"):
+                    Path(str(path) + suffix).unlink(missing_ok=True)
+        groups = _DiskBackedAuditGroups(database_path=checkpoint.work_groups_path)
+        sequence_db = sqlite3.connect(str(checkpoint.work_sequences_path))
+    else:
+        groups = _DiskBackedAuditGroups()
+        sequence_db = sqlite3.connect("")
+    sequence_db.execute("PRAGMA temp_store=FILE")
+    sequence_db.execute(
+        "CREATE TABLE IF NOT EXISTS global_sequences (match_id TEXT NOT NULL, sequence INTEGER NOT NULL, "
+        "PRIMARY KEY (match_id, sequence)) WITHOUT ROWID"
+    )
+    sequence_db.execute(
+        "CREATE TABLE IF NOT EXISTS seen_payloads (namespace TEXT NOT NULL, match_id TEXT NOT NULL, "
+        "player_id INTEGER NOT NULL, sequence INTEGER NOT NULL, digest TEXT NOT NULL, "
+        "PRIMARY KEY (namespace, match_id, player_id, sequence)) WITHOUT ROWID"
+    )
+
+    state = restored_state or {}
+    errors = list(state.get("errors", composition_errors or []))
+    processed_records = int(state.get("processed_records", 0))
+    phase_next = str(state.get("phase_next", "decision"))
+    producer_counts: Counter[str] = Counter(state.get("producer_counts", {}))
+    legacy_action_evaluator_active = bool(state.get("legacy_action_evaluator_active", False))
+    missing_envelope = list(state.get("missing_envelope", []))
+    missing_envelope_count = int(state.get("missing_envelope_count", 0))
+    bridge_identity_mismatches = list(state.get("bridge_identity_mismatches", []))
+    bridge_identity_mismatch_count = int(state.get("bridge_identity_mismatch_count", 0))
+    duplicate_sequences = list(state.get("duplicate_sequences", []))
+    player_sequence_conflicts = list(state.get("player_sequence_conflicts", []))
+    player_sequence_conflict_count = int(state.get("player_sequence_conflict_count", 0))
+    composition_sequence_conflicts = list(state.get("composition_sequence_conflicts", []))
+    composition_sequence_conflict_count = int(state.get("composition_sequence_conflict_count", 0))
+    out_of_order_sequences = list(state.get("out_of_order_sequences", []))
+    out_of_order_sequence_count = int(state.get("out_of_order_sequence_count", 0))
+    last_sequence_by_player = {
+        (item[0], int(item[1])): int(item[2])
+        for item in state.get("last_sequence_by_player", [])
+    }
+    player_duplicate_count = int(state.get("player_duplicate_count", 0))
+    duplicate_comp_count = int(state.get("duplicate_comp_count", 0))
+    evaluator_comparison_count = int(state.get("evaluator_comparison_count", 0))
+    evaluator_divergence_count = int(state.get("evaluator_divergence_count", 0))
+    incompatible_schemas = list(state.get("incompatible_schemas", []))
+    incompatible_schema_count = int(state.get("incompatible_schema_count", 0))
+    legacy_schema_count = int(state.get("legacy_schema_count", 0))
 
     def report_progress() -> None:
         nonlocal processed_records
@@ -597,31 +653,47 @@ def build_integrated_audit_index(
         if callable(progress_callback):
             progress_callback(processed_records)
 
-    producer_counts: Counter[str] = Counter()
-    legacy_action_evaluator_active = False
-    missing_envelope = []
-    missing_envelope_count = 0
-    bridge_identity_mismatches = []
-    bridge_identity_mismatch_count = 0
-    duplicate_sequences = []
-    player_sequence_conflicts = []
-    player_sequence_conflict_count = 0
-    composition_sequence_conflicts = []
-    composition_sequence_conflict_count = 0
-    out_of_order_sequences = []
-    out_of_order_sequence_count = 0
-    last_sequence_by_player: dict[tuple[str | None, int], int] = {}
-    sequence_db = sqlite3.connect("")
-    sequence_db.execute("PRAGMA temp_store=FILE")
-    sequence_db.execute(
-        "CREATE TABLE global_sequences (match_id TEXT NOT NULL, sequence INTEGER NOT NULL, "
-        "PRIMARY KEY (match_id, sequence)) WITHOUT ROWID"
-    )
-    sequence_db.execute(
-        "CREATE TABLE seen_payloads (namespace TEXT NOT NULL, match_id TEXT NOT NULL, "
-        "player_id INTEGER NOT NULL, sequence INTEGER NOT NULL, digest TEXT NOT NULL, "
-        "PRIMARY KEY (namespace, match_id, player_id, sequence)) WITHOUT ROWID"
-    )
+    def save_phase_checkpoint(next_phase: str) -> None:
+        if checkpoint is None:
+            return
+        groups._flush_all()
+        sequence_db.commit()
+        checkpoint_state = {
+            "match_id": match_id,
+            "termination": termination,
+            "errors": errors,
+            "processed_records": processed_records,
+            "producer_counts": dict(producer_counts),
+            "legacy_action_evaluator_active": legacy_action_evaluator_active,
+            "missing_envelope": missing_envelope,
+            "missing_envelope_count": missing_envelope_count,
+            "bridge_identity_mismatches": bridge_identity_mismatches,
+            "bridge_identity_mismatch_count": bridge_identity_mismatch_count,
+            "duplicate_sequences": duplicate_sequences,
+            "player_sequence_conflicts": player_sequence_conflicts,
+            "player_sequence_conflict_count": player_sequence_conflict_count,
+            "composition_sequence_conflicts": composition_sequence_conflicts,
+            "composition_sequence_conflict_count": composition_sequence_conflict_count,
+            "out_of_order_sequences": out_of_order_sequences,
+            "out_of_order_sequence_count": out_of_order_sequence_count,
+            "last_sequence_by_player": [
+                [key[0], key[1], value]
+                for key, value in last_sequence_by_player.items()
+            ],
+            "player_duplicate_count": player_duplicate_count,
+            "duplicate_comp_count": duplicate_comp_count,
+            "evaluator_comparison_count": evaluator_comparison_count,
+            "evaluator_divergence_count": evaluator_divergence_count,
+            "incompatible_schemas": incompatible_schemas,
+            "incompatible_schema_count": incompatible_schema_count,
+            "legacy_schema_count": legacy_schema_count,
+        }
+        checkpoint.save(
+            groups._connection, sequence_db, checkpoint_state, phase_next=next_phase
+        )
+
+    if restored_state is not None and callable(progress_callback):
+        progress_callback(processed_records)
 
     def payload_seen(namespace: str, source_match: Any, pid: int, sequence: int, payload: dict):
         encoded = json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")
