@@ -733,14 +733,6 @@ def build_integrated_audit_index(
             return False, False
         return True, previous[0] == digest
 
-    player_duplicate_count = 0
-    duplicate_comp_count = 0
-    evaluator_comparison_count = 0
-    evaluator_divergence_count = 0
-    incompatible_schemas = []
-    incompatible_schema_count = 0
-    legacy_schema_count = 0
-
     def group_for(pid: int, rnd: int, source_match: str | None = None) -> dict:
         resolved_match = source_match if source_match is not None else match_id
         key = (resolved_match, pid, rnd)
