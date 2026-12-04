@@ -3428,6 +3428,10 @@ def main() -> int:
             format_strategic_planner_decision_audit,
         )
     session_match_id = (report.get("session_metadata") or {}).get("match_id")
+    context_manifest_path = session_root / "decision_context.manifest.json"
+    context_inputs = artifact_checkpoint_inputs(
+        session_root / "decision_context.jsonl", context_manifest_path
+    )
     integrated_stage = resource_monitor.start(
         "integrated_correlation",
         [*composition_checkpoint_inputs, *context_inputs],
@@ -3465,10 +3469,6 @@ def main() -> int:
     # The consolidated report now includes the exact per-decision evaluator
     # comparison and reconciliation; the index remains in structured JSON too.
 
-    context_manifest_path = session_root / "decision_context.manifest.json"
-    context_inputs = artifact_checkpoint_inputs(
-        session_root / "decision_context.jsonl", context_manifest_path
-    )
     context_stage = resource_monitor.start("decision_context_audit", context_inputs)
     cached_context_audit = checkpoint_store.load_json("decision_context_audit", context_inputs)
     if cached_context_audit is not None:
