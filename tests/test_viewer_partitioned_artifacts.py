@@ -942,3 +942,26 @@ def test_audit_resource_monitor_aborts_when_peak_rss_exceeds_budget(tmp_path, mo
     assert metrics["memory_budget_bytes"] == 1024
     assert metrics["stages"][0]["status"] == "incomplete"
     assert metrics["stages"][0]["memory_budget_exceeded"] is True
+
+
+
+def test_artifact_checkpoint_fingerprints_manifest_and_all_parts(tmp_path):
+    from viewer.audit_runtime import AuditCheckpointStore, artifact_checkpoint_inputs
+
+    base = tmp_path / "composition_diagnostics.jsonl"
+    manifest = base.with_name(base.name + ".manifest.json")
+    part = tmp_path / "composition_diagnostics.part-0001.jsonl"
+    base.write_text('{"log_format":"tft_raw_jsonl_partitioned"}', encoding="utf-8")
+    part.write_text('{"diagnostics":{}}\n', encoding="utf-8")
+    manifest.write_text(
+        json.dumps({"parts": [{"path": part.name}]}), encoding="utf-8"
+    )
+    inputs = artifact_checkpoint_inputs(base)
+    assert set(inputs) == {base, manifest, part}
+
+    store = AuditCheckpointStore(tmp_path / "checkpoints")
+    store.save_json("composition", inputs, {"records": 1})
+    assert store.load_json("composition", inputs) == {"records": 1}
+
+    part.write_text('{"diagnostics":{"changed":true}}\n', encoding="utf-8")
+    assert store.load_json("composition", artifact_checkpoint_inputs(base)) is None
