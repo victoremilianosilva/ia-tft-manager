@@ -516,6 +516,11 @@ def test_action_evaluator_audit_uses_episode_id_as_native_engine_identity():
         "decision_sequence": 90,
         "composition_id": "comp-a",
         "composition_version": 2,
+        "evaluator_input_delivery": {
+            "status": "delivered",
+            "recommendation_output_passed_to_policy": False,
+        },
+        "policy_input": {"semantic_state": {"contract_id": "tft.ppo.semantic-native-state.v8"}},
         "shadow_evaluator_at_decision": {
             "status": "available",
             "diagnostic_identity": {
@@ -546,6 +551,8 @@ def test_action_evaluator_audit_uses_episode_id_as_native_engine_identity():
     assert audit["matched_action_count"] == 1
     assert audit["records"][0]["action_match_status"] == "matched"
     assert audit["identity_mismatch_count"] == 0
+    assert audit["evaluator_input_delivery_counts"] == {"delivered": 1}
+    assert audit["recommendation_output_leak_count"] == 0
 
 
 def test_action_evaluator_audit_keeps_missing_context_and_ambiguous_actions_unavailable():
