@@ -116,6 +116,14 @@ def positions(state: dict) -> dict:
     return result
 
 
+def _ordered_entries(entries):
+    """Use disk-backed ordering when available; retain legacy list semantics."""
+    iterator = getattr(entries, "iter_sorted", None)
+    if callable(iterator):
+        return iterator()
+    return sorted(entries, key=lambda e: (e.get("sequence_id", 0), e.get("step", 0)))
+
+
 def read_json(path: Path):
     manifest_path = path.with_name(path.name + ".manifest.json")
     partitioned = manifest_path.is_file()
@@ -141,7 +149,7 @@ def read_json(path: Path):
             raise ValueError(f"Log JSON particionado íntegro não pôde ser validado: {path}: {exc}") from exc
         print(f"[WARN] Falha lendo {path}: {exc}", file=sys.stderr)
         return None
-    if not isinstance(data, dict) or not isinstance(data.get("entries"), list):
+    if not isinstance(data, dict) or not hasattr(data.get("entries"), "__iter__") or not hasattr(data.get("entries"), "__len__"):
         print(f"[WARN] Formato não reconhecido em {path}", file=sys.stderr)
         return None
     return data
@@ -235,7 +243,7 @@ def _sale_funds_next_action(actions: list[tuple], sale_index: int, sale_round: s
 def audit_purchase_sequences(entries: list[dict], player: str, report: dict) -> None:
     """Correlate buys/sells and count comp-core sales only after the comp decision."""
     actions = []
-    for entry in sorted(entries, key=lambda e: (e.get("sequence_id", 0), e.get("step", 0))):
+    for entry in _ordered_entries(entries):
         if not isinstance(entry, dict) or entry.get("event_type") not in ("action", "round_finished"):
             continue
         payload = entry.get("payload") or {}
@@ -711,11 +719,8 @@ def audit_economic_actions(entries: list[dict], player: str, report: dict) -> No
 
 def audit_xp_stabilization_opportunities(entries: list[dict], player: str, report: dict) -> None:
     """Surface XP/stabilization decision windows without assuming an action was mandatory."""
-    ordered = sorted(
-        (entry for entry in entries if isinstance(entry, dict)
-         and entry.get("event_type") == "action"),
-        key=lambda e: (e.get("sequence_id", 0), e.get("step", 0)),
-    )
+    ordered = (entry for entry in _ordered_entries(entries)
+               if isinstance(entry, dict) and entry.get("event_type") == "action")
     xp_buys = []
     review_windows = []
     for index, entry in enumerate(ordered):
@@ -788,7 +793,7 @@ def audit_strategic_planner_diagnostics(entries: list[dict], player: str, report
     reason_counts = Counter()
     generation_reasons = Counter()
     rejection_totals = Counter()
-    for entry in sorted(entries, key=lambda e: (e.get("sequence_id", 0), e.get("step", 0))):
+    for entry in _ordered_entries(entries):
         if not isinstance(entry, dict) or entry.get("event_type") not in (
             "match_started", "action", "round_finished"
         ):
@@ -860,7 +865,7 @@ def audit_composition_direction_changes(entries: list[dict], player: str, report
             "it is a review signal, not proof that the strategic transition was wrong."
         ),
     }
-    for entry in sorted(entries, key=lambda e: (e.get("sequence_id", 0), e.get("step", 0))):
+    for entry in _ordered_entries(entries):
         if not isinstance(entry, dict) or entry.get("event_type") != "action":
             continue
         payload = entry.get("payload") or {}
@@ -1199,11 +1204,8 @@ def audit_item_state(entries: list[dict], player: str, report: dict) -> None:
                     result.append(item_id)
         return result
 
-    ordered = sorted(
-        (entry for entry in entries if isinstance(entry, dict)
-         and entry.get("event_type") in ("action", "round_finished")),
-        key=lambda e: (e.get("sequence_id", 0), e.get("step", 0)),
-    )
+    ordered = (entry for entry in _ordered_entries(entries)
+               if isinstance(entry, dict) and entry.get("event_type") in ("action", "round_finished"))
     for entry in ordered:
         payload = entry.get("payload") or {}
         state = payload.get("state_after") or {}
@@ -1328,12 +1330,9 @@ def audit_item_state(entries: list[dict], player: str, report: dict) -> None:
 
 def audit_team_progression(entries: list[dict], player: str, report: dict) -> None:
     """Track separate board strength, bench potential, upgrades, synergies and economy by stage."""
-    actions = sorted(
-        (entry for entry in entries if isinstance(entry, dict)
-         and entry.get("event_type") in ("action", "round_finished")
-         and isinstance((entry.get("payload") or {}).get("state_after"), dict)),
-        key=lambda e: (e.get("sequence_id", 0), e.get("step", 0)),
-    )
+    actions = (entry for entry in _ordered_entries(entries)
+               if isinstance(entry, dict) and entry.get("event_type") in ("action", "round_finished")
+               and isinstance((entry.get("payload") or {}).get("state_after"), dict))
     stages = {}
     purchase_classes = Counter()
     purchase_records = []
@@ -1524,7 +1523,7 @@ def audit_positioning_and_composition(entries: list[dict], player: str, report: 
     emitted_positions = set()
     missing_counts: Counter = Counter()
     missing_reported = set()
-    for entry in sorted(entries, key=lambda e: (e.get("sequence_id", 0), e.get("step", 0))):
+    for entry in _ordered_entries(entries):
         if not isinstance(entry, dict) or entry.get("event_type") not in ("action", "round_finished", "match_started"):
             continue
         payload = entry.get("payload") or {}
@@ -1645,7 +1644,7 @@ def audit_decision_context(entries: list[dict], player: str, report: dict) -> No
         "decision_state_missing": 0, "reward_channels_complete": 0,
         "reward_channels_partial": 0, "by_strategy_action": {}, "by_action": {},
         "by_strategy": {}, "unit_identity_observations": 0, "unit_additions": 0, "unit_removals": 0})
-    for entry in sorted(entries, key=lambda e: (e.get("sequence_id", 0), e.get("step", 0))):
+    for entry in _ordered_entries(entries):
         if not isinstance(entry, dict):
             continue
         p = entry.get("payload") or {}
@@ -1747,6 +1746,28 @@ def _active_entries_before_elimination(
     Its terminal state is not used as a living-player final economy snapshot.
     In-place compaction avoids retaining a second full list of large event payloads.
     """
+    if callable(getattr(entries, "iter_sorted", None)):
+        from viewer.partitioned_artifacts import DiskBackedJsonEntries
+        active = DiskBackedJsonEntries()
+        eliminated = False
+        ignored = 0
+        for entry in entries.iter_sorted():
+            if not isinstance(entry, dict):
+                continue
+            before, after = get_state(entry, "state_before"), get_state(entry, "state_after")
+            context = (entry.get("payload") or {}).get("decision_context") or {}
+            before_alive = before.get("alive", context.get("alive"))
+            before_dead = before_alive is False or bool(before.get("eliminated"))
+            after_dead = after.get("alive") is False or bool(after.get("eliminated"))
+            if eliminated or before_dead:
+                ignored += 1
+                eliminated = True
+                continue
+            active.append(entry)
+            if after_dead:
+                eliminated = True
+        entries.close()
+        return active, ignored
     ordered = entries if compact_in_place and isinstance(entries, list) else sorted(
         entries, key=lambda e: (e.get("sequence_id", 0), e.get("step", 0))
     )
@@ -1795,6 +1816,7 @@ def audit_json(path: Path, doc: dict, report: dict, loop_window: int, comp_windo
     entries, ignored_after_elimination = _active_entries_before_elimination(
         doc["entries"], compact_in_place=True
     )
+    doc["entries"] = entries
     report.setdefault("elimination_filter", {})[player] = {
         "entries_total": entries_total,
         "entries_analyzed_while_alive": len(entries),
