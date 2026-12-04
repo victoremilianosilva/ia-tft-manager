@@ -504,6 +504,49 @@ def test_action_evaluator_audit_joins_only_exact_native_player_sequence_identity
     assert "accepted: identity_and_mask_valid" in markdown
 
 
+
+def test_action_evaluator_audit_uses_episode_id_as_native_engine_identity():
+    context = {
+        "match_id": "viewer-session",
+        "episode_id": 42,
+        "player_id": 0,
+        "round": 3,
+        "player_decision_sequence": 9,
+        "decision_sequence": 90,
+        "composition_id": "comp-a",
+        "composition_version": 2,
+        "shadow_evaluator_at_decision": {
+            "status": "available",
+            "diagnostic_identity": {
+                "engine_match_id": 42, "player_id": 0, "round": 3,
+                "sequence": 9, "composition_id": "comp-a",
+                "composition_version": 2,
+            },
+            "evaluator_identity": {
+                "match_id": 42, "player_id": 0, "round": 3,
+                "sequence": 9, "composition_id": "comp-a",
+                "composition_version": 2,
+            },
+            "contextual_evaluator": {"recommended_action": "BUY_UNIT", "candidates": []},
+        },
+    }
+    action = _decision()
+    action.update({
+        "match_id": "viewer-session", "step": 9,
+        "player_decision_sequence": 9, "decision_sequence": 90,
+        "engine_match_id": 42, "composition_id": "comp-a",
+        "composition_version": 2,
+    })
+
+    audit = build_action_evaluator_decision_audit(
+        [context], [action], match_id="viewer-session"
+    )
+
+    assert audit["matched_action_count"] == 1
+    assert audit["records"][0]["action_match_status"] == "matched"
+    assert audit["identity_mismatch_count"] == 0
+
+
 def test_action_evaluator_audit_keeps_missing_context_and_ambiguous_actions_unavailable():
     contexts = [{
         "match_id": "match-a", "player_id": 0, "round": 3,
