@@ -1049,6 +1049,23 @@ def test_integrated_index_accepts_one_pass_iterables_without_changing_semantics(
     assert sum(group["composition_snapshot_count"] for group in actual["groups"]) == 2
     assert sum(group["outcome_count"] for group in actual["groups"]) == 1
 
+def test_integrated_audit_reports_live_progress_across_all_input_streams():
+    decisions = [_decision(), _decision(action="SELL", round_number=4)]
+    outcomes = [
+        {"player": "Jogador 1", "round": 3, "step": 30},
+        {"player": "Jogador 1", "round": 4, "step": 40},
+    ]
+    compositions = [_composition(), _composition(sequence=11, round_number=4)]
+    progress = []
+
+    build_integrated_audit_index(
+        iter(decisions), iter(outcomes), iter(compositions),
+        match_id="match-a", progress_callback=progress.append,
+    )
+
+    assert progress == [1, 2, 3, 4, 5, 6]
+
+
 def test_integrated_groups_spill_beyond_lru_cache_without_losing_mutations():
     decisions = []
     outcomes = []
