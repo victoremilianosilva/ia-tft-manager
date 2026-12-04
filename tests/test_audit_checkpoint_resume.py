@@ -191,7 +191,8 @@ def test_checkpoint_load_spills_large_timeline_arrays_directly_to_sqlite(tmp_pat
     assert isinstance(restored["decision_timeline"], DiskBackedJsonEntries)
     assert isinstance(restored["round_outcome_timeline"], DiskBackedJsonEntries)
     assert len(restored["decision_timeline"]) == 1499
-    assert restored["decision_timeline"][0]["step"] == 1\n    assert restored["decision_timeline"][-1]["step"] == 1499
+    assert restored["decision_timeline"][0]["step"] == 1
+    assert restored["decision_timeline"][-1]["step"] == 1499
     assert restored["round_outcome_timeline"][0]["round"] == 3
     restored["decision_timeline"].close()
     restored["round_outcome_timeline"].close()
