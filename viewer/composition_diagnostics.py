@@ -27,10 +27,10 @@ def iter_diagnostic_jsonl(
                 if source[position].isspace():
                     position += 1
                     continue
-                if source.startswith("\\\\n", position):
+                if source.startswith("\\n", position):
                     position += 2
                     continue
-                if source.startswith("\\\\r", position):
+                if source.startswith("\\r", position):
                     position += 2
                     continue
                 break
