@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class AuditPublishThread(QThread):
     completed = Signal(object)
     failed = Signal(str)
+    progress = Signal(str)
 
     def __init__(self, session_dir: Path, parent=None):
         super().__init__(parent)
@@ -31,7 +32,7 @@ class AuditPublishThread(QThread):
         try:
             # Reuse the Viewer publisher; publication stays outside the UI thread.
             from viewer.audit_publication import publish_viewer_session
-            self.completed.emit(publish_viewer_session(self.session_dir))
+            self.completed.emit(publish_viewer_session(self.session_dir, progress=self.progress.emit))
         except Exception as exc:
             self.failed.emit(str(exc))
 
@@ -255,10 +256,14 @@ class AuditWindow(QMainWindow):
         )
         thread = AuditPublishThread(session_dir, self)
         self._publish_thread = thread
+        thread.progress.connect(self._on_publish_progress)
         thread.completed.connect(self._on_publish_completed)
         thread.failed.connect(self._on_publish_failed)
         thread.finished.connect(self._cleanup_publish_thread)
         thread.start()
+
+    def _on_publish_progress(self, message):
+        self.status.setText(f"Publicando auditoria no GitHub · {message}")
 
     def _on_publish_completed(self, result):
         self.status.setText(
@@ -266,8 +271,7 @@ class AuditWindow(QMainWindow):
             f"{result['file_count']} arquivos · {result['part_count']} partes · "
             f"{result['latest_url']}"
         )
-        if not self._publishing_automatically:
-            QMessageBox.information(
+        QMessageBox.information(
                 self, "Auditoria publicada",
                 "A sessão foi publicada no repositório privado.\n"
                 f"Match: {result['match_id']}\n"
