@@ -1213,3 +1213,52 @@ def test_integrated_group_checkpoint_restores_disk_backed_records(tmp_path):
     assert sum(group["ppo_action_count"] for group in restored["groups"]) == 2
     index["groups"].close()
     restored["groups"].close()
+
+def test_integrated_correlation_resumes_after_completed_decision_stream(tmp_path):
+    import gc
+    import pytest
+
+    source = tmp_path / "correlation-input.json"
+    source.write_text('{"version":1}', encoding="utf-8")
+    checkpoint_dir = tmp_path / "correlation-checkpoints"
+    decisions = [_decision()]
+    compositions = [_composition(sequence=10), _composition(sequence=11, round_number=4)]
+    outcomes = [{"player": "Jogador 1", "round": 3, "step": 30, "placement": 2}]
+
+    def interrupted_compositions():
+        yield compositions[0]
+        raise RuntimeError("interrupted during composition stream")
+
+    with pytest.raises(RuntimeError, match="interrupted during composition stream"):
+        build_integrated_audit_index(
+            decisions,
+            outcomes,
+            interrupted_compositions(),
+            match_id="match-a",
+            checkpoint_dir=checkpoint_dir,
+            checkpoint_inputs=[source],
+        )
+    gc.collect()
+
+    resumed = build_integrated_audit_index(
+        decisions,
+        outcomes,
+        compositions,
+        match_id="match-a",
+        checkpoint_dir=checkpoint_dir,
+        checkpoint_inputs=[source],
+    )
+    uninterrupted = build_integrated_audit_index(
+        decisions,
+        outcomes,
+        compositions,
+        match_id="match-a",
+    )
+
+    assert resumed["groups"] == uninterrupted["groups"]
+    assert resumed["producer_counts"] == uninterrupted["producer_counts"]
+    assert resumed["player_log_duplicate_count"] == uninterrupted["player_log_duplicate_count"]
+    assert resumed["composition_duplicate_count"] == uninterrupted["composition_duplicate_count"]
+    assert resumed["evaluator_comparison_count"] == uninterrupted["evaluator_comparison_count"]
+    resumed["groups"].close()
+    uninterrupted["groups"].close()
