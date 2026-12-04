@@ -269,8 +269,8 @@ class AuditCheckpointStore:
                     stream.write(chunk)
                     digest.update(encoded)
                     size_bytes += len(encoded)
-                stream.write("\\n")
-                digest.update(b"\\n")
+                stream.write("\n")
+                digest.update(b"\n")
                 size_bytes += 1
                 stream.flush()
                 os.fsync(stream.fileno())
