@@ -5,64 +5,59 @@ import json
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from viewer.partitioned_artifacts import read_partitioned_raw_jsonl
-from typing import Any
+from viewer.partitioned_artifacts import iter_partitioned_raw_jsonl_lines
+from typing import Any, Iterator
 
 
-def _validated_record(value: Any, line_number: int, records: list, errors: list) -> None:
-    if not isinstance(value, dict):
-        errors.append(f"Linha {line_number}: registro precisa ser um objeto JSON.")
-    elif not isinstance(value.get("diagnostics"), dict):
-        errors.append(f"Linha {line_number}: campo 'diagnostics' ausente ou inválido; registro ignorado.")
-    else:
-        records.append(value)
+def iter_diagnostic_jsonl(
+    path: str | Path, errors: list[str] | None = None
+) -> Iterator[dict[str, Any]]:
+    """Yield validated diagnostic records one physical JSONL line at a time."""
+    collected_errors = errors if errors is not None else []
+    decoder = json.JSONDecoder()
+    for line_number, raw_line in enumerate(iter_partitioned_raw_jsonl_lines(path), 1):
+        try:
+            source = raw_line.decode("utf-8-sig" if line_number == 1 else "utf-8")
+        except UnicodeDecodeError as exc:
+            collected_errors.append(f"Linha {line_number}: UTF-8 inválido ({exc}).")
+            continue
+        position = 0
+        while position < len(source):
+            while position < len(source):
+                if source[position].isspace():
+                    position += 1
+                    continue
+                if source.startswith("\\\\n", position):
+                    position += 2
+                    continue
+                if source.startswith("\\\\r", position):
+                    position += 2
+                    continue
+                break
+            if position >= len(source):
+                break
+            try:
+                value, end = decoder.raw_decode(source, position)
+            except json.JSONDecodeError as exc:
+                collected_errors.append(f"Linha {line_number}: JSON inválido ({exc.msg}).")
+                break
+            position = end
+            if not isinstance(value, dict):
+                collected_errors.append(f"Linha {line_number}: registro precisa ser um objeto JSON.")
+                continue
+            if not isinstance(value.get("diagnostics"), dict):
+                collected_errors.append(
+                    f"Linha {line_number}: campo 'diagnostics' ausente ou inválido; registro ignorado."
+                )
+                continue
+            yield value
 
 
 def load_diagnostic_jsonl(path: str | Path) -> tuple[list[dict[str, Any]], list[str]]:
-    """Read normal JSONL and recover older files separated by literal \\n tokens.
-
-    The recovery happens only between decoded JSON values, so escaped newlines
-    inside JSON strings are preserved.
-    """
-    source = read_partitioned_raw_jsonl(path).decode("utf-8-sig")
-    records: list[dict[str, Any]] = []
+    """Compatibility wrapper; prefer iter_diagnostic_jsonl for streaming consumers."""
     errors: list[str] = []
-    decoder = json.JSONDecoder()
-    position = 0
-    line_number = 1
-    while position < len(source):
-        while position < len(source):
-            if source[position].isspace():
-                if source[position] == "\n":
-                    line_number += 1
-                position += 1
-                continue
-            if source.startswith("\\n", position):
-                position += 2
-                line_number += 1
-                continue
-            if source.startswith("\\r", position):
-                position += 2
-                continue
-            break
-        if position >= len(source):
-            break
-        start_line = line_number
-        try:
-            value, end = decoder.raw_decode(source, position)
-        except json.JSONDecodeError as exc:
-            errors.append(f"Linha {start_line}: JSON inválido ({exc.msg}).")
-            newline = source.find("\n", position)
-            if newline < 0:
-                break
-            position = newline + 1
-            line_number += 1
-            continue
-        _validated_record(value, start_line, records, errors)
-        line_number += source.count("\n", position, end)
-        position = end
+    records = list(iter_diagnostic_jsonl(path, errors))
     return records, errors
-
 
 def _snapshot_review_key(record: dict[str, Any]) -> tuple:
     payload = record.get("diagnostics") or {}
