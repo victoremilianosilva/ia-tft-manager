@@ -10,6 +10,14 @@ import re
 import sqlite3
 
 
+def _new_disk_backed_records():
+    try:
+        from viewer.partitioned_artifacts import DiskBackedJsonEntries
+    except ImportError:
+        from partitioned_artifacts import DiskBackedJsonEntries
+    return DiskBackedJsonEntries()
+
+
 INDEX_SCHEMA_VERSION = 1
 ACTION_KIND_NAMES = {
     0: "NONE", 1: "BUY_UNIT", 2: "BUY_XP", 3: "REROLL",
@@ -1146,7 +1154,7 @@ def build_action_evaluator_decision_audit(
     recommendation_output_leak_count = 0
     candidate_coverage_counts: Counter[str] = Counter()
     ppo_contextual_relation_counts: Counter[str] = Counter()
-    records = []
+    records = _new_disk_backed_records()
     matched_action_count = 0
     status_counts: Counter[str] = Counter()
     reason_counts: Counter[str] = Counter()
@@ -1499,7 +1507,7 @@ def build_economic_controller_decision_audit(
         if key is not None:
             composition_by_identity[key].append(source)
 
-    records = []
+    records = _new_disk_backed_records()
     status_counts: Counter[str] = Counter()
     correlated_status_counts: Counter[str] = Counter()
     execution_evidence_counts: Counter[str] = Counter()
@@ -2152,7 +2160,7 @@ def build_strategic_planner_decision_audit(
         if action_key is not None:
             action_keys[action_key].append(action)
 
-    records = []
+    records = _new_disk_backed_records()
     status_counts: Counter[str] = Counter()
     correlated_status_counts: Counter[str] = Counter()
     identity_unavailable = 0
