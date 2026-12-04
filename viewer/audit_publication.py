@@ -115,6 +115,13 @@ def _is_utf8(path: Path) -> bool:
 
 def _iter_source_parts(path: Path, encoding: str):
     """Yield (original bytes, GitHub-readable UTF-8 text bytes)."""
+    # Keep every file up to the threshold in one Git blob. Larger files are
+    # streamed in bounded chunks below.
+    if path.stat().st_size <= MAX_PART_SOURCE_BYTES:
+        raw = path.read_bytes()
+        yield raw, base64.b64encode(raw) if encoding == "base64" else raw
+        return
+
     if encoding == "base64":
         chunk_size = MAX_PART_SOURCE_BYTES - (MAX_PART_SOURCE_BYTES % 3)
         with path.open("rb") as stream:
