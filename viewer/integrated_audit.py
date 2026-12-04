@@ -1374,15 +1374,23 @@ def build_action_evaluator_decision_audit(
     sequence are cross-checked against the original policy context. Mismatches
     or absent identities remain explicitly unavailable.
     """
-    # Keep one event reference per identity plus a multiplicity counter. The
-    # previous list-per-key representation allocated a list for every action
-    # and retained duplicate references even though only unique identities can
-    # be correlated.
-    actions_by_identity: dict[
-        tuple[str | None, int, int, int], tuple[int, dict | None]
-    ] = {}
-    # Index the existing timeline directly. A second list of references to every
-    # event doubled the timeline's pointer footprint for the whole audit.
+    # Identity indexes live in SQLite: unique action/context keys can scale
+    # with the match, so keeping them in Python dictionaries would reintroduce
+    # an unbounded in-memory correlation structure.
+    reconciliation_db = sqlite3.connect("")
+    reconciliation_db.execute("PRAGMA temp_store=FILE")
+    reconciliation_db.execute(
+        "CREATE TABLE action_identity (identity_key TEXT PRIMARY KEY, "
+        "match_count INTEGER NOT NULL, projection TEXT) WITHOUT ROWID"
+    )
+    reconciliation_db.execute(
+        "CREATE TABLE context_identity (identity_key TEXT PRIMARY KEY, "
+        "match_count INTEGER NOT NULL) WITHOUT ROWID"
+    )
+
+    def encode_identity_key(key: tuple) -> str:
+        return json.dumps(list(key), ensure_ascii=False, separators=(",", ":"))
+
     unindexed_action_count = 0
     action_count = 0
     for event in decision_timeline or []:
@@ -1397,8 +1405,12 @@ def build_action_evaluator_decision_audit(
             unindexed_action_count += 1
             continue
         key = (event_match, pid, rnd, player_sequence)
-        previous_count, _ = actions_by_identity.get(key, (0, None))
-        if previous_count == 0:
+        encoded_key = encode_identity_key(key)
+        previous = reconciliation_db.execute(
+            "SELECT match_count FROM action_identity WHERE identity_key=?",
+            (encoded_key,),
+        ).fetchone()
+        if previous is None:
             legal_audit = event.get("legal_action_audit")
             legal_audit = legal_audit if isinstance(legal_audit, dict) else {}
             action_projection = {
@@ -1413,11 +1425,18 @@ def build_action_evaluator_decision_audit(
                     "action_source": legal_audit.get("action_source")
                 },
             }
+            reconciliation_db.execute(
+                "INSERT INTO action_identity(identity_key, match_count, projection) "
+                "VALUES (?, 1, ?)",
+                (encoded_key, json.dumps(action_projection, ensure_ascii=False, separators=(",", ":"))),
+            )
         else:
-            action_projection = None
-        actions_by_identity[key] = (previous_count + 1, action_projection)
+            reconciliation_db.execute(
+                "UPDATE action_identity SET match_count=match_count+1, projection=NULL "
+                "WHERE identity_key=?",
+                (encoded_key,),
+            )
 
-    context_key_counts: Counter[tuple[str | None, int, int, int]] = Counter()
     for context in decision_context_records or []:
         if not isinstance(context, dict):
             continue
@@ -1426,7 +1445,13 @@ def build_action_evaluator_decision_audit(
         player_sequence = context.get("player_decision_sequence")
         context_match = context.get("match_id") or match_id
         if context_match is not None and pid is not None and rnd is not None and isinstance(player_sequence, int):
-            context_key_counts[(context_match, pid, rnd, player_sequence)] += 1
+            encoded_key = encode_identity_key((context_match, pid, rnd, player_sequence))
+            reconciliation_db.execute(
+                "INSERT INTO context_identity(identity_key, match_count) VALUES (?, 1) "
+                "ON CONFLICT(identity_key) DO UPDATE SET match_count=match_count+1",
+                (encoded_key,),
+            )
+    reconciliation_db.commit()
 
     ppo_action_kinds = {
         "BUY": 1, "BUY_XP": 2, "REROLL": 3, "SELL": 4,
@@ -1481,7 +1506,21 @@ def build_action_evaluator_decision_audit(
             reason_counts["decision_identity_unavailable"] += 1
             continue
         key = (context_match, pid, rnd, player_sequence)
-        match_count, action_candidate = actions_by_identity.get(key, (0, None))
+        encoded_key = encode_identity_key(key)
+        context_row = reconciliation_db.execute(
+            "SELECT match_count FROM context_identity WHERE identity_key=?",
+            (encoded_key,),
+        ).fetchone()
+        context_identity_count = int(context_row[0]) if context_row else 0
+        action_row = reconciliation_db.execute(
+            "SELECT match_count, projection FROM action_identity WHERE identity_key=?",
+            (encoded_key,),
+        ).fetchone()
+        match_count = int(action_row[0]) if action_row else 0
+        action_candidate = (
+            json.loads(action_row[1])
+            if action_row and action_row[1] is not None else None
+        )
         evaluator = context.get("shadow_evaluator_at_decision")
         if not isinstance(evaluator, dict):
             evaluator = {"status": "unavailable", "reason": "evaluator_context_missing"}
@@ -1518,7 +1557,7 @@ def build_action_evaluator_decision_audit(
             action_candidate = None
         action = None
         action_match_status = "unavailable"
-        if context_key_counts.get(key, 0) > 1:
+        if context_identity_count > 1:
             reconciliation["ambiguous_context_identity"] += 1
             action_candidate = None
             action_match_status = "ambiguous_context"
@@ -2040,6 +2079,7 @@ def build_economic_controller_decision_audit(
         1 for item in records if item["correlated_to_action"] and item["controller_executed"]
     )
     available_count = status_counts.get("available", 0)
+    reconciliation_db.close()
     return {
         "schema_version": 1,
         "decision_context_count": decision_context_count,
