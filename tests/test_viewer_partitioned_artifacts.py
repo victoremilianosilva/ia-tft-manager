@@ -821,3 +821,48 @@ def test_active_player_entries_are_compacted_in_place_without_payload_copy():
         any(entry["payload"] is payload for entry in active)
         for payload in original_payloads[:3]
     )
+
+
+
+def test_audit_resource_monitor_records_stage_volume_and_failure(tmp_path):
+    from viewer.audit_runtime import AuditResourceMonitor
+
+    source = tmp_path / "input.jsonl"
+    source.write_bytes(b'{"value":1}\\n')
+    monitor = AuditResourceMonitor()
+
+    with monitor.measure("fixture_ingest", [source]) as stage:
+        stage["records_processed"] = 1
+
+    result = monitor.to_dict()
+    assert result["complete"] is True
+    assert result["stages"][0]["name"] == "fixture_ingest"
+    assert result["stages"][0]["input_bytes"] == source.stat().st_size
+    assert result["stages"][0]["records_processed"] == 1
+    assert result["stages"][0]["duration_seconds"] >= 0
+
+    failed = AuditResourceMonitor()
+    with pytest.raises(RuntimeError):
+        with failed.measure("failed_stage", [source]):
+            raise RuntimeError("interrupted")
+    assert failed.to_dict()["complete"] is False
+    assert failed.to_dict()["stages"][0]["status"] == "failed"
+
+
+def test_audit_checkpoint_rejects_changed_inputs_and_corrupt_outputs(tmp_path):
+    from viewer.audit_runtime import AuditCheckpointStore
+
+    source = tmp_path / "source.jsonl"
+    source.write_text('{"decision":1}\\n', encoding="utf-8")
+    store = AuditCheckpointStore(tmp_path / "checkpoints")
+    checkpoint = store.save_json("composition", [source], {"records": 1})
+    assert checkpoint.is_file()
+    assert store.load_json("composition", [source]) == {"records": 1}
+
+    source.write_text('{"decision":2}\\n', encoding="utf-8")
+    assert store.load_json("composition", [source]) is None
+
+    store.save_json("composition", [source], {"records": 2})
+    output = tmp_path / "checkpoints" / "composition.checkpoint.output.json"
+    output.write_text('{"records":999}', encoding="utf-8")
+    assert store.load_json("composition", [source]) is None
