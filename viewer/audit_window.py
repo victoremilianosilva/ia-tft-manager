@@ -8,7 +8,7 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QColor, QPainter, QPen, QFont
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
@@ -17,6 +17,23 @@ from PySide6.QtWidgets import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+class AuditPublishThread(QThread):
+    completed = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, session_dir: Path, parent=None):
+        super().__init__(parent)
+        self.session_dir = Path(session_dir)
+
+    def run(self):
+        try:
+            # Reuse the Viewer publisher; publication stays outside the UI thread.
+            from viewer.audit_publication import publish_viewer_session
+            self.completed.emit(publish_viewer_session(self.session_dir))
+        except Exception as exc:
+            self.failed.emit(str(exc))
 
 
 def _fmt(value):
@@ -79,6 +96,8 @@ class AuditWindow(QMainWindow):
         self.session_dir: Path | None = None
         self.report: dict = {}
         self.report_md = ""
+        self._publish_thread: AuditPublishThread | None = None
+        self._publishing_automatically = False
         root = QWidget()
         self.setCentralWidget(root)
         layout = QVBoxLayout(root)
@@ -94,6 +113,13 @@ class AuditWindow(QMainWindow):
         self.audit_button = QPushButton("Executar auditoria")
         self.audit_button.clicked.connect(self.run_audit)
         header.addWidget(self.audit_button)
+        self.publish_button = QPushButton("Publicar no GitHub")
+        self.publish_button.setEnabled(False)
+        self.publish_button.setToolTip(
+            "Disponível após gerar a auditoria em uma sessão Viewer com manifesto válido."
+        )
+        self.publish_button.clicked.connect(self.publish_audit)
+        header.addWidget(self.publish_button)
         layout.addLayout(header)
 
         self.status = QLabel("Logs novos incluem estado antes/depois, máscaras legais, diagnóstico da política, recompensas por canal e UUIDs. Partidas antigas são auditadas conforme os campos registrados.")
@@ -136,6 +162,8 @@ class AuditWindow(QMainWindow):
         if not logs:
             QMessageBox.warning(self, "Logs não encontrados", "A pasta não contém registros de partida compatíveis para auditoria.")
             return
+        self.session_dir = None
+        self.publish_button.setEnabled(False)
         self.audit_button.setEnabled(False)
         self.status.setText(f"Analisando {len(logs)} arquivos em {folder}…")
         QApplication.processEvents()
@@ -167,6 +195,8 @@ class AuditWindow(QMainWindow):
                 legacy_report_json.unlink()
             self.session_dir = folder
             self._render_report()
+            publishable = (folder / "viewer_artifacts.manifest.json").is_file()
+            self.publish_button.setEnabled(publishable)
             issues = self.report.get("issues", [])
             counts = Counter(x.get("severity", "UNKNOWN") for x in issues)
             self.status.setText(
@@ -179,11 +209,102 @@ class AuditWindow(QMainWindow):
             )
             if completed.returncode not in (0, 1):
                 self.status.setText(self.status.text() + f" · auditor retornou código {completed.returncode}")
+            if publishable:
+                self._start_publication(automatic=True)
+            else:
+                self.status.setText(
+                    self.status.text()
+                    + " · publicação automática indisponível: manifesto da sessão Viewer ausente"
+                )
         except Exception as exc:
             QMessageBox.critical(self, "Falha na auditoria", str(exc))
             self.status.setText("A auditoria falhou. Veja a mensagem de erro.")
         finally:
-            self.audit_button.setEnabled(True)
+            self.audit_button.setEnabled(self._publish_thread is None)
+
+    def publish_audit(self):
+        """Retry or manually publish the current completed audit bundle."""
+        self._start_publication(automatic=False)
+
+    def _start_publication(self, *, automatic: bool):
+        session_dir = self.session_dir
+        if session_dir is None or not session_dir.is_dir():
+            QMessageBox.information(
+                self, "Auditoria não disponível",
+                "Gere uma auditoria antes de publicar no GitHub."
+            )
+            return
+        if not (session_dir / "viewer_artifacts.manifest.json").is_file():
+            self.publish_button.setEnabled(False)
+            if not automatic:
+                QMessageBox.information(
+                    self, "Sessão não publicável",
+                    "Esta pasta não possui viewer_artifacts.manifest.json. "
+                    "A publicação exige uma sessão registrada pelo Viewer."
+                )
+            return
+        if self._publish_thread is not None:
+            return
+
+        self._publishing_automatically = automatic
+        self.publish_button.setEnabled(False)
+        self.audit_button.setEnabled(False)
+        self.status.setText(
+            "Auditoria gerada. Publicando automaticamente no GitHub em segundo plano…"
+            if automatic else "Publicando auditoria no GitHub em segundo plano…"
+        )
+        thread = AuditPublishThread(session_dir, self)
+        self._publish_thread = thread
+        thread.completed.connect(self._on_publish_completed)
+        thread.failed.connect(self._on_publish_failed)
+        thread.finished.connect(self._cleanup_publish_thread)
+        thread.start()
+
+    def _on_publish_completed(self, result):
+        self.status.setText(
+            "Auditoria publicada no repositório GitHub privado · "
+            f"{result['file_count']} arquivos · {result['part_count']} partes · "
+            f"{result['latest_url']}"
+        )
+        if not self._publishing_automatically:
+            QMessageBox.information(
+                self, "Auditoria publicada",
+                "A sessão foi publicada no repositório privado.\n"
+                f"Match: {result['match_id']}\n"
+                f"Arquivos: {result['file_count']} · Partes: {result['part_count']}\n"
+                f"Manifesto: {result['manifest_url']}\n"
+                f"Consulta: {result['latest_url']}"
+            )
+
+    def _on_publish_failed(self, message):
+        self.status.setText(
+            "Auditoria gerada e mantida localmente; falha ao publicar no GitHub. "
+            "Use ‘Publicar no GitHub’ para tentar novamente."
+        )
+        QMessageBox.warning(self, "Falha ao publicar auditoria", message)
+
+    def _cleanup_publish_thread(self):
+        thread = self.sender()
+        if thread is None or thread is not self._publish_thread:
+            return
+        self._publish_thread = None
+        self._publishing_automatically = False
+        thread.deleteLater()
+        self.audit_button.setEnabled(True)
+        self.publish_button.setEnabled(
+            self.session_dir is not None
+            and (self.session_dir / "viewer_artifacts.manifest.json").is_file()
+        )
+
+    def closeEvent(self, event):
+        if self._publish_thread is not None:
+            QMessageBox.information(
+                self, "Publicação em andamento",
+                "Aguarde a publicação no GitHub terminar antes de fechar a tela de auditoria."
+            )
+            event.ignore()
+            return
+        super().closeEvent(event)
 
     def _replace_tabs(self):
         while self.tabs.count():
