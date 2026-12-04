@@ -922,3 +922,23 @@ def test_strategic_pivot_iterator_streams_jsonl_records(tmp_path, monkeypatch):
     assert errors == []
     assert len(records) == 900
     assert records[-1]["phase"] == "SNAPSHOT"
+
+
+
+def test_audit_resource_monitor_aborts_when_peak_rss_exceeds_budget(tmp_path, monkeypatch):
+    import viewer.audit_runtime as audit_runtime
+
+    source = tmp_path / "input.jsonl"
+    source.write_text("fixture", encoding="utf-8")
+    monkeypatch.setattr(audit_runtime, "_rss_bytes", lambda: 2048)
+    monitor = audit_runtime.AuditResourceMonitor(max_memory_bytes=1024)
+    stage = monitor.start("bounded_stage", [source])
+
+    with pytest.raises(audit_runtime.AuditMemoryBudgetExceeded):
+        monitor.finish(stage, records_processed=1)
+
+    metrics = monitor.to_dict()
+    assert metrics["complete"] is False
+    assert metrics["memory_budget_bytes"] == 1024
+    assert metrics["stages"][0]["status"] == "incomplete"
+    assert metrics["stages"][0]["memory_budget_exceeded"] is True
