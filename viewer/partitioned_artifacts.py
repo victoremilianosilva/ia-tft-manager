@@ -758,17 +758,21 @@ def read_last_partitioned_jsonl_record(
         raise ValueError(f"Manifesto JSONL incompatível: {manifest_file}")
     for part in reversed(manifest.get("parts", [])):
         path = manifest_file.parent / str(part["path"])
-        payload = path.read_bytes()
         if verify and (
-            len(payload) != int(part["size_bytes"]) or _sha256(payload) != part["sha256"]
+            path.stat().st_size != int(part["size_bytes"])
+            or _sha256_file(path) != part["sha256"]
         ):
             raise ValueError(f"Integridade inválida na parte JSONL: {part['path']}")
-        for line in reversed(payload.splitlines()):
-            if not line:
-                continue
-            record = json.loads(line.decode("utf-8"))
-            if player_id is None or int(record.get("player_id", -1)) == int(player_id):
-                return record
+        latest = None
+        with path.open("rb") as stream:
+            for line in stream:
+                if not line.strip():
+                    continue
+                record = json.loads(line.decode("utf-8"))
+                if player_id is None or int(record.get("player_id", -1)) == int(player_id):
+                    latest = record
+        if latest is not None:
+            return latest
     return None
 
 
