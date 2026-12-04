@@ -1049,3 +1049,18 @@ def test_integrated_index_accepts_one_pass_iterables_without_changing_semantics(
     assert sum(group["composition_snapshot_count"] for group in actual["groups"]) == 2
     assert sum(group["outcome_count"] for group in actual["groups"]) == 1
 
+def test_composition_sequence_duplicate_identity_remains_match_wide():
+    first = _composition(player_id=0, sequence=12)
+    second = _composition(player_id=1, sequence=12)
+    second["composition_version"] = 5
+    second["context_bridge"]["metadata"]["player_id"] = 1
+    second["context_bridge"]["metadata"]["composition_version"] = 5
+
+    index = build_integrated_audit_index(
+        [], [], [first, second], match_id="match-a"
+    )
+
+    assert index["composition_duplicate_count"] == 1
+    assert index["composition_sequence_conflict_count"] == 1
+    assert sum(group["composition_snapshot_count"] for group in index["groups"]) == 2
+
