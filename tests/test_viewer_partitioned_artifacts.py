@@ -965,3 +965,8 @@ def test_artifact_checkpoint_fingerprints_manifest_and_all_parts(tmp_path):
 
     part.write_text('{"diagnostics":{"changed":true}}\n', encoding="utf-8")
     assert store.load_json("composition", artifact_checkpoint_inputs(base)) is None
+
+    store.save_json("composition", artifact_checkpoint_inputs(base), {"records": 2})
+    orphan = tmp_path / "composition_diagnostics.orphan.part-9999.jsonl"
+    orphan.write_text('{"diagnostics":{"orphan":true}}\\n', encoding="utf-8")
+    assert store.load_json("composition", artifact_checkpoint_inputs(base)) is None
