@@ -378,7 +378,7 @@ class ViewerSession:
             "last_stage": self.public_state.get("stage"),
             "last_step": int(self.step_count),
             "alive_player_ids": alive_player_ids,
-            "last_state": snapshot,
+            "last_state": _jsonable(snapshot),
         }
         if error is not None:
             terminal["error"] = {
@@ -743,7 +743,9 @@ class ViewerSession:
         self._composition_diagnostics_written = len(lines)
 
     def _snapshot_for_event(self):
-        return {
+        # Native public/audit snapshots may contain NumPy arrays. Keep the
+        # canonical session snapshot JSON-safe before metadata persistence.
+        return _jsonable({
             "round": self.public_state.get("round", self.audit_snapshot.get("round", 0)),
             "stage": self.public_state.get("stage", self.audit_snapshot.get("stage", 1)),
             "finished": bool(self.public_state.get("finished", False)),
@@ -751,7 +753,7 @@ class ViewerSession:
             "winner_id": self.public_state.get("winner_id"),
             "players": self.public_state.get("players", []),
             "audit_players": self.audit_snapshot.get("players", []),
-        }
+        })
 
     def _emit(self, event_type: str, payload: dict):
         self._sequence += 1
