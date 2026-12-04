@@ -752,6 +752,29 @@ def test_partitioned_player_json_entries_are_disk_backed_and_replayable(tmp_path
     entries.close()
 
 
+
+def test_disk_backed_active_filter_preserves_sorted_elimination_boundary():
+    entries = partitioned_artifacts.DiskBackedJsonEntries()
+    entries.append({
+        "sequence_id": 2, "step": 2, "event_type": "action",
+        "payload": {"state_before": {"alive": True}, "state_after": {"alive": False}},
+    })
+    entries.append({
+        "sequence_id": 1, "step": 1, "event_type": "action",
+        "payload": {"state_before": {"alive": True}, "state_after": {"alive": True}},
+    })
+    entries.append({
+        "sequence_id": 3, "step": 3, "event_type": "action",
+        "payload": {"state_before": {"alive": True}, "state_after": {"alive": True}},
+    })
+
+    active, ignored = _active_entries_before_elimination(entries, compact_in_place=True)
+
+    assert ignored == 1
+    assert [entry["sequence_id"] for entry in active] == [1, 2]
+    active.close()
+
+
 def test_evaluator_context_loader_is_replayable_without_materializing_records(tmp_path):
     base = tmp_path / "decision_context.jsonl"
     writer = PartitionedJsonlWriter(base, max_bytes=4096, max_records=2)
