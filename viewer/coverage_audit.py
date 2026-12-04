@@ -7,6 +7,7 @@ a reader being invoked does not prove every field influenced a report.
 from __future__ import annotations
 
 from collections import Counter
+import ast
 import json
 from pathlib import Path
 from typing import Any, Iterable
@@ -173,13 +174,92 @@ def _iter_json_records(path: Path, session_root: Path) -> Iterable[tuple[str, An
                     yield f"{path.name}:{line_number}", json.loads(line)
         return
     with path.open("r", encoding="utf-8-sig") as stream:
-        yield path.name, json.load(stream)
+        document = json.load(stream)
+    if isinstance(document, dict) and isinstance(document.get("entries"), list):
+        metadata = {key: value for key, value in document.items() if key != "entries"}
+        yield f"{path.name}:metadata", metadata
+        for index, entry in enumerate(document.get("entries", []), 1):
+            yield f"{path.name}:entry-{index}", entry
+        return
+    yield path.name, document
 
 
-def _profile_json_artifact(path: Path, session_root: Path) -> dict[str, Any]:
+def _collect_static_field_references(repository_root: Path) -> dict[str, list[str]]:
+    """Find literal mapping-key reads in the audit code; this is static evidence only."""
+    candidates = []
+    scripts = repository_root / "scripts"
+    viewer = repository_root / "viewer"
+    if viewer.is_dir():
+        candidates.extend(viewer.glob("*.py"))
+    if scripts.is_dir():
+        candidates.extend(scripts.glob("audit*.py"))
+        for name in ("audit_viewer_match.py", "strategic_economic_comparison.py"):
+            candidate = scripts / name
+            if candidate.is_file():
+                candidates.append(candidate)
+    references: dict[str, set[str]] = {}
+    for source in sorted(set(candidates)):
+        try:
+            tree = ast.parse(source.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, SyntaxError):
+            continue
+        function_stack: list[str] = []
+
+        class KeyReadVisitor(ast.NodeVisitor):
+            def visit_FunctionDef(self, node):
+                function_stack.append(node.name)
+                self.generic_visit(node)
+                function_stack.pop()
+
+            visit_AsyncFunctionDef = visit_FunctionDef
+
+            def _record(self, key):
+                if isinstance(key, str):
+                    owner = f"{source.relative_to(repository_root).as_posix()}::{function_stack[-1] if function_stack else '<module>'}"
+                    references.setdefault(key, set()).add(owner)
+
+            def visit_Call(self, node):
+                if isinstance(node.func, ast.Attribute) and node.func.attr in {"get", "pop", "setdefault"} and node.args:
+                    first = node.args[0]
+                    if isinstance(first, ast.Constant):
+                        self._record(first.value)
+                self.generic_visit(node)
+
+            def visit_Subscript(self, node):
+                key = node.slice
+                if isinstance(key, ast.Constant):
+                    self._record(key.value)
+                self.generic_visit(node)
+
+        KeyReadVisitor().visit(tree)
+    return {key: sorted(values) for key, values in references.items()}
+
+
+def _sidecar_manifest_path(path: Path) -> Path:
+    candidate = path.with_name(path.name + ".manifest.json")
+    if not candidate.is_file() and path.suffix.lower() == ".jsonl":
+        candidate = path.with_name(path.stem + ".manifest.json")
+    return candidate
+
+
+def _profile_json_artifact(
+    path: Path, session_root: Path, static_references: dict[str, list[str]]
+) -> dict[str, Any]:
     fields: dict[str, dict[str, Any]] = {}
     record_count = 0
     parse_errors: list[dict[str, Any]] = []
+    manifest_path = _sidecar_manifest_path(path)
+    source_manifest = {}
+    if manifest_path.is_file():
+        try:
+            source_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            source_manifest = {}
+    expected_record_count = source_manifest.get("record_count")
+    record_count_matches_manifest = (
+        record_count == expected_record_count
+        if isinstance(expected_record_count, int) else None
+    )
     try:
         for location, record in _iter_json_records(path, session_root):
             record_count += 1
@@ -197,14 +277,32 @@ def _profile_json_artifact(path: Path, session_root: Path) -> dict[str, Any]:
         parse_errors.append({"error": type(exc).__name__, "message": str(exc)})
     normalized = {}
     for field_path, item in sorted(fields.items()):
+        leaf = field_path.rsplit(".", 1)[-1].replace("[]", "")
+        code_references = static_references.get(leaf, [])
         normalized[field_path] = {
             "types": dict(item["types"]),
             "occurrences": item["occurrences"],
             "null_count": item["null_count"],
             "sample_locations": item["sample_locations"],
+            "static_code_references": code_references,
+            "analysis_destination": (
+                _field_destination(path.name, field_path)
+                or ("static audit code reference: " + "; ".join(code_references[:5]) if code_references else None)
+            ),
+            "consumer_mapping_status": (
+                "static_reference_found" if code_references
+                else "candidate_destination_only" if _field_destination(path.name, field_path)
+                else "unmapped"
+            ),
+            "field_level_analysis_proven": False,
         }
+    if isinstance(expected_record_count, int):
+        record_count_matches_manifest = record_count == expected_record_count
     return {
         "record_count": record_count,
+        "expected_record_count": expected_record_count,
+        "record_count_matches_manifest": record_count_matches_manifest,
+        "manifest_schema_version": source_manifest.get("schema_version"),
         "field_count": len(normalized),
         "fields": normalized,
         "parse_errors": parse_errors,
@@ -261,6 +359,9 @@ def build_artifact_coverage_audit(session_root: str | Path) -> dict[str, Any]:
     field_totals = Counter()
     unmapped_fields = []
     parse_failure_names = []
+    record_count_mismatches = []
+    repository_root = Path(__file__).resolve().parents[1]
+    static_references = _collect_static_field_references(repository_root)
 
     logical_candidates = sorted(
         name for name in physical_names
@@ -270,18 +371,19 @@ def build_artifact_coverage_audit(session_root: str | Path) -> dict[str, Any]:
     for name in logical_candidates:
         path = root / name
         contract = _artifact_contract(name)
-        profile = _profile_json_artifact(path, root)
+        profile = _profile_json_artifact(path, root, static_references)
         if profile["parse_errors"]:
             parse_failure_names.append(name)
+        if profile["record_count_matches_manifest"] is False:
+            record_count_mismatches.append({
+                "artifact": name,
+                "expected": profile["expected_record_count"],
+                "observed": profile["record_count"],
+            })
         fields = profile["fields"]
         for field_path, field_data in fields.items():
             field_totals["observed_fields"] += 1
-            destination = _field_destination(name, field_path)
-            field_data["analysis_destination"] = destination
-            field_data["field_level_analysis_proven"] = False
-            field_data["consumer_mapping_status"] = (
-                "candidate_destination_only" if destination else "unmapped"
-            )
+            destination = field_data["analysis_destination"]
             if destination is None:
                 unmapped_fields.append({"artifact": name, "field": field_path})
                 field_totals["unmapped_fields"] += 1
@@ -364,6 +466,7 @@ def build_artifact_coverage_audit(session_root: str | Path) -> dict[str, Any]:
         and not missing_declared
         and not required_missing
         and not parse_failure_names
+        and not record_count_mismatches
         and not unmapped_fields
         and not consumer_without_source
     )
@@ -395,12 +498,19 @@ def build_artifact_coverage_audit(session_root: str | Path) -> dict[str, Any]:
             "required_missing_count": len(required_missing),
             "parse_failure_count": len(parse_failure_names),
             "consumer_without_source_count": len(consumer_without_source),
+            "record_count_mismatch_count": len(record_count_mismatches),
+            "static_field_reference_count": sum(
+                1 for artifact in artifacts.values()
+                for field in artifact.get("fields", {}).values()
+                if field.get("static_code_references")
+            ),
         },
         "undeclared_files": undeclared_files,
         "missing_declared_artifacts": missing_declared,
         "required_missing_artifacts": required_missing,
         "parse_failures": parse_failure_names,
         "consumer_without_source": consumer_without_source,
+        "record_count_mismatches": record_count_mismatches,
         "unmapped_fields": unmapped_fields,
         "artifact_matrix": artifact_rows,
         "artifacts": artifacts,
@@ -428,6 +538,8 @@ def format_artifact_coverage_markdown(audit: dict[str, Any]) -> str:
         f"- Artefatos obrigatórios ausentes: {summary['required_missing_count']}.",
         f"- Arquivos com falha de parse: {summary['parse_failure_count']}.",
         f"- Consumidores mapeados sem fonte: {summary['consumer_without_source_count']}.",
+        f"- Divergências de contagem vs manifesto: {summary['record_count_mismatch_count']}.",
+        f"- Campos com referência estática no código: {summary['static_field_reference_count']}.",
         "",
         "## Matriz de artefatos",
         "",
