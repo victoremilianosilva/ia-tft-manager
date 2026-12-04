@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import tempfile
@@ -3075,6 +3076,28 @@ def finalize_markdown_documents(markdown_dir: Path, documents: dict[str, str]) -
         (markdown_dir / source_name).unlink(missing_ok=True)
     return sorted(documents)
 
+
+
+def _write_json_report(path: Path, document: dict) -> None:
+    """Publish a complete JSON report atomically; never expose a partial file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
+    )
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            json.dump(document, stream, ensure_ascii=False, indent=2)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("input", type=Path, help="pasta da sessão ou arquivo player log")
@@ -3470,7 +3493,7 @@ def main() -> int:
     markdown_documents.update(quality_documents)
 
     report_for_json = dict(report)
-    json_path.write_text(json.dumps(report_for_json, ensure_ascii=False, indent=2), encoding="utf-8")
+    _write_json_report(json_path, report_for_json)
 
     written_reports = finalize_markdown_documents(markdown_dir, markdown_documents)
 
