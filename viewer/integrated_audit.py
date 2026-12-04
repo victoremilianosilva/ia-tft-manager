@@ -1056,7 +1056,6 @@ def build_action_evaluator_decision_audit(
         context_match = context.get("match_id") or match_id
         if context_match is not None and pid is not None and rnd is not None and isinstance(player_sequence, int):
             context_key_counts[(context_match, pid, rnd, player_sequence)] += 1
-    context_keys = set(context_key_counts)
 
     ppo_action_kinds = {
         "BUY": 1, "BUY_XP": 2, "REROLL": 3, "SELL": 4,
@@ -1067,7 +1066,7 @@ def build_action_evaluator_decision_audit(
     candidate_coverage_counts: Counter[str] = Counter()
     ppo_contextual_relation_counts: Counter[str] = Counter()
     records = []
-    matched_action_keys = set()
+    matched_action_count = 0
     status_counts: Counter[str] = Counter()
     reason_counts: Counter[str] = Counter()
     reconciliation = Counter({
@@ -1177,7 +1176,7 @@ def build_action_evaluator_decision_audit(
             elif all(str(left) == str(right) for left, right in action_identity_pairs):
                 action = action_candidate
                 action_match_status = "matched"
-                matched_action_keys.add(key)
+                matched_action_count += 1
                 reconciliation["matched_context_action"] += 1
             else:
                 identity_mismatch_total += 1
@@ -1305,7 +1304,6 @@ def build_action_evaluator_decision_audit(
             "correlation_semantics": "exact_viewer_match_player_round_player_decision_sequence_engine_episode_composition_identity",
         })
 
-    matched_action_count = len(matched_action_keys)
     reconciliation["action_without_context"] = sum(
         1 for event in action_events
         if (
@@ -1333,7 +1331,7 @@ def build_action_evaluator_decision_audit(
         source = legal.get("action_source") if isinstance(legal, dict) else None
         if source == "forced_or_fallback":
             reconciliation["forced_or_fallback_actions"] += 1
-            if key not in context_keys:
+            if key not in context_key_counts:
                 reconciliation["forced_or_fallback_without_context"] += 1
         elif source == "policy":
             reconciliation["policy_actions"] += 1
