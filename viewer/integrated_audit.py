@@ -888,7 +888,10 @@ def build_action_evaluator_decision_audit(
             continue
         context_match = context.get("match_id") or match_id
         pid = _player_id(context.get("player_id"))
-        rnd = _round(context.get("round"))
+        rnd = _round(
+            context.get("player_round")
+            if context.get("player_round") is not None else context.get("round")
+        )
         player_sequence = context.get("player_decision_sequence")
         if context_match is None or pid is None or rnd is None or not isinstance(player_sequence, int):
             reconciliation["context_identity_unavailable"] += 1
