@@ -340,7 +340,8 @@ def build_integrated_audit_index(
             },
         }
         shadow = _shadow(event)
-        if shadow.get("action_recommendation_name") is not None:
+        evaluator_shadow = shadow or event.get("strategic_planner") or {}
+        if evaluator_shadow.get("action_recommendation_name") is not None:
             legacy_action_evaluator_active = True
         if shadow:
             decision["strategic_planner"] = shadow
