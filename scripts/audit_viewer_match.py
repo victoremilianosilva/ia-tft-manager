@@ -3302,23 +3302,24 @@ def main() -> int:
         from viewer.strategic_direction_pivot_audit import (
             audit_direction_pivot_records,
             format_direction_pivot_audit,
-            load_direction_pivot_jsonl,
+            iter_direction_pivot_jsonl,
         )
     except ImportError:
         from strategic_direction_pivot_audit import (
             audit_direction_pivot_records,
             format_direction_pivot_audit,
-            load_direction_pivot_jsonl,
+            iter_direction_pivot_jsonl,
         )
 
     strategic_cycle_path = session_root / "strategic_direction_pivot.jsonl"
     strategic_stage = resource_monitor.start("strategic_direction_pivot", [strategic_cycle_path])
     if strategic_cycle_path.is_file():
-        strategic_cycle_records, strategic_cycle_errors = load_direction_pivot_jsonl(
-            strategic_cycle_path
+        strategic_cycle_errors = []
+        strategic_cycle_records = iter_direction_pivot_jsonl(
+            strategic_cycle_path, strategic_cycle_errors
         )
     else:
-        strategic_cycle_records = []
+        strategic_cycle_records = ()
         strategic_cycle_errors = [
             "Arquivo strategic_direction_pivot.jsonl não encontrado na pasta da sessão."
         ]
