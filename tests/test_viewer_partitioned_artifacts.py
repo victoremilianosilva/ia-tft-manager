@@ -5,7 +5,10 @@ from pathlib import Path
 import pytest
 
 import viewer.partitioned_artifacts as partitioned_artifacts
-from scripts.audit_viewer_match import load_action_evaluator_context_records
+from scripts.audit_viewer_match import (
+    _active_entries_before_elimination,
+    load_action_evaluator_context_records,
+)
 
 from viewer.partitioned_artifacts import (
     PartitionedJsonlWriter,
@@ -779,3 +782,42 @@ def test_session_manifest_hashes_plain_sidecars_without_reading_whole_file(tmp_p
     player_artifact = next(item for item in manifest["artifacts"] if item["name"] == player_log.name)
     assert player_artifact["size_bytes"] == len(player_payload)
     assert player_artifact["sha256"] == hashlib.sha256(player_payload).hexdigest()
+
+
+def test_active_player_entries_are_compacted_in_place_without_payload_copy():
+    entries = [
+        {
+            "sequence_id": 3,
+            "event_type": "action",
+            "payload": {"state_before": {"alive": True}, "state_after": {"alive": False}},
+        },
+        {
+            "sequence_id": 1,
+            "event_type": "action",
+            "payload": {"state_before": {"alive": True}, "state_after": {"alive": True}},
+        },
+        {
+            "sequence_id": 2,
+            "event_type": "round_finished",
+            "payload": {"state_before": {"alive": True}, "state_after": {"alive": True}},
+        },
+        {
+            "sequence_id": 4,
+            "event_type": "round_finished",
+            "payload": {"state_before": {"alive": False}, "state_after": {"alive": False}},
+        },
+    ]
+    original_identity = id(entries)
+    original_payloads = [entry["payload"] for entry in entries]
+
+    active, ignored = _active_entries_before_elimination(
+        entries, compact_in_place=True
+    )
+
+    assert id(active) == original_identity
+    assert ignored == 1
+    assert [entry["sequence_id"] for entry in active] == [1, 2, 3]
+    assert all(
+        any(entry["payload"] is payload for entry in active)
+        for payload in original_payloads[:3]
+    )
