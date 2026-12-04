@@ -3279,19 +3279,58 @@ def _run_main() -> int:
     metadata_checkpoint_path = session_root / "metadata.json"
     if metadata_checkpoint_path.is_file():
         player_input_paths.append(metadata_checkpoint_path)
-    player_checkpoint_stage = f"player_logs_v1_loop{args.loop_window}_comp{args.comp_window}"
+    player_checkpoint_stage = f"player_logs_v2_loop{args.loop_window}_comp{args.comp_window}"
+    player_incremental_prefix = f"player_logs_incremental_v2_loop{args.loop_window}_comp{args.comp_window}_after"
     integrated_checkpoint_stage = f"integrated_correlation_v1_loop{args.loop_window}_comp{args.comp_window}"
     player_checkpoint_hit = False
+    standalone_json_files = [
+        path for path in json_files
+        if not any(_player_log_key(tft) == _player_log_key(path) for tft in tft_files)
+    ]
+    player_unit_count = len(tft_files) + len(standalone_json_files)
+
+    def save_player_progress(completed_players: int) -> None:
+        snapshot = dict(report)
+        snapshot["players_seen"] = sorted(report.get("players_seen", set()))
+        checkpoint_store.save_json(
+            f"{player_incremental_prefix}{completed_players}",
+            player_input_paths,
+            snapshot,
+        )
+
     with resource_monitor.measure("player_logs", player_input_paths) as player_stage:
         cached_player_report = checkpoint_store.load_json(player_checkpoint_stage, player_input_paths)
+        resume_after = 0
         if cached_player_report is not None:
             report.clear()
             report.update(cached_player_report)
             report["players_seen"] = set(report.get("players_seen", []))
             player_checkpoint_hit = True
         else:
-            audit_session_inputs(tft_files, json_files, report, args.loop_window, args.comp_window)
+            # Each player boundary is an atomic resumable checkpoint. All
+            # checkpoints fingerprint the complete source set, so changing any
+            # input invalidates the whole chain rather than mixing generations.
+            for completed in range(player_unit_count, 0, -1):
+                partial = checkpoint_store.load_json(
+                    f"{player_incremental_prefix}{completed}", player_input_paths
+                )
+                if partial is not None:
+                    report.clear()
+                    report.update(partial)
+                    report["players_seen"] = set(report.get("players_seen", []))
+                    resume_after = completed
+                    break
+            audit_session_inputs(
+                tft_files,
+                json_files,
+                report,
+                args.loop_window,
+                args.comp_window,
+                start_after=resume_after,
+                on_player_complete=save_player_progress,
+            )
         player_stage["checkpoint_hit"] = player_checkpoint_hit
+        player_stage["resumed_after_player"] = resume_after
         player_stage["records_processed"] = report.get("entries_read", 0)
     if not player_checkpoint_hit:
         checkpoint_report = dict(report)
