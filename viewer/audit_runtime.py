@@ -63,6 +63,7 @@ class AuditResourceMonitor:
             "input_file_count": len(paths),
             "input_bytes": sum(path.stat().st_size for path in paths if path.is_file()),
             "records_processed": None,
+            "progress_records": 0,
             "process_peak_rss_before_bytes": _rss_bytes(),
             "_started_at": time.perf_counter(),
         }
@@ -74,6 +75,7 @@ class AuditResourceMonitor:
         error: BaseException | None = None,
     ) -> None:
         stage["records_processed"] = records_processed
+        stage["progress_records"] = records_processed or 0
         stage["status"] = "failed" if error is not None else "completed"
         if error is not None:
             stage["error"] = f"{type(error).__name__}: {error}"
@@ -94,6 +96,12 @@ class AuditResourceMonitor:
                 f"process peak RSS {peak_rss} bytes exceeds "
                 f"configured budget {self.max_memory_bytes} bytes"
             )
+
+    def progress(self, stage: dict[str, Any], records_processed: int) -> None:
+        """Update a stage record counter without retaining processed records."""
+        if stage.get("status") != "running":
+            raise RuntimeError("cannot update progress for a finished audit stage")
+        stage["progress_records"] = max(0, int(records_processed))
 
     @contextmanager
     def measure(
