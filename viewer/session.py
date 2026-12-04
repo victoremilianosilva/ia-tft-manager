@@ -928,6 +928,10 @@ class ViewerSession:
                 "engine_instance_id": snapshot.get("engine_instance_id"),
                 "stage": snapshot.get("stage"),
                 "round": snapshot.get("round"),
+                "player_round": (
+                    (native_player_state.get("strategic_state") or {}).get("round")
+                    if isinstance(native_player_state, Mapping) else None
+                ),
                 "native_snapshot": _jsonable(shared_native_metadata),
                 "native_player_state": _jsonable(native_player_state),
                 "future_projection_delivery": {
