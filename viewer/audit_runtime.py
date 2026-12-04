@@ -136,7 +136,11 @@ def artifact_checkpoint_inputs(
     parts = document.get("parts", [])
     if not isinstance(parts, list):
         raise ValueError(f"invalid artifact parts list in {manifest}")
-    return [base, manifest, *(base.parent / str(part["path"]) for part in parts)]
+    inputs = [manifest]
+    if base.is_file():
+        inputs.insert(0, base)
+    inputs.extend(base.parent / str(part["path"]) for part in parts)
+    return inputs
 
 
 class AuditCheckpointStore:
