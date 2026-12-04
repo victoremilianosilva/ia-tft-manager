@@ -66,8 +66,8 @@ def _shadow_evaluator_context_for_decision(player_context: Any) -> dict:
     comparison = shadow.get("action_evaluator_comparison")
     if not isinstance(comparison, Mapping):
         return {
-            "status": "stale" if shadow.get("stale") else "unavailable",
-            "reason": shadow.get("stale_reason") or "evaluator_comparison_unavailable",
+            "status": "unavailable",
+            "reason": "evaluator_comparison_unavailable",
             "diagnostic_identity": {
                 "engine_match_id": shadow.get("engine_match_id"),
                 "player_id": shadow.get("player_id"),
@@ -84,6 +84,8 @@ def _shadow_evaluator_context_for_decision(player_context: Any) -> dict:
     # Baseline and Contextual Evaluator have independent freshness contracts.
     # A stale baseline must never invalidate a current contextual evaluation.
     stale = bool(contextual.get("stale"))
+    baseline = comparison.get("baseline")
+    baseline = baseline if isinstance(baseline, Mapping) else None
     diagnostic_identity = {
         "engine_match_id": shadow.get("engine_match_id"),
         "player_id": shadow.get("player_id"),
@@ -105,14 +107,10 @@ def _shadow_evaluator_context_for_decision(player_context: Any) -> dict:
         "stale": stale,
         "stale_reason": contextual.get("stale_reason") if stale else None,
         "baseline_status": (
-            "stale" if comparison.get("baseline", {}).get("stale") else
-            "available" if isinstance(comparison.get("baseline"), Mapping) else
-            "unavailable"
+            "stale" if baseline is not None and baseline.get("stale") else
+            "available" if baseline is not None else "unavailable"
         ),
-        "baseline_stale_reason": (
-            comparison.get("baseline", {}).get("stale_reason")
-            if isinstance(comparison.get("baseline"), Mapping) else None
-        ),
+        "baseline_stale_reason": baseline.get("stale_reason") if baseline is not None else None,
         "diagnostic_identity": diagnostic_identity,
         "evaluator_identity": identity,
         "contextual_evaluator": contextual,
