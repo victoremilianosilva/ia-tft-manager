@@ -1,0 +1,184 @@
+"""Resource telemetry and source-bound checkpoints for offline session audits."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import tempfile
+import time
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any, Iterable, Iterator
+
+
+def _file_sha256(path: Path, chunk_size: int = 1024 * 1024) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while chunk := stream.read(chunk_size):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _rss_bytes() -> int | None:
+    """Return current RSS when psutil exists, otherwise the process high-water RSS."""
+    try:
+        import psutil  # type: ignore[import-not-found]
+
+        return int(psutil.Process().memory_info().rss)
+    except (ImportError, OSError, AttributeError):
+        pass
+    try:
+        import resource
+
+        value = int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
+        # macOS reports bytes; Linux and the BSDs commonly report KiB.
+        return value if os.name == "posix" and Path("/").anchor == "/" and value > 10**9 else value * 1024
+    except (ImportError, OSError, ValueError):
+        return None
+
+
+class AuditResourceMonitor:
+    """Collect stage timing, input volume and process-memory observations."""
+
+    def __init__(self) -> None:
+        self._stages: list[dict[str, Any]] = []
+
+    @contextmanager
+    def measure(
+        self, name: str, inputs: Iterable[str | Path] = (), *,
+        records_processed: int | None = None,
+    ) -> Iterator[dict[str, Any]]:
+        paths = [Path(item) for item in inputs]
+        started = time.perf_counter()
+        rss_before = _rss_bytes()
+        stage: dict[str, Any] = {
+            "name": str(name),
+            "status": "running",
+            "input_file_count": len(paths),
+            "input_bytes": sum(path.stat().st_size for path in paths if path.is_file()),
+            "records_processed": records_processed,
+            "rss_before_bytes": rss_before,
+        }
+        self._stages.append(stage)
+        try:
+            yield stage
+        except BaseException as exc:
+            stage["status"] = "failed"
+            stage["error"] = f"{type(exc).__name__}: {exc}"
+            raise
+        else:
+            stage["status"] = "completed"
+        finally:
+            stage["duration_seconds"] = round(time.perf_counter() - started, 6)
+            stage["rss_after_bytes"] = _rss_bytes()
+            stage["process_peak_rss_bytes"] = _rss_bytes()
+
+    def to_dict(self) -> dict[str, Any]:
+        peaks = [
+            stage["process_peak_rss_bytes"]
+            for stage in self._stages
+            if isinstance(stage.get("process_peak_rss_bytes"), int)
+        ]
+        return {
+            "schema_version": 1,
+            "memory_metric": "process_peak_rss_bytes",
+            "stages": list(self._stages),
+            "observed_process_peak_rss_bytes": max(peaks) if peaks else None,
+            "complete": bool(self._stages) and all(
+                stage.get("status") == "completed" for stage in self._stages
+            ),
+        }
+
+
+class AuditCheckpointStore:
+    """Atomically cache JSON stage outputs, bound to exact input file hashes."""
+
+    SCHEMA_VERSION = 1
+
+    def __init__(self, root: str | Path) -> None:
+        self.root = Path(root)
+        self.root.mkdir(parents=True, exist_ok=True)
+
+    def _fingerprints(self, inputs: Iterable[str | Path]) -> list[dict[str, Any]]:
+        result = []
+        for item in sorted((Path(value) for value in inputs), key=lambda path: str(path)):
+            if not item.is_file():
+                raise FileNotFoundError(item)
+            result.append({
+                "path": str(item.resolve()),
+                "size_bytes": item.stat().st_size,
+                "sha256": _file_sha256(item),
+            })
+        return result
+
+    def _checkpoint_path(self, stage: str) -> Path:
+        safe_name = "".join(char if char.isalnum() or char in "-_" else "_" for char in stage)
+        if not safe_name:
+            raise ValueError("checkpoint stage name cannot be empty")
+        return self.root / f"{safe_name}.checkpoint.json"
+
+    def save_json(
+        self, stage: str, inputs: Iterable[str | Path], output: dict[str, Any]
+    ) -> Path:
+        fingerprints = self._fingerprints(inputs)
+        output_bytes = (json.dumps(output, ensure_ascii=False, sort_keys=True) + "\\n").encode("utf-8")
+        output_path = self.root / f"{self._checkpoint_path(stage).stem}.output.json"
+        self._atomic_write(output_path, output_bytes)
+        checkpoint = {
+            "schema_version": self.SCHEMA_VERSION,
+            "stage": stage,
+            "status": "completed",
+            "inputs": fingerprints,
+            "output_path": output_path.name,
+            "output_size_bytes": len(output_bytes),
+            "output_sha256": hashlib.sha256(output_bytes).hexdigest(),
+        }
+        checkpoint_path = self._checkpoint_path(stage)
+        self._atomic_write(
+            checkpoint_path,
+            (json.dumps(checkpoint, ensure_ascii=False, indent=2) + "\\n").encode("utf-8"),
+        )
+        return checkpoint_path
+
+    def load_json(
+        self, stage: str, inputs: Iterable[str | Path]
+    ) -> dict[str, Any] | None:
+        checkpoint_path = self._checkpoint_path(stage)
+        if not checkpoint_path.is_file():
+            return None
+        try:
+            checkpoint = json.loads(checkpoint_path.read_text(encoding="utf-8"))
+            if (
+                checkpoint.get("schema_version") != self.SCHEMA_VERSION
+                or checkpoint.get("stage") != stage
+                or checkpoint.get("status") != "completed"
+                or checkpoint.get("inputs") != self._fingerprints(inputs)
+            ):
+                return None
+            output_path = self.root / str(checkpoint["output_path"])
+            if (
+                not output_path.is_file()
+                or output_path.stat().st_size != int(checkpoint["output_size_bytes"])
+                or _file_sha256(output_path) != checkpoint["output_sha256"]
+            ):
+                return None
+            output = json.loads(output_path.read_text(encoding="utf-8"))
+            return output if isinstance(output, dict) else None
+        except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
+            return None
+
+    @staticmethod
+    def _atomic_write(path: Path, payload: bytes) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        descriptor, temporary = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+        try:
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(payload)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, path)
+        finally:
+            try:
+                Path(temporary).unlink(missing_ok=True)
+            except OSError:
+                pass
