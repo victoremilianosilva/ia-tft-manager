@@ -3250,7 +3250,8 @@ def _run_main() -> int:
               "strategic_planner_metrics": {},
               "board_quality_metrics": {},
               "team_progression_metrics": {},
-              "decision_audit_metrics": {}, "decision_timeline": DiskBackedJsonEntries(), "round_outcome_timeline": DiskBackedJsonEntries(),\n              "text_decision_timeline": DiskBackedJsonEntries(),
+              "decision_audit_metrics": {}, "decision_timeline": DiskBackedJsonEntries(), "round_outcome_timeline": DiskBackedJsonEntries(),
+              "text_decision_timeline": DiskBackedJsonEntries(),
               "entries_read": 0, "diagnostics_missing": 0, "issues": [], "notes": [],
               "mask_note_added": False,
               "input_inventory": {
