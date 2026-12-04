@@ -3908,7 +3908,59 @@ def _run_main() -> int:
             build_artifact_coverage_audit,
             format_artifact_coverage_markdown,
         )
-    coverage_audit = build_artifact_coverage_audit(session_root)
+    repository_root = Path(__file__).resolve().parents[1]
+    coverage_code_inputs = [
+        repository_root / "viewer" / name
+        for name in (
+            "coverage_audit.py", "integrated_audit.py",
+            "composition_diagnostics.py", "strategic_direction_pivot_audit.py",
+            "partitioned_artifacts.py", "audit_report_io.py",
+        )
+    ]
+    scripts_root = repository_root / "scripts"
+    coverage_code_inputs.extend(sorted(scripts_root.glob("audit*.py")))
+    strategic_comparison_source = scripts_root / "strategic_economic_comparison.py"
+    if strategic_comparison_source.is_file():
+        coverage_code_inputs.append(strategic_comparison_source)
+    generated_coverage_outputs = {
+        "audit_report.json", "audit_execution_status.json", "artifact_coverage.json",
+    }
+    coverage_session_inputs = [
+        path for path in session_root.iterdir()
+        if path.is_file()
+        and path.name not in generated_coverage_outputs
+        and not path.name.endswith((".tmp", ".pyc"))
+    ]
+    coverage_checkpoint_inputs = [
+        *coverage_session_inputs,
+        *(path for path in coverage_code_inputs if path.is_file()),
+    ]
+    with resource_monitor.measure(
+        "artifact_coverage", coverage_checkpoint_inputs
+    ) as coverage_stage:
+        coverage_audit = checkpoint_store.load_json(
+            "artifact_coverage_v1", coverage_checkpoint_inputs
+        )
+        if coverage_audit is None:
+            coverage_audit = build_artifact_coverage_audit(
+                session_root,
+                progress_callback=lambda count: resource_monitor.progress(
+                    coverage_stage, count
+                ),
+            )
+            checkpoint_store.save_json(
+                "artifact_coverage_v1", coverage_checkpoint_inputs, coverage_audit
+            )
+            coverage_stage["checkpoint_hit"] = False
+        else:
+            coverage_stage["checkpoint_hit"] = True
+            summary = coverage_audit.get("summary", {})
+            resource_monitor.progress(
+                coverage_stage,
+                int(summary.get("logical_json_artifact_count", 0))
+                + int(summary.get("physical_file_count", 0)),
+            )
+        coverage_stage["records_processed"] = coverage_stage["progress_records"]
     coverage_json_path = out_dir / "artifact_coverage.json"
     _write_json_report(coverage_json_path, coverage_audit)
     report["artifact_coverage_metrics"] = {
