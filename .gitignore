@@ -106,6 +106,13 @@ audit_report.json
 # Sidecars JSON individuais dos jogadores gerados pelo Viewer
 player_*_log.json
 
+# Explicitly keep training traces and economic fine-tuning inputs private/local.
+# These paths must remain ignored even when Viewer session sidecars are unignored.
+/artifacts/*.jsonl
+/economy_finetuning/*.jsonl
+/logs/*.json
+/logs/*.jsonl
+
 # ============================================================
 # Fine-tuning econômico independente (artefatos locais)
 # ============================================================
