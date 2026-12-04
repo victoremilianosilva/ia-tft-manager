@@ -23,7 +23,7 @@ def test_checkpoint_resumes_only_for_identical_source_fingerprints(tmp_path):
 
 def test_checkpoint_rejects_corrupt_output_without_returning_partial_data(tmp_path):
     source = tmp_path / "composition_diagnostics.jsonl"
-    source.write_text('{"sequence":1}\\n', encoding="utf-8")
+    source.write_text('{"sequence":1}\n', encoding="utf-8")
     store = AuditCheckpointStore(tmp_path / "checkpoints")
     checkpoint = store.save_json("integrated_correlation", [source], {"group_count": 1})
 
@@ -53,7 +53,7 @@ def test_checkpoint_rejects_output_tampering_even_when_json_remains_valid(tmp_pa
     checkpoint = store.save_json("integrated_correlation", [source], {"records": [1]})
     metadata = json.loads(checkpoint.read_text(encoding="utf-8"))
     output = checkpoint.parent / metadata["output_path"]
-    output.write_text('{"records":[2]}\\n', encoding="utf-8")
+    output.write_text('{"records":[2]}\n', encoding="utf-8")
 
     assert store.load_json("integrated_correlation", [source]) is None
 
@@ -133,7 +133,7 @@ def test_checkpoint_json_writer_streams_utf8_with_matching_size_and_digest(tmp_p
     size_bytes, digest = AuditCheckpointStore._atomic_write_json(output, payload)
 
     encoded = output.read_bytes()
-    expected = (json.dumps(payload, ensure_ascii=False, sort_keys=True) + "\\n").encode("utf-8")
+    expected = (json.dumps(payload, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8")
     assert encoded == expected
     assert size_bytes == len(encoded)
     assert digest == hashlib.sha256(encoded).hexdigest()
