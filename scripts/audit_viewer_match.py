@@ -2592,7 +2592,7 @@ def markdown_full_report(report: dict) -> str:
             return ", ".join(parts) if parts else f"{len(value)} campos"
         if isinstance(value, (list, tuple, set)):
             return f"{len(value)} itens"
-        return str(value).replace("|", "/").replace("\\n", " ")[:180]
+        return str(value).replace("|", "/").replace("\n", " ")[:180]
 
     issues = report.get("issues", [])
     if not issues:
@@ -2619,7 +2619,7 @@ def markdown_full_report(report: dict) -> str:
                 f"{issue.get('player', '—')} · {issue.get('round', '—')} · "
                 f"step {issue.get('step', '—')}",
                 "",
-                str(issue.get("message", "Sem descrição.")).replace("\\n", " "),
+                str(issue.get("message", "Sem descrição.")).replace("\n", " "),
             ]
             if decision:
                 lines += [
@@ -2654,7 +2654,7 @@ def markdown_full_report(report: dict) -> str:
         "- Campos ausentes são exibidos como “—”; não são inferidos como zero.",
         "",
     ]
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def discover_session_inputs(source: Path) -> tuple[list[Path], list[Path], Path]:
@@ -3503,7 +3503,7 @@ def _run_main() -> int:
     markdown_documents["audit_direcao_pivot.md"] = (
         format_direction_pivot_audit(
             strategic_cycle_report, source_found=strategic_cycle_path.is_file()
-        ) + "\\n"
+        ) + "\n"
     )
     report["strategic_direction_pivot_metrics"] = {
         "source_file": str(strategic_cycle_path),
@@ -3877,7 +3877,7 @@ def _run_main() -> int:
                     + str(session_root) + " --ref HEAD"
                 ),
             }
-            markdown_documents["audit_integridade_artefatos.md"] = "\\n".join([
+            markdown_documents["audit_integridade_artefatos.md"] = "\n".join([
                 "# Integridade e reprodutibilidade dos artefatos da sessão",
                 "",
                 f"- Artefatos indexados: {root_manifest['artifact_count']}.",
@@ -3969,10 +3969,10 @@ def _run_main() -> int:
     # leave a report marked complete when the wrapper records a failed run.
     try:
         print(general_md)
-        print("\\nRelatórios Markdown salvos em:")
+        print("\nRelatórios Markdown salvos em:")
         for filename in written_reports:
             print(f"- {markdown_dir / filename}")
-        print(f"\\nDados estruturados temporários: {json_path}")
+        print(f"\nDados estruturados temporários: {json_path}")
     except (BrokenPipeError, OSError):
         pass
 
@@ -4047,6 +4047,15 @@ def main() -> int:
         if status_path is not None:
             try:
                 _write_json_report(status_path, failure)
+            except OSError:
+                pass
+        if report_path is not None:
+            try:
+                _write_json_report(report_path, {
+                    "schema_version": 1,
+                    "execution_status": failure,
+                    "resource_metrics": {"complete": False, "stages": []},
+                })
             except OSError:
                 pass
         raise
