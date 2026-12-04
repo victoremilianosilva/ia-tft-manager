@@ -1506,9 +1506,26 @@ def build_economic_controller_decision_audit(
         )
         if key is not None:
             previous_count, previous_source = composition_by_identity.get(key, (0, None))
-            composition_by_identity[key] = (
-                previous_count + 1, source if previous_count == 0 else None
-            )
+            if previous_count == 0:
+                bridge = source.get("context_bridge")
+                bridge = bridge if isinstance(bridge, dict) else {}
+                metadata = bridge.get("metadata")
+                metadata = metadata if isinstance(metadata, dict) else {}
+                recommended = bridge.get("recommended")
+                recommended = recommended if isinstance(recommended, dict) else {}
+                retained_source = {
+                    "context_bridge": {
+                        "metadata": {"quality": metadata.get("quality")},
+                        "recommended": {
+                            "economic_posture": recommended.get("economic_posture"),
+                            "economic_confidence": recommended.get("economic_confidence"),
+                        },
+                    },
+                    "stale": bool(source.get("stale")),
+                }
+            else:
+                retained_source = None
+            composition_by_identity[key] = (previous_count + 1, retained_source)
 
     records = _new_disk_backed_records()
     status_counts: Counter[str] = Counter()
@@ -2164,9 +2181,10 @@ def build_strategic_planner_decision_audit(
             "composition_version": identity.get("composition_version"),
         }) if isinstance(identity, dict) else None
         if action_key is not None:
-            previous_count, previous_action = action_keys.get(action_key, (0, None))
+            previous_count, previous_action_name = action_keys.get(action_key, (0, None))
             action_keys[action_key] = (
-                previous_count + 1, action if previous_count == 0 else None
+                previous_count + 1,
+                action.get("action_name") if previous_count == 0 else None,
             )
 
     records = _new_disk_backed_records()
@@ -2186,12 +2204,12 @@ def build_strategic_planner_decision_audit(
         identity_key = key(identity)
         if identity_key is None:
             identity_unavailable += 1
-        match_count, action = (
+        match_count, ppo_action_name = (
             action_keys.get(identity_key, (0, None))
             if identity_key is not None else (0, None)
         )
         if match_count != 1:
-            action = None
+            ppo_action_name = None
         if match_count > 1:
             ambiguous_action_identity += 1
         status = str(payload.get("status") or "not_evaluated")
@@ -2222,7 +2240,7 @@ def build_strategic_planner_decision_audit(
                 else "not_found" if identity_key is not None
                 else "identity_unavailable"
             ),
-            "ppo_action": action.get("action_name") if action is not None else None,
+            "ppo_action": ppo_action_name,
             "native_payload_schema_version": payload.get("schema_version"),
         })
     return {
