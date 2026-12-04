@@ -5,7 +5,10 @@ from pathlib import Path
 import pytest
 
 import viewer.partitioned_artifacts as partitioned_artifacts
-from viewer.composition_diagnostics import iter_diagnostic_jsonl\nfrom viewer.strategic_direction_pivot_audit import iter_direction_pivot_jsonl\n\nfrom scripts.audit_viewer_match import (
+from viewer.composition_diagnostics import iter_diagnostic_jsonl
+from viewer.strategic_direction_pivot_audit import iter_direction_pivot_jsonl
+
+from scripts.audit_viewer_match import (
     _active_entries_before_elimination,
     load_action_evaluator_context_records,
 )
@@ -13,7 +16,8 @@ from viewer.composition_diagnostics import iter_diagnostic_jsonl\nfrom viewer.st
 from viewer.partitioned_artifacts import (
     PartitionedJsonlWriter,
     finalize_partitioned_raw_jsonl,
-    read_partitioned_raw_jsonl,\n    iter_partitioned_raw_jsonl_lines,
+    read_partitioned_raw_jsonl,
+    iter_partitioned_raw_jsonl_lines,
     read_partitioned_jsonl,
     read_partitioned_text,
     read_partitioned_json_document,
@@ -869,11 +873,12 @@ def test_audit_checkpoint_rejects_changed_inputs_and_corrupt_outputs(tmp_path):
 
 
 
+
 def test_raw_jsonl_line_iterator_streams_without_read_bytes(tmp_path, monkeypatch):
     from viewer.partitioned_artifacts import iter_partitioned_raw_jsonl_lines
 
     source = tmp_path / "composition_diagnostics.jsonl"
-    source.write_bytes(b'{"diagnostics":{}}\\n' * 1200)
+    source.write_bytes(b'{"diagnostics":{}}\n' * 1200)
 
     def forbidden_read_bytes(self):
         raise AssertionError(f"raw JSONL reader materialized {self.name}")
@@ -881,13 +886,13 @@ def test_raw_jsonl_line_iterator_streams_without_read_bytes(tmp_path, monkeypatc
     monkeypatch.setattr(Path, "read_bytes", forbidden_read_bytes)
     lines = list(iter_partitioned_raw_jsonl_lines(source, verify=True))
     assert len(lines) == 1200
-    assert all(line.endswith(b"\\n") for line in lines)
+    assert all(line.endswith(b"\n") for line in lines)
 
 
 def test_composition_diagnostic_iterator_preserves_legacy_escaped_separators(tmp_path, monkeypatch):
     source = tmp_path / "composition_diagnostics.jsonl"
     source.write_bytes(
-        b'{"diagnostics":{"label":"escaped\\\\nvalue"}}\\\\n'
+        b'{"diagnostics":{"label":"escaped\\\\nvalue"}}\\n'
         b'{"diagnostics":{"label":"second"}}'
     )
 
@@ -905,7 +910,7 @@ def test_composition_diagnostic_iterator_preserves_legacy_escaped_separators(tmp
 def test_strategic_pivot_iterator_streams_jsonl_records(tmp_path, monkeypatch):
     source = tmp_path / "strategic_direction_pivot.jsonl"
     source.write_bytes(
-        b'{"phase":"SNAPSHOT","player_id":0}\\n' * 900
+        b'{"phase":"SNAPSHOT","player_id":0}\n' * 900
     )
 
     def forbidden_read_bytes(self):
