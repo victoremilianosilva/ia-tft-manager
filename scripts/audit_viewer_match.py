@@ -3280,7 +3280,7 @@ def _run_main() -> int:
     if metadata_checkpoint_path.is_file():
         player_input_paths.append(metadata_checkpoint_path)
     player_checkpoint_stage = f"player_logs_v2_loop{args.loop_window}_comp{args.comp_window}"
-    player_incremental_prefix = f"player_logs_incremental_v2_loop{args.loop_window}_comp{args.comp_window}_after"
+    player_incremental_stage = f"player_logs_incremental_v2_loop{args.loop_window}_comp{args.comp_window}_latest"
     integrated_checkpoint_stage = f"integrated_correlation_v1_loop{args.loop_window}_comp{args.comp_window}"
     player_checkpoint_hit = False
     standalone_json_files = [
@@ -3292,10 +3292,9 @@ def _run_main() -> int:
     def save_player_progress(completed_players: int) -> None:
         snapshot = dict(report)
         snapshot["players_seen"] = sorted(report.get("players_seen", set()))
+        snapshot["_audit_resume_player_index"] = completed_players
         checkpoint_store.save_json(
-            f"{player_incremental_prefix}{completed_players}",
-            player_input_paths,
-            snapshot,
+            player_incremental_stage, player_input_paths, snapshot
         )
         resource_monitor.progress(
             player_stage, report.get("entries_read", 0)
@@ -3310,22 +3309,20 @@ def _run_main() -> int:
             report["players_seen"] = set(report.get("players_seen", []))
             player_checkpoint_hit = True
         else:
-            # Each player boundary is an atomic resumable checkpoint. All
-            # checkpoints fingerprint the complete source set, so changing any
-            # input invalidates the whole chain rather than mixing generations.
-            for completed in range(player_unit_count, 0, -1):
-                partial = checkpoint_store.load_json(
-                    f"{player_incremental_prefix}{completed}", player_input_paths
+            # The latest completed player is atomically checkpointed. Its
+            # fingerprint covers the complete source set, so any changed input
+            # invalidates the snapshot instead of mixing source generations.
+            partial = checkpoint_store.load_json(
+                player_incremental_stage, player_input_paths
+            )
+            if partial is not None:
+                resume_after = int(partial.pop("_audit_resume_player_index", 0))
+                report.clear()
+                report.update(partial)
+                report["players_seen"] = set(report.get("players_seen", []))
+                resource_monitor.progress(
+                    player_stage, report.get("entries_read", 0)
                 )
-                if partial is not None:
-                    report.clear()
-                    report.update(partial)
-                    report["players_seen"] = set(report.get("players_seen", []))
-                    resume_after = completed
-                    resource_monitor.progress(
-                        player_stage, report.get("entries_read", 0)
-                    )
-                    break
             audit_session_inputs(
                 tft_files,
                 json_files,
