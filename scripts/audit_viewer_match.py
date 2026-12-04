@@ -1976,9 +1976,9 @@ def audit_text(path: Path, report: dict, max_actions: int | None = None) -> None
     """
     try:
         from viewer.partitioned_artifacts import (
-            find_orphaned_partition_files, read_partitioned_text,
+            find_orphaned_partition_files, iter_partitioned_text_lines,
         )
-        content = read_partitioned_text(path)
+        log_lines = iter_partitioned_text_lines(path)
         orphaned_parts = find_orphaned_partition_files(path)
         if orphaned_parts:
             report.setdefault("notes", []).append(
@@ -2018,7 +2018,7 @@ def audit_text(path: Path, report: dict, max_actions: int | None = None) -> None
     board_section = False
     item_section = False
     shop_section = False
-    for line_no, line in enumerate(content.splitlines(), 1):
+    for line_no, line in enumerate(log_lines, 1):
         if max_actions is not None and metrics["actions"] >= max_actions and action_line.search(line):
             break
         rm = round_line.search(line)
