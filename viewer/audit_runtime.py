@@ -44,35 +44,48 @@ class AuditResourceMonitor:
     def __init__(self) -> None:
         self._stages: list[dict[str, Any]] = []
 
-    @contextmanager
-    def measure(
-        self, name: str, inputs: Iterable[str | Path] = (), *,
-        records_processed: int | None = None,
-    ) -> Iterator[dict[str, Any]]:
+    def start(self, name: str, inputs: Iterable[str | Path] = ()) -> dict[str, Any]:
         paths = [Path(item) for item in inputs]
-        started = time.perf_counter()
-        rss_before = _rss_bytes()
         stage: dict[str, Any] = {
             "name": str(name),
             "status": "running",
             "input_file_count": len(paths),
             "input_bytes": sum(path.stat().st_size for path in paths if path.is_file()),
-            "records_processed": records_processed,
-            "rss_before_bytes": rss_before,
+            "records_processed": None,
+            "rss_before_bytes": _rss_bytes(),
+            "_started_at": time.perf_counter(),
         }
         self._stages.append(stage)
+        return stage
+
+    def finish(
+        self, stage: dict[str, Any], *, records_processed: int | None = None,
+        error: BaseException | None = None,
+    ) -> None:
+        stage["records_processed"] = records_processed
+        stage["status"] = "failed" if error is not None else "completed"
+        if error is not None:
+            stage["error"] = f"{type(error).__name__}: {error}"
+        stage["duration_seconds"] = round(time.perf_counter() - stage.pop("_started_at"), 6)
+        stage["rss_after_bytes"] = _rss_bytes()
+        stage["process_peak_rss_bytes"] = _rss_bytes()
+
+    @contextmanager
+    def measure(
+        self, name: str, inputs: Iterable[str | Path] = (), *,
+        records_processed: int | None = None,
+    ) -> Iterator[dict[str, Any]]:
+        stage = self.start(name, inputs)
         try:
             yield stage
         except BaseException as exc:
-            stage["status"] = "failed"
-            stage["error"] = f"{type(exc).__name__}: {exc}"
+            self.finish(stage, records_processed=records_processed, error=exc)
             raise
         else:
-            stage["status"] = "completed"
-        finally:
-            stage["duration_seconds"] = round(time.perf_counter() - started, 6)
-            stage["rss_after_bytes"] = _rss_bytes()
-            stage["process_peak_rss_bytes"] = _rss_bytes()
+            self.finish(
+                stage,
+                records_processed=stage.get("records_processed", records_processed),
+            )
 
     def to_dict(self) -> dict[str, Any]:
         peaks = [
