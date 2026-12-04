@@ -177,6 +177,24 @@ class _DiskBackedAuditGroups:
             last_key = key
         self._connection.commit()
 
+    @classmethod
+    def from_records(cls, records):
+        """Restore checkpointed group records into a bounded SQLite-backed store."""
+        store = cls()
+        for record in records or ():
+            if not isinstance(record, dict):
+                continue
+            key = (
+                record.get("match_id"),
+                record.get("player_id"),
+                record.get("round"),
+            )
+            if key[1] is None or key[2] is None:
+                continue
+            store.setdefault(key, record)
+        store._flush_all()
+        return store
+
     def sorted_values(self):
         """Iterate finalized groups in player/round order without building a list."""
         self._flush_all()
