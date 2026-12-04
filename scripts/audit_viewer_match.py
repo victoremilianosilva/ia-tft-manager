@@ -3581,6 +3581,9 @@ def _run_main() -> int:
                 evaluator_context_records,
                 report.get("decision_timeline", []),
                 match_id=session_match_id,
+                progress_callback=lambda count: resource_monitor.progress(
+                    evaluator_stage, count
+                ),
             )
             checkpoint_store.save_json(
                 evaluator_checkpoint_stage,
