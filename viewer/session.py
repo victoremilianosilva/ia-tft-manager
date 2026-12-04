@@ -66,8 +66,8 @@ def _shadow_evaluator_context_for_decision(player_context: Any) -> dict:
     comparison = shadow.get("action_evaluator_comparison")
     if not isinstance(comparison, Mapping):
         return {
-            "status": "stale" if shadow.get("stale") else "unavailable",
-            "reason": shadow.get("stale_reason") or "evaluator_comparison_unavailable",
+            "status": "unavailable",
+            "reason": "evaluator_comparison_unavailable",
             "diagnostic_identity": {
                 "engine_match_id": shadow.get("engine_match_id"),
                 "player_id": shadow.get("player_id"),
@@ -81,19 +81,33 @@ def _shadow_evaluator_context_for_decision(player_context: Any) -> dict:
     if not isinstance(contextual, Mapping):
         return {"status": "unavailable", "reason": "contextual_evaluator_result_missing"}
     identity = contextual.get("identity")
-    stale = bool(shadow.get("stale") or contextual.get("stale"))
+    # Baseline and Contextual Evaluator have independent freshness contracts.
+    # A stale baseline must never invalidate a current contextual evaluation.
+    stale = bool(contextual.get("stale"))
+    baseline = comparison.get("baseline")
+    baseline = baseline if isinstance(baseline, Mapping) else None
+    diagnostic_identity = {
+        "engine_match_id": shadow.get("engine_match_id"),
+        "player_id": shadow.get("player_id"),
+        "round": shadow.get("round"),
+        # CompositionDiagnostics.sequence is stream-global. Only
+        # player_sequence belongs to the evaluator identity namespace;
+        # PPO player_decision_sequence is a different stream and is never substituted.
+        "sequence": shadow.get("player_sequence"),
+        "global_sequence": shadow.get("sequence"),
+        "composition_id": shadow.get("composition_id"),
+        "composition_version": shadow.get("composition_version"),
+    }
     return {
         "status": "stale" if stale else "available",
         "stale": stale,
-        "stale_reason": shadow.get("stale_reason") or contextual.get("stale_reason"),
-        "diagnostic_identity": {
-            "engine_match_id": shadow.get("engine_match_id"),
-            "player_id": shadow.get("player_id"),
-            "round": shadow.get("round"),
-            "sequence": shadow.get("sequence"),
-            "composition_id": shadow.get("composition_id"),
-            "composition_version": shadow.get("composition_version"),
-        },
+        "stale_reason": contextual.get("stale_reason") if stale else None,
+        "baseline_status": (
+            "stale" if baseline is not None and baseline.get("stale") else
+            "available" if baseline is not None else "unavailable"
+        ),
+        "baseline_stale_reason": baseline.get("stale_reason") if baseline is not None else None,
+        "diagnostic_identity": diagnostic_identity,
         "evaluator_identity": identity,
         "contextual_evaluator": contextual,
         "baseline_evaluator": comparison.get("baseline"),
@@ -907,15 +921,64 @@ class ViewerSession:
                     if isinstance(shadow_composition, Mapping) else None
                 ),
                 "episode_id": snapshot.get("episode_id"),
+                "engine_match_id": snapshot.get("episode_id"),
                 "engine_instance_id": snapshot.get("engine_instance_id"),
                 "stage": snapshot.get("stage"),
                 "round": snapshot.get("round"),
+                "player_round": (
+                    (native_player_state.get("strategic_state") or {}).get("round")
+                    if isinstance(native_player_state, Mapping) else None
+                ),
                 "native_snapshot": _jsonable(shared_native_metadata),
                 "native_player_state": _jsonable(native_player_state),
                 "future_projection_delivery": {
                     "status": "provided" if native_projection_fields else "not_provided",
                     "source": "native_player_state" if native_projection_fields else None,
                     "fields": _jsonable(native_projection_fields),
+                },
+                "evaluator_input_delivery": {
+                    "status": (
+                        "delivered"
+                        if isinstance(semantic_state, Mapping) and semantic_state.get("contract_id")
+                        else "unavailable"
+                    ),
+                    "source": "native_player_state",
+                    "native_state_contract_id": (
+                        native_snapshot.get("contract_id")
+                        if isinstance(native_snapshot, Mapping) else None
+                    ),
+                    "semantic_policy_contract_id": (
+                        semantic_state.get("contract_id")
+                        if isinstance(semantic_state, Mapping) else None
+                    ),
+                    "raw_data_domains": [
+                        "economy_and_progression",
+                        "board_bench_shop_and_unit_identity",
+                        "items_inventory_and_target_fit",
+                        "active_composition_and_core_units",
+                        "strategic_direction_and_pivot_references",
+                        "unit_priorities_and_opportunity_costs",
+                        "lineup_selection_entry_exit_and_deferred_units",
+                        "board_quality_and_positioning_evidence",
+                    ],
+                    "recommendation_output_passed_to_policy": False,
+                },
+                "evaluator_input_delivery": {
+                    "status": "delivered" if semantic_state.get("contract_id") else "unavailable",
+                    "source": "native_player_state",
+                    "native_state_contract_id": native_snapshot.get("contract_id"),
+                    "semantic_policy_contract_id": semantic_state.get("contract_id"),
+                    "raw_data_domains": [
+                        "economy_and_progression",
+                        "board_bench_shop_and_unit_identity",
+                        "items_inventory_and_target_fit",
+                        "active_composition_and_core_units",
+                        "strategic_direction_and_pivot_references",
+                        "unit_priorities_and_opportunity_costs",
+                        "lineup_selection_entry_exit_and_deferred_units",
+                        "board_quality_and_positioning_evidence",
+                    ],
+                    "recommendation_output_passed_to_policy": False,
                 },
                 "viewer_only_context_not_passed_to_policy": _jsonable(viewer_only_player_context),
                 "shadow_evaluator_at_decision": _jsonable(shadow_evaluator_context),

@@ -318,6 +318,7 @@ def publish_viewer_session(
     *,
     environ: Mapping[str, str] | None = None,
     request_fn: Callable[[str, str, Mapping[str, Any] | None], dict[str, Any]] | None = None,
+    progress: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     """Publish a finalized Viewer session as readable, integrity-indexed Git blobs."""
     env = os.environ if environ is None else environ
@@ -328,6 +329,8 @@ def publish_viewer_session(
     owner, repository = config.repository.split("/", 1)
     repository_path = f"/repos/{owner}/{repository}"
 
+    notify = progress or (lambda _message: None)
+    notify("Validando acesso ao repositório privado…")
     repository_info = request("GET", repository_path, None)
     if repository_info.get("private") is not True:
         raise ValueError(
@@ -343,7 +346,13 @@ def publish_viewer_session(
         raise ValueError("match_id contém caracteres inválidos para publicação.")
 
     source_revision = env.get("GITHUB_SHA") or _detect_source_revision()
+    notify("Validando manifesto e arquivos da sessão…")
     files = _read_session_files(root)
+    total_parts_estimate = sum(
+        max(1, (size + MAX_PART_SOURCE_BYTES - 1) // MAX_PART_SOURCE_BYTES)
+        for _, _, _, _, size in files
+    )
+    notify(f"{len(files)} arquivos validados; preparando aproximadamente {total_parts_estimate} partes…")
     snapshot_identity = {
         "match_id": match_id,
         "source_revision": source_revision,
@@ -361,7 +370,8 @@ def publish_viewer_session(
     total_bytes = 0
     part_count = 0
 
-    for relative, path, expected_digest, encoding, expected_size in files:
+    for file_index, (relative, path, expected_digest, encoding, expected_size) in enumerate(files, start=1):
+        notify(f"Enviando arquivo {file_index}/{len(files)}: {relative} ({part_count} partes concluídas)")
         before = path.stat()
         path_key = hashlib.sha256(relative.encode("utf-8")).hexdigest()[:20]
         parts = []
@@ -369,6 +379,7 @@ def publish_viewer_session(
         source_size = 0
 
         for index, (source_bytes, stored_bytes) in enumerate(_iter_source_parts(path, encoding), start=1):
+            notify(f"Enviando arquivo {file_index}/{len(files)}: {relative} · parte {index} · {part_count + 1}/{total_parts_estimate}")
             file_digest.update(source_bytes)
             source_size += len(source_bytes)
             part_path = f"{snapshot_root}/files/{path_key}/part-{index:06d}.txt"
@@ -439,9 +450,11 @@ def publish_viewer_session(
     latest_sha = _upload_blob(request, repository_path, latest_bytes)
     entries.append({"path": latest_path, "mode": "100644", "type": "blob", "sha": latest_sha})
 
+    notify("Arquivos enviados. Finalizando commit e atualizando a branch do repositório…")
     commit_sha = _commit_snapshot(
         config, request, entries, match_id, snapshot_id
     )
+    notify("Commit confirmado pelo GitHub; publicação concluída.")
     base_url = f"https://github.com/{config.repository}/blob/{urllib.parse.quote(config.branch, safe='/')}"
     return {
         "match_id": match_id,

@@ -504,6 +504,57 @@ def test_action_evaluator_audit_joins_only_exact_native_player_sequence_identity
     assert "accepted: identity_and_mask_valid" in markdown
 
 
+
+def test_action_evaluator_audit_uses_episode_id_as_native_engine_identity():
+    context = {
+        "match_id": "viewer-session",
+        "episode_id": 42,
+        "player_id": 0,
+        "round": 4,
+        "player_round": 3,
+        "player_decision_sequence": 9,
+        "decision_sequence": 90,
+        "composition_id": "comp-a",
+        "composition_version": 2,
+        "evaluator_input_delivery": {
+            "status": "delivered",
+            "recommendation_output_passed_to_policy": False,
+        },
+        "policy_input": {"semantic_state": {"contract_id": "tft.ppo.semantic-native-state.v8"}},
+        "shadow_evaluator_at_decision": {
+            "status": "available",
+            "diagnostic_identity": {
+                "engine_match_id": 42, "player_id": 0, "round": 3,
+                "sequence": 9, "global_sequence": 900,
+                "composition_id": "comp-a", "composition_version": 2,
+            },
+            "evaluator_identity": {
+                "match_id": 42, "player_id": 0, "round": 3,
+                "sequence": 9, "composition_id": "comp-a",
+                "composition_version": 2,
+            },
+            "contextual_evaluator": {"recommended_action": "BUY_UNIT", "candidates": []},
+        },
+    }
+    action = _decision()
+    action.update({
+        "match_id": "viewer-session", "step": 9,
+        "player_decision_sequence": 9, "decision_sequence": 90,
+        "engine_match_id": 42, "composition_id": "comp-a",
+        "composition_version": 2,
+    })
+
+    audit = build_action_evaluator_decision_audit(
+        [context], [action], match_id="viewer-session"
+    )
+
+    assert audit["matched_action_count"] == 1
+    assert audit["records"][0]["action_match_status"] == "matched"
+    assert audit["identity_mismatch_count"] == 0
+    assert audit["evaluator_input_delivery_counts"] == {"delivered": 1}
+    assert audit["recommendation_output_leak_count"] == 0
+
+
 def test_action_evaluator_audit_keeps_missing_context_and_ambiguous_actions_unavailable():
     contexts = [{
         "match_id": "match-a", "player_id": 0, "round": 3,
@@ -894,6 +945,38 @@ def test_strategic_planner_audit_preserves_native_output_and_requires_exact_iden
     markdown = format_strategic_planner_decision_audit(audit)
     assert "pivot_thresholds_and_persistence_satisfied" in markdown
     assert "vantagem alternativa=1.1" in markdown
+
+
+
+def test_strategic_planner_uses_player_sequence_not_global_diagnostic_sequence():
+    identity = {
+        "engine_match_id": 42, "player_id": 2, "round": 5,
+        "sequence": 17, "composition_id": "comp-c",
+        "composition_version": 6,
+    }
+    source = {
+        "engine_match_id": 42, "player_id": 2, "round": 5,
+        "sequence": 1200, "player_sequence": 17,
+        "composition_id": "comp-c", "composition_version": 6,
+        "strategic_planner_decision": {
+            "status": "available", "identity": identity,
+            "evidence": {"quality_reason": "complete"},
+            "decision": {"composition_decision": "KEEP"},
+            "commitment_after_evaluation": {},
+        },
+    }
+    decision_audit = {"records": [{
+        "player_id": 2, "round": 5, "diagnostic_identity": {
+            **identity, "global_sequence": 1200,
+        },
+        "action_name": "BUY",
+    }]}
+
+    audit = build_strategic_planner_decision_audit([source], decision_audit)
+
+    assert audit["correlated_record_count"] == 1
+    assert audit["records"][0]["action_match_status"] == "matched"
+    assert audit["records"][0]["ppo_action"] == "BUY"
 
 
 def test_strategic_planner_audit_keeps_insufficient_evidence_and_rejects_near_sequence():

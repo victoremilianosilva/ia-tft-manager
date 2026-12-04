@@ -98,6 +98,28 @@ Desktop.ini
 
 
 
+# ============================================================
+# Logs estruturados de partidas / auditoria (gerados localmente)
+# ============================================================
+
+audit_report.json
+player_*_log.json
+
+# JSONL de treinamento, cenários, traces e auditorias: potencialmente enormes.
+# As exceções abaixo mantêm somente os artefatos de sessão do Viewer versionáveis.
+*.jsonl
+**/*.jsonl
+!viewer/sessions/
+!viewer/sessions/**/
+!viewer/sessions/**/player_*_log.json
+!viewer/sessions/**/*.jsonl
+
+# Explicitly preserve local training/fine-tuning logs.
+/artifacts/*.jsonl
+/economy_finetuning/*.jsonl
+/logs/*.json
+/logs/*.jsonl
+
 # Execuções locais do fine-tuning e TensorBoard
 economy_finetuning/checkpoints/
 economy_finetuning/tensorboard/

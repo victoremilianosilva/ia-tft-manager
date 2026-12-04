@@ -2978,6 +2978,15 @@ def build_consolidated_quality_audit(
         "Relatório principal consolidado. Os capítulos abaixo preservam integralmente "
         "o conteúdo dos relatórios de origem; nenhum dado é resumido ou descartado.",
         "",
+        "## Fontes canônicas para comparação por decisão",
+        "",
+        "- [Índice integrado da sessão](audit_sessao_integrado.md): identidade, produtores e comparação observacional PPO.",
+        "- [Action Evaluator por decisão PPO](audit_action_evaluator_por_decisao.md): baseline/contextual separados da comparação PPO/contextual e cobertura de candidatos.",
+        "- [Strategic Planner por decisão](audit_strategic_planner.md): payload nativo e correlação por identidade do jogador.",
+        "- [Economic Controller por decisão](audit_economia.md): postura, evidência e execução nativa.",
+        "",
+        "Os capítulos históricos preservam análises agregadas e diagnósticos anteriores. Quando houver diferença de métricas, os relatórios canônicos por decisão e seus contratos de identidade prevalecem; contagens legadas não devem ser somadas nem tratadas como comparação ação-a-ação.",
+        "",
         "## Índice",
         "",
     ]
