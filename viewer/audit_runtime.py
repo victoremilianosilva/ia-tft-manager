@@ -114,6 +114,7 @@ class AuditResourceMonitor:
         return {
             "schema_version": 1,
             "memory_metric": "process_peak_rss_bytes",
+            "memory_budget_bytes": self.max_memory_bytes,
             "stages": list(self._stages),
             "observed_process_peak_rss_bytes": max(peaks) if peaks else None,
             "complete": bool(self._stages) and all(
