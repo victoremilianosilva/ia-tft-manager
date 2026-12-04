@@ -941,10 +941,20 @@ class ViewerSession:
                     "fields": _jsonable(native_projection_fields),
                 },
                 "evaluator_input_delivery": {
-                    "status": "delivered" if semantic_state.get("contract_id") else "unavailable",
+                    "status": (
+                        "delivered"
+                        if isinstance(semantic_state, Mapping) and semantic_state.get("contract_id")
+                        else "unavailable"
+                    ),
                     "source": "native_player_state",
-                    "native_state_contract_id": native_snapshot.get("contract_id"),
-                    "semantic_policy_contract_id": semantic_state.get("contract_id"),
+                    "native_state_contract_id": (
+                        native_snapshot.get("contract_id")
+                        if isinstance(native_snapshot, Mapping) else None
+                    ),
+                    "semantic_policy_contract_id": (
+                        semantic_state.get("contract_id")
+                        if isinstance(semantic_state, Mapping) else None
+                    ),
                     "raw_data_domains": [
                         "economy_and_progression",
                         "board_bench_shop_and_unit_identity",
