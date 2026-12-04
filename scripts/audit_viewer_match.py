@@ -3561,19 +3561,35 @@ def _run_main() -> int:
             "A sessão não contém decision_context.manifest.json; contexto exato da inferência indisponível."
         )
 
-    evaluator_stage = resource_monitor.start(
-        "action_evaluator_decisions", context_inputs
-    )
-    evaluator_context_records = load_action_evaluator_context_records(session_root)
-    evaluator_decision_audit = build_action_evaluator_decision_audit(
-        evaluator_context_records,
-        report.get("decision_timeline", []),
-        match_id=session_match_id,
-    )
-    resource_monitor.finish(
-        evaluator_stage,
-        records_processed=evaluator_decision_audit.get("decision_context_count", 0),
-    )
+    checkpoint_match_key = re.sub(
+        r"[^A-Za-z0-9_.-]+", "_", str(session_match_id or "unknown")
+    )[:64]
+    evaluator_checkpoint_stage = f"action_evaluator_decisions_v2_{checkpoint_match_key}"
+    evaluator_checkpoint_inputs = [*player_input_paths, *context_inputs]
+    with resource_monitor.measure(
+        "action_evaluator_decisions", evaluator_checkpoint_inputs
+    ) as evaluator_stage:
+        evaluator_decision_audit = checkpoint_store.load_json(
+            evaluator_checkpoint_stage, evaluator_checkpoint_inputs
+        )
+        if evaluator_decision_audit is None:
+            evaluator_context_records = load_action_evaluator_context_records(session_root)
+            evaluator_decision_audit = build_action_evaluator_decision_audit(
+                evaluator_context_records,
+                report.get("decision_timeline", []),
+                match_id=session_match_id,
+            )
+            checkpoint_store.save_json(
+                evaluator_checkpoint_stage,
+                evaluator_checkpoint_inputs,
+                evaluator_decision_audit,
+            )
+            evaluator_stage["checkpoint_hit"] = False
+        else:
+            evaluator_stage["checkpoint_hit"] = True
+        evaluator_stage["records_processed"] = evaluator_decision_audit.get(
+            "decision_context_count", 0
+        )
     report["action_evaluator_decision_audit"] = evaluator_decision_audit
     report["action_evaluator_decision_metrics"] = {
         "schema_version": evaluator_decision_audit["schema_version"],
@@ -3588,9 +3604,32 @@ def _run_main() -> int:
     markdown_documents["audit_action_evaluator_por_decisao.md"] = (
         format_action_evaluator_decision_audit(evaluator_decision_audit)
     )
-    economic_controller_audit = build_economic_controller_decision_audit(
-        evaluator_decision_audit, composition_records
-    )
+    economic_checkpoint_stage = f"economic_controller_decisions_v2_{checkpoint_match_key}"
+    economic_checkpoint_inputs = [
+        *evaluator_checkpoint_inputs,
+        *(path for path in composition_checkpoint_inputs if Path(path).is_file()),
+    ]
+    with resource_monitor.measure(
+        "economic_controller_decisions", economic_checkpoint_inputs
+    ) as economic_stage:
+        economic_controller_audit = checkpoint_store.load_json(
+            economic_checkpoint_stage, economic_checkpoint_inputs
+        )
+        if economic_controller_audit is None:
+            economic_controller_audit = build_economic_controller_decision_audit(
+                evaluator_decision_audit, composition_records
+            )
+            checkpoint_store.save_json(
+                economic_checkpoint_stage,
+                economic_checkpoint_inputs,
+                economic_controller_audit,
+            )
+            economic_stage["checkpoint_hit"] = False
+        else:
+            economic_stage["checkpoint_hit"] = True
+        economic_stage["records_processed"] = economic_controller_audit.get(
+            "decision_context_count", 0
+        )
     report["economic_controller_decision_audit"] = economic_controller_audit
     report["economic_controller_decision_metrics"] = {
         "schema_version": economic_controller_audit["schema_version"],
@@ -3626,9 +3665,32 @@ def _run_main() -> int:
         report["economic_controller_decision_metrics"]
     )
 
-    strategic_planner_audit = build_strategic_planner_decision_audit(
-        composition_records, evaluator_decision_audit
-    )
+    strategic_checkpoint_stage = f"strategic_planner_decisions_v2_{checkpoint_match_key}"
+    strategic_checkpoint_inputs = [
+        *evaluator_checkpoint_inputs,
+        *(path for path in composition_checkpoint_inputs if Path(path).is_file()),
+    ]
+    with resource_monitor.measure(
+        "strategic_planner_decisions", strategic_checkpoint_inputs
+    ) as strategic_stage:
+        strategic_planner_audit = checkpoint_store.load_json(
+            strategic_checkpoint_stage, strategic_checkpoint_inputs
+        )
+        if strategic_planner_audit is None:
+            strategic_planner_audit = build_strategic_planner_decision_audit(
+                composition_records, evaluator_decision_audit
+            )
+            checkpoint_store.save_json(
+                strategic_checkpoint_stage,
+                strategic_checkpoint_inputs,
+                strategic_planner_audit,
+            )
+            strategic_stage["checkpoint_hit"] = False
+        else:
+            strategic_stage["checkpoint_hit"] = True
+        strategic_stage["records_processed"] = strategic_planner_audit.get(
+            "record_count", 0
+        )
     report["strategic_planner_decision_audit"] = strategic_planner_audit
     report["strategic_planner_decision_metrics"] = {
         "schema_version": strategic_planner_audit["schema_version"],
