@@ -162,6 +162,8 @@ class AuditWindow(QMainWindow):
         if not logs:
             QMessageBox.warning(self, "Logs não encontrados", "A pasta não contém registros de partida compatíveis para auditoria.")
             return
+        self.session_dir = None
+        self.publish_button.setEnabled(False)
         self.audit_button.setEnabled(False)
         self.status.setText(f"Analisando {len(logs)} arquivos em {folder}…")
         QApplication.processEvents()
@@ -218,7 +220,7 @@ class AuditWindow(QMainWindow):
             QMessageBox.critical(self, "Falha na auditoria", str(exc))
             self.status.setText("A auditoria falhou. Veja a mensagem de erro.")
         finally:
-            self.audit_button.setEnabled(True)
+            self.audit_button.setEnabled(self._publish_thread is None)
 
     def publish_audit(self):
         """Retry or manually publish the current completed audit bundle."""
