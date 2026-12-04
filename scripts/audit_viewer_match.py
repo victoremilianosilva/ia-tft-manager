@@ -15,6 +15,7 @@ import argparse
 import json
 import os
 import re
+import sqlite3
 import sys
 import tempfile
 from collections import Counter, defaultdict, deque
@@ -3276,7 +3277,8 @@ def _run_main() -> int:
               "board_quality_metrics": {},
               "team_progression_metrics": {},
               "decision_audit_metrics": {}, "decision_timeline": DiskBackedJsonEntries(), "round_outcome_timeline": DiskBackedJsonEntries(),
-              "entries_read": 0, "diagnostics_missing": 0, "issues": [], "notes": [],
+              "entries_read": 0, "diagnostics_missing": 0,
+              "issues": DiskBackedJsonEntries(), "notes": [],
               "mask_note_added": False,
               "input_inventory": {
                   "text_logs_discovered": len(tft_files),
@@ -3314,12 +3316,13 @@ def _run_main() -> int:
     metadata_checkpoint_path = session_root / "metadata.json"
     if metadata_checkpoint_path.is_file():
         player_input_paths.append(metadata_checkpoint_path)
-    player_checkpoint_stage = f"player_logs_v2_loop{args.loop_window}_comp{args.comp_window}"
-    player_incremental_stage = f"player_logs_incremental_v2_loop{args.loop_window}_comp{args.comp_window}_latest"
+    player_checkpoint_stage = f"player_logs_v3_loop{args.loop_window}_comp{args.comp_window}"
+    player_incremental_stage = f"player_logs_incremental_v3_loop{args.loop_window}_comp{args.comp_window}_latest"
     player_timeline_factories = {
         ("decision_timeline",): DiskBackedJsonEntries,
         ("round_outcome_timeline",): DiskBackedJsonEntries,
         ("text_decision_timeline",): DiskBackedJsonEntries,
+        ("issues",): DiskBackedJsonEntries,
     }
     integrated_checkpoint_stage = f"integrated_correlation_v1_loop{args.loop_window}_comp{args.comp_window}"
     player_checkpoint_hit = False
@@ -3387,16 +3390,31 @@ def _run_main() -> int:
         checkpoint_report = dict(report)
         checkpoint_report["players_seen"] = sorted(report.get("players_seen", set()))
         checkpoint_store.save_json(player_checkpoint_stage, player_input_paths, checkpoint_report)
-    unique, seen = [], set()
+    unique_issues = DiskBackedJsonEntries()
+    issue_keys = sqlite3.connect("")
+    issue_keys.execute(
+        "CREATE TABLE issue_identity (identity_key TEXT PRIMARY KEY) WITHOUT ROWID"
+    )
+    issue_summary: Counter[str] = Counter()
     for item in report["issues"]:
-        key = (item["severity"], item["code"], item["player"], item["round"], item["step"], item["message"])
-        if key not in seen:
-            seen.add(key)
-            unique.append(item)
-    report["issues"] = unique
+        key = (
+            item["severity"], item["code"], item["player"],
+            item["round"], item["step"], item["message"],
+        )
+        encoded_key = json.dumps(key, ensure_ascii=False, separators=(",", ":"), default=str)
+        inserted = issue_keys.execute(
+            "INSERT OR IGNORE INTO issue_identity(identity_key) VALUES (?)",
+            (encoded_key,),
+        ).rowcount
+        if inserted:
+            unique_issues.append(item)
+            issue_summary[item["severity"]] += 1
+    issue_keys.close()
+    report["issues"].close()
+    report["issues"] = unique_issues
     report["decision_timeline"].sort_decisions()
     report["players_seen"] = sorted(report["players_seen"], key=lambda x: int(x) if x.isdigit() else 9999)
-    report["summary"] = dict(Counter(x["severity"] for x in unique))
+    report["summary"] = dict(issue_summary)
     out_dir = args.out_dir or default_out
     markdown_dir = args.markdown_dir or out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
