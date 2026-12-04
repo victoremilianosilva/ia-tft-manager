@@ -1052,3 +1052,28 @@ def test_artifact_checkpoint_fingerprints_manifest_and_all_parts(tmp_path):
     orphan = tmp_path / "composition_diagnostics.orphan.part-9999.jsonl"
     orphan.write_text('{"diagnostics":{"orphan":true}}\\n', encoding="utf-8")
     assert store.load_json("composition", artifact_checkpoint_inputs(base)) is None
+
+def test_disk_backed_timelines_stream_to_json_in_decision_order(tmp_path):
+    from viewer.audit_runtime import AuditCheckpointStore
+    from viewer.partitioned_artifacts import DiskBackedJsonEntries
+
+    timeline = DiskBackedJsonEntries()
+    timeline.extend([
+        {"player": "Jogador 2", "step": 1, "sequence_id": 3, "action": "SELL"},
+        {"player": "Jogador 1", "step": 2, "sequence_id": 2, "action": "BUY"},
+        {"player": "Jogador 1", "step": 1, "sequence_id": 1, "action": "ROLL"},
+    ])
+    timeline.sort_decisions()
+    output = tmp_path / "audit.json"
+
+    AuditCheckpointStore._atomic_write_json(
+        output, {"decision_timeline": timeline, "complete": True}
+    )
+
+    document = json.loads(output.read_text(encoding="utf-8"))
+    assert [item["action"] for item in document["decision_timeline"]] == [
+        "ROLL", "BUY", "SELL"
+    ]
+    assert timeline[0]["action"] == "ROLL"
+    assert len(timeline) == 3
+    timeline.close()
