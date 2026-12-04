@@ -2941,18 +2941,41 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
 
 
 
-def load_action_evaluator_context_records(session_root: Path) -> list[dict]:
-    """Read the exact decision-time evaluator envelopes from the partitioned stream."""
-    from viewer.partitioned_artifacts import iter_partitioned_jsonl
+class _ReplayableEvaluatorContextRecords:
+    """Replay the filtered context stream without retaining all source envelopes."""
 
+    def __init__(self, manifest_path: Path):
+        self.manifest_path = manifest_path
+        self._count: int | None = None
+
+    def __bool__(self) -> bool:
+        return self.manifest_path.is_file()
+
+    def __iter__(self):
+        from viewer.partitioned_artifacts import iter_partitioned_jsonl
+
+        count = 0
+        for record in iter_partitioned_jsonl(self.manifest_path, verify=True):
+            if (
+                isinstance(record, dict)
+                and record.get("record_type") == "policy_decision_context"
+            ):
+                count += 1
+                yield record
+        self._count = count
+
+    def __len__(self) -> int:
+        if self._count is None:
+            self._count = sum(1 for _ in self)
+        return self._count
+
+
+def load_action_evaluator_context_records(session_root: Path):
+    """Return a replayable stream; callers can make multiple passes without a list."""
     manifest_path = session_root / "decision_context.manifest.json"
     if not manifest_path.is_file():
         return []
-    return [
-        record for record in iter_partitioned_jsonl(manifest_path, verify=True)
-        if isinstance(record, dict)
-        and record.get("record_type") == "policy_decision_context"
-    ]
+    return _ReplayableEvaluatorContextRecords(manifest_path)
 
 
 
