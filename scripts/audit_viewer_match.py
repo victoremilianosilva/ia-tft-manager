@@ -3490,11 +3490,19 @@ def _run_main() -> int:
                 composition_errors,
                 match_id=session_match_id,
                 session_metadata=report.get("session_metadata"),
+                progress_callback=lambda count: resource_monitor.progress(
+                    integrated_stage, count
+                ),
             )
         else:
             integrated_checkpoint_hit = True
         integrated_stage["checkpoint_hit"] = integrated_checkpoint_hit
-        integrated_stage["records_processed"] = integrated_index["evaluator_comparison_count"]
+        if integrated_checkpoint_hit:
+            resource_monitor.progress(
+                integrated_stage,
+                integrated_index.get("evaluator_comparison_count", 0),
+            )
+        integrated_stage["records_processed"] = integrated_stage["progress_records"]
     if not integrated_checkpoint_hit:
         checkpoint_store.save_json(
             integrated_checkpoint_stage, integrated_checkpoint_inputs, integrated_index
