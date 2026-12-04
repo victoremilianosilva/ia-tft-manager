@@ -3175,9 +3175,15 @@ def main() -> int:
         "--checkpoint-dir", type=Path,
         help="diretório de checkpoints retomáveis; padrão: <out-dir>/.checkpoints",
     )
+    parser.add_argument(
+        "--max-memory-mb", type=int, default=None,
+        help="limite opcional de pico de RSS em MiB; ao exceder, a auditoria aborta sem publicar relatório completo",
+    )
     args = parser.parse_args()
     if args.loop_window < 4 or args.comp_window < 3:
         parser.error("--loop-window precisa ser >= 4 e --comp-window >= 3")
+    if args.max_memory_mb is not None and args.max_memory_mb <= 0:
+        parser.error("--max-memory-mb precisa ser maior que zero")
     source = args.input
     try:
         tft_files, json_files, session_root = discover_session_inputs(source)
@@ -3220,7 +3226,10 @@ def main() -> int:
         from viewer.audit_runtime import AuditResourceMonitor
     except ImportError:
         from audit_runtime import AuditResourceMonitor
-    resource_monitor = AuditResourceMonitor()
+    memory_budget_bytes = (
+        args.max_memory_mb * 1024 * 1024 if args.max_memory_mb is not None else None
+    )
+    resource_monitor = AuditResourceMonitor(max_memory_bytes=memory_budget_bytes)
     with resource_monitor.measure("player_logs", [*tft_files, *json_files]) as player_stage:
         audit_session_inputs(tft_files, json_files, report, args.loop_window, args.comp_window)
         player_stage["records_processed"] = report.get("entries_read", 0)
