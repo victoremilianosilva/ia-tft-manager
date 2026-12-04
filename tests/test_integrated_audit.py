@@ -1181,3 +1181,31 @@ def test_integrated_groups_remain_disk_backed_through_json_publication(tmp_path)
     assert persisted["groups"][0]["player_id"] == 0
     assert persisted["groups"][0]["ppo_action_count"] == 1
     groups.close()
+
+def test_integrated_group_checkpoint_restores_disk_backed_records(tmp_path):
+    from viewer.audit_runtime import AuditCheckpointStore
+    from viewer.integrated_audit import _DiskBackedAuditGroups
+
+    index = build_integrated_audit_index(
+        [_decision(), _decision(action="SELL", round_number=4)],
+        [],
+        [],
+        match_id="match-a",
+    )
+    source = tmp_path / "session.source"
+    source.write_text("same source", encoding="utf-8")
+    store = AuditCheckpointStore(tmp_path / "checkpoints")
+    store.save_json("integrated", [source], index)
+
+    restored = store.load_json("integrated", [source])
+    assert restored is not None
+    restored["groups"] = _DiskBackedAuditGroups.from_records(restored["groups"])
+
+    assert len(restored["groups"]) == index["group_count"] == 2
+    assert [
+        (group["player_id"], group["round"])
+        for group in restored["groups"]
+    ] == [(0, 3), (0, 4)]
+    assert sum(group["ppo_action_count"] for group in restored["groups"]) == 2
+    index["groups"].close()
+    restored["groups"].close()
