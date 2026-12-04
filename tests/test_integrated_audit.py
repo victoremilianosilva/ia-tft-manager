@@ -1117,3 +1117,19 @@ def test_integrated_diagnostic_samples_are_bounded_but_total_counts_are_exact():
     assert index["composition_envelope_missing_count"] == 150
     assert len(index["composition_envelope_missing"]) == 100
 
+
+
+def test_action_evaluator_audit_reports_incremental_context_progress():
+    contexts = [
+        {"player_id": 0, "round": 3, "player_decision_sequence": 1},
+        {"player_id": 0, "round": 3, "player_decision_sequence": 2},
+    ]
+    progress = []
+
+    audit = build_action_evaluator_decision_audit(
+        contexts, [], match_id="match-a", progress_callback=progress.append
+    )
+
+    assert progress == [1, 2]
+    assert audit["decision_context_count"] == 2
+    assert audit["ppo_action_count"] == 0
