@@ -555,10 +555,12 @@ class DiskBackedJsonEntries:
         self._temporary = tempfile.TemporaryDirectory(prefix="tft-player-entries-")
         self._connection = sqlite3.connect(str(Path(self._temporary.name) / "entries.sqlite3"))
         self._connection.execute(
-            "CREATE TABLE entries (ordinal INTEGER PRIMARY KEY, sequence_key INTEGER, step_key INTEGER, payload TEXT NOT NULL)"
+            "CREATE TABLE entries (ordinal INTEGER PRIMARY KEY, player_key TEXT NOT NULL, "
+            "sequence_key INTEGER, step_key INTEGER, payload TEXT NOT NULL)"
         )
         self._count = 0
         self._closed = False
+        self._decision_sorted = False
 
     @staticmethod
     def _number(value: Any) -> int:
@@ -573,20 +575,53 @@ class DiskBackedJsonEntries:
     def append(self, entry: Any) -> None:
         sequence = entry.get("sequence_id", 0) if isinstance(entry, dict) else 0
         step = entry.get("step", 0) if isinstance(entry, dict) else 0
+        player = (
+            entry.get("player") or entry.get("player_id") or ""
+            if isinstance(entry, dict) else ""
+        )
         self._connection.execute(
-            "INSERT INTO entries(ordinal, sequence_key, step_key, payload) VALUES (?, ?, ?, ?)",
-            (self._count, self._number(sequence), self._number(step),
+            "INSERT INTO entries(ordinal, player_key, sequence_key, step_key, payload) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (self._count, str(player), self._number(sequence), self._number(step),
              json.dumps(entry, ensure_ascii=False, separators=(",", ":"))),
         )
         self._count += 1
+
+    def extend(self, entries: Iterable[Any]) -> None:
+        for entry in entries:
+            self.append(entry)
 
     def __len__(self) -> int:
         return self._count
 
     def __iter__(self):
-        cursor = self._connection.execute("SELECT payload FROM entries ORDER BY ordinal")
+        order = (
+            "player_key, step_key, sequence_key, ordinal"
+            if self._decision_sorted else "ordinal"
+        )
+        cursor = self._connection.execute(f"SELECT payload FROM entries ORDER BY {order}")
         for (payload,) in cursor:
             yield json.loads(payload)
+
+    def __getitem__(self, index: int):
+        if isinstance(index, slice):
+            return list(self)[index]
+        resolved = int(index)
+        if resolved < 0:
+            resolved += self._count
+        if resolved < 0 or resolved >= self._count:
+            raise IndexError("disk-backed entry index out of range")
+        order = (
+            "player_key, step_key, sequence_key, ordinal"
+            if self._decision_sorted else "ordinal"
+        )
+        row = self._connection.execute(
+            f"SELECT payload FROM entries ORDER BY {order} LIMIT 1 OFFSET ?",
+            (resolved,),
+        ).fetchone()
+        if row is None:
+            raise IndexError("disk-backed entry index out of range")
+        return json.loads(row[0])
 
     def iter_sorted(self):
         cursor = self._connection.execute(
@@ -594,6 +629,14 @@ class DiskBackedJsonEntries:
         )
         for (payload,) in cursor:
             yield json.loads(payload)
+
+    def sort_decisions(self) -> None:
+        """Switch iteration to the same player/step/sequence ordering as the audit."""
+        self._decision_sorted = True
+
+    def iter_json_items(self):
+        """Expose a streaming array interface to the audit JSON writer."""
+        return iter(self)
 
     def close(self) -> None:
         if self._closed:
