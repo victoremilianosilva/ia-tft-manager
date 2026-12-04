@@ -3574,7 +3574,7 @@ def main() -> int:
     for filename in written_reports:
         print(f"- {markdown_dir / filename}")
     print(f"\nDados estruturados temporários: {json_path}")
-    if args.strict and any(x["severity"] in ("CRITICAL", "HIGH") for x in unique):
+    if args.strict and any(x["severity"] in ("CRITICAL", "HIGH") for x in report["issues"]):
         return 1
     return 0
 
