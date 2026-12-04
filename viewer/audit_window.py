@@ -8,7 +8,7 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPainter, QPen, QFont
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
@@ -17,24 +17,6 @@ from PySide6.QtWidgets import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-class AuditPublishThread(QThread):
-    completed = Signal(object)
-    failed = Signal(str)
-    progress = Signal(str)
-
-    def __init__(self, session_dir: Path, parent=None):
-        super().__init__(parent)
-        self.session_dir = Path(session_dir)
-
-    def run(self):
-        try:
-            # Reuse the Viewer publisher; publication stays outside the UI thread.
-            from viewer.audit_publication import publish_viewer_session
-            self.completed.emit(publish_viewer_session(self.session_dir, progress=self.progress.emit))
-        except Exception as exc:
-            self.failed.emit(str(exc))
 
 
 def _fmt(value):
