@@ -33,7 +33,7 @@ def _make_session(root: Path) -> dict[str, bytes]:
     )
     raw = b'{"valid":true}\nnot-json:\xff\n{"tail":3}'
     (root / "composition_diagnostics.jsonl").write_bytes(raw)
-    unicode_log = ("decisão-á-雪\n" * 24000).encode("utf-8")
+    unicode_log = ("decisão-á-雪\n" * 90000).encode("utf-8")
     (root / "large_unicode.jsonl").write_bytes(unicode_log)
     write_session_artifact_manifest(root)
     return {
@@ -158,6 +158,8 @@ class ViewerAuditPublicationTests(unittest.TestCase):
         manifest = json.loads(github.blobs[tree[result["manifest_path"]]])
         large = next(item for item in manifest["files"] if item["path"] == "large_unicode.jsonl")
         self.assertGreater(len(large["parts"]), 1)
+        small = next(item for item in manifest["files"] if item["path"] == "composition_diagnostics.jsonl")
+        self.assertEqual(len(small["parts"]), 1)
         for part in large["parts"]:
             payload = github.blobs[tree[part["path"]]]
             self.assertLessEqual(len(payload), MAX_PART_SOURCE_BYTES)
