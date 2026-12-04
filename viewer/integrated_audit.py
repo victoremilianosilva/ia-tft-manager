@@ -375,6 +375,22 @@ class _IntegratedCorrelationCheckpoint:
                 ):
                     return None
                 snapshots[key] = path
+            for path, required_tables in (
+                (snapshots["groups"], {"groups"}),
+                (snapshots["sequences"], {"global_sequences", "seen_payloads"}),
+            ):
+                with sqlite3.connect(str(path)) as connection:
+                    integrity = connection.execute("PRAGMA quick_check").fetchone()
+                    tables = {
+                        row[0] for row in connection.execute(
+                            "SELECT name FROM sqlite_master WHERE type='table'"
+                        )
+                    }
+                if not integrity or integrity[0] != "ok" or not required_tables.issubset(tables):
+                    return None
+            for path in (self.work_groups_path, self.work_sequences_path):
+                for suffix in ("-wal", "-shm"):
+                    Path(str(path) + suffix).unlink(missing_ok=True)
             shutil.copyfile(snapshots["groups"], self.work_groups_path)
             shutil.copyfile(snapshots["sequences"], self.work_sequences_path)
             state = json.loads(snapshots["state"].read_text(encoding="utf-8"))
