@@ -163,3 +163,35 @@ def test_main_failure_keeps_report_and_execution_status_incomplete(tmp_path, mon
     assert report["resource_metrics"]["complete"] is False
     assert status["status"] == "incomplete"
     assert status["complete"] is False
+
+def test_checkpoint_load_spills_large_timeline_arrays_directly_to_sqlite(tmp_path):
+    from viewer.partitioned_artifacts import DiskBackedJsonEntries
+
+    source = tmp_path / "player.source"
+    source.write_text("unchanged", encoding="utf-8")
+    store = AuditCheckpointStore(tmp_path / "checkpoints")
+    expected = {
+        "decision_timeline": [
+            {"player": "Jogador 1", "step": index, "sequence_id": index}
+            for index in range(1, 20)
+        ],
+        "round_outcome_timeline": [{"player": "Jogador 1", "round": 3}],
+    }
+    store.save_json("player_logs", [source], expected)
+
+    restored = store.load_json(
+        "player_logs",
+        [source],
+        disk_backed_arrays={
+            ("decision_timeline",): DiskBackedJsonEntries,
+            ("round_outcome_timeline",): DiskBackedJsonEntries,
+        },
+    )
+
+    assert isinstance(restored["decision_timeline"], DiskBackedJsonEntries)
+    assert isinstance(restored["round_outcome_timeline"], DiskBackedJsonEntries)
+    assert len(restored["decision_timeline"]) == 19
+    assert restored["decision_timeline"][0]["step"] == 1
+    assert restored["round_outcome_timeline"][0]["round"] == 3
+    restored["decision_timeline"].close()
+    restored["round_outcome_timeline"].close()
