@@ -11,34 +11,42 @@ import json
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from viewer.partitioned_artifacts import read_partitioned_raw_jsonl
-from typing import Any
+from viewer.partitioned_artifacts import iter_partitioned_raw_jsonl_lines
+from typing import Any, Iterator
+
+
+def iter_direction_pivot_jsonl(
+    path: str | Path, errors: list[str] | None = None
+) -> Iterator[dict[str, Any]]:
+    """Yield validated strategic pivot records without materializing the source file."""
+    collected_errors = errors if errors is not None else []
+    try:
+        lines = iter_partitioned_raw_jsonl_lines(path)
+        for line_number, raw_line in enumerate(lines, 1):
+            if not raw_line.strip():
+                continue
+            try:
+                value = json.loads(raw_line.decode("utf-8-sig" if line_number == 1 else "utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                message = exc.msg if isinstance(exc, json.JSONDecodeError) else str(exc)
+                collected_errors.append(f"Linha {line_number}: JSON inválido ({message}).")
+                continue
+            if not isinstance(value, dict):
+                collected_errors.append(f"Linha {line_number}: registro precisa ser um objeto JSON.")
+                continue
+            if not isinstance(value.get("phase"), str):
+                collected_errors.append(f"Linha {line_number}: campo 'phase' ausente; registro ignorado.")
+                continue
+            yield value
+    except OSError as exc:
+        collected_errors.append(f"Não foi possível ler {path}: {exc}")
 
 
 def load_direction_pivot_jsonl(path: str | Path) -> tuple[list[dict[str, Any]], list[str]]:
-    records: list[dict[str, Any]] = []
+    """Compatibility wrapper; prefer iter_direction_pivot_jsonl for streaming consumers."""
     errors: list[str] = []
-    try:
-        source = read_partitioned_raw_jsonl(path).decode("utf-8-sig")
-    except OSError as exc:
-        return [], [f"Não foi possível ler {path}: {exc}"]
-    for line_number, line in enumerate(source.splitlines(), 1):
-        if not line.strip():
-            continue
-        try:
-            value = json.loads(line)
-        except json.JSONDecodeError as exc:
-            errors.append(f"Linha {line_number}: JSON inválido ({exc.msg}).")
-            continue
-        if not isinstance(value, dict):
-            errors.append(f"Linha {line_number}: registro precisa ser um objeto JSON.")
-            continue
-        if not isinstance(value.get("phase"), str):
-            errors.append(f"Linha {line_number}: campo 'phase' ausente; registro ignorado.")
-            continue
-        records.append(value)
+    records = list(iter_direction_pivot_jsonl(path, errors))
     return records, errors
-
 
 def _identity(value: Any) -> str | None:
     if isinstance(value, dict):
