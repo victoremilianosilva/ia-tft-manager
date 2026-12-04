@@ -2216,7 +2216,7 @@ def build_strategic_planner_decision_audit(
         if status not in {"available", "insufficient_evidence", "stale", "invalid", "not_evaluated"}:
             status = "not_evaluated"
         status_counts[status] += 1
-        if action is not None:
+        if match_count == 1:
             correlated_status_counts[status] += 1
         records.append({
             "identity": identity,
