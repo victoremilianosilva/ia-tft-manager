@@ -189,9 +189,12 @@ class _StreamingJsonReader:
 
 
 def _load_json_streaming(
-    path: Path, disk_backed_arrays: dict[tuple[str, ...], Callable[[], Any]]
+    path: Path,
+    disk_backed_arrays: dict[tuple[str, ...], Callable[[], Any]],
+    *,
+    encoding: str = "utf-8",
 ):
-    with path.open("r", encoding="utf-8") as stream:
+    with path.open("r", encoding=encoding) as stream:
         return _StreamingJsonReader(stream, disk_backed_arrays).read()
 
 
