@@ -1049,6 +1049,32 @@ def test_integrated_index_accepts_one_pass_iterables_without_changing_semantics(
     assert sum(group["composition_snapshot_count"] for group in actual["groups"]) == 2
     assert sum(group["outcome_count"] for group in actual["groups"]) == 1
 
+def test_integrated_groups_spill_beyond_lru_cache_without_losing_mutations():
+    decisions = []
+    outcomes = []
+    for player_id in range(130):
+        event = _decision()
+        event.update({
+            "player_id": player_id, "match_id": "match-a",
+            "sequence_id": player_id + 1,
+        })
+        decisions.append(event)
+        outcomes.append({
+            "player": player_id, "match_id": "match-a",
+            "round": 3, "step": player_id, "placement": player_id % 8 + 1,
+        })
+
+    index = build_integrated_audit_index(
+        iter(decisions), iter(outcomes), iter(()), match_id="match-a"
+    )
+
+    assert index["group_count"] == 130
+    assert index["players"] == list(range(130))
+    assert sum(group["ppo_action_count"] for group in index["groups"]) == 130
+    assert sum(group["outcome_count"] for group in index["groups"]) == 130
+    assert all(group["strategic_review_count"] == 1 for group in index["groups"])
+
+
 def test_composition_sequence_duplicate_identity_remains_match_wide():
     first = _composition(player_id=0, sequence=12)
     second = _composition(player_id=1, sequence=12)
