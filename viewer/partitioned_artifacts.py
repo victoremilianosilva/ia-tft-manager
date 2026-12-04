@@ -548,6 +548,69 @@ def find_orphaned_json_document_parts(base_path: str | Path) -> list[str]:
     )
 
 
+class DiskBackedJsonEntries:
+    """Replayable JSON entries stored in temporary SQLite, not a Python list."""
+
+    def __init__(self):
+        self._temporary = tempfile.TemporaryDirectory(prefix="tft-player-entries-")
+        self._connection = sqlite3.connect(str(Path(self._temporary.name) / "entries.sqlite3"))
+        self._connection.execute(
+            "CREATE TABLE entries (ordinal INTEGER PRIMARY KEY, sequence_key REAL, step_key REAL, payload TEXT NOT NULL)"
+        )
+        self._count = 0
+        self._closed = False
+
+    @staticmethod
+    def _number(value: Any) -> float:
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return 0.0
+
+    def append(self, entry: Any) -> None:
+        sequence = entry.get("sequence_id", 0) if isinstance(entry, dict) else 0
+        step = entry.get("step", 0) if isinstance(entry, dict) else 0
+        self._connection.execute(
+            "INSERT INTO entries(ordinal, sequence_key, step_key, payload) VALUES (?, ?, ?, ?)",
+            (self._count, self._number(sequence), self._number(step),
+             json.dumps(entry, ensure_ascii=False, separators=(",", ":"))),
+        )
+        self._count += 1
+
+    def __len__(self) -> int:
+        return self._count
+
+    def __iter__(self):
+        cursor = self._connection.execute("SELECT payload FROM entries ORDER BY ordinal")
+        for (payload,) in cursor:
+            yield json.loads(payload)
+
+    def iter_sorted(self):
+        cursor = self._connection.execute(
+            "SELECT payload FROM entries ORDER BY sequence_key, step_key, ordinal"
+        )
+        for (payload,) in cursor:
+            yield json.loads(payload)
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        self._connection.close()
+        self._temporary.cleanup()
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:
+            pass
+
+    def __eq__(self, other: Any) -> bool:
+        if isinstance(other, (list, tuple)):
+            return list(self) == list(other)
+        return NotImplemented
+
+
 def read_partitioned_json_document(
     base_path: str | Path, *, verify: bool = True
 ) -> dict[str, Any]:
@@ -563,7 +626,7 @@ def read_partitioned_json_document(
     if manifest.get("schema_version") != 1 or manifest.get("format") != "tft_player_json_partitions":
         raise ValueError(f"Manifesto JSON de player incompatível: {manifest_path}")
     metadata = None
-    entries = []
+    entries = DiskBackedJsonEntries()
     total_records = 0
     for expected_index, part in enumerate(manifest.get("parts", []), 1):
         if int(part.get("index", -1)) != expected_index:
