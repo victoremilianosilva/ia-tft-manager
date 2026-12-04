@@ -102,16 +102,24 @@ class _DiskBackedAuditGroups:
     preserving the public dictionary-like behavior used by the audit builder.
     """
 
-    def __init__(self, cache_size: int = 64) -> None:
+    def __init__(
+        self, cache_size: int = 64, database_path: str | Path | None = None
+    ) -> None:
         from collections import OrderedDict
         import tempfile
         from pathlib import Path
 
-        self._temporary = tempfile.TemporaryDirectory(prefix="tft-integrated-groups-")
-        self._connection = sqlite3.connect(str(Path(self._temporary.name) / "groups.sqlite3"))
+        self._temporary = None
+        if database_path is None:
+            self._temporary = tempfile.TemporaryDirectory(prefix="tft-integrated-groups-")
+            resolved_database = Path(self._temporary.name) / "groups.sqlite3"
+        else:
+            resolved_database = Path(database_path)
+            resolved_database.parent.mkdir(parents=True, exist_ok=True)
+        self._connection = sqlite3.connect(str(resolved_database))
         self._connection.execute("PRAGMA temp_store=FILE")
         self._connection.execute(
-            "CREATE TABLE groups (group_key TEXT PRIMARY KEY, player_id INTEGER NOT NULL, "
+            "CREATE TABLE IF NOT EXISTS groups (group_key TEXT PRIMARY KEY, player_id INTEGER NOT NULL, "
             "round_number INTEGER NOT NULL, payload TEXT NOT NULL) WITHOUT ROWID"
         )
         self._cache = OrderedDict()
