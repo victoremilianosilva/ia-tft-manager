@@ -81,19 +81,39 @@ def _shadow_evaluator_context_for_decision(player_context: Any) -> dict:
     if not isinstance(contextual, Mapping):
         return {"status": "unavailable", "reason": "contextual_evaluator_result_missing"}
     identity = contextual.get("identity")
-    stale = bool(shadow.get("stale") or contextual.get("stale"))
+    # Baseline and Contextual Evaluator have independent freshness contracts.
+    # A stale baseline must never invalidate a current contextual evaluation.
+    stale = bool(contextual.get("stale"))
+    diagnostic_identity = {
+        "engine_match_id": shadow.get("engine_match_id"),
+        "player_id": shadow.get("player_id"),
+        "round": shadow.get("round"),
+        # CompositionDiagnostics.sequence is a stream-global counter. The
+        # evaluator identity carries the per-player decision sequence used by
+        # the native planner and must be compared in that namespace.
+        "sequence": (
+            shadow.get("player_decision_sequence")
+            or shadow.get("player_sequence")
+            or (identity.get("sequence") if isinstance(identity, Mapping) else None)
+        ),
+        "global_sequence": shadow.get("sequence"),
+        "composition_id": shadow.get("composition_id"),
+        "composition_version": shadow.get("composition_version"),
+    }
     return {
         "status": "stale" if stale else "available",
         "stale": stale,
-        "stale_reason": shadow.get("stale_reason") or contextual.get("stale_reason"),
-        "diagnostic_identity": {
-            "engine_match_id": shadow.get("engine_match_id"),
-            "player_id": shadow.get("player_id"),
-            "round": shadow.get("round"),
-            "sequence": shadow.get("sequence"),
-            "composition_id": shadow.get("composition_id"),
-            "composition_version": shadow.get("composition_version"),
-        },
+        "stale_reason": contextual.get("stale_reason") if stale else None,
+        "baseline_status": (
+            "stale" if comparison.get("baseline", {}).get("stale") else
+            "available" if isinstance(comparison.get("baseline"), Mapping) else
+            "unavailable"
+        ),
+        "baseline_stale_reason": (
+            comparison.get("baseline", {}).get("stale_reason")
+            if isinstance(comparison.get("baseline"), Mapping) else None
+        ),
+        "diagnostic_identity": diagnostic_identity,
         "evaluator_identity": identity,
         "contextual_evaluator": contextual,
         "baseline_evaluator": comparison.get("baseline"),
