@@ -133,7 +133,7 @@ def test_checkpoint_json_writer_streams_utf8_with_matching_size_and_digest(tmp_p
     size_bytes, digest = AuditCheckpointStore._atomic_write_json(output, payload)
 
     encoded = output.read_bytes()
-    assert encoded.endswith(b"\\n")
+    assert encoded.endswith(b"\n")
     assert size_bytes == len(encoded)
     assert digest == hashlib.sha256(encoded).hexdigest()
     assert json.loads(encoded.decode("utf-8")) == payload
