@@ -3275,14 +3275,14 @@ def main() -> int:
             format_diagnostic_audit,
             ReplayableDiagnosticRecords,
         )
-        from viewer.audit_runtime import AuditCheckpointStore
+        from viewer.audit_runtime import AuditCheckpointStore, artifact_checkpoint_inputs
     except ImportError:
         from composition_diagnostics import (
             audit_diagnostic_records,
             format_diagnostic_audit,
             ReplayableDiagnosticRecords,
         )
-        from audit_runtime import AuditCheckpointStore
+        from audit_runtime import AuditCheckpointStore, artifact_checkpoint_inputs
 
     diagnostics_path = session_root / "composition_diagnostics.jsonl"
     checkpoint_store = AuditCheckpointStore(args.checkpoint_dir or (out_dir / ".checkpoints"))
@@ -3290,8 +3290,9 @@ def main() -> int:
     composition_stage["checkpoint_dir"] = str(checkpoint_store.root)
     if diagnostics_path.is_file():
         composition_records = ReplayableDiagnosticRecords(diagnostics_path)
+        composition_checkpoint_inputs = artifact_checkpoint_inputs(diagnostics_path)
         cached_composition_report = checkpoint_store.load_json(
-            "composition_diagnostics", [diagnostics_path]
+            "composition_diagnostics", composition_checkpoint_inputs
         )
         if cached_composition_report is not None:
             composition_report = cached_composition_report
@@ -3301,7 +3302,7 @@ def main() -> int:
             composition_errors = composition_records.errors
             composition_report = audit_diagnostic_records(composition_records, composition_errors)
             checkpoint_store.save_json(
-                "composition_diagnostics", [diagnostics_path], composition_report
+                "composition_diagnostics", composition_checkpoint_inputs, composition_report
             )
             composition_stage["checkpoint_hit"] = False
     else:
@@ -3345,18 +3346,32 @@ def main() -> int:
     strategic_cycle_path = session_root / "strategic_direction_pivot.jsonl"
     strategic_stage = resource_monitor.start("strategic_direction_pivot", [strategic_cycle_path])
     if strategic_cycle_path.is_file():
-        strategic_cycle_errors = []
-        strategic_cycle_records = iter_direction_pivot_jsonl(
-            strategic_cycle_path, strategic_cycle_errors
+        strategic_checkpoint_inputs = artifact_checkpoint_inputs(strategic_cycle_path)
+        cached_strategic_report = checkpoint_store.load_json(
+            "strategic_direction_pivot", strategic_checkpoint_inputs
         )
+        if cached_strategic_report is not None:
+            strategic_cycle_report = cached_strategic_report
+            strategic_cycle_errors = list(strategic_cycle_report.get("parse_errors", []))
+            strategic_stage["checkpoint_hit"] = True
+        else:
+            strategic_cycle_errors = []
+            strategic_cycle_records = iter_direction_pivot_jsonl(
+                strategic_cycle_path, strategic_cycle_errors
+            )
+            strategic_cycle_report = audit_direction_pivot_records(
+                strategic_cycle_records, strategic_cycle_errors
+            )
+            checkpoint_store.save_json(
+                "strategic_direction_pivot", strategic_checkpoint_inputs, strategic_cycle_report
+            )
+            strategic_stage["checkpoint_hit"] = False
     else:
-        strategic_cycle_records = ()
         strategic_cycle_errors = [
             "Arquivo strategic_direction_pivot.jsonl não encontrado na pasta da sessão."
         ]
-    strategic_cycle_report = audit_direction_pivot_records(
-        strategic_cycle_records, strategic_cycle_errors
-    )
+        strategic_cycle_report = audit_direction_pivot_records((), strategic_cycle_errors)
+        strategic_stage["checkpoint_hit"] = False
     resource_monitor.finish(strategic_stage, records_processed=strategic_cycle_report["record_count"])
     markdown_documents["audit_direcao_pivot.md"] = (
         format_direction_pivot_audit(
