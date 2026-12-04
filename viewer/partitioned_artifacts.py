@@ -140,6 +140,51 @@ def _manifest_path(base_path: Path) -> Path:
     return base_path.with_name(base_path.name + ".manifest.json")
 
 
+def iter_partitioned_text_lines(
+    base_path: str | Path, *, verify: bool = True
+) -> Iterator[str]:
+    """Yield legacy or partitioned .tft lines without reconstructing the full log."""
+    base = Path(base_path)
+    manifest_path = _manifest_path(base)
+    if not manifest_path.is_file():
+        with base.open("r", encoding="utf-8", newline="") as stream:
+            first_line = stream.readline()
+            if first_line.startswith("TFT PLAYER LOG — PARTITIONED"):
+                raise ValueError(f"Manifesto obrigatório do log .tft ausente: {manifest_path}")
+            if first_line:
+                yield first_line
+            yield from stream
+        return
+
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("format") != "tft_text_partitions" or manifest.get("schema_version") != 1:
+        raise ValueError(f"Manifesto .tft incompatível: {manifest_path}")
+    parts = manifest.get("parts")
+    if not isinstance(parts, list) or not parts:
+        raise ValueError(f"Manifesto .tft sem partes: {manifest_path}")
+
+    expected_records = 0
+    for expected_index, part in enumerate(parts, 1):
+        if int(part.get("index", -1)) != expected_index:
+            raise ValueError("Índice de partes .tft fora de ordem.")
+        path = base.parent / str(part["path"])
+        digest = hashlib.sha256()
+        size = 0
+        with path.open("rb") as stream:
+            for raw_line in stream:
+                size += len(raw_line)
+                digest.update(raw_line)
+                yield raw_line.decode("utf-8")
+        if verify:
+            if size != int(part["size_bytes"]):
+                raise ValueError(f"Tamanho divergente na parte .tft: {path.name}")
+            if digest.hexdigest() != part["sha256"]:
+                raise ValueError(f"SHA-256 divergente na parte .tft: {path.name}")
+        expected_records += int(part.get("record_count", 0))
+    if verify and expected_records != int(manifest.get("record_count", -1)):
+        raise ValueError("Contagem de registros divergente no manifesto .tft.")
+
+
 def read_partitioned_text(base_path: str | Path, *, verify: bool = True) -> str:
     """Read a plain legacy .tft file or reconstruct its lossless partition set."""
     base = Path(base_path)
