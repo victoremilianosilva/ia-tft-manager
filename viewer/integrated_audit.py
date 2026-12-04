@@ -1529,10 +1529,13 @@ def build_economic_controller_decision_audit(
                 recommended = recommended if isinstance(recommended, dict) else {}
                 retained_source = {
                     "context_bridge": {
-                        "metadata": {"quality": metadata.get("quality")},
+                        "metadata": metadata,
                         "recommended": {
                             "economic_posture": recommended.get("economic_posture"),
                             "economic_confidence": recommended.get("economic_confidence"),
+                            "economic_survival_pressure": recommended.get("economic_survival_pressure"),
+                            "economic_board_pressure": recommended.get("economic_board_pressure"),
+                            "economic_economy_pressure": recommended.get("economic_economy_pressure"),
                         },
                     },
                     "stale": bool(source.get("stale")),
