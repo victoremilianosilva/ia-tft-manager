@@ -44,6 +44,10 @@ class AuditMemoryBudgetExceeded(RuntimeError):
     """Raised when the audit process exceeds its configured RSS budget."""
 
 
+class AuditMemoryBudgetUnavailable(RuntimeError):
+    """Raised when a configured memory budget cannot be measured reliably."""
+
+
 class AuditResourceMonitor:
     """Collect stage timing, input volume and process-memory observations."""
 
@@ -74,17 +78,20 @@ class AuditResourceMonitor:
         if error is not None:
             stage["error"] = f"{type(error).__name__}: {error}"
         stage["duration_seconds"] = round(time.perf_counter() - stage.pop("_started_at"), 6)
-        stage["process_peak_rss_after_bytes"] = _rss_bytes()
-        stage["process_peak_rss_bytes"] = _rss_bytes()
-        if (
-            self.max_memory_bytes is not None
-            and stage["process_peak_rss_bytes"] is not None
-            and stage["process_peak_rss_bytes"] > self.max_memory_bytes
-        ):
+        peak_rss = _rss_bytes()
+        stage["process_peak_rss_after_bytes"] = peak_rss
+        stage["process_peak_rss_bytes"] = peak_rss
+        if self.max_memory_bytes is not None and peak_rss is None:
+            stage["status"] = "incomplete"
+            stage["memory_budget_measurement_unavailable"] = True
+            raise AuditMemoryBudgetUnavailable(
+                "configured memory budget cannot be enforced because process peak RSS is unavailable"
+            )
+        if self.max_memory_bytes is not None and peak_rss > self.max_memory_bytes:
             stage["status"] = "incomplete"
             stage["memory_budget_exceeded"] = True
             raise AuditMemoryBudgetExceeded(
-                f"process peak RSS {stage['process_peak_rss_bytes']} bytes exceeds "
+                f"process peak RSS {peak_rss} bytes exceeds "
                 f"configured budget {self.max_memory_bytes} bytes"
             )
 
