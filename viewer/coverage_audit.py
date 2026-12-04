@@ -254,7 +254,7 @@ def build_artifact_coverage_audit(session_root: str | Path) -> dict[str, Any]:
         if name not in declared
         and name not in referenced_parts
         and name not in linked_manifests
-        and name not in {".DS_Store"}
+        and name not in {"viewer_artifacts.manifest.json", ".DS_Store"}
     )
     missing_declared = sorted(set(declared) - physical_names)
     artifacts: dict[str, Any] = {}
@@ -332,7 +332,10 @@ def build_artifact_coverage_audit(session_root: str | Path) -> dict[str, Any]:
     })
 
     artifact_rows = []
-    for name in sorted(set(declared) | physical_names):
+    logical_physical_names = physical_names - linked_manifests - referenced_parts - {
+        "viewer_artifacts.manifest.json"
+    }
+    for name in sorted(set(declared) | logical_physical_names):
         item = artifacts.get(name, {})
         contract = _artifact_contract(name)
         artifact_rows.append({
