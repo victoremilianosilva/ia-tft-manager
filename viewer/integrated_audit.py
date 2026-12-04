@@ -160,6 +160,19 @@ class _DiskBackedAuditGroups:
             last_key = key
         self._connection.commit()
 
+    def append(self, record):
+        """Append one serialized group when restoring a streamed checkpoint."""
+        if not isinstance(record, dict):
+            return
+        key = (
+            record.get("match_id"),
+            record.get("player_id"),
+            record.get("round"),
+        )
+        if key[1] is None or key[2] is None:
+            return
+        self.setdefault(key, record)
+
     def items(self):
         self._flush_all()
         last_key = ""
