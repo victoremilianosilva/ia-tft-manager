@@ -251,7 +251,10 @@ def build_integrated_audit_index(
     def payload_seen(namespace: str, source_match: Any, pid: int, sequence: int, payload: dict):
         encoded = json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")
         digest = hashlib.sha256(encoded).hexdigest()
-        key = (namespace, str(source_match or ""), pid, sequence)
+        # Composition sequence identity is match-wide in the legacy audit;
+        # player-log identity is scoped to the player as well.
+        key_pid = pid if namespace == "player" else -1
+        key = (namespace, str(source_match or ""), key_pid, sequence)
         previous = sequence_db.execute(
             "SELECT digest FROM seen_payloads WHERE namespace = ? AND match_id = ? "
             "AND player_id = ? AND sequence = ?", key,
