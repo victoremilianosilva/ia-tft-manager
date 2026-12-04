@@ -739,3 +739,28 @@ def test_evaluator_context_loader_is_replayable_without_materializing_records(tm
     assert len(contexts) == 7
     assert [record["player_decision_sequence"] for record in contexts] == list(range(1, 8))
     assert [record["player_decision_sequence"] for record in contexts] == list(range(1, 8))
+
+
+def test_session_manifest_hashes_plain_sidecars_without_reading_whole_file(tmp_path, monkeypatch):
+    import hashlib
+    import json
+
+    from viewer.partitioned_artifacts import write_session_artifact_manifest
+
+    sidecar = tmp_path / "composition_diagnostics.jsonl"
+    payload = (b'{"diagnostics":{}}\n' * 8192)
+    sidecar.write_bytes(payload)
+    (tmp_path / "metadata.json").write_text(
+        json.dumps({"match_id": "streaming-manifest-test"}), encoding="utf-8"
+    )
+
+    def forbidden_read_bytes(self):
+        raise AssertionError(f"whole-file read is forbidden: {self}")
+
+    monkeypatch.setattr(Path, "read_bytes", forbidden_read_bytes)
+    manifest = write_session_artifact_manifest(tmp_path)
+
+    artifact = next(item for item in manifest["artifacts"] if item["name"] == sidecar.name)
+    assert artifact["size_bytes"] == len(payload)
+    assert artifact["sha256"] == hashlib.sha256(payload).hexdigest()
+    assert artifact["record_count"] == 8192
