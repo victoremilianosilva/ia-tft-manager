@@ -3259,9 +3259,11 @@ def main() -> int:
     metadata_checkpoint_path = session_root / "metadata.json"
     if metadata_checkpoint_path.is_file():
         player_input_paths.append(metadata_checkpoint_path)
+    player_checkpoint_stage = f"player_logs_loop{args.loop_window}_comp{args.comp_window}"
+    integrated_checkpoint_stage = f"integrated_correlation_loop{args.loop_window}_comp{args.comp_window}"
     player_checkpoint_hit = False
     with resource_monitor.measure("player_logs", player_input_paths) as player_stage:
-        cached_player_report = checkpoint_store.load_json("player_logs", player_input_paths)
+        cached_player_report = checkpoint_store.load_json(player_checkpoint_stage, player_input_paths)
         if cached_player_report is not None:
             report.clear()
             report.update(cached_player_report)
@@ -3274,7 +3276,7 @@ def main() -> int:
     if not player_checkpoint_hit:
         checkpoint_report = dict(report)
         checkpoint_report["players_seen"] = sorted(report.get("players_seen", set()))
-        checkpoint_store.save_json("player_logs", player_input_paths, checkpoint_report)
+        checkpoint_store.save_json(player_checkpoint_stage, player_input_paths, checkpoint_report)
     unique, seen = [], set()
     for item in report["issues"]:
         key = (item["severity"], item["code"], item["player"], item["round"], item["step"], item["message"])
@@ -3476,7 +3478,7 @@ def main() -> int:
         "integrated_correlation", integrated_checkpoint_inputs
     ) as integrated_stage:
         integrated_index = checkpoint_store.load_json(
-            "integrated_correlation", integrated_checkpoint_inputs
+            integrated_checkpoint_stage, integrated_checkpoint_inputs
         )
         if integrated_index is None:
             integrated_index = build_integrated_audit_index(
@@ -3493,7 +3495,7 @@ def main() -> int:
         integrated_stage["records_processed"] = integrated_index["evaluator_comparison_count"]
     if not integrated_checkpoint_hit:
         checkpoint_store.save_json(
-            "integrated_correlation", integrated_checkpoint_inputs, integrated_index
+            integrated_checkpoint_stage, integrated_checkpoint_inputs, integrated_index
         )
     report["integrated_audit_index"] = integrated_index
     markdown_documents["audit_sessao_integrado.md"] = format_integrated_audit_markdown(integrated_index)
