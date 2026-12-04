@@ -18,6 +18,7 @@ from viewer.partitioned_artifacts import (
     find_orphaned_partition_files,
     find_orphaned_jsonl_parts,
     read_last_partitioned_jsonl_record,
+    iter_partitioned_jsonl,
     recover_partitioned_jsonl,
     write_session_artifact_manifest,
     validate_session_artifact_manifest,
@@ -636,3 +637,61 @@ def test_atomic_write_preserves_previous_manifest_after_persistent_replace_lock(
 
     assert destination.read_text(encoding="utf-8") == "previous"
     assert list(tmp_path.glob(".decision_context.manifest.json.*.tmp")) == []
+
+
+
+def test_partitioned_jsonl_reader_streams_without_reading_part_bytes(tmp_path, monkeypatch):
+    base = tmp_path / "decision_context.jsonl"
+    writer = PartitionedJsonlWriter(base, max_bytes=32 * 1024, max_records=100)
+    expected_count = 2400
+    for index in range(expected_count):
+        player = index % 8
+        sequence = index // 8 + 1
+        writer.append({
+            "player_id": player,
+            "player_decision_sequence": sequence,
+            "decision_sequence": index + 1,
+            "payload": "x" * 256,
+        })
+    writer.close()
+    manifest = tmp_path / "decision_context.manifest.json"
+
+    def forbidden_read_bytes(self):
+        raise AssertionError(f"partition reader attempted to materialize {self.name}")
+
+    monkeypatch.setattr(Path, "read_bytes", forbidden_read_bytes)
+    count = 0
+    for record in iter_partitioned_jsonl(manifest, verify=True):
+        assert record["payload"] == "x" * 256
+        count += 1
+
+    assert count == expected_count
+
+
+def test_disk_backed_sequence_validation_matches_reference(tmp_path):
+    base = tmp_path / "decision_context.jsonl"
+    writer = PartitionedJsonlWriter(base, max_bytes=1024, max_records=2)
+    records = [
+        {"player_id": 0, "player_decision_sequence": 1},
+        {"player_id": 0, "player_decision_sequence": 4},
+        {"player_id": 0, "player_decision_sequence": 2},
+        {"player_id": 0, "player_decision_sequence": 4},
+        {"player_id": 1, "player_decision_sequence": 2},
+        {"player_id": 1, "player_decision_sequence": 4},
+    ]
+    for record in records:
+        writer.append(record)
+    writer.close()
+
+    manifest = json.loads(
+        (tmp_path / "decision_context.manifest.json").read_text(encoding="utf-8")
+    )
+    observed = list(iter_partitioned_jsonl(
+        tmp_path / "decision_context.manifest.json", verify=True
+    ))
+
+    assert len(observed) == len(records)
+    assert manifest["sequence_validation"] == {
+        "0": {"sequence_count": 4, "duplicate_count": 1, "out_of_order_count": 1, "gap_count": 1},
+        "1": {"sequence_count": 2, "duplicate_count": 0, "out_of_order_count": 0, "gap_count": 1},
+    }
