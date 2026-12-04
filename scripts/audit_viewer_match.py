@@ -2718,12 +2718,24 @@ def _player_log_key(path: Path) -> str:
     return match.group(1) if match else path.stem
 
 
-def audit_session_inputs(tft_files: list[Path], json_files: list[Path], report: dict,
-                         loop_window: int, comp_window: int) -> None:
-    """Use JSON for full decision evidence and .tft for complementary Viewer context."""
+def audit_session_inputs(
+    tft_files: list[Path],
+    json_files: list[Path],
+    report: dict,
+    loop_window: int,
+    comp_window: int,
+    *,
+    start_after: int = 0,
+    on_player_complete=None,
+) -> int:
+    """Audit player artifacts with a resumable boundary after each player."""
     json_by_player = {_player_log_key(path): path for path in json_files}
     processed_json = set()
+    player_index = 0
     for text_path in tft_files:
+        player_index += 1
+        if player_index <= start_after:
+            continue
         player_key = _player_log_key(text_path)
         sidecar = json_by_player.get(player_key)
         text_doc = read_json(text_path) if _looks_like_json_document(text_path) else None
@@ -2753,15 +2765,23 @@ def audit_session_inputs(tft_files: list[Path], json_files: list[Path], report: 
             report.setdefault("notes", []).append(
                 f"{text_path.name}: JSON estruturado duplicado; priorizado {sidecar.name}."
             )
+        if callable(on_player_complete):
+            on_player_complete(player_index)
 
     for path in json_files:
         if path in processed_json:
             continue
         if any(_player_log_key(tft) == _player_log_key(path) for tft in tft_files):
             continue
+        player_index += 1
+        if player_index <= start_after:
+            continue
         doc = read_json(path)
         if doc:
             audit_json(path, doc, report, loop_window, comp_window)
+        if callable(on_player_complete):
+            on_player_complete(player_index)
+    return player_index
 
 
 
