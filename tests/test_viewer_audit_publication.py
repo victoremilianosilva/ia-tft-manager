@@ -171,6 +171,21 @@ class ViewerAuditPublicationTests(unittest.TestCase):
             self.assertLessEqual(len(payload), MAX_PART_SOURCE_BYTES)
             payload.decode("utf-8")
 
+    def test_publication_reports_validation_upload_and_commit_progress(self):
+        github = FakeGitHub()
+        messages = []
+        publish_viewer_session(
+            self.session_dir,
+            environ=self.environment,
+            request_fn=github,
+            progress=messages.append,
+        )
+        self.assertTrue(any("Validando acesso" in message for message in messages))
+        self.assertTrue(any("arquivos validados" in message for message in messages))
+        self.assertTrue(any("parte" in message for message in messages))
+        self.assertTrue(any("Finalizando commit" in message for message in messages))
+        self.assertEqual(messages[-1], "Commit confirmado pelo GitHub; publicação concluída.")
+
     def test_public_repository_is_rejected_before_any_write(self):
         github = FakeGitHub(private=False)
         with self.assertRaisesRegex(ValueError, "não é privado"):
@@ -222,3 +237,16 @@ class ViewerAuditPublicationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+def test_viewer_audit_window_keeps_github_api_publication_disabled():
+    from pathlib import Path
+
+    source = (
+        Path(__file__).resolve().parents[1] / "viewer" / "audit_window.py"
+    ).read_text(encoding="utf-8")
+    assert "publish_viewer_session" not in source
+    assert "AuditPublishThread" not in source
+    assert 'QPushButton("Envio ao GitHub desativado")' in source
+    assert "envio ao GitHub via API desativado" in source

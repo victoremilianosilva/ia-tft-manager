@@ -557,9 +557,9 @@ def test_root_manifest_validation_detects_new_orphaned_partition(tmp_path):
 def test_raw_shadow_jsonl_partition_is_byte_exact_and_detects_corruption(tmp_path):
     base = tmp_path / "composition_diagnostics.jsonl"
     original = (
-        '{"unicode":"ação","precise":0.1234567890123456789,"player_id":0,"sequence":2,"round":4}\n'
-        + '{"nested":{"items":[1,2,3]},"player_id":0,"sequence":1,"round":3}\n'
-        + '{"player_id":0,"sequence":1,"round":3}\n'
+        '{"unicode":"ação","precise":0.1234567890123456789,"player_id":0,"sequence":2,"player_sequence":2,"round":4}\n'
+        + '{"nested":{"items":[1,2,3]},"player_id":0,"sequence":3,"player_sequence":1,"round":3}\n'
+        + '{"player_id":0,"sequence":4,"player_sequence":1,"round":3}\n'
         + '{"malformed": nope}\n'
         + '{"last":"without newline"}'
     ).encode("utf-8")
@@ -576,8 +576,13 @@ def test_raw_shadow_jsonl_partition_is_byte_exact_and_detects_corruption(tmp_pat
     assert finalize_partitioned_raw_jsonl(base, max_bytes=1024, max_records=1) == manifest
     assert read_partitioned_raw_jsonl(base) == original
     assert manifest["source_sha256"]
-    assert manifest["sequence_validation"]["0"]["duplicate_count"] == 1
-    assert manifest["sequence_validation"]["0"]["out_of_order_count"] == 1
+    validation = manifest["sequence_validation"]
+    assert validation["contract_version"] == 2
+    assert validation["scope"] == "global_and_per_player"
+    assert validation["global_stream"]["duplicate_count"] == 0
+    assert validation["global_stream"]["out_of_order_count"] == 0
+    assert validation["player_sequence_by_player"]["0"]["duplicate_count"] == 1
+    assert validation["player_sequence_by_player"]["0"]["out_of_order_count"] == 1
     assert manifest["parts"][0]["first_round"] == 4
 
     orphan = tmp_path / "composition_diagnostics.deadbeef.part-999999.jsonl"

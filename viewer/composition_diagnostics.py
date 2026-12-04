@@ -91,9 +91,36 @@ def _intent_key(record: dict[str, Any], unit: dict[str, Any]) -> tuple:
 
 
 def audit_diagnostic_records(records: list[dict[str, Any]], errors: list[str] | None = None) -> dict[str, Any]:
-    sequences = [r.get("sequence") for r in records if isinstance(r.get("sequence"), int)]
-    duplicate_sequences = sorted(v for v, count in Counter(sequences).items() if count > 1)
-    out_of_order = sum(1 for left, right in zip(sequences, sequences[1:]) if right < left)
+    # CompositionDiagnostics.sequence is stream-global. It must never be
+    # grouped by player: interleaved records from other players are not gaps.
+    # Validate player_sequence within each player's own namespace instead.
+    player_sequences: dict[Any, list[int]] = defaultdict(list)
+    global_sequences = [
+        record.get("sequence") for record in records
+        if isinstance(record.get("sequence"), int)
+    ]
+    has_player_sequences = False
+    for record in records:
+        player_sequence = record.get("player_sequence")
+        if isinstance(player_sequence, int):
+            has_player_sequences = True
+            player_sequences[record.get("player_id", -1)].append(player_sequence)
+    duplicate_sequences = sorted(
+        (player, sequence)
+        for player, values in player_sequences.items()
+        for sequence, count in Counter(values).items()
+        if count > 1
+    )
+    out_of_order = sum(
+        1 for values in player_sequences.values()
+        for left, right in zip(values, values[1:]) if right < left
+    )
+    global_duplicate_sequences = sorted(
+        sequence for sequence, count in Counter(global_sequences).items() if count > 1
+    )
+    global_out_of_order = sum(
+        1 for left, right in zip(global_sequences, global_sequences[1:]) if right < left
+    )
     stale = [r for r in records if bool(r.get("stale"))]
     intents: Counter[str] = Counter()
     observed_intents: Counter[str] = Counter()
@@ -205,6 +232,9 @@ def audit_diagnostic_records(records: list[dict[str, Any]], errors: list[str] | 
         "stale_count": len(stale),
         "stale_reasons": Counter(str(r.get("stale_reason") or "sem motivo informado") for r in stale),
         "duplicate_sequences": duplicate_sequences, "out_of_order_sequences": out_of_order,
+        "sequence_validation_scope": "per_player" if has_player_sequences else "global_stream_only",
+        "global_duplicate_sequences": global_duplicate_sequences,
+        "global_out_of_order_sequences": global_out_of_order,
         "version_regressions": version_regressions, "transitions": transitions,
         "intent_counts": intents, "observed_intent_counts": observed_intents,
         "unique_intent_count": len(unique_intents),
@@ -225,8 +255,11 @@ def format_diagnostic_audit(records: list[dict[str, Any]], report: dict[str, Any
         f"- Recomendações registradas: **{report['recommendation_count']}**",
         f"- Snapshots stale: **{report['stale_count']}**",
         f"- Correlações posteriores: **{report['correlation_count']}**",
-        f"- Sequências duplicadas: **{report['duplicate_sequences'] or 'nenhuma'}**",
-        f"- Sequências fora de ordem: **{report['out_of_order_sequences']}**",
+        f"- Escopo da validação de sequência: **{report.get('sequence_validation_scope', 'global_stream_only')}**",
+        f"- Duplicações por jogador (player_sequence): **{report['duplicate_sequences'] or 'nenhuma'}**",
+        f"- Inversões por jogador (player_sequence): **{report['out_of_order_sequences']}**",
+        f"- Duplicações no contador global: **{report.get('global_duplicate_sequences') or 'nenhuma'}**",
+        f"- Inversões no stream global: **{report.get('global_out_of_order_sequences', 0)}**",
         f"- Regressões de versão por jogador: **{report['version_regressions']}**",
         "",
         "## Intenções por unidade — decisões únicas",

@@ -7,9 +7,11 @@ from viewer.composition_diagnostics import (
 )
 
 
-def _record(sequence=1, round_number=3, stale=False, version=2):
+def _record(sequence=1, round_number=3, stale=False, version=2, player_id=0, player_sequence=None):
     return {
-        "schema_version": 1, "sequence": sequence, "round": round_number,
+        "schema_version": 1, "sequence": sequence, "player_id": player_id,
+        "player_sequence": sequence if player_sequence is None else player_sequence,
+        "round": round_number,
         "composition_id": "comp-a", "composition_version": version, "stale": stale,
         "stale_reason": "version mismatch" if stale else "",
         "diagnostics": {
@@ -61,9 +63,27 @@ def test_audit_counts_stale_intentions_candidates_evidence_and_correlations():
 def test_audit_detects_duplicate_and_out_of_order_sequences_and_version_regression():
     records = [_record(3, version=3), _record(3, version=2), _record(2, version=1)]
     report = audit_diagnostic_records(records)
-    assert report["duplicate_sequences"] == [3]
+    assert report["duplicate_sequences"] == [(0, 3)]
     assert report["out_of_order_sequences"] == 1
     assert report["version_regressions"] == 2
+
+
+
+def test_interleaved_global_sequences_are_validated_in_per_player_namespaces():
+    records = [
+        _record(sequence=1, player_id=0, player_sequence=1),
+        _record(sequence=2, player_id=1, player_sequence=1),
+        _record(sequence=3, player_id=0, player_sequence=2),
+        _record(sequence=4, player_id=1, player_sequence=2),
+    ]
+
+    report = audit_diagnostic_records(records)
+
+    assert report["sequence_validation_scope"] == "per_player"
+    assert report["duplicate_sequences"] == []
+    assert report["out_of_order_sequences"] == 0
+    assert report["global_duplicate_sequences"] == []
+    assert report["global_out_of_order_sequences"] == 0
 
 
 def test_report_labels_confidence_and_outcome_as_non_probabilistic_and_correlational():

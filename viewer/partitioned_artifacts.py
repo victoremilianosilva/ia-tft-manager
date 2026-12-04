@@ -888,7 +888,8 @@ def finalize_partitioned_raw_jsonl(base_path: str | Path, *, max_bytes: int = 2 
     if len(chunks) == 1 and len(source) <= limit_bytes and len(source.splitlines()) <= limit_records:
         return None
     parts = []
-    sequences_by_player: dict[str, list[int]] = {}
+    global_sequences: list[int] = []
+    player_sequences_by_player: dict[str, list[int]] = {}
     for index, payload in enumerate(chunks, 1):
         digest = _sha256(payload)
         name = f"{base.stem}.{digest}.part-{index:06d}{base.suffix}"
@@ -907,9 +908,12 @@ def finalize_partitioned_raw_jsonl(base_path: str | Path, *, max_bytes: int = 2 
                 continue
             sequence = record.get("sequence", record.get("sequence_id"))
             if type(sequence) is int:
-                player_key = str(record.get("player_id", "unknown"))
-                sequences_by_player.setdefault(player_key, []).append(sequence)
+                global_sequences.append(sequence)
                 part_sequences.append(sequence)
+            player_sequence = record.get("player_sequence")
+            if type(player_sequence) is int and type(record.get("player_id")) is int:
+                player_key = str(record["player_id"])
+                player_sequences_by_player.setdefault(player_key, []).append(player_sequence)
             round_number = record.get("round")
             if type(round_number) is int:
                 part_rounds.append(round_number)
@@ -920,15 +924,29 @@ def finalize_partitioned_raw_jsonl(base_path: str | Path, *, max_bytes: int = 2 
                       "first_round": part_rounds[0] if part_rounds else None,
                       "last_round": part_rounds[-1] if part_rounds else None,
                       "oversized_record": len(payload) > limit_bytes})
-    sequence_validation = {}
-    for player_key, values in sequences_by_player.items():
-        unique = set(values)
-        sequence_validation[player_key] = {
+    def sequence_metrics(values: list[int]) -> dict[str, int]:
+        unique = sorted(set(values))
+        return {
             "sequence_count": len(values),
             "duplicate_count": len(values) - len(unique),
-            "out_of_order_count": sum(right < left for left, right in zip(values, values[1:])),
-            "gap_count": max(0, max(unique) - min(unique) + 1 - len(unique)) if unique else 0,
+            "out_of_order_count": sum(
+                right < left for left, right in zip(values, values[1:])
+            ),
+            "gap_count": sum(
+                max(0, right - left - 1) for left, right in zip(unique, unique[1:])
+            ),
         }
+
+    sequence_validation = {
+        "contract_id": "tft.sequence-validation",
+        "contract_version": 2,
+        "scope": "global_and_per_player" if player_sequences_by_player else "global_stream_only",
+        "global_stream": sequence_metrics(global_sequences),
+        "player_sequence_by_player": {
+            player_key: sequence_metrics(values)
+            for player_key, values in sorted(player_sequences_by_player.items())
+        },
+    }
     manifest = {"schema_version": 1, "format": "partitioned_jsonl_raw", "stream": base.name,
                 "max_part_bytes": limit_bytes, "max_records_per_part": limit_records,
                 "record_count": sum(p["record_count"] for p in parts), "size_bytes": len(source),

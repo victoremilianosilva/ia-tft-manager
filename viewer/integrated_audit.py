@@ -844,13 +844,21 @@ def build_action_evaluator_decision_audit(
         if not isinstance(context, dict):
             continue
         pid = _player_id(context.get("player_id"))
-        rnd = _round(context.get("round"))
+        rnd = _round(context.get("player_round") if context.get("player_round") is not None else context.get("round"))
         player_sequence = context.get("player_decision_sequence")
         context_match = context.get("match_id") or match_id
         if context_match is not None and pid is not None and rnd is not None and isinstance(player_sequence, int):
             context_key_counts[(context_match, pid, rnd, player_sequence)] += 1
     context_keys = set(context_key_counts)
 
+    ppo_action_kinds = {
+        "BUY": 1, "BUY_XP": 2, "REROLL": 3, "SELL": 4,
+        "MOVE_BENCH": 5, "MOVE_BOARD": 5, "PASS": 6,
+    }
+    evaluator_input_delivery_counts: Counter[str] = Counter()
+    recommendation_output_leak_count = 0
+    candidate_coverage_counts: Counter[str] = Counter()
+    ppo_contextual_relation_counts: Counter[str] = Counter()
     records = []
     matched_action_keys = set()
     status_counts: Counter[str] = Counter()
@@ -934,8 +942,16 @@ def build_action_evaluator_decision_audit(
         elif action_candidate is None:
             reconciliation["inference_without_action"] += 1
         else:
+            # The native engine identity is the episode_id in the
+            # decision-context envelope. The Viewer session UUID is a separate
+            # outer correlation key and must not replace the engine identity.
+            context_engine_match_id = (
+                context.get("engine_match_id")
+                if context.get("engine_match_id") is not None
+                else context.get("episode_id")
+            )
             action_identity_pairs = (
-                (context.get("engine_match_id"), action_candidate.get("engine_match_id")),
+                (context_engine_match_id, action_candidate.get("engine_match_id")),
                 (context.get("decision_sequence"), action_candidate.get("decision_sequence")),
                 (context.get("player_decision_sequence"), action_candidate.get("player_decision_sequence")),
                 (context.get("composition_id"), action_candidate.get("composition_id")),
@@ -965,7 +981,7 @@ def build_action_evaluator_decision_audit(
                             "composition_version": action_candidate.get("composition_version"),
                         },
                         "context_identity": {
-                            "engine_match_id": context.get("engine_match_id"),
+                            "engine_match_id": context_engine_match_id,
                             "decision_sequence": context.get("decision_sequence"),
                             "player_decision_sequence": context.get("player_decision_sequence"),
                             "composition_id": context.get("composition_id"),
@@ -981,6 +997,47 @@ def build_action_evaluator_decision_audit(
         comparison = evaluator.get("comparison") if isinstance(evaluator.get("comparison"), dict) else {}
         contextual = evaluator.get("contextual_evaluator") if isinstance(evaluator.get("contextual_evaluator"), dict) else {}
         baseline = evaluator.get("baseline_evaluator") if isinstance(evaluator.get("baseline_evaluator"), dict) else {}
+        evaluator_input_delivery = context.get("evaluator_input_delivery")
+        evaluator_input_delivery = (
+            evaluator_input_delivery if isinstance(evaluator_input_delivery, dict) else {}
+        )
+        delivery_status = str(evaluator_input_delivery.get("status") or "unavailable")
+        evaluator_input_delivery_counts[delivery_status] += 1
+        policy_input = context.get("policy_input")
+        forbidden_policy_fields = {
+            "recommended_action", "recommended_champion_id", "contextual_evaluator",
+            "shadow_evaluator_at_decision", "native_action_resolution",
+        }
+        if isinstance(policy_input, dict) and forbidden_policy_fields.intersection(policy_input):
+            recommendation_output_leak_count += 1
+        action_name = action_for_record.get("action_name") if action_for_record else None
+        ppo_kind = ppo_action_kinds.get(str(action_name or "").upper())
+        contextual_candidates = contextual.get("candidates")
+        if action_for_record is None:
+            candidate_coverage = "no_correlated_action"
+            ppo_contextual_relation = "no_correlated_action"
+        elif ppo_kind is None:
+            candidate_coverage = "unsupported_ppo_action"
+            ppo_contextual_relation = "not_comparable"
+        elif not isinstance(contextual_candidates, list):
+            candidate_coverage = "candidates_unavailable"
+            ppo_contextual_relation = "not_comparable"
+        else:
+            candidate_coverage = (
+                "covered" if any(
+                    isinstance(candidate, dict)
+                    and candidate.get("eligible") is True
+                    and candidate.get("kind") == ppo_kind
+                    for candidate in contextual_candidates
+                ) else "not_covered"
+            )
+            ppo_contextual_relation = (
+                "same_action_kind"
+                if contextual.get("recommended_action") == ppo_kind
+                else "different_action_kind"
+            )
+        candidate_coverage_counts[candidate_coverage] += 1
+        ppo_contextual_relation_counts[ppo_contextual_relation] += 1
         records.append({
             "match_id": context_match,
             "player_id": pid,
@@ -1013,13 +1070,25 @@ def build_action_evaluator_decision_audit(
             "evaluator_identity": identity,
             "diagnostic_identity": diagnostic,
             "baseline": baseline,
+            "baseline_status": (
+                "stale" if baseline.get("stale") else
+                "available" if baseline else "unavailable"
+            ),
             "contextual": contextual,
+            "evaluator_input_delivery": evaluator_input_delivery,
+            "recommendation_output_passed_to_policy": (
+                evaluator_input_delivery.get("recommendation_output_passed_to_policy")
+            ),
             "candidate_generation": evaluator.get("candidate_generation"),
             "comparison": comparison,
+            "baseline_contextual_diverged": comparison.get("diverged"),
+            "ppo_contextual_relation": ppo_contextual_relation,
+            "ppo_candidate_coverage": candidate_coverage,
+            "ppo_action_kind": ppo_kind,
             "strategic_positioning": evaluator.get("strategic_positioning"),
             "native_action_resolution": evaluator.get("native_action_resolution"),
             "shadow_auxiliary_supervision": context.get("shadow_auxiliary_supervision"),
-            "correlation_semantics": "exact_match_match_player_round_player_decision_sequence_composition_identity",
+            "correlation_semantics": "exact_viewer_match_player_round_player_decision_sequence_engine_episode_composition_identity",
         })
 
     action_count = len(action_events)
@@ -1070,6 +1139,10 @@ def build_action_evaluator_decision_audit(
         "reconciliation": dict(reconciliation),
         "identity_mismatch_count": identity_mismatch_total,
         "identity_mismatches": identity_mismatches,
+        "ppo_candidate_coverage_counts": dict(candidate_coverage_counts),
+        "ppo_contextual_relation_counts": dict(ppo_contextual_relation_counts),
+        "evaluator_input_delivery_counts": dict(evaluator_input_delivery_counts),
+        "recommendation_output_leak_count": recommendation_output_leak_count,
         "records": records,
         "limitations": [
             "A correlação só é aceita quando match/player/round/player_decision_sequence, engine decision_sequence e composição/version coincidem exatamente.",
@@ -1460,6 +1533,8 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
         f"- Match: {audit.get('match_id') or 'unavailable'}",
         f"- Contextos de decisão: {audit.get('decision_context_count', 0)}",
         f"- Ações PPO observadas: {audit.get('ppo_action_count', 0)}",
+        f"- Entrega de dados nativos ao PPO: {audit.get('evaluator_input_delivery_counts', {})}",
+        f"- Recomendações do Evaluator detectadas na entrada da política: {audit.get('recommendation_output_leak_count', 0)}",
         f"- Pares context/action com identidade exata: {audit.get('matched_action_count', 0)}",
         f"- Mismatches de identidade do evaluator: {audit.get('identity_mismatch_count', 0)}",
         "",
@@ -1476,9 +1551,16 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
     lines.extend(["", "## Motivos de indisponibilidade", "", "| Motivo | Registros |", "|---|---:|"])
     for reason, count in sorted((audit.get("evaluator_reason_counts") or {}).items()):
         lines.append(f"| {reason} | {count} |")
+    lines.extend(["", "## Cobertura e comparação PPO × Contextual", "",
+                  "| Relação | Registros |", "|---|---:|"])
+    for relation, count in sorted((audit.get("ppo_contextual_relation_counts") or {}).items()):
+        lines.append(f"| {relation} | {count} |")
+    lines.extend(["", "| Cobertura de candidatos | Registros |", "|---|---:|"])
+    for coverage, count in sorted((audit.get("ppo_candidate_coverage_counts") or {}).items()):
+        lines.append(f"| {coverage} | {count} |")
     lines.extend(["", "## Decisões correlacionadas", "",
-                  "| Jogador | Round | Step | PPO | Origem | Evaluator | Correlação | Composição | Baseline | Contextual | Divergiu | Candidatos e scores (até 4) | Rationale | Custo oportunidade selecionado | Resolução nativa |",
-                  "|---:|---:|---:|---|---|---|---|---|---|---|---|---|---|---:|---|"])
+                  "| Jogador | Round | Step | PPO | Origem | Evaluator | Correlação | Composição | Baseline | Contextual | Baseline×Contextual divergiu | PPO×Contextual | Cobertura PPO | Candidatos e scores (até 4) | Rationale | Custo oportunidade selecionado | Resolução nativa |",
+                  "|---:|---:|---:|---|---|---|---|---|---|---|---|---|---|---|---|---:|---|"])
     def action_label(value):
         try:
             return ACTION_KIND_NAMES.get(int(value), str(value))
@@ -1528,6 +1610,10 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
             (item for item in baseline_candidates if item.get("selected")), None
         )
         baseline_summary = action_label(baseline.get("recommended_action"))
+        baseline_status = record.get("baseline_status", "unavailable")
+        baseline_summary = f"{baseline_status}: {baseline_summary}"
+        if baseline.get("stale_reason"):
+            baseline_summary += f" ({baseline.get('stale_reason')})"
         if baseline_candidates:
             baseline_summary += f" (candidates={len(baseline_candidates)}"
             if baseline_selected:
@@ -1563,8 +1649,9 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
             f"{record.get('action_step') if record.get('action_step') is not None else '—'} | "
             f"{record.get('action_name') or 'sem ação'} | {record.get('action_source') or 'origem indisponível'} | "
             f"{record.get('evaluator_status')} | {record.get('action_match_status')} | {composition_label} | {baseline_summary} | "
-            f"{action_label(action)} | {comparison.get('diverged', '—')} | {candidates_summary} | "
-            f"{rationale} | {opportunity} | {resolution_status} |"
+            f"{action_label(action)} | {record.get('baseline_contextual_diverged', '—')} | "
+            f"{record.get('ppo_contextual_relation', '—')} | {record.get('ppo_candidate_coverage', '—')} | "
+            f"{candidates_summary} | {rationale} | {opportunity} | {resolution_status} |"
         )
     lines.extend(["", "## Limitações", ""])
     lines.extend(f"- {item}" for item in audit.get("limitations", []))
