@@ -591,6 +591,16 @@ class DiskBackedJsonEntries:
         for entry in entries:
             self.append(entry)
 
+    def truncate(self, length: int) -> None:
+        """Discard appended tail records without materializing the remaining timeline."""
+        resolved = max(0, min(int(length), self._count))
+        self._connection.execute(
+            "DELETE FROM entries WHERE ordinal >= ?", (resolved,)
+        )
+        self._connection.commit()
+        self._count = resolved
+        self._decision_sorted = False
+
     def __len__(self) -> int:
         return self._count
 
