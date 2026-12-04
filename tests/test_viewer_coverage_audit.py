@@ -142,3 +142,20 @@ def test_stream_record_count_mismatch_is_reported_as_incomplete(tmp_path):
         "artifact": "decision_context.jsonl", "expected": 3, "observed": 2,
     }]
     assert audit["complete"] is False
+
+
+
+def test_unreferenced_partition_file_is_reported_as_orphan(tmp_path):
+    (tmp_path / "metadata.json").write_text('{"match_id":"m1"}', encoding="utf-8")
+    (tmp_path / "player_1_log.abc.part-000001.jsonl").write_text(
+        '{"record_type":"entry"}\\n', encoding="utf-8"
+    )
+    _root_manifest(tmp_path, [
+        {"name": "metadata.json", "format": "json", "complete": True, "parts": []},
+        {"name": "viewer_artifacts.manifest.json", "format": "json", "complete": True, "parts": []},
+    ])
+
+    audit = build_artifact_coverage_audit(tmp_path)
+
+    assert audit["orphaned_part_files"] == ["player_1_log.abc.part-000001.jsonl"]
+    assert audit["complete"] is False
