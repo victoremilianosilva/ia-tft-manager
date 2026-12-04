@@ -151,10 +151,14 @@ class AuditWindow(QMainWindow):
                 completed = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
                 report_path = Path(internal_dir) / "audit_report.json"
                 md_path = out_dir / "audit_report.md"
-                if not report_path.is_file():
-                    detail = (completed.stderr or completed.stdout or "O auditor não gerou o relatório.")[-6000:]
-                    raise RuntimeError(detail)
-                self.report = json.loads(report_path.read_text(encoding="utf-8"))
+                from viewer.audit_report_io import load_audit_report
+
+                self.report = load_audit_report(
+                    report_path,
+                    returncode=completed.returncode,
+                    stdout=completed.stdout,
+                    stderr=completed.stderr,
+                )
                 self.report_md = md_path.read_text(encoding="utf-8") if md_path.is_file() else completed.stdout
             # Remove only the legacy generated report file from older Viewer
             # versions; source session JSON logs are never touched.
