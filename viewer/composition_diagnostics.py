@@ -85,68 +85,102 @@ def _intent_key(record: dict[str, Any], unit: dict[str, Any]) -> tuple:
     )
 
 
-def audit_diagnostic_records(records: list[dict[str, Any]], errors: list[str] | None = None) -> dict[str, Any]:
+class ReplayableDiagnosticRecords:
+    """Re-open the source JSONL for each consumer instead of retaining every record."""
+
+    def __init__(self, path: str | Path):
+        self.path = Path(path)
+        self.errors: list[str] = []
+        self._first_pass = True
+
+    def __bool__(self) -> bool:
+        return self.path.is_file()
+
+    def __iter__(self) -> Iterator[dict[str, Any]]:
+        errors = self.errors if self._first_pass else []
+        self._first_pass = False
+        yield from iter_diagnostic_jsonl(self.path, errors)
+
+
+def audit_diagnostic_records(
+    records: Iterable[dict[str, Any]], errors: list[str] | None = None
+) -> dict[str, Any]:
+    """Aggregate one pass over diagnostic records without retaining source envelopes."""
     # CompositionDiagnostics.sequence is stream-global. It must never be
     # grouped by player: interleaved records from other players are not gaps.
     # Validate player_sequence within each player's own namespace instead.
-    player_sequences: dict[Any, list[int]] = defaultdict(list)
-    global_sequences = [
-        record.get("sequence") for record in records
-        if type(record.get("sequence")) is int
-    ]
-    has_player_sequences = False
-    for record in records:
-        player_sequence = record.get("player_sequence")
-        if type(player_sequence) is int:
-            has_player_sequences = True
-            player_sequences[record.get("player_id", -1)].append(player_sequence)
-    duplicate_sequences = sorted(
-        (
-            (player, sequence)
-            for player, values in player_sequences.items()
-            for sequence, count in Counter(values).items()
-            if count > 1
-        ),
-        key=lambda item: (str(item[0]), item[1]),
-    )
-    out_of_order = sum(
-        1 for values in player_sequences.values()
-        for left, right in zip(values, values[1:]) if right < left
-    )
-    global_duplicate_sequences = sorted(
-        sequence for sequence, count in Counter(global_sequences).items() if count > 1
-    )
-    global_out_of_order = sum(
-        1 for left, right in zip(global_sequences, global_sequences[1:]) if right < left
-    )
-    stale = [r for r in records if bool(r.get("stale"))]
+    player_sequence_counts: dict[Any, Counter[int]] = defaultdict(Counter)
+    player_last_sequence: dict[Any, int] = {}
+    player_out_of_order = 0
+    global_sequence_counts: Counter[int] = Counter()
+    global_last_sequence: int | None = None
+    global_out_of_order = 0
+    version_last_by_player: dict[Any, int] = {}
+    version_regressions = 0
+    stale_count = 0
+    stale_reasons: Counter[str] = Counter()
     intents: Counter[str] = Counter()
     observed_intents: Counter[str] = Counter()
     candidates: Counter[str] = Counter()
     evidence_quality: Counter[str] = Counter()
-    transitions, correlations = [], []
+    transitions: list[dict[str, Any]] = []
+    correlations: list[dict[str, Any]] = []
     recommendation_count = 0
     reviews: dict[tuple, dict[str, Any]] = {}
     unique_intents: dict[tuple, dict[str, Any]] = {}
+    record_count = 0
+    has_player_sequences = False
+
     for record in records:
+        if not isinstance(record, dict):
+            continue
+        record_count += 1
+        player_id = record.get("player_id", -1)
+        sequence = record.get("sequence")
+        if type(sequence) is int:
+            global_sequence_counts[sequence] += 1
+            if global_last_sequence is not None and sequence < global_last_sequence:
+                global_out_of_order += 1
+            global_last_sequence = sequence
+
+        player_sequence = record.get("player_sequence")
+        if type(player_sequence) is int:
+            has_player_sequences = True
+            player_sequence_counts[player_id][player_sequence] += 1
+            previous = player_last_sequence.get(player_id)
+            if previous is not None and player_sequence < previous:
+                player_out_of_order += 1
+            player_last_sequence[player_id] = player_sequence
+
+        version = record.get("composition_version")
+        if type(version) is int:
+            previous_version = version_last_by_player.get(player_id)
+            if previous_version is not None and version < previous_version:
+                version_regressions += 1
+            version_last_by_player[player_id] = version
+
+        if bool(record.get("stale")):
+            stale_count += 1
+            stale_reasons[str(record.get("stale_reason") or "sem motivo informado")] += 1
+
         payload = record.get("diagnostics") or {}
         review_key = _snapshot_review_key(record)
         review = reviews.setdefault(review_key, {
-            "player_id": record.get("player_id", -1),
+            "player_id": player_id,
             "round": record.get("round"),
             "composition_version": record.get("composition_version"),
             "decision": (payload.get("composition_decision") or {}).get("decision", "UNKNOWN"),
             "target": (payload.get("transition_plan") or {}).get("to"),
-            "first_sequence": record.get("sequence"),
-            "last_sequence": record.get("sequence"),
+            "first_sequence": sequence,
+            "last_sequence": sequence,
             "observations": 0,
         })
         review["observations"] += 1
-        if isinstance(record.get("sequence"), int):
-            if not isinstance(review.get("first_sequence"), int) or record["sequence"] < review["first_sequence"]:
-                review["first_sequence"] = record["sequence"]
-            if not isinstance(review.get("last_sequence"), int) or record["sequence"] > review["last_sequence"]:
-                review["last_sequence"] = record["sequence"]
+        if isinstance(sequence, int):
+            if not isinstance(review.get("first_sequence"), int) or sequence < review["first_sequence"]:
+                review["first_sequence"] = sequence
+            if not isinstance(review.get("last_sequence"), int) or sequence > review["last_sequence"]:
+                review["last_sequence"] = sequence
 
         for unit in payload.get("unit_intentions", []) or []:
             if not isinstance(unit, dict):
@@ -155,7 +189,7 @@ def audit_diagnostic_records(records: list[dict[str, Any]], errors: list[str] | 
             observed_intents[intent] += 1
             key = _intent_key(record, unit)
             item = unique_intents.setdefault(key, {
-                "player_id": record.get("player_id", -1),
+                "player_id": player_id,
                 "round": record.get("round"),
                 "composition_version": record.get("composition_version"),
                 "champion_id": unit.get("champion_id"),
@@ -169,24 +203,22 @@ def audit_diagnostic_records(records: list[dict[str, Any]], errors: list[str] | 
                 "on_board": unit.get("on_board"),
                 "sale_restricted": unit.get("sale_restricted"),
                 "reasons": unit.get("reasons") or [],
-                "first_sequence": record.get("sequence"),
-                "last_sequence": record.get("sequence"),
+                "first_sequence": sequence,
+                "last_sequence": sequence,
                 "observations": 0,
             })
             item["observations"] += 1
-            # The latest observation is the current resolved intent for this
-            # review; retain the first/last sequence range and latest evidence.
             for field in (
                 "relation", "priority", "confidence_not_probability",
                 "copies_owned", "highest_star", "target_star", "on_board",
                 "sale_restricted", "reasons",
             ):
                 item[field] = unit.get(field)
-            if isinstance(record.get("sequence"), int):
-                if not isinstance(item.get("first_sequence"), int) or record["sequence"] < item["first_sequence"]:
-                    item["first_sequence"] = record["sequence"]
-                if not isinstance(item.get("last_sequence"), int) or record["sequence"] > item["last_sequence"]:
-                    item["last_sequence"] = record["sequence"]
+            if isinstance(sequence, int):
+                if not isinstance(item.get("first_sequence"), int) or sequence < item["first_sequence"]:
+                    item["first_sequence"] = sequence
+                if not isinstance(item.get("last_sequence"), int) or sequence > item["last_sequence"]:
+                    item["last_sequence"] = sequence
 
         action = payload.get("action_recommendation") or {}
         if action.get("recommended_action") is not None:
@@ -209,40 +241,50 @@ def audit_diagnostic_records(records: list[dict[str, Any]], errors: list[str] | 
                 "previous_version": transition.get("previous_version"),
                 "new_version": transition.get("new_version"),
                 "round": record.get("round"),
-                "player_id": record.get("player_id", -1),
+                "player_id": player_id,
             })
         correlation = payload.get("recommendation_to_later_outcome")
         if isinstance(correlation, dict):
             correlations.append(correlation)
 
-    versions_by_player: dict[Any, list] = defaultdict(list)
-    for record in records:
-        versions_by_player[record.get("player_id", -1)].append(record.get("composition_version"))
-    version_regressions = sum(
-        1 for versions in versions_by_player.values()
-        for old, new in zip(versions, versions[1:])
-        if isinstance(old, int) and isinstance(new, int) and new < old
+    duplicate_sequences = sorted(
+        (
+            (player, sequence)
+            for player, counts in player_sequence_counts.items()
+            for sequence, count in counts.items()
+            if count > 1
+        ),
+        key=lambda item: (str(item[0]), item[1]),
     )
-    for key, item in unique_intents.items():
+    global_duplicate_sequences = sorted(
+        sequence for sequence, count in global_sequence_counts.items() if count > 1
+    )
+    for item in unique_intents.values():
         intents[item["intent"]] += 1
     return {
-        "record_count": len(records), "parse_errors": list(errors or []),
-        "stale_count": len(stale),
-        "stale_reasons": Counter(str(r.get("stale_reason") or "sem motivo informado") for r in stale),
-        "duplicate_sequences": duplicate_sequences, "out_of_order_sequences": out_of_order,
+        "record_count": record_count,
+        "parse_errors": list(errors or []),
+        "stale_count": stale_count,
+        "stale_reasons": stale_reasons,
+        "duplicate_sequences": duplicate_sequences,
+        "out_of_order_sequences": player_out_of_order,
         "sequence_validation_scope": "per_player" if has_player_sequences else "global_stream_only",
         "global_duplicate_sequences": global_duplicate_sequences,
         "global_out_of_order_sequences": global_out_of_order,
-        "version_regressions": version_regressions, "transitions": transitions,
-        "intent_counts": intents, "observed_intent_counts": observed_intents,
+        "version_regressions": version_regressions,
+        "transitions": transitions,
+        "intent_counts": intents,
+        "observed_intent_counts": observed_intents,
         "unique_intent_count": len(unique_intents),
         "unique_intents": list(unique_intents.values()),
-        "unique_review_count": len(reviews), "reviews": list(reviews.values()),
-        "candidate_counts": candidates, "evidence_quality": evidence_quality,
+        "unique_review_count": len(reviews),
+        "reviews": list(reviews.values()),
+        "candidate_counts": candidates,
+        "evidence_quality": evidence_quality,
         "recommendation_count": recommendation_count,
-        "correlation_count": len(correlations), "correlations": correlations,
+        "correlation_count": len(correlations),
+        "correlations": correlations,
     }
-
 
 def format_diagnostic_audit(records: list[dict[str, Any]], report: dict[str, Any]) -> str:
     lines = [
