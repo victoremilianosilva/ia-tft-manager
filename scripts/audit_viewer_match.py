@@ -3677,7 +3677,9 @@ def _run_main() -> int:
         "action_evaluator_decisions", evaluator_checkpoint_inputs
     ) as evaluator_stage:
         evaluator_decision_audit = checkpoint_store.load_json(
-            evaluator_checkpoint_stage, evaluator_checkpoint_inputs
+            evaluator_checkpoint_stage,
+            evaluator_checkpoint_inputs,
+            disk_backed_arrays={("records",): DiskBackedJsonEntries},
         )
         if evaluator_decision_audit is None:
             evaluator_context_records = load_action_evaluator_context_records(session_root)
@@ -3727,7 +3729,9 @@ def _run_main() -> int:
         "economic_controller_decisions", economic_checkpoint_inputs
     ) as economic_stage:
         economic_controller_audit = checkpoint_store.load_json(
-            economic_checkpoint_stage, economic_checkpoint_inputs
+            economic_checkpoint_stage,
+            economic_checkpoint_inputs,
+            disk_backed_arrays={("records",): DiskBackedJsonEntries},
         )
         if economic_controller_audit is None:
             economic_controller_audit = build_economic_controller_decision_audit(
@@ -3792,7 +3796,9 @@ def _run_main() -> int:
         "strategic_planner_decisions", strategic_checkpoint_inputs
     ) as strategic_stage:
         strategic_planner_audit = checkpoint_store.load_json(
-            strategic_checkpoint_stage, strategic_checkpoint_inputs
+            strategic_checkpoint_stage,
+            strategic_checkpoint_inputs,
+            disk_backed_arrays={("records",): DiskBackedJsonEntries},
         )
         if strategic_planner_audit is None:
             strategic_planner_audit = build_strategic_planner_decision_audit(
@@ -4061,6 +4067,17 @@ def _run_main() -> int:
             integrated_groups.close()
         except Exception:
             pass
+    for audit_name in (
+        "action_evaluator_decision_audit",
+        "economic_controller_decision_audit",
+        "strategic_planner_decision_audit",
+    ):
+        audit_records = report.get(audit_name, {}).get("records")
+        if callable(getattr(audit_records, "close", None)):
+            try:
+                audit_records.close()
+            except Exception:
+                pass
     return exit_code
 
 
