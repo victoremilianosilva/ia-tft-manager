@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "format": "tft_player_json_partitions",
+  "generation": 42,
+  "sequence_validation": {
+    "duplicate_count": 0,
+    "out_of_order_count": 0,
+    "gap_count": 0
+  },
+  "match_id": "8223e644-b439-4b9f-94b0-341326cf0ae9",
+  "player_id": 5,
+  "record_count": 450,
+  "entry_count": 449,
+  "size_bytes": 17191757,
+  "max_part_bytes": 5242880,
+  "max_records_per_part": 2000,
+  "parts": [
+    {
+      "index": 1,
+      "path": "player_6_log.69bf2e950b2fe8dacd46e94ecbfed169b67f7004a8fa2d84b345b07fff73b134.part-000001.jsonl",
+      "record_count": 133,
+      "entry_count": 132,
+      "first_sequence": 1,
+      "last_sequence": 132,
+      "size_bytes": 5224861,
+      "sha256": "69bf2e950b2fe8dacd46e94ecbfed169b67f7004a8fa2d84b345b07fff73b134",
+      "oversized_record": false
+    },
+    {
+      "index": 2,
+      "path": "player_6_log.a488edf54b8b6a4cf62b6357aba00630c2e51585834960dda63bbd0845220f51.part-000002.jsonl",
+      "record_count": 132,
+      "entry_count": 132,
+      "first_sequence": 133,
+      "last_sequence": 264,
+      "size_bytes": 5124925,
+      "sha256": "a488edf54b8b6a4cf62b6357aba00630c2e51585834960dda63bbd0845220f51",
+      "oversized_record": false
+    },
+    {
+      "index": 3,
+      "path": "player_6_log.bbdc36f4f714a13fbd505edb8d07194226f45eea36b46f9c989e89b4629c9766.part-000003.jsonl",
+      "record_count": 140,
+      "entry_count": 140,
+      "first_sequence": 265,
+      "last_sequence": 404,
+      "size_bytes": 5212064,
+      "sha256": "bbdc36f4f714a13fbd505edb8d07194226f45eea36b46f9c989e89b4629c9766",
+      "oversized_record": false
+    },
+    {
+      "index": 4,
+      "path": "player_6_log.9f82bccad91750dd9a22960a0ca80eedd10edced9d09be40f3d11f2e74dfb264.part-000004.jsonl",
+      "record_count": 45,
+      "entry_count": 45,
+      "first_sequence": 405,
+      "last_sequence": 449,
+      "size_bytes": 1629907,
+      "sha256": "9f82bccad91750dd9a22960a0ca80eedd10edced9d09be40f3d11f2e74dfb264",
+      "oversized_record": false
+    }
+  ]
+}

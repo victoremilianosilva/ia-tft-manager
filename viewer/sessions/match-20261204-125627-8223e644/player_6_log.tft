@@ -1,0 +1,2121 @@
+==========================================================
+TFT AI LOG · JOGADOR 6
+Partida: 8223e644-b439-4b9f-94b0-341326cf0ae9
+Seed: 20261016 | Política: determinística
+Checkpoint SHA-256: c67104980c72050666d58dee5316783592d6ef733845e0dd7a9680b76606e721
+Impacto (i): custo × estrelas × 2 (contribuição nativa da engine)
+==========================================================
+--- INÍCIO DA PARTIDA · JOGADOR 6 ---
+[12:56:35] VENDEU: Cascalho (i:2.0)     | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 1 | renda base +0 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Cascalho | core=não | fit=0.00 | nenhum trait de foco
+[12:56:37] COMPROU: Leona (Custo 1 | i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 0 | renda base +0 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Leona | core=não | fit=0.00 | nenhum trait de foco
+[12:56:38] MOVE Bench -> Board: Leona (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 0 | renda base +0 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Leona | core=não | fit=0.00 | nenhum trait de foco
+[12:56:39] MOVE Board -> Board: Leona (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 0 | renda base +0 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Leona | core=não | fit=0.00 | nenhum trait de foco
+[12:56:40] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 0 | renda base +0 | juros +0 | sequência +0 | vitória +0
+
+[12:56:41] --- FIM DO ROUND 1-1 | GOLD: 2 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +2 base, +0 juros, +0 sequência, +0 vitória (total: +2)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[12:56:41] 🛒 LOJA: Varus(i:2.0), Xayah(i:2.0), Yunara(i:4.0), Yorick(i:2.0), Yorick(i:2.0)
+[12:56:44] COMPROU: Yunara (Custo 2 | i:4.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 0 | renda base +2 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Yunara | core=não | fit=0.00 | nenhum trait de foco
+[12:56:45] VENDEU: Yunara (i:4.0)       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 2 | renda base +2 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Yunara | core=não | fit=0.00 | nenhum trait de foco
+[12:56:47] COMPROU: Varus (Custo 1 | i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 1 | renda base +2 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Varus | core=não | fit=0.00 | nenhum trait de foco
+[12:56:49] MOVE Bench -> Board: Varus (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 1 | renda base +2 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Varus | core=não | fit=0.00 | nenhum trait de foco
+
+[12:56:52] --- FIM DO ROUND 1-2 | GOLD: 3 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +2 base, +0 juros, +0 sequência, +0 vitória (total: +2)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Var|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+✅ posicionamento parece consistente
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[12:56:52] 🛒 LOJA: Kobuko(i:2.0), Xayah(i:2.0), Leona(i:2.0), Teemo(i:4.0), Caitlyn(i:4.0)
+[12:56:55] COMPROU: Teemo (Custo 2 | i:4.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 1 | renda base +2 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Teemo | core=não | fit=0.00 | nenhum trait de foco
+[12:56:56] VENDEU: Teemo (i:4.0)        | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 3 | renda base +2 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Teemo | core=não | fit=0.00 | nenhum trait de foco
+[12:56:59] COMPROU: Caitlyn (Custo 2 | i:4.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 1 | renda base +2 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Caitlyn | core=não | fit=0.00 | nenhum trait de foco
+
+[12:57:00] --- FIM DO ROUND 1-3 | GOLD: 4 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +3 base, +0 juros, +0 sequência, +0 vitória (total: +3)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Var|C|1*|i:2.0]  [Cai|C|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+✅ posicionamento parece consistente
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[12:57:00] 🛒 LOJA: Lobo Trevoguari(i:4.0), Cascalho(i:2.0), Karma(i:2.0), Camille(i:2.0), Camille(i:2.0)
+[12:57:05] COMPROU: Lobo Trevoguari (Custo 2 | i:4.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 2 | renda base +3 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Lobo Trevoguari | core=não | fit=0.00 | nenhum trait de foco
+[12:57:06] VENDEU: Lobo Trevoguari (i:4.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 4 | renda base +3 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Lobo Trevoguari | core=não | fit=0.00 | nenhum trait de foco
+[12:57:08] COMPROU: Cascalho (Custo 1 | i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 3 | renda base +3 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Cascalho | core=não | fit=0.00 | nenhum trait de foco
+
+[12:57:10] --- FIM DO ROUND 1-4 | GOLD: 7 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +4 base, +0 juros, +0 sequência, +0 vitória (total: +4)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Var|C|1*|i:2.0]  [Cai|C|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+✅ posicionamento parece consistente
+
+--- ESTADO DO BANCO ---
+[Cas|1*|i:2.0]   [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_BFSword, TFT_Item_GiantsBelt, TFT_Item_TearOfTheGoddess
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[12:57:10] 🛒 LOJA: Aronguejo(i:4.0), Rek'Sai(i:2.0), Rammus(i:6.0), Karma(i:2.0), Rakan(i:2.0)
+[12:57:15] CRAFT_AND_EQUIP: TFT_Item_NeedlesslyLargeRod + TFT_Item_BFSword -> Varus (i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 7 | renda base +4 | juros +0 | sequência +0 | vitória +0
+    ITEM AUDIT: op=craft_and_equip | selecionado=TFT_Item_HextechGunblade | receita=TFT_Item_NeedlesslyLargeRod + TFT_Item_BFSword | alvo={'uuid': 'c733a654-69b5-4b02-979e-21ef1dd5d04b', 'champion_id': 'DA_18_Varus', 'name': 'Varus', 'star': 1, 'location': 'board', 'slot': 21, 'items_after': ['TFT_Item_HextechGunblade']} | fit=5.740 | força_estimada=0.630 | reward_atribuição=0.109
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_BFSword', 'TFT_Item_GiantsBelt', 'TFT_Item_TearOfTheGoddess'] -> ['TFT_Item_GiantsBelt', 'TFT_Item_TearOfTheGoddess'] | BAG [] -> [] | EQUIPADOS [] -> [{'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Varus', 'uuid': 'c733a654-69b5-4b02-979e-21ef1dd5d04b', 'items': ['TFT_Item_HextechGunblade']}]
+[12:57:20] MOVE Bench -> Board: Cascalho (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 7 | renda base +4 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Cascalho | core=não | fit=0.00 | nenhum trait de foco
+
+[12:57:22] --- FIM DO ROUND 2-1 | GOLD: 13 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +0 juros, +0 sequência, +1 vitória (total: +6)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Var|C|1*|i:2.0]  [Cai|C|1*|i:4.0]  [Cas|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+✅ posicionamento parece consistente
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_GiantsBelt, TFT_Item_TearOfTheGoddess
+  Itens na bag: nenhum
+  BOARD slot 21 · Varus: TFT_Item_HextechGunblade
+[12:57:22] 🛒 LOJA: Tristana(i:6.0), Shen(i:4.0), Kayle(i:4.0), Leona(i:2.0), Akali(i:2.0)
+[12:57:28] CRAFT_AND_EQUIP: TFT_Item_TearOfTheGoddess + TFT_Item_GiantsBelt -> Varus (i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 13 | renda base +5 | juros +0 | sequência +0 | vitória +1
+    ITEM AUDIT: op=craft_and_equip | selecionado=TFT_Item_Redemption | receita=TFT_Item_TearOfTheGoddess + TFT_Item_GiantsBelt | alvo={'uuid': 'c733a654-69b5-4b02-979e-21ef1dd5d04b', 'champion_id': 'DA_18_Varus', 'name': 'Varus', 'star': 1, 'location': 'board', 'slot': 21, 'items_after': ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption']} | fit=17.493 | força_estimada=0.393 | reward_atribuição=0.025
+    COMPONENTES ['TFT_Item_GiantsBelt', 'TFT_Item_TearOfTheGoddess'] -> [] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Varus', 'uuid': 'c733a654-69b5-4b02-979e-21ef1dd5d04b', 'items': ['TFT_Item_HextechGunblade']}] -> [{'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Varus', 'uuid': 'c733a654-69b5-4b02-979e-21ef1dd5d04b', 'items': ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}]
+[12:57:31] COMPROU: Tristana (Custo 3 | i:6.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 10 | renda base +5 | juros +0 | sequência +0 | vitória +1
+    FIT UNIDADE: Tristana | core=não | fit=0.00 | nenhum trait de foco
+
+[12:57:34] --- FIM DO ROUND 2-2 | GOLD: 16 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +1 juros, +0 sequência, +0 vitória (total: +6)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Var|C|1*|i:2.0]  [Cai|C|1*|i:4.0]  [Cas|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+✅ posicionamento parece consistente
+
+--- ESTADO DO BANCO ---
+[Tri|1*|i:6.0]   [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  BOARD slot 21 · Varus: TFT_Item_HextechGunblade, TFT_Item_Redemption
+[12:57:34] 🛒 LOJA: Teemo(i:4.0), Grompe(i:4.0), Varus(i:2.0), Aronguejo(i:4.0), Varus(i:2.0)
+[12:57:41] MOVE Bench -> Board: Tristana (i:6.0) <-> Varus (i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 16 | renda base +5 | juros +1 | sequência +0 | vitória +0
+    FIT UNIDADE: Tristana | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES [] -> [] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Varus', 'uuid': 'c733a654-69b5-4b02-979e-21ef1dd5d04b', 'items': ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}] -> [{'location': 'bench', 'slot': 0, 'champion_id': 'DA_18_Varus', 'uuid': 'c733a654-69b5-4b02-979e-21ef1dd5d04b', 'items': ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}]
+[12:57:43] MOVE Bench -> Board: Varus (i:2.0) <-> Cascalho (i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 16 | renda base +5 | juros +1 | sequência +0 | vitória +0
+    FIT UNIDADE: Varus | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES [] -> [] | BAG [] -> [] | EQUIPADOS [{'location': 'bench', 'slot': 0, 'champion_id': 'DA_18_Varus', 'uuid': 'c733a654-69b5-4b02-979e-21ef1dd5d04b', 'items': ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}] -> [{'location': 'board', 'slot': 23, 'champion_id': 'DA_18_Varus', 'uuid': 'c733a654-69b5-4b02-979e-21ef1dd5d04b', 'items': ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}]
+[12:57:45] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 16 | renda base +5 | juros +1 | sequência +0 | vitória +0
+
+[12:57:46] --- FIM DO ROUND 2-3 | GOLD: 23 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +1 juros, +0 sequência, +1 vitória (total: +7)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Tri|C|1*|i:6.0]  [Cai|C|1*|i:4.0]  [Var|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+✅ posicionamento parece consistente
+
+--- ESTADO DO BANCO ---
+[Cas|1*|i:2.0]   [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  BOARD slot 23 · Varus: TFT_Item_HextechGunblade, TFT_Item_Redemption
+[12:57:46] 🛒 LOJA: Hecarim(i:6.0), Karma(i:2.0), Rakan(i:2.0), Rakan(i:2.0), Akali(i:2.0)
+[12:57:54] VENDEU: Cascalho (i:2.0)     | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 24 | renda base +5 | juros +1 | sequência +0 | vitória +1
+    FIT UNIDADE: Cascalho | core=não | fit=0.00 | nenhum trait de foco
+
+[12:58:02] --- FIM DO ROUND 2-4 | GOLD: 31 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +2 juros, +0 sequência, +0 vitória (total: +7)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Tri|C|1*|i:6.0]  [Cai|C|1*|i:4.0]  [Var|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+✅ posicionamento parece consistente
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  BOARD slot 23 · Varus: TFT_Item_HextechGunblade, TFT_Item_Redemption
+[12:58:02] 🛒 LOJA: Varus(i:2.0), Varus(i:2.0), Grompe(i:4.0), Yorick(i:2.0), Camille(i:2.0)
+[12:58:10] COMPROU: Grompe (Custo 2 | i:4.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 29 | renda base +5 | juros +2 | sequência +0 | vitória +0
+    FIT UNIDADE: Grompe | core=não | fit=0.00 | nenhum trait de foco
+[12:58:13] VENDEU: Grompe (i:4.0)       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 31 | renda base +5 | juros +2 | sequência +0 | vitória +0
+    FIT UNIDADE: Grompe | core=não | fit=0.00 | nenhum trait de foco
+[12:58:15] COMPROU: Camille (Custo 1 | i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 30 | renda base +5 | juros +2 | sequência +0 | vitória +0
+    FIT UNIDADE: Camille | core=não | fit=0.00 | nenhum trait de foco
+
+[12:58:17] --- FIM DO ROUND 2-5 | GOLD: 40 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +3 juros, +1 sequência, +1 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Tri|C|1*|i:6.0]  [Cai|C|1*|i:4.0]  [Var|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+✅ posicionamento parece consistente
+
+--- ESTADO DO BANCO ---
+[Cam|1*|i:2.0]   [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  BOARD slot 23 · Varus: TFT_Item_HextechGunblade, TFT_Item_Redemption
+[12:58:17] 🛒 LOJA: Varus(i:2.0), Rubrivirim(i:2.0), Kayle(i:4.0), Kog'Maw(i:6.0), Rammus(i:6.0)
+[12:58:26] MOVE Bench -> Board: Camille (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 40 | renda base +5 | juros +3 | sequência +1 | vitória +1
+    FIT UNIDADE: Camille | core=não | fit=0.00 | nenhum trait de foco
+[12:58:29] MOVE Board -> Board: Tristana (i:6.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 40 | renda base +5 | juros +3 | sequência +1 | vitória +1
+    FIT UNIDADE: Tristana | core=não | fit=0.00 | nenhum trait de foco
+[12:58:31] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 40 | renda base +5 | juros +3 | sequência +1 | vitória +1
+
+[12:58:34] --- FIM DO ROUND 2-6 | GOLD: 49 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +4 juros, +0 sequência, +0 vitória (total: +9)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Leo|F|1*|i:2.0]  [Cam|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Tri|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Cai|C|1*|i:4.0]  [Var|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  BOARD slot 23 · Varus: TFT_Item_HextechGunblade, TFT_Item_Redemption
+[12:58:34] 🛒 LOJA: Kog'Maw(i:6.0), Vi(i:6.0), Karma(i:2.0), Veigar(i:2.0), Elise(i:4.0)
+[12:58:44] COMPROU: Vi (Custo 3 | i:6.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 46 | renda base +5 | juros +4 | sequência +0 | vitória +0
+    FIT UNIDADE: Vi | core=não | fit=0.00 | nenhum trait de foco
+
+[12:58:54] --- FIM DO ROUND 2-7 | GOLD: 55 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +4 juros, +0 sequência, +0 vitória (total: +9)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Leo|F|1*|i:2.0]  [Cam|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Tri|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Cai|C|1*|i:4.0]  [Var|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+[Vi|1*|i:6.0]    [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_BFSword, TFT_Item_NeedlesslyLargeRod, TFT_Item_NegatronCloak
+  Itens na bag: nenhum
+  BOARD slot 23 · Varus: TFT_Item_HextechGunblade, TFT_Item_Redemption
+[12:58:54] 🛒 LOJA: Alistar(i:4.0), Fiddlesticks(i:6.0), Lobo Trevoguari(i:4.0), Yunara(i:4.0), Azir(i:6.0)
+[12:59:05] MOVE Bench -> Board: Vi (i:6.0) <-> Camille (i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 55 | renda base +5 | juros +4 | sequência +0 | vitória +0
+    FIT UNIDADE: Vi | core=não | fit=0.00 | nenhum trait de foco
+[12:59:08] MOVE Bench -> Board: Camille (i:2.0) <-> Leona (i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 55 | renda base +5 | juros +4 | sequência +0 | vitória +0
+    FIT UNIDADE: Camille | core=não | fit=0.00 | nenhum trait de foco
+[12:59:10] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 55 | renda base +5 | juros +4 | sequência +0 | vitória +0
+
+[12:59:13] --- FIM DO ROUND 3-1 | GOLD: 66 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +1 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Cam|F|1*|i:2.0]  [Vi|F|1*|i:6.0]        [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Tri|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Cai|C|1*|i:4.0]  [Var|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+[Leo|1*|i:2.0]   [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_BFSword, TFT_Item_NeedlesslyLargeRod, TFT_Item_NegatronCloak
+  Itens na bag: nenhum
+  BOARD slot 23 · Varus: TFT_Item_HextechGunblade, TFT_Item_Redemption
+[12:59:13] 🛒 LOJA: Rek'Sai(i:2.0), Master Yi(i:6.0), Ornn(i:2.0), Cascalho(i:2.0), Camille(i:2.0)
+[12:59:24] MOVE Bench -> Board: Leona (i:2.0) <-> Vi (i:6.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 66 | renda base +5 | juros +5 | sequência +0 | vitória +1
+    FIT UNIDADE: Leona | core=não | fit=0.00 | nenhum trait de foco
+[12:59:27] MOVE Bench -> Board: Vi (i:6.0) <-> Camille (i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 66 | renda base +5 | juros +5 | sequência +0 | vitória +1
+    FIT UNIDADE: Vi | core=não | fit=0.00 | nenhum trait de foco
+
+[12:59:30] --- FIM DO ROUND 3-2 | GOLD: 78 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +1 vitória (total: +12)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Vi|F|1*|i:6.0]   [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Tri|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Cai|C|1*|i:4.0]  [Var|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+[Cam|1*|i:2.0]   [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_BFSword, TFT_Item_NeedlesslyLargeRod, TFT_Item_NegatronCloak
+  Itens na bag: nenhum
+  BOARD slot 23 · Varus: TFT_Item_HextechGunblade, TFT_Item_Redemption
+[12:59:30] 🛒 LOJA: Xayah(i:2.0), Elise(i:4.0), Rammus(i:6.0), Grompe(i:4.0), Tristana(i:6.0)
+[12:59:43] MOVE Bench -> Board: Camille (i:2.0) <-> Leona (i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 78 | renda base +5 | juros +5 | sequência +1 | vitória +1
+    FIT UNIDADE: Camille | core=não | fit=0.00 | nenhum trait de foco
+[12:59:45] MOVE Bench -> Board: Leona (i:2.0) <-> Varus (i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 78 | renda base +5 | juros +5 | sequência +1 | vitória +1
+    FIT UNIDADE: Leona | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_BFSword', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NegatronCloak'] -> ['TFT_Item_BFSword', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NegatronCloak'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 23, 'champion_id': 'DA_18_Varus', 'uuid': 'c733a654-69b5-4b02-979e-21ef1dd5d04b', 'items': ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}] -> [{'location': 'bench', 'slot': 0, 'champion_id': 'DA_18_Varus', 'uuid': 'c733a654-69b5-4b02-979e-21ef1dd5d04b', 'items': ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}]
+
+[12:59:58] --- FIM DO ROUND 3-3 | GOLD: 90 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +1 vitória (total: +12)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Vi|F|1*|i:6.0]   [Cam|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Tri|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Cai|C|1*|i:4.0]  [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+[Var|1*|i:2.0]   [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_BFSword, TFT_Item_NeedlesslyLargeRod, TFT_Item_NegatronCloak
+  Itens na bag: nenhum
+  BENCH slot 0 · Varus: TFT_Item_HextechGunblade, TFT_Item_Redemption
+[12:59:58] 🛒 LOJA: Mamãe Bicuda(i:6.0), Diana(i:6.0), Vi(i:6.0), Hecarim(i:6.0), Rek'Sai(i:2.0)
+[13:00:11] VENDEU: Varus (i:2.0)        | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 91 | renda base +5 | juros +5 | sequência +1 | vitória +1
+    FIT UNIDADE: Varus | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_BFSword', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NegatronCloak'] -> ['TFT_Item_BFSword', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NegatronCloak'] | BAG [] -> ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption'] | EQUIPADOS [{'location': 'bench', 'slot': 0, 'champion_id': 'DA_18_Varus', 'uuid': 'c733a654-69b5-4b02-979e-21ef1dd5d04b', 'items': ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}] -> []
+[13:00:15] CRAFT_AND_EQUIP: TFT_Item_BFSword + TFT_Item_NegatronCloak -> Tristana (i:6.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 91 | renda base +5 | juros +5 | sequência +1 | vitória +1
+    ITEM AUDIT: op=craft_and_equip | selecionado=TFT_Item_Bloodthirster | receita=TFT_Item_BFSword + TFT_Item_NegatronCloak | alvo={'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'champion_id': 'DA_18_Tristana', 'name': 'Tristana', 'star': 1, 'location': 'board', 'slot': 8, 'items_after': ['TFT_Item_Bloodthirster']} | fit=11.700 | força_estimada=0.620 | reward_atribuição=0.261
+    COMPONENTES ['TFT_Item_BFSword', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NegatronCloak'] -> ['TFT_Item_NeedlesslyLargeRod'] | BAG ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption'] -> ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption'] | EQUIPADOS [] -> [{'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}]
+
+[13:00:18] --- FIM DO ROUND 3-4 | GOLD: 102 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Vi|F|1*|i:6.0]   [Cam|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Tri|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Cai|C|1*|i:4.0]  [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod
+  Itens na bag: TFT_Item_HextechGunblade, TFT_Item_Redemption
+  BOARD slot 8 · Tristana: TFT_Item_Bloodthirster
+[13:00:18] 🛒 LOJA: LeBlanc(i:4.0), Teemo(i:4.0), Kobuko(i:2.0), Sejuani(i:4.0), Caitlyn(i:4.0)
+[13:00:36] EQUIP_FROM_INVENTORY: TFT_Item_HextechGunblade -> Camille (i:2.0) (tabuleiro slot 2) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 102 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    ITEM AUDIT: op=equip_inventory_item | selecionado=TFT_Item_HextechGunblade | receita=— + — | alvo={'uuid': '0c6afd45-be8c-4f89-8fdc-938247537ab9', 'champion_id': 'DA_18_Camille', 'name': 'Camille', 'star': 1, 'location': 'board', 'slot': 2, 'items_after': ['TFT_Item_HextechGunblade']} | fit=4.610 | força_estimada=0.598 | reward_atribuição=0.082
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod'] -> ['TFT_Item_NeedlesslyLargeRod'] | BAG ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption'] -> ['TFT_Item_Redemption'] | EQUIPADOS [{'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Camille', 'uuid': '0c6afd45-be8c-4f89-8fdc-938247537ab9', 'items': ['TFT_Item_HextechGunblade']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}]
+[13:00:39] EQUIP_FROM_INVENTORY: TFT_Item_Redemption -> Camille (i:2.0) (tabuleiro slot 2) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 102 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    ITEM AUDIT: op=equip_inventory_item | selecionado=TFT_Item_Redemption | receita=— + — | alvo={'uuid': '0c6afd45-be8c-4f89-8fdc-938247537ab9', 'champion_id': 'DA_18_Camille', 'name': 'Camille', 'star': 1, 'location': 'board', 'slot': 2, 'items_after': ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption']} | fit=23.827 | força_estimada=0.393 | reward_atribuição=0.026
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod'] -> ['TFT_Item_NeedlesslyLargeRod'] | BAG ['TFT_Item_Redemption'] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Camille', 'uuid': '0c6afd45-be8c-4f89-8fdc-938247537ab9', 'items': ['TFT_Item_HextechGunblade']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Camille', 'uuid': '0c6afd45-be8c-4f89-8fdc-938247537ab9', 'items': ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}]
+
+[13:00:42] --- FIM DO ROUND 3-5 | GOLD: 114 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +1 vitória (total: +12)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Vi|F|1*|i:6.0]   [Cam|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Tri|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Cai|C|1*|i:4.0]  [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod
+  Itens na bag: nenhum
+  BOARD slot 2 · Camille: TFT_Item_HextechGunblade, TFT_Item_Redemption
+  BOARD slot 8 · Tristana: TFT_Item_Bloodthirster
+[13:00:42] 🛒 LOJA: Cascalho(i:2.0), Kobuko(i:2.0), Caitlyn(i:4.0), Caitlyn(i:4.0), Alistar(i:4.0)
+[13:00:57] MOVE Board -> Board: Caitlyn (i:4.0) <-> Tristana (i:6.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 114 | renda base +5 | juros +5 | sequência +1 | vitória +1
+    FIT UNIDADE: Caitlyn | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod'] -> ['TFT_Item_NeedlesslyLargeRod'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Camille', 'uuid': '0c6afd45-be8c-4f89-8fdc-938247537ab9', 'items': ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Camille', 'uuid': '0c6afd45-be8c-4f89-8fdc-938247537ab9', 'items': ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'board', 'slot': 22, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}]
+[13:01:00] MOVE Board -> Board: Tristana (i:6.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 114 | renda base +5 | juros +5 | sequência +1 | vitória +1
+    FIT UNIDADE: Tristana | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod'] -> ['TFT_Item_NeedlesslyLargeRod'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Camille', 'uuid': '0c6afd45-be8c-4f89-8fdc-938247537ab9', 'items': ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'board', 'slot': 22, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Camille', 'uuid': '0c6afd45-be8c-4f89-8fdc-938247537ab9', 'items': ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}]
+
+[13:01:03] --- FIM DO ROUND 3-6 | GOLD: 127 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +2 sequência, +1 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Vi|F|1*|i:6.0]   [Cam|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Cai|C|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Tri|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod
+  Itens na bag: nenhum
+  BOARD slot 2 · Camille: TFT_Item_HextechGunblade, TFT_Item_Redemption
+  BOARD slot 17 · Tristana: TFT_Item_Bloodthirster
+[13:01:03] 🛒 LOJA: Azuporã(i:8.0), Cascalho(i:2.0), Veigar(i:2.0), Tristana(i:6.0), Ornn(i:2.0)
+[13:01:19] COMPROU: Azuporã (Custo 4 | i:8.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 123 | renda base +5 | juros +5 | sequência +2 | vitória +1
+    FIT UNIDADE: Azuporã | core=não | fit=0.00 | nenhum trait de foco
+[13:01:23] VENDEU: Azuporã (i:8.0)      | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 127 | renda base +5 | juros +5 | sequência +2 | vitória +1
+    FIT UNIDADE: Azuporã | core=não | fit=0.00 | nenhum trait de foco
+
+[13:01:26] --- FIM DO ROUND 3-7 | GOLD: 139 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +2 sequência, +0 vitória (total: +12)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Vi|F|1*|i:6.0]   [Cam|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Cai|C|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Tri|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_BFSword, TFT_Item_SparringGloves, TFT_Item_GiantsBelt
+  Itens na bag: nenhum
+  BOARD slot 2 · Camille: TFT_Item_HextechGunblade, TFT_Item_Redemption
+  BOARD slot 17 · Tristana: TFT_Item_Bloodthirster
+[13:01:26] 🛒 LOJA: Akali(i:2.0), Rakan(i:2.0), Grompe(i:4.0), Varus(i:2.0), Shen(i:4.0)
+[13:01:43] CRAFT_AND_EQUIP: TFT_Item_GiantsBelt + TFT_Item_BFSword -> Camille (i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 139 | renda base +5 | juros +5 | sequência +2 | vitória +0
+    ITEM AUDIT: op=craft_and_equip | selecionado=TFT_Item_SteraksGage | receita=TFT_Item_GiantsBelt + TFT_Item_BFSword | alvo={'uuid': '0c6afd45-be8c-4f89-8fdc-938247537ab9', 'champion_id': 'DA_18_Camille', 'name': 'Camille', 'star': 1, 'location': 'board', 'slot': 2, 'items_after': ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption', 'TFT_Item_SteraksGage']} | fit=24.565 | força_estimada=0.418 | reward_atribuição=0.085
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_BFSword', 'TFT_Item_SparringGloves', 'TFT_Item_GiantsBelt'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_SparringGloves'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Camille', 'uuid': '0c6afd45-be8c-4f89-8fdc-938247537ab9', 'items': ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Camille', 'uuid': '0c6afd45-be8c-4f89-8fdc-938247537ab9', 'items': ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption', 'TFT_Item_SteraksGage']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}]
+[13:01:46] CRAFT_AND_EQUIP: TFT_Item_NeedlesslyLargeRod + TFT_Item_NeedlesslyLargeRod -> Caitlyn (i:4.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 139 | renda base +5 | juros +5 | sequência +2 | vitória +0
+    ITEM AUDIT: op=craft_and_equip | selecionado=TFT_Item_RabadonsDeathcap | receita=TFT_Item_NeedlesslyLargeRod + TFT_Item_NeedlesslyLargeRod | alvo={'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'champion_id': 'DA_18_Caitlyn', 'name': 'Caitlyn', 'star': 1, 'location': 'board', 'slot': 8, 'items_after': ['TFT_Item_RabadonsDeathcap']} | fit=3.057 | força_estimada=0.516 | reward_atribuição=0.166
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_SparringGloves'] -> ['TFT_Item_SparringGloves'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Camille', 'uuid': '0c6afd45-be8c-4f89-8fdc-938247537ab9', 'items': ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption', 'TFT_Item_SteraksGage']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Camille', 'uuid': '0c6afd45-be8c-4f89-8fdc-938247537ab9', 'items': ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption', 'TFT_Item_SteraksGage']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}]
+
+[13:01:49] --- FIM DO ROUND 4-1 | GOLD: 153 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +1 vitória (total: +14)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Vi|F|1*|i:6.0]   [Cam|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Cai|C|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Tri|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves
+  Itens na bag: nenhum
+  BOARD slot 2 · Camille: TFT_Item_HextechGunblade, TFT_Item_Redemption, TFT_Item_SteraksGage
+  BOARD slot 8 · Caitlyn: TFT_Item_RabadonsDeathcap
+  BOARD slot 17 · Tristana: TFT_Item_Bloodthirster
+[13:01:49] 🛒 LOJA: Tristana(i:6.0), LeBlanc(i:4.0), Master Yi(i:6.0), Master Yi(i:6.0), LeBlanc(i:4.0)
+[13:02:07] COMPROU: Master Yi (Custo 3 | i:6.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 150 | renda base +5 | juros +5 | sequência +3 | vitória +1
+    FIT UNIDADE: Master Yi | core=não | fit=0.00 | nenhum trait de foco
+[13:02:10] VENDEU: Master Yi (i:6.0)    | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 153 | renda base +5 | juros +5 | sequência +3 | vitória +1
+    FIT UNIDADE: Master Yi | core=não | fit=0.00 | nenhum trait de foco
+
+[13:02:14] --- FIM DO ROUND 4-2 | GOLD: 167 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +1 vitória (total: +14)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Vi|F|1*|i:6.0]   [Cam|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Cai|C|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Tri|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves
+  Itens na bag: nenhum
+  BOARD slot 2 · Camille: TFT_Item_HextechGunblade, TFT_Item_Redemption, TFT_Item_SteraksGage
+  BOARD slot 8 · Caitlyn: TFT_Item_RabadonsDeathcap
+  BOARD slot 17 · Tristana: TFT_Item_Bloodthirster
+[13:02:14] 🛒 LOJA: Kayle(i:4.0), Aphelios(i:8.0), Warwick(i:4.0), Kobuko(i:2.0), Akali(i:2.0)
+[13:02:33] COMPROU: Aphelios (Custo 4 | i:8.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 163 | renda base +5 | juros +5 | sequência +3 | vitória +1
+    FIT UNIDADE: Aphelios | core=não | fit=0.00 | nenhum trait de foco
+
+[13:02:52] --- FIM DO ROUND 4-3 | GOLD: 177 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +1 vitória (total: +14)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Vi|F|1*|i:6.0]   [Cam|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Cai|C|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Tri|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]       
+ [Aph|C|1*|i:8.0]       [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves
+  Itens na bag: nenhum
+  BOARD slot 2 · Camille: TFT_Item_HextechGunblade, TFT_Item_Redemption, TFT_Item_SteraksGage
+  BOARD slot 8 · Caitlyn: TFT_Item_RabadonsDeathcap
+  BOARD slot 17 · Tristana: TFT_Item_Bloodthirster
+[13:02:52] 🛒 LOJA: Rek'Sai(i:2.0), Yunara(i:4.0), Rengar(i:6.0), Kobuko(i:2.0), Camille(i:2.0)
+[13:03:13] COMPROU: Rengar (Custo 3 | i:6.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 174 | renda base +5 | juros +5 | sequência +3 | vitória +1
+    FIT UNIDADE: Rengar | core=não | fit=0.00 | nenhum trait de foco
+[13:03:16] MOVE Bench -> Board: Rengar (i:6.0) <-> Camille (i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 174 | renda base +5 | juros +5 | sequência +3 | vitória +1
+    FIT UNIDADE: Rengar | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_SparringGloves'] -> ['TFT_Item_SparringGloves'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Camille', 'uuid': '0c6afd45-be8c-4f89-8fdc-938247537ab9', 'items': ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption', 'TFT_Item_SteraksGage']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}] -> [{'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}, {'location': 'bench', 'slot': 0, 'champion_id': 'DA_18_Camille', 'uuid': '0c6afd45-be8c-4f89-8fdc-938247537ab9', 'items': ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption', 'TFT_Item_SteraksGage']}]
+
+[13:03:21] --- FIM DO ROUND 4-4 | GOLD: 187 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Vi|F|1*|i:6.0]   [Ren|T|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Cai|C|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Tri|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]       
+ [Aph|C|1*|i:8.0]       [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+[Cam|1*|i:2.0]   [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves
+  Itens na bag: nenhum
+  BOARD slot 8 · Caitlyn: TFT_Item_RabadonsDeathcap
+  BOARD slot 17 · Tristana: TFT_Item_Bloodthirster
+  BENCH slot 0 · Camille: TFT_Item_HextechGunblade, TFT_Item_Redemption, TFT_Item_SteraksGage
+[13:03:21] 🛒 LOJA: Yorick(i:2.0), Varus(i:2.0), Sejuani(i:4.0), Varus(i:2.0), Aronguejo(i:4.0)
+[13:03:41] VENDEU: Camille (i:2.0)      | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 188 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Camille | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_SparringGloves'] -> ['TFT_Item_SparringGloves'] | BAG [] -> ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption', 'TFT_Item_SteraksGage'] | EQUIPADOS [{'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}, {'location': 'bench', 'slot': 0, 'champion_id': 'DA_18_Camille', 'uuid': '0c6afd45-be8c-4f89-8fdc-938247537ab9', 'items': ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption', 'TFT_Item_SteraksGage']}] -> [{'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}]
+[13:03:45] EQUIP_FROM_INVENTORY: TFT_Item_SteraksGage -> Rengar (i:6.0) (tabuleiro slot 2) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 188 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    ITEM AUDIT: op=equip_inventory_item | selecionado=TFT_Item_SteraksGage | receita=— + — | alvo={'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'champion_id': 'DA_18_Rengar', 'name': 'Rengar', 'star': 1, 'location': 'board', 'slot': 2, 'items_after': ['TFT_Item_SteraksGage']} | fit=30.565 | força_estimada=0.418 | reward_atribuição=0.061
+    COMPONENTES ['TFT_Item_SparringGloves'] -> ['TFT_Item_SparringGloves'] | BAG ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption', 'TFT_Item_SteraksGage'] -> ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption'] | EQUIPADOS [{'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}]
+
+[13:03:50] --- FIM DO ROUND 4-5 | GOLD: 202 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +1 vitória (total: +14)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Vi|F|1*|i:6.0]   [Ren|T|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Cai|C|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Tri|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]       
+ [Aph|C|1*|i:8.0]       [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves
+  Itens na bag: TFT_Item_HextechGunblade, TFT_Item_Redemption
+  BOARD slot 2 · Rengar: TFT_Item_SteraksGage
+  BOARD slot 8 · Caitlyn: TFT_Item_RabadonsDeathcap
+  BOARD slot 17 · Tristana: TFT_Item_Bloodthirster
+[13:03:50] 🛒 LOJA: Elise(i:4.0), Cascalho(i:2.0), Mamãe Bicuda(i:6.0), Kha'Zix(i:6.0), Rubrivirim(i:2.0)
+[13:04:11] EQUIP_FROM_INVENTORY: TFT_Item_HextechGunblade -> Rengar (i:6.0) (tabuleiro slot 2) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 202 | renda base +5 | juros +5 | sequência +3 | vitória +1
+    ITEM AUDIT: op=equip_inventory_item | selecionado=TFT_Item_HextechGunblade | receita=— + — | alvo={'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'champion_id': 'DA_18_Rengar', 'name': 'Rengar', 'star': 1, 'location': 'board', 'slot': 2, 'items_after': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade']} | fit=4.140 | força_estimada=0.598 | reward_atribuição=0.054
+    COMPONENTES ['TFT_Item_SparringGloves'] -> ['TFT_Item_SparringGloves'] | BAG ['TFT_Item_HextechGunblade', 'TFT_Item_Redemption'] -> ['TFT_Item_Redemption'] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}]
+[13:04:15] EQUIP_FROM_INVENTORY: TFT_Item_Redemption -> Rengar (i:6.0) (tabuleiro slot 2) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 202 | renda base +5 | juros +5 | sequência +3 | vitória +1
+    ITEM AUDIT: op=equip_inventory_item | selecionado=TFT_Item_Redemption | receita=— + — | alvo={'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'champion_id': 'DA_18_Rengar', 'name': 'Rengar', 'star': 1, 'location': 'board', 'slot': 2, 'items_after': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']} | fit=29.493 | força_estimada=0.393 | reward_atribuição=0.033
+    COMPONENTES ['TFT_Item_SparringGloves'] -> ['TFT_Item_SparringGloves'] | BAG ['TFT_Item_Redemption'] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}]
+
+[13:04:19] --- FIM DO ROUND 4-6 | GOLD: 216 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +1 vitória (total: +14)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Vi|F|1*|i:6.0]   [Ren|T|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Cai|C|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Tri|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]       
+ [Aph|C|1*|i:8.0]       [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves
+  Itens na bag: nenhum
+  BOARD slot 2 · Rengar: TFT_Item_SteraksGage, TFT_Item_HextechGunblade, TFT_Item_Redemption
+  BOARD slot 8 · Caitlyn: TFT_Item_RabadonsDeathcap
+  BOARD slot 17 · Tristana: TFT_Item_Bloodthirster
+[13:04:19] 🛒 LOJA: Kog'Maw(i:6.0), Rammus(i:6.0), Tristana(i:6.0), Sejuani(i:4.0), Alistar(i:4.0)
+[13:04:41] COMPROU: Rammus (Custo 3 | i:6.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 213 | renda base +5 | juros +5 | sequência +3 | vitória +1
+    FIT UNIDADE: Rammus | core=não | fit=0.00 | nenhum trait de foco
+[13:04:46] VENDEU: Rammus (i:6.0)       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 216 | renda base +5 | juros +5 | sequência +3 | vitória +1
+    FIT UNIDADE: Rammus | core=não | fit=0.00 | nenhum trait de foco
+
+[13:04:50] --- FIM DO ROUND 4-7 | GOLD: 229 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Vi|F|1*|i:6.0]   [Ren|T|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Cai|C|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Tri|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]       
+ [Aph|C|1*|i:8.0]       [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_NegatronCloak, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest
+  Itens na bag: nenhum
+  BOARD slot 2 · Rengar: TFT_Item_SteraksGage, TFT_Item_HextechGunblade, TFT_Item_Redemption
+  BOARD slot 8 · Caitlyn: TFT_Item_RabadonsDeathcap
+  BOARD slot 17 · Tristana: TFT_Item_Bloodthirster
+[13:04:50] 🛒 LOJA: Cassiopeia(i:6.0), Hecarim(i:6.0), Leona(i:2.0), Caitlyn(i:4.0), Aphelios(i:8.0)
+[13:05:13] MOVE Board -> Board: Caitlyn (i:4.0) <-> Aphelios (i:8.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 229 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Caitlyn | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_SparringGloves', 'TFT_Item_NegatronCloak', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest'] -> ['TFT_Item_SparringGloves', 'TFT_Item_NegatronCloak', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}]
+[13:05:17] CRAFT_AND_EQUIP: TFT_Item_TearOfTheGoddess + TFT_Item_NegatronCloak -> Aphelios (i:8.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 229 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    ITEM AUDIT: op=craft_and_equip | selecionado=TFT_Item_AdaptiveHelm | receita=TFT_Item_TearOfTheGoddess + TFT_Item_NegatronCloak | alvo={'uuid': '1fa69553-5270-4459-986b-600f748711b7', 'champion_id': 'DA_18_Aphelios', 'name': 'Aphelios', 'star': 1, 'location': 'board', 'slot': 8, 'items_after': ['TFT_Item_AdaptiveHelm']} | fit=18.610 | força_estimada=0.820 | reward_atribuição=0.280
+    COMPONENTES ['TFT_Item_SparringGloves', 'TFT_Item_NegatronCloak', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest'] -> ['TFT_Item_SparringGloves', 'TFT_Item_ChainVest'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Aphelios', 'uuid': '1fa69553-5270-4459-986b-600f748711b7', 'items': ['TFT_Item_AdaptiveHelm']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}]
+
+[13:05:21] --- FIM DO ROUND 5-1 | GOLD: 242 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Vi|F|1*|i:6.0]   [Ren|T|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Aph|C|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Tri|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]       
+ [Cai|C|1*|i:4.0]       [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_ChainVest
+  Itens na bag: nenhum
+  BOARD slot 2 · Rengar: TFT_Item_SteraksGage, TFT_Item_HextechGunblade, TFT_Item_Redemption
+  BOARD slot 8 · Aphelios: TFT_Item_AdaptiveHelm
+  BOARD slot 17 · Tristana: TFT_Item_Bloodthirster
+  BOARD slot 21 · Caitlyn: TFT_Item_RabadonsDeathcap
+[13:05:21] 🛒 LOJA: Caitlyn(i:4.0), Hecarim(i:6.0), Warwick(i:4.0), Aronguejo(i:4.0), Veigar(i:2.0)
+[13:05:47] CRAFT_AND_EQUIP: TFT_Item_SparringGloves + TFT_Item_ChainVest -> Aphelios (i:8.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 242 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    ITEM AUDIT: op=craft_and_equip | selecionado=TFT_Item_NightHarvester | receita=TFT_Item_SparringGloves + TFT_Item_ChainVest | alvo={'uuid': '1fa69553-5270-4459-986b-600f748711b7', 'champion_id': 'DA_18_Aphelios', 'name': 'Aphelios', 'star': 1, 'location': 'board', 'slot': 8, 'items_after': ['TFT_Item_AdaptiveHelm', 'TFT_Item_NightHarvester']} | fit=40.460 | força_estimada=0.714 | reward_atribuição=0.258
+    COMPONENTES ['TFT_Item_SparringGloves', 'TFT_Item_ChainVest'] -> [] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Aphelios', 'uuid': '1fa69553-5270-4459-986b-600f748711b7', 'items': ['TFT_Item_AdaptiveHelm']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Aphelios', 'uuid': '1fa69553-5270-4459-986b-600f748711b7', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_NightHarvester']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}]
+[13:05:53] COMPROU: Hecarim (Custo 3 | i:6.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 239 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Hecarim | core=não | fit=0.00 | nenhum trait de foco
+
+[13:05:58] --- FIM DO ROUND 5-2 | GOLD: 253 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +1 vitória (total: +14)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Vi|F|1*|i:6.0]   [Ren|T|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Aph|C|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Tri|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]       
+ [Cai|C|1*|i:4.0]       [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+[Hec|1*|i:6.0]   [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  BOARD slot 2 · Rengar: TFT_Item_SteraksGage, TFT_Item_HextechGunblade, TFT_Item_Redemption
+  BOARD slot 8 · Aphelios: TFT_Item_AdaptiveHelm, TFT_Item_NightHarvester
+  BOARD slot 17 · Tristana: TFT_Item_Bloodthirster
+  BOARD slot 21 · Caitlyn: TFT_Item_RabadonsDeathcap
+[13:05:58] 🛒 LOJA: Master Yi(i:6.0), Mamãe Bicuda(i:6.0), Xayah(i:2.0), Sejuani(i:4.0), Fiddlesticks(i:6.0)
+[13:06:22] VENDEU: Hecarim (i:6.0)      | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 256 | renda base +5 | juros +5 | sequência +3 | vitória +1
+    FIT UNIDADE: Hecarim | core=não | fit=0.00 | nenhum trait de foco
+
+[13:06:46] --- FIM DO ROUND 5-3 | GOLD: 270 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +1 vitória (total: +14)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Vi|F|1*|i:6.0]   [Ren|T|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Aph|C|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Tri|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]       
+ [Cai|C|1*|i:4.0]       [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  BOARD slot 2 · Rengar: TFT_Item_SteraksGage, TFT_Item_HextechGunblade, TFT_Item_Redemption
+  BOARD slot 8 · Aphelios: TFT_Item_AdaptiveHelm, TFT_Item_NightHarvester
+  BOARD slot 17 · Tristana: TFT_Item_Bloodthirster
+  BOARD slot 21 · Caitlyn: TFT_Item_RabadonsDeathcap
+[13:06:46] 🛒 LOJA: Zyra(i:8.0), Shen(i:4.0), Rek'Sai(i:2.0), Ahri(i:8.0), Alistar(i:4.0)
+[13:07:10] COMPROU: Zyra (Custo 4 | i:8.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 266 | renda base +5 | juros +5 | sequência +3 | vitória +1
+    FIT UNIDADE: Zyra | core=não | fit=0.00 | nenhum trait de foco
+[13:07:14] VENDEU: Zyra (i:8.0)         | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 270 | renda base +5 | juros +5 | sequência +3 | vitória +1
+    FIT UNIDADE: Zyra | core=não | fit=0.00 | nenhum trait de foco
+
+[13:07:18] --- FIM DO ROUND 5-4 | GOLD: 283 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Vi|F|1*|i:6.0]   [Ren|T|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Aph|C|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Tri|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]       
+ [Cai|C|1*|i:4.0]       [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  BOARD slot 2 · Rengar: TFT_Item_SteraksGage, TFT_Item_HextechGunblade, TFT_Item_Redemption
+  BOARD slot 8 · Aphelios: TFT_Item_AdaptiveHelm, TFT_Item_NightHarvester
+  BOARD slot 17 · Tristana: TFT_Item_Bloodthirster
+  BOARD slot 21 · Caitlyn: TFT_Item_RabadonsDeathcap
+[13:07:18] 🛒 LOJA: Yorick(i:2.0), Warwick(i:4.0), Caitlyn(i:4.0), Kog'Maw(i:6.0), Lobo Trevoguari(i:4.0)
+[13:07:43] COMPROU: Kog'Maw (Custo 3 | i:6.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 280 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Kog'Maw | core=não | fit=0.00 | nenhum trait de foco
+[13:07:47] VENDEU: Kog'Maw (i:6.0)      | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 283 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Kog'Maw | core=não | fit=0.00 | nenhum trait de foco
+
+[13:07:51] --- FIM DO ROUND 5-5 | GOLD: 293 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Vi|F|1*|i:6.0]   [Ren|T|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Aph|C|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Tri|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]       
+ [Cai|C|1*|i:4.0]       [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  BOARD slot 2 · Rengar: TFT_Item_SteraksGage, TFT_Item_HextechGunblade, TFT_Item_Redemption
+  BOARD slot 8 · Aphelios: TFT_Item_AdaptiveHelm, TFT_Item_NightHarvester
+  BOARD slot 17 · Tristana: TFT_Item_Bloodthirster
+  BOARD slot 21 · Caitlyn: TFT_Item_RabadonsDeathcap
+[13:07:51] 🛒 LOJA: Xayah(i:2.0), Diana(i:6.0), Nidalee(i:8.0), Master Yi(i:6.0), Teemo(i:4.0)
+[13:08:18] COMPROU: Nidalee (Custo 4 | i:8.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 289 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Nidalee | core=não | fit=0.00 | nenhum trait de foco
+[13:08:23] VENDEU: Nidalee (i:8.0)      | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 293 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Nidalee | core=não | fit=0.00 | nenhum trait de foco
+
+[13:08:27] --- FIM DO ROUND 5-6 | GOLD: 304 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +1 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Vi|F|1*|i:6.0]   [Ren|T|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Aph|C|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Tri|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]       
+ [Cai|C|1*|i:4.0]       [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  BOARD slot 2 · Rengar: TFT_Item_SteraksGage, TFT_Item_HextechGunblade, TFT_Item_Redemption
+  BOARD slot 8 · Aphelios: TFT_Item_AdaptiveHelm, TFT_Item_NightHarvester
+  BOARD slot 17 · Tristana: TFT_Item_Bloodthirster
+  BOARD slot 21 · Caitlyn: TFT_Item_RabadonsDeathcap
+[13:08:27] 🛒 LOJA: Yorick(i:2.0), Yunara(i:4.0), Cassiopeia(i:6.0), Rakan(i:2.0), Master Yi(i:6.0)
+[13:08:54] MOVE Board -> Board: Tristana (i:6.0) <-> Aphelios (i:8.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 304 | renda base +5 | juros +5 | sequência +0 | vitória +1
+    FIT UNIDADE: Tristana | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES [] -> [] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Aphelios', 'uuid': '1fa69553-5270-4459-986b-600f748711b7', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_NightHarvester']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Aphelios', 'uuid': '1fa69553-5270-4459-986b-600f748711b7', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_NightHarvester']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}]
+[13:08:58] MOVE Board -> Board: Aphelios (i:8.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 304 | renda base +5 | juros +5 | sequência +0 | vitória +1
+    FIT UNIDADE: Aphelios | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES [] -> [] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Aphelios', 'uuid': '1fa69553-5270-4459-986b-600f748711b7', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_NightHarvester']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Aphelios', 'uuid': '1fa69553-5270-4459-986b-600f748711b7', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_NightHarvester']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}]
+
+[13:09:02] --- FIM DO ROUND 5-7 | GOLD: 314 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Vi|F|1*|i:6.0]   [Ren|T|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Tri|C|1*|i:6.0]  [Aph|C|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Cai|C|1*|i:4.0]       [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 2 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: DA_18_EmblemSpellweaver
+  BOARD slot 2 · Rengar: TFT_Item_SteraksGage, TFT_Item_HextechGunblade, TFT_Item_Redemption
+  BOARD slot 8 · Tristana: TFT_Item_Bloodthirster
+  BOARD slot 9 · Aphelios: TFT_Item_AdaptiveHelm, TFT_Item_NightHarvester
+  BOARD slot 21 · Caitlyn: TFT_Item_RabadonsDeathcap
+[13:09:02] 🛒 LOJA: Cassiopeia(i:6.0), LeBlanc(i:4.0), Leona(i:2.0), Caitlyn(i:4.0), Sejuani(i:4.0)
+[13:09:28] EQUIP_FROM_INVENTORY: DA_18_EmblemSpellweaver -> Tristana (i:6.0) (tabuleiro slot 8) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 314 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    ITEM AUDIT: op=equip_inventory_item | selecionado=DA_18_EmblemSpellweaver | receita=— + — | alvo={'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'champion_id': 'DA_18_Tristana', 'name': 'Tristana', 'star': 1, 'location': 'board', 'slot': 8, 'items_after': ['TFT_Item_Bloodthirster', 'DA_18_EmblemSpellweaver']} | fit=1.000 | força_estimada=0.000 | reward_atribuição=-0.030
+    COMPONENTES [] -> [] | BAG ['DA_18_EmblemSpellweaver'] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Aphelios', 'uuid': '1fa69553-5270-4459-986b-600f748711b7', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_NightHarvester']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster', 'DA_18_EmblemSpellweaver']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Aphelios', 'uuid': '1fa69553-5270-4459-986b-600f748711b7', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_NightHarvester']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}]
+[13:09:32] MOVE Board -> Board: Tristana (i:6.0) <-> Aphelios (i:8.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 314 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Tristana | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES [] -> [] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster', 'DA_18_EmblemSpellweaver']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Aphelios', 'uuid': '1fa69553-5270-4459-986b-600f748711b7', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_NightHarvester']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Aphelios', 'uuid': '1fa69553-5270-4459-986b-600f748711b7', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_NightHarvester']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster', 'DA_18_EmblemSpellweaver']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}]
+
+[13:09:37] --- FIM DO ROUND 6-1 | GOLD: 324 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Vi|F|1*|i:6.0]   [Ren|T|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Aph|C|1*|i:8.0]  [Tri|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Cai|C|1*|i:4.0]       [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 2 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  BOARD slot 2 · Rengar: TFT_Item_SteraksGage, TFT_Item_HextechGunblade, TFT_Item_Redemption
+  BOARD slot 8 · Aphelios: TFT_Item_AdaptiveHelm, TFT_Item_NightHarvester
+  BOARD slot 9 · Tristana: TFT_Item_Bloodthirster, DA_18_EmblemSpellweaver
+  BOARD slot 21 · Caitlyn: TFT_Item_RabadonsDeathcap
+[13:09:37] 🛒 LOJA: Rubrivirim(i:2.0), Kha'Zix(i:6.0), Aronguejo(i:4.0), Kayle(i:4.0), Camille(i:2.0)
+[13:10:05] MOVE Board -> Board: Caitlyn (i:4.0) <-> Tristana (i:6.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 324 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Caitlyn | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES [] -> [] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Aphelios', 'uuid': '1fa69553-5270-4459-986b-600f748711b7', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_NightHarvester']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster', 'DA_18_EmblemSpellweaver']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Aphelios', 'uuid': '1fa69553-5270-4459-986b-600f748711b7', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_NightHarvester']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster', 'DA_18_EmblemSpellweaver']}]
+[13:10:11] MOVE Board -> Board: Tristana (i:6.0) <-> Aphelios (i:8.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 324 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Tristana | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES [] -> [] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Aphelios', 'uuid': '1fa69553-5270-4459-986b-600f748711b7', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_NightHarvester']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster', 'DA_18_EmblemSpellweaver']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster', 'DA_18_EmblemSpellweaver']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Aphelios', 'uuid': '1fa69553-5270-4459-986b-600f748711b7', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_NightHarvester']}]
+
+[13:10:15] --- FIM DO ROUND 6-2 | GOLD: 336 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +1 vitória (total: +12)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Vi|F|1*|i:6.0]   [Ren|T|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Tri|C|1*|i:6.0]  [Cai|C|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Aph|C|1*|i:8.0]       [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 2 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  BOARD slot 2 · Rengar: TFT_Item_SteraksGage, TFT_Item_HextechGunblade, TFT_Item_Redemption
+  BOARD slot 8 · Tristana: TFT_Item_Bloodthirster, DA_18_EmblemSpellweaver
+  BOARD slot 9 · Caitlyn: TFT_Item_RabadonsDeathcap
+  BOARD slot 21 · Aphelios: TFT_Item_AdaptiveHelm, TFT_Item_NightHarvester
+[13:10:15] 🛒 LOJA: Kha'Zix(i:6.0), Yunara(i:4.0), Yunara(i:4.0), Varus(i:2.0), Ornn(i:2.0)
+[13:10:48] MOVE Board -> Board: Tristana (i:6.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 336 | renda base +5 | juros +5 | sequência +1 | vitória +1
+    FIT UNIDADE: Tristana | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES [] -> [] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster', 'DA_18_EmblemSpellweaver']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Aphelios', 'uuid': '1fa69553-5270-4459-986b-600f748711b7', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_NightHarvester']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster', 'DA_18_EmblemSpellweaver']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Aphelios', 'uuid': '1fa69553-5270-4459-986b-600f748711b7', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_NightHarvester']}]
+
+[13:11:19] --- FIM DO ROUND 6-3 | GOLD: 346 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Vi|F|1*|i:6.0]   [Ren|T|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Cai|C|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Tri|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]       
+ [Aph|C|1*|i:8.0]       [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  BOARD slot 2 · Rengar: TFT_Item_SteraksGage, TFT_Item_HextechGunblade, TFT_Item_Redemption
+  BOARD slot 9 · Caitlyn: TFT_Item_RabadonsDeathcap
+  BOARD slot 17 · Tristana: TFT_Item_Bloodthirster, DA_18_EmblemSpellweaver
+  BOARD slot 21 · Aphelios: TFT_Item_AdaptiveHelm, TFT_Item_NightHarvester
+[13:11:19] 🛒 LOJA: Kobuko(i:2.0), Tristana(i:6.0), Yorick(i:2.0), Krugue(i:6.0), Alistar(i:4.0)
+[13:11:47] COMPROU: Krugue (Custo 3 | i:6.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 343 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Krugue | core=não | fit=0.00 | nenhum trait de foco
+[13:11:52] MOVE Bench -> Board: Krugue (i:6.0) <-> Rengar (i:6.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 343 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Krugue | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES [] -> [] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster', 'DA_18_EmblemSpellweaver']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Aphelios', 'uuid': '1fa69553-5270-4459-986b-600f748711b7', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_NightHarvester']}] -> [{'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster', 'DA_18_EmblemSpellweaver']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Aphelios', 'uuid': '1fa69553-5270-4459-986b-600f748711b7', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_NightHarvester']}, {'location': 'bench', 'slot': 0, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}]
+
+[13:11:56] --- FIM DO ROUND 6-4 | GOLD: 353 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Vi|F|1*|i:6.0]   [Kru|F|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Cai|C|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Tri|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]       
+ [Aph|C|1*|i:8.0]       [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+[Ren|1*|i:6.0]   [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  BOARD slot 9 · Caitlyn: TFT_Item_RabadonsDeathcap
+  BOARD slot 17 · Tristana: TFT_Item_Bloodthirster, DA_18_EmblemSpellweaver
+  BOARD slot 21 · Aphelios: TFT_Item_AdaptiveHelm, TFT_Item_NightHarvester
+  BENCH slot 0 · Rengar: TFT_Item_SteraksGage, TFT_Item_HextechGunblade, TFT_Item_Redemption
+[13:11:56] 🛒 LOJA: Camille(i:2.0), Alistar(i:4.0), Azir(i:6.0), Leona(i:2.0), Elise(i:4.0)
+[13:12:25] MOVE Bench -> Board: Rengar (i:6.0) <-> Aphelios (i:8.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 353 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Rengar | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES [] -> [] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster', 'DA_18_EmblemSpellweaver']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Aphelios', 'uuid': '1fa69553-5270-4459-986b-600f748711b7', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_NightHarvester']}, {'location': 'bench', 'slot': 0, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}] -> [{'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster', 'DA_18_EmblemSpellweaver']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'bench', 'slot': 0, 'champion_id': 'DA_18_Aphelios', 'uuid': '1fa69553-5270-4459-986b-600f748711b7', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_NightHarvester']}]
+[13:12:29] VENDEU: Aphelios (i:8.0)     | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 357 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Aphelios | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES [] -> [] | BAG [] -> ['TFT_Item_AdaptiveHelm', 'TFT_Item_NightHarvester'] | EQUIPADOS [{'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster', 'DA_18_EmblemSpellweaver']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'bench', 'slot': 0, 'champion_id': 'DA_18_Aphelios', 'uuid': '1fa69553-5270-4459-986b-600f748711b7', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_NightHarvester']}] -> [{'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster', 'DA_18_EmblemSpellweaver']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}]
+
+[13:12:34] --- FIM DO ROUND 6-5 | GOLD: 368 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Vi|F|1*|i:6.0]   [Kru|F|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Cai|C|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Tri|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]       
+ [Ren|T|1*|i:6.0]       [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ 1 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: TFT_Item_AdaptiveHelm, TFT_Item_NightHarvester
+  BOARD slot 9 · Caitlyn: TFT_Item_RabadonsDeathcap
+  BOARD slot 17 · Tristana: TFT_Item_Bloodthirster, DA_18_EmblemSpellweaver
+  BOARD slot 21 · Rengar: TFT_Item_SteraksGage, TFT_Item_HextechGunblade, TFT_Item_Redemption
+[13:12:34] 🛒 LOJA: Rubrivirim(i:2.0), LeBlanc(i:4.0), Alistar(i:4.0), Gnar(i:10.0), Diana(i:6.0)
+[13:13:04] EQUIP_FROM_INVENTORY: TFT_Item_AdaptiveHelm -> Krugue (i:6.0) (tabuleiro slot 2) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 368 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    ITEM AUDIT: op=equip_inventory_item | selecionado=TFT_Item_AdaptiveHelm | receita=— + — | alvo={'uuid': '2b10436d-ccfe-4329-aef8-2769899b3787', 'champion_id': 'DA_Krug18', 'name': 'Krugue', 'star': 1, 'location': 'board', 'slot': 2, 'items_after': ['TFT_Item_AdaptiveHelm']} | fit=18.360 | força_estimada=0.820 | reward_atribuição=0.152
+    COMPONENTES [] -> [] | BAG ['TFT_Item_AdaptiveHelm', 'TFT_Item_NightHarvester'] -> ['TFT_Item_NightHarvester'] | EQUIPADOS [{'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster', 'DA_18_EmblemSpellweaver']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Krug18', 'uuid': '2b10436d-ccfe-4329-aef8-2769899b3787', 'items': ['TFT_Item_AdaptiveHelm']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster', 'DA_18_EmblemSpellweaver']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}]
+[13:13:08] EQUIP_FROM_INVENTORY: TFT_Item_NightHarvester -> Krugue (i:6.0) (tabuleiro slot 2) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 368 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    ITEM AUDIT: op=equip_inventory_item | selecionado=TFT_Item_NightHarvester | receita=— + — | alvo={'uuid': '2b10436d-ccfe-4329-aef8-2769899b3787', 'champion_id': 'DA_Krug18', 'name': 'Krugue', 'star': 1, 'location': 'board', 'slot': 2, 'items_after': ['TFT_Item_AdaptiveHelm', 'TFT_Item_NightHarvester']} | fit=45.960 | força_estimada=0.714 | reward_atribuição=0.130
+    COMPONENTES [] -> [] | BAG ['TFT_Item_NightHarvester'] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Krug18', 'uuid': '2b10436d-ccfe-4329-aef8-2769899b3787', 'items': ['TFT_Item_AdaptiveHelm']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster', 'DA_18_EmblemSpellweaver']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Krug18', 'uuid': '2b10436d-ccfe-4329-aef8-2769899b3787', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_NightHarvester']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster', 'DA_18_EmblemSpellweaver']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}]
+
+[13:13:12] --- FIM DO ROUND 6-6 | GOLD: 379 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Vi|F|1*|i:6.0]   [Kru|F|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Cai|C|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Tri|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]       
+ [Ren|T|1*|i:6.0]       [ . ]        [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ 1 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  BOARD slot 2 · Krugue: TFT_Item_AdaptiveHelm, TFT_Item_NightHarvester
+  BOARD slot 9 · Caitlyn: TFT_Item_RabadonsDeathcap
+  BOARD slot 17 · Tristana: TFT_Item_Bloodthirster, DA_18_EmblemSpellweaver
+  BOARD slot 21 · Rengar: TFT_Item_SteraksGage, TFT_Item_HextechGunblade, TFT_Item_Redemption
+[13:13:12] 🛒 LOJA: Varus(i:2.0), Fiddlesticks(i:6.0), Lobo Trevoguari(i:4.0), Aronguejo(i:4.0), Xayah(i:2.0)
+[13:13:44] COMPROU: Fiddlesticks (Custo 3 | i:6.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 376 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    FIT UNIDADE: Fiddlesticks | core=não | fit=0.00 | nenhum trait de foco
+[13:13:48] MOVE Bench -> Board: Fiddlesticks (i:6.0) <-> Krugue (i:6.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 376 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    FIT UNIDADE: Fiddlesticks | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES [] -> [] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Krug18', 'uuid': '2b10436d-ccfe-4329-aef8-2769899b3787', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_NightHarvester']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster', 'DA_18_EmblemSpellweaver']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}] -> [{'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster', 'DA_18_EmblemSpellweaver']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'bench', 'slot': 0, 'champion_id': 'DA_Krug18', 'uuid': '2b10436d-ccfe-4329-aef8-2769899b3787', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_NightHarvester']}]
+
+[13:13:53] --- FIM DO ROUND 6-7 | GOLD: 387 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Vi|F|1*|i:6.0]   [Fid|T|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Cai|C|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Tri|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]       
+ [Ren|T|1*|i:6.0]  [Kru|F|1*|i:6.0]  [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ 1 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: DA_18_EmblemRapidfire
+  BOARD slot 9 · Caitlyn: TFT_Item_RabadonsDeathcap
+  BOARD slot 17 · Tristana: TFT_Item_Bloodthirster, DA_18_EmblemSpellweaver
+  BOARD slot 21 · Rengar: TFT_Item_SteraksGage, TFT_Item_HextechGunblade, TFT_Item_Redemption
+  BOARD slot 22 · Krugue: TFT_Item_AdaptiveHelm, TFT_Item_NightHarvester
+[13:13:53] 🛒 LOJA: Cascalho(i:2.0), Rek'Sai(i:2.0), Cassiopeia(i:6.0), Hecarim(i:6.0), Caitlyn(i:4.0)
+[13:14:24] EQUIP_FROM_INVENTORY: DA_18_EmblemRapidfire -> Fiddlesticks (i:6.0) (tabuleiro slot 2) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 387 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    ITEM AUDIT: op=equip_inventory_item | selecionado=DA_18_EmblemRapidfire | receita=— + — | alvo={'uuid': 'b0f8dc80-dd2b-4dde-87a9-b855a1c13da5', 'champion_id': 'DA_Fiddlesticks18', 'name': 'Fiddlesticks', 'star': 1, 'location': 'board', 'slot': 2, 'items_after': ['DA_18_EmblemRapidfire']} | fit=1.000 | força_estimada=0.000 | reward_atribuição=-0.030
+    COMPONENTES [] -> [] | BAG ['DA_18_EmblemRapidfire'] -> [] | EQUIPADOS [{'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster', 'DA_18_EmblemSpellweaver']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'board', 'slot': 22, 'champion_id': 'DA_Krug18', 'uuid': '2b10436d-ccfe-4329-aef8-2769899b3787', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_NightHarvester']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Fiddlesticks18', 'uuid': 'b0f8dc80-dd2b-4dde-87a9-b855a1c13da5', 'items': ['DA_18_EmblemRapidfire']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Caitlyn', 'uuid': 'f29b0444-8dd6-44a6-9a04-824febf737a0', 'items': ['TFT_Item_RabadonsDeathcap']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Tristana', 'uuid': '43da0d73-facd-488b-b856-94e9496a97f9', 'items': ['TFT_Item_Bloodthirster', 'DA_18_EmblemSpellweaver']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Rengar', 'uuid': '167110eb-b0d0-4873-9ffe-38286dcc5ca2', 'items': ['TFT_Item_SteraksGage', 'TFT_Item_HextechGunblade', 'TFT_Item_Redemption']}, {'location': 'board', 'slot': 22, 'champion_id': 'DA_Krug18', 'uuid': '2b10436d-ccfe-4329-aef8-2769899b3787', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_NightHarvester']}]
+[13:14:28] COMPROU: Cassiopeia (Custo 3 | i:6.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 384 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    FIT UNIDADE: Cassiopeia | core=não | fit=0.00 | nenhum trait de foco
+[13:14:34] ELIMINADO · colocação final #2 · HP 0.0
+
+[13:14:34] --- FIM DO ROUND 7-1 | GOLD: 384 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[13:14:34] 🛒 LOJA: None, None, None, None, None
+
+========================================
+ GAME OVER - RELATÓRIO FINAL
+========================================
+  VENCEDOR DA PARTIDA: JOGADOR 7
+  COLOCAÇÃO FINAL: #2
+  HP final: 0.0 | Ouro final: 384 | Nível: 7
+  Vitórias: 17 | Derrotas: 7

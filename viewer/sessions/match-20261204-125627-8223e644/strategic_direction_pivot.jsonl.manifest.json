@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "format": "partitioned_jsonl_raw",
+  "stream": "strategic_direction_pivot.jsonl",
+  "max_part_bytes": 2097152,
+  "max_records_per_part": 2000,
+  "record_count": 774,
+  "size_bytes": 2758175,
+  "complete": true,
+  "parts": [
+    {
+      "index": 1,
+      "path": "strategic_direction_pivot.2201b0f4ed1ea2bca011c164a20f841443d6b3544edbb99cfceeeceb210cec2c.part-000001.jsonl",
+      "record_count": 605,
+      "size_bytes": 2097096,
+      "sha256": "2201b0f4ed1ea2bca011c164a20f841443d6b3544edbb99cfceeeceb210cec2c",
+      "first_sequence": 1,
+      "last_sequence": 77,
+      "first_round": 1,
+      "last_round": 24,
+      "oversized_record": false
+    },
+    {
+      "index": 2,
+      "path": "strategic_direction_pivot.2eb2e8f814d36198a16cb1e113f0f7a3578a255390955978e245f2b5d7c06d54.part-000002.jsonl",
+      "record_count": 169,
+      "size_bytes": 661079,
+      "sha256": "2eb2e8f814d36198a16cb1e113f0f7a3578a255390955978e245f2b5d7c06d54",
+      "first_sequence": 81,
+      "last_sequence": 115,
+      "first_round": 24,
+      "last_round": 40,
+      "oversized_record": false
+    }
+  ],
+  "sequence_validation": {
+    "contract_id": "tft.sequence-validation",
+    "contract_version": 2,
+    "scope": "global_stream_only",
+    "global_stream": {
+      "sequence_count": 774,
+      "duplicate_count": 652,
+      "out_of_order_count": 375,
+      "gap_count": 0
+    },
+    "player_sequence_by_player": {}
+  },
+  "source_sha256": "67a69dbda0cbfe75a0907d090fea4723be8fb67b7bb79f283c3b66ffb758ac2c"
+}
