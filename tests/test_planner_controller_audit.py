@@ -245,6 +245,14 @@ def test_coverage_and_quality_metrics_are_separate():
     assert audit["economic_controller"]["recommendation_state_counts"]["insufficient_or_invalid_evidence"] == 1
 
 
+def test_legacy_controller_quality_falls_back_to_diagnostic_evidence_metadata():
+    composition = _composition()
+    composition["producer_lifecycle"]["economic_controller"].pop("quality")
+    audit = _audit(_trace(composition))
+
+    assert audit["economic_controller"]["quality_counts"]["partial"] == 1
+
+
 def test_sufficient_evidence_without_posture_is_a_legitimate_no_recommendation():
     composition = _composition()
     decision = composition["economic_controller_decision"]["decision"]
