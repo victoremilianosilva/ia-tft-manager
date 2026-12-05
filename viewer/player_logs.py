@@ -1250,7 +1250,7 @@ class PlayerJsonLogWriter:
         if not isinstance(audit_snapshot, dict):
             audit_snapshot = {}
 
-        def _combat_evidence_for_player(player_id: int) -> dict:
+        def _combat_evidence_for_player(player_id: int, player_audit: dict) -> dict:
             def _belongs(event: dict, fields: tuple[str, ...]) -> bool:
                 for field in fields:
                     try:
@@ -1291,8 +1291,20 @@ class PlayerJsonLogWriter:
                     bucket["damage_events"] += 1
                     bucket["critical_hits"] += int(bool(event.get("critical")))
                     bucket["ability_hits"] += int(bool(event.get("ability_damage")))
+            unit_labels = {}
+            for location in ("board", "bench"):
+                for slot, unit in enumerate((player_audit or {}).get(location, []) or []):
+                    if not isinstance(unit, dict) or not unit.get("uuid"):
+                        continue
+                    unit_labels[str(unit["uuid"])] = {
+                        "champion": unit.get("champion_id") or unit.get("apiName") or unit.get("name"),
+                        "location": location,
+                        "slot": slot,
+                        "star": unit.get("star"),
+                    }
             return {
                 "combat_sequence": audit_snapshot.get("combat_sequence"),
+                "unit_labels": unit_labels,
                 "damage_event_count": len(damage),
                 "damage_events_truncated": bool(audit_snapshot.get("combat_damage_events_truncated")) or len(damage) > 200,
                 "damage_events": damage[:200],
@@ -1527,7 +1539,7 @@ class PlayerJsonLogWriter:
                     economic_diagnostics=economic_diagnostics,
                     combat_reward=float(combat_rewards[player_id] or 0.0)
                         if isinstance(combat_rewards, list) and player_id < len(combat_rewards) else 0.0,
-                    combat_evidence=_combat_evidence_for_player(player_id),
+                    combat_evidence=_combat_evidence_for_player(player_id, after_audit),
                 )
             elif action_type != 6 or not self._pass_logged[player_id]:
                 tag = "pos_rew" if reward > 0 else "neg_rew" if reward < 0 else None
