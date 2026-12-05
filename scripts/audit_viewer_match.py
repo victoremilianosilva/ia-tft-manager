@@ -3433,6 +3433,7 @@ def _run_main() -> int:
         repository_root / "viewer" / "audit_runtime.py",
         repository_root / "viewer" / "integrated_audit.py",
         repository_root / "viewer" / "composition_diagnostics.py",
+        repository_root / "viewer" / "planner_controller_audit.py",
         repository_root / "viewer" / "strategic_direction_pivot_audit.py",
     ]
     audit_code_inputs = [path for path in audit_code_inputs if path.is_file()]
@@ -3962,6 +3963,73 @@ def _run_main() -> int:
     markdown_documents["audit_trilha_decisao_ppo.md"] = (
         format_end_to_end_decision_trace(decision_trace_audit)
     )
+    try:
+        from viewer.planner_controller_audit import (
+            build_planner_controller_coverage_audit,
+            format_planner_controller_coverage_audit,
+        )
+        from viewer.partitioned_artifacts import DiskBackedJsonEntries
+    except ImportError:
+        from planner_controller_audit import (
+            build_planner_controller_coverage_audit,
+            format_planner_controller_coverage_audit,
+        )
+        from partitioned_artifacts import DiskBackedJsonEntries
+
+    planner_controller_checkpoint_stage = (
+        f"planner_controller_coverage_v1_{checkpoint_match_key}"
+    )
+    planner_controller_checkpoint_inputs = [
+        *trace_checkpoint_inputs,
+        *(path for path in composition_checkpoint_inputs if Path(path).is_file()),
+    ]
+    with resource_monitor.measure(
+        "planner_controller_coverage", planner_controller_checkpoint_inputs
+    ) as planner_controller_stage:
+        planner_controller_audit = checkpoint_store.load_json(
+            planner_controller_checkpoint_stage,
+            planner_controller_checkpoint_inputs,
+            disk_backed_arrays={"records": DiskBackedJsonEntries},
+        )
+        if planner_controller_audit is None:
+            planner_controller_audit = build_planner_controller_coverage_audit(
+                decision_trace_audit,
+                composition_report,
+                composition_artifact_found=diagnostics_path.is_file(),
+                parse_errors=composition_errors,
+                progress_callback=lambda count: resource_monitor.progress(
+                    planner_controller_stage, count
+                ),
+            )
+            checkpoint_store.save_json(
+                planner_controller_checkpoint_stage,
+                planner_controller_checkpoint_inputs,
+                planner_controller_audit,
+            )
+            planner_controller_stage["checkpoint_hit"] = False
+        else:
+            planner_controller_stage["checkpoint_hit"] = True
+            resource_monitor.progress(
+                planner_controller_stage,
+                planner_controller_audit.get("decision_count", 0),
+            )
+        planner_controller_stage["records_processed"] = planner_controller_audit.get(
+            "decision_count", 0
+        )
+    report["planner_controller_coverage_audit"] = planner_controller_audit
+    report["planner_controller_coverage_metrics"] = {
+        "schema_version": planner_controller_audit["schema_version"],
+        "decision_count": planner_controller_audit["decision_count"],
+        "composition_artifact": planner_controller_audit["composition_artifact"],
+        "planner": planner_controller_audit["planner"],
+        "economic_controller": planner_controller_audit["economic_controller"],
+        "ppo_delivery_status_counts": planner_controller_audit["ppo_delivery_status_counts"],
+        "by_player": planner_controller_audit["by_player"],
+        "by_round": planner_controller_audit["by_round"],
+    }
+    markdown_documents["audit_planner_controller_cobertura.md"] = (
+        format_planner_controller_coverage_audit(planner_controller_audit)
+    )
     economic_checkpoint_stage = f"economic_controller_decisions_v2_{checkpoint_match_key}"
     economic_checkpoint_inputs = [
         *evaluator_checkpoint_inputs,
@@ -4180,7 +4248,8 @@ def _run_main() -> int:
         repository_root / "viewer" / name
         for name in (
             "coverage_audit.py", "integrated_audit.py",
-            "composition_diagnostics.py", "strategic_direction_pivot_audit.py",
+            "composition_diagnostics.py", "planner_controller_audit.py",
+            "strategic_direction_pivot_audit.py",
             "partitioned_artifacts.py", "audit_report_io.py",
         )
     ]
