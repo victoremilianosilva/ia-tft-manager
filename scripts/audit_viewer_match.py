@@ -3729,7 +3729,8 @@ def _run_main() -> int:
         if path.is_file()
         and path.suffix.lower() == ".json"
         and path.name not in {
-            "audit_report.json", "audit_execution_status.json", "artifact_coverage.json"
+            "audit_report.json", "audit_execution_status.json",
+            "audit_resource_metrics.json", "artifact_coverage.json"
         }
     ]
     integrated_checkpoint_inputs = sorted(
