@@ -240,7 +240,7 @@ def test_coverage_and_quality_metrics_are_separate():
 
     assert audit["planner"]["lifecycle_counts"]["invoked:True"] == 1
     assert audit["planner"]["quality_counts"]["complete"] == 1
-    assert audit["economic_controller"]["quality_counts"]["partial"] == 1
+    assert audit["economic_controller"]["quality_counts"]["partial"] == 1, audit["economic_controller"]
     record = _first_record(audit)
     assert record["economic_controller_lifecycle"]["quality"] == "partial"
     assert audit["economic_controller"]["evidence_usage_gap_counts"]["stage_missing_but_referenced_by_invest_experience_score_without_availability_guard"] == 1
