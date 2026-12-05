@@ -484,7 +484,7 @@ def test_root_manifest_indexes_metadata_and_shadow_sidecars_without_rehashing_pa
     # Same-size content changes are not rehashed during the audit hot path.
     # Explicit publication-integrity validation remains available separately.
     (tmp_path / "composition_diagnostics.jsonl").write_text(
-        '{"player_id":0,"sequence":9}\\n', encoding="utf-8"
+        '{"player_id":0,"sequence":9}\n', encoding="utf-8"
     )
     validate_session_artifact_manifest(tmp_path / "viewer_artifacts.manifest.json")
 
