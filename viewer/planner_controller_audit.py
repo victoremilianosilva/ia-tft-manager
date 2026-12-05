@@ -328,6 +328,7 @@ def _controller_summary(composition: dict) -> dict:
     if not isinstance(used, list):
         used = evidence.get("evidence_used")
     evidence_meta = _mapping(evidence.get("metadata"))
+    evidence_quality = evidence_meta.get("quality_name")
     input_values = _mapping(direct.get("input"))
     input_availability = _mapping(input_values.get("evidence_availability"))
     usage_telemetry_gaps = []
@@ -364,6 +365,7 @@ def _controller_summary(composition: dict) -> dict:
         "reason_code": decision.get("reason_code"),
         "posture": posture,
         "posture_quality": recommended.get("quality"),
+        "evidence_quality": evidence_quality,
         "posture_origin": recommended.get("origin"),
         "posture_reason": recommended.get("reason"),
         "confidence_not_probability": (
@@ -466,7 +468,7 @@ def build_planner_controller_coverage_audit(
         controller_evidence_meta = _mapping(_mapping(controller.get("diagnostic_evidence")).get("metadata"))
         controller_stage["quality"] = (
             controller_stage.get("quality")
-            or controller_evidence_meta.get("quality_name")
+            or controller.get("evidence_quality")
             or controller.get("posture_quality")
         )
         controller_stage["reason"] = controller.get("posture_reason") or controller_stage.get("reason")
