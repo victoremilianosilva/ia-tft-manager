@@ -32,3 +32,8 @@ Os novos arquivos por jogador têm limite de 64 KiB cada e priorizam contexto pr
 
 
 O relatório estruturado completo fica em `.audit_internal/audit_report.json`, fora da pasta compartilhável, para alimentar as abas do Viewer. Não envie essa pasta nem os arquivos JSON internos; compartilhe somente os Markdown e os logs individuais dos players.
+
+
+## Exportar uma auditoria antiga sem reexecutá-la
+
+Na janela de auditoria, use **Gerar MDs compactos**. O Viewer lê o relatório estruturado já existente, gera o índice e os Markdown por jogador sem executar novamente as etapas de análise e move JSON/HTML antigos para `.audit_internal/legacy_artifacts/`. Assim, a pasta `audit/` fica pronta para compartilhar sem carregar o JSON gigante.
