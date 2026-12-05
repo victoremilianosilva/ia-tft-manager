@@ -5,7 +5,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QColor, QPainter, QPen, QFont
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
@@ -14,6 +14,26 @@ from PySide6.QtWidgets import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+class _ExistingAuditPublishWorker(QThread):
+    progress = Signal(str)
+    succeeded = Signal(dict)
+    failed = Signal(str)
+
+    def __init__(self, session_dir: Path, parent=None):
+        super().__init__(parent)
+        self.session_dir = session_dir
+
+    def run(self):
+        try:
+            from viewer.audit_publication import publish_viewer_session
+            result = publish_viewer_session(
+                self.session_dir, progress=self.progress.emit, require_complete_audit=True
+            )
+            self.succeeded.emit(result)
+        except Exception as exc:
+            self.failed.emit(str(exc))
 
 
 def _fmt(value):
@@ -91,13 +111,15 @@ class AuditWindow(QMainWindow):
         self.audit_button = QPushButton("Executar auditoria")
         self.audit_button.clicked.connect(self.run_audit)
         header.addWidget(self.audit_button)
-        self.publish_button = QPushButton("Publicação pelo Viewer")
+        self.publish_button = QPushButton("Publicar auditoria existente")
         self.publish_button.setEnabled(False)
         self.publish_button.setToolTip(
-            "A publicação integral é iniciada na janela principal do Viewer; ela gera novamente todos os relatórios antes do upload."
+            "Publica o pacote audit/ já gerado no repositório privado ia-tft-logs sem executar a auditoria novamente."
         )
         self.publish_button.clicked.connect(self.publish_audit)
+        self.path_edit.textChanged.connect(self._update_publish_enabled)
         header.addWidget(self.publish_button)
+        self._publish_worker = None
         layout.addLayout(header)
 
         self.status = QLabel("Logs novos incluem estado antes/depois, máscaras legais, diagnóstico da política, recompensas por canal e UUIDs. Partidas antigas são auditadas conforme os campos registrados.")
@@ -123,6 +145,16 @@ class AuditWindow(QMainWindow):
         folder = QFileDialog.getExistingDirectory(self, "Selecionar pasta da partida", initial)
         if folder:
             self.path_edit.setText(folder)
+
+    def _update_publish_enabled(self):
+        folder = Path(self.path_edit.text().strip()).expanduser()
+        ready = (
+            folder.is_dir()
+            and (folder / "viewer_artifacts.manifest.json").is_file()
+            and (folder / "audit" / "audit_bundle_manifest.json").is_file()
+        )
+        busy = self._publish_worker is not None and self._publish_worker.isRunning()
+        self.publish_button.setEnabled(bool(ready) and not busy)
 
     def run_audit(self):
         raw = self.path_edit.text().strip()
@@ -157,7 +189,7 @@ class AuditWindow(QMainWindow):
             self.report_md = md_path.read_text(encoding="utf-8")
             self.session_dir = folder
             self._render_report()
-            self.publish_button.setEnabled(False)
+            self.publish_button.setEnabled(True)
             issues = self.report.get("issues", [])
             counts = Counter(x.get("severity", "UNKNOWN") for x in issues)
             self.status.setText(
@@ -167,7 +199,7 @@ class AuditWindow(QMainWindow):
                 f"{len(issues)} achados (CRITICAL {counts['CRITICAL']}, HIGH {counts['HIGH']}, "
                 f"MEDIUM {counts['MEDIUM']}, LOW {counts['LOW']}). "
                 f"Pacote completo: {audit_result['file_count']} arquivos em {out_dir}. "
-                "A publicação integral é feita pelo botão da janela principal do Viewer."
+                "Você também pode publicar este pacote existente sem gerar a auditoria novamente."
             )
         except Exception as exc:
             QMessageBox.critical(self, "Falha na auditoria", str(exc))
@@ -176,17 +208,44 @@ class AuditWindow(QMainWindow):
             self.audit_button.setEnabled(True)
 
     def publish_audit(self):
+        folder = Path(self.path_edit.text().strip()).expanduser()
+        if not (folder / "audit" / "audit_bundle_manifest.json").is_file():
+            QMessageBox.warning(self, "Auditoria não encontrada", "Gere a auditoria completa primeiro.")
+            return
+        self.publish_button.setEnabled(False)
+        self.audit_button.setEnabled(False)
+        self.status.setText("Publicando pacote existente no repositório privado…")
+        self._publish_worker = _ExistingAuditPublishWorker(folder, self)
+        self._publish_worker.progress.connect(self.status.setText)
+        self._publish_worker.succeeded.connect(self._publication_succeeded)
+        self._publish_worker.failed.connect(self._publication_failed)
+        self._publish_worker.finished.connect(self._publication_finished)
+        self._publish_worker.start()
+
+    def _publication_succeeded(self, result: dict):
         self.status.setText(
-            "Use 'Gerar auditoria completa e publicar' na janela principal do Viewer."
+            f"Publicado · partida {result.get('match_id')} · {result.get('file_count')} arquivos · "
+            f"{result.get('part_count')} partes · snapshot {result.get('snapshot_id')}"
+        )
+        QMessageBox.information(
+            self, "Auditoria publicada",
+            f"Manifesto: {result.get('manifest_url')}\nAtalho: {result.get('latest_url')}",
         )
 
-    def _start_publication(self, *, automatic: bool):
-        self.publish_button.setEnabled(False)
-        self.status.setText(
-            "A publicação integral é coordenada pela janela principal do Viewer."
-        )
+    def _publication_failed(self, message: str):
+        self.status.setText("Falha na publicação; os arquivos locais foram preservados.")
+        QMessageBox.critical(self, "Falha na publicação", message)
+
+    def _publication_finished(self):
+        self.audit_button.setEnabled(True)
+        self._publish_worker = None
+        self._update_publish_enabled()
 
     def closeEvent(self, event):
+        if self._publish_worker is not None and self._publish_worker.isRunning():
+            QMessageBox.information(self, "Publicação em andamento", "Aguarde o envio terminar.")
+            event.ignore()
+            return
         super().closeEvent(event)
 
     def _replace_tabs(self):

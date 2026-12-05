@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import base64
 import codecs
-import hashlib
+import uuid
 import json
 import os
 import re
@@ -27,7 +27,6 @@ DEFAULT_AUDIT_REPOSITORY = "victoremilianosilva/ia-tft-logs"
 PUBLICATION_SCHEMA_VERSION = 2
 MAX_PART_SOURCE_BYTES = 1024 * 1024
 MATCH_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
-SHA256_PATTERN = re.compile(r"^[a-f0-9]{64}$")
 GIT_OBJECT_SHA_PATTERN = re.compile(r"^[a-f0-9]{40}$")
 REPOSITORY_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
@@ -89,28 +88,6 @@ def _detect_source_revision() -> str:
         return "unknown"
     revision = result.stdout.strip()
     return revision if re.fullmatch(r"[a-f0-9]{40,64}", revision) else "unknown"
-
-
-def _sha256_and_size(path: Path) -> tuple[str, int]:
-    digest = hashlib.sha256()
-    size = 0
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-            size += len(chunk)
-    return digest.hexdigest(), size
-
-
-def _is_utf8(path: Path) -> bool:
-    decoder = codecs.getincrementaldecoder("utf-8")("strict")
-    try:
-        with path.open("rb") as stream:
-            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                decoder.decode(chunk)
-            decoder.decode(b"", final=True)
-    except UnicodeDecodeError:
-        return False
-    return True
 
 
 def _iter_source_parts(path: Path, encoding: str):
@@ -231,7 +208,7 @@ def _upload_blob(
     return sha
 
 
-def _read_session_files(root: Path) -> list[tuple[str, Path, str, str, int]]:
+def _read_session_files(root: Path) -> list[tuple[str, Path, str, int]]:
     manifest_path = root / "viewer_artifacts.manifest.json"
     if not root.is_dir() or not manifest_path.is_file():
         raise FileNotFoundError("Sessão Viewer sem viewer_artifacts.manifest.json.")
@@ -248,9 +225,12 @@ def _read_session_files(root: Path) -> list[tuple[str, Path, str, str, int]]:
             raise ValueError(f"A sessão usa um nome reservado: {relative}")
         if path.name.endswith((".tmp", ".temp")):
             raise ValueError(f"Arquivo temporário impede publicação íntegra: {relative}")
-        digest, size = _sha256_and_size(path)
-        encoding = "utf-8" if _is_utf8(path) else "base64"
-        files.append((relative, path, digest, encoding, size))
+        size = path.stat().st_size
+        encoding = "utf-8" if path.suffix.lower() in {
+            ".json", ".jsonl", ".md", ".html", ".txt", ".tft",
+            ".csv", ".log", ".yaml", ".yml", ".toml", ".xml", ".svg",
+        } else "base64"
+        files.append((relative, path, encoding, size))
 
     if "viewer_artifacts.manifest.json" not in {item[0] for item in files}:
         raise ValueError("Manifesto raiz não está incluído na sessão.")
@@ -270,7 +250,7 @@ def _validate_complete_audit_bundle(root: Path) -> dict[str, Any]:
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if (
         manifest.get("format") != "tft_viewer_complete_audit_bundle"
-        or manifest.get("schema_version") != 1
+        or manifest.get("schema_version") not in {1, 2}
     ):
         raise ValueError("Manifesto do pacote completo da auditoria incompatível.")
     files = manifest.get("files")
@@ -299,10 +279,9 @@ def _validate_complete_audit_bundle(root: Path) -> dict[str, Any]:
         if audit_dir.resolve() not in resolved.parents:
             raise ValueError(f"Arquivo fora da pasta de auditoria: {relative}")
         size = int(entry.get("size_bytes", -1))
-        digest = str(entry.get("sha256", ""))
-        actual_digest, actual_size = _sha256_and_size(candidate)
-        if size != actual_size or digest != actual_digest:
-            raise ValueError(f"Integridade divergente no relatório da auditoria: {relative}")
+        actual_size = candidate.stat().st_size
+        if size >= 0 and size != actual_size:
+            raise ValueError(f"Tamanho divergente no relatório da auditoria: {relative}")
         total_bytes += actual_size
     missing = sorted(required - seen)
     if missing:
@@ -453,37 +432,25 @@ def publish_viewer_session(
     files = _read_session_files(root)
     total_parts_estimate = sum(
         max(1, (size + MAX_PART_SOURCE_BYTES - 1) // MAX_PART_SOURCE_BYTES)
-        for _, _, _, _, size in files
+        for _, _, _, size in files
     )
-    notify(f"{len(files)} arquivos validados; preparando aproximadamente {total_parts_estimate} partes…")
-    snapshot_identity = {
-        "match_id": match_id,
-        "source_revision": source_revision,
-        "files": [
-            {"path": name, "sha256": digest, "size_bytes": size, "encoding": encoding}
-            for name, _, digest, encoding, size in files
-        ],
-    }
-    snapshot_id = hashlib.sha256(
-        json.dumps(snapshot_identity, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
+    notify(f"{len(files)} arquivos indexados; preparando aproximadamente {total_parts_estimate} partes…")
+    snapshot_id = uuid.uuid4().hex
     snapshot_root = f"sessions/{match_id}/{snapshot_id}"
     entries: list[dict[str, str]] = []
     published_files = []
     total_bytes = 0
     part_count = 0
 
-    for file_index, (relative, path, expected_digest, encoding, expected_size) in enumerate(files, start=1):
+    for file_index, (relative, path, encoding, expected_size) in enumerate(files, start=1):
         notify(f"Enviando arquivo {file_index}/{len(files)}: {relative} ({part_count} partes concluídas)")
         before = path.stat()
-        path_key = hashlib.sha256(relative.encode("utf-8")).hexdigest()[:20]
+        path_key = f"{file_index:06d}-{uuid.uuid4().hex[:8]}"
         parts = []
-        file_digest = hashlib.sha256()
         source_size = 0
 
         for index, (source_bytes, stored_bytes) in enumerate(_iter_source_parts(path, encoding), start=1):
             notify(f"Enviando arquivo {file_index}/{len(files)}: {relative} · parte {index} · {part_count + 1}/{total_parts_estimate}")
-            file_digest.update(source_bytes)
             source_size += len(source_bytes)
             part_path = f"{snapshot_root}/files/{path_key}/part-{index:06d}.txt"
             blob_sha = _upload_blob(request, repository_path, stored_bytes)
@@ -497,14 +464,12 @@ def publish_viewer_session(
                 "path": part_path,
                 "source_size_bytes": len(source_bytes),
                 "stored_size_bytes": len(stored_bytes),
-                "sha256": hashlib.sha256(source_bytes).hexdigest(),
             })
             part_count += 1
 
         after = path.stat()
         if (
             source_size != expected_size
-            or file_digest.hexdigest() != expected_digest
             or before.st_size != after.st_size
             or before.st_mtime_ns != after.st_mtime_ns
         ):
@@ -513,7 +478,6 @@ def publish_viewer_session(
         published_files.append({
             "path": relative,
             "size_bytes": source_size,
-            "sha256": expected_digest,
             "encoding": encoding,
             "parts": parts,
         })
