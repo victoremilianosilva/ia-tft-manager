@@ -1206,7 +1206,7 @@ class ViewerWindow(QMainWindow):
         if (
             session_dir is None
             or not Path(session_dir).is_dir()
-            or not (self.session.finished or terminal_status in {"failed", "interrupted"})
+            or not (self.session.finished or terminal_status in {"completed", "failed", "interrupted"})
         ):
             QMessageBox.information(
                 self, "Sessão ainda não finalizada",
