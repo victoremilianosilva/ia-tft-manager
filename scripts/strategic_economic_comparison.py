@@ -1007,6 +1007,7 @@ def build_shadow_markdown_reports(report: dict) -> dict[str, str]:
         "",
         "## Relatórios",
         "",
+        "- [Pacote compacto de contexto para auditoria externa](audit_contexto_compacto_index.md)",
         "- [Resumo geral — parte 1](audit_report_geral_parte_1.md)",
         "- [Resumo geral — parte 2](audit_report_geral_parte_2.md)",
         "- [Resumo geral — parte 3](audit_report_geral_parte_3.md)",
