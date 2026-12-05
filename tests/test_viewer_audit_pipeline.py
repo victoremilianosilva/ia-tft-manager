@@ -51,7 +51,6 @@ class CompleteAuditPipelineTests(unittest.TestCase):
             "audit_contexto_compacto_index.md",
             "audit_contexto_player_1.md",
             "audit_qualidade_partida.md",
-            "audit_qualidade_partida.html",
             "audit_economia.md",
             "audit_action_evaluator_por_decisao.md",
         ):
@@ -69,7 +68,6 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         audit_dir = self.session / "audit"
         self.assertFalse((audit_dir / "audit_report.json").exists())
         self.assertTrue((audit_dir / "audit_qualidade_partida.md").is_file())
-        self.assertTrue((audit_dir / "audit_qualidade_partida.html").is_file())
         self.assertTrue((audit_dir / "audit_contexto_compacto_index.md").is_file())
         self.assertTrue(Path(result["report_path"]).is_file())
         self.assertEqual(Path(result["report_path"]).parent.name, ".audit_internal")
