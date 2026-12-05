@@ -1,6 +1,7 @@
 """Compact, bounded Markdown export for human/assistant review of a TFT audit."""
 from __future__ import annotations
 
+import heapq
 import json
 import re
 from collections import Counter, defaultdict
@@ -16,13 +17,19 @@ def _dict(value: Any) -> dict:
     return value if isinstance(value, dict) else {}
 
 
+def _iter(value: Any):
+    if value is None or isinstance(value, (str, bytes, dict)):
+        return
+    try:
+        yield from value
+    except (TypeError, RuntimeError):
+        return
+
+
 def _items(value: Any) -> list:
     if isinstance(value, (list, tuple)):
         return list(value)
-    try:
-        return list(value) if value is not None and not isinstance(value, (str, bytes, dict)) else []
-    except (TypeError, RuntimeError):
-        return []
+    return list(_iter(value) or [])
 
 
 def _cell(value: Any, limit: int = 180) -> str:
@@ -100,19 +107,40 @@ def _units(state: dict) -> list[dict]:
 
 
 def _trace_index(report: dict) -> dict[tuple, dict]:
+    # Keep only fields needed for the Markdown handoff; discard full semantic
+    # states and bulky evaluator/composition payloads as soon as they are read.
     result = {}
     trace = _dict(report.get("end_to_end_decision_trace"))
-    for record in _items(trace.get("records")):
+    for record in _iter(trace.get("records")):
         if not isinstance(record, dict):
             continue
         identity = _dict(record.get("identity"))
         player_id, sequence = identity.get("player_id"), identity.get("player_decision_sequence")
-        if player_id is not None and sequence is not None:
-            key = (int(player_id), int(sequence))
-            if key in result:
-                result[key] = {}
-            else:
-                result[key] = record
+        if player_id is None or sequence is None:
+            continue
+        key = (int(player_id), int(sequence))
+        if key in result:
+            result[key] = {}
+            continue
+        evaluator_source = _dict(record.get("evaluator"))
+        baseline = _dict(evaluator_source.get("baseline"))
+        contextual = _dict(evaluator_source.get("contextual"))
+        evaluator = {
+            "status": evaluator_source.get("status"),
+            "reason": evaluator_source.get("reason"),
+            "comparisons": _dict(evaluator_source.get("comparisons")),
+            "baseline": {name: baseline.get(name) for name in ("recommended_action", "opportunity_cost", "lost_interest_cost", "direct_gold_cost", "reason") if baseline.get(name) is not None},
+            "contextual": {name: contextual.get(name) for name in ("recommended_action", "opportunity_cost", "lost_interest_cost", "direct_gold_cost", "reason") if contextual.get(name) is not None},
+        }
+        delivery = _dict(record.get("evaluator_evidence_delivery"))
+        domains = {name: {"status": _dict(value).get("status")} for name, value in _dict(delivery.get("domains")).items()}
+        composition_fields = dict(_collect(record.get("composition_evidence"), ("opportunity", "cost", "damage", "unit_intentions", "lineup_plan"), limit=24))
+        result[key] = {
+            "identity": identity,
+            "evaluator": evaluator,
+            "evaluator_evidence_delivery": {"status": delivery.get("status"), "domains": domains},
+            "composition_evidence": composition_fields,
+        }
     return result
 
 
@@ -219,7 +247,7 @@ def _round_damage_lines(report: dict, player: str) -> list[str]:
         return []
     output = ["## Dano e contribuição por unidade observados", ""]
     found = 0
-    for outcome in _items(report.get("round_outcome_timeline")):
+    for outcome in _iter(report.get("round_outcome_timeline")):
         if not isinstance(outcome, dict) or _player(outcome.get("player")) != player_number:
             continue
         payload = _dict(outcome.get("source_payload"))
@@ -270,19 +298,38 @@ def _round_damage_lines(report: dict, player: str) -> list[str]:
 
 def build_context_markdown_documents(report: dict) -> dict[str, str]:
     """Create small Markdown handoff files without copying full JSON payloads."""
-    decisions = _items(report.get("decision_timeline"))
     trace_index = _trace_index(report)
-    grouped: dict[str, list[tuple[dict, dict]]] = defaultdict(list)
-    for decision in decisions:
-        if isinstance(decision, dict):
-            player = str(decision.get("player") or "unknown")
-            grouped[player].append((decision, _trace_for(decision, trace_index)))
+    grouped: dict[str, dict] = {}
+    decision_count = 0
+    for decision in _iter(report.get("decision_timeline")):
+        if not isinstance(decision, dict):
+            continue
+        decision_count += 1
+        player = str(decision.get("player") or "unknown")
+        bucket = grouped.setdefault(player, {
+            "count": 0, "actions": Counter(), "selected": [], "serial": 0,
+        })
+        bucket["count"] += 1
+        bucket["actions"][str(decision.get("action_name") or "UNKNOWN")] += 1
+        trace = _trace_for(decision, trace_index)
+        priority = _priority(decision, trace)
+        round_value = _round(decision.get("round")) or 0
+        try:
+            step_value = int(decision.get("step") or 0)
+        except (TypeError, ValueError):
+            step_value = 0
+        bucket["serial"] += 1
+        item = (priority, round_value, step_value, bucket["serial"], decision, trace)
+        if len(bucket["selected"]) < MAX_DETAILED_DECISIONS:
+            heapq.heappush(bucket["selected"], item)
+        elif item[:4] > bucket["selected"][0][:4]:
+            heapq.heapreplace(bucket["selected"], item)
 
     docs: dict[str, str] = {}
     index = [
         "# Pacote compacto de contexto para auditoria externa", "",
         "Derivado em memória dos dados estruturados. Não copia payloads JSON integrais, máscaras completas ou arrays brutos.", "",
-        f"- Decisões estruturadas: **{len(decisions)}**.",
+        f"- Decisões estruturadas: **{decision_count}**.",
         f"- Jogadores com decisões: **{len(grouped)}**.",
         "- Limite de cada arquivo por jogador: 64 KiB.",
         "- Dados ausentes permanecem ausentes; não são convertidos em zero.",
@@ -298,28 +345,26 @@ def build_context_markdown_documents(report: dict) -> dict[str, str]:
             index.append(f"- {key}: {_cell(metrics, 600)}.")
     index += ["", "## Arquivos por jogador", ""]
 
-    for player, records in sorted(grouped.items(), key=lambda item: (_player(item[0]) or 999, item[0])):
-        action_counts = Counter(str(pair[0].get("action_name") or "UNKNOWN") for pair in records)
+    for player, bucket in sorted(grouped.items(), key=lambda item: (_player(item[0]) or 999, item[0])):
+        action_counts = bucket["actions"]
         filename = f"audit_contexto_player_{_player(player) or 'unknown'}.md"
-        ranked = sorted(records, key=lambda pair: (_priority(pair[0], pair[1]), _round(pair[0].get("round")) or 0, int(pair[0].get("step") or 0)), reverse=True)
-        selected = ranked[:MAX_DETAILED_DECISIONS]
-        selected.sort(key=lambda pair: (_round(pair[0].get("round")) or 0, int(pair[0].get("step") or 0)))
+        selected = sorted(bucket["selected"], key=lambda item: (item[1], item[2]))
         body = [
             f"# Contexto de decisões — {player}", "",
-            f"- Decisões registradas: **{len(records)}**.",
+            f"- Decisões registradas: **{bucket['count']}**.",
             f"- Ações: {_cell(dict(action_counts), 500)}.",
             f"- Limite de decisões detalhadas: **{MAX_DETAILED_DECISIONS}**.", "",
             "## Evidências por decisão", "",
         ]
         included = 0
-        for decision, trace in selected:
+        for _priority_score, _round_value, _step_value, _serial, decision, trace in selected:
             block = _decision_lines(decision, trace)
             candidate = "\n".join(body + block)
             if len(candidate.encode("utf-8")) > MAX_PLAYER_MARKDOWN_BYTES - 1000:
                 break
             body.extend(block)
             included += 1
-        omitted = max(0, len(records) - included)
+        omitted = max(0, bucket["count"] - included)
         body += ["", *_round_damage_lines(report, player)]
         body += [
             "## Limitações", "",
@@ -333,7 +378,7 @@ def build_context_markdown_documents(report: dict) -> dict[str, str]:
         if len(encoded) > MAX_PLAYER_MARKDOWN_BYTES:
             rendered = encoded[:MAX_PLAYER_MARKDOWN_BYTES].decode("utf-8", errors="ignore")
         docs[filename] = rendered
-        index.append(f"- [{player}]({filename}) — {len(records)} decisões; {included} detalhadas; {omitted} omitidas; ações={_cell(dict(action_counts), 260)}.")
+        index.append(f"- [{player}]({filename}) — {bucket['count']} decisões; {included} detalhadas; {omitted} omitidas; ações={_cell(dict(action_counts), 260)}.")
 
     index += [
         "", "## Como interpretar", "",
