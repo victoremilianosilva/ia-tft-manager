@@ -150,6 +150,5 @@ def test_trace_marks_duplicate_contexts_ambiguous():
         {"records": [_evaluator_record()]}, [_action()], [], [],
         decision_context_records=[_context(), _context()], match_id="session-a",
     )
-    assert audit["records"][0]["status"]["context_record_status"] if False else True
     assert audit["records"][0]["evaluator_evidence_delivery"]["context_record_status"] == "ambiguous"
     assert audit["records"][0]["ppo"]["policy_input"] == {}
