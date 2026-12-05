@@ -18,7 +18,6 @@ ROOT = Path(__file__).resolve().parents[1]
 REQUIRED_AUDIT_OUTPUTS = (
     "audit_contexto_compacto_index.md",
     "audit_qualidade_partida.md",
-    "audit_qualidade_partida.html",
 )
 DIAGNOSTICS_ROOT = "audit_generation_diagnostics"
 _CAPTURE_LIMIT = 128 * 1024
