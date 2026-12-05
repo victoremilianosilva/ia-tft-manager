@@ -1,0 +1,128 @@
+"""Regression tests for the retrospective behavior-loop audit."""
+from viewer.behavior_loop_audit import audit_behavior_loops
+
+
+def unit(name="Aatrox", uuid="u-1", star=1):
+    return {"occupied": True, "champion_id": name, "uuid": uuid, "star": star, "impact": 1}
+
+
+def state(*, gold=10, xp=0, level=4, board=None, bench=None, shop=None, direction="A"):
+    return {
+        "gold": gold, "xp": xp, "level": level,
+        "board": list(board or []), "bench": list(bench or []),
+        "shop": list(shop or []), "comp_direction": direction,
+        "board_strength": sum(float(x.get("impact", 0)) for x in (board or [])),
+    }
+
+
+def event(step, action, before, after, *, payload_extra=None):
+    payload = {
+        "action_name": action, "state_before": before, "state_after": after,
+        "action_mask_before": {"type_mask": [1, 1]},
+        "decision_context": {"hp": 70, "gold": before.get("gold"), "level": before.get("level")},
+        "reward_components": {"action": 0.0, "combat": 0.0},
+    }
+    payload.update(payload_extra or {})
+    return {
+        "event_type": "action", "step": step, "sequence_id": step,
+        "round": "2-1", "payload": payload,
+    }
+
+
+def audit(entries):
+    report = {}
+    metrics = audit_behavior_loops(entries, "Jogador 1", report, window=8)
+    assert report["behavior_loop_audit"]["Jogador 1"] is metrics
+    return metrics
+
+
+def codes(metrics):
+    return {item["code"] for item in metrics["alerts"]}
+
+
+def test_repeated_noop_is_observed_and_keeps_source_correlations():
+    snapshot = state()
+    metrics = audit([
+        event(1, "BUY", snapshot, snapshot, payload_extra={"action_evaluator": {"reason": "no offer"}}),
+        event(2, "BUY", snapshot, snapshot, payload_extra={"strategic_planner": {"plan": "hold"}}),
+    ])
+    alert = next(x for x in metrics["alerts"] if x["code"] == "REPEATED_NO_STATE_CHANGE")
+    assert alert["classification"] == "observation"
+    assert alert["confidence"] == "high"
+    assert alert["evidence"][0]["correlation"]["evaluator"] == {"reason": "no offer"}
+    assert alert["evidence"][1]["correlation"]["planner"] == {"plan": "hold"}
+
+
+def test_recurring_tactical_state_is_a_hypothesis_not_a_verdict():
+    a = state(board=[unit(uuid="one")])
+    b = state(board=[unit(uuid="two")])
+    metrics = audit([
+        event(1, "MOVE", a, b),
+        event(2, "BUY_XP", b, a),
+    ])
+    assert "RECURRING_TACTICAL_STATE" in codes(metrics)
+    alert = next(x for x in metrics["alerts"] if x["code"] == "RECURRING_TACTICAL_STATE")
+    assert alert["classification"] == "hypothesis"
+    assert alert["conclusion"] is False
+
+
+def test_three_rerolls_without_measurable_board_gain_are_flagged():
+    s0 = state(shop=[unit("ShopA", "shop-a")])
+    s1 = state(gold=8, shop=[unit("ShopB", "shop-b")])
+    s2 = state(gold=6, shop=[unit("ShopC", "shop-c")])
+    s3 = state(gold=4, shop=[unit("ShopD", "shop-d")])
+    metrics = audit([
+        event(1, "REROLL", s0, s1),
+        event(2, "REROLL", s1, s2),
+        event(3, "REROLL", s2, s3),
+    ])
+    alert = next(x for x in metrics["alerts"] if x["code"] == "REROLL_WITHOUT_BOARD_PROGRESS")
+    assert alert["classification"] == "hypothesis"
+    assert alert["realized_cost"] == 6
+
+
+def test_buy_sell_rebuy_same_champion_is_detected():
+    empty = state()
+    owned = state(board=[unit(uuid="owned")])
+    metrics = audit([
+        event(1, "BUY", empty, owned),
+        event(2, "SELL", owned, empty),
+        event(3, "BUY", empty, owned),
+    ])
+    assert "BUY_SELL_REBUY" in codes(metrics)
+
+
+def test_xp_reroll_alternation_is_detected_without_claiming_bad_decision():
+    s0 = state(gold=20, xp=0, shop=[unit("ShopA", "s-a")])
+    s1 = state(gold=16, xp=4, shop=[unit("ShopA", "s-a")])
+    s2 = state(gold=14, xp=4, shop=[unit("ShopB", "s-b")])
+    s3 = state(gold=10, xp=8, shop=[unit("ShopB", "s-b")])
+    s4 = state(gold=8, xp=8, shop=[unit("ShopC", "s-c")])
+    metrics = audit([
+        event(1, "BUY_XP", s0, s1),
+        event(2, "REROLL", s1, s2),
+        event(3, "BUY_XP", s2, s3),
+        event(4, "REROLL", s3, s4),
+    ])
+    assert "XP_REROLL_ALTERNATION" in codes(metrics)
+    assert next(x for x in metrics["alerts"] if x["code"] == "XP_REROLL_ALTERNATION")["classification"] == "hypothesis"
+
+
+def test_composition_pivots_without_observed_gain_are_hypotheses():
+    directions = ["A", "B", "C", "D"]
+    entries = []
+    for index in range(3):
+        before = state(direction=directions[index])
+        after = state(direction=directions[index + 1])
+        entries.append(event(index + 1, "HOLD", before, after))
+    metrics = audit(entries)
+    assert "COMPOSITION_PIVOT_WITHOUT_GAIN" in codes(metrics)
+    alert = next(x for x in metrics["alerts"] if x["code"] == "COMPOSITION_PIVOT_WITHOUT_GAIN")
+    assert alert["confidence"] == "low"
+    assert "não prova" in alert["explanation"]
+
+
+def test_missing_snapshots_are_reported_as_missing_not_zero():
+    metrics = audit([{"event_type": "action", "step": 1, "payload": {"action_name": "BUY"}}])
+    assert metrics["quality"]["missing_before_after"] == 1
+    assert metrics["actions"] == 0
