@@ -156,13 +156,23 @@ def audit_purchase_unit_lifecycle(entries: Iterable[dict], player: str, report: 
 
         before_uuid = {key[4:]: value for key, value in before_units.items() if key.startswith("uuid:")}
         after_uuid = {key[4:]: value for key, value in after_units.items() if key.startswith("uuid:")}
+        sold_uuid_for_action = None
+        if name == "SELL" and len(action) > 2:
+            sell_slot = int(action[2]) if str(action[2]).lstrip("-").isdigit() else -1
+            bench_before = before.get("bench") if isinstance(before.get("bench"), list) else []
+            sold_candidate = bench_before[sell_slot] if 0 <= sell_slot < len(bench_before) else None
+            if isinstance(sold_candidate, dict):
+                sold_uuid_for_action = str(sold_candidate.get("uuid") or "") or None
         for uuid, unit in before_uuid.items():
-            if uuid not in after_uuid:
+            if unit["location"] not in {"bench", "board"}:
+                continue
+            if uuid not in after_uuid and uuid != sold_uuid_for_action:
                 # A disappearance is only unexplained if no matching champion
                 # appears at a higher star; that can represent an upgrade merge.
                 merged = any(
                     candidate["champion"] == unit["champion"]
                     and candidate["star"] > unit["star"]
+                    and candidate["location"] in {"bench", "board"}
                     for candidate in after_units.values()
                 )
                 if not merged:
@@ -196,6 +206,8 @@ def audit_purchase_unit_lifecycle(entries: Iterable[dict], player: str, report: 
                     "identity_quality": "slot_fallback",
                 })
         for uuid, unit in after_uuid.items():
+            if unit["location"] not in {"bench", "board"}:
+                continue
             old = before_uuid.get(uuid)
             if old is None:
                 unit_timeline.append({
@@ -204,6 +216,18 @@ def audit_purchase_unit_lifecycle(entries: Iterable[dict], player: str, report: 
                     "champion": unit["champion"], "to": unit["location"],
                     "identity_quality": "stable_uuid",
                 })
+                if name != "BUY" and not any(
+                    candidate["champion"] == unit["champion"]
+                    and candidate["star"] > unit["star"]
+                    and candidate["location"] in {"bench", "board"}
+                    for candidate in before_units.values()
+                ):
+                    anomalies.append({
+                        "code": "UNIT_APPEARED_WITHOUT_OBSERVED_ORIGIN",
+                        "step": entry.get("step"), "round": entry.get("round"),
+                        "uuid": uuid, "champion": unit["champion"],
+                        "action": name,
+                    })
             elif old["location"] != unit["location"] or old["slot"] != unit["slot"]:
                 unit_timeline.append({
                     "step": entry.get("step"), "round": entry.get("round"),
