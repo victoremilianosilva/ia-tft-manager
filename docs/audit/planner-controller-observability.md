@@ -19,7 +19,11 @@ sequence. The audit reports the following stages independently:
   factual features exposed by the producer. This means delivered at the policy
   boundary, not that a neural-network layer assigned a measurable causal weight.
 - **available / quality / reason**: decision availability is kept separate from
-  the evidence-quality classification and its reason.
+  the evidence-quality classification and its reason. The report aggregates
+  quality counts independently from invocation/delivery coverage.
+- **recommendation state**: distinguishes a present decision, insufficient
+  evidence, no candidate with an explicit reason, and a legitimate
+  no-recommendation result when the producer says evidence was sufficient.
 
 If no payload and no lifecycle marker exist, the status is
 \`not_observable\`, not \`not_invoked\`. If a JSONL parse error has no recoverable
