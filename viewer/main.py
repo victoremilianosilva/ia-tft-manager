@@ -357,33 +357,48 @@ class AuditPublishThread(QThread):
     failed = Signal(str)
     progress = Signal(str)
 
-    def __init__(self, session_dir: Path, parent=None):
+    def __init__(self, session_dir: Path, parent=None, *, generate_audit: bool = True):
         super().__init__(parent)
         self.session_dir = Path(session_dir)
+        self.generate_audit = bool(generate_audit)
 
     def run(self):
         try:
-            # The complete audit is a required publication input, not an optional
-            # local report. Publish only after every report and its bundle index
-            # have been persisted and the session manifest has been refreshed.
-            from viewer.audit_pipeline import generate_complete_audit
             from viewer.audit_publication import publish_viewer_session
 
-            audit_result = generate_complete_audit(
+            audit_result = None
+            if self.generate_audit:
+                # New/current sessions generate the complete audit before upload.
+                from viewer.audit_pipeline import generate_complete_audit
+
+                audit_result = generate_complete_audit(
+                    self.session_dir,
+                    progress=self.progress.emit,
+                )
+            else:
+                # Historical sessions already contain a complete bundle. Do not
+                # rerun the expensive analyzer; validate and publish those exact
+                # persisted bytes instead.
+                self.progress.emit("Preparando publicação da auditoria existente…")
+
+            write_session_artifact_manifest(self.session_dir)
+            self.progress.emit(
+                "Manifesto da sessão atualizado. Validando e publicando no repositório privado…"
+            )
+            result = publish_viewer_session(
                 self.session_dir,
                 progress=self.progress.emit,
                 require_complete_audit=True,
             )
-            write_session_artifact_manifest(self.session_dir)
-            self.progress.emit(
-                "Auditoria finalizada e manifesto atualizado. Iniciando publicação…"
+            bundle_path = self.session_dir / "audit" / "audit_bundle_manifest.json"
+            bundle = json.loads(bundle_path.read_text(encoding="utf-8"))
+            result["audit_file_count"] = (
+                audit_result["file_count"] if audit_result else bundle["file_count"]
             )
-            result = publish_viewer_session(
-                self.session_dir, progress=self.progress.emit
+            result["audit_total_bytes"] = (
+                audit_result["total_bytes"] if audit_result else bundle["total_bytes"]
             )
-            result["audit_file_count"] = audit_result["file_count"]
-            result["audit_total_bytes"] = audit_result["total_bytes"]
-            result["audit_dir"] = audit_result["audit_dir"]
+            result["audit_dir"] = str(self.session_dir / "audit")
             self.completed.emit(result)
         except Exception as exc:
             self.failed.emit(str(exc))
@@ -1202,19 +1217,42 @@ class ViewerWindow(QMainWindow):
         )
         self.publish_button.setEnabled(bool(publishable))
 
-    def _publish_audit_bundle(self, session_dir=None, *, close_after=False):
+    def _publish_audit_bundle(
+        self, session_dir=None, *, close_after=False, generate_audit=True
+    ):
         session_dir = Path(session_dir) if session_dir is not None else self.session._session_dir
+        if session_dir is None or not Path(session_dir).is_dir():
+            QMessageBox.information(
+                self, "Sessão inválida",
+                "Selecione uma pasta de sessão existente para publicar."
+            )
+            return
+
+        active_dir = self.session._session_dir
+        is_active_session = (
+            active_dir is not None
+            and Path(active_dir).resolve() == Path(session_dir).resolve()
+        )
         terminal_status = getattr(self.session, "_termination_status", "not_started")
-        if (
-            session_dir is None
-            or not Path(session_dir).is_dir()
-            or not (self.session.finished or terminal_status in {"completed", "failed", "interrupted"})
+        if is_active_session and not (
+            self.session.finished
+            or terminal_status in {"completed", "failed", "interrupted"}
         ):
             QMessageBox.information(
                 self, "Sessão ainda não finalizada",
                 "A publicação só é liberada depois que o Viewer finalizar e fechar os logs da sessão."
             )
             return
+
+        if not generate_audit and not (
+            Path(session_dir) / "audit" / "audit_bundle_manifest.json"
+        ).is_file():
+            QMessageBox.warning(
+                self, "Auditoria existente não encontrada",
+                "A pasta selecionada não contém um pacote completo de auditoria. Gere a auditoria primeiro."
+            )
+            return
+
         if self._publish_thread is not None:
             return
         self.publish_button.setEnabled(False)
@@ -1222,15 +1260,27 @@ class ViewerWindow(QMainWindow):
         self._close_after_publish = bool(close_after)
         self.status_label.setText(
             "Gerando auditoria completa antes da publicação…"
+            if generate_audit
+            else "Validando auditoria existente antes da publicação…"
         )
         self._publishing_session_dir = str(Path(session_dir).resolve())
-        thread = AuditPublishThread(Path(session_dir), self)
+        thread = AuditPublishThread(
+            Path(session_dir), self, generate_audit=generate_audit
+        )
         self._publish_thread = thread
         thread.progress.connect(self._on_audit_publish_progress)
         thread.completed.connect(self._on_audit_publish_completed)
         thread.failed.connect(self._on_audit_publish_failed)
         thread.finished.connect(self._cleanup_audit_publish_thread)
         thread.start()
+
+    def _publish_existing_audit(self, session_dir):
+        """Publish a previously generated audit without running the analyzer again."""
+        self._publish_audit_bundle(
+            session_dir,
+            close_after=False,
+            generate_audit=False,
+        )
 
     def _on_audit_publish_progress(self, message):
         self.status_label.setText(str(message))
