@@ -256,7 +256,7 @@ class AuditResourceMonitor:
         AuditCheckpointStore._atomic_write_json(self.telemetry_path, self.to_dict())
 
     def start(self, name: str, inputs: Iterable[str | Path] = ()) -> dict[str, Any]:
-        paths = [Path(item) for item in inputs]
+        paths = sorted({Path(item) for item in inputs}, key=str)
         stage: dict[str, Any] = {
             "name": str(name),
             "status": "running",
@@ -397,7 +397,7 @@ class AuditCheckpointStore:
 
     def _fingerprints(self, inputs: Iterable[str | Path]) -> list[dict[str, Any]]:
         result = []
-        for item in sorted((Path(value) for value in inputs), key=lambda path: str(path)):
+        for item in sorted({Path(value) for value in inputs}, key=str):
             if not item.is_file():
                 raise FileNotFoundError(item)
             result.append({
