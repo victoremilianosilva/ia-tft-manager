@@ -25,6 +25,7 @@ from viewer.composition_diagnostics_widget import CompositionDiagnosticsWidget
 from viewer.shadow_projection import shadow_diagnostics, shadow_lineup_entries, shadow_status_text
 from viewer.partitioned_artifacts import (
     read_last_partitioned_jsonl_record, read_partitioned_json_document,
+    write_session_artifact_manifest,
 )
 
 APP_STYLE = """
@@ -354,6 +355,7 @@ class StepWorker(QObject):
 class AuditPublishThread(QThread):
     completed = Signal(object)
     failed = Signal(str)
+    progress = Signal(str)
 
     def __init__(self, session_dir: Path, parent=None):
         super().__init__(parent)
@@ -361,9 +363,28 @@ class AuditPublishThread(QThread):
 
     def run(self):
         try:
-            # Lazy import keeps the publication feature out of non-Viewer paths.
+            # The complete audit is a required publication input, not an optional
+            # local report. Publish only after every report and its bundle index
+            # have been persisted and the session manifest has been refreshed.
+            from viewer.audit_pipeline import generate_complete_audit
             from viewer.audit_publication import publish_viewer_session
-            self.completed.emit(publish_viewer_session(self.session_dir))
+
+            audit_result = generate_complete_audit(
+                self.session_dir,
+                progress=self.progress.emit,
+                require_complete_audit=True,
+            )
+            write_session_artifact_manifest(self.session_dir)
+            self.progress.emit(
+                "Auditoria finalizada e manifesto atualizado. Iniciando publicação…"
+            )
+            result = publish_viewer_session(
+                self.session_dir, progress=self.progress.emit
+            )
+            result["audit_file_count"] = audit_result["file_count"]
+            result["audit_total_bytes"] = audit_result["total_bytes"]
+            result["audit_dir"] = audit_result["audit_dir"]
+            self.completed.emit(result)
         except Exception as exc:
             self.failed.emit(str(exc))
 
@@ -627,6 +648,9 @@ class ViewerWindow(QMainWindow):
         self._publish_thread = None
         self._publishing_session_dir = None
         self._published_session_dir = None
+        self._close_after_publish = False
+        self._publication_failed = False
+        self._allow_close_after_publish = False
         self.play_timer = QTimer(self)
         self.play_timer.timeout.connect(self._on_play_tick)
         self._build_ui()
@@ -662,9 +686,9 @@ class ViewerWindow(QMainWindow):
         self.audit_button.setToolTip("Selecionar uma pasta de partida, cruzar logs e abrir as abas de auditoria")
         self.audit_button.clicked.connect(self._open_audit_window)
         top.addWidget(self.audit_button)
-        self.publish_button = QPushButton("Publicar auditoria")
+        self.publish_button = QPushButton("Gerar auditoria completa e publicar")
         self.publish_button.setToolTip(
-            "Publicar a sessão finalizada em um repositório GitHub privado para consulta da auditoria"
+            "Executar a auditoria integral, salvar relatórios/evidências e só então publicar tudo no GitHub privado"
         )
         self.publish_button.clicked.connect(self._publish_audit_bundle)
         self.publish_button.setEnabled(False)
@@ -1172,19 +1196,19 @@ class ViewerWindow(QMainWindow):
         publishable = (
             session_dir is not None
             and Path(session_dir).is_dir()
-            and (self.session.finished or terminal_status in {"failed", "interrupted"})
+            and (self.session.finished or terminal_status in {"completed", "failed", "interrupted"})
             and self._publish_thread is None
             and str(Path(session_dir).resolve()) != self._published_session_dir
         )
         self.publish_button.setEnabled(bool(publishable))
 
-    def _publish_audit_bundle(self):
-        session_dir = self.session._session_dir
+    def _publish_audit_bundle(self, session_dir=None, *, close_after=False):
+        session_dir = Path(session_dir) if session_dir is not None else self.session._session_dir
         terminal_status = getattr(self.session, "_termination_status", "not_started")
         if (
             session_dir is None
             or not Path(session_dir).is_dir()
-            or not (self.session.finished or terminal_status in {"failed", "interrupted"})
+            or not (self.session.finished or terminal_status in {"completed", "failed", "interrupted"})
         ):
             QMessageBox.information(
                 self, "Sessão ainda não finalizada",
@@ -1194,14 +1218,22 @@ class ViewerWindow(QMainWindow):
         if self._publish_thread is not None:
             return
         self.publish_button.setEnabled(False)
-        self.status_label.setText("Validando e publicando auditoria em segundo plano…")
+        self._publication_failed = False
+        self._close_after_publish = bool(close_after)
+        self.status_label.setText(
+            "Gerando auditoria completa antes da publicação…"
+        )
         self._publishing_session_dir = str(Path(session_dir).resolve())
         thread = AuditPublishThread(Path(session_dir), self)
         self._publish_thread = thread
+        thread.progress.connect(self._on_audit_publish_progress)
         thread.completed.connect(self._on_audit_publish_completed)
         thread.failed.connect(self._on_audit_publish_failed)
         thread.finished.connect(self._cleanup_audit_publish_thread)
         thread.start()
+
+    def _on_audit_publish_progress(self, message):
+        self.status_label.setText(str(message))
 
     def _on_audit_publish_completed(self, result):
         self._published_session_dir = self._publishing_session_dir
@@ -1210,15 +1242,23 @@ class ViewerWindow(QMainWindow):
             self, "Auditoria publicada",
             "Sessão publicada e validada no repositório privado.\n"
             f"Match: {result['match_id']}\n"
-            f"Arquivos: {result['file_count']} · Partes: {result['part_count']}\n"
+            f"Arquivos da sessão: {result['file_count']} · Partes: {result['part_count']}\n"
+            f"Arquivos da auditoria completa: {result['audit_file_count']}\n"
             f"Snapshot: {result['snapshot_id']}\n"
             f"Manifesto: {result['manifest_url']}\n"
             f"Consulta: {result['latest_url']}"
         )
+        if self._close_after_publish:
+            self._allow_close_after_publish = True
+            QTimer.singleShot(0, self.close)
 
     def _on_audit_publish_failed(self, message):
-        self.status_label.setText("Falha na publicação da auditoria; os logs locais foram preservados.")
-        QMessageBox.critical(self, "Falha ao publicar auditoria", message)
+        self._publication_failed = True
+        self._close_after_publish = False
+        self.status_label.setText(
+            "Falha ao gerar/publicar a auditoria; todos os arquivos locais foram preservados."
+        )
+        QMessageBox.critical(self, "Falha ao gerar/publicar auditoria", message)
 
     def _cleanup_audit_publish_thread(self):
         thread = self.sender()
@@ -1838,6 +1878,11 @@ class ViewerWindow(QMainWindow):
 
     def closeEvent(self, event):
         self.play_timer.stop()
+        if self._allow_close_after_publish:
+            self._allow_close_after_publish = False
+            self.session.close()
+            super().closeEvent(event)
+            return
         if self._publish_thread is not None:
             QMessageBox.information(
                 self, "Publicação em andamento",
@@ -1856,6 +1901,36 @@ class ViewerWindow(QMainWindow):
             )
             if self._step_thread.isRunning():
                 self._step_thread.quit()
+            event.ignore()
+            return
+
+        session_dir = self.session._session_dir
+        if (
+            session_dir is not None
+            and Path(session_dir).is_dir()
+            and str(Path(session_dir).resolve()) != self._published_session_dir
+        ):
+            if self._publication_failed:
+                answer = QMessageBox.question(
+                    self,
+                    "Auditoria ainda não publicada",
+                    "A auditoria não foi publicada. Deseja fechar mesmo assim e manter os arquivos apenas localmente?",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                if answer != QMessageBox.StandardButton.Yes:
+                    event.ignore()
+                    return
+                self.session.close()
+                super().closeEvent(event)
+                return
+
+            # A close request is also a request to preserve and publish the
+            # complete session. Close writers/engine but retain the directory
+            # reference until audit generation and upload finish.
+            self.session.close(preserve_session_reference=True)
+            self._close_after_publish = True
+            self._publish_audit_bundle(session_dir, close_after=True)
             event.ignore()
             return
 

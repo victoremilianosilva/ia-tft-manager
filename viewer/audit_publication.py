@@ -257,6 +257,65 @@ def _read_session_files(root: Path) -> list[tuple[str, Path, str, str, int]]:
     return files
 
 
+
+
+def _validate_complete_audit_bundle(root: Path) -> dict[str, Any]:
+    """Require every generated audit deliverable to exist and match its bundle hash."""
+    audit_dir = root / "audit"
+    manifest_path = audit_dir / "audit_bundle_manifest.json"
+    if audit_dir.is_symlink() or not manifest_path.is_file() or manifest_path.is_symlink():
+        raise ValueError(
+            "Pacote completo da auditoria ausente; gere a auditoria antes de publicar."
+        )
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if (
+        manifest.get("format") != "tft_viewer_complete_audit_bundle"
+        or manifest.get("schema_version") != 1
+    ):
+        raise ValueError("Manifesto do pacote completo da auditoria incompatível.")
+    files = manifest.get("files")
+    if not isinstance(files, list) or not files:
+        raise ValueError("Manifesto do pacote de auditoria não contém arquivos.")
+    required = {
+        "audit_report.json",
+        "artifact_coverage.json",
+        "behavioral_report.json",
+        "audit_qualidade_partida.md",
+        "audit_qualidade_partida.html",
+    }
+    seen = set()
+    total_bytes = 0
+    for entry in files:
+        if not isinstance(entry, dict):
+            raise ValueError("Entrada inválida no manifesto do pacote de auditoria.")
+        relative = _safe_repository_path(str(entry.get("path", "")))
+        if relative in seen:
+            raise ValueError(f"Arquivo duplicado no pacote de auditoria: {relative}")
+        seen.add(relative)
+        candidate = audit_dir / relative
+        if candidate.is_symlink() or not candidate.is_file():
+            raise FileNotFoundError(f"Entregável da auditoria ausente: audit/{relative}")
+        resolved = candidate.resolve()
+        if audit_dir.resolve() not in resolved.parents:
+            raise ValueError(f"Arquivo fora da pasta de auditoria: {relative}")
+        size = int(entry.get("size_bytes", -1))
+        digest = str(entry.get("sha256", ""))
+        actual_digest, actual_size = _sha256_and_size(candidate)
+        if size != actual_size or digest != actual_digest:
+            raise ValueError(f"Integridade divergente no relatório da auditoria: {relative}")
+        total_bytes += actual_size
+    missing = sorted(required - seen)
+    if missing:
+        raise ValueError(
+            "Pacote de auditoria incompleto; faltam: " + ", ".join(missing)
+        )
+    if int(manifest.get("file_count", -1)) != len(files):
+        raise ValueError("Contagem de arquivos divergente no pacote de auditoria.")
+    if int(manifest.get("total_bytes", -1)) != total_bytes:
+        raise ValueError("Tamanho total divergente no pacote de auditoria.")
+    return manifest
+
+
 def _commit_snapshot(
     config: PublicationConfig,
     request_fn: Callable[[str, str, Mapping[str, Any] | None], dict[str, Any]],
@@ -299,11 +358,51 @@ def _commit_snapshot(
         if not commit_sha:
             raise RuntimeError("GitHub não retornou o commit da auditoria.")
         try:
+            reference_path = f"{repository_path}/git/ref/heads/{encoded_branch}"
             request_fn(
                 "PATCH",
                 f"{repository_path}/git/refs/heads/{encoded_branch}",
                 {"sha": commit_sha, "force": False},
             )
+
+            # Read-after-write verification: the branch must point at the new
+            # commit and its persisted tree must contain every uploaded blob.
+            verified_reference = request_fn("GET", reference_path, None)
+            verified_head = str(verified_reference.get("object", {}).get("sha", ""))
+            if verified_head != commit_sha:
+                raise RuntimeError(
+                    "GitHub não confirmou a atualização da branch para o commit publicado."
+                )
+            verified_commit = request_fn(
+                "GET", f"{repository_path}/git/commits/{commit_sha}", None
+            )
+            verified_tree_sha = str(verified_commit.get("tree", {}).get("sha", ""))
+            if not verified_tree_sha:
+                raise RuntimeError("GitHub não confirmou a árvore do commit publicado.")
+            verified_tree = request_fn(
+                "GET",
+                f"{repository_path}/git/trees/{verified_tree_sha}?recursive=1",
+                None,
+            )
+            if verified_tree.get("truncated") is True:
+                raise RuntimeError(
+                    "GitHub truncou a árvore durante a verificação pós-publicação."
+                )
+            persisted_entries = {
+                str(item.get("path")): str(item.get("sha"))
+                for item in verified_tree.get("tree", [])
+                if isinstance(item, dict)
+            }
+            missing_entries = [
+                entry["path"] for entry in entries
+                if persisted_entries.get(entry["path"]) != entry["sha"]
+            ]
+            if missing_entries:
+                preview = ", ".join(missing_entries[:5])
+                raise RuntimeError(
+                    "GitHub confirmou o commit, mas a leitura posterior não encontrou "
+                    f"todos os blobs publicados: {preview}"
+                )
             return commit_sha
         except RuntimeError as exc:
             if "HTTP 409" not in str(exc) and "HTTP 422" not in str(exc):
@@ -319,6 +418,7 @@ def publish_viewer_session(
     environ: Mapping[str, str] | None = None,
     request_fn: Callable[[str, str, Mapping[str, Any] | None], dict[str, Any]] | None = None,
     progress: Callable[[str], None] | None = None,
+    require_complete_audit: bool = False,
 ) -> dict[str, Any]:
     """Publish a finalized Viewer session as readable, integrity-indexed Git blobs."""
     env = os.environ if environ is None else environ
@@ -346,6 +446,9 @@ def publish_viewer_session(
         raise ValueError("match_id contém caracteres inválidos para publicação.")
 
     source_revision = env.get("GITHUB_SHA") or _detect_source_revision()
+    if require_complete_audit:
+        notify("Validando todos os relatórios e documentos da auditoria…")
+        _validate_complete_audit_bundle(root)
     notify("Validando manifesto e arquivos da sessão…")
     files = _read_session_files(root)
     total_parts_estimate = sum(

@@ -180,3 +180,16 @@ def test_termination_fallback_normalizes_nested_native_numpy_arrays(tmp_path, mo
     metadata = json.loads(session._metadata_path.read_text(encoding="utf-8"))
     assert metadata["last_state"]["public_state"]["players"][1]["native_values"] == [4, 5]
     assert metadata["last_state"]["audit_snapshot"]["players"][0]["native_mask"] == [True, False]
+
+
+def test_close_can_preserve_finalized_session_reference_for_audit_publication(tmp_path):
+    session, _ = _session_with_metadata(tmp_path, None)
+    session.close(preserve_session_reference=True)
+
+    metadata = json.loads((tmp_path / "metadata.json").read_text(encoding="utf-8"))
+    assert session.started is False
+    assert session._session_dir == tmp_path
+    assert session._metadata_path == tmp_path / "metadata.json"
+    assert session._termination_status == "interrupted"
+    assert metadata["termination_status"] == "interrupted"
+    assert (tmp_path / "viewer_artifacts.manifest.json").is_file()

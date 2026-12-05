@@ -55,6 +55,7 @@ class FakeGitHub:
         self.commits = {"initial-commit": {"tree": "empty-tree"}}
         self.head = "initial-commit"
         self.write_count = 0
+        self.verified_tree_reads = 0
 
     def __call__(self, method, path, payload=None):
         if method == "GET" and path == "/repos/owner/repository":
@@ -64,6 +65,16 @@ class FakeGitHub:
         if method == "GET" and path.startswith("/repos/owner/repository/git/commits/"):
             sha = path.rsplit("/", 1)[-1]
             return {"tree": {"sha": self.commits[sha]["tree"]}}
+        if method == "GET" and path.startswith("/repos/owner/repository/git/trees/"):
+            sha = path.split("/git/trees/", 1)[1].split("?", 1)[0]
+            self.verified_tree_reads += 1
+            return {
+                "truncated": False,
+                "tree": [
+                    {"path": name, "sha": blob_sha, "type": "blob"}
+                    for name, blob_sha in self.trees[sha].items()
+                ],
+            }
         if method == "POST" and path == "/repos/owner/repository/git/blobs":
             raw = base64.b64decode(payload["content"])
             sha = _git_blob_sha(raw)
@@ -121,6 +132,7 @@ class ViewerAuditPublicationTests(unittest.TestCase):
         self.assertEqual(result["source_revision"], "a" * 40)
         self.assertTrue(result["manifest_path"].endswith("/publication_manifest.json"))
         self.assertEqual(github.head, result["commit_sha"])
+        self.assertGreaterEqual(github.verified_tree_reads, 1)
 
         tree = github.trees[github.commits[github.head]["tree"]]
         latest = json.loads(github.blobs[tree[result["latest_path"]]])
@@ -240,13 +252,92 @@ if __name__ == "__main__":
 
 
 
-def test_viewer_audit_window_keeps_github_api_publication_disabled():
+def test_viewer_audit_window_uses_shared_pipeline_without_direct_publisher():
     from pathlib import Path
 
     source = (
         Path(__file__).resolve().parents[1] / "viewer" / "audit_window.py"
     ).read_text(encoding="utf-8")
+    assert "generate_complete_audit" in source
+    assert "Publicação pelo Viewer" in source
     assert "publish_viewer_session" not in source
     assert "AuditPublishThread" not in source
-    assert 'QPushButton("Envio ao GitHub desativado")' in source
-    assert "envio ao GitHub via API desativado" in source
+
+
+def test_publication_includes_verified_complete_nested_audit_documents():
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as temporary:
+        session_dir = Path(temporary) / "session"
+        _make_session(session_dir)
+        audit_dir = session_dir / "audit"
+        audit_dir.mkdir()
+        report_files = {
+            "audit_report.json": b'{"complete":true}',
+            "artifact_coverage.json": b'{"complete":true}',
+            "behavioral_report.json": b'{"players":8}',
+            "audit_qualidade_partida.md": b"# Relatorio completo\n",
+            "audit_qualidade_partida.html": b"<html>complete</html>",
+        }
+        entries = []
+        for name, payload in report_files.items():
+            (audit_dir / name).write_bytes(payload)
+            entries.append({
+                "path": name,
+                "size_bytes": len(payload),
+                "sha256": hashlib.sha256(payload).hexdigest(),
+            })
+        bundle = {
+            "schema_version": 1,
+            "format": "tft_viewer_complete_audit_bundle",
+            "file_count": len(entries),
+            "total_bytes": sum(item["size_bytes"] for item in entries),
+            "files": entries,
+        }
+        (audit_dir / "audit_bundle_manifest.json").write_text(
+            json.dumps(bundle), encoding="utf-8"
+        )
+        write_session_artifact_manifest(session_dir)
+        github = FakeGitHub()
+        environment = {
+            "TFT_VIEWER_AUDIT_GITHUB_REPOSITORY": "owner/repository",
+            "TFT_VIEWER_AUDIT_GITHUB_TOKEN": "never-log-this-token",
+            "TFT_VIEWER_AUDIT_GITHUB_BRANCH": "main",
+        }
+        result = publish_viewer_session(
+            session_dir,
+            environ=environment,
+            request_fn=github,
+            require_complete_audit=True,
+        )
+        tree = github.trees[github.commits[github.head]["tree"]]
+        manifest = json.loads(github.blobs[tree[result["manifest_path"]]])
+        published_paths = {entry["path"] for entry in manifest["files"]}
+        assert {
+            f"audit/{name}" for name in report_files
+        }.issubset(published_paths)
+        assert "audit/audit_bundle_manifest.json" in published_paths
+
+
+def test_publication_can_require_audit_bundle_and_rejects_missing_reports():
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as temporary:
+        session_dir = Path(temporary) / "session"
+        _make_session(session_dir)
+        environment = {
+            "TFT_VIEWER_AUDIT_GITHUB_REPOSITORY": "owner/repository",
+            "TFT_VIEWER_AUDIT_GITHUB_TOKEN": "never-log-this-token",
+            "TFT_VIEWER_AUDIT_GITHUB_BRANCH": "main",
+        }
+        with unittest.TestCase().assertRaisesRegex(
+            ValueError, "Pacote completo da auditoria ausente"
+        ):
+            publish_viewer_session(
+                session_dir,
+                environ=environment,
+                request_fn=FakeGitHub(),
+                require_complete_audit=True,
+            )

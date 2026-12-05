@@ -1423,9 +1423,14 @@ class ViewerSession:
         self.replay_cursor = max(0, min(int(index), len(self.replay_events) - 1))
         return self.replay_events[self.replay_cursor]
 
-    def close(self, reason: str = "manual_close"):
-        if self.started and not self.finished and self._session_dir is not None:
+    def close(self, reason: str = "manual_close", *, preserve_session_reference: bool = False):
+        session_dir = self._session_dir
+        termination_status = self._termination_status
+        termination_recorded = self._termination_recorded
+        if self.started and not self.finished and session_dir is not None:
             self._record_termination("interrupted", reason)
+            termination_status = self._termination_status
+            termination_recorded = self._termination_recorded
         self._persist_composition_diagnostics()
         self._flush_close_log()
         if self.lobby is not None:
@@ -1436,10 +1441,13 @@ class ViewerSession:
         self.masks = None
         self.started = False
         self.finished = False
-        self._metadata_path = None
-        self._session_dir = None
-        self._termination_recorded = False
-        self._termination_status = "not_started"
+        self._metadata_path = (
+            session_dir / "metadata.json"
+            if preserve_session_reference and session_dir is not None else None
+        )
+        self._session_dir = session_dir if preserve_session_reference else None
+        self._termination_recorded = termination_recorded if preserve_session_reference else False
+        self._termination_status = termination_status if preserve_session_reference else "not_started"
         self._composition_diagnostics_written = 0
         self._composition_diagnostics_episode_id = None
         self._sequence = 0

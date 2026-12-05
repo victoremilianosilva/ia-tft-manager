@@ -2,10 +2,6 @@
 from __future__ import annotations
 
 import json
-import shutil
-import subprocess
-import sys
-import tempfile
 from collections import Counter
 from pathlib import Path
 
@@ -95,10 +91,10 @@ class AuditWindow(QMainWindow):
         self.audit_button = QPushButton("Executar auditoria")
         self.audit_button.clicked.connect(self.run_audit)
         header.addWidget(self.audit_button)
-        self.publish_button = QPushButton("Envio ao GitHub desativado")
+        self.publish_button = QPushButton("Publicação pelo Viewer")
         self.publish_button.setEnabled(False)
         self.publish_button.setToolTip(
-            "Disponível após gerar a auditoria em uma sessão Viewer com manifesto válido."
+            "A publicação integral é iniciada na janela principal do Viewer; ela gera novamente todos os relatórios antes do upload."
         )
         self.publish_button.clicked.connect(self.publish_audit)
         header.addWidget(self.publish_button)
@@ -151,37 +147,16 @@ class AuditWindow(QMainWindow):
         QApplication.processEvents()
         out_dir = folder / "audit"
         try:
-            # JSON is only an internal hand-off to this window and lives in a
-            # temporary directory. The session audit folder receives Markdown only.
-            with tempfile.TemporaryDirectory(prefix="tft-viewer-audit-") as internal_dir:
-                command = [
-                    sys.executable, str(ROOT / "scripts" / "audit_viewer_match.py"),
-                    str(folder), "--out-dir", internal_dir, "--markdown-dir", str(out_dir),
-                ]
-                completed = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
-                report_path = Path(internal_dir) / "audit_report.json"
-                coverage_source = Path(internal_dir) / "artifact_coverage.json"
-                if coverage_source.is_file():
-                    out_dir.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(coverage_source, out_dir / "artifact_coverage.json")
-                md_path = out_dir / "audit_report.md"
-                from viewer.audit_report_io import load_audit_report
+            from viewer.audit_pipeline import generate_complete_audit
+            from viewer.audit_report_io import load_audit_report
 
-                self.report = load_audit_report(
-                    report_path,
-                    returncode=completed.returncode,
-                    stdout=completed.stdout,
-                    stderr=completed.stderr,
-                )
-                self.report_md = md_path.read_text(encoding="utf-8") if md_path.is_file() else completed.stdout
-            # Remove only the legacy generated report file from older Viewer
-            # versions; source session JSON logs are never touched.
-            legacy_report_json = out_dir / "audit_report.json"
-            if legacy_report_json.is_file():
-                legacy_report_json.unlink()
+            audit_result = generate_complete_audit(folder)
+            report_path = out_dir / "audit_report.json"
+            self.report = load_audit_report(report_path, returncode=0)
+            md_path = out_dir / "audit_qualidade_partida.md"
+            self.report_md = md_path.read_text(encoding="utf-8")
             self.session_dir = folder
             self._render_report()
-            # GitHub API publication is disabled; audit generation remains local.
             self.publish_button.setEnabled(False)
             issues = self.report.get("issues", [])
             counts = Counter(x.get("severity", "UNKNOWN") for x in issues)
@@ -191,13 +166,8 @@ class AuditWindow(QMainWindow):
                 f"{self.report.get('entries_read', 0)} entradas estruturadas · "
                 f"{len(issues)} achados (CRITICAL {counts['CRITICAL']}, HIGH {counts['HIGH']}, "
                 f"MEDIUM {counts['MEDIUM']}, LOW {counts['LOW']}). "
-                f"Relatórios Markdown e artifact_coverage.json salvos em {out_dir}"
-            )
-            if completed.returncode not in (0, 1):
-                self.status.setText(self.status.text() + f" · auditor retornou código {completed.returncode}")
-            self.status.setText(
-                self.status.text()
-                + " · envio ao GitHub via API desativado; auditoria mantida localmente"
+                f"Pacote completo: {audit_result['file_count']} arquivos em {out_dir}. "
+                "A publicação integral é feita pelo botão da janela principal do Viewer."
             )
         except Exception as exc:
             QMessageBox.critical(self, "Falha na auditoria", str(exc))
@@ -206,16 +176,14 @@ class AuditWindow(QMainWindow):
             self.audit_button.setEnabled(True)
 
     def publish_audit(self):
-        """GitHub API publication is intentionally disabled; reports stay local."""
         self.status.setText(
-            "Auditoria salva localmente. O envio ao GitHub via API está desativado."
+            "Use 'Gerar auditoria completa e publicar' na janela principal do Viewer."
         )
 
     def _start_publication(self, *, automatic: bool):
-        """Keep automatic and manual publication disabled without network access."""
         self.publish_button.setEnabled(False)
         self.status.setText(
-            "Auditoria gerada e salva localmente. Envio ao GitHub via API desativado."
+            "A publicação integral é coordenada pela janela principal do Viewer."
         )
 
     def closeEvent(self, event):
