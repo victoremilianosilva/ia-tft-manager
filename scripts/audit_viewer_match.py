@@ -1896,6 +1896,11 @@ def audit_json(path: Path, doc: dict, report: dict, loop_window: int, comp_windo
         "active_action_count": sum(1 for entry in entries if isinstance(entry, dict) and entry.get("event_type") == "action"),
     }
     audit_purchase_sequences(entries, player, report)
+    try:
+        from viewer.purchase_unit_lifecycle_audit import audit_purchase_unit_lifecycle
+    except ImportError:
+        from purchase_unit_lifecycle_audit import audit_purchase_unit_lifecycle
+    audit_purchase_unit_lifecycle(entries, player, report)
     audit_economic_actions(entries, player, report)
     audit_xp_stabilization_opportunities(entries, player, report)
     audit_composition_direction_changes(entries, player, report)
