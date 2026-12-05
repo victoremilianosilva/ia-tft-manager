@@ -319,6 +319,8 @@ def _controller_summary(composition: dict) -> dict:
         "direct_decision_payload_present": bool(direct),
         "evidence_source": source,
         "status": status,
+        "decision_reason": decision.get("reason"),
+        "reason_code": decision.get("reason_code"),
         "posture": posture,
         "posture_quality": recommended.get("quality"),
         "posture_origin": recommended.get("origin"),
