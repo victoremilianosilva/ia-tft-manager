@@ -334,7 +334,11 @@ def build_planner_controller_coverage_audit(
     """Build producer -> ContextBridge -> PPO coverage without fuzzy joins."""
     traces = _iter_records(_mapping(decision_trace_audit).get("records"))
     parse_error_items = [str(item) for item in parse_errors]
-    records = []
+    try:
+        from viewer.integrated_audit import _new_disk_backed_records
+    except ImportError:
+        from integrated_audit import _new_disk_backed_records
+    records = _new_disk_backed_records()
     planner_invocation = Counter()
     controller_invocation = Counter()
     planner_status = Counter()
@@ -432,7 +436,7 @@ def build_planner_controller_coverage_audit(
     artifact_record_count = int(_mapping(composition_report).get("record_count", 0))
     return {
         "schema_version": 1,
-        "decision_count": len(records),
+        "decision_count": processed,
         "composition_artifact": {
             "found": bool(composition_artifact_found),
             "record_count": artifact_record_count,
@@ -497,7 +501,9 @@ def format_planner_controller_coverage_audit(audit: dict) -> str:
         "## Decisões rastreáveis",
         "",
     ]
-    for record in _list(audit.get("records"))[:12]:
+    for index, record in enumerate(_iter_records(audit.get("records"))):
+        if index >= 12:
+            break
         identity = _mapping(_mapping(record).get("identity"))
         planner_record = _mapping(record.get("planner"))
         controller_record = _mapping(record.get("economic_controller"))
