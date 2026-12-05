@@ -65,6 +65,12 @@ class CompleteAuditPipelineTests(unittest.TestCase):
     def test_generates_compact_local_bundle_without_json_or_content_hashes(self):
         player_log = self.session / "player_1_log.json"
         player_log.write_text('{"player":1,"events":[]}', encoding="utf-8")
+        legacy_cache = self.session / ".audit_internal"
+        legacy_cache.mkdir()
+        (legacy_cache / "audit_report.json").write_text('{"legacy":true}', encoding="utf-8")
+        legacy_diagnostics = self.session / "audit_generation_diagnostics" / "latest.json"
+        legacy_diagnostics.parent.mkdir()
+        legacy_diagnostics.write_text('{"legacy":true}', encoding="utf-8")
         with patch("viewer.audit_pipeline._run_audit_subprocess", side_effect=self._fake_auditor) as run:
             result = generate_complete_audit(self.session)
 
@@ -80,6 +86,7 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         self.assertIsInstance(result["report"], dict)
         self.assertEqual(result["report"]["execution_status"]["status"], "completed")
         self.assertFalse((self.session / ".audit_internal").exists())
+        self.assertFalse(legacy_diagnostics.exists())
         self.assertEqual(player_log.read_text(encoding="utf-8"), '{"player":1,"events":[]}')
         bundle_md = (audit_dir / "audit_bundle_manifest.md").read_text(encoding="utf-8")
         self.assertIn("audit_contexto_compacto_index.md", bundle_md)
@@ -106,7 +113,7 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         self.assertIn("atomic_publish_local", trace)
         self.assertTrue(Path(result["diagnostics"]).name.endswith(".md"))
 
-    def test_existing_legacy_report_exports_markdown_without_rerun_and_moves_large_files(self):
+    def test_existing_legacy_report_exports_markdown_without_rerun_and_removes_audit_json(self):
         audit_dir = self.session / "audit"
         audit_dir.mkdir()
         report = {
