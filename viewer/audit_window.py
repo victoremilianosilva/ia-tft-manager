@@ -5,7 +5,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QColor, QPainter, QPen, QFont
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
@@ -24,6 +24,23 @@ def _fmt(value):
     if isinstance(value, (dict, list)):
         return json.dumps(value, ensure_ascii=False, sort_keys=True)
     return str(value)
+
+
+class _CompactContextExportWorker(QThread):
+    completed = Signal(dict)
+    failed = Signal(str)
+
+    def __init__(self, session_dir: Path, parent=None):
+        super().__init__(parent)
+        self.session_dir = Path(session_dir)
+
+    def run(self):
+        try:
+            from viewer.audit_pipeline import export_existing_context_markdown
+            result = export_existing_context_markdown(self.session_dir)
+            self.completed.emit(result)
+        except Exception as exc:
+            self.failed.emit(str(exc))
 
 
 class BarChart(QWidget):
@@ -76,6 +93,7 @@ class AuditWindow(QMainWindow):
         self.session_dir: Path | None = None
         self.report: dict = {}
         self.report_md = ""
+        self.context_export_worker = None
         root = QWidget()
         self.setCentralWidget(root)
         layout = QVBoxLayout(root)
@@ -91,6 +109,12 @@ class AuditWindow(QMainWindow):
         self.audit_button = QPushButton("Executar auditoria")
         self.audit_button.clicked.connect(self.run_audit)
         header.addWidget(self.audit_button)
+        self.export_context_button = QPushButton("Gerar MDs compactos")
+        self.export_context_button.setToolTip(
+            "Extrai contexto, economia, decisões e dano por unidade de um relatório já existente, sem repetir a auditoria."
+        )
+        self.export_context_button.clicked.connect(self.export_existing_context)
+        header.addWidget(self.export_context_button)
         layout.addLayout(header)
 
         self.status = QLabel("Logs novos incluem estado antes/depois, máscaras legais, diagnóstico da política, recompensas por canal e UUIDs. Partidas antigas são auditadas conforme os campos registrados.")
@@ -116,6 +140,37 @@ class AuditWindow(QMainWindow):
         folder = QFileDialog.getExistingDirectory(self, "Selecionar pasta da partida", initial)
         if folder:
             self.path_edit.setText(folder)
+
+    def export_existing_context(self):
+        raw = self.path_edit.text().strip()
+        folder = Path(raw).expanduser() if raw else None
+        if folder is None or not folder.is_dir():
+            QMessageBox.warning(self, "Pasta inválida", "Selecione uma pasta de partida existente.")
+            return
+        self.export_context_button.setEnabled(False)
+        self.status.setText(
+            "Lendo o relatório estruturado existente e gerando os Markdown compactos. "
+            "A auditoria completa não será reexecutada…"
+        )
+        self.context_export_worker = _CompactContextExportWorker(folder, self)
+        self.context_export_worker.completed.connect(self._on_context_export_completed)
+        self.context_export_worker.failed.connect(self._on_context_export_failed)
+        self.context_export_worker.start()
+
+    def _on_context_export_completed(self, result: dict):
+        self.export_context_button.setEnabled(True)
+        kib = result.get("total_bytes", 0) / 1024.0
+        self.status.setText(
+            f"MDs compactos gerados: {result.get('file_count', 0)} arquivos · "
+            f"{kib:.1f} KiB. Nenhuma análise foi reexecutada e nada foi enviado ao GitHub."
+        )
+        self.context_export_worker = None
+
+    def _on_context_export_failed(self, message: str):
+        self.export_context_button.setEnabled(True)
+        self.status.setText("Não foi possível exportar o contexto compacto da auditoria existente.")
+        QMessageBox.warning(self, "Falha ao gerar MDs compactos", message)
+        self.context_export_worker = None
 
     def run_audit(self):
         raw = self.path_edit.text().strip()
@@ -167,6 +222,10 @@ class AuditWindow(QMainWindow):
             self.audit_button.setEnabled(True)
 
     def closeEvent(self, event):
+        if self.context_export_worker is not None and self.context_export_worker.isRunning():
+            self.status.setText("A exportação dos Markdown está terminando; feche a janela após a conclusão.")
+            event.ignore()
+            return
         super().closeEvent(event)
 
     def _replace_tabs(self):
