@@ -86,6 +86,8 @@ def test_behavior_report_explains_multiple_players_and_links_findings():
     assert player["gold_delta"]["mean"] == -2.5
     assert player["representative_decisions"][0]["issue_codes"] == ["REROLL_LOOP"]
     assert player["findings"][0]["message"] == "Rerolls repetidos sem progresso"
+    assert player["findings"][0]["source_reference"]["source_file"] is None
+    assert player["findings_truncated_count"] == 0
     assert result["summary"]["players"] == 2
     assert player["round_outcomes"][0]["relationship"] == "correlation_only_not_causality"
     assert result["summary"]["evaluator"]["matched_actions"] == 2
