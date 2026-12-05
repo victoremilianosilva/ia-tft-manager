@@ -4296,6 +4296,7 @@ def main() -> int:
         status_path = output_root / "audit_execution_status.json"
         report_path = output_root / "audit_report.json"
         telemetry_path = output_root / "audit_resource_metrics.json"
+        telemetry_path.unlink(missing_ok=True)
         running_status = {
             "schema_version": 1,
             "status": "running",
