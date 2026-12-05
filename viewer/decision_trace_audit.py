@@ -76,6 +76,7 @@ def build_end_to_end_decision_trace(
     composition_records: Iterable[dict],
     outcome_timeline: Iterable[dict],
     *,
+    decision_context_records: Iterable[dict] = (),
     match_id: str | None = None,
 ) -> dict:
     """Build per-policy-decision trace; never join on round alone.
@@ -92,6 +93,8 @@ def build_end_to_end_decision_trace(
     db.execute("CREATE TABLE outcomes(k TEXT NOT NULL, step INTEGER, payload TEXT NOT NULL)")
     db.execute("CREATE INDEX outcomes_key ON outcomes(k, step)")
     db.execute("CREATE TABLE action_refs(k TEXT PRIMARY KEY, payload TEXT NOT NULL)")
+    db.execute("CREATE TABLE contexts(k TEXT NOT NULL, payload TEXT NOT NULL)")
+    db.execute("CREATE INDEX contexts_key ON contexts(k)")
 
     def encode(key: tuple) -> str:
         return json.dumps(list(key), ensure_ascii=False, separators=(",", ":"))
@@ -123,18 +126,30 @@ def build_end_to_end_decision_trace(
             encode(key), json.dumps(snapshot, ensure_ascii=False, default=str)
         ))
 
+    for context in decision_context_records or ():
+        if not isinstance(context, dict):
+            continue
+        key = _identity(context, match_id)
+        if key is not None:
+            db.execute("INSERT INTO contexts(k,payload) VALUES (?,?)", (
+                encode(key), json.dumps(context, ensure_ascii=False, default=str)
+            ))
+
     for outcome in outcome_timeline or ():
         if not isinstance(outcome, dict):
             continue
-        key = _identity(outcome, match_id)
-        if key is None:
+        player = _player(outcome.get("player_id", outcome.get("player")))
+        round_value = _round(outcome.get("round"))
+        outcome_match = outcome.get("match_id") or match_id
+        if player is None or round_value is None or outcome_match is None:
             continue
         try:
             step = int(outcome.get("step"))
         except (TypeError, ValueError):
             step = None
         db.execute("INSERT INTO outcomes(k,step,payload) VALUES (?,?,?)", (
-            encode(key[:3]), step, json.dumps(outcome, ensure_ascii=False, default=str)
+            encode((str(outcome_match), player, round_value)), step,
+            json.dumps(outcome, ensure_ascii=False, default=str)
         ))
     db.commit()
 
@@ -173,14 +188,16 @@ def build_end_to_end_decision_trace(
         if action_status == "matched" and not action_event:
             action_status = "action_reference_missing"
 
-        context_delivery = source.get("evaluator_input_delivery") or {}
+        context_rows = db.execute(
+            "SELECT payload FROM contexts WHERE k=?", (encode(key),)
+        ).fetchall() if key else []
+        context_payload = json.loads(context_rows[0][0]) if len(context_rows) == 1 else {}
+        context_delivery = context_payload.get("evaluator_input_delivery") or source.get("evaluator_input_delivery") or {}
         delivery = context_delivery.get("status") or "unavailable"
         context = action_event.get("decision_context") or {}
-        policy_input = action_event.get("policy_input") or {}
+        policy_input = context_payload.get("policy_input") or {}
         semantic = policy_input.get("semantic_state") or {}
-        native_state = action_event.get("native_player_state") or {}
-        if not native_state:
-            native_state = source.get("native_player_state") or {}
+        native_state = context_payload.get("native_player_state") or {}
         domains = {}
         for domain in EVIDENCE_DOMAINS:
             # Native policy state is the authoritative payload. Domain-specific
@@ -284,7 +301,7 @@ def build_end_to_end_decision_trace(
                 "action": source.get("action_name") or action_event.get("action_name"),
                 "action_source": source.get("action_source"),
                 "policy_input": policy_input,
-                "policy_output": action_event.get("policy_diagnostics") or {},
+                "policy_output": context_payload.get("policy_output") or action_event.get("policy_diagnostics") or {},
                 "state_before": action_event.get("state_before"),
                 "state_after": action_event.get("state_after"),
                 "reward_components": action_event.get("reward_components"),
@@ -293,13 +310,18 @@ def build_end_to_end_decision_trace(
             "evaluator_evidence_delivery": {
                 "status": delivery,
                 "domains": domains,
-                "native_provenance": action_event.get("native_provenance"),
+                "native_provenance": context_payload.get("native_provenance"),
                 "semantic_state_hashes": semantic.get("hashes"),
+                "context_record_status": (
+                    "matched" if len(context_rows) == 1
+                    else "ambiguous" if len(context_rows) > 1
+                    else "unmatched"
+                ),
             },
             "composition_evidence": composition_matches[0] if len(composition_matches) == 1 else None,
             "outcomes": outcome_matches,
             "evidence_references": [
-                _source_ref("decision_context", source, key),
+                _source_ref("decision_context", context_payload, key) if context_payload else None,
                 _source_ref("player_log", action_event, key) if action_event else None,
                 *([_source_ref("composition_diagnostics", composition_matches[0], key)] if len(composition_matches) == 1 else []),
                 *[_source_ref("player_outcome", item, key) for item in outcome_matches],
@@ -312,6 +334,7 @@ def build_end_to_end_decision_trace(
         trace["evidence_references"] = [item for item in trace["evidence_references"] if item]
         records.append(trace)
         statuses[action_status] += 1
+        statuses["context_" + ("matched" if len(context_rows) == 1 else "ambiguous" if len(context_rows) > 1 else "unmatched")] += 1
         statuses[composition_status] += 1
         statuses[outcome_status] += 1
         player_label = str(identity[1]) if valid_identity else "unknown"
