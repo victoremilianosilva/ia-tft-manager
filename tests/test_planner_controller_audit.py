@@ -122,7 +122,6 @@ def _composition():
                 "xp": {"value": 4, "origin": "observed", "quality": "valid"},
                 "win_streak": {"value": 1, "origin": "observed", "quality": "valid"},
                 "loss_streak": {"value": 0, "origin": "observed", "quality": "valid"},
-                "gold_before_interest": {"value": 100, "origin": "observed", "quality": "valid"},
             },
             "derived": {
                 "stage": {"value": 4, "origin": "derived", "quality": "valid"},
