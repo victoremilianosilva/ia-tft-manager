@@ -3725,6 +3725,23 @@ struct TFTEngine::Impl {
                     }
                     return "UNKNOWN";
                 };
+                const auto strategic_reason_name = [](strategy::StrategicReason reason) {
+                    switch (reason) {
+                        case strategy::StrategicReason::None: return "NONE";
+                        case strategy::StrategicReason::BoardAdvantage: return "BOARD_ADVANTAGE";
+                        case strategy::StrategicReason::BoardDeficit: return "BOARD_DEFICIT";
+                        case strategy::StrategicReason::SurvivalPressure: return "SURVIVAL_PRESSURE";
+                        case strategy::StrategicReason::ProgressionTiming: return "PROGRESSION_TIMING";
+                        case strategy::StrategicReason::UpgradeOpportunity: return "UPGRADE_OPPORTUNITY";
+                        case strategy::StrategicReason::AnchorOpportunity: return "ANCHOR_OPPORTUNITY";
+                        case strategy::StrategicReason::Contestation: return "CONTESTATION";
+                        case strategy::StrategicReason::ItemAlignment: return "ITEM_ALIGNMENT";
+                        case strategy::StrategicReason::TransitionCost: return "TRANSITION_COST";
+                        case strategy::StrategicReason::EconomyConstraint: return "ECONOMY_CONSTRAINT";
+                        case strategy::StrategicReason::InsufficientEvidence: return "INSUFFICIENT_EVIDENCE";
+                    }
+                    return "UNKNOWN";
+                };
                 diagnostic_json["economic_controller_decision"] = {
                     {"schema_version", 1},
                     {"status", economic_status},
@@ -3744,6 +3761,7 @@ struct TFTEngine::Impl {
                             ? nlohmann::json(static_cast<int>(economic_decision.posture))
                             : nlohmann::json(nullptr)},
                         {"reason_code", static_cast<int>(economic_decision.reason)},
+                        {"reason", strategic_reason_name(economic_decision.reason)},
                         {"sufficient_evidence", economic_decision.sufficient_evidence},
                         {"confidence_not_probability", economic_decision.confidence},
                         {"survival_pressure", economic_decision.survival_pressure},
