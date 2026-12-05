@@ -63,11 +63,36 @@ def _present(value: Any) -> bool:
 def _source_ref(artifact: str, record: dict, identity: tuple | None) -> dict:
     return {
         "artifact": artifact,
-        "file": record.get("source_file"),
+        "file": record.get("source_file") or (
+            "decision_context.jsonl" if artifact == "decision_context" else None
+        ),
         "sequence_id": record.get("sequence_id"),
         "step": record.get("step"),
+        "record_locator": record.get("source_reference") or (
+            {"lookup": "match_id/player_id/round/player_decision_sequence"}
+            if artifact == "decision_context" else None
+        ),
         "identity": list(identity) if identity else None,
     }
+
+
+def _semantic_action(value: Any) -> str | None:
+    numeric = {
+        1: "BUY_UNIT", 2: "BUY_XP", 3: "REROLL",
+        4: "SELL_UNIT", 5: "DEPLOY_OR_MOVE", 6: "HOLD",
+    }
+    if isinstance(value, int) and not isinstance(value, bool):
+        return numeric.get(value)
+    raw = str(value or "").upper()
+    aliases = {
+        "BUY": "BUY_UNIT", "BUY_UNIT": "BUY_UNIT",
+        "SELL": "SELL_UNIT", "SELL_UNIT": "SELL_UNIT",
+        "BUY_XP": "BUY_XP", "BUY_EXPERIENCE": "BUY_XP",
+        "REROLL": "REROLL", "REROLL_SHOP": "REROLL",
+        "MOVE": "DEPLOY_OR_MOVE", "MOVE_BOARD": "DEPLOY_OR_MOVE",
+        "MOVE_BENCH": "DEPLOY_OR_MOVE", "PASS": "HOLD", "HOLD": "HOLD",
+    }
+    return aliases.get(raw)
 
 
 def build_end_to_end_decision_trace(
@@ -269,12 +294,22 @@ def build_end_to_end_decision_trace(
             else:
                 outcome_status = "unmatched"
 
+        ppo_semantic = _semantic_action(source.get("action_name") or action_event.get("action_name"))
+        evaluator_comparisons = {}
+        for label in ("baseline", "contextual"):
+            recommendation = source.get(label) or {}
+            recommended = _semantic_action(recommendation.get("recommended_action"))
+            evaluator_comparisons[label] = (
+                "unavailable" if ppo_semantic is None or recommended is None
+                else "match" if ppo_semantic == recommended else "divergence"
+            )
         evaluator = {
             "status": source.get("evaluator_status", "unavailable"),
             "reason": source.get("evaluator_reason"),
             "identity": source.get("evaluator_identity"),
             "baseline": source.get("baseline"),
             "contextual": source.get("contextual"),
+            "comparisons": evaluator_comparisons,
             "recommendation_is_diagnostic_only": True,
             "recommendation_output_passed_to_policy": source.get("recommendation_output_passed_to_policy"),
         }
@@ -341,7 +376,13 @@ def build_end_to_end_decision_trace(
         round_label = str(identity[2]) if valid_identity else "unknown"
         by_player[player_label][action_status] += 1
         by_round[round_label][action_status] += 1
-        action_types[str(trace["ppo"]["action"] or "UNKNOWN")][action_status] += 1
+        action_label = str(trace["ppo"]["action"] or "UNKNOWN")
+        action_types[action_label][action_status] += 1
+        for comparison_name, comparison_status in evaluator_comparisons.items():
+            metric = f"{comparison_name}_{comparison_status}"
+            by_player[player_label][metric] += 1
+            by_round[round_label][metric] += 1
+            action_types[action_label][metric] += 1
         for domain, item in domains.items():
             evidence_counts[domain][item["status"]] += 1
 
