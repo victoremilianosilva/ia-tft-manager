@@ -1,0 +1,375 @@
+"""End-to-end, read-only decision trace for PPO -> evidence -> outcome.
+
+The Evaluator recommendation is retained as a diagnostic baseline only. It is
+never copied into policy_input or treated as a PPO target.
+"""
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from typing import Any, Iterable
+import json
+import sqlite3
+
+TRACE_SCHEMA_VERSION = 1
+EVIDENCE_DOMAINS = (
+    "economy_and_progression",
+    "board_bench_shop_and_unit_identity",
+    "items_inventory_and_target_fit",
+    "active_composition_and_core_units",
+    "strategic_direction_and_pivot_references",
+    "unit_priorities_and_opportunity_costs",
+    "lineup_selection_entry_exit_and_deferred_units",
+    "board_quality_and_positioning_evidence",
+)
+
+
+def _player(value: Any) -> int | None:
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    text = str(value or "")
+    import re
+    found = re.search(r"(?:Jogador\\s*)?(\\d+)", text, re.I)
+    if not found:
+        return None
+    number = int(found.group(1))
+    return number - 1 if "jogador" in text.casefold() else number
+
+
+def _round(value: Any) -> int | None:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _identity(record: dict, default_match: Any = None) -> tuple | None:
+    match = record.get("match_id") or default_match
+    player = _player(record.get("player_id", record.get("player")))
+    round_value = _round(record.get("player_round", record.get("round")))
+    sequence = record.get("player_decision_sequence")
+    if match is None or player is None or round_value is None or not isinstance(sequence, int) or isinstance(sequence, bool):
+        return None
+    return (str(match), player, round_value, sequence)
+
+
+def _present(value: Any) -> bool:
+    if value is None:
+        return False
+    if isinstance(value, (dict, list, tuple, str)):
+        return bool(value)
+    return True
+
+
+def _source_ref(artifact: str, record: dict, identity: tuple | None) -> dict:
+    return {
+        "artifact": artifact,
+        "file": record.get("source_file"),
+        "sequence_id": record.get("sequence_id"),
+        "step": record.get("step"),
+        "identity": list(identity) if identity else None,
+    }
+
+
+def build_end_to_end_decision_trace(
+    evaluator_audit: dict,
+    decision_timeline: Iterable[dict],
+    composition_records: Iterable[dict],
+    outcome_timeline: Iterable[dict],
+    *,
+    match_id: str | None = None,
+) -> dict:
+    """Build per-policy-decision trace; never join on round alone.
+
+    The evaluator audit has already validated exact context/action identity.
+    Composition snapshots require exact engine/player/round/global-sequence/
+    composition identity. Outcomes are temporal follow-up observations only.
+    """
+    db = sqlite3.connect("")
+    db.execute("PRAGMA temp_store=FILE")
+    db.execute("CREATE TABLE actions(k TEXT PRIMARY KEY, payload TEXT NOT NULL)")
+    db.execute("CREATE TABLE compositions(k TEXT NOT NULL, payload TEXT NOT NULL)")
+    db.execute("CREATE INDEX compositions_key ON compositions(k)")
+    db.execute("CREATE TABLE outcomes(k TEXT NOT NULL, step INTEGER, payload TEXT NOT NULL)")
+    db.execute("CREATE INDEX outcomes_key ON outcomes(k, step)")
+    db.execute("CREATE TABLE action_refs(k TEXT PRIMARY KEY, payload TEXT NOT NULL)")
+
+    def encode(key: tuple) -> str:
+        return json.dumps(list(key), ensure_ascii=False, separators=(",", ":"))
+
+    action_counts: Counter[str] = Counter()
+    for event in decision_timeline or ():
+        if not isinstance(event, dict):
+            continue
+        key = _identity(event, match_id)
+        if key is not None:
+            db.execute(
+                "INSERT INTO action_refs(k,payload) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET payload=excluded.payload",
+                (encode(key), json.dumps(event, ensure_ascii=False, default=str)),
+            )
+
+    for snapshot in composition_records or ():
+        if not isinstance(snapshot, dict):
+            continue
+        pid = _player(snapshot.get("player_id"))
+        rnd = _round(snapshot.get("round"))
+        sequence = snapshot.get("sequence")
+        engine_match = snapshot.get("engine_match_id")
+        composition_id = snapshot.get("composition_id")
+        composition_version = snapshot.get("composition_version")
+        if pid is None or rnd is None or not isinstance(sequence, int) or engine_match is None:
+            continue
+        key = (str(engine_match), pid, rnd, sequence, composition_id, composition_version)
+        db.execute("INSERT INTO compositions(k,payload) VALUES (?,?)", (
+            encode(key), json.dumps(snapshot, ensure_ascii=False, default=str)
+        ))
+
+    for outcome in outcome_timeline or ():
+        if not isinstance(outcome, dict):
+            continue
+        key = _identity(outcome, match_id)
+        if key is None:
+            continue
+        try:
+            step = int(outcome.get("step"))
+        except (TypeError, ValueError):
+            step = None
+        db.execute("INSERT INTO outcomes(k,step,payload) VALUES (?,?,?)", (
+            encode(key[:3]), step, json.dumps(outcome, ensure_ascii=False, default=str)
+        ))
+    db.commit()
+
+    try:
+        from viewer.integrated_audit import _new_disk_backed_records
+        records = _new_disk_backed_records()
+    except ImportError:
+        try:
+            from integrated_audit import _new_disk_backed_records
+            records = _new_disk_backed_records()
+        except ImportError:
+            records = []
+
+    statuses: Counter[str] = Counter()
+    evidence_counts: dict[str, Counter[str]] = defaultdict(Counter)
+    by_player: dict[str, Counter[str]] = defaultdict(Counter)
+    by_round: dict[str, Counter[str]] = defaultdict(Counter)
+    action_types: dict[str, Counter[str]] = defaultdict(Counter)
+    for source in evaluator_audit.get("records", ()):
+        if not isinstance(source, dict):
+            continue
+        identity = (
+            source.get("match_id"), source.get("player_id"),
+            source.get("round"), source.get("player_decision_sequence"),
+        )
+        valid_identity = (
+            identity[0] is not None and isinstance(identity[1], int)
+            and isinstance(identity[2], int) and isinstance(identity[3], int)
+        )
+        key = tuple(str(value) if index == 0 else value for index, value in enumerate(identity)) if valid_identity else None
+        action_status = source.get("action_match_status") or "unavailable"
+        action_row = db.execute(
+            "SELECT payload FROM action_refs WHERE k=?", (encode(key),)
+        ).fetchone() if key else None
+        action_event = json.loads(action_row[0]) if action_row else {}
+        if action_status == "matched" and not action_event:
+            action_status = "action_reference_missing"
+
+        context_delivery = source.get("evaluator_input_delivery") or {}
+        delivery = context_delivery.get("status") or "unavailable"
+        context = action_event.get("decision_context") or {}
+        policy_input = action_event.get("policy_input") or {}
+        semantic = policy_input.get("semantic_state") or {}
+        native_state = action_event.get("native_player_state") or {}
+        if not native_state:
+            native_state = source.get("native_player_state") or {}
+        domains = {}
+        for domain in EVIDENCE_DOMAINS:
+            # Native policy state is the authoritative payload. Domain-specific
+            # field paths are retained as evidence; unknown schemas stay unknown.
+            aliases = {
+                "economy_and_progression": ("economy", "gold", "level", "xp", "interest"),
+                "board_bench_shop_and_unit_identity": ("board", "bench", "shop", "champion_ids", "identities"),
+                "items_inventory_and_target_fit": ("items", "item_inventory", "item_ids"),
+                "active_composition_and_core_units": ("composition", "active_composition", "core_units"),
+                "strategic_direction_and_pivot_references": ("strategic_state", "direction", "pivot"),
+                "unit_priorities_and_opportunity_costs": ("unit_priorities", "opportunity_cost", "priority"),
+                "lineup_selection_entry_exit_and_deferred_units": ("lineup", "planned_units", "deferred_units"),
+                "board_quality_and_positioning_evidence": ("board_quality", "positioning", "board_score"),
+            }[domain]
+            found_fields = [
+                field for field in aliases
+                if field in native_state and _present(native_state.get(field))
+            ]
+            if not found_fields and isinstance(semantic, dict):
+                found_fields = [field for field in aliases if field in semantic and _present(semantic.get(field))]
+            domains[domain] = {
+                "status": "present" if found_fields else ("not_observable" if delivery == "delivered" else "delivery_unavailable"),
+                "fields": found_fields,
+            }
+
+        evaluator_identity = source.get("evaluator_identity") or {}
+        engine_match = (
+            evaluator_identity.get("match_id")
+            if isinstance(evaluator_identity, dict) else None
+        )
+        if engine_match is None:
+            engine_match = action_event.get("engine_match_id")
+        engine_sequence = action_event.get("decision_sequence")
+        composition_id = action_event.get("composition_id")
+        composition_version = action_event.get("composition_version")
+        composition_matches = []
+        composition_status = "identity_unavailable"
+        if key and engine_match is not None and isinstance(engine_sequence, int):
+            comp_key = (
+                str(engine_match), key[1], key[2], engine_sequence,
+                composition_id, composition_version,
+            )
+            composition_matches = [
+                json.loads(row[0]) for row in db.execute(
+                    "SELECT payload FROM compositions WHERE k=?", (encode(comp_key),)
+                )
+            ]
+            composition_status = (
+                "matched" if len(composition_matches) == 1
+                else "ambiguous" if len(composition_matches) > 1
+                else "unmatched"
+            )
+
+        outcome_matches = []
+        outcome_status = "identity_unavailable"
+        if key:
+            rows = db.execute(
+                "SELECT step,payload FROM outcomes WHERE k=? AND (step IS NULL OR step>=?) ORDER BY step",
+                (encode(key[:3]), action_event.get("step") if isinstance(action_event.get("step"), int) else -1),
+            ).fetchall()
+            if rows:
+                first_step = rows[0][0]
+                nearest = [row for row in rows if row[0] == first_step]
+                if len(nearest) == 1:
+                    outcome_matches = [json.loads(nearest[0][1])]
+                    outcome_status = "temporally_linked"
+                else:
+                    outcome_status = "ambiguous"
+            else:
+                outcome_status = "unmatched"
+
+        evaluator = {
+            "status": source.get("evaluator_status", "unavailable"),
+            "reason": source.get("evaluator_reason"),
+            "identity": source.get("evaluator_identity"),
+            "baseline": source.get("baseline"),
+            "contextual": source.get("contextual"),
+            "recommendation_is_diagnostic_only": True,
+            "recommendation_output_passed_to_policy": source.get("recommendation_output_passed_to_policy"),
+        }
+        trace = {
+            "trace_schema_version": TRACE_SCHEMA_VERSION,
+            "identity": {
+                "match_id": identity[0], "player_id": identity[1],
+                "round": identity[2], "player_decision_sequence": identity[3],
+                "step": action_event.get("step"),
+                "engine_match_id": engine_match,
+                "decision_sequence": engine_sequence,
+                "composition_id": composition_id,
+                "composition_version": composition_version,
+                "timestamp": action_event.get("timestamp"),
+                "decision_id": action_event.get("decision_id"),
+            } if valid_identity else None,
+            "status": {
+                "action_context": action_status,
+                "evaluator": evaluator["status"],
+                "composition": composition_status,
+                "outcome": outcome_status,
+            },
+            "ppo": {
+                "action": source.get("action_name") or action_event.get("action_name"),
+                "action_source": source.get("action_source"),
+                "policy_input": policy_input,
+                "policy_output": action_event.get("policy_diagnostics") or {},
+                "state_before": action_event.get("state_before"),
+                "state_after": action_event.get("state_after"),
+                "reward_components": action_event.get("reward_components"),
+            },
+            "evaluator": evaluator,
+            "evaluator_evidence_delivery": {
+                "status": delivery,
+                "domains": domains,
+                "native_provenance": action_event.get("native_provenance"),
+                "semantic_state_hashes": semantic.get("hashes"),
+            },
+            "composition_evidence": composition_matches[0] if len(composition_matches) == 1 else None,
+            "outcomes": outcome_matches,
+            "evidence_references": [
+                _source_ref("decision_context", source, key),
+                _source_ref("player_log", action_event, key) if action_event else None,
+                *([_source_ref("composition_diagnostics", composition_matches[0], key)] if len(composition_matches) == 1 else []),
+                *[_source_ref("player_outcome", item, key) for item in outcome_matches],
+            ],
+            "interpretation": {
+                "outcome_relation": "temporal_correlation_only_not_causality",
+                "evaluator_role": "baseline_reference_not_policy_target",
+            },
+        }
+        trace["evidence_references"] = [item for item in trace["evidence_references"] if item]
+        records.append(trace)
+        statuses[action_status] += 1
+        statuses[composition_status] += 1
+        statuses[outcome_status] += 1
+        player_label = str(identity[1]) if valid_identity else "unknown"
+        round_label = str(identity[2]) if valid_identity else "unknown"
+        by_player[player_label][action_status] += 1
+        by_round[round_label][action_status] += 1
+        action_types[str(trace["ppo"]["action"] or "UNKNOWN")][action_status] += 1
+        for domain, item in domains.items():
+            evidence_counts[domain][item["status"]] += 1
+
+    result = {
+        "schema_version": TRACE_SCHEMA_VERSION,
+        "match_id": match_id,
+        "decision_count": len(records),
+        "status_counts": dict(statuses),
+        "evidence_domain_counts": {key: dict(value) for key, value in evidence_counts.items()},
+        "by_player": {key: dict(value) for key, value in by_player.items()},
+        "by_round": {key: dict(value) for key, value in by_round.items()},
+        "by_action": {key: dict(value) for key, value in action_types.items()},
+        "records": records,
+        "limitations": [
+            "Ação/contexto só é matched quando a auditoria de identidade nativa confirma a chave exata.",
+            "Snapshots do Evaluator exigem identidade de engine, jogador, round, sequência global e composição/version exatas.",
+            "Outcome é vínculo temporal posterior no mesmo jogador/round, não causalidade.",
+            "Ausência de evidência é reportada como não observável; não é inferida nem preenchida.",
+            "Recomendação do Evaluator é baseline diagnóstico e nunca target/action do PPO.",
+        ],
+    }
+    db.close()
+    return result
+
+
+def format_end_to_end_decision_trace(audit: dict) -> str:
+    lines = [
+        "# Trilha ponta a ponta por decisão PPO",
+        "",
+        f"- Decisões na trilha: {audit.get('decision_count', 0)}.",
+        "- O Evaluator é referência diagnóstica; não é ação-alvo do PPO.",
+        "- Resultados posteriores são correlação temporal, não causalidade.",
+        "",
+        "## Cobertura por status",
+        "",
+    ]
+    for status, count in sorted((audit.get("status_counts") or {}).items()):
+        lines.append(f"- {status}: {count}")
+    lines.extend(["", "## Cobertura de evidências entregues ao PPO", ""])
+    for domain, counts in sorted((audit.get("evidence_domain_counts") or {}).items()):
+        lines.append(f"- {domain}: " + ", ".join(f"{name}={count}" for name, count in sorted(counts.items())))
+    lines.extend(["", "## Decisões sem correlação exata", ""])
+    for index, record in enumerate(audit.get("records", ()), 1):
+        status = record.get("status") or {}
+        if any(status.get(name) not in ("matched", "temporally_linked") for name in ("action_context", "composition", "outcome")):
+            identity = record.get("identity") or {}
+            lines.append(
+                f"- #{index}: jogador={identity.get('player_id')} round={identity.get('round')} "
+                f"seq={identity.get('player_decision_sequence')} status={status}."
+            )
+    lines.extend(["", "## Limitações", ""])
+    lines.extend(f"- {item}" for item in audit.get("limitations", []))
+    lines.append("")
+    return "\n".join(lines)
