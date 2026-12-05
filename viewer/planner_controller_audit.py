@@ -472,11 +472,13 @@ def build_planner_controller_coverage_audit(
         controller_stage["reason"] = controller.get("posture_reason") or controller_stage.get("reason")
         bridge_recommended = _mapping(bridge.get("recommended"))
         planner_stage["consumed_by_context_bridge"] = (
-            bool(bridge and (bridge.get("derived") or bridge_recommended)) if composition_present else None
+            bool(planner_stage.get("emitted") and bridge and (bridge.get("derived") or bridge_recommended))
+            if composition_present else None
         )
         controller_stage["consumed_by_context_bridge"] = (
-            bool(bridge_recommended.get("economic_posture") or bridge_recommended.get("economic_confidence"))
-            if composition_present else None
+            bool(controller_stage.get("emitted") and (
+                bridge_recommended.get("economic_posture") or bridge_recommended.get("economic_confidence")
+            )) if composition_present else None
         )
         matched_carrier = policy_delivery.get("carrier_status") == "matched"
         planner_features = _mapping(policy_delivery.get("unit_features"))
@@ -498,7 +500,9 @@ def build_planner_controller_coverage_audit(
                 if count:
                     planner_consumed_fields.append(field + "_membership")
         planner_stage["consumed_by_ppo_fields"] = planner_consumed_fields
-        planner_stage["consumed_by_ppo"] = bool(planner_consumed_fields) if matched_carrier else None
+        planner_stage["consumed_by_ppo"] = (
+            bool(planner_stage.get("emitted") and planner_consumed_fields) if matched_carrier else None
+        )
 
         controller_field_map = {
             "hp": ("hp",),
@@ -514,7 +518,9 @@ def build_planner_controller_coverage_audit(
                     if _mapping(delivered_fields.get(policy_field)).get("status") == "delivered_and_value_matched":
                         controller_consumed_fields.append(policy_field)
         controller_stage["consumed_by_ppo_fields"] = controller_consumed_fields
-        controller_stage["consumed_by_ppo"] = bool(controller_consumed_fields) if matched_carrier else None
+        controller_stage["consumed_by_ppo"] = (
+            bool(controller_stage.get("emitted") and controller_consumed_fields) if matched_carrier else None
+        )
         for stage in (planner_stage, controller_stage):
             stage["consumed"] = (
                 None if stage.get("invoked") is None and not composition_present
