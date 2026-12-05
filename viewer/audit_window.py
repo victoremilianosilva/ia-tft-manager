@@ -5,7 +5,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QColor, QPainter, QPen, QFont
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
@@ -24,6 +24,23 @@ def _fmt(value):
     if isinstance(value, (dict, list)):
         return json.dumps(value, ensure_ascii=False, sort_keys=True)
     return str(value)
+
+
+class _CompactContextExportWorker(QThread):
+    completed = Signal(dict)
+    failed = Signal(str)
+
+    def __init__(self, session_dir: Path, parent=None):
+        super().__init__(parent)
+        self.session_dir = Path(session_dir)
+
+    def run(self):
+        try:
+            from viewer.audit_pipeline import export_existing_context_markdown
+            result = export_existing_context_markdown(self.session_dir)
+            self.completed.emit(result)
+        except Exception as exc:
+            self.failed.emit(str(exc))
 
 
 class BarChart(QWidget):
@@ -76,6 +93,7 @@ class AuditWindow(QMainWindow):
         self.session_dir: Path | None = None
         self.report: dict = {}
         self.report_md = ""
+        self.context_export_worker = None
         root = QWidget()
         self.setCentralWidget(root)
         layout = QVBoxLayout(root)
@@ -91,14 +109,12 @@ class AuditWindow(QMainWindow):
         self.audit_button = QPushButton("Executar auditoria")
         self.audit_button.clicked.connect(self.run_audit)
         header.addWidget(self.audit_button)
-        self.publish_button = QPushButton("Publicar auditoria existente")
-        self.publish_button.setEnabled(False)
-        self.publish_button.setToolTip(
-            "Publica o pacote de auditoria já salvo na pasta selecionada, sem executar a auditoria novamente."
+        self.export_context_button = QPushButton("Gerar MDs compactos")
+        self.export_context_button.setToolTip(
+            "Extrai contexto, economia, decisões e dano por unidade de um relatório já existente, sem repetir a auditoria."
         )
-        self.publish_button.clicked.connect(self.publish_audit)
-        header.addWidget(self.publish_button)
-        self.path_edit.textChanged.connect(self._refresh_publish_button)
+        self.export_context_button.clicked.connect(self.export_existing_context)
+        header.addWidget(self.export_context_button)
         layout.addLayout(header)
 
         self.status = QLabel("Logs novos incluem estado antes/depois, máscaras legais, diagnóstico da política, recompensas por canal e UUIDs. Partidas antigas são auditadas conforme os campos registrados.")
@@ -125,14 +141,39 @@ class AuditWindow(QMainWindow):
         if folder:
             self.path_edit.setText(folder)
 
-    def _refresh_publish_button(self, _value=None):
-        folder = Path(self.path_edit.text().strip()).expanduser()
-        has_existing_bundle = (
-            folder.is_dir()
-            and (folder / "audit" / "audit_bundle_manifest.json").is_file()
+    def export_existing_context(self):
+        raw = self.path_edit.text().strip()
+        folder = Path(raw).expanduser() if raw else None
+        if folder is None or not folder.is_dir():
+            QMessageBox.warning(self, "Pasta inválida", "Selecione uma pasta de partida existente.")
+            return
+        self.export_context_button.setEnabled(False)
+        self.audit_button.setEnabled(False)
+        self.status.setText(
+            "Lendo o relatório estruturado existente e gerando os Markdown compactos. "
+            "A auditoria completa não será reexecutada…"
         )
-        self.session_dir = folder if has_existing_bundle else None
-        self.publish_button.setEnabled(bool(has_existing_bundle))
+        self.context_export_worker = _CompactContextExportWorker(folder, self)
+        self.context_export_worker.completed.connect(self._on_context_export_completed)
+        self.context_export_worker.failed.connect(self._on_context_export_failed)
+        self.context_export_worker.start()
+
+    def _on_context_export_completed(self, result: dict):
+        self.export_context_button.setEnabled(True)
+        self.audit_button.setEnabled(True)
+        kib = result.get("total_bytes", 0) / 1024.0
+        self.status.setText(
+            f"MDs compactos gerados: {result.get('file_count', 0)} arquivos · "
+            f"{kib:.1f} KiB. Nenhuma análise foi reexecutada e nada foi enviado ao GitHub."
+        )
+        self.context_export_worker = None
+
+    def _on_context_export_failed(self, message: str):
+        self.export_context_button.setEnabled(True)
+        self.audit_button.setEnabled(True)
+        self.status.setText("Não foi possível exportar o contexto compacto da auditoria existente.")
+        QMessageBox.warning(self, "Falha ao gerar MDs compactos", message)
+        self.context_export_worker = None
 
     def run_audit(self):
         raw = self.path_edit.text().strip()
@@ -151,8 +192,8 @@ class AuditWindow(QMainWindow):
             QMessageBox.warning(self, "Logs não encontrados", "A pasta não contém registros de partida compatíveis para auditoria.")
             return
         self.session_dir = None
-        self.publish_button.setEnabled(False)
         self.audit_button.setEnabled(False)
+        self.export_context_button.setEnabled(False)
         self.status.setText(f"Analisando {len(logs)} arquivos em {folder}…")
         QApplication.processEvents()
         out_dir = folder / "audit"
@@ -161,15 +202,12 @@ class AuditWindow(QMainWindow):
             from viewer.audit_report_io import load_audit_report
 
             audit_result = generate_complete_audit(folder)
-            report_path = out_dir / "audit_report.json"
+            report_path = Path(audit_result.get("report_path") or out_dir / "audit_report.json")
             self.report = load_audit_report(report_path, returncode=0)
             md_path = out_dir / "audit_qualidade_partida.md"
             self.report_md = md_path.read_text(encoding="utf-8")
             self.session_dir = folder
             self._render_report()
-            self.publish_button.setEnabled(
-                (folder / "audit" / "audit_bundle_manifest.json").is_file()
-            )
             issues = self.report.get("issues", [])
             counts = Counter(x.get("severity", "UNKNOWN") for x in issues)
             self.status.setText(
@@ -179,41 +217,20 @@ class AuditWindow(QMainWindow):
                 f"{len(issues)} achados (CRITICAL {counts['CRITICAL']}, HIGH {counts['HIGH']}, "
                 f"MEDIUM {counts['MEDIUM']}, LOW {counts['LOW']}). "
                 f"Pacote completo: {audit_result['file_count']} arquivos em {out_dir}. "
-                "A publicação integral é feita pelo botão da janela principal do Viewer."
+                "Os relatórios e evidências permanecem somente nesta máquina."
             )
         except Exception as exc:
             QMessageBox.critical(self, "Falha na auditoria", str(exc))
             self.status.setText("A auditoria falhou. Veja a mensagem de erro.")
         finally:
             self.audit_button.setEnabled(True)
-
-    def publish_audit(self):
-        folder = Path(self.path_edit.text().strip()).expanduser()
-        bundle = folder / "audit" / "audit_bundle_manifest.json"
-        if not folder.is_dir() or not bundle.is_file():
-            QMessageBox.warning(
-                self,
-                "Auditoria existente não encontrada",
-                "Selecione uma pasta de sessão que já contenha audit/audit_bundle_manifest.json.",
-            )
-            self._refresh_publish_button()
-            return
-
-        parent = self.parent()
-        publish_existing = getattr(parent, "_publish_existing_audit", None)
-        if not callable(publish_existing):
-            QMessageBox.warning(
-                self,
-                "Publicação indisponível",
-                "Abra esta janela pela janela principal do Viewer para publicar no repositório privado.",
-            )
-            return
-
-        self.session_dir = folder
-        self.status.setText("Validando o pacote existente e iniciando publicação…")
-        publish_existing(folder)
+            self.export_context_button.setEnabled(True)
 
     def closeEvent(self, event):
+        if self.context_export_worker is not None and self.context_export_worker.isRunning():
+            self.status.setText("A exportação dos Markdown está terminando; feche a janela após a conclusão.")
+            event.ignore()
+            return
         super().closeEvent(event)
 
     def _replace_tabs(self):

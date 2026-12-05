@@ -1027,7 +1027,7 @@ class PlayerJsonLogWriter:
         round_number: int, stage: int, round_in_stage: int, audit: dict,
         public: dict, action: list[int], reward: float, before_state: dict,
         after_state: dict, diagnostics: dict, engine_events: list[str],
-        economic_diagnostics: dict, combat_reward: float,
+        economic_diagnostics: dict, combat_reward: float, combat_evidence: dict | None = None,
     ):
         self._append_entry(
             player_id, timestamp=timestamp, timestamp_iso=timestamp_iso, step=step,
@@ -1055,6 +1055,7 @@ class PlayerJsonLogWriter:
                 "reward": reward, "state_before": before_state, "state_after": after_state,
                 "economic_diagnostics": economic_diagnostics,
                 "combat_reward": combat_reward,
+                "combat_evidence": combat_evidence or {},
                 "strategic_snapshot_before": self._strategic_snapshot(before_state),
                 "strategic_snapshot_after": self._strategic_snapshot(after_state),
                 "purchase_marginal_value": economic_diagnostics.get("purchase_marginal_value"),
@@ -1245,6 +1246,77 @@ class PlayerJsonLogWriter:
         action_rewards = _jsonable(info.get("action_rewards"))
         combat_rewards = _jsonable(info.get("combat_rewards"))
         placement_rewards = _jsonable(info.get("placement_rewards"))
+        audit_snapshot = _jsonable(info.get("audit_snapshot") or {})
+        if not isinstance(audit_snapshot, dict):
+            audit_snapshot = {}
+
+        def _combat_evidence_for_player(player_id: int, player_audit: dict) -> dict:
+            def _belongs(event: dict, fields: tuple[str, ...]) -> bool:
+                for field in fields:
+                    try:
+                        if int(event.get(field, -1)) == player_id:
+                            return True
+                    except (TypeError, ValueError):
+                        continue
+                return False
+
+            damage_all = [item for item in audit_snapshot.get("combat_damage_events", []) if isinstance(item, dict)]
+            attacks_all = [item for item in audit_snapshot.get("combat_attack_events", []) if isinstance(item, dict)]
+            deaths_all = [item for item in audit_snapshot.get("combat_death_events", []) if isinstance(item, dict)]
+            damage = [item for item in damage_all if _belongs(item, ("source_player_id", "target_player_id"))]
+            attacks = [item for item in attacks_all if _belongs(item, ("source_player_id", "target_player_id"))]
+            deaths = [item for item in deaths_all if _belongs(item, ("unit_player_id", "killer_player_id"))]
+            by_unit = {}
+            for event in damage:
+                amount = float(event.get("final_damage", event.get("raw_damage", 0.0)) or 0.0)
+                for side, owner_key, uuid_key in (
+                    ("damage_dealt", "source_player_id", "source_unit_uuid"),
+                    ("damage_taken", "target_player_id", "target_unit_uuid"),
+                ):
+                    try:
+                        owner_id = int(event.get(owner_key, -1))
+                    except (TypeError, ValueError):
+                        owner_id = -1
+                    if owner_id != player_id:
+                        continue
+                    unit_uuid = str(event.get(uuid_key) or "")
+                    if not unit_uuid:
+                        continue
+                    bucket = by_unit.setdefault(unit_uuid, {
+                        "unit_uuid": unit_uuid, "damage_dealt": 0.0,
+                        "damage_taken": 0.0, "damage_events": 0,
+                        "critical_hits": 0, "ability_hits": 0,
+                    })
+                    bucket[side] += amount
+                    bucket["damage_events"] += 1
+                    bucket["critical_hits"] += int(bool(event.get("critical")))
+                    bucket["ability_hits"] += int(bool(event.get("ability_damage")))
+            unit_labels = {}
+            for location in ("board", "bench"):
+                for slot, unit in enumerate((player_audit or {}).get(location, []) or []):
+                    if not isinstance(unit, dict) or not unit.get("uuid"):
+                        continue
+                    unit_labels[str(unit["uuid"])] = {
+                        "champion": unit.get("champion_id") or unit.get("apiName") or unit.get("name"),
+                        "location": location,
+                        "slot": slot,
+                        "star": unit.get("star"),
+                    }
+            return {
+                "combat_sequence": audit_snapshot.get("combat_sequence"),
+                "unit_labels": unit_labels,
+                "damage_event_count": len(damage),
+                "damage_events_truncated": bool(audit_snapshot.get("combat_damage_events_truncated")) or len(damage) > 200,
+                "damage_events": damage[:200],
+                "attack_event_count": len(attacks),
+                "attack_events_truncated": bool(audit_snapshot.get("combat_attack_events_truncated")) or len(attacks) > 200,
+                "attack_events": attacks[:200],
+                "death_event_count": len(deaths),
+                "death_events_truncated": bool(audit_snapshot.get("combat_death_events_truncated")) or len(deaths) > 100,
+                "death_events": deaths[:100],
+                "unit_damage_summary": sorted(by_unit.values(), key=lambda item: (-item["damage_dealt"], item["unit_uuid"])),
+            }
+
         if round_resolved:
             self._pass_logged = [False] * 8
 
@@ -1467,6 +1539,7 @@ class PlayerJsonLogWriter:
                     economic_diagnostics=economic_diagnostics,
                     combat_reward=float(combat_rewards[player_id] or 0.0)
                         if isinstance(combat_rewards, list) and player_id < len(combat_rewards) else 0.0,
+                    combat_evidence=_combat_evidence_for_player(player_id, after_audit),
                 )
             elif action_type != 6 or not self._pass_logged[player_id]:
                 tag = "pos_rew" if reward > 0 else "neg_rew" if reward < 0 else None

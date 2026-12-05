@@ -1,7 +1,6 @@
-"""Generate the complete, publishable audit bundle for one finalized Viewer session."""
+"""Generate a compact, local-only Markdown audit bundle for one Viewer session."""
 from __future__ import annotations
 
-import hashlib
 import json
 import shutil
 import subprocess
@@ -17,22 +16,11 @@ from typing import Callable
 
 ROOT = Path(__file__).resolve().parents[1]
 REQUIRED_AUDIT_OUTPUTS = (
-    "audit_report.json",
-    "artifact_coverage.json",
-    "behavioral_report.json",
+    "audit_contexto_compacto_index.md",
     "audit_qualidade_partida.md",
-    "audit_qualidade_partida.html",
 )
 DIAGNOSTICS_ROOT = "audit_generation_diagnostics"
 _CAPTURE_LIMIT = 128 * 1024
-
-
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _write_json_atomic(path: Path, value: dict) -> None:
@@ -65,16 +53,18 @@ def _write_audit_bundle_manifest(audit_dir: Path) -> dict:
         relative = path.relative_to(audit_dir).as_posix()
         if path.name.endswith((".tmp", ".temp")):
             raise ValueError(f"Arquivo temporário encontrado no pacote de auditoria: {relative}")
+        stat = path.stat()
         files.append({
             "path": relative,
-            "size_bytes": path.stat().st_size,
-            "sha256": _sha256_file(path),
+            "size_bytes": stat.st_size,
+            "modified_ns": stat.st_mtime_ns,
         })
     if not files:
-        raise ValueError("A auditoria não produziu arquivos para publicação.")
+        raise ValueError("A auditoria não produziu arquivos para exportação.")
     manifest = {
-        "schema_version": 1,
-        "format": "tft_viewer_complete_audit_bundle",
+        "schema_version": 2,
+        "format": "tft_viewer_local_audit_bundle",
+        "integrity": "structural_metadata_only",
         "file_count": len(files),
         "total_bytes": sum(item["size_bytes"] for item in files),
         "files": files,
@@ -211,7 +201,6 @@ class _GenerationTrace:
                 copied[label] = {
                     "path": target.relative_to(self.root).as_posix(),
                     "size_bytes": target.stat().st_size,
-                    "sha256": _sha256_file(target),
                 }
         for label, value in (("stdout", stdout), ("stderr", stderr)):
             if value:
@@ -239,7 +228,6 @@ class _GenerationTrace:
             copied.append({
                 "path": target.relative_to(self.root).as_posix(),
                 "size_bytes": target.stat().st_size,
-                "sha256": _sha256_file(target),
             })
         self.evidence["staging_outputs"] = copied
         self.persist({"status": "running", "staging_evidence_captured": True})
@@ -375,6 +363,78 @@ def _run_audit_subprocess(
     )()
 
 
+def export_existing_context_markdown(session_root: str | Path) -> dict:
+    """Create compact Markdown from an existing report without rerunning analysis."""
+    root = Path(session_root).expanduser().resolve()
+    audit_dir = root / "audit"
+    candidates = (
+        root / ".audit_internal" / "audit_report.json",
+        audit_dir / "audit_report.json",
+    )
+    report_path = next((path for path in candidates if path.is_file()), None)
+    if report_path is None:
+        raise FileNotFoundError(
+            "Relatório estruturado existente não encontrado. Execute a auditoria completa uma vez; "
+            "esta exportação não reexecuta a análise."
+        )
+
+    from viewer.audit_report_io import load_audit_report
+    from viewer.audit_context_export import build_context_markdown_documents
+
+    report = load_audit_report(report_path, returncode=0)
+    documents = build_context_markdown_documents(report)
+    audit_dir.mkdir(parents=True, exist_ok=True)
+
+    # Older audit folders may still contain the huge JSON/HTML exports. Move
+    # them outside the shareable folder after loading the report, preserving
+    # the original files locally while keeping audit/ Markdown-only.
+    cache_dir = root / ".audit_internal"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    if report_path.parent == audit_dir:
+        cached_report = cache_dir / "audit_report.json"
+        if cached_report.exists():
+            cached_report.unlink()
+        report_path.replace(cached_report)
+        report_path = cached_report
+
+    legacy_dir = cache_dir / "legacy_artifacts"
+    for artifact in list(audit_dir.iterdir()):
+        if not artifact.is_file() or artifact.name == "audit_bundle_manifest.json":
+            continue
+        if artifact.suffix.casefold() != ".md":
+            legacy_dir.mkdir(parents=True, exist_ok=True)
+            target = legacy_dir / artifact.name
+            if target.exists():
+                target.unlink()
+            artifact.replace(target)
+
+    written = []
+    for name, content in documents.items():
+        target = audit_dir / name
+        temporary = target.with_name(target.name + ".tmp")
+        temporary.write_text(content, encoding="utf-8")
+        temporary.replace(target)
+        written.append({
+            "path": target.name,
+            "size_bytes": target.stat().st_size,
+        })
+
+    overview = audit_dir / "audit_report.md"
+    if overview.is_file():
+        current = overview.read_text(encoding="utf-8")
+        link = "- [Pacote compacto de contexto para auditoria externa](audit_contexto_compacto_index.md)"
+        if link not in current:
+            overview.write_text(current.rstrip() + "\n\n" + link + "\n", encoding="utf-8")
+
+    bundle = _write_audit_bundle_manifest(audit_dir)
+    return {
+        "report_path": str(report_path),
+        "file_count": bundle["file_count"],
+        "total_bytes": bundle["total_bytes"],
+        "files": bundle["files"],
+    }
+
+
 def generate_complete_audit(
     session_dir: str | Path,
     *,
@@ -389,6 +449,7 @@ def generate_complete_audit(
     trace = _GenerationTrace(root)
     report: dict | None = None
     bundle: dict | None = None
+    report_cache_path: Path | None = None
 
     try:
         notify("Executando auditoria completa: correlação, economia, estratégia, loops e cobertura…")
@@ -436,11 +497,7 @@ def generate_complete_audit(
                     telemetry_exists=telemetry_source.is_file(),
                     report_json_valid=report is not None,
                 )
-                if report_source.is_file():
-                    shutil.copy2(report_source, staging_dir / "audit_report.json")
                 coverage_source = internal_dir / "artifact_coverage.json"
-                if coverage_source.is_file():
-                    shutil.copy2(coverage_source, staging_dir / "artifact_coverage.json")
 
                 if completed.returncode != 0 or report is None:
                     reason = (
@@ -489,9 +546,16 @@ def generate_complete_audit(
                         f"exit_code={status.get('exit_code') if isinstance(status, dict) else None}."
                     )
 
-                shutil.copy2(report_source, staging_dir / "audit_report.json")
-                if coverage_source.is_file():
-                    shutil.copy2(coverage_source, staging_dir / "artifact_coverage.json")
+                # The full structured report is required by the local Viewer UI,
+                # but is deliberately kept outside the shareable audit bundle.
+                # Only the compact Markdown handoff and source player logs need
+                # to be sent for external analysis.
+                report_cache_dir = root / ".audit_internal"
+                report_cache_dir.mkdir(parents=True, exist_ok=True)
+                report_cache_path = report_cache_dir / "audit_report.json"
+                temporary_report = report_cache_dir / f".audit_report-{uuid.uuid4().hex}.tmp"
+                shutil.copy2(report_source, temporary_report)
+                temporary_report.replace(report_cache_path)
 
             trace.set_phase("validate_deliverables", "Validando entregáveis obrigatórios.")
             missing = [
@@ -505,7 +569,7 @@ def generate_complete_audit(
                     + ", ".join(missing)
                 )
 
-            trace.set_phase("build_bundle_manifest", "Calculando tamanhos e SHA-256 do pacote.")
+            trace.set_phase("build_bundle_manifest", "Indexando tamanhos e metadados estruturais do pacote.")
             try:
                 bundle = _write_audit_bundle_manifest(staging_dir)
             except BaseException:
@@ -537,6 +601,7 @@ def generate_complete_audit(
         )
         return {
             "audit_dir": str(audit_dir),
+            "report_path": str(report_cache_path) if report_cache_path else None,
             "file_count": bundle["file_count"],
             "total_bytes": bundle["total_bytes"],
             "required_outputs": list(REQUIRED_AUDIT_OUTPUTS),

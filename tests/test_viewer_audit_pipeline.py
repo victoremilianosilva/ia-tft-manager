@@ -7,7 +7,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from viewer.audit_pipeline import _GenerationTrace, _run_audit_subprocess, generate_complete_audit
+from viewer.audit_pipeline import (
+    _GenerationTrace,
+    _run_audit_subprocess,
+    export_existing_context_markdown,
+    generate_complete_audit,
+)
 
 
 class CompleteAuditPipelineTests(unittest.TestCase):
@@ -48,16 +53,16 @@ class CompleteAuditPipelineTests(unittest.TestCase):
             '{"complete":true}', encoding="utf-8"
         )
         for name in (
-            "behavioral_report.json",
+            "audit_contexto_compacto_index.md",
+            "audit_contexto_player_1.md",
             "audit_qualidade_partida.md",
-            "audit_qualidade_partida.html",
             "audit_economia.md",
             "audit_action_evaluator_por_decisao.md",
         ):
             (markdown_dir / name).write_text(f"generated:{name}", encoding="utf-8")
         return SimpleNamespace(returncode=0, stdout="done", stderr="")
 
-    def test_generates_complete_bundle_and_hash_index_before_returning(self):
+    def test_generates_compact_local_bundle_without_json_or_content_hashes(self):
         with patch("viewer.audit_pipeline._run_audit_subprocess", side_effect=self._fake_auditor) as run:
             result = generate_complete_audit(self.session)
 
@@ -66,19 +71,60 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         self.assertEqual(markdown_dir.name, "audit")
         self.assertEqual(markdown_dir.parent.parent, self.session)
         audit_dir = self.session / "audit"
-        self.assertTrue((audit_dir / "audit_report.json").is_file())
+        self.assertFalse((audit_dir / "audit_report.json").exists())
         self.assertTrue((audit_dir / "audit_qualidade_partida.md").is_file())
-        self.assertTrue((audit_dir / "audit_qualidade_partida.html").is_file())
+        self.assertTrue((audit_dir / "audit_contexto_compacto_index.md").is_file())
+        self.assertTrue(Path(result["report_path"]).is_file())
+        self.assertEqual(Path(result["report_path"]).parent.name, ".audit_internal")
         bundle = json.loads((audit_dir / "audit_bundle_manifest.json").read_text(encoding="utf-8"))
         indexed = {item["path"]: item for item in bundle["files"]}
-        self.assertIn("audit_report.json", indexed)
+        self.assertIn("audit_contexto_compacto_index.md", indexed)
         self.assertIn("audit_economia.md", indexed)
+        self.assertNotIn("audit_report.json", indexed)
         self.assertNotIn("audit_bundle_manifest.json", indexed)
+        self.assertTrue(all("sha256" not in item for item in bundle["files"]))
+        self.assertTrue(all("modified_ns" in item for item in bundle["files"]))
         self.assertEqual(result["file_count"], len(bundle["files"]))
         self.assertEqual(result["execution_status"]["status"], "completed")
+
+        # Re-exporting from the existing report must not run the 30-minute audit again.
+        compact = export_existing_context_markdown(self.session)
+        self.assertEqual(run.call_count, 1)
+        self.assertGreaterEqual(compact["file_count"], 1)
+        self.assertTrue((audit_dir / "audit_contexto_compacto_index.md").is_file())
+
         trace = json.loads(Path(result["diagnostics"]).read_text(encoding="utf-8"))
         self.assertEqual(trace["status"], "completed")
         self.assertEqual(trace["phase"], "atomic_publish_local")
+
+    def test_existing_legacy_report_exports_markdown_without_rerun_and_moves_large_files(self):
+        audit_dir = self.session / "audit"
+        audit_dir.mkdir()
+        report = {
+            "execution_status": {"status": "completed", "complete": True, "exit_code": 0},
+            "decision_timeline": [],
+            "end_to_end_decision_trace": {"records": []},
+            "round_outcome_timeline": [],
+        }
+        (audit_dir / "audit_report.json").write_text(json.dumps(report), encoding="utf-8")
+        (audit_dir / "legacy.html").write_text("<html>old</html>", encoding="utf-8")
+        (audit_dir / "existing.md").write_text("# Existing report", encoding="utf-8")
+
+        with patch("viewer.audit_pipeline._run_audit_subprocess") as run:
+            result = export_existing_context_markdown(self.session)
+
+        run.assert_not_called()
+        self.assertTrue(Path(result["report_path"]).is_file())
+        self.assertFalse((audit_dir / "audit_report.json").exists())
+        self.assertFalse((audit_dir / "legacy.html").exists())
+        self.assertTrue((self.session / ".audit_internal" / "audit_report.json").is_file())
+        self.assertTrue((self.session / ".audit_internal" / "legacy_artifacts" / "legacy.html").is_file())
+        self.assertTrue((audit_dir / "audit_contexto_compacto_index.md").is_file())
+        self.assertTrue((audit_dir / "existing.md").is_file())
+        self.assertTrue(all(
+            path.suffix == ".md" or path.name == "audit_bundle_manifest.json"
+            for path in audit_dir.iterdir()
+        ))
 
     def test_incomplete_report_preserves_reason_and_partial_evidence(self):
         def incomplete_auditor(command, **_kwargs):

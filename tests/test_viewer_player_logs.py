@@ -114,6 +114,8 @@ def test_writes_only_tft_logs_per_player_and_keeps_structured_diagnostics_in_mem
     after["audit_players"][0]["board_power"] = 2.0
     after["audit_players"][0]["synergy_score"] = 1.0
     after["audit_players"][0]["positioning_score"] = 0.25
+    # The native audit snapshot attributes combat events to persistent unit UUIDs.
+    after["audit_players"][0]["board"][0]["uuid"] = "unit-briar-uuid"
     # The engine step also resolves +5 income after this zero-cost move.
     after["players"][0]["gold"] = 15
     after["audit_players"][0]["gold"] = 15
@@ -163,13 +165,28 @@ def test_writes_only_tft_logs_per_player_and_keeps_structured_diagnostics_in_mem
 
     # End the round on the next batch, as the eight-seat native engine does.
     pass_actions = [[6, 0, 0, 0, 0, 0] for _ in range(8)]
+    round_info = _empty_info(["ROUND_RESOLVED"])
+    round_info["audit_snapshot"] = {
+        "combat_sequence": 9,
+        "combat_damage_events": [{
+            "combat_sequence": 9, "source_player_id": 0, "target_player_id": 1,
+            "source_unit_uuid": "unit-briar-uuid", "target_unit_uuid": "enemy-unit-uuid",
+            "raw_damage": 140.0, "final_damage": 123.5,
+            "critical": True, "ability_damage": True,
+        }],
+        "combat_damage_events_truncated": False,
+        "combat_attack_events": [],
+        "combat_attack_events_truncated": False,
+        "combat_death_events": [],
+        "combat_death_events_truncated": False,
+    }
     writer.record_step(
         before=after,
         after=after,
         actions=pass_actions,
         diagnostics=[{"action_name": "PASS"} for _ in range(8)],
         rewards=[0.0] * 8,
-        info=_empty_info(["ROUND_RESOLVED"]),
+        info=round_info,
         step=2,
         finished=False,
     )
@@ -184,6 +201,12 @@ def test_writes_only_tft_logs_per_player_and_keeps_structured_diagnostics_in_mem
     assert player1_json["schema_version"] == 2
     assert player1_json["player_id"] == 0
     assert any(entry["event_type"] == "action" for entry in player1_json["entries"])
+    round_entry = next(entry for entry in player1_json["entries"] if entry["event_type"] == "round_finished")
+    combat_evidence = round_entry["payload"]["combat_evidence"]
+    assert combat_evidence["damage_event_count"] == 1
+    assert combat_evidence["unit_damage_summary"][0]["unit_uuid"] == "unit-briar-uuid"
+    assert combat_evidence["unit_damage_summary"][0]["damage_dealt"] == 123.5
+    assert combat_evidence["unit_labels"]["unit-briar-uuid"]["champion"] == "TFT_Test_Briar"
     assert not (output_dir / "events.jsonl").exists()
 
     player1_log_text = (output_dir / "player_1_log.tft").read_text(encoding="utf-8")
