@@ -463,13 +463,23 @@ def build_planner_controller_coverage_audit(
             planner_stage["available"] = planner.get("status") == "available"
         if controller_stage.get("available") is None:
             controller_stage["available"] = controller.get("available", controller.get("status") == "available")
-        planner_stage["quality"] = planner.get("evidence_quality") or planner_stage.get("quality")
+        planner_lifecycle_source = _mapping(
+            _mapping(composition.get("producer_lifecycle")).get("strategic_planner")
+        )
+        controller_lifecycle_source = _mapping(
+            _mapping(composition.get("producer_lifecycle")).get("economic_controller")
+        )
+        planner_stage["quality"] = (
+            planner_lifecycle_source.get("quality")
+            or planner.get("evidence_quality")
+            or planner_stage.get("quality")
+        )
         planner_stage["reason"] = planner.get("evidence_reason") or planner_stage.get("reason")
-        controller_evidence_meta = _mapping(_mapping(controller.get("diagnostic_evidence")).get("metadata"))
         controller_stage["quality"] = (
-            controller_stage.get("quality")
+            controller_lifecycle_source.get("quality")
             or controller.get("evidence_quality")
             or controller.get("posture_quality")
+            or controller_stage.get("quality")
         )
         controller_stage["reason"] = controller.get("posture_reason") or controller_stage.get("reason")
         bridge_recommended = _mapping(bridge.get("recommended"))
