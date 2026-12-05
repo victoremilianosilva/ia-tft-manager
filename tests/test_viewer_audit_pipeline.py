@@ -48,7 +48,8 @@ class CompleteAuditPipelineTests(unittest.TestCase):
             '{"complete":true}', encoding="utf-8"
         )
         for name in (
-            "behavioral_report.json",
+            "audit_contexto_compacto_index.md",
+            "audit_contexto_player_1.md",
             "audit_qualidade_partida.md",
             "audit_qualidade_partida.html",
             "audit_economia.md",
@@ -57,7 +58,7 @@ class CompleteAuditPipelineTests(unittest.TestCase):
             (markdown_dir / name).write_text(f"generated:{name}", encoding="utf-8")
         return SimpleNamespace(returncode=0, stdout="done", stderr="")
 
-    def test_generates_complete_bundle_and_hash_index_before_returning(self):
+    def test_generates_compact_local_bundle_without_json_or_content_hashes(self):
         with patch("viewer.audit_pipeline._run_audit_subprocess", side_effect=self._fake_auditor) as run:
             result = generate_complete_audit(self.session)
 
@@ -66,14 +67,20 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         self.assertEqual(markdown_dir.name, "audit")
         self.assertEqual(markdown_dir.parent.parent, self.session)
         audit_dir = self.session / "audit"
-        self.assertTrue((audit_dir / "audit_report.json").is_file())
+        self.assertFalse((audit_dir / "audit_report.json").exists())
         self.assertTrue((audit_dir / "audit_qualidade_partida.md").is_file())
         self.assertTrue((audit_dir / "audit_qualidade_partida.html").is_file())
+        self.assertTrue((audit_dir / "audit_contexto_compacto_index.md").is_file())
+        self.assertTrue(Path(result["report_path"]).is_file())
+        self.assertEqual(Path(result["report_path"]).parent.name, ".audit_internal")
         bundle = json.loads((audit_dir / "audit_bundle_manifest.json").read_text(encoding="utf-8"))
         indexed = {item["path"]: item for item in bundle["files"]}
-        self.assertIn("audit_report.json", indexed)
+        self.assertIn("audit_contexto_compacto_index.md", indexed)
         self.assertIn("audit_economia.md", indexed)
+        self.assertNotIn("audit_report.json", indexed)
         self.assertNotIn("audit_bundle_manifest.json", indexed)
+        self.assertTrue(all("sha256" not in item for item in bundle["files"]))
+        self.assertTrue(all("modified_ns" in item for item in bundle["files"]))
         self.assertEqual(result["file_count"], len(bundle["files"]))
         self.assertEqual(result["execution_status"]["status"], "completed")
         trace = json.loads(Path(result["diagnostics"]).read_text(encoding="utf-8"))
