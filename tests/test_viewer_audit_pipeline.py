@@ -7,7 +7,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from viewer.audit_pipeline import _GenerationTrace, _run_audit_subprocess, generate_complete_audit
+from viewer.audit_pipeline import (
+    _GenerationTrace,
+    _run_audit_subprocess,
+    export_existing_context_markdown,
+    generate_complete_audit,
+)
 
 
 class CompleteAuditPipelineTests(unittest.TestCase):
@@ -81,6 +86,13 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         self.assertTrue(all("modified_ns" in item for item in bundle["files"]))
         self.assertEqual(result["file_count"], len(bundle["files"]))
         self.assertEqual(result["execution_status"]["status"], "completed")
+
+        # Re-exporting from the existing report must not run the 30-minute audit again.
+        compact = export_existing_context_markdown(self.session)
+        self.assertEqual(run.call_count, 1)
+        self.assertEqual(compact["file_count"], 1)
+        self.assertTrue((audit_dir / "audit_contexto_compacto_index.md").is_file())
+
         trace = json.loads(Path(result["diagnostics"]).read_text(encoding="utf-8"))
         self.assertEqual(trace["status"], "completed")
         self.assertEqual(trace["phase"], "atomic_publish_local")
