@@ -1546,7 +1546,11 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
 def validate_session_artifact_manifest(
     manifest_path: str | Path,
 ) -> dict[str, Any]:
-    """Validate every file and hash referenced by the Viewer session root manifest."""
+    """Validate session structure and sizes without hashing large payloads.
+
+    SHA-256 remains recorded for explicit publication/integrity checks, but the
+    interactive audit path avoids rereading every partition solely to hash it.
+    """
     path = Path(manifest_path)
     manifest = json.loads(path.read_text(encoding="utf-8"))
     if manifest.get("schema_version") != 1 or manifest.get("format") != "viewer_session_artifacts":
@@ -1630,24 +1634,24 @@ def validate_session_artifact_manifest(
         artifact_manifest = artifact.get("manifest")
         if artifact_manifest:
             manifest_file = path.parent / artifact_manifest
-            payload = manifest_file.read_bytes()
+            if not manifest_file.is_file():
+                raise FileNotFoundError(
+                    f"Manifesto de artefato ausente: {artifact_manifest}"
+                )
             expected_manifest_size = artifact.get("manifest_size_bytes")
             if (
                 expected_manifest_size is not None
-                and len(payload) != int(expected_manifest_size)
+                and manifest_file.stat().st_size != int(expected_manifest_size)
             ):
                 raise ValueError(f"Tamanho divergente no manifesto de artefato: {artifact_manifest}")
-            if _sha256(payload) != artifact.get("manifest_sha256"):
-                raise ValueError(f"Manifesto de artefato corrompido: {artifact_manifest}")
         for part in artifact.get("parts", []):
             part_path = path.parent / str(part["path"])
-            payload = part_path.read_bytes()
-            if (
-                len(payload) != int(part["size_bytes"])
-                or _sha256(payload) != part["sha256"]
-            ):
-                raise ValueError(f"Artefato corrompido ou incompleto: {part_path.name}")
-            total_bytes += len(payload)
+            if not part_path.is_file():
+                raise FileNotFoundError(f"Parte de artefato ausente: {part_path.name}")
+            part_size = part_path.stat().st_size
+            if part_size != int(part["size_bytes"]):
+                raise ValueError(f"Tamanho divergente no artefato: {part_path.name}")
+            total_bytes += part_size
             total_parts += 1
             if isinstance(part.get("record_count"), int):
                 total_records += part["record_count"]
