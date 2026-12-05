@@ -257,6 +257,65 @@ def _read_session_files(root: Path) -> list[tuple[str, Path, str, str, int]]:
     return files
 
 
+
+
+def _validate_complete_audit_bundle(root: Path) -> dict[str, Any]:
+    """Require every generated audit deliverable to exist and match its bundle hash."""
+    audit_dir = root / "audit"
+    manifest_path = audit_dir / "audit_bundle_manifest.json"
+    if audit_dir.is_symlink() or not manifest_path.is_file() or manifest_path.is_symlink():
+        raise ValueError(
+            "Pacote completo da auditoria ausente; gere a auditoria antes de publicar."
+        )
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if (
+        manifest.get("format") != "tft_viewer_complete_audit_bundle"
+        or manifest.get("schema_version") != 1
+    ):
+        raise ValueError("Manifesto do pacote completo da auditoria incompatível.")
+    files = manifest.get("files")
+    if not isinstance(files, list) or not files:
+        raise ValueError("Manifesto do pacote de auditoria não contém arquivos.")
+    required = {
+        "audit_report.json",
+        "artifact_coverage.json",
+        "behavioral_report.json",
+        "audit_qualidade_partida.md",
+        "audit_qualidade_partida.html",
+    }
+    seen = set()
+    total_bytes = 0
+    for entry in files:
+        if not isinstance(entry, dict):
+            raise ValueError("Entrada inválida no manifesto do pacote de auditoria.")
+        relative = _safe_repository_path(str(entry.get("path", "")))
+        if relative in seen:
+            raise ValueError(f"Arquivo duplicado no pacote de auditoria: {relative}")
+        seen.add(relative)
+        candidate = audit_dir / relative
+        if candidate.is_symlink() or not candidate.is_file():
+            raise FileNotFoundError(f"Entregável da auditoria ausente: audit/{relative}")
+        resolved = candidate.resolve()
+        if audit_dir.resolve() not in resolved.parents:
+            raise ValueError(f"Arquivo fora da pasta de auditoria: {relative}")
+        size = int(entry.get("size_bytes", -1))
+        digest = str(entry.get("sha256", ""))
+        actual_digest, actual_size = _sha256_and_size(candidate)
+        if size != actual_size or digest != actual_digest:
+            raise ValueError(f"Integridade divergente no relatório da auditoria: {relative}")
+        total_bytes += actual_size
+    missing = sorted(required - seen)
+    if missing:
+        raise ValueError(
+            "Pacote de auditoria incompleto; faltam: " + ", ".join(missing)
+        )
+    if int(manifest.get("file_count", -1)) != len(files):
+        raise ValueError("Contagem de arquivos divergente no pacote de auditoria.")
+    if int(manifest.get("total_bytes", -1)) != total_bytes:
+        raise ValueError("Tamanho total divergente no pacote de auditoria.")
+    return manifest
+
+
 def _commit_snapshot(
     config: PublicationConfig,
     request_fn: Callable[[str, str, Mapping[str, Any] | None], dict[str, Any]],
@@ -319,6 +378,7 @@ def publish_viewer_session(
     environ: Mapping[str, str] | None = None,
     request_fn: Callable[[str, str, Mapping[str, Any] | None], dict[str, Any]] | None = None,
     progress: Callable[[str], None] | None = None,
+    require_complete_audit: bool = False,
 ) -> dict[str, Any]:
     """Publish a finalized Viewer session as readable, integrity-indexed Git blobs."""
     env = os.environ if environ is None else environ
@@ -346,6 +406,9 @@ def publish_viewer_session(
         raise ValueError("match_id contém caracteres inválidos para publicação.")
 
     source_revision = env.get("GITHUB_SHA") or _detect_source_revision()
+    if require_complete_audit:
+        notify("Validando todos os relatórios e documentos da auditoria…")
+        _validate_complete_audit_bundle(root)
     notify("Validando manifesto e arquivos da sessão…")
     files = _read_session_files(root)
     total_parts_estimate = sum(
