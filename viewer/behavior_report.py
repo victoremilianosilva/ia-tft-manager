@@ -107,11 +107,11 @@ def _compact_decision(decision: dict, issue_codes: list[str]) -> dict:
         "unit_changes": {
             "added": [
                 item.get("champion_id") or item.get("name") or item.get("uuid")
-                for item in changes.get("added", []) if isinstance(item, dict)
+                for item in (changes.get("added") or []) if isinstance(item, dict)
             ],
             "removed": [
                 item.get("champion_id") or item.get("name") or item.get("uuid")
-                for item in changes.get("removed", []) if isinstance(item, dict)
+                for item in (changes.get("removed") or []) if isinstance(item, dict)
             ],
         },
         "action_validation": {
