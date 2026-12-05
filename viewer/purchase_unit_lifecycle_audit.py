@@ -166,7 +166,13 @@ def audit_purchase_unit_lifecycle(entries: Iterable[dict], player: str, report: 
         for uuid, unit in before_uuid.items():
             if unit["location"] not in {"bench", "board"}:
                 continue
-            if uuid not in after_uuid and uuid != sold_uuid_for_action:
+            if uuid not in after_uuid and uuid == sold_uuid_for_action:
+                unit_timeline.append({
+                    "step": entry.get("step"), "round": entry.get("round"),
+                    "event": "sold", "uuid": uuid, "champion": unit["champion"],
+                    "from": unit["location"], "identity_quality": "stable_uuid",
+                })
+            elif uuid not in after_uuid:
                 # A disappearance is only unexplained if no matching champion
                 # appears at a higher star; that can represent an upgrade merge.
                 merged = any(
