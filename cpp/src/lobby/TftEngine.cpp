@@ -3950,54 +3950,6 @@ struct TFTEngine::Impl {
                         }}
                     });
                 }
-                nlohmann::json action_candidate_inputs = nlohmann::json::array();
-                for (const auto& candidate : planner_input.action_candidates) {
-                    action_candidate_inputs.push_back({
-                        {"kind", static_cast<int>(candidate.kind)},
-                        {"champion_id", candidate.champion_id},
-                        {"candidate_id", candidate.candidate_id},
-                        {"source_unit_uuid", candidate.source_unit_uuid},
-                        {"source_sequence", candidate.source_sequence},
-                        {"shop_slot", candidate.shop_slot},
-                        {"source_slot", candidate.source_slot},
-                        {"target_board_slot", candidate.target_board_slot},
-                        {"source_is_bench", candidate.source_is_bench},
-                        {"gold_cost", candidate.gold_cost},
-                        {"direct_gold_cost", candidate.direct_gold_cost},
-                        {"lost_interest_cost", optional_evidence_value(
-                            candidate.lost_interest_evidence_available, candidate.lost_interest_cost)},
-                        {"opportunity_cost", optional_evidence_value(
-                            candidate.opportunity_cost_evidence_available, candidate.opportunity_cost)},
-                        {"opportunity_cost_evidence_available", candidate.opportunity_cost_evidence_available},
-                        {"opportunity_cost_source", candidate.opportunity_cost_source},
-                        {"opportunity_cost_forgone_candidate_id", candidate.opportunity_cost_forgone_candidate_id},
-                        {"opportunity_cost_horizon_rounds", candidate.opportunity_cost_horizon_rounds},
-                        {"opportunity_cost_uncertainty", candidate.opportunity_cost_uncertainty},
-                        {"expected_economy_cost", candidate.expected_economy_cost},
-                        {"expected_board_delta", candidate.expected_board_delta},
-                        {"composition_fit", candidate.composition_fit},
-                        {"upgrade_value", candidate.upgrade_value},
-                        {"available", candidate.available},
-                        {"evidence_reason", candidate.evidence_reason},
-                        {"evidence_source", candidate.evidence_source},
-                        {"evidence_horizon_rounds", candidate.evidence_horizon_rounds},
-                        {"evidence_uncertainty", candidate.evidence_uncertainty},
-                        {"marginal_economy_evidence_available", candidate.marginal_economy_evidence_available},
-                        {"marginal_gold_before", optional_evidence_value(
-                            candidate.marginal_economy_evidence_available, candidate.marginal_gold_before)},
-                        {"marginal_gold_after", optional_evidence_value(
-                            candidate.marginal_economy_evidence_available, candidate.marginal_gold_after)},
-                        {"marginal_interest_before", optional_evidence_value(
-                            candidate.marginal_economy_evidence_available, candidate.marginal_interest_before)},
-                        {"marginal_interest_after", optional_evidence_value(
-                            candidate.marginal_economy_evidence_available, candidate.marginal_interest_after)},
-                        {"marginal_interest_delta", optional_evidence_value(
-                            candidate.marginal_economy_evidence_available, candidate.marginal_interest_delta)},
-                        {"marginal_cost_source", candidate.marginal_cost_source},
-                        {"marginal_cost_horizon_rounds", candidate.marginal_cost_horizon_rounds},
-                        {"marginal_cost_uncertainty", candidate.marginal_cost_uncertainty}
-                    });
-                }
                 nlohmann::json planner_provenance = nlohmann::json::array();
                 for (const auto& item : evidence_context.provenance) {
                     planner_provenance.push_back({
@@ -4075,7 +4027,6 @@ struct TFTEngine::Impl {
                         }},
                         {"owned_units", owned_unit_inputs},
                         {"anchor_candidates", anchor_candidate_inputs},
-                        {"action_candidates", action_candidate_inputs}
                     }}
                 };
 
