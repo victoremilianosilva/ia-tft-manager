@@ -127,7 +127,7 @@ def test_behavior_report_marks_truncated_session_and_markdown_explains_evidence(
         "artifact_coverage_metrics": {"complete": False, "status": "incomplete"},
     })
     markdown = format_behavioral_report_markdown(result)
-    assert "não comprovado" in markdown
+    assert "não está comprovado" in markdown
     assert "Limitações e qualidade da evidência" in markdown
     assert "correlação; não prova causalidade" in markdown
     assert "baseline observacional" in markdown
