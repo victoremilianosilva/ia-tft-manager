@@ -240,16 +240,16 @@ if __name__ == "__main__":
 
 
 
-def test_viewer_audit_window_keeps_github_api_publication_disabled():
+def test_viewer_audit_window_uses_shared_pipeline_without_direct_publisher():
     from pathlib import Path
 
     source = (
         Path(__file__).resolve().parents[1] / "viewer" / "audit_window.py"
     ).read_text(encoding="utf-8")
+    assert "generate_complete_audit" in source
+    assert "Publicação pelo Viewer" in source
     assert "publish_viewer_session" not in source
     assert "AuditPublishThread" not in source
-    assert 'QPushButton("Envio ao GitHub desativado")' in source
-    assert "envio ao GitHub via API desativado" in source
 
 
 def test_publication_includes_verified_complete_nested_audit_documents():
