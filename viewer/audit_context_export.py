@@ -1,0 +1,265 @@
+"""Compact, bounded Markdown export for human/assistant review of a TFT audit."""
+from __future__ import annotations
+
+import json
+import re
+from collections import Counter, defaultdict
+from typing import Any
+
+MAX_PLAYER_MARKDOWN_BYTES = 64 * 1024
+MAX_DETAILED_DECISIONS = 96
+_DAMAGE_TOKENS = ("unit_damage", "damage_dealt", "damage_taken", "damage_share", "team_damage", "raw_damage", "final_damage", "combat_damage_events")
+_COST_TOKENS = ("cost", "gold", "interest", "opportunity", "spent", "recovered")
+
+
+def _dict(value: Any) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _items(value: Any) -> list:
+    if isinstance(value, (list, tuple)):
+        return list(value)
+    try:
+        return list(value) if value is not None and not isinstance(value, (str, bytes, dict)) else []
+    except (TypeError, RuntimeError):
+        return []
+
+
+def _cell(value: Any, limit: int = 180) -> str:
+    if value is None:
+        return "—"
+    if isinstance(value, (dict, list, tuple)):
+        value = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str)
+    text = str(value).replace("|", "\\|").replace("\r", " ").replace("\n", " ")
+    return text if len(text) <= limit else text[:limit - 1] + "…"
+
+
+def _player(value: Any) -> int | None:
+    match = re.search(r"(\d+)", str(value or ""))
+    return int(match.group(1)) if match else None
+
+
+def _round(value: Any) -> int | None:
+    parts = re.findall(r"\d+", str(value or ""))
+    return int(parts[0]) * 10 + (int(parts[1]) if len(parts) > 1 else 0) if parts else None
+
+
+def _collect(value: Any, tokens: tuple[str, ...], prefix: str = "", depth: int = 0, limit: int = 20) -> list[tuple[str, Any]]:
+    result: list[tuple[str, Any]] = []
+    if depth > 5:
+        return result
+    if isinstance(value, dict):
+        for key, item in value.items():
+            name = str(key)
+            path = f"{prefix}.{name}" if prefix else name
+            if any(token in name.casefold() for token in tokens):
+                if item is None or isinstance(item, (str, int, float, bool)):
+                    result.append((path, item))
+                elif isinstance(item, (list, tuple)) and len(item) <= 8:
+                    result.append((path, item))
+            if isinstance(item, dict) and len(result) < limit:
+                result.extend(_collect(item, tokens, path, depth + 1, limit - len(result)))
+            if len(result) >= limit:
+                break
+    elif isinstance(value, (list, tuple)):
+        for index, item in enumerate(value[:10]):
+            if isinstance(item, dict) and len(result) < limit:
+                result.extend(_collect(item, tokens, f"{prefix}[{index}]", depth + 1, limit - len(result)))
+            if len(result) >= limit:
+                break
+    return result[:limit]
+
+
+def _units(state: dict) -> list[dict]:
+    result = []
+    for location in ("board", "bench", "shop"):
+        slots = state.get(location) or []
+        if not isinstance(slots, list):
+            continue
+        flat = 0
+        for row_index, entry in enumerate(slots):
+            candidates = entry if isinstance(entry, list) else [entry]
+            for column, unit in enumerate(candidates):
+                if not isinstance(unit, dict) or unit.get("occupied") is False:
+                    flat += 1
+                    continue
+                name = unit.get("champion_id") or unit.get("apiName") or unit.get("name") or unit.get("unit_name")
+                if name:
+                    result.append({
+                        "location": location, "champion": name, "uuid": unit.get("uuid"),
+                        "star": unit.get("star"), "items": unit.get("items", unit.get("item_ids", unit.get("equipped_items"))),
+                        "position": unit.get("position", {"row": row_index, "column": column} if location == "board" else None),
+                        "damage": _collect(unit, _DAMAGE_TOKENS, limit=6),
+                    })
+                flat += 1
+    return result
+
+
+def _trace_index(report: dict) -> dict[tuple, dict]:
+    result = {}
+    trace = _dict(report.get("end_to_end_decision_trace"))
+    for record in _items(trace.get("records")):
+        if not isinstance(record, dict):
+            continue
+        identity = _dict(record.get("identity"))
+        player_id, round_id, sequence = identity.get("player_id"), identity.get("round"), identity.get("player_decision_sequence")
+        if player_id is not None and round_id is not None and sequence is not None:
+            result[(int(player_id), int(round_id), int(sequence))] = record
+    return result
+
+
+def _trace_for(decision: dict, index: dict[tuple, dict]) -> dict:
+    player_id = _player(decision.get("player"))
+    round_id = _round(decision.get("round"))
+    sequence = decision.get("player_decision_sequence")
+    if player_id is None or round_id is None or sequence is None:
+        return {}
+    for candidate in (player_id - 1, player_id):
+        found = index.get((candidate, round_id, int(sequence)))
+        if found:
+            return found
+    return {}
+
+
+def _priority(decision: dict, trace: dict) -> int:
+    action = str(decision.get("action_name") or "").upper()
+    score = 2 if any(token in action for token in ("BUY", "SELL", "REROLL", "XP", "MOVE")) else 0
+    econ = _dict(decision.get("economic_diagnostics"))
+    if any(float(econ.get(key) or 0) != 0 for key in ("potential_interest_delta", "gold_delta", "action_cost")):
+        score += 3
+    evaluator = _dict(trace.get("evaluator"))
+    if any(value in ("divergence", "stale") for value in _dict(evaluator.get("comparisons")).values()):
+        score += 5
+    changes = _dict(decision.get("unit_changes"))
+    if changes.get("added") or changes.get("removed"):
+        score += 3
+    if _collect(trace.get("composition_evidence"), ("damage", "damage_share"), limit=1):
+        score += 4
+    return score
+
+
+def _decision_lines(decision: dict, trace: dict) -> list[str]:
+    context = _dict(decision.get("decision_context"))
+    econ = _dict(decision.get("economic_diagnostics"))
+    rewards = _dict(decision.get("reward_components"))
+    evaluator = _dict(trace.get("evaluator"))
+    comparisons = _dict(evaluator.get("comparisons"))
+    identity = _dict(trace.get("identity"))
+    before, after = _dict(decision.get("state_before")), _dict(decision.get("state_after"))
+    before_units = _units(before or context)
+    after_units = _units(after)
+    lines = [
+        f"#### {decision.get('action_name') or 'AÇÃO'} · round {decision.get('round', '—')} · step {decision.get('step', '—')} · player_seq {decision.get('player_decision_sequence', '—')}",
+        "",
+        f"- Identidade: engine_match_id={_cell(decision.get('engine_match_id') or identity.get('engine_match_id'))}; decision_sequence={_cell(decision.get('decision_sequence') or identity.get('decision_sequence'))}; composition={_cell(decision.get('composition_id') or identity.get('composition_id'))}@{_cell(decision.get('composition_version') or identity.get('composition_version'))}.",
+        f"- Contexto pré-ação: HP={_cell(context.get('hp', before.get('hp')))}; nível={_cell(context.get('level', before.get('level')))}; XP={_cell(context.get('xp', before.get('xp')))}; ouro={_cell(context.get('gold', before.get('gold')))}; juros agora={_cell(context.get('interest_if_resolved_now', before.get('interest_if_resolved_now')))}; board_power={_cell(context.get('board_power', before.get('board_power')))}.",
+        f"- Estratégia: {_cell(decision.get('strategy') or context.get('strategy'))}; motivo={_cell(decision.get('strategy_reason') or context.get('strategy_reason'))}; direção/foco={_cell(context.get('composition_direction', before.get('comp_direction')))}/{_cell(context.get('composition_focus', before.get('comp_focus')))}.",
+        f"- Economia realizada: ouro {_cell(econ.get('gold_before', context.get('gold')))} → {_cell(econ.get('gold_after', after.get('gold')))}; custo={_cell(econ.get('action_cost'))}; Δ ouro={_cell(econ.get('gold_delta'))}; juros antes/depois={_cell(econ.get('interest_if_resolved_before'))}/{_cell(econ.get('interest_if_resolved_after'))}; Δ juros potencial={_cell(econ.get('potential_interest_delta'))}; reason={_cell(econ.get('reason_code'))}.",
+        f"- PPO × Evaluator: baseline={_cell(comparisons.get('baseline'))}; contextual={_cell(comparisons.get('contextual'))}; ações baseline/contextual={_cell(_dict(evaluator.get('baseline')).get('recommended_action'))}/{_cell(_dict(evaluator.get('contextual')).get('recommended_action'))}. Recomendação é diagnóstico independente, não alvo do PPO.",
+        f"- Rewards: ação={_cell(rewards.get('action'))}; combate={_cell(rewards.get('combat'))}; colocação={_cell(rewards.get('placement'))}; retornada={_cell(rewards.get('returned_reward', decision.get('reward')))}.",
+    ]
+    costs = _collect({"economic": econ, "evaluator": evaluator, "composition": decision.get("composition_diagnostics")}, _COST_TOKENS, limit=18)
+    if costs:
+        lines.append("- Campos de custo/oportunidade: " + "; ".join(f"{_cell(k)}={_cell(v, 100)}" for k, v in costs) + ".")
+    if before_units or after_units:
+        lines += ["", "| Estado | Local | Unidade | UUID | ★ | Itens | Posição | Dano/contribuição explícita |", "|---|---|---|---|---:|---|---|---|"]
+        for label, units in (("antes", before_units), ("depois", after_units)):
+            for unit in units[:14]:
+                damage = "; ".join(f"{k}={_cell(v, 70)}" for k, v in unit["damage"]) or "não registrado"
+                lines.append("| " + " | ".join(_cell(v, 100) for v in (
+                    label, unit["location"], unit["champion"], unit["uuid"], unit["star"],
+                    unit["items"], unit["position"], damage,
+                )) + " |")
+    damage = _collect({
+        "trace_before": _dict(_dict(trace.get("ppo")).get("state_before")),
+        "trace_after": _dict(_dict(trace.get("ppo")).get("state_after")),
+        "composition_evidence": trace.get("composition_evidence"),
+        "source_payload": decision.get("source_payload"),
+    }, _DAMAGE_TOKENS, limit=24)
+    if damage:
+        lines.append("- Evidência de combate/dano: " + "; ".join(f"{_cell(k)}={_cell(v, 120)}" for k, v in damage) + ".")
+    else:
+        lines.append("- Dano por unidade: não encontrado/correlacionado nesta decisão; attack_damage de catálogo não é dano efetivamente causado.")
+    delivery = _dict(trace.get("evaluator_evidence_delivery"))
+    if delivery:
+        domains = {k: _dict(v).get("status") for k, v in _dict(delivery.get("domains")).items()}
+        lines.append(f"- Contexto entregue ao Evaluator: {_cell(delivery.get('status'))}; domínios={_cell(domains, 260)}.")
+    lines.append("")
+    return lines
+
+
+def build_context_markdown_documents(report: dict) -> dict[str, str]:
+    """Create small Markdown handoff files without copying full JSON payloads."""
+    decisions = _items(report.get("decision_timeline"))
+    trace_index = _trace_index(report)
+    grouped: dict[str, list[tuple[dict, dict]]] = defaultdict(list)
+    for decision in decisions:
+        if isinstance(decision, dict):
+            player = str(decision.get("player") or "unknown")
+            grouped[player].append((decision, _trace_for(decision, trace_index)))
+
+    docs: dict[str, str] = {}
+    index = [
+        "# Pacote compacto de contexto para auditoria externa", "",
+        "Derivado em memória dos dados estruturados. Não copia payloads JSON integrais, máscaras completas ou arrays brutos.", "",
+        f"- Decisões estruturadas: **{len(decisions)}**.",
+        f"- Jogadores com decisões: **{len(grouped)}**.",
+        "- Limite de cada arquivo por jogador: 64 KiB.",
+        "- Dados ausentes permanecem ausentes; não são convertidos em zero.",
+        "- Evaluator é referência independente para diagnóstico, nunca alvo de imitação do PPO.", "",
+        "## Cobertura da trilha", "",
+    ]
+    trace_metrics = _dict(report.get("end_to_end_decision_trace_metrics"))
+    index.append(f"- Trilha PPO→evidência→resultado: {_cell(trace_metrics.get('decision_count', 0))}; status={_cell(trace_metrics.get('status_counts'), 500)}.")
+    index.append(f"- Cobertura de domínios: {_cell(trace_metrics.get('evidence_domain_counts'), 500)}.")
+    for key in ("action_evaluator_decision_metrics", "economic_controller_decision_metrics", "strategic_planner_decision_metrics", "integrated_audit_metrics"):
+        metrics = _dict(report.get(key))
+        if metrics:
+            index.append(f"- {key}: {_cell(metrics, 600)}.")
+    index += ["", "## Arquivos por jogador", ""]
+
+    for player, records in sorted(grouped.items(), key=lambda item: (_player(item[0]) or 999, item[0])):
+        action_counts = Counter(str(pair[0].get("action_name") or "UNKNOWN") for pair in records)
+        filename = f"audit_contexto_player_{_player(player) or 'unknown'}.md"
+        ranked = sorted(records, key=lambda pair: (_priority(pair[0], pair[1]), _round(pair[0].get("round")) or 0, int(pair[0].get("step") or 0)), reverse=True)
+        selected = ranked[:MAX_DETAILED_DECISIONS]
+        selected.sort(key=lambda pair: (_round(pair[0].get("round")) or 0, int(pair[0].get("step") or 0)))
+        body = [
+            f"# Contexto de decisões — {player}", "",
+            f"- Decisões registradas: **{len(records)}**.",
+            f"- Ações: {_cell(dict(action_counts), 500)}.",
+            f"- Limite de decisões detalhadas: **{MAX_DETAILED_DECISIONS}**.", "",
+            "## Evidências por decisão", "",
+        ]
+        included = 0
+        for decision, trace in selected:
+            block = _decision_lines(decision, trace)
+            candidate = "\n".join(body + block)
+            if len(candidate.encode("utf-8")) > MAX_PLAYER_MARKDOWN_BYTES - 1000:
+                break
+            body.extend(block)
+            included += 1
+        omitted = max(0, len(records) - included)
+        body += [
+            "## Limitações", "",
+            f"- Decisões não detalhadas por limite/prioridade: **{omitted}**.",
+            "- Unidades refletem somente snapshots antes/depois; reserva no banco não é força ativa.",
+            "- Dano é incluído apenas quando existe métrica/evento explícito vinculado à unidade.",
+            "- Relação com resultados posteriores é temporal/correlacional, não causalidade isolada.", "",
+        ]
+        rendered = "\n".join(body)
+        encoded = rendered.encode("utf-8")
+        if len(encoded) > MAX_PLAYER_MARKDOWN_BYTES:
+            rendered = encoded[:MAX_PLAYER_MARKDOWN_BYTES].decode("utf-8", errors="ignore")
+        docs[filename] = rendered
+        index.append(f"- [{player}]({filename}) — {len(records)} decisões; {included} detalhadas; {omitted} omitidas; ações={_cell(dict(action_counts), 260)}.")
+
+    index += [
+        "", "## Como interpretar", "",
+        "- Custo direto, juros observados e custo de oportunidade estimado são campos distintos.",
+        "- Divergência PPO/Evaluator não prova erro; não pressupõe que a recomendação seria melhor.",
+        "- Ausência de dano por unidade não significa dano zero.",
+        "- Consulte também audit_contexto_ia.md, audit_action_evaluator_por_decisao.md, audit_economia.md, audit_sessao_integrado.md e audit_trilha_decisao_ppo.md.", "",
+    ]
+    docs["audit_contexto_compacto_index.md"] = "\n".join(index)
+    return docs
