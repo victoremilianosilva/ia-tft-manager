@@ -90,6 +90,18 @@ def _detect_source_revision() -> str:
     return revision if re.fullmatch(r"[a-f0-9]{40,64}", revision) else "unknown"
 
 
+def _is_utf8(path: Path) -> bool:
+    decoder = codecs.getincrementaldecoder("utf-8")("strict")
+    try:
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                decoder.decode(chunk)
+            decoder.decode(b"", final=True)
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
 def _iter_source_parts(path: Path, encoding: str):
     """Yield (original bytes, GitHub-readable UTF-8 text bytes)."""
     # Keep every file up to the threshold in one Git blob. Larger files are
@@ -226,10 +238,9 @@ def _read_session_files(root: Path) -> list[tuple[str, Path, str, int]]:
         if path.name.endswith((".tmp", ".temp")):
             raise ValueError(f"Arquivo temporário impede publicação íntegra: {relative}")
         size = path.stat().st_size
-        encoding = "utf-8" if path.suffix.lower() in {
-            ".json", ".jsonl", ".md", ".html", ".txt", ".tft",
-            ".csv", ".log", ".yaml", ".yml", ".toml", ".xml", ".svg",
-        } else "base64"
+        # One bounded UTF-8 scan is retained to preserve exact text/binary
+        # classification. The expensive content SHA-256 passes are gone.
+        encoding = "utf-8" if _is_utf8(path) else "base64"
         files.append((relative, path, encoding, size))
 
     if "viewer_artifacts.manifest.json" not in {item[0] for item in files}:
