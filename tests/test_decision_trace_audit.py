@@ -181,3 +181,22 @@ def test_trace_does_not_attach_ambiguous_action_or_downstream_outcome():
     assert trace["ppo"]["state_before"] is None
     assert trace["status"]["outcome"] == "identity_unavailable"
     assert trace["outcomes"] == []
+
+def test_trace_classifies_stale_and_out_of_window_exact_composition_snapshots():
+    stale = {
+        "engine_match_id": 42, "player_id": 0, "round": 3,
+        "sequence": 101, "composition_id": "comp-a", "composition_version": 2,
+        "stale": True,
+    }
+    stale_audit = build_end_to_end_decision_trace(
+        {"records": [_evaluator_record()]}, [_action()], [stale], [],
+        decision_context_records=[_context()], match_id="session-a",
+    )
+    assert stale_audit["records"][0]["status"]["composition"] == "stale"
+
+    outside = dict(stale, stale=False, timestamp_unix_ms=1794398460000)
+    outside_audit = build_end_to_end_decision_trace(
+        {"records": [_evaluator_record()]}, [_action()], [outside], [],
+        decision_context_records=[_context()], match_id="session-a",
+    )
+    assert outside_audit["records"][0]["status"]["composition"] == "out_of_window"
