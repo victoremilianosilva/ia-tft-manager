@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import traceback
 import uuid
@@ -100,6 +101,7 @@ class _GenerationTrace:
         self.events: list[dict] = []
         self.phase = "initializing"
         self.evidence: dict = {}
+        self._last_progress_signature = None
         self._record("started", "Geração da auditoria iniciada.")
 
     def _record(self, status: str, message: str, **details) -> None:
@@ -139,6 +141,52 @@ class _GenerationTrace:
             "status": state.get("status", "running"),
             "phase": self.phase,
         })
+
+    def update_audit_progress(self, telemetry: dict, notify: Callable[[str], None]) -> None:
+        stages = telemetry.get("stages", []) if isinstance(telemetry, dict) else []
+        running = [
+            stage for stage in stages
+            if isinstance(stage, dict) and stage.get("status") == "running"
+        ]
+        if running:
+            stage = running[-1]
+            name = str(stage.get("name") or "<etapa sem nome>")
+            processed = int(stage.get("progress_records", 0) or 0)
+            signature = (name, "running", processed)
+            if signature == self._last_progress_signature:
+                return
+            self._last_progress_signature = signature
+            self._record(
+                "progress",
+                f"Etapa de auditoria em execução: {name}.",
+                current_stage=name,
+                records_processed=processed,
+                input_file_count=stage.get("input_file_count"),
+                input_bytes=stage.get("input_bytes"),
+                duration_seconds=stage.get("duration_seconds"),
+            )
+            notify(f"Auditoria em andamento: {name} · {processed} registros processados.")
+            return
+        completed = [
+            stage for stage in stages
+            if isinstance(stage, dict) and stage.get("status") == "completed"
+        ]
+        if completed:
+            last = completed[-1]
+            signature = (str(last.get("name")), "completed", len(completed))
+            if signature != self._last_progress_signature:
+                self._last_progress_signature = signature
+                self._record(
+                    "progress",
+                    f"Etapa concluída: {last.get('name', '<etapa sem nome>')}.",
+                    completed_stage_count=len(completed),
+                    last_stage=last.get("name"),
+                    duration_seconds=last.get("duration_seconds"),
+                )
+                notify(
+                    f"Auditoria: {len(completed)} etapas concluídas; "
+                    f"última: {last.get('name', '<etapa sem nome>')}."
+                )
 
     def attach_process_evidence(
         self,
@@ -275,6 +323,58 @@ def _execution_failure_reason(
     return "Auditoria não confirmou conclusão integral."
 
 
+def _run_audit_subprocess(
+    command: list[str],
+    *,
+    cwd: Path,
+    telemetry_path: Path,
+    trace: _GenerationTrace,
+    notify: Callable[[str], None],
+):
+    """Drain subprocess pipes concurrently while polling durable stage telemetry."""
+    process = subprocess.Popen(
+        command,
+        cwd=cwd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    result: dict[str, str | BaseException] = {}
+
+    def _communicate() -> None:
+        try:
+            stdout, stderr = process.communicate()
+            result["stdout"] = stdout or ""
+            result["stderr"] = stderr or ""
+        except BaseException as exc:
+            result["error"] = exc
+
+    reader = threading.Thread(target=_communicate, name="viewer-audit-output-reader")
+    reader.start()
+    while reader.is_alive():
+        telemetry = _read_json_if_valid(telemetry_path)
+        if telemetry is not None:
+            trace.update_audit_progress(telemetry, notify)
+        reader.join(timeout=0.5)
+    reader.join()
+    if "error" in result:
+        raise RuntimeError(f"Falha ao coletar stdout/stderr do auditor: {result['error']}") from result["error"]
+    final_telemetry = _read_json_if_valid(telemetry_path)
+    if final_telemetry is not None:
+        trace.update_audit_progress(final_telemetry, notify)
+    return type(
+        "AuditProcessResult",
+        (),
+        {
+            "returncode": process.returncode,
+            "stdout": str(result.get("stdout", "")),
+            "stderr": str(result.get("stderr", "")),
+        },
+    )()
+
+
 def generate_complete_audit(
     session_dir: str | Path,
     *,
@@ -312,17 +412,16 @@ def generate_complete_audit(
                     working_directory=str(ROOT),
                     internal_output=str(internal_dir),
                 )
-                completed = subprocess.run(
-                    command,
-                    cwd=ROOT,
-                    capture_output=True,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                )
                 report_source = internal_dir / "audit_report.json"
                 status_source = internal_dir / "audit_execution_status.json"
                 telemetry_source = internal_dir / "audit_resource_metrics.json"
+                completed = _run_audit_subprocess(
+                    command,
+                    cwd=ROOT,
+                    telemetry_path=telemetry_source,
+                    trace=trace,
+                    notify=notify,
+                )
                 report = _read_json_if_valid(report_source)
                 execution_status = _read_json_if_valid(status_source)
                 telemetry = _read_json_if_valid(telemetry_source)
