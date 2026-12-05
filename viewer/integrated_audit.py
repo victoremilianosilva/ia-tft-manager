@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from contextlib import closing
 from datetime import datetime
 from typing import Any, Iterable
 import hashlib
@@ -438,9 +439,14 @@ class _IntegratedCorrelationCheckpoint:
             for key, connection in (
                 ("groups", groups_connection), ("sequences", sequence_connection)
             ):
-                with sqlite3.connect(str(temporary_files[key])) as destination:
+                # sqlite3.Connection's context manager commits/rolls back but
+                # does not close the handle. Windows refuses os.replace() while
+                # the destination database is still open, so close it explicitly
+                # before publishing the immutable checkpoint snapshot.
+                with closing(sqlite3.connect(str(temporary_files[key]))) as destination:
                     connection.commit()
                     connection.backup(destination)
+                    destination.commit()
             self._atomic_json(temporary_files["state"], state)
             for key in ("groups", "sequences", "state"):
                 os.replace(temporary_files[key], files[key])

@@ -1262,3 +1262,67 @@ def test_integrated_correlation_resumes_after_completed_decision_stream(tmp_path
     assert resumed["evaluator_comparison_count"] == uninterrupted["evaluator_comparison_count"]
     resumed["groups"].close()
     uninterrupted["groups"].close()
+
+
+def test_integrated_checkpoint_closes_sqlite_snapshot_handles_before_publish(tmp_path, monkeypatch):
+    import sqlite3
+
+    import viewer.integrated_audit as integrated_module
+    from viewer.integrated_audit import _IntegratedCorrelationCheckpoint
+
+    source = tmp_path / "correlation-input.json"
+    source.write_text('{"version":1}', encoding="utf-8")
+    checkpoint = _IntegratedCorrelationCheckpoint(
+        tmp_path / "checkpoints", [source]
+    )
+
+    groups = sqlite3.connect(":memory:")
+    groups.execute(
+        "CREATE TABLE groups (group_key TEXT PRIMARY KEY, player_id INTEGER, "
+        "round_number INTEGER, payload TEXT)"
+    )
+    groups.execute(
+        "INSERT INTO groups VALUES ('[42,0,3]', 0, 3, '{\"player_id\":0}')"
+    )
+    sequences = sqlite3.connect(":memory:")
+    sequences.execute(
+        "CREATE TABLE global_sequences (match_id TEXT, sequence INTEGER)"
+    )
+    sequences.execute(
+        "CREATE TABLE seen_payloads (namespace TEXT, match_id TEXT, player_id INTEGER, "
+        "sequence INTEGER, digest TEXT)"
+    )
+
+    real_connect = sqlite3.connect
+    opened_destinations = []
+
+    class TrackingConnection(sqlite3.Connection):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.was_closed = False
+
+        def close(self):
+            self.was_closed = True
+            return super().close()
+
+    def tracked_connect(*args, **kwargs):
+        kwargs["factory"] = TrackingConnection
+        connection = real_connect(*args, **kwargs)
+        opened_destinations.append(connection)
+        return connection
+
+    monkeypatch.setattr(integrated_module.sqlite3, "connect", tracked_connect)
+    checkpoint.save(
+        groups,
+        sequences,
+        {"match_id": "match-a", "processed_records": 1},
+        phase_next="composition",
+    )
+
+    assert len(opened_destinations) == 2
+    assert all(connection.was_closed for connection in opened_destinations)
+    assert checkpoint.manifest_path.is_file()
+    assert not list(checkpoint.root.glob(".*.tmp"))
+
+    groups.close()
+    sequences.close()
