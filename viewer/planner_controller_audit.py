@@ -165,6 +165,14 @@ def _policy_delivery(trace: dict, composition: dict) -> dict:
             "opportunity_cost_available": numeric[offset + 44],
         })
     occupied = [item for item in entity_rows if item["champion_id"] is not None]
+    global_flags = {
+        "active_composition_valid": numeric[17],
+        "direction_valid": numeric[18],
+        "pivot_candidate_valid": numeric[19],
+        "opportunity_cost_available": numeric[20],
+        "planner_outputs_valid": numeric[52],
+        "strategic_refresh_failed": numeric[53],
+    }
     unit_features = {
         "occupied_entity_count": len(occupied),
         "priority_count": sum(item["priority"] > 0 for item in occupied),
@@ -190,6 +198,7 @@ def _policy_delivery(trace: dict, composition: dict) -> dict:
         "numeric_dimension": len(numeric),
         "entity_slot_count": len(row["champion_ids"]),
         "global_fields": delivered,
+        "global_flags": global_flags,
         "unit_features": unit_features,
         "recommendations_excluded": recommendations_excluded,
         "not_delivered_fields": [
@@ -384,6 +393,38 @@ def build_planner_controller_coverage_audit(
             persistence["status"] = "parse_errors_present_record_unattributed"
         for stage in (planner_stage, controller_stage):
             stage.update(persistence)
+        planner_stage["available"] = planner.get("status") == "available"
+        controller_stage["available"] = controller.get("status") == "available"
+        planner_stage["quality"] = planner.get("evidence_quality")
+        planner_stage["reason"] = planner.get("evidence_reason") or planner_stage.get("reason")
+        controller_evidence_meta = _mapping(_mapping(controller.get("diagnostic_evidence")).get("metadata"))
+        controller_stage["quality"] = controller.get("posture_quality") or controller_evidence_meta.get("quality_name")
+        controller_stage["reason"] = controller.get("posture_reason") or controller_stage.get("reason")
+        bridge_recommended = _mapping(bridge.get("recommended"))
+        planner_stage["consumed_by_context_bridge"] = bool(bridge and (bridge.get("derived") or bridge_recommended))
+        controller_stage["consumed_by_context_bridge"] = bool(
+            bridge_recommended.get("economic_posture") or bridge_recommended.get("economic_confidence")
+        )
+        matched_carrier = policy_delivery.get("carrier_status") == "matched"
+        planner_features = _mapping(policy_delivery.get("unit_features"))
+        planner_stage["consumed_by_ppo"] = (
+            bool(matched_carrier and (
+                _mapping(policy_delivery.get("global_flags")).get("planner_outputs_valid", 0) > 0
+                or planner_features.get("priority_count", 0) > 0
+                or planner_features.get("lineup_selected_count", 0) > 0
+                or planner_features.get("opportunity_cost_available_count", 0) > 0
+            )) if matched_carrier else None
+        )
+        delivered_economy = [
+            _mapping(policy_delivery.get("global_fields")).get(name, {}).get("status")
+            for name in ("gold", "level", "xp", "win_streak", "loss_streak", "interest_if_resolved_now")
+        ]
+        controller_stage["consumed_by_ppo"] = (
+            any(status == "delivered_and_value_matched" for status in delivered_economy)
+            if matched_carrier else None
+        )
+        for stage in (planner_stage, controller_stage):
+            stage["consumed"] = bool(stage.get("consumed_by_context_bridge") or stage.get("consumed_by_ppo"))
         planner_stage["quality"] = planner.get("evidence_quality")
         planner_stage["reason"] = planner.get("evidence_reason") or planner_stage.get("reason")
         controller_evidence_meta = _mapping(_mapping(controller.get("diagnostic_evidence")).get("metadata"))
@@ -418,7 +459,7 @@ def build_planner_controller_coverage_audit(
             ("strategic_planner", planner_stage),
             ("economic_controller", controller_stage),
         ):
-            for field in ("invoked", "emitted", "persisted", "parsed"):
+            for field in ("invoked", "emitted", "persisted", "parsed", "consumed", "available"):
                 lifecycle_counts[producer][field + ":" + str(stage.get(field))] += 1
         delivery_counts[policy_delivery.get("carrier_status", "unknown")] += 1
         for field, details in _mapping(policy_delivery.get("global_fields")).items():
