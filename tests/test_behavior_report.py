@@ -44,7 +44,7 @@ def test_behavior_report_explains_multiple_players_and_links_findings():
         "session_metadata": {
             "match_id": "match-a",
             "termination_status": "completed",
-            "termination_reason": "all_but_one_eliminated",
+            "termination_reason": "engine_finished",
             "last_round": "6-1",
             "last_step": 900,
         },
@@ -90,6 +90,7 @@ def test_behavior_report_explains_multiple_players_and_links_findings():
     assert player["findings"][0]["source_reference"]["source_file"] == "player_1_log.json"
     assert player["findings_truncated_count"] == 0
     assert result["summary"]["players"] == 2
+    assert "Sessão" not in result["players"]
     assert player["round_outcomes"][0]["relationship"] == "correlation_only_not_causality"
     assert result["summary"]["evaluator"]["matched_actions"] == 2
     assert "target de treinamento" in result["summary"]["evaluator"]["interpretation"]
