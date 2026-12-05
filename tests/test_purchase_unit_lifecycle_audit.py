@@ -113,3 +113,20 @@ def test_missing_snapshot_is_inconclusive_not_zero():
     }])
     assert result["transactions"][0]["status"] == "inconclusive"
     assert result["transactions"][0]["economic_reconciliation"] == "unavailable"
+
+
+def test_explicit_engine_rollback_is_not_counted_as_completed_purchase():
+    offer = unit(uuid="shop-offer", cost=2)
+    event = {"event_type": "purchase_rollback", "reason": "inventory_rejected"}
+    item = entry(
+        1, [0, 0, 0, 0, 0, 0],
+        state(10, shop=[offer]), state(10, shop=[offer]),
+    )
+    item["payload"]["engine_events"] = [event]
+    result = audit([item])
+    transaction = result["transactions"][0]
+    assert transaction["status"] == "rolled_back"
+    assert transaction["executed"] is False
+    assert transaction["economic_reconciliation"] == "rolled_back_no_net_charge"
+    assert result["transaction_counts"]["buy_rolled_back"] == 1
+    assert result["transaction_counts"].get("buy_executed", 0) == 0
