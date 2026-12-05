@@ -49,6 +49,51 @@ def add_issue(report: dict, severity: str, code: str, player: str, rnd: str,
     })
 
 
+def deduplicate_issues_disk_backed(issues, progress_callback=None):
+    """Deduplicate findings on disk while preserving first-seen order and exact counts."""
+    try:
+        from viewer.partitioned_artifacts import DiskBackedJsonEntries
+    except ImportError:
+        from partitioned_artifacts import DiskBackedJsonEntries
+    unique = DiskBackedJsonEntries()
+    connection = sqlite3.connect("")
+    connection.execute(
+        "CREATE TABLE issue_identity (identity_key TEXT PRIMARY KEY) WITHOUT ROWID"
+    )
+    summary: Counter[str] = Counter()
+    processed = 0
+    try:
+        for item in issues:
+            processed += 1
+            key = (
+                item["severity"], item["code"], item["player"],
+                item["round"], item["step"], item["message"],
+            )
+            encoded_key = json.dumps(
+                key, ensure_ascii=False, separators=(",", ":"), default=str
+            )
+            inserted = connection.execute(
+                "INSERT OR IGNORE INTO issue_identity(identity_key) VALUES (?)",
+                (encoded_key,),
+            ).rowcount
+            if inserted:
+                unique.append(item)
+                summary[item["severity"]] += 1
+            if callable(progress_callback) and (
+                processed % 256 == 0
+            ):
+                progress_callback(processed)
+        connection.commit()
+    except BaseException:
+        unique.close()
+        raise
+    finally:
+        connection.close()
+    if callable(progress_callback):
+        progress_callback(processed)
+    return unique, dict(summary), processed
+
+
 def get_round(entry: dict) -> str:
     if entry.get("stage") is not None and entry.get("round_in_stage") is not None:
         return f"{entry['stage']}-{entry['round_in_stage']}"
@@ -3470,31 +3515,17 @@ def _run_main() -> int:
         checkpoint_report = dict(report)
         checkpoint_report["players_seen"] = sorted(report.get("players_seen", set()))
         checkpoint_store.save_json(player_checkpoint_stage, player_input_paths, checkpoint_report)
-    unique_issues = DiskBackedJsonEntries()
-    issue_keys = sqlite3.connect("")
-    issue_keys.execute(
-        "CREATE TABLE issue_identity (identity_key TEXT PRIMARY KEY) WITHOUT ROWID"
-    )
-    issue_summary: Counter[str] = Counter()
-    for item in report["issues"]:
-        key = (
-            item["severity"], item["code"], item["player"],
-            item["round"], item["step"], item["message"],
+    with resource_monitor.measure("issue_deduplication") as issue_stage:
+        unique_issues, issue_summary, issue_records_processed = deduplicate_issues_disk_backed(
+            report["issues"],
+            progress_callback=lambda count: resource_monitor.progress(issue_stage, count),
         )
-        encoded_key = json.dumps(key, ensure_ascii=False, separators=(",", ":"), default=str)
-        inserted = issue_keys.execute(
-            "INSERT OR IGNORE INTO issue_identity(identity_key) VALUES (?)",
-            (encoded_key,),
-        ).rowcount
-        if inserted:
-            unique_issues.append(item)
-            issue_summary[item["severity"]] += 1
-    issue_keys.close()
+        issue_stage["records_processed"] = issue_records_processed
     report["issues"].close()
     report["issues"] = unique_issues
     report["decision_timeline"].sort_decisions()
     report["players_seen"] = sorted(report["players_seen"], key=lambda x: int(x) if x.isdigit() else 9999)
-    report["summary"] = dict(issue_summary)
+    report["summary"] = issue_summary
     out_dir = args.out_dir or default_out
     markdown_dir = args.markdown_dir or out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
