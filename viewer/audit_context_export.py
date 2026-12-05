@@ -61,6 +61,8 @@ def _collect(value: Any, tokens: tuple[str, ...], prefix: str = "", depth: int =
                     result.append((path, item))
             if isinstance(item, dict) and len(result) < limit:
                 result.extend(_collect(item, tokens, path, depth + 1, limit - len(result)))
+            elif isinstance(item, (list, tuple)) and len(item) <= 16 and len(result) < limit:
+                result.extend(_collect(item, tokens, path, depth + 1, limit - len(result)))
             if len(result) >= limit:
                 break
     elif isinstance(value, (list, tuple)):
@@ -168,6 +170,19 @@ def _decision_lines(decision: dict, trace: dict) -> list[str]:
         f"- PPO × Evaluator: baseline={_cell(comparisons.get('baseline'))}; contextual={_cell(comparisons.get('contextual'))}; ações baseline/contextual={_cell(_dict(evaluator.get('baseline')).get('recommended_action'))}/{_cell(_dict(evaluator.get('contextual')).get('recommended_action'))}. Recomendação é diagnóstico independente, não alvo do PPO.",
         f"- Rewards: ação={_cell(rewards.get('action'))}; combate={_cell(rewards.get('combat'))}; colocação={_cell(rewards.get('placement'))}; retornada={_cell(rewards.get('returned_reward', decision.get('reward')))}.",
     ]
+    changes = _dict(decision.get("unit_changes"))
+    added = [f"{_dict(unit).get('champion_id') or _dict(unit).get('name') or _dict(unit).get('uuid')}" for unit in changes.get("added", [])]
+    removed = [f"{_dict(unit).get('champion_id') or _dict(unit).get('name') or _dict(unit).get('uuid')}" for unit in changes.get("removed", [])]
+    lines.append(f"- Mudanças de unidade por identidade: adicionadas={_cell(added)}; removidas={_cell(removed)}.")
+    item_audit = _dict(decision.get("item_audit"))
+    item_decision = _dict(item_audit.get("decision"))
+    if item_audit:
+        lines.append(
+            f"- Itens: operação={_cell(item_decision.get('operation'))}; selecionado={_cell(item_decision.get('selected_id'))}; "
+            f"alvo={_cell(item_decision.get('target'))}; fit={_cell(item_decision.get('item_fit'))}; "
+            f"força estimada={_cell(item_decision.get('estimated_immediate_strength'))}; "
+            f"reward atribuição={_cell(item_decision.get('assignment_reward'))}."
+        )
     costs = _collect({"economic": econ, "evaluator": evaluator, "composition": decision.get("composition_diagnostics")}, _COST_TOKENS, limit=18)
     if costs:
         lines.append("- Campos de custo/oportunidade: " + "; ".join(f"{_cell(k)}={_cell(v, 100)}" for k, v in costs) + ".")
