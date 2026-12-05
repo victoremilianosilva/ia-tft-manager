@@ -128,24 +128,39 @@ def _policy_delivery(trace: dict, composition: dict) -> dict:
 
     numeric = row["numeric"]
     bridge = _mapping(composition.get("context_bridge"))
+    controller_input = _mapping(_mapping(composition.get("economic_controller_decision")).get("input"))
+    planner_input = _mapping(_mapping(composition.get("strategic_planner_decision")).get("input_context")).get("planner_context")
+    planner_input = _mapping(planner_input)
     delivered = {}
     for name, (index, factor, group) in _GLOBAL_FIELDS.items():
-        bridge_value = _value(_mapping(bridge.get(group)).get(name))
-        if bridge_value is None:
-            status, matches = "carrier_field_present_reference_unavailable", None
+        reference_value = _value(_mapping(bridge.get(group)).get(name))
+        reference_source = "context_bridge" if reference_value is not None else None
+        if reference_value is None and name in controller_input:
+            reference_value = controller_input.get(name)
+            reference_source = "economic_controller_input"
+        if reference_value is None and name in planner_input:
+            reference_value = planner_input.get(name)
+            reference_source = "strategic_planner_input"
+        if reference_value is None:
+            availability = _mapping(controller_input.get("evidence_availability")).get(name)
+            status = "source_unavailable" if availability is False else "carrier_field_present_reference_unavailable"
+            matches = None
         else:
             try:
-                matches = isclose(float(numeric[index]) * factor, float(bridge_value), rel_tol=1e-5, abs_tol=1e-4)
+                matches = isclose(float(numeric[index]) * factor, float(reference_value), rel_tol=1e-5, abs_tol=1e-4)
                 status = "delivered_and_value_matched" if matches else "delivered_value_mismatch"
             except (TypeError, ValueError):
                 matches, status = False, "delivered_value_unverifiable"
         delivered[name] = {
             "status": status,
             "semantic_index": index,
-            "bridge_value": bridge_value,
+            "reference_value": reference_value,
+            "reference_source": reference_source,
             "semantic_value_normalized": numeric[index],
             "decoded_value": float(numeric[index]) * factor,
-            "matches_bridge": matches,
+            "matches_reference": matches,
+            "bridge_value": reference_value if reference_source == "context_bridge" else None,
+            "matches_bridge": matches if reference_source == "context_bridge" else None,
         }
 
     entity_rows = []
