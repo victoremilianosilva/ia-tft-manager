@@ -2250,6 +2250,7 @@ def audit_text(path: Path, report: dict, max_actions: int | None = None) -> None
             current_event["conformity_candidate"] = "FAST8_REROLL_REVIEW"
         elif current_event["strategy"] == "SLOWROLL" and current_event["action"] == "BUY_XP":
             current_event["conformity_candidate"] = "SLOWROLL_BUY_XP_REVIEW"
+        metrics["timeline"].replace(-1, current_event)
 
     for action in metrics["timeline"]:
         if action["strategy"] == "STABILIZE" and action["action"] == "PASS" and action.get("gold_after") is not None and action["gold_after"] >= 10:
