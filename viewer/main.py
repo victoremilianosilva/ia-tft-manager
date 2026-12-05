@@ -370,7 +370,9 @@ class AuditPublishThread(QThread):
             from viewer.audit_publication import publish_viewer_session
 
             audit_result = generate_complete_audit(
-                self.session_dir, progress=self.progress.emit
+                self.session_dir,
+                progress=self.progress.emit,
+                require_complete_audit=True,
             )
             write_session_artifact_manifest(self.session_dir)
             self.progress.emit(
