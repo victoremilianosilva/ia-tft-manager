@@ -65,7 +65,7 @@ def test_sell_reconciles_observed_proceeds_and_unit_disappearance():
     transaction = result["transactions"][0]
     assert transaction["status"] == "executed"
     assert transaction["economic_reconciliation"] == "observed_proceeds"
-    assert any(item["event"] == "disappeared" for item in result["unit_timeline"])
+    assert any(item["event"] == "sold" for item in result["unit_timeline"])
 
 
 def test_move_and_star_upgrade_are_traced_by_stable_uuid():
