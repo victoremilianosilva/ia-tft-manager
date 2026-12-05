@@ -185,3 +185,19 @@ def test_legitimate_single_pivot_is_not_flagged_as_persistent_loop():
         event(2, "HOLD", state(direction=directions[1]), state(direction=directions[2])),
     ]
     assert "COMPOSITION_PIVOT_WITHOUT_GAIN" not in codes(audit(entries))
+
+
+def test_severity_uses_frequency_duration_realized_cost_and_confidence():
+    expensive = state(gold=20)
+    entries = []
+    current = expensive
+    for step in range(1, 4):
+        following = state(gold=20 - step * 5)
+        entries.append(event(step, "REROLL", current, following))
+        current = following
+    metrics = audit(entries)
+    alert = next(x for x in metrics["alerts"] if x["code"] == "REROLL_WITHOUT_BOARD_PROGRESS")
+    assert alert["severity"] == "HIGH"
+    assert alert["severity_factors"]["frequency"] == 3
+    assert alert["severity_factors"]["realized_cost"] == 15
+    assert alert["severity_factors"]["confidence"] == "medium"
