@@ -142,6 +142,30 @@ def _metric_summary(values: list[float]) -> dict:
     }
 
 
+def _compact_evidence(value: Any) -> Any:
+    if isinstance(value, dict):
+        compact = {}
+        for key, item in value.items():
+            if isinstance(item, (str, int, float, bool)) or item is None:
+                compact[str(key)] = item
+            elif isinstance(item, list):
+                compact[str(key)] = [
+                    entry for entry in item[:8]
+                    if isinstance(entry, (str, int, float, bool)) or entry is None
+                ]
+            elif isinstance(item, dict):
+                compact[str(key)] = {"field_count": len(item)}
+            if len(compact) >= 10:
+                break
+        return compact
+    if isinstance(value, list):
+        return [
+            entry for entry in value[:8]
+            if isinstance(entry, (str, int, float, bool)) or entry is None
+        ]
+    return value if isinstance(value, (str, int, float, bool)) or value is None else None
+
+
 def _player_summary(player: str, decisions: list[dict], issues: list[dict],
                     outcomes: list[dict], *, max_examples: int) -> dict:
     action_counts: Counter[str] = Counter()
@@ -230,6 +254,19 @@ def _player_summary(player: str, decisions: list[dict], issues: list[dict],
         "issues_by_severity": dict(sorted(Counter(
             str(item.get("severity") or "UNKNOWN") for item in issues
         ).items())),
+        "findings": [
+            {
+                "severity": item.get("severity") or "UNKNOWN",
+                "code": item.get("code") or "UNCLASSIFIED",
+                "round": item.get("round"),
+                "step": item.get("step"),
+                "message": str(item.get("message") or "")[:500],
+                "classification": item.get("classification") or "unclassified",
+                "confidence": item.get("confidence"),
+                "evidence": _compact_evidence(item.get("evidence")),
+            }
+            for item in list(issues)[:12]
+        ],
         "representative_decisions": selected,
         "round_outcomes": outcome_rows[-max_examples:],
     }
@@ -249,10 +286,14 @@ def build_behavioral_report(report: dict, *, max_examples_per_player: int = 8) -
             by_player_decisions[_player(decision.get("player"))].append(decision)
     for issue in issues:
         if isinstance(issue, dict):
-            by_player_issues[_player(issue.get("player"))].append(issue)
+            player = _player(issue.get("player"))
+            if player.startswith("Jogador "):
+                by_player_issues[player].append(issue)
     for outcome in outcomes:
         if isinstance(outcome, dict):
-            by_player_outcomes[_player(outcome.get("player"))].append(outcome)
+            player = _player(outcome.get("player"))
+            if player.startswith("Jogador "):
+                by_player_outcomes[player].append(outcome)
 
     players = sorted(
         set(by_player_decisions) | set(by_player_issues) | set(by_player_outcomes),
@@ -280,7 +321,7 @@ def build_behavioral_report(report: dict, *, max_examples_per_player: int = 8) -
         limitations.append("Metadados da sessão ausentes; identidade/encerramento não podem ser confirmados.")
     if not outcomes:
         limitations.append("Nenhum evento round_finished foi observado; resultado final da partida não está comprovado.")
-    if metadata.get("termination_status") not in {"completed", "finished", "terminated", "eliminated"}:
+    if metadata.get("termination_status") != "completed" or metadata.get("termination_reason") != "engine_finished":
         limitations.append("Status de término ausente ou não conclusivo; último snapshot vivo não prova encerramento da partida.")
     if not evaluator:
         limitations.append("Comparação PPO × Evaluator indisponível ou não produzida.")
@@ -345,7 +386,11 @@ def build_behavioral_report(report: dict, *, max_examples_per_player: int = 8) -
                 "decision_count": trace.get("decision_count"),
                 "status_counts": trace.get("status_counts"),
                 "evidence_domain_counts": trace.get("evidence_domain_counts"),
+                "by_player": trace.get("by_player"),
             },
+            "producer_coverage_by_player": _mapping(
+                _mapping(report.get("planner_controller_coverage_metrics")).get("by_player")
+            ),
             "integrity": {
                 "artifact_coverage_complete": coverage.get("complete"),
                 "artifact_coverage_status": coverage.get("status"),
