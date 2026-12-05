@@ -450,9 +450,9 @@ def build_planner_controller_coverage_audit(
         planner_stage["reason"] = planner.get("evidence_reason") or planner_stage.get("reason")
         controller_evidence_meta = _mapping(_mapping(controller.get("diagnostic_evidence")).get("metadata"))
         controller_stage["quality"] = (
-            controller.get("posture_quality")
+            controller_stage.get("quality")
             or controller_evidence_meta.get("quality_name")
-            or controller_stage.get("quality")
+            or controller.get("posture_quality")
         )
         controller_stage["reason"] = controller.get("posture_reason") or controller_stage.get("reason")
         bridge_recommended = _mapping(bridge.get("recommended"))
