@@ -1746,6 +1746,25 @@ class ViewerWindow(QMainWindow):
 
 
 
+    def closeEvent(self, event):
+        self.play_timer.stop()
+        if self._step_thread is not None:
+            # Never destroy the native engine while a worker is executing a step.
+            self._close_when_step_done = True
+            self._set_running(False)
+            self.status_label.setText(
+                "Finalizando o passo atual com segurança antes de fechar…"
+            )
+            if self._step_thread.isRunning():
+                self._step_thread.quit()
+            event.ignore()
+            return
+
+        # Persist and close the session locally. No GitHub upload is attempted.
+        self.session.close()
+        super().closeEvent(event)
+
+
 def main():
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
