@@ -110,7 +110,8 @@ def _composition():
                 "evidence_invalid": [],
                 "confidence_not_probability": 0.0,
             },
-            "input": {"gold": 100, "progression_plan": None},
+            "input": {"gold": 100, "progression_plan": None, "progression_plan_name": None},
+            "input_sources": {"projected_next_round_income": {"source": "StrategicSharedContext", "horizon_rounds": 1}},
         },
         "context_bridge": {
             "metadata": {"quality": "partial", "reason": "progression_plan_missing"},
@@ -175,12 +176,16 @@ def test_planner_and_controller_lifecycle_separates_invocation_from_quality_and_
     assert record["planner"]["rejection_reason_counts"] == {
         "not_best_scoring_candidate": 1
     }
+    assert record["planner_lifecycle"]["consumed_by_ppo"] is True
+    assert record["planner_lifecycle"]["consumed"] is True
 
     assert record["economic_controller_lifecycle"]["invoked"] is True
     assert record["economic_controller_lifecycle"]["emitted"] is True
     assert record["economic_controller"]["status"] == "insufficient_evidence"
     assert record["economic_controller"]["posture"] is None
     assert record["economic_controller"]["evidence_missing"] == ["progression_plan"]
+    assert record["economic_controller"]["input_sources"]["projected_next_round_income"]["horizon_rounds"] == 1
+    assert record["economic_controller_lifecycle"]["consumed_by_ppo"] is True
 
 
 def test_null_evidence_remains_missing_and_is_never_converted_to_zero():
@@ -202,6 +207,7 @@ def test_semantic_v8_delivery_decodes_factual_economy_and_unit_features():
     assert delivery["global_fields"]["gold"]["status"] == "delivered_and_value_matched"
     assert delivery["global_fields"]["hp"]["status"] == "delivered_and_value_matched"
     assert delivery["global_fields"]["stage"]["status"] == "delivered_and_value_matched"
+    assert delivery["global_fields"]["interest_if_resolved_now"]["status"] == "carrier_field_present_reference_unavailable"
     assert delivery["unit_features"]["priority_count"] == 1
     assert delivery["unit_features"]["lineup_selected_count"] == 1
     assert delivery["unit_features"]["opportunity_cost_available_count"] == 1
