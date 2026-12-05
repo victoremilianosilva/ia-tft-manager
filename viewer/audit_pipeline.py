@@ -23,6 +23,17 @@ DIAGNOSTICS_ROOT = "audit_generation_diagnostics"
 _CAPTURE_LIMIT = 128 * 1024
 
 
+def _read_json_if_valid(path: Path | None) -> dict | None:
+    """Read transient JSON produced inside the temporary audit workspace."""
+    if path is None or not path.is_file():
+        return None
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
 def _write_audit_bundle_manifest(audit_dir: Path) -> dict:
     files = []
     for path in sorted(audit_dir.rglob("*")):
