@@ -217,11 +217,16 @@ def _round_damage_lines(report: dict, player: str) -> list[str]:
             f"eventos de dano={_cell(evidence.get('damage_event_count', 0))} · "
             f"truncado={_cell(evidence.get('damage_events_truncated', False))}."
         )
+        unit_labels = _dict(evidence.get("unit_labels"))
         for unit in _items(evidence.get("unit_damage_summary"))[:32]:
             if not isinstance(unit, dict):
                 continue
+            unit_uuid = str(unit.get("unit_uuid") or "")
+            label = _dict(unit_labels.get(unit_uuid))
             output.append(
-                f"  - UUID { _cell(unit.get('unit_uuid')) }: dano causado={_cell(round(float(unit.get('damage_dealt') or 0), 2))}; "
+                f"  - {_cell(label.get('champion') or 'unidade não identificada')} "
+                f"(UUID {_cell(unit_uuid)}, {_cell(label.get('location') or 'local não registrado')}, {_cell(label.get('star'))}★): "
+                f"dano causado={_cell(round(float(unit.get('damage_dealt') or 0), 2))}; "
                 f"dano recebido={_cell(round(float(unit.get('damage_taken') or 0), 2))}; "
                 f"eventos={_cell(unit.get('damage_events'))}; críticos={_cell(unit.get('critical_hits'))}; "
                 f"habilidades={_cell(unit.get('ability_hits'))}."
@@ -236,8 +241,8 @@ def _round_damage_lines(report: dict, player: str) -> list[str]:
             )
             for event in ranked[:12]:
                 output.append(
-                    f"    - {_cell(event.get('source_unit_uuid') or event.get('source_unit_id'))} → "
-                    f"{_cell(event.get('target_unit_uuid') or event.get('target_unit_id'))}: "
+                    f"    - {_cell(_dict(unit_labels.get(str(event.get('source_unit_uuid') or ''))).get('champion') or event.get('source_unit_uuid') or event.get('source_unit_id'))} → "
+                    f"{_cell(_dict(unit_labels.get(str(event.get('target_unit_uuid') or ''))).get('champion') or event.get('target_unit_uuid') or event.get('target_unit_id'))}: "
                     f"{_cell(event.get('final_damage', event.get('raw_damage')))} "
                     f"(crit={_cell(event.get('critical'))}, ability={_cell(event.get('ability_damage'))})."
                 )
