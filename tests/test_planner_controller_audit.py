@@ -110,7 +110,7 @@ def _composition():
                 "evidence_invalid": [],
                 "confidence_not_probability": 0.0,
             },
-            "input": {"gold": 100, "interest_if_resolved_now": 2, "progression_plan": None, "progression_plan_name": None},
+            "input": {"gold": 100, "interest_if_resolved_now": 2, "progression_plan": None, "progression_plan_name": None, "stage": None, "evidence_availability": {"stage": False}},
             "input_sources": {"projected_next_round_income": {"source": "StrategicSharedContext", "horizon_rounds": 1}},
         },
         "context_bridge": {
@@ -182,6 +182,7 @@ def test_planner_and_controller_lifecycle_separates_invocation_from_quality_and_
     assert record["economic_controller"]["status"] == "insufficient_evidence"
     assert record["economic_controller"]["posture"] is None
     assert record["economic_controller"]["evidence_missing"] == ["progression_plan"]
+    assert "stage_missing_but_referenced_by_invest_experience_score_without_availability_guard" in record["economic_controller"]["evidence_usage_gaps"]
     assert record["economic_controller"]["input_sources"]["projected_next_round_income"]["horizon_rounds"] == 1
     assert record["economic_controller_lifecycle"]["consumed_by_ppo"] is True
 
