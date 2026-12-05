@@ -12,12 +12,12 @@ def test_resource_monitor_persists_live_and_failed_stage_telemetry(tmp_path):
     telemetry_path = tmp_path / "audit_resource_metrics.json"
     monitor = AuditResourceMonitor(telemetry_path=telemetry_path)
     stage = monitor.start("player_logs")
-    monitor.progress(stage, 256)
+    monitor.progress(stage, 4096)
 
     live = json.loads(telemetry_path.read_text(encoding="utf-8"))
     assert live["complete"] is False
     assert live["stages"][0]["status"] == "running"
-    assert live["stages"][0]["progress_records"] == 256
+    assert live["stages"][0]["progress_records"] == 4096
     assert live["stages"][0]["duration_seconds"] >= 0
 
     with pytest.raises(RuntimeError, match="fixture failure"):

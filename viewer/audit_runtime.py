@@ -228,6 +228,9 @@ class AuditMemoryBudgetUnavailable(RuntimeError):
     """Raised when a configured memory budget cannot be measured reliably."""
 
 
+PROGRESS_PERSIST_INTERVAL = 4096
+
+
 class AuditResourceMonitor:
     """Collect stage timing, input volume and process-memory observations."""
 
@@ -304,7 +307,7 @@ class AuditResourceMonitor:
         previous = int(stage.get("progress_records", 0))
         current = max(0, int(records_processed))
         stage["progress_records"] = current
-        if current == 0 or current - previous >= 256:
+        if current == 0 or current - previous >= PROGRESS_PERSIST_INTERVAL:
             self._persist()
 
     @contextmanager
