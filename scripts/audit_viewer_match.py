@@ -4382,7 +4382,8 @@ def _run_main() -> int:
         "status": coverage_audit["status"],
         "complete": coverage_audit["complete"],
         "summary": coverage_audit["summary"],
-        "coverage_json": str(markdown_dir / "artifact_coverage.json"),
+        "coverage_json": None,
+        "coverage_json_storage": "internal_only",
     }
     markdown_documents["audit_cobertura_artefatos.md"] = (
         format_artifact_coverage_markdown(coverage_audit)
@@ -4396,7 +4397,7 @@ def _run_main() -> int:
             "step": None,
             "message": (
                 "A cobertura dos artefatos/campos não foi comprovada. "
-                "Consulte audit_cobertura_artefatos.md e artifact_coverage.json."
+                "Consulte audit_cobertura_artefatos.md; o JSON detalhado fica no cache local interno."
             ),
             "evidence": coverage_audit["summary"],
         })
