@@ -1194,7 +1194,7 @@ class ViewerWindow(QMainWindow):
         publishable = (
             session_dir is not None
             and Path(session_dir).is_dir()
-            and (self.session.finished or terminal_status in {"failed", "interrupted"})
+            and (self.session.finished or terminal_status in {"completed", "failed", "interrupted"})
             and self._publish_thread is None
             and str(Path(session_dir).resolve()) != self._published_session_dir
         )
