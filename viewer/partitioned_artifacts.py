@@ -150,7 +150,7 @@ def _manifest_path(base_path: Path) -> Path:
 
 
 def iter_partitioned_text_lines(
-    base_path: str | Path, *, verify: bool = True
+    base_path: str | Path, *, verify: bool = False
 ) -> Iterator[str]:
     """Yield legacy or partitioned .tft lines without reconstructing the full log."""
     base = Path(base_path)
@@ -194,7 +194,7 @@ def iter_partitioned_text_lines(
         raise ValueError("Contagem de registros divergente no manifesto .tft.")
 
 
-def read_partitioned_text(base_path: str | Path, *, verify: bool = True) -> str:
+def read_partitioned_text(base_path: str | Path, *, verify: bool = False) -> str:
     """Read a plain legacy .tft file or reconstruct its lossless partition set."""
     base = Path(base_path)
     manifest_path = _manifest_path(base)
@@ -723,7 +723,7 @@ class DiskBackedJsonEntries:
 
 
 def read_partitioned_json_document(
-    base_path: str | Path, *, verify: bool = True
+    base_path: str | Path, *, verify: bool = False
 ) -> dict[str, Any]:
     """Read a legacy structured player JSON file or reconstruct its JSONL parts."""
     base = Path(base_path)
@@ -956,7 +956,7 @@ def find_orphaned_jsonl_parts(manifest_path: str | Path) -> list[str]:
 
 
 def read_last_partitioned_jsonl_record(
-    manifest_path: str | Path, *, player_id: int | None = None, verify: bool = True
+    manifest_path: str | Path, *, player_id: int | None = None, verify: bool = False
 ) -> dict[str, Any] | None:
     """Read the latest decision record for a player without materializing the full stream."""
     manifest_file = Path(manifest_path)
@@ -983,7 +983,7 @@ def read_last_partitioned_jsonl_record(
     return None
 
 
-def iter_partitioned_jsonl(manifest_path: str | Path, *, verify: bool = True):
+def iter_partitioned_jsonl(manifest_path: str | Path, *, verify: bool = False):
     """Yield records part-by-part, keeping audit memory bounded by one artifact."""
     manifest_file = Path(manifest_path)
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
@@ -1141,7 +1141,7 @@ def recover_partitioned_jsonl(manifest_path: str | Path) -> dict[str, Any]:
     return manifest
 
 
-def read_partitioned_jsonl(manifest_path: str | Path, *, verify: bool = True) -> list[dict[str, Any]]:
+def read_partitioned_jsonl(manifest_path: str | Path, *, verify: bool = False) -> list[dict[str, Any]]:
     return list(iter_partitioned_jsonl(manifest_path, verify=verify))
 
 
@@ -1268,7 +1268,7 @@ def finalize_partitioned_raw_jsonl(base_path: str | Path, *, max_bytes: int = 2 
 
 
 def iter_partitioned_raw_jsonl_lines(
-    base_path: str | Path, *, verify: bool = True
+    base_path: str | Path, *, verify: bool = False
 ):
     """Yield raw JSONL lines from legacy or partitioned artifacts with bounded memory."""
     base = Path(base_path)
@@ -1316,7 +1316,7 @@ def iter_partitioned_raw_jsonl_lines(
         raise ValueError("Round-trip divergente no manifesto JSONL bruto.")
 
 
-def read_partitioned_raw_jsonl(base_path: str | Path, *, verify: bool = True) -> bytes:
+def read_partitioned_raw_jsonl(base_path: str | Path, *, verify: bool = False) -> bytes:
     """Compatibility wrapper; streaming consumers should use iter_partitioned_raw_jsonl_lines."""
     return b"".join(iter_partitioned_raw_jsonl_lines(base_path, verify=verify))
 
