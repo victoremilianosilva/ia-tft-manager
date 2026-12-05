@@ -64,11 +64,16 @@ def _present(value: Any) -> bool:
 
 
 def _source_ref(artifact: str, record: dict, identity: tuple | None) -> dict:
+    player_id = identity[1] if identity else None
+    fallback_file = {
+        "decision_context": "decision_context.manifest.json",
+        "composition_diagnostics": "composition_diagnostics.jsonl",
+        "player_log": f"player_{player_id + 1}_log.json" if isinstance(player_id, int) else None,
+        "player_outcome": f"player_{player_id + 1}_log.json" if isinstance(player_id, int) else None,
+    }.get(artifact)
     return {
         "artifact": artifact,
-        "file": record.get("source_file") or (
-            "decision_context.manifest.json" if artifact == "decision_context" else None
-        ),
+        "file": record.get("source_file") or fallback_file,
         "sequence_id": record.get("sequence_id"),
         "step": record.get("step"),
         "record_locator": record.get("source_reference") or (
