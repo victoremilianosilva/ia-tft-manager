@@ -28,7 +28,7 @@ def _player(value: Any) -> int | None:
         return value
     text = str(value or "")
     import re
-    found = re.search(r"(?:Jogador\\s*)?(\\d+)", text, re.I)
+    found = re.search(r"(?:Jogador\s*)?(\d+)", text, re.I)
     if not found:
         return None
     number = int(found.group(1))
