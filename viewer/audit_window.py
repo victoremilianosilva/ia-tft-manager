@@ -156,7 +156,7 @@ class AuditWindow(QMainWindow):
 
             audit_result = generate_complete_audit(folder)
             report_path = out_dir / "audit_report.json"
-            self.report = load_audit_report(report_path)
+            self.report = load_audit_report(report_path, returncode=0)
             md_path = out_dir / "audit_qualidade_partida.md"
             self.report_md = md_path.read_text(encoding="utf-8")
             self.session_dir = folder
