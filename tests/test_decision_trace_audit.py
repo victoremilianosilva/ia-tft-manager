@@ -88,7 +88,16 @@ def test_trace_joins_exact_policy_context_action_composition_and_later_outcome()
     composition = {
         "engine_match_id": 42, "player_id": 0, "round": 3,
         "sequence": 101, "composition_id": "comp-a", "composition_version": 2,
-        "diagnostics": {"composition_decision": {"decision": "KEEP"}},
+        "diagnostics": {
+            "composition_decision": {"decision": "KEEP"},
+            "unit_intentions": [{"champion_id": 10}],
+            "lineup_plan": {"quality": "valid", "status": "ready"},
+            "evidence": {
+                "economy": {"metadata": {"available": True, "quality_name": "valid"}},
+                "board": {"metadata": {"available": True, "quality_name": "valid"}},
+                "items": {"metadata": {"available": False, "quality_name": "stale"}},
+            },
+        },
     }
     outcome = {
         "match_id": "session-a", "player": "Jogador 1", "round": 3,
@@ -114,6 +123,9 @@ def test_trace_joins_exact_policy_context_action_composition_and_later_outcome()
     assert trace["evaluator"]["recommendation_is_diagnostic_only"] is True
     assert trace["evaluator"]["recommendation_output_passed_to_policy"] is False
     assert trace["evaluator_evidence_delivery"]["domains"]["economy_and_progression"]["status"] == "present"
+    assert trace["evaluator_evidence_delivery"]["domains"]["economy_and_progression"]["evaluator_source"]["quality"] == "valid"
+    assert trace["evaluator_evidence_delivery"]["domains"]["items_inventory_and_target_fit"]["evaluator_source"]["status"] == "stale"
+    assert trace["evaluator"]["comparisons"]["baseline"] == "match"
     assert trace["outcomes"][0]["placement"] == 2
     assert trace["interpretation"]["outcome_relation"] == "temporal_correlation_only_not_causality"
     assert any(item["artifact"] == "player_log" for item in trace["evidence_references"])
