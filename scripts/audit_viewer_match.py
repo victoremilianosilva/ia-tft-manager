@@ -442,9 +442,10 @@ def audit_purchase_sequences(entries: list[dict], player: str, report: dict) -> 
                 positioning_gain = False
             immediate_board_gain = _board_power(after) > _board_power(before) + 0.5
             future_compensation = []
-            for later_entry, later_payload, _later_action in actions[idx + 1:idx + 4]:
+            for later_entry in actions[idx + 1:idx + 4]:
                 if get_round(later_entry) != rnd:
                     break
+                later_payload = later_entry.get("payload") or {}
                 later_state = later_payload.get("state_after") or {}
                 if not later_state:
                     continue
