@@ -4288,12 +4288,7 @@ def _run_main() -> int:
                 "orphaned_part_count": root_manifest["orphaned_part_count"],
                 "local_integrity_verified": True,
                 "sha256_validation": "skipped_for_audit_performance",
-                "git_publication_verified": False,
                 "integrity_scope": "local_filesystem_only",
-                "publication_validation_command": (
-                    "python scripts/validate_viewer_session_publication.py "
-                    + str(session_root) + " --ref HEAD"
-                ),
             }
             markdown_documents["audit_integridade_artefatos.md"] = "\n".join([
                 "# Integridade e reprodutibilidade dos artefatos da sessão",
@@ -4305,9 +4300,8 @@ def _run_main() -> int:
                 f"- Partes órfãs detectadas: {root_manifest['orphaned_part_count']}.",
                 "- Integridade estrutural local: arquivos, tamanhos, contagens e partes órfãs verificados.",
                 "- SHA-256 não recalculado durante a auditoria para evitar releitura integral dos payloads.",
-                "- Publicação no GitHub: **não verificada por esta auditoria local**.",
+                "- Envio ao GitHub: **desativado; os artefatos permanecem locais**.",
                 "- Não considerar esta validação local como prova de reprodutibilidade no commit.",
-                f"- Validação da árvore versionada: python scripts/validate_viewer_session_publication.py {session_root} --ref HEAD",
                 "",
             ])
     else:
@@ -4433,7 +4427,6 @@ def _run_main() -> int:
         "limitation_count": len(behavioral_report["limitations"]),
     }
     _write_json_report(out_dir / "behavioral_report.json", behavioral_report)
-    _write_json_report(markdown_dir / "behavioral_report.json", behavioral_report)
     markdown_documents["audit_relatorio_comportamental.md"] = (
         format_behavioral_report_markdown(behavioral_report)
     )
