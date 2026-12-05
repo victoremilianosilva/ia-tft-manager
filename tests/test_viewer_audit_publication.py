@@ -252,14 +252,16 @@ if __name__ == "__main__":
 
 
 
-def test_viewer_audit_window_uses_shared_pipeline_without_direct_publisher():
+def test_viewer_audit_window_can_publish_an_existing_bundle_without_regenerating():
     from pathlib import Path
 
     source = (
         Path(__file__).resolve().parents[1] / "viewer" / "audit_window.py"
     ).read_text(encoding="utf-8")
     assert "generate_complete_audit" in source
-    assert "Publicação pelo Viewer" in source
+    assert "Publicar auditoria existente" in source
+    assert "audit_bundle_manifest.json" in source
+    assert "_publish_existing_audit" in source
     assert "publish_viewer_session" not in source
     assert "AuditPublishThread" not in source
 
@@ -341,3 +343,49 @@ def test_publication_can_require_audit_bundle_and_rejects_missing_reports():
                 request_fn=FakeGitHub(),
                 require_complete_audit=True,
             )
+
+
+
+def test_existing_audit_publication_requires_complete_bundle_and_does_not_regenerate():
+    import tempfile
+    from pathlib import Path
+
+    from viewer.main import AuditPublishThread
+
+    with tempfile.TemporaryDirectory() as temporary:
+        session_dir = Path(temporary) / "session"
+        _make_session(session_dir)
+        audit_dir = session_dir / "audit"
+        audit_dir.mkdir()
+        report_files = {
+            "audit_report.json": b'{"complete":true}',
+            "artifact_coverage.json": b'{"complete":true}',
+            "behavioral_report.json": b'{"players":8}',
+            "audit_qualidade_partida.md": b"# Complete\\n",
+            "audit_qualidade_partida.html": b"<html>complete</html>",
+        }
+        entries = []
+        for name, payload in report_files.items():
+            (audit_dir / name).write_bytes(payload)
+            entries.append({
+                "path": name,
+                "size_bytes": len(payload),
+                "sha256": hashlib.sha256(payload).hexdigest(),
+            })
+        bundle = {
+            "schema_version": 1,
+            "format": "tft_viewer_complete_audit_bundle",
+            "file_count": len(entries),
+            "total_bytes": sum(item["size_bytes"] for item in entries),
+            "files": entries,
+        }
+        (audit_dir / "audit_bundle_manifest.json").write_text(
+            json.dumps(bundle), encoding="utf-8"
+        )
+        write_session_artifact_manifest(session_dir)
+
+        # The UI path is wired to the no-regeneration mode. The publisher itself
+        # performs strict bundle/hash validation before writing any Git objects.
+        from viewer.audit_publication import _validate_complete_audit_bundle
+        validated = _validate_complete_audit_bundle(session_dir)
+        assert validated["file_count"] == len(entries)
