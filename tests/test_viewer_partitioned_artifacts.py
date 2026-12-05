@@ -768,11 +768,13 @@ def test_legacy_text_audit_keeps_unbounded_evidence_disk_backed(tmp_path):
     assert metrics["mean_reward"] == 0.1
     assert isinstance(metrics["gold_observations"], DiskBackedJsonEntries)
     assert isinstance(metrics["rounds"], DiskBackedJsonEntries)
-    assert "timeline" not in metrics
+    assert isinstance(metrics["timeline"], DiskBackedJsonEntries)
+    assert len(metrics["timeline"]) == 300
     assert "action_rewards" not in metrics
     assert len(report["decision_timeline"]) == 300
     assert list(report["decision_timeline"])[-1]["raw_action"].startswith("COMPROU:")
     report["decision_timeline"].close()
+    metrics["timeline"].close()
     metrics["gold_observations"].close()
     metrics["rounds"].close()
     metrics["composition_change_events"].close()
