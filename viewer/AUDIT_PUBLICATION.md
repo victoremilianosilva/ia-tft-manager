@@ -9,7 +9,7 @@ A publicação é exclusiva do aplicativo desktop Viewer. O treinamento PPO, Tra
 3. A auditoria integral é persistida em `<sessão>/audit/`: relatório estruturado `audit_report.json`, cobertura `artifact_coverage.json`, relatório comportamental `behavioral_report.json`, documento consolidado Markdown, versão HTML e todos os capítulos Markdown produzidos pelo analisador.
 4. `audit_bundle_manifest.json` lista cada arquivo do pacote de auditoria com tamanho e SHA-256. O manifesto raiz da sessão é atualizado depois da geração dos relatórios.
 5. Somente após essas etapas o Viewer calcula o inventário final e publica todos os arquivos da sessão, incluindo a pasta `audit/`, em um único snapshot Git.
-6. O resultado informa o snapshot, o manifesto e o ponteiro `sessions/<match_id>/latest.json`.
+6. Antes de declarar sucesso, o Viewer lê novamente a referência da branch, o commit e a árvore recursiva no GitHub, conferindo se todos os caminhos e SHAs enviados estão presentes. Só então informa o snapshot, o manifesto e o ponteiro `sessions/<match_id>/latest.json`.
 
 A publicação percorre recursivamente a pasta da sessão. Portanto, não envia apenas os logs brutos: inclui também todos os documentos, capítulos, HTML, JSON estruturados e manifestos da auditoria. Se a geração da auditoria falhar ou faltar um entregável obrigatório, a publicação é bloqueada. Os arquivos locais são preservados para correção e nova tentativa.
 
