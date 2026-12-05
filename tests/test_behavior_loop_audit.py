@@ -246,3 +246,11 @@ def test_pivot_with_changed_evaluator_evidence_is_not_called_no_new_evidence():
             payload_extra={"action_evaluator": {"reason": f"evidence-{index}"}},
         ))
     assert "COMPOSITION_PIVOT_WITHOUT_NEW_EVIDENCE" not in codes(audit(entries))
+
+
+def test_versioned_pattern_catalog_is_embedded_in_audit_output():
+    snapshot = state()
+    metrics = audit([event(1, "HOLD", snapshot, snapshot)])
+    assert metrics["catalog_version"] == "1.0.0"
+    assert "LOW_VIABILITY_PLAN_PERSISTENCE" in metrics["pattern_catalog"]
+    assert "COMPOSITION_PIVOT_WITHOUT_NEW_EVIDENCE" in metrics["pattern_catalog"]
