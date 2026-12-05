@@ -328,6 +328,18 @@ def _controller_summary(composition: dict) -> dict:
     if not isinstance(used, list):
         used = evidence.get("evidence_used")
     evidence_meta = _mapping(evidence.get("metadata"))
+    input_values = _mapping(direct.get("input"))
+    input_availability = _mapping(input_values.get("evidence_availability"))
+    usage_telemetry_gaps = []
+    if direct and "stage" not in _list(used):
+        if input_availability.get("stage") is False:
+            usage_telemetry_gaps.append(
+                "stage_missing_but_referenced_by_invest_experience_score_without_availability_guard"
+            )
+        else:
+            usage_telemetry_gaps.append(
+                "stage_affects_invest_experience_score_but_is_absent_from_evidence_used"
+            )
     if not direct and not evidence and not recommended:
         status = "not_observable"
     elif recommended.get("quality") == "stale" or evidence_meta.get("quality_name") == "stale":
@@ -362,6 +374,7 @@ def _controller_summary(composition: dict) -> dict:
         "evidence_used": _list(used),
         "evidence_missing": _list(missing),
         "evidence_invalid": _list(invalid),
+        "evidence_usage_gaps": usage_telemetry_gaps,
         "recommendation_state": (
             "not_observable" if not (direct or evidence or recommended) else
             "recommendation_present" if posture is not None else
