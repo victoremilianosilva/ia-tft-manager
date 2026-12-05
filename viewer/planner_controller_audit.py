@@ -132,7 +132,7 @@ def _policy_delivery(trace: dict, composition: dict) -> dict:
     for name, (index, factor, group) in _GLOBAL_FIELDS.items():
         bridge_value = _value(_mapping(bridge.get(group)).get(name))
         if bridge_value is None:
-            status, matches = "source_unavailable", None
+            status, matches = "carrier_field_present_reference_unavailable", None
         else:
             try:
                 matches = isclose(float(numeric[index]) * factor, float(bridge_value), rel_tol=1e-5, abs_tol=1e-4)
@@ -407,9 +407,12 @@ def build_planner_controller_coverage_audit(
         controller_stage["quality"] = controller.get("posture_quality") or controller_evidence_meta.get("quality_name")
         controller_stage["reason"] = controller.get("posture_reason") or controller_stage.get("reason")
         bridge_recommended = _mapping(bridge.get("recommended"))
-        planner_stage["consumed_by_context_bridge"] = bool(bridge and (bridge.get("derived") or bridge_recommended))
-        controller_stage["consumed_by_context_bridge"] = bool(
-            bridge_recommended.get("economic_posture") or bridge_recommended.get("economic_confidence")
+        planner_stage["consumed_by_context_bridge"] = (
+            bool(bridge and (bridge.get("derived") or bridge_recommended)) if composition_present else None
+        )
+        controller_stage["consumed_by_context_bridge"] = (
+            bool(bridge_recommended.get("economic_posture") or bridge_recommended.get("economic_confidence"))
+            if composition_present else None
         )
         matched_carrier = policy_delivery.get("carrier_status") == "matched"
         planner_features = _mapping(policy_delivery.get("unit_features"))
@@ -430,7 +433,10 @@ def build_planner_controller_coverage_audit(
             if matched_carrier else None
         )
         for stage in (planner_stage, controller_stage):
-            stage["consumed"] = bool(stage.get("consumed_by_context_bridge") or stage.get("consumed_by_ppo"))
+            stage["consumed"] = (
+                None if stage.get("invoked") is None and not composition_present
+                else bool(stage.get("consumed_by_context_bridge") or stage.get("consumed_by_ppo"))
+            )
         planner_stage["quality"] = planner.get("evidence_quality")
         planner_stage["reason"] = planner.get("evidence_reason") or planner_stage.get("reason")
         controller_evidence_meta = _mapping(_mapping(controller.get("diagnostic_evidence")).get("metadata"))
