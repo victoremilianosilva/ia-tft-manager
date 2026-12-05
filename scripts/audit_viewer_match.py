@@ -1353,12 +1353,16 @@ def audit_item_state(entries: list[dict], player: str, report: dict) -> None:
 
 def audit_team_progression(entries: list[dict], player: str, report: dict) -> None:
     """Track separate board strength, bench potential, upgrades, synergies and economy by stage."""
+    try:
+        from viewer.partitioned_artifacts import DiskBackedJsonEntries
+    except ImportError:
+        from partitioned_artifacts import DiskBackedJsonEntries
     actions = (entry for entry in _ordered_entries(entries)
                if isinstance(entry, dict) and entry.get("event_type") in ("action", "round_finished")
                and isinstance((entry.get("payload") or {}).get("state_after"), dict))
     stages = {}
     purchase_classes = Counter()
-    purchase_records = []
+    purchase_records = DiskBackedJsonEntries()
     direction_changes = 0
     positioning_improved = positioning_worsened = 0
     gold_spent_total = 0
@@ -3387,6 +3391,9 @@ def _run_main() -> int:
         player_timeline_factories[("purchase_sequence_metrics", "*", field)] = DiskBackedJsonEntries
     for field in ("xp_purchase_records", "review_windows"):
         player_timeline_factories[("xp_stabilization_metrics", "*", field)] = DiskBackedJsonEntries
+    player_timeline_factories[
+        ("team_progression_metrics", "*", "purchase_records")
+    ] = DiskBackedJsonEntries
     integrated_checkpoint_stage = f"integrated_correlation_v1_loop{args.loop_window}_comp{args.comp_window}"
     player_checkpoint_hit = False
     standalone_json_files = [
@@ -4194,6 +4201,7 @@ def _run_main() -> int:
     for metric_name, fields in (
         ("purchase_sequence_metrics", ("purchase_records", "sale_review_records", "sale_potential_records")),
         ("xp_stabilization_metrics", ("xp_purchase_records", "review_windows")),
+        ("team_progression_metrics", ("purchase_records",)),
     ):
         for player_metrics in report.get(metric_name, {}).values():
             for key in fields:
