@@ -358,11 +358,51 @@ def _commit_snapshot(
         if not commit_sha:
             raise RuntimeError("GitHub não retornou o commit da auditoria.")
         try:
+            reference_path = f"{repository_path}/git/ref/heads/{encoded_branch}"
             request_fn(
                 "PATCH",
                 f"{repository_path}/git/refs/heads/{encoded_branch}",
                 {"sha": commit_sha, "force": False},
             )
+
+            # Read-after-write verification: the branch must point at the new
+            # commit and its persisted tree must contain every uploaded blob.
+            verified_reference = request_fn("GET", reference_path, None)
+            verified_head = str(verified_reference.get("object", {}).get("sha", ""))
+            if verified_head != commit_sha:
+                raise RuntimeError(
+                    "GitHub não confirmou a atualização da branch para o commit publicado."
+                )
+            verified_commit = request_fn(
+                "GET", f"{repository_path}/git/commits/{commit_sha}", None
+            )
+            verified_tree_sha = str(verified_commit.get("tree", {}).get("sha", ""))
+            if not verified_tree_sha:
+                raise RuntimeError("GitHub não confirmou a árvore do commit publicado.")
+            verified_tree = request_fn(
+                "GET",
+                f"{repository_path}/git/trees/{verified_tree_sha}?recursive=1",
+                None,
+            )
+            if verified_tree.get("truncated") is True:
+                raise RuntimeError(
+                    "GitHub truncou a árvore durante a verificação pós-publicação."
+                )
+            persisted_entries = {
+                str(item.get("path")): str(item.get("sha"))
+                for item in verified_tree.get("tree", [])
+                if isinstance(item, dict)
+            }
+            missing_entries = [
+                entry["path"] for entry in entries
+                if persisted_entries.get(entry["path"]) != entry["sha"]
+            ]
+            if missing_entries:
+                preview = ", ".join(missing_entries[:5])
+                raise RuntimeError(
+                    "GitHub confirmou o commit, mas a leitura posterior não encontrou "
+                    f"todos os blobs publicados: {preview}"
+                )
             return commit_sha
         except RuntimeError as exc:
             if "HTTP 409" not in str(exc) and "HTTP 422" not in str(exc):
