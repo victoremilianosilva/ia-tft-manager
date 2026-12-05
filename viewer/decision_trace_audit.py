@@ -45,7 +45,10 @@ def _round(value: Any) -> int | None:
 def _identity(record: dict, default_match: Any = None) -> tuple | None:
     match = record.get("match_id") or default_match
     player = _player(record.get("player_id", record.get("player")))
-    round_value = _round(record.get("player_round", record.get("round")))
+    round_source = record.get("player_round")
+    if round_source is None:
+        round_source = record.get("round")
+    round_value = _round(round_source)
     sequence = record.get("player_decision_sequence")
     if match is None or player is None or round_value is None or not isinstance(sequence, int) or isinstance(sequence, bool):
         return None
@@ -141,7 +144,8 @@ def build_end_to_end_decision_trace(
         pid = _player(snapshot.get("player_id"))
         rnd = _round(snapshot.get("round"))
         sequence = snapshot.get("sequence")
-        engine_match = snapshot.get("engine_match_id")
+        correlation = snapshot.get("correlation") if isinstance(snapshot.get("correlation"), dict) else {}
+        engine_match = snapshot.get("engine_match_id", correlation.get("engine_match_id"))
         composition_id = snapshot.get("composition_id")
         composition_version = snapshot.get("composition_version")
         if pid is None or rnd is None or not isinstance(sequence, int) or engine_match is None:
@@ -279,9 +283,16 @@ def build_end_to_end_decision_trace(
         outcome_matches = []
         outcome_status = "identity_unavailable"
         if key:
+            action_step = action_event.get("step")
+            if isinstance(action_step, int):
+                outcome_predicate = "step > ?"
+                outcome_params = (encode(key[:3]), action_step)
+            else:
+                outcome_predicate = "step IS NOT NULL"
+                outcome_params = (encode(key[:3]),)
             rows = db.execute(
-                "SELECT step,payload FROM outcomes WHERE k=? AND (step IS NULL OR step>=?) ORDER BY step",
-                (encode(key[:3]), action_event.get("step") if isinstance(action_event.get("step"), int) else -1),
+                f"SELECT step,payload FROM outcomes WHERE k=? AND {outcome_predicate} ORDER BY step",
+                outcome_params,
             ).fetchall()
             if rows:
                 first_step = rows[0][0]
