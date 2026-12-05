@@ -2252,7 +2252,7 @@ def audit_text(path: Path, report: dict, max_actions: int | None = None) -> None
             current_event["conformity_candidate"] = "SLOWROLL_BUY_XP_REVIEW"
         metrics["timeline"].replace(-1, current_event)
 
-    for action in metrics["timeline"]:
+    for action_index, action in enumerate(metrics["timeline"]):
         if action["strategy"] == "STABILIZE" and action["action"] == "PASS" and action.get("gold_after") is not None and action["gold_after"] >= 10:
             action["conformity_candidate"] = "STABILIZE_PASS_WITH_GOLD_REVIEW"
         # Unit purchases are a valid ECON use of gold below 50: they can
@@ -2268,6 +2268,7 @@ def audit_text(path: Path, report: dict, max_actions: int | None = None) -> None
             add_issue(report, "MEDIUM", action["conformity_candidate"], player, action.get("round"),
                       action.get("line"), "Possível divergência entre estratégia observada e ação; revisar HP, nível, valor marginal e alternativas que não estão totalmente disponíveis no log legado.",
                       {k: action.get(k) for k in ("action", "strategy", "strategy_reason", "gold_after", "comp_direction", "comp_focus", "reward", "raw_action")})
+        metrics["timeline"].replace(action_index, action)
     for action, bucket in metrics["reward_by_action"].items():
         bucket["mean"] = round(bucket["sum"] / bucket["count"], 5) if bucket["count"] else 0.0
     metrics["mean_reward"] = round(
