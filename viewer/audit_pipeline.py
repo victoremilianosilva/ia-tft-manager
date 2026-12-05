@@ -31,6 +31,8 @@ def _write_audit_bundle_manifest(audit_dir: Path) -> dict:
         if not path.is_file() or path.name == "audit_bundle_manifest.md":
             continue
         relative = path.relative_to(audit_dir).as_posix()
+        if path.suffix.casefold() != ".md":
+            raise ValueError(f"Arquivo não Markdown encontrado no pacote de auditoria: {relative}")
         if path.name.endswith((".tmp", ".temp")):
             raise ValueError(f"Arquivo temporário encontrado no pacote de auditoria: {relative}")
         stat = path.stat()
@@ -77,7 +79,14 @@ class _GenerationTrace:
     def __init__(self, session_root: Path) -> None:
         self.run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:8]
         self.root = session_root / DIAGNOSTICS_ROOT / "runs" / self.run_id
-        self.latest = session_root / DIAGNOSTICS_ROOT / "latest.md"
+        diagnostics_root = session_root / DIAGNOSTICS_ROOT
+        diagnostics_root.mkdir(parents=True, exist_ok=True)
+        # Remove JSON traces from older audit versions; these are audit-owned,
+        # not Viewer player/session logs.
+        for legacy_json in diagnostics_root.rglob("*.json"):
+            if legacy_json.is_file() and not legacy_json.is_symlink():
+                legacy_json.unlink()
+        self.latest = diagnostics_root / "latest.md"
         self.started_at = datetime.now(timezone.utc).isoformat()
         self.started_clock = time.perf_counter()
         self.events: list[dict] = []
@@ -640,6 +649,26 @@ def generate_complete_audit(
                 raise
             if backup_dir.exists():
                 shutil.rmtree(backup_dir)
+
+        # Remove a structured report cache left by older audit versions.
+        legacy_cache = root / ".audit_internal"
+        if legacy_cache.is_dir():
+            for legacy_json in legacy_cache.rglob("*.json"):
+                if legacy_json.is_file() and not legacy_json.is_symlink():
+                    legacy_json.unlink()
+            for directory in sorted(
+                (path for path in legacy_cache.rglob("*") if path.is_dir()),
+                key=lambda path: len(path.parts),
+                reverse=True,
+            ):
+                try:
+                    directory.rmdir()
+                except OSError:
+                    pass
+            try:
+                legacy_cache.rmdir()
+            except OSError:
+                pass
 
         trace.complete(
             file_count=bundle["file_count"],
