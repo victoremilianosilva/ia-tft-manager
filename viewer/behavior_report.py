@@ -467,6 +467,20 @@ def format_behavioral_report_markdown(behavior: dict) -> str:
                 f"  - Depois: HP {after.get('hp', '—')}, ouro {after.get('gold', '—')}, nível {after.get('level', '—')}, tabuleiro {after.get('board_unit_count', '—')} unidades.",
                 f"  - Achados relacionados: {', '.join(item.get('issue_codes') or []) or 'nenhum associado por identidade jogador/round/step'}.",
             ])
+        lines.extend(["", "### Achados por jogador", ""])
+        findings = data.get("findings") or []
+        if not findings:
+            lines.append("Nenhum achado atribuído diretamente a este jogador.")
+        for finding in findings:
+            lines.append(
+                f"- **{finding.get('severity')} · {finding.get('code')} · "
+                f"round {finding.get('round', '—')} · step {finding.get('step', '—')}** "
+                f"({finding.get('classification')}; confiança {finding.get('confidence') or 'não informada'}): "
+                f"{finding.get('message') or 'Sem descrição.'}"
+            )
+            if finding.get("evidence"):
+                lines.append(f"  - Evidência compacta: {finding.get('evidence')}")
+
         lines.extend(["", "### Resultados de round", ""])
         outcomes = data.get("round_outcomes") or []
         if not outcomes:
