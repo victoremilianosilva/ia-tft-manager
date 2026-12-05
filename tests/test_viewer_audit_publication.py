@@ -155,9 +155,10 @@ class ViewerAuditPublicationTests(unittest.TestCase):
                 restored[file_entry["path"]] = b"".join(stored_parts)
 
             self.assertEqual(
-                hashlib.sha256(restored[file_entry["path"]]).hexdigest(),
-                file_entry["sha256"],
+                len(restored[file_entry["path"]]),
+                file_entry["size_bytes"],
             )
+            self.assertNotIn("sha256", file_entry)
 
         for name, original in self.original_files.items():
             self.assertEqual(restored[name], original)
@@ -193,7 +194,7 @@ class ViewerAuditPublicationTests(unittest.TestCase):
             progress=messages.append,
         )
         self.assertTrue(any("Validando acesso" in message for message in messages))
-        self.assertTrue(any("arquivos validados" in message for message in messages))
+        self.assertTrue(any("arquivos indexados" in message for message in messages))
         self.assertTrue(any("parte" in message for message in messages))
         self.assertTrue(any("Finalizando commit" in message for message in messages))
         self.assertEqual(messages[-1], "Commit confirmado pelo GitHub; publicação concluída.")
@@ -259,9 +260,9 @@ def test_viewer_audit_window_uses_shared_pipeline_without_direct_publisher():
         Path(__file__).resolve().parents[1] / "viewer" / "audit_window.py"
     ).read_text(encoding="utf-8")
     assert "generate_complete_audit" in source
-    assert "Publicação pelo Viewer" in source
-    assert "publish_viewer_session" not in source
-    assert "AuditPublishThread" not in source
+    assert "Publicar auditoria existente" in source
+    assert "publish_viewer_session" in source
+    assert "_ExistingAuditPublishWorker" in source
 
 
 def test_publication_includes_verified_complete_nested_audit_documents():
@@ -286,10 +287,9 @@ def test_publication_includes_verified_complete_nested_audit_documents():
             entries.append({
                 "path": name,
                 "size_bytes": len(payload),
-                "sha256": hashlib.sha256(payload).hexdigest(),
             })
         bundle = {
-            "schema_version": 1,
+            "schema_version": 2,
             "format": "tft_viewer_complete_audit_bundle",
             "file_count": len(entries),
             "total_bytes": sum(item["size_bytes"] for item in entries),

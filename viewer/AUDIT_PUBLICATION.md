@@ -7,15 +7,15 @@ A publicação é exclusiva do aplicativo desktop Viewer. O treinamento PPO, Tra
 1. O Viewer encerra a partida (ou registra uma interrupção/falha) e fecha todos os writers.
 2. Ao clicar em **Gerar auditoria completa e publicar**, o Viewer executa `scripts/audit_viewer_match.py` sobre a sessão finalizada.
 3. A auditoria integral é persistida em `<sessão>/audit/`: relatório estruturado `audit_report.json`, cobertura `artifact_coverage.json`, relatório comportamental `behavioral_report.json`, documento consolidado Markdown, versão HTML e todos os capítulos Markdown produzidos pelo analisador.
-4. `audit_bundle_manifest.json` lista cada arquivo do pacote de auditoria com tamanho e SHA-256. O manifesto raiz da sessão é atualizado depois da geração dos relatórios.
+4. `audit_bundle_manifest.json` lista cada arquivo do pacote de auditoria e seu tamanho. O manifesto raiz da sessão é atualizado depois da geração dos relatórios.
 5. Somente após essas etapas o Viewer calcula o inventário final e publica todos os arquivos da sessão, incluindo a pasta `audit/`, em um único snapshot Git.
-6. Antes de declarar sucesso, o Viewer lê novamente a referência da branch, o commit e a árvore recursiva no GitHub, conferindo se todos os caminhos e SHAs enviados estão presentes. Só então informa o snapshot, o manifesto e o ponteiro `sessions/<match_id>/latest.json`.
+6. Antes de declarar sucesso, o Viewer lê novamente a referência da branch, o commit e a árvore recursiva no GitHub, conferindo se todos os caminhos e SHAs enviados estão presentes. Só então informa o snapshot, o manifesto e o ponteiro `sessions/<match_id>/latest.json`. Os identificadores SHA retornados pelo GitHub são usados apenas como referências obrigatórias de objetos Git, não como validação do conteúdo.
 
 A publicação percorre recursivamente a pasta da sessão. Portanto, não envia apenas os logs brutos: inclui também todos os documentos, capítulos, HTML, JSON estruturados e manifestos da auditoria. Se a geração da auditoria falhar ou faltar um entregável obrigatório, a publicação é bloqueada. Os arquivos locais são preservados para correção e nova tentativa.
 
 Ao fechar o Viewer com uma sessão ainda não publicada, o aplicativo registra a interrupção (quando aplicável), fecha os writers/engine, executa a auditoria completa e tenta publicar antes de encerrar a janela. Se a publicação falhar, a janela permanece aberta para nova tentativa; o usuário pode optar explicitamente por fechar mantendo os arquivos apenas localmente.
 
-Os arquivos são divididos em partes de até 1 MiB. Arquivos UTF-8 continuam como texto legível; arquivos que não formam UTF-8 válido são armazenados em Base64, identificado no manifesto. Os bytes originais são preservados. O publicador valida o repositório como privado antes de enviar qualquer blob e bloqueia arquivos temporários, links simbólicos e sessões com manifesto inválido.
+Os arquivos são divididos em partes de até 1 MiB. Formatos textuais do Viewer continuam como UTF-8; formatos binários/desconhecidos são armazenados em Base64, identificado no manifesto. Os bytes originais são preservados. O fluxo não calcula nem valida SHA-256 dos conteúdos. O publicador valida o repositório como privado antes de enviar qualquer blob e bloqueia arquivos temporários, links simbólicos e sessões com manifesto inválido.
 
 ## 1. Destino privado
 
