@@ -79,7 +79,7 @@ def _freeze(value: Any) -> Any:
         return tuple(sorted((str(key), _freeze(item)) for key, item in value.items()))
     if isinstance(value, (list, tuple)):
         return tuple(_freeze(item) for item in value)
-    if isinstance(value is None or isinstance(value, (str, int, float, bool))):
+    if value is None or isinstance(value, (str, int, float, bool)):
         return value
     return repr(value)
 
