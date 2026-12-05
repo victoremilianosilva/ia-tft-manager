@@ -364,11 +364,12 @@ def _run_audit_subprocess(
 
 
 def export_existing_context_markdown(session_root: str | Path) -> dict:
-    """Create compact per-player Markdown from an existing report without rerunning the audit."""
+    """Create compact Markdown from an existing report without rerunning analysis."""
     root = Path(session_root).expanduser().resolve()
+    audit_dir = root / "audit"
     candidates = (
         root / ".audit_internal" / "audit_report.json",
-        root / "audit" / "audit_report.json",
+        audit_dir / "audit_report.json",
     )
     report_path = next((path for path in candidates if path.is_file()), None)
     if report_path is None:
@@ -382,8 +383,31 @@ def export_existing_context_markdown(session_root: str | Path) -> dict:
 
     report = load_audit_report(report_path, returncode=0)
     documents = build_context_markdown_documents(report)
-    audit_dir = root / "audit"
     audit_dir.mkdir(parents=True, exist_ok=True)
+
+    # Older audit folders may still contain the huge JSON/HTML exports. Move
+    # them outside the shareable folder after loading the report, preserving
+    # the original files locally while keeping audit/ Markdown-only.
+    cache_dir = root / ".audit_internal"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    if report_path.parent == audit_dir:
+        cached_report = cache_dir / "audit_report.json"
+        if cached_report.exists():
+            cached_report.unlink()
+        report_path.replace(cached_report)
+        report_path = cached_report
+
+    legacy_dir = cache_dir / "legacy_artifacts"
+    for artifact in list(audit_dir.iterdir()):
+        if not artifact.is_file() or artifact.name == "audit_bundle_manifest.json":
+            continue
+        if artifact.suffix.casefold() != ".md":
+            legacy_dir.mkdir(parents=True, exist_ok=True)
+            target = legacy_dir / artifact.name
+            if target.exists():
+                target.unlink()
+            artifact.replace(target)
+
     written = []
     for name, content in documents.items():
         target = audit_dir / name
@@ -402,11 +426,12 @@ def export_existing_context_markdown(session_root: str | Path) -> dict:
         if link not in current:
             overview.write_text(current.rstrip() + "\n\n" + link + "\n", encoding="utf-8")
 
+    bundle = _write_audit_bundle_manifest(audit_dir)
     return {
         "report_path": str(report_path),
-        "file_count": len(written),
-        "total_bytes": sum(item["size_bytes"] for item in written),
-        "files": written,
+        "file_count": bundle["file_count"],
+        "total_bytes": bundle["total_bytes"],
+        "files": bundle["files"],
     }
 
 
