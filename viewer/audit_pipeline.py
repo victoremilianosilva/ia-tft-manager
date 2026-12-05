@@ -465,8 +465,8 @@ def export_existing_context_markdown(session_root: str | Path) -> dict:
 
     # Remove only audit-owned JSON artifacts. Viewer player logs and session
     # metadata live at the session root and are deliberately untouched.
-    for artifact in list(audit_dir.rglob("*.json")):
-        if artifact.is_file() and not artifact.is_symlink():
+    for artifact in list(audit_dir.rglob("*")):
+        if artifact.is_file() and not artifact.is_symlink() and artifact.suffix.casefold() != ".md":
             artifact.unlink()
     if report_path is not None and report_path.exists():
         report_path.unlink()
