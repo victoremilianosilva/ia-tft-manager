@@ -2,8 +2,34 @@ from __future__ import annotations
 
 import json
 
-from viewer.audit_runtime import AuditCheckpointStore
+import pytest
+
+from viewer.audit_runtime import AuditCheckpointStore, AuditResourceMonitor
 from scripts import audit_viewer_match as audit
+
+
+def test_resource_monitor_persists_live_and_failed_stage_telemetry(tmp_path):
+    telemetry_path = tmp_path / "audit_resource_metrics.json"
+    monitor = AuditResourceMonitor(telemetry_path=telemetry_path)
+    stage = monitor.start("player_logs")
+    monitor.progress(stage, 256)
+
+    live = json.loads(telemetry_path.read_text(encoding="utf-8"))
+    assert live["complete"] is False
+    assert live["stages"][0]["status"] == "running"
+    assert live["stages"][0]["progress_records"] == 256
+    assert live["stages"][0]["duration_seconds"] >= 0
+
+    with pytest.raises(RuntimeError, match="fixture failure"):
+        with monitor.measure("integrated_correlation") as failed_stage:
+            raise RuntimeError("fixture failure")
+
+    failed = json.loads(telemetry_path.read_text(encoding="utf-8"))
+    assert failed["complete"] is False
+    assert failed["stages"][0]["status"] == "running"
+    assert failed["stages"][1]["status"] == "failed"
+    assert failed["stages"][1]["records_processed"] == 0
+    assert failed["stages"][1]["error"] == "RuntimeError: fixture failure"
 
 
 def test_checkpoint_resumes_only_for_identical_source_fingerprints(tmp_path):
