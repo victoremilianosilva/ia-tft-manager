@@ -395,7 +395,6 @@ def audit_behavior_loops(
             missing_snapshots += 1
             # Missing records break consecutive-action episodes; never bridge a gap.
             no_change_streak.clear()
-            reroll_streak.clear()
             flush_reroll_episode()
             reroll_streak.clear()
             recent_actions.clear()
