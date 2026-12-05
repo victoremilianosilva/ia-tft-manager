@@ -41,8 +41,8 @@ def test_checkpoint_restores_nested_text_evidence_arrays_to_disk(tmp_path):
         "player_logs_nested",
         [source],
         disk_backed_arrays={
-            ("text_log_metrics", "Jogador 1", "gold_observations"): DiskBackedJsonEntries,
-            ("text_log_metrics", "Jogador 1", "rounds"): DiskBackedJsonEntries,
+            ("text_log_metrics", "*", "gold_observations"): DiskBackedJsonEntries,
+            ("text_log_metrics", "*", "rounds"): DiskBackedJsonEntries,
         },
     )
 
