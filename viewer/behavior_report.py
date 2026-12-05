@@ -6,6 +6,7 @@ Evaluator, Planner, Controller, rewards, masks, or source artifacts.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+import heapq
 from statistics import mean
 from typing import Any, Iterable
 
@@ -234,6 +235,13 @@ def _player_summary(player: str, decisions: list[dict], issues: list[dict],
     for decision, codes in indexed:
         add(decision, codes)
 
+    issue_examples = heapq.nsmallest(
+        12,
+        issues,
+        key=lambda item: {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3}.get(
+            str(item.get("severity") or "").upper(), 4
+        ),
+    )
     outcome_rows = []
     for outcome in outcomes:
         row = {
@@ -273,14 +281,9 @@ def _player_summary(player: str, decisions: list[dict], issues: list[dict],
                 ),
                 "evidence": _compact_evidence(item.get("evidence")),
             }
-            for item in sorted(
-                list(issues),
-                key=lambda item: {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3}.get(
-                    str(item.get("severity") or "").upper(), 4
-                ),
-            )[:12]
+            for item in issue_examples
         ],
-        "findings_truncated_count": max(0, len(issues) - 12),
+        "findings_truncated_count": max(0, len(issues) - len(issue_examples)),
         "representative_decisions": selected,
         "round_outcomes": outcome_rows[-max_examples:],
     }
@@ -491,6 +494,11 @@ def format_behavioral_report_markdown(behavior: dict) -> str:
                 f"round {finding.get('round', '—')} · step {finding.get('step', '—')}** "
                 f"({finding.get('classification')}; confiança {finding.get('confidence') or 'não informada'}): "
                 f"{finding.get('message') or 'Sem descrição.'}"
+            )
+            source_ref = _mapping(finding.get("source_reference"))
+            lines.append(
+                f"  - Origem: {source_ref.get('source_file') or 'referência não mapeada'}; "
+                f"sequência {source_ref.get('player_decision_sequence') or source_ref.get('sequence_id') or '—'}."
             )
             if finding.get("evidence"):
                 lines.append(f"  - Evidência compacta: {finding.get('evidence')}")
