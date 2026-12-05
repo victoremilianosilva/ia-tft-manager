@@ -216,6 +216,19 @@ def test_semantic_v8_delivery_decodes_factual_economy_and_unit_features():
     assert "projected_next_round_income" in delivery["not_delivered_fields"]
 
 
+def test_absent_producer_payload_is_not_assumed_not_invoked():
+    composition = _composition()
+    composition.pop("strategic_planner_decision")
+    composition["producer_lifecycle"].pop("strategic_planner")
+    record = _first_record(_audit(_trace(composition)))
+
+    assert record["planner_lifecycle"]["invoked"] is None
+    assert record["planner_lifecycle"]["emitted"] is False
+    assert record["planner_lifecycle"]["status"] == "not_observable"
+    assert record["planner_lifecycle"]["persisted"] is True
+    assert record["planner_lifecycle"]["parsed"] is True
+
+
 def test_persistence_failure_missing_artifact_is_not_misreported_as_producer_not_invoked():
     record = _first_record(_audit(_trace(None), artifact_found=False))
 
