@@ -3371,7 +3371,17 @@ def _run_main() -> int:
     )
     resource_monitor = AuditResourceMonitor(max_memory_bytes=memory_budget_bytes)
     checkpoint_store = AuditCheckpointStore(args.checkpoint_dir or ((args.out_dir or default_out) / ".checkpoints"))
-    player_input_paths = []
+    repository_root = Path(__file__).resolve().parents[1]
+    audit_code_inputs = [
+        Path(__file__).resolve(),
+        repository_root / "viewer" / "partitioned_artifacts.py",
+        repository_root / "viewer" / "audit_runtime.py",
+        repository_root / "viewer" / "integrated_audit.py",
+        repository_root / "viewer" / "composition_diagnostics.py",
+        repository_root / "viewer" / "strategic_direction_pivot_audit.py",
+    ]
+    audit_code_inputs = [path for path in audit_code_inputs if path.is_file()]
+    player_input_paths = list(audit_code_inputs)
     for artifact_path in [*tft_files, *json_files]:
         player_input_paths.extend(artifact_checkpoint_inputs(artifact_path))
     metadata_checkpoint_path = session_root / "metadata.json"
@@ -3527,7 +3537,10 @@ def _run_main() -> int:
         from audit_runtime import AuditCheckpointStore, artifact_checkpoint_inputs
 
     diagnostics_path = session_root / "composition_diagnostics.jsonl"
-    composition_checkpoint_inputs = artifact_checkpoint_inputs(diagnostics_path)
+    composition_checkpoint_inputs = [
+        *artifact_checkpoint_inputs(diagnostics_path),
+        *audit_code_inputs,
+    ]
     composition_stage = resource_monitor.start("composition_diagnostics", composition_checkpoint_inputs)
     composition_stage["checkpoint_dir"] = str(checkpoint_store.root)
     if diagnostics_path.is_file():
@@ -3585,7 +3598,10 @@ def _run_main() -> int:
         )
 
     strategic_cycle_path = session_root / "strategic_direction_pivot.jsonl"
-    strategic_checkpoint_inputs = artifact_checkpoint_inputs(strategic_cycle_path)
+    strategic_checkpoint_inputs = [
+        *artifact_checkpoint_inputs(strategic_cycle_path),
+        *audit_code_inputs,
+    ]
     strategic_stage = resource_monitor.start("strategic_direction_pivot", strategic_checkpoint_inputs)
     if strategic_cycle_path.is_file():
         cached_strategic_report = checkpoint_store.load_json(
@@ -3667,16 +3683,13 @@ def _run_main() -> int:
         )
     session_match_id = (report.get("session_metadata") or {}).get("match_id")
     context_manifest_path = session_root / "decision_context.manifest.json"
-    context_inputs = artifact_checkpoint_inputs(
-        session_root / "decision_context.jsonl", context_manifest_path
-    )
-    repository_root = Path(__file__).resolve().parents[1]
-    integrated_code_inputs = [
-        Path(__file__).resolve(),
-        repository_root / "viewer" / "integrated_audit.py",
-        repository_root / "viewer" / "partitioned_artifacts.py",
-        repository_root / "viewer" / "audit_runtime.py",
+    context_inputs = [
+        *artifact_checkpoint_inputs(
+            session_root / "decision_context.jsonl", context_manifest_path
+        ),
+        *audit_code_inputs,
     ]
+    integrated_code_inputs = audit_code_inputs
     session_manifest_inputs = [
         path for path in session_root.iterdir()
         if path.is_file()
