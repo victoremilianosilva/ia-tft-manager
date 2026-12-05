@@ -246,8 +246,12 @@ def test_sufficient_evidence_without_posture_is_a_legitimate_no_recommendation()
     composition = _composition()
     decision = composition["economic_controller_decision"]["decision"]
     decision["sufficient_evidence"] = True
-    decision["evidence_missing"] = []
     decision["posture"] = None
+    composition["producer_lifecycle"]["economic_controller"].update({
+        "available": True,
+        "quality": "partial",
+        "status": "available",
+    })
     record = _first_record(_audit(_trace(composition)))
 
     assert record["economic_controller"]["recommendation_state"] == "legitimate_no_recommendation"
