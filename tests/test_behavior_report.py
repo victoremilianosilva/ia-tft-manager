@@ -129,7 +129,7 @@ def test_behavior_report_marks_truncated_session_and_markdown_explains_evidence(
     markdown = format_behavioral_report_markdown(result)
     assert "não está comprovado" in markdown
     assert "Limitações e qualidade da evidência" in markdown
-    assert "correlação; não prova causalidade" in markdown
+    assert "não demonstram causalidade" in markdown
     assert "baseline observacional" in markdown
     assert "Auditoria de cobertura incompleta" in markdown
 
