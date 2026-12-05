@@ -29,3 +29,6 @@ Os novos arquivos por jogador têm limite de 64 KiB cada e priorizam contexto pr
 - Dados ausentes são marcados como indisponíveis, nunca tratados como zero.
 - Dano por unidade só é apresentado quando existe evento de combate explícito correlacionado por UUID. Attack damage do catálogo não é dano efetivamente causado.
 - O pacote Markdown é uma síntese auditável; os logs originais continuam sendo a evidência de origem.
+
+
+O relatório estruturado completo fica em `.audit_internal/audit_report.json`, fora da pasta compartilhável, para alimentar as abas do Viewer. Não envie essa pasta nem os arquivos JSON internos; compartilhe somente os Markdown e os logs individuais dos players.
