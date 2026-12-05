@@ -173,6 +173,23 @@ def audit_purchase_unit_lifecycle(entries: Iterable[dict], player: str, report: 
                         "step": entry.get("step"), "round": entry.get("round"),
                         "uuid": uuid, "champion": unit["champion"],
                     })
+        for key, unit in before_units.items():
+            if key.startswith("fallback:") and key not in after_units:
+                unit_timeline.append({
+                    "step": entry.get("step"), "round": entry.get("round"),
+                    "event": "fallback_identity_disappeared", "identity": unit["identity"],
+                    "champion": unit["champion"], "from": unit["location"],
+                    "identity_quality": "slot_fallback",
+                    "explanation": "slot_based_identity_cannot_prove_continuity",
+                })
+        for key, unit in after_units.items():
+            if key.startswith("fallback:") and key not in before_units:
+                unit_timeline.append({
+                    "step": entry.get("step"), "round": entry.get("round"),
+                    "event": "fallback_identity_appeared", "identity": unit["identity"],
+                    "champion": unit["champion"], "to": unit["location"],
+                    "identity_quality": "slot_fallback",
+                })
         for uuid, unit in after_uuid.items():
             old = before_uuid.get(uuid)
             if old is None:
@@ -332,7 +349,7 @@ def audit_purchase_unit_lifecycle(entries: Iterable[dict], player: str, report: 
         "anomalies": anomalies,
         "quality": {
             "uuid_identity_records": sum(1 for item in unit_timeline if item.get("identity_quality") == "stable_uuid"),
-            "fallback_identity_records": 0,
+            "fallback_identity_records": sum(1 for item in unit_timeline if item.get("identity_quality") == "slot_fallback"),
             "missing_snapshot_transactions": counts["incomplete_snapshots"],
             "limitations": [
                 "slot fallback is not stable across moves or compaction",
