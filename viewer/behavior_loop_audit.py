@@ -98,9 +98,13 @@ def _unit_locations(state: dict) -> dict[str, tuple[str, str]]:
 
 def _planner_viability(payload: dict, state: dict) -> tuple[bool | None, str | None]:
     """Read only explicit viability fields; never infer viability from scores."""
+    economic = _dict(payload.get("economic_diagnostics"))
     candidates = [_dict(payload.get("strategic_planner")),
                   _dict(payload.get("planner_diagnostics")),
-                  _dict(payload.get("shadow")), state]
+                  _dict(payload.get("strategic_planner_shadow")),
+                  _dict(payload.get("shadow")),
+                  _dict(payload.get("strategic_snapshot_after")),
+                  _dict(economic.get("strategic_snapshot_after")), state]
     for candidate in candidates:
         for key in ("current_direction_viable", "direction_viable", "plan_viable"):
             if isinstance(candidate.get(key), bool):
