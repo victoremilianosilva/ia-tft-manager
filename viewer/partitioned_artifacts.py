@@ -594,6 +594,27 @@ class DiskBackedJsonEntries:
         for entry in entries:
             self.append(entry)
 
+    def replace(self, index: int, entry: Any) -> None:
+        """Replace one stored record without materializing the surrounding sequence."""
+        resolved = int(index)
+        if resolved < 0:
+            resolved += self._count
+        if resolved < 0 or resolved >= self._count:
+            raise IndexError("disk-backed entry index out of range")
+        sequence = entry.get("sequence_id", 0) if isinstance(entry, dict) else 0
+        step = entry.get("step", 0) if isinstance(entry, dict) else 0
+        player_value = entry.get("player") if isinstance(entry, dict) else None
+        if player_value is None and isinstance(entry, dict):
+            player_value = entry.get("player_id")
+        self._connection.execute(
+            "UPDATE entries SET player_key=?, sequence_key=?, step_key=?, payload=? "
+            "WHERE ordinal=?",
+            (
+                str(player_value), self._number(sequence), self._number(step),
+                json.dumps(entry, ensure_ascii=False, separators=(",", ":")), resolved,
+            ),
+        )
+
     def truncate(self, length: int) -> None:
         """Discard appended tail records without materializing the remaining timeline."""
         resolved = max(0, min(int(length), self._count))
