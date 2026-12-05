@@ -202,7 +202,6 @@ class _GenerationTrace:
                 copied[label] = {
                     "path": target.relative_to(self.root).as_posix(),
                     "size_bytes": target.stat().st_size,
-                    "sha256": _sha256_file(target),
                 }
         for label, value in (("stdout", stdout), ("stderr", stderr)):
             if value:
@@ -230,7 +229,6 @@ class _GenerationTrace:
             copied.append({
                 "path": target.relative_to(self.root).as_posix(),
                 "size_bytes": target.stat().st_size,
-                "sha256": _sha256_file(target),
             })
         self.evidence["staging_outputs"] = copied
         self.persist({"status": "running", "staging_evidence_captured": True})
@@ -500,7 +498,7 @@ def generate_complete_audit(
                     + ", ".join(missing)
                 )
 
-            trace.set_phase("build_bundle_manifest", "Calculando tamanhos e SHA-256 do pacote.")
+            trace.set_phase("build_bundle_manifest", "Indexando tamanhos e metadados estruturais do pacote.")
             try:
                 bundle = _write_audit_bundle_manifest(staging_dir)
             except BaseException:
