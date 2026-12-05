@@ -37,6 +37,7 @@ O rastreamento registra:
 - arquivos parciais preservados: relatório estruturado, status de execução e métricas de recursos;
 - `stdout.log`, `stderr.log` e traceback do próprio pipeline (limitados aos últimos 128 KiB);
 - último estágio de auditoria, status, contagem de progresso e erro, quando disponíveis;
+- progresso ao vivo no Viewer, lendo o arquivo de telemetria enquanto o subprocesso está em execução;
 - relatórios parciais já produzidos quando a validação de entregáveis ou a montagem do pacote falhar.
 
 Fases registradas: `prepare_staging`, `audit_subprocess`, `validate_subprocess`,
