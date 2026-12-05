@@ -152,3 +152,20 @@ def test_trace_marks_duplicate_contexts_ambiguous():
     )
     assert audit["records"][0]["evaluator_evidence_delivery"]["context_record_status"] == "ambiguous"
     assert audit["records"][0]["ppo"]["policy_input"] == {}
+
+def test_trace_does_not_attach_ambiguous_action_or_downstream_outcome():
+    ambiguous = _evaluator_record()
+    ambiguous["action_match_status"] = "ambiguous"
+    outcome = {
+        "match_id": "session-a", "player": "Jogador 1", "round": 3,
+        "step": 12, "placement": 2,
+    }
+    audit = build_end_to_end_decision_trace(
+        {"records": [ambiguous]}, [_action(), _action()], [], [outcome],
+        decision_context_records=[_context()], match_id="session-a",
+    )
+    trace = audit["records"][0]
+    assert trace["status"]["action_context"] == "ambiguous"
+    assert trace["ppo"]["state_before"] is None
+    assert trace["status"]["outcome"] == "identity_unavailable"
+    assert trace["outcomes"] == []
