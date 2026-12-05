@@ -262,6 +262,7 @@ def audit_purchase_unit_lifecycle(entries: Iterable[dict], player: str, report: 
         xp_before, xp_after = _number(before.get("xp")), _number(after.get("xp"))
         level_before, level_after = _number(before.get("level")), _number(after.get("level"))
         expected_cost = None
+        expected_recovery = None
         target_champion = None
         target_uuid = None
         target_star = None
@@ -297,6 +298,9 @@ def audit_purchase_unit_lifecycle(entries: Iterable[dict], player: str, report: 
             target_champion = _champion(sold) if _occupied(sold) else None
             target_uuid = str(sold.get("uuid") or "") or None
             target_star = int(sold.get("star", 1) or 1) if target_champion else None
+            expected_recovery = _number(
+                _mapping(payload.get("economic_diagnostics")).get("sale_proceeds")
+            )
             disappeared = [
                 item for key, item in before_units.items()
                 if key not in after_units and item["location"] in {"bench", "board"}
@@ -349,6 +353,9 @@ def audit_purchase_unit_lifecycle(entries: Iterable[dict], player: str, report: 
             reconciliation = "rolled_back_economic_state_review"
         elif expected_cost is not None and gold_delta is not None:
             reconciliation = "matched" if abs(gold_delta - expected_cost) < 1e-6 else "mismatch"
+        elif name == "SELL" and expected_recovery is not None and gold_delta is not None and execution == "executed":
+            observed_recovery = -gold_delta
+            reconciliation = "matched" if abs(observed_recovery - expected_recovery) < 1e-6 else "mismatch"
         elif name == "SELL" and gold_delta is not None and execution == "executed":
             reconciliation = "observed_proceeds"
         else:
@@ -358,6 +365,8 @@ def audit_purchase_unit_lifecycle(entries: Iterable[dict], player: str, report: 
                 "code": "GOLD_RECONCILIATION_MISMATCH", "step": entry.get("step"),
                 "round": entry.get("round"), "action": name,
                 "expected_gold_delta": expected_cost, "observed_gold_delta": gold_delta,
+                "expected_gold_recovery": expected_recovery,
+                "observed_gold_recovery": -gold_delta if name == "SELL" and gold_delta is not None else None,
             })
 
         if execution == "executed":
@@ -374,7 +383,9 @@ def audit_purchase_unit_lifecycle(entries: Iterable[dict], player: str, report: 
             "executed": execution == "executed", "status": execution, "reason": reason,
             "target": {"champion": target_champion, "uuid": target_uuid, "star": target_star,
                        "identity_quality": "stable_uuid" if target_uuid else "slot_fallback" if target_champion else "unavailable"},
-            "expected_cost": expected_cost, "observed_gold_delta": gold_delta,
+            "expected_cost": expected_cost, "expected_recovery": expected_recovery,
+            "observed_gold_delta": gold_delta,
+            "observed_gold_recovery": -gold_delta if name == "SELL" and gold_delta is not None else None,
             "economic_reconciliation": reconciliation,
             "gold_before": gold_before, "gold_after": gold_after,
             "xp_before": xp_before, "xp_after": xp_after,
