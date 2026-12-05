@@ -133,3 +133,17 @@ def test_explicit_engine_rollback_is_not_counted_as_completed_purchase():
     assert transaction["economic_reconciliation"] == "rolled_back_no_net_charge"
     assert result["transaction_counts"]["buy_rolled_back"] == 1
     assert result["transaction_counts"].get("buy_executed", 0) == 0
+
+
+def test_sell_reconciles_engine_reported_proceeds_against_gold_delta():
+    owned = unit(uuid="owned-copy")
+    item = entry(
+        1, [5, 0, 0, 0, 0, 0],
+        state(4, bench=[owned]), state(6, bench=[]),
+    )
+    item["payload"]["economic_diagnostics"] = {"sale_proceeds": 2}
+    result = audit([item])
+    transaction = result["transactions"][0]
+    assert transaction["expected_recovery"] == 2
+    assert transaction["observed_gold_recovery"] == 2
+    assert transaction["economic_reconciliation"] == "matched"
