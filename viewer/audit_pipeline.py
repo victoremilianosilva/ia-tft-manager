@@ -7,7 +7,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
@@ -19,6 +21,8 @@ REQUIRED_AUDIT_OUTPUTS = (
     "audit_qualidade_partida.md",
     "audit_qualidade_partida.html",
 )
+DIAGNOSTICS_ROOT = "audit_generation_diagnostics"
+_CAPTURE_LIMIT = 128 * 1024
 
 
 def _sha256_file(path: Path) -> str:
@@ -27,6 +31,26 @@ def _sha256_file(path: Path) -> str:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def _write_json_atomic(path: Path, value: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(
+        json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2, default=str) + "\n",
+        encoding="utf-8",
+    )
+    temporary.replace(path)
+
+
+def _read_json_if_valid(path: Path | None) -> dict | None:
+    if path is None or not path.is_file():
+        return None
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return None
+    return value if isinstance(value, dict) else None
 
 
 def _write_audit_bundle_manifest(audit_dir: Path) -> dict:
@@ -63,95 +87,323 @@ def _write_audit_bundle_manifest(audit_dir: Path) -> dict:
     return manifest
 
 
+class _GenerationTrace:
+    """Durable phase trace; failure evidence survives temporary build cleanup."""
+
+    def __init__(self, session_root: Path) -> None:
+        self.run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:8]
+        self.root = session_root / DIAGNOSTICS_ROOT / "runs" / self.run_id
+        self.latest = session_root / DIAGNOSTICS_ROOT / "latest.json"
+        self.started_at = datetime.now(timezone.utc).isoformat()
+        self.started_clock = time.perf_counter()
+        self.events: list[dict] = []
+        self.phase = "initializing"
+        self._record("started", "Geração da auditoria iniciada.")
+
+    def _record(self, status: str, message: str, **details) -> None:
+        event = {
+            "sequence": len(self.events) + 1,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "phase": self.phase,
+            "status": status,
+            "message": message,
+        }
+        if details:
+            event["details"] = details
+        self.events.append(event)
+        self.persist({"status": "running", "last_event": event})
+
+    def set_phase(self, phase: str, message: str, **details) -> None:
+        self.phase = phase
+        self._record("running", message, **details)
+
+    def persist(self, state: dict) -> None:
+        payload = {
+            "schema_version": 1,
+            "run_id": self.run_id,
+            "started_at": self.started_at,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "duration_seconds": round(time.perf_counter() - self.started_clock, 6),
+            "phase": self.phase,
+            "events": self.events,
+            **state,
+        }
+        _write_json_atomic(self.root / "generation_trace.json", payload)
+        _write_json_atomic(self.latest, {
+            "schema_version": 1,
+            "run_id": self.run_id,
+            "trace": f"runs/{self.run_id}/generation_trace.json",
+            "status": state.get("status", "running"),
+            "phase": self.phase,
+        })
+
+    def attach_process_evidence(
+        self,
+        *,
+        stdout: str,
+        stderr: str,
+        report_source: Path | None,
+        status_source: Path | None,
+        telemetry_source: Path | None,
+    ) -> dict:
+        evidence = self.root / "evidence"
+        evidence.mkdir(parents=True, exist_ok=True)
+        copied = {}
+        for label, source, target_name in (
+            ("partial_report", report_source, "audit_report.partial.json"),
+            ("execution_status", status_source, "audit_execution_status.json"),
+            ("resource_metrics", telemetry_source, "audit_resource_metrics.json"),
+        ):
+            if source is not None and source.is_file():
+                target = evidence / target_name
+                shutil.copy2(source, target)
+                copied[label] = {
+                    "path": target.relative_to(self.root).as_posix(),
+                    "size_bytes": target.stat().st_size,
+                    "sha256": _sha256_file(target),
+                }
+        for label, value in (("stdout", stdout), ("stderr", stderr)):
+            if value:
+                target = evidence / f"{label}.log"
+                target.write_text(value[-_CAPTURE_LIMIT:], encoding="utf-8", errors="replace")
+                copied[label] = {
+                    "path": target.relative_to(self.root).as_posix(),
+                    "size_bytes": target.stat().st_size,
+                    "truncated": len(value) > _CAPTURE_LIMIT,
+                }
+        return copied
+
+    def fail(self, error: BaseException, **details) -> Path:
+        self._record(
+            "failed",
+            f"{type(error).__name__}: {error}",
+            error_type=type(error).__name__,
+            error_message=str(error),
+            **details,
+        )
+        self.persist({
+            "status": "failed",
+            "complete": False,
+            "error_type": type(error).__name__,
+            "error_message": str(error),
+        })
+        return self.root
+
+    def complete(self, **details) -> None:
+        self._record("completed", "Pacote de auditoria gerado e persistido.", **details)
+        self.persist({"status": "completed", "complete": True})
+
+
+def _execution_failure_reason(
+    *,
+    returncode: int,
+    report: dict | None,
+    execution_status: dict | None,
+    telemetry: dict | None,
+) -> str:
+    if returncode != 0:
+        status_error = (execution_status or {}).get("error")
+        report_error = ((report or {}).get("execution_status") or {}).get("error")
+        detail = status_error or report_error
+        return (
+            f"Processo auditor terminou com código {returncode}"
+            + (f": {detail}" if detail else ". Consulte stderr.log e o checkpoint parcial.")
+        )
+    status = (report or {}).get("execution_status")
+    if not isinstance(status, dict):
+        return "audit_report.json não contém um objeto execution_status."
+    if status.get("status") != "completed":
+        return (
+            "execution_status.status deveria ser 'completed', "
+            f"mas recebeu {status.get('status')!r}."
+        )
+    if status.get("complete") is not True:
+        return "execution_status.complete deveria ser true."
+    stages = (telemetry or {}).get("stages", [])
+    failed = [
+        stage for stage in stages
+        if isinstance(stage, dict) and stage.get("status") in ("failed", "incomplete", "running")
+    ]
+    if failed:
+        last = failed[-1]
+        return (
+            "Telemetria contém etapa não concluída: "
+            f"{last.get('name', '<sem nome>')} ({last.get('status')}). "
+            f"{last.get('error', '')}".strip()
+        )
+    return "Auditoria não confirmou conclusão integral."
+
+
 def generate_complete_audit(
     session_dir: str | Path,
     *,
     progress: Callable[[str], None] | None = None,
 ) -> dict:
-    """Run the same full audit used by the Audit window and persist every deliverable."""
+    """Run the full audit and preserve a durable, stage-by-stage trace on failure."""
     root = Path(session_dir).expanduser().resolve()
     if not root.is_dir():
         raise FileNotFoundError(f"Pasta da sessão não encontrada: {root}")
     audit_dir = root / "audit"
     notify = progress or (lambda _message: None)
+    trace = _GenerationTrace(root)
+    report: dict | None = None
+    bundle: dict | None = None
 
-    notify("Executando auditoria completa: correlação, economia, estratégia, loops e cobertura…")
-    with tempfile.TemporaryDirectory(prefix=".audit-build-", dir=root) as build:
-        staging_dir = Path(build) / "audit"
-        staging_dir.mkdir()
-        with tempfile.TemporaryDirectory(prefix="tft-viewer-audit-data-") as internal:
-            internal_dir = Path(internal)
-            command = [
-                sys.executable,
-                str(ROOT / "scripts" / "audit_viewer_match.py"),
-                str(root),
-                "--out-dir", str(internal_dir),
-                "--markdown-dir", str(staging_dir),
+    try:
+        notify("Executando auditoria completa: correlação, economia, estratégia, loops e cobertura…")
+        trace.set_phase("prepare_staging", "Preparando diretórios temporários.")
+        with tempfile.TemporaryDirectory(prefix=".audit-build-", dir=root) as build:
+            staging_dir = Path(build) / "audit"
+            staging_dir.mkdir()
+            with tempfile.TemporaryDirectory(prefix="tft-viewer-audit-data-") as internal:
+                internal_dir = Path(internal)
+                command = [
+                    sys.executable,
+                    str(ROOT / "scripts" / "audit_viewer_match.py"),
+                    str(root),
+                    "--out-dir", str(internal_dir),
+                    "--markdown-dir", str(staging_dir),
+                ]
+                trace.set_phase(
+                    "audit_subprocess",
+                    "Executando scripts/audit_viewer_match.py.",
+                    command=command,
+                    working_directory=str(ROOT),
+                    internal_output=str(internal_dir),
+                )
+                completed = subprocess.run(
+                    command,
+                    cwd=ROOT,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                )
+                report_source = internal_dir / "audit_report.json"
+                status_source = internal_dir / "audit_execution_status.json"
+                telemetry_source = internal_dir / "audit_resource_metrics.json"
+                report = _read_json_if_valid(report_source)
+                execution_status = _read_json_if_valid(status_source)
+                telemetry = _read_json_if_valid(telemetry_source)
+                if telemetry is None and isinstance(report, dict):
+                    telemetry = report.get("resource_metrics")
+                trace.set_phase(
+                    "validate_subprocess",
+                    "Validando código de saída, relatório, status e telemetria.",
+                    returncode=completed.returncode,
+                    report_exists=report_source.is_file(),
+                    status_exists=status_source.is_file(),
+                    telemetry_exists=telemetry_source.is_file(),
+                    report_json_valid=report is not None,
+                )
+                if report_source.is_file():
+                    shutil.copy2(report_source, staging_dir / "audit_report.json")
+                coverage_source = internal_dir / "artifact_coverage.json"
+                if coverage_source.is_file():
+                    shutil.copy2(coverage_source, staging_dir / "artifact_coverage.json")
+
+                if completed.returncode != 0 or report is None:
+                    reason = (
+                        f"Processo auditor terminou com código {completed.returncode}."
+                        if completed.returncode != 0
+                        else "O auditor não produziu um audit_report.json válido."
+                    )
+                    trace.attach_process_evidence(
+                        stdout=completed.stdout or "",
+                        stderr=completed.stderr or "",
+                        report_source=report_source if report_source.exists() else None,
+                        status_source=status_source,
+                        telemetry_source=telemetry_source,
+                    )
+                    raise RuntimeError(reason)
+
+                reason = _execution_failure_reason(
+                    returncode=completed.returncode,
+                    report=report,
+                    execution_status=execution_status,
+                    telemetry=telemetry,
+                )
+                status = report.get("execution_status")
+                if reason != "Auditoria não confirmou conclusão integral.":
+                    trace.attach_process_evidence(
+                        stdout=completed.stdout or "",
+                        stderr=completed.stderr or "",
+                        report_source=report_source,
+                        status_source=status_source,
+                        telemetry_source=telemetry_source,
+                    )
+                    raise RuntimeError(
+                        "O relatório estruturado não confirmou conclusão integral da auditoria. "
+                        + reason
+                    )
+                if not isinstance(status, dict) or status.get("exit_code", 0) != 0:
+                    trace.attach_process_evidence(
+                        stdout=completed.stdout or "",
+                        stderr=completed.stderr or "",
+                        report_source=report_source,
+                        status_source=status_source,
+                        telemetry_source=telemetry_source,
+                    )
+                    raise RuntimeError(
+                        "A auditoria foi concluída com achados que mantêm o modo estrito bloqueado. "
+                        f"exit_code={status.get('exit_code') if isinstance(status, dict) else None}."
+                    )
+
+                shutil.copy2(report_source, staging_dir / "audit_report.json")
+                if coverage_source.is_file():
+                    shutil.copy2(coverage_source, staging_dir / "artifact_coverage.json")
+
+            trace.set_phase("validate_deliverables", "Validando entregáveis obrigatórios.")
+            missing = [
+                name for name in REQUIRED_AUDIT_OUTPUTS
+                if not (staging_dir / name).is_file()
             ]
-            completed = subprocess.run(
-                command,
-                cwd=ROOT,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-            )
-            report_source = internal_dir / "audit_report.json"
-            if not report_source.is_file():
-                details = (completed.stderr or completed.stdout or "").strip()
+            if missing:
                 raise RuntimeError(
-                    "A auditoria não gerou audit_report.json."
-                    + (f"\\n{details[-6000:]}" if details else "")
-                )
-            report = json.loads(report_source.read_text(encoding="utf-8"))
-            status = report.get("execution_status") or {}
-            if status.get("status") != "completed" or status.get("complete") is not True:
-                raise RuntimeError("O relatório estruturado não confirmou conclusão integral da auditoria.")
-            shutil.copy2(report_source, staging_dir / "audit_report.json")
-            coverage_source = internal_dir / "artifact_coverage.json"
-            if coverage_source.is_file():
-                shutil.copy2(coverage_source, staging_dir / "artifact_coverage.json")
-            if completed.returncode != 0:
-                details = (completed.stderr or completed.stdout or "").strip()
-                raise RuntimeError(
-                    f"A auditoria terminou com código {completed.returncode}."
-                    + (f"\\n{details[-6000:]}" if details else "")
+                    "A auditoria terminou sem todos os entregáveis obrigatórios: "
+                    + ", ".join(missing)
                 )
 
-        missing = [
-            name for name in REQUIRED_AUDIT_OUTPUTS
-            if not (staging_dir / name).is_file()
-        ]
-        if missing:
-            raise RuntimeError(
-                "A auditoria terminou sem todos os entregáveis obrigatórios: "
-                + ", ".join(missing)
-            )
-        bundle = _write_audit_bundle_manifest(staging_dir)
+            trace.set_phase("build_bundle_manifest", "Calculando tamanhos e SHA-256 do pacote.")
+            bundle = _write_audit_bundle_manifest(staging_dir)
 
-        # Swap only after the new report set is complete and hashed. Old chapters
-        # cannot leak into a later snapshot, and a failed build leaves the previous
-        # complete audit directory untouched.
-        backup_dir = root / f".audit-previous-{uuid.uuid4().hex}"
-        if audit_dir.exists():
-            audit_dir.rename(backup_dir)
-        try:
-            staging_dir.rename(audit_dir)
-        except Exception:
-            if backup_dir.exists() and not audit_dir.exists():
-                backup_dir.rename(audit_dir)
-            raise
-        if backup_dir.exists():
-            shutil.rmtree(backup_dir)
-    notify(
-        f"Auditoria completa gerada: {bundle['file_count']} arquivos, "
-        f"{bundle['total_bytes']} bytes de relatórios e evidências."
-    )
-    return {
-        "audit_dir": str(audit_dir),
-        "file_count": bundle["file_count"],
-        "total_bytes": bundle["total_bytes"],
-        "required_outputs": list(REQUIRED_AUDIT_OUTPUTS),
-        "execution_status": report["execution_status"],
-        "summary": report.get("summary", {}),
-    }
+            trace.set_phase("atomic_publish_local", "Substituindo o pacote local de forma atômica.")
+            backup_dir = root / f".audit-previous-{uuid.uuid4().hex}"
+            if audit_dir.exists():
+                audit_dir.rename(backup_dir)
+            try:
+                staging_dir.rename(audit_dir)
+            except Exception:
+                if backup_dir.exists() and not audit_dir.exists():
+                    backup_dir.rename(audit_dir)
+                raise
+            if backup_dir.exists():
+                shutil.rmtree(backup_dir)
+
+        trace.complete(
+            file_count=bundle["file_count"],
+            total_bytes=bundle["total_bytes"],
+            audit_dir=str(audit_dir),
+        )
+        notify(
+            f"Auditoria completa gerada: {bundle['file_count']} arquivos, "
+            f"{bundle['total_bytes']} bytes de relatórios e evidências."
+        )
+        return {
+            "audit_dir": str(audit_dir),
+            "file_count": bundle["file_count"],
+            "total_bytes": bundle["total_bytes"],
+            "required_outputs": list(REQUIRED_AUDIT_OUTPUTS),
+            "execution_status": report["execution_status"],
+            "summary": report.get("summary", {}),
+            "diagnostics": str(trace.root / "generation_trace.json"),
+        }
+    except BaseException as exc:
+        failure_dir = trace.fail(exc)
+        notify(
+            "Falha na geração da auditoria. Diagnóstico preservado em "
+            f"{failure_dir}. Fase: {trace.phase}. Erro: {type(exc).__name__}: {exc}"
+        )
+        raise RuntimeError(
+            f"{exc}\nDiagnóstico persistido: {failure_dir / 'generation_trace.json'}"
+        ) from exc
