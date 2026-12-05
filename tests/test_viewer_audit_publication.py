@@ -55,6 +55,7 @@ class FakeGitHub:
         self.commits = {"initial-commit": {"tree": "empty-tree"}}
         self.head = "initial-commit"
         self.write_count = 0
+        self.verified_tree_reads = 0
 
     def __call__(self, method, path, payload=None):
         if method == "GET" and path == "/repos/owner/repository":
@@ -64,6 +65,16 @@ class FakeGitHub:
         if method == "GET" and path.startswith("/repos/owner/repository/git/commits/"):
             sha = path.rsplit("/", 1)[-1]
             return {"tree": {"sha": self.commits[sha]["tree"]}}
+        if method == "GET" and path.startswith("/repos/owner/repository/git/trees/"):
+            sha = path.split("/git/trees/", 1)[1].split("?", 1)[0]
+            self.verified_tree_reads += 1
+            return {
+                "truncated": False,
+                "tree": [
+                    {"path": name, "sha": blob_sha, "type": "blob"}
+                    for name, blob_sha in self.trees[sha].items()
+                ],
+            }
         if method == "POST" and path == "/repos/owner/repository/git/blobs":
             raw = base64.b64decode(payload["content"])
             sha = _git_blob_sha(raw)
@@ -121,6 +132,7 @@ class ViewerAuditPublicationTests(unittest.TestCase):
         self.assertEqual(result["source_revision"], "a" * 40)
         self.assertTrue(result["manifest_path"].endswith("/publication_manifest.json"))
         self.assertEqual(github.head, result["commit_sha"])
+        self.assertGreaterEqual(github.verified_tree_reads, 1)
 
         tree = github.trees[github.commits[github.head]["tree"]]
         latest = json.loads(github.blobs[tree[result["latest_path"]]])
