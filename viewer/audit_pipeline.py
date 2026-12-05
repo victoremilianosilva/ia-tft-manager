@@ -216,14 +216,20 @@ def _execution_failure_reason(
     status = (report or {}).get("execution_status")
     if not isinstance(status, dict):
         return "audit_report.json não contém um objeto execution_status."
-    if status.get("status") != "completed":
-        return (
-            "execution_status.status deveria ser 'completed', "
-            f"mas recebeu {status.get('status')!r}."
-        )
-    if status.get("complete") is not True:
-        return "execution_status.complete deveria ser true."
+    if not isinstance(execution_status, dict):
+        return "audit_execution_status.json ausente ou inválido."
+    for source_name, source_status in (("audit_report.json", status), ("audit_execution_status.json", execution_status)):
+        if source_status.get("status") != "completed":
+            return (
+                f"{source_name}: status deveria ser 'completed', "
+                f"mas recebeu {source_status.get('status')!r}."
+            )
+        if source_status.get("complete") is not True:
+            return f"{source_name}: complete deveria ser true."
     stages = (telemetry or {}).get("stages", [])
+    if not isinstance(telemetry, dict) or telemetry.get("complete") is not True:
+        if not failed:
+            return "audit_resource_metrics.json ausente ou marcado como incompleto."
     failed = [
         stage for stage in stages
         if isinstance(stage, dict) and stage.get("status") in ("failed", "incomplete", "running")
