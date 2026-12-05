@@ -347,6 +347,7 @@ def _controller_summary(composition: dict) -> dict:
         "direct_decision_payload_present": bool(direct),
         "evidence_source": source,
         "status": status,
+        "available": decision.get("sufficient_evidence") is True or status == "available",
         "decision_reason": decision.get("reason"),
         "reason_code": decision.get("reason_code"),
         "posture": posture,
@@ -445,7 +446,7 @@ def build_planner_controller_coverage_audit(
         if planner_stage.get("available") is None:
             planner_stage["available"] = planner.get("status") == "available"
         if controller_stage.get("available") is None:
-            controller_stage["available"] = controller.get("status") == "available"
+            controller_stage["available"] = controller.get("available", controller.get("status") == "available")
         planner_stage["quality"] = planner.get("evidence_quality") or planner_stage.get("quality")
         planner_stage["reason"] = planner.get("evidence_reason") or planner_stage.get("reason")
         controller_evidence_meta = _mapping(_mapping(controller.get("diagnostic_evidence")).get("metadata"))
