@@ -285,6 +285,8 @@ def test_explicit_not_invoked_is_distinct_from_unobservable():
     assert record["planner_lifecycle"]["invoked"] is False
     assert record["planner_lifecycle"]["emitted"] is False
     assert record["planner_lifecycle"]["status"] == "not_invoked"
+    assert record["planner_lifecycle"]["consumed_by_context_bridge"] is False
+    assert record["planner_lifecycle"]["consumed_by_ppo"] is False
 
 
 def test_semantic_delivery_requires_exact_decision_identity():
