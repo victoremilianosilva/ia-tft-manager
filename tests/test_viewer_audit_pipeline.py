@@ -97,6 +97,35 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         self.assertEqual(trace["status"], "completed")
         self.assertEqual(trace["phase"], "atomic_publish_local")
 
+    def test_existing_legacy_report_exports_markdown_without_rerun_and_moves_large_files(self):
+        audit_dir = self.session / "audit"
+        audit_dir.mkdir()
+        report = {
+            "execution_status": {"status": "completed", "complete": True, "exit_code": 0},
+            "decision_timeline": [],
+            "end_to_end_decision_trace": {"records": []},
+            "round_outcome_timeline": [],
+        }
+        (audit_dir / "audit_report.json").write_text(json.dumps(report), encoding="utf-8")
+        (audit_dir / "legacy.html").write_text("<html>old</html>", encoding="utf-8")
+        (audit_dir / "existing.md").write_text("# Existing report", encoding="utf-8")
+
+        with patch("viewer.audit_pipeline._run_audit_subprocess") as run:
+            result = export_existing_context_markdown(self.session)
+
+        run.assert_not_called()
+        self.assertTrue(Path(result["report_path"]).is_file())
+        self.assertFalse((audit_dir / "audit_report.json").exists())
+        self.assertFalse((audit_dir / "legacy.html").exists())
+        self.assertTrue((self.session / ".audit_internal" / "audit_report.json").is_file())
+        self.assertTrue((self.session / ".audit_internal" / "legacy_artifacts" / "legacy.html").is_file())
+        self.assertTrue((audit_dir / "audit_contexto_compacto_index.md").is_file())
+        self.assertTrue((audit_dir / "existing.md").is_file())
+        self.assertTrue(all(
+            path.suffix == ".md" or path.name == "audit_bundle_manifest.json"
+            for path in audit_dir.iterdir()
+        ))
+
     def test_incomplete_report_preserves_reason_and_partial_evidence(self):
         def incomplete_auditor(command, **_kwargs):
             out_dir = Path(command[command.index("--out-dir") + 1])
