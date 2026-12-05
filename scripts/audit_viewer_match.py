@@ -4420,9 +4420,6 @@ def _run_main() -> int:
             format_behavioral_report_markdown,
             format_audit_html,
         )
-    report["execution_status"] = {
-        "schema_version": 1, "status": "completed", "complete": True,
-    }
     behavioral_report = build_behavioral_report(report)
     report["behavioral_report"] = behavioral_report
     report["behavioral_report_metrics"] = {
