@@ -49,9 +49,10 @@ O token não deve ser colocado em arquivos versionados nem compartilhado. O View
 
 1. Carregue o checkpoint e execute a partida no Viewer.
 2. Aguarde o encerramento ou feche a janela para registrar uma interrupção.
-3. Clique em **Gerar auditoria completa e publicar**. Se estiver fechando a janela com uma sessão não publicada, o mesmo pipeline é iniciado automaticamente.
-4. A interface mostra o progresso das fases de auditoria e upload.
-5. Confirme a mensagem final: ela apresenta Match, quantidade de arquivos da sessão, quantidade de arquivos da auditoria, partes, snapshot, manifesto e `latest.json`.
+3. Para a sessão atual, clique em **Gerar auditoria completa e publicar**. Se estiver fechando a janela com uma sessão não publicada, o mesmo pipeline é iniciado automaticamente.
+4. Para uma auditoria já gerada, abra **Auditoria completa…**, selecione a pasta da sessão e clique em **Publicar auditoria existente**. Esse caminho valida o manifesto e os hashes do pacote existente e publica os arquivos sem executar novamente o analisador.
+5. A interface mostra o progresso da validação e do upload. Na publicação de auditoria existente, nenhuma fase de análise é repetida.
+6. Confirme a mensagem final: ela apresenta Match, quantidade de arquivos da sessão, quantidade de arquivos da auditoria, partes, snapshot, manifesto e `latest.json`.
 
 Para localizar uma sessão, consulte `sessions/<match_id>/latest.json`. Ele informa o `snapshot_id` e o caminho de `publication_manifest.json`. O manifesto lista todos os arquivos da sessão e suas partes, incluindo o pacote `audit/`. Dentro dele, `audit_bundle_manifest.json` permite conferir individualmente os documentos da auditoria.
 
