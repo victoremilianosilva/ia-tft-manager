@@ -200,7 +200,7 @@ class CompleteAuditPipelineTests(unittest.TestCase):
             )
             return SimpleNamespace(returncode=0, stdout="", stderr="")
 
-        with patch("viewer.audit_pipeline.subprocess.run", side_effect=incomplete_auditor):
+        with patch("viewer.audit_pipeline._run_audit_subprocess", side_effect=incomplete_auditor):
             with self.assertRaisesRegex(RuntimeError, "não confirmou conclusão integral"):
                 generate_complete_audit(self.session)
         self.assertFalse((self.session / "audit" / "audit_bundle_manifest.json").exists())
