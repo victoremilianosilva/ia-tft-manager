@@ -210,7 +210,6 @@ class AuditWindow(QMainWindow):
             return
 
         self.session_dir = folder
-        self.publish_button.setEnabled(False)
         self.status.setText("Validando o pacote existente e iniciando publicação…")
         publish_existing(folder)
 
