@@ -1,6 +1,7 @@
 from viewer.behavior_report import (
     build_behavioral_report,
     format_behavioral_report_markdown,
+    format_audit_html,
 )
 
 
@@ -121,3 +122,18 @@ def test_behavior_report_marks_truncated_session_and_markdown_explains_evidence(
     assert "correlação; não prova causalidade" in markdown
     assert "baseline observacional" in markdown
     assert "Auditoria de cobertura incompleta" in markdown
+
+
+def test_consolidated_html_export_has_navigable_table_of_contents():
+    html = format_audit_html({
+        "audit_relatorio_comportamental.md": (
+            "# Relatório comportamental\n\n## Jogador 1\n\n- Decisões: 10"
+        ),
+        "audit_economia.md": "# Economia\n\nDados observados.",
+    })
+    assert '<html lang="pt-BR">' in html
+    assert "<nav>" in html
+    assert 'href="#chapter-001"' in html
+    assert 'id="chapter-001"' in html
+    assert "Jogador 1" in html
+    assert "Dados observados." in html
