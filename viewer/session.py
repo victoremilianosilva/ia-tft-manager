@@ -1296,7 +1296,7 @@ class ViewerSession:
                 actions=actions,
                 diagnostics=diagnostics,
                 rewards=self.last_rewards,
-                info=info,
+                info={**info, "audit_snapshot": self.audit_snapshot},
                 action_masks_before=action_masks_before,
                 action_masks_after=self.masks,
                 step=self.step_count,
