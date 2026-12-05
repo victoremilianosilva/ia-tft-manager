@@ -217,12 +217,14 @@ def _plan_signature(state: dict) -> tuple:
             _normalized_unit_id(state.get("comp_focus")),
             tuple(sorted(_normalized_unit_id(x) for x in (state.get("core_units") or []))))
 
-def _sale_funds_next_action(actions: list[tuple], sale_index: int, sale_round: str,
+def _sale_funds_next_action(actions, sale_index: int, sale_round: str,
                             gold_before_sale: int, gold_after_sale: int) -> bool:
     """Return true only when sale proceeds make the next real spend affordable."""
-    for later_entry, later_payload, later_action in actions[sale_index + 1:sale_index + 3]:
+    for later_entry in actions[sale_index + 1:sale_index + 3]:
         if get_round(later_entry) != sale_round:
             break
+        later_payload = later_entry.get("payload") or {}
+        later_action = later_payload.get("action") or []
         name = str(later_payload.get("action_name") or
                    ACTION_NAMES.get(later_action[0], "UNKNOWN"))
         cost = 0
@@ -243,14 +245,17 @@ def _sale_funds_next_action(actions: list[tuple], sale_index: int, sale_round: s
 
 def audit_purchase_sequences(entries: list[dict], player: str, report: dict) -> None:
     """Correlate buys/sells and count comp-core sales only after the comp decision."""
-    actions = []
+    try:
+        from viewer.partitioned_artifacts import DiskBackedJsonEntries
+    except ImportError:
+        from partitioned_artifacts import DiskBackedJsonEntries
+    actions = DiskBackedJsonEntries()
     for entry in _ordered_entries(entries):
         if not isinstance(entry, dict) or entry.get("event_type") not in ("action", "round_finished"):
             continue
         payload = entry.get("payload") or {}
-        action = payload.get("action") or []
-        if action:
-            actions.append((entry, payload, action))
+        if payload.get("action"):
+            actions.append(entry)
 
     def direction_of(state: dict, payload: dict | None = None) -> str:
         payload = payload or {}
@@ -271,7 +276,8 @@ def audit_purchase_sequences(entries: list[dict], player: str, report: dict) -> 
     # composition_decision_round field.
     decision_start_index = None
     decision_round = None
-    for idx, (entry, payload, _action) in enumerate(actions):
+    for idx, entry in enumerate(actions):
+        payload = entry.get("payload") or {}
         state_after = payload.get("state_after") or {}
         strategy_after = payload.get("strategy_after") or {}
         explicit_round = (state_after.get("composition_decision_round")
@@ -301,7 +307,9 @@ def audit_purchase_sequences(entries: list[dict], player: str, report: dict) -> 
     purchases = []
     classifications = Counter()
     sale_review_records = []
-    for idx, (entry, payload, action) in enumerate(actions):
+    for idx, entry in enumerate(actions):
+        payload = entry.get("payload") or {}
+        action = payload.get("action") or []
         before, after = payload.get("state_before") or {}, payload.get("state_after") or {}
         name = str(payload.get("action_name") or ACTION_NAMES.get(action[0], "UNKNOWN"))
         rnd, step = get_round(entry), entry.get("step")
@@ -533,7 +541,7 @@ def audit_purchase_sequences(entries: list[dict], player: str, report: dict) -> 
             intervening = actions[match["buy_action_index"] + 1:idx]
             deployed = bool(match.get("uuid")) and any(
                 any(str(u.get("uuid") or "") == match["uuid"]
-                    for u in _occupied_units((item[1].get("state_after") or {}), "board"))
+                    for u in _occupied_units(((item.get("payload") or {}).get("state_after") or {}), "board"))
                 for item in intervening)
             current_owned_uuids = {
                 str(unit.get("uuid"))
@@ -614,6 +622,7 @@ def audit_purchase_sequences(entries: list[dict], player: str, report: dict) -> 
     metrics["positive_comp_fit_rate"] = round(metrics["buys_with_positive_comp_fit"] / buys, 4)
     metrics["board_gain_rate"] = round(metrics["buys_with_board_gain"] / buys, 4)
     metrics["synergy_milestone_rate"] = round(metrics["buys_with_synergy_milestone"] / buys, 4)
+    actions.close()
     report.setdefault("purchase_sequence_metrics", {})[player] = metrics
 
 
