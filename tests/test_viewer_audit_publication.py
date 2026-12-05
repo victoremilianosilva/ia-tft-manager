@@ -252,18 +252,20 @@ if __name__ == "__main__":
 
 
 
-def test_viewer_audit_window_can_publish_an_existing_bundle_without_regenerating():
+def test_viewer_runtime_has_no_github_audit_publication_path():
     from pathlib import Path
 
-    source = (
-        Path(__file__).resolve().parents[1] / "viewer" / "audit_window.py"
-    ).read_text(encoding="utf-8")
-    assert "generate_complete_audit" in source
-    assert "Publicar auditoria existente" in source
-    assert "audit_bundle_manifest.json" in source
-    assert "_publish_existing_audit" in source
-    assert "publish_viewer_session" not in source
-    assert "AuditPublishThread" not in source
+    root = Path(__file__).resolve().parents[1]
+    main_source = (root / "viewer" / "main.py").read_text(encoding="utf-8")
+    audit_source = (root / "viewer" / "audit_window.py").read_text(encoding="utf-8")
+
+    assert "publish_viewer_session" not in main_source
+    assert "AuditPublishThread" not in main_source
+    assert "Gerar auditoria completa e publicar" not in main_source
+    assert "publish_viewer_session" not in audit_source
+    assert "Publicar auditoria existente" not in audit_source
+    assert "_publish_existing_audit" not in main_source + audit_source
+    assert "self.session.close()" in main_source
 
 
 def test_publication_includes_verified_complete_nested_audit_documents():
