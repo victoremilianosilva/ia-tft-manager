@@ -3783,6 +3783,30 @@ struct TFTEngine::Impl {
                             {"current_direction", planner_input.evidence.current_direction},
                             {"stage", planner_input.evidence.stage}
                         }},
+                        {"input_sources", {
+                            {"hp", {{"source", "StrategicSharedContext"}, {"horizon_rounds", 0}}},
+                            {"gold", {{"source", "StrategicSharedContext"}, {"horizon_rounds", 0}}},
+                            {"level", {{"source", "StrategicSharedContext"}, {"horizon_rounds", 0}}},
+                            {"xp", {{"source", "StrategicSharedContext"}, {"horizon_rounds", 0}}},
+                            {"xp_to_next", {{"source", "StrategicSharedContext"}, {"horizon_rounds", 0}}},
+                            {"interest_if_resolved_now", {{"source", "StrategicSharedContext"}, {"horizon_rounds", 0}}},
+                            {"win_streak", {{"source", "StrategicSharedContext"}, {"horizon_rounds", 0}}},
+                            {"loss_streak", {{"source", "StrategicSharedContext"}, {"horizon_rounds", 0}}},
+                            {"board_power", {{"source", "StrategicSharedContext"}, {"horizon_rounds", 0}}},
+                            {"relative_board_power", {{"source", "StrategicSharedContext"}, {"horizon_rounds", 0}}},
+                            {"projected_next_round_income", {{"source", "StrategicSharedContext"}, {"horizon_rounds", 1}}},
+                            {"estimated_incoming_damage", {
+                                {"source", planner_input.incoming_damage_source},
+                                {"horizon_rounds", planner_input.combat_evidence_horizon_rounds},
+                                {"uncertainty", planner_input.combat_evidence_uncertainty}
+                            }},
+                            {"elimination_risk", {
+                                {"source", planner_input.elimination_risk_source},
+                                {"horizon_rounds", planner_input.combat_evidence_horizon_rounds},
+                                {"uncertainty", planner_input.combat_evidence_uncertainty}
+                            }},
+                            {"progression_plan", {{"source", "StrategicSharedContext"}, {"horizon_rounds", nullptr}}}
+                        }},
                         {"combat_provenance", {
                             {"incoming_damage_source", planner_input.incoming_damage_source},
                             {"elimination_risk_source", planner_input.elimination_risk_source},
@@ -4122,11 +4146,16 @@ struct TFTEngine::Impl {
                     {"schema_version", 1},
                     {"strategic_planner", {
                         {"invoked", true}, {"emitted", true},
+                        {"available", strategic_status() == std::string("available")},
+                        {"quality", strategic_quality_name(evidence_context.quality)},
                         {"status", strategic_status()},
                         {"reason", strategic_decision.decision_path_reason}
                     }},
                     {"economic_controller", {
                         {"invoked", true}, {"emitted", true},
+                        {"available", economic_decision.sufficient_evidence},
+                        {"quality", economic_decision.sufficient_evidence ? "valid" :
+                            (!economic_decision.evidence_invalid.empty() ? "invalid" : "partial")},
                         {"status", economic_status},
                         {"reason", economic_decision.evidence_missing.empty()
                             ? "economic_evaluation_completed"
