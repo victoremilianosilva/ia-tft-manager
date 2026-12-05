@@ -91,14 +91,6 @@ class AuditWindow(QMainWindow):
         self.audit_button = QPushButton("Executar auditoria")
         self.audit_button.clicked.connect(self.run_audit)
         header.addWidget(self.audit_button)
-        self.publish_button = QPushButton("Publicar auditoria existente")
-        self.publish_button.setEnabled(False)
-        self.publish_button.setToolTip(
-            "Publica o pacote de auditoria já salvo na pasta selecionada, sem executar a auditoria novamente."
-        )
-        self.publish_button.clicked.connect(self.publish_audit)
-        header.addWidget(self.publish_button)
-        self.path_edit.textChanged.connect(self._refresh_publish_button)
         layout.addLayout(header)
 
         self.status = QLabel("Logs novos incluem estado antes/depois, máscaras legais, diagnóstico da política, recompensas por canal e UUIDs. Partidas antigas são auditadas conforme os campos registrados.")
@@ -125,15 +117,6 @@ class AuditWindow(QMainWindow):
         if folder:
             self.path_edit.setText(folder)
 
-    def _refresh_publish_button(self, _value=None):
-        folder = Path(self.path_edit.text().strip()).expanduser()
-        has_existing_bundle = (
-            folder.is_dir()
-            and (folder / "audit" / "audit_bundle_manifest.json").is_file()
-        )
-        self.session_dir = folder if has_existing_bundle else None
-        self.publish_button.setEnabled(bool(has_existing_bundle))
-
     def run_audit(self):
         raw = self.path_edit.text().strip()
         folder = Path(raw).expanduser() if raw else None
@@ -151,7 +134,6 @@ class AuditWindow(QMainWindow):
             QMessageBox.warning(self, "Logs não encontrados", "A pasta não contém registros de partida compatíveis para auditoria.")
             return
         self.session_dir = None
-        self.publish_button.setEnabled(False)
         self.audit_button.setEnabled(False)
         self.status.setText(f"Analisando {len(logs)} arquivos em {folder}…")
         QApplication.processEvents()
@@ -167,9 +149,6 @@ class AuditWindow(QMainWindow):
             self.report_md = md_path.read_text(encoding="utf-8")
             self.session_dir = folder
             self._render_report()
-            self.publish_button.setEnabled(
-                (folder / "audit" / "audit_bundle_manifest.json").is_file()
-            )
             issues = self.report.get("issues", [])
             counts = Counter(x.get("severity", "UNKNOWN") for x in issues)
             self.status.setText(
@@ -179,39 +158,13 @@ class AuditWindow(QMainWindow):
                 f"{len(issues)} achados (CRITICAL {counts['CRITICAL']}, HIGH {counts['HIGH']}, "
                 f"MEDIUM {counts['MEDIUM']}, LOW {counts['LOW']}). "
                 f"Pacote completo: {audit_result['file_count']} arquivos em {out_dir}. "
-                "A publicação integral é feita pelo botão da janela principal do Viewer."
+                "Os relatórios e evidências permanecem somente nesta máquina."
             )
         except Exception as exc:
             QMessageBox.critical(self, "Falha na auditoria", str(exc))
             self.status.setText("A auditoria falhou. Veja a mensagem de erro.")
         finally:
             self.audit_button.setEnabled(True)
-
-    def publish_audit(self):
-        folder = Path(self.path_edit.text().strip()).expanduser()
-        bundle = folder / "audit" / "audit_bundle_manifest.json"
-        if not folder.is_dir() or not bundle.is_file():
-            QMessageBox.warning(
-                self,
-                "Auditoria existente não encontrada",
-                "Selecione uma pasta de sessão que já contenha audit/audit_bundle_manifest.json.",
-            )
-            self._refresh_publish_button()
-            return
-
-        parent = self.parent()
-        publish_existing = getattr(parent, "_publish_existing_audit", None)
-        if not callable(publish_existing):
-            QMessageBox.warning(
-                self,
-                "Publicação indisponível",
-                "Abra esta janela pela janela principal do Viewer para publicar no repositório privado.",
-            )
-            return
-
-        self.session_dir = folder
-        self.status.setText("Validando o pacote existente e iniciando publicação…")
-        publish_existing(folder)
 
     def closeEvent(self, event):
         super().closeEvent(event)
