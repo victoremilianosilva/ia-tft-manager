@@ -9,6 +9,7 @@ from collections import Counter, defaultdict
 from typing import Any, Iterable
 import json
 import sqlite3
+from datetime import datetime
 
 TRACE_SCHEMA_VERSION = 1
 EVIDENCE_DOMAINS = (
@@ -53,6 +54,17 @@ def _identity(record: dict, default_match: Any = None) -> tuple | None:
     if match is None or player is None or round_value is None or not isinstance(sequence, int) or isinstance(sequence, bool):
         return None
     return (str(match), player, round_value, sequence)
+
+
+def _timestamp_ms(value: Any) -> int | None:
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return int(value)
+    if isinstance(value, str) and value.strip():
+        try:
+            return int(datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp() * 1000)
+        except (ValueError, OverflowError):
+            return None
+    return None
 
 
 def _present(value: Any) -> bool:
@@ -280,9 +292,24 @@ def build_end_to_end_decision_trace(
                 )
             ]
             composition_status = (
-                "matched" if len(composition_matches) == 1
-                else "ambiguous" if len(composition_matches) > 1
-                else "unmatched"
+                "ambiguous" if len(composition_matches) > 1
+                else "unmatched" if not composition_matches
+                else "stale" if composition_matches[0].get("stale") is True
+                else "out_of_window" if (
+                    _timestamp_ms(context_payload.get("timestamp")) is not None
+                    and _timestamp_ms(
+                        composition_matches[0].get("timestamp_unix_ms")
+                        or composition_matches[0].get("timestamp")
+                    ) is not None
+                    and abs(
+                        _timestamp_ms(context_payload.get("timestamp"))
+                        - _timestamp_ms(
+                            composition_matches[0].get("timestamp_unix_ms")
+                            or composition_matches[0].get("timestamp")
+                        )
+                    ) > 30_000
+                )
+                else "matched"
             )
 
         outcome_matches = []
