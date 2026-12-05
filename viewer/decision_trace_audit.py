@@ -322,7 +322,11 @@ def build_end_to_end_decision_trace(
             "contextual": source.get("contextual"),
             "comparisons": evaluator_comparisons,
             "recommendation_is_diagnostic_only": True,
-            "recommendation_output_passed_to_policy": source.get("recommendation_output_passed_to_policy"),
+            "recommendation_output_passed_to_policy": (
+                source.get("recommendation_output_passed_to_policy")
+                if source.get("recommendation_output_passed_to_policy") is not None
+                else context_delivery.get("recommendation_output_passed_to_policy")
+            ),
         }
         trace = {
             "trace_schema_version": TRACE_SCHEMA_VERSION,
