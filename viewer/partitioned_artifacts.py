@@ -618,7 +618,18 @@ class DiskBackedJsonEntries:
 
     def __getitem__(self, index: int):
         if isinstance(index, slice):
-            return list(self)[index]
+            start, stop, step = index.indices(self._count)
+            if step == 1:
+                order = (
+                    "player_key, step_key, sequence_key, ordinal"
+                    if self._decision_sorted else "ordinal"
+                )
+                cursor = self._connection.execute(
+                    f"SELECT payload FROM entries ORDER BY {order} LIMIT ? OFFSET ?",
+                    (max(0, stop - start), start),
+                )
+                return [json.loads(payload) for (payload,) in cursor]
+            return [self[position] for position in range(start, stop, step)]
         resolved = int(index)
         if resolved < 0:
             resolved += self._count
