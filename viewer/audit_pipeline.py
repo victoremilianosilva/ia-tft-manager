@@ -512,7 +512,6 @@ def generate_complete_audit(
     trace = _GenerationTrace(root)
     report: dict | None = None
     bundle: dict | None = None
-    report_cache_path: Path | None = None
 
     try:
         notify("Executando auditoria completa: correlação, economia, estratégia, loops e cobertura…")
@@ -609,17 +608,6 @@ def generate_complete_audit(
                         f"exit_code={status.get('exit_code') if isinstance(status, dict) else None}."
                     )
 
-                # The full structured report is required by the local Viewer UI,
-                # but is deliberately kept outside the shareable audit bundle.
-                # Only the compact Markdown handoff and source player logs need
-                # to be sent for external analysis.
-                report_cache_dir = root / ".audit_internal"
-                report_cache_dir.mkdir(parents=True, exist_ok=True)
-                report_cache_path = report_cache_dir / "audit_report.json"
-                temporary_report = report_cache_dir / f".audit_report-{uuid.uuid4().hex}.tmp"
-                shutil.copy2(report_source, temporary_report)
-                temporary_report.replace(report_cache_path)
-
             trace.set_phase("validate_deliverables", "Validando entregáveis obrigatórios.")
             missing = [
                 name for name in REQUIRED_AUDIT_OUTPUTS
@@ -664,13 +652,14 @@ def generate_complete_audit(
         )
         return {
             "audit_dir": str(audit_dir),
-            "report_path": str(report_cache_path) if report_cache_path else None,
+            "report": report,
+            "report_path": None,
             "file_count": bundle["file_count"],
             "total_bytes": bundle["total_bytes"],
             "required_outputs": list(REQUIRED_AUDIT_OUTPUTS),
             "execution_status": report["execution_status"],
             "summary": report.get("summary", {}),
-            "diagnostics": str(trace.root / "generation_trace.json"),
+            "diagnostics": str(trace.root / "generation_trace.md"),
         }
     except BaseException as exc:
         trace.attach_pipeline_traceback(traceback.format_exc())
@@ -680,5 +669,5 @@ def generate_complete_audit(
             f"{failure_dir}. Fase: {trace.phase}. Erro: {type(exc).__name__}: {exc}"
         )
         raise RuntimeError(
-            f"{exc}\nDiagnóstico persistido: {failure_dir / 'generation_trace.json'}"
+            f"{exc}\nDiagnóstico persistido: {failure_dir / 'generation_trace.md'}"
         ) from exc
