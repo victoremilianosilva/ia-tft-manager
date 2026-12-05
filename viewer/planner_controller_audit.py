@@ -413,6 +413,7 @@ def build_planner_controller_coverage_audit(
     controller_quality = Counter()
     planner_recommendation_state = Counter()
     controller_recommendation_state = Counter()
+    controller_usage_gaps = Counter()
     lifecycle_counts = defaultdict(Counter)
     delivery_counts = Counter()
     by_player = defaultdict(Counter)
@@ -553,6 +554,7 @@ def build_planner_controller_coverage_audit(
         controller_quality[str(controller_stage.get("quality") or "unknown")] += 1
         planner_recommendation_state[str(planner.get("recommendation_state"))] += 1
         controller_recommendation_state[str(controller.get("recommendation_state"))] += 1
+        controller_usage_gaps.update(controller.get("evidence_usage_gaps", []))
         for producer, stage in (
             ("strategic_planner", planner_stage),
             ("economic_controller", controller_stage),
@@ -593,6 +595,7 @@ def build_planner_controller_coverage_audit(
             "status_counts": _counter_dict(controller_status),
             "quality_counts": _counter_dict(controller_quality),
             "recommendation_state_counts": _counter_dict(controller_recommendation_state),
+            "evidence_usage_gap_counts": _counter_dict(controller_usage_gaps),
             "invocation_counts": _counter_dict(controller_invocation),
             "lifecycle_counts": _counter_dict(lifecycle_counts["economic_controller"]),
         },
@@ -635,6 +638,7 @@ def format_planner_controller_coverage_audit(audit: dict) -> str:
         f"- Status de decisão: {controller.get('status_counts', {})}",
         f"- Qualidade da evidência: {controller.get('quality_counts', {})}",
         f"- Estado da recomendação: {controller.get('recommendation_state_counts', {})}",
+        f"- Lacunas na telemetria de uso: {controller.get('evidence_usage_gap_counts', {})}",
         f"- Invocação observável: {controller.get('invocation_counts', {})}",
         f"- Ciclo de observabilidade: {controller.get('lifecycle_counts', {})}",
         "",
