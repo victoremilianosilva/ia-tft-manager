@@ -3381,20 +3381,12 @@ def _run_main() -> int:
         ("text_decision_timeline",): DiskBackedJsonEntries,
         ("issues",): DiskBackedJsonEntries,
     }
-    for player_path in [*tft_files, *json_files]:
-        text_player = f"Jogador {_player_log_key(player_path)}"
-        for field in ("gold_observations", "rounds", "composition_change_events"):
-            player_timeline_factories[
-                ("text_log_metrics", text_player, field)
-            ] = DiskBackedJsonEntries
-        for field in ("purchase_records", "sale_review_records", "sale_potential_records"):
-            player_timeline_factories[
-                ("purchase_sequence_metrics", text_player, field)
-            ] = DiskBackedJsonEntries
-        for field in ("xp_purchase_records", "review_windows"):
-            player_timeline_factories[
-                ("xp_stabilization_metrics", text_player, field)
-            ] = DiskBackedJsonEntries
+    for field in ("gold_observations", "rounds", "composition_change_events"):
+        player_timeline_factories[("text_log_metrics", "*", field)] = DiskBackedJsonEntries
+    for field in ("purchase_records", "sale_review_records", "sale_potential_records"):
+        player_timeline_factories[("purchase_sequence_metrics", "*", field)] = DiskBackedJsonEntries
+    for field in ("xp_purchase_records", "review_windows"):
+        player_timeline_factories[("xp_stabilization_metrics", "*", field)] = DiskBackedJsonEntries
     integrated_checkpoint_stage = f"integrated_correlation_v1_loop{args.loop_window}_comp{args.comp_window}"
     player_checkpoint_hit = False
     standalone_json_files = [
