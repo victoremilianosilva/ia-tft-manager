@@ -530,29 +530,30 @@ def format_planner_controller_coverage_audit(audit: dict) -> str:
         "",
         f"- Status de decisão: {planner.get('status_counts', {})}",
         f"- Invocação observável: {planner.get('invocation_counts', {})}",
-        f"- Ciclo invoked/emitted/persisted/parsed: {planner.get('lifecycle_counts', {})}",
+        f"- Ciclo de observabilidade: {planner.get('lifecycle_counts', {})}",
         "",
         "## Economic Controller",
         "",
         f"- Status de decisão: {controller.get('status_counts', {})}",
         f"- Invocação observável: {controller.get('invocation_counts', {})}",
-        f"- Ciclo invoked/emitted/persisted/parsed: {controller.get('lifecycle_counts', {})}",
+        f"- Ciclo de observabilidade: {controller.get('lifecycle_counts', {})}",
         "",
         "## Entrega para a PPO",
         "",
         f"- Estados do carrier semântico: {audit.get('ppo_delivery_status_counts', {})}",
         "",
-    lines.extend([
-        "",
         "| Campo factual | Contagem por status de entrega |",
         "|---|---|",
-    ])
+    ]
     delivery_counts = _mapping(audit.get("ppo_delivery_status_counts"))
     for field in (
         "hp", "gold", "level", "xp", "win_streak", "loss_streak",
         "gold_before_interest", "interest_if_resolved_now", "stage",
     ):
-        field_statuses = {key: value for key, value in delivery_counts.items() if key.startswith(field + ":")}
+        field_statuses = {
+            key: value for key, value in delivery_counts.items()
+            if key.startswith(field + ":")
+        }
         lines.append(f"| {field} | {field_statuses} |")
     lines.extend([
         "",
@@ -563,7 +564,7 @@ def format_planner_controller_coverage_audit(audit: dict) -> str:
         "",
         "## Decisões rastreáveis",
         "",
-    ]
+    ])
     for index, record in enumerate(_iter_records(audit.get("records"))):
         if index >= 12:
             break
