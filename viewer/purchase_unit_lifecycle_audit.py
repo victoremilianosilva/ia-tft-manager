@@ -285,7 +285,18 @@ def audit_purchase_unit_lifecycle(entries: Iterable[dict], player: str, report: 
             if execution == "inconclusive":
                 reason = "shop_transition_not_observable"
 
-        if expected_cost is not None and gold_delta is not None:
+        rollback_events = [
+            event for event in _event_evidence(payload)
+            if any(token in str(event.get("event_type") or event.get("type") or "").casefold()
+                   for token in ("rollback", "revert"))
+        ]
+        if rollback_events:
+            execution, reason = "rolled_back", "explicit_engine_rollback_event"
+        if rollback_events and gold_delta == 0:
+            reconciliation = "rolled_back_no_net_charge"
+        elif rollback_events:
+            reconciliation = "rolled_back_economic_state_review"
+        elif expected_cost is not None and gold_delta is not None:
             reconciliation = "matched" if abs(gold_delta - expected_cost) < 1e-6 else "mismatch"
         elif name == "SELL" and gold_delta is not None and execution == "executed":
             reconciliation = "observed_proceeds"
@@ -298,13 +309,6 @@ def audit_purchase_unit_lifecycle(entries: Iterable[dict], player: str, report: 
                 "expected_gold_delta": expected_cost, "observed_gold_delta": gold_delta,
             })
 
-        rollback_events = [
-            event for event in _event_evidence(payload)
-            if any(token in str(event.get("event_type") or event.get("type") or "").casefold()
-                   for token in ("rollback", "revert"))
-        ]
-        if rollback_events:
-            execution, reason = "rolled_back", "explicit_engine_rollback_event"
         if execution == "executed":
             counts[f"{name.lower()}_executed"] += 1
         elif execution == "rolled_back":
