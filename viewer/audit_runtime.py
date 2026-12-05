@@ -344,7 +344,13 @@ class AuditResourceMonitor:
             "memory_metric": "process_peak_rss_bytes",
             "memory_budget_bytes": self.max_memory_bytes,
             "stages": [
-                {key: value for key, value in stage.items() if key != "_started_at"}
+                {
+                    **{key: value for key, value in stage.items() if key != "_started_at"},
+                    **(
+                        {"duration_seconds": round(time.perf_counter() - stage["_started_at"], 6)}
+                        if "_started_at" in stage else {}
+                    ),
+                }
                 for stage in self._stages
             ],
             "observed_process_peak_rss_bytes": max(peaks) if peaks else None,
