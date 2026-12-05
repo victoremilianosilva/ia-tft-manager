@@ -1,0 +1,514 @@
+"""Planner and Economic Controller observability audit.
+
+Consumes the end-to-end trace, never re-runs native producers, and never
+promotes shadow recommendations to PPO targets. Semantic-v8 decoding is
+performed only after contract, shape, and exact decision identity validation.
+"""
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from math import isclose
+from typing import Any, Iterable
+
+SEMANTIC_V8_CONTRACT = "tft.ppo.semantic-native-state.v8"
+SEMANTIC_V8_NUMERIC_DIM = 7958
+SEMANTIC_V8_ENTITY_SLOTS = 42
+SEMANTIC_V8_GLOBAL_FEATURES = 70
+SEMANTIC_V8_ENTITY_FEATURES = 45
+
+_GLOBAL_FIELDS = {
+    "hp": (0, 100.0, "observed"),
+    "gold": (5, 200.0, "observed"),
+    "level": (6, 10.0, "observed"),
+    "xp": (7, 10.0, "observed"),
+    "win_streak": (8, 10.0, "observed"),
+    "loss_streak": (9, 10.0, "observed"),
+    "gold_before_interest": (10, 200.0, "observed"),
+    "interest_if_resolved_now": (11, 5.0, "observed"),
+    "stage": (15, 7.0, "derived"),
+}
+_ECONOMIC_FACTS = (
+    "hp", "gold", "level", "xp", "xp_to_next", "win_streak",
+    "loss_streak", "interest_if_resolved_now", "projected_next_round_income",
+    "estimated_incoming_damage", "elimination_risk", "progression_plan",
+    "relative_board_power",
+)
+
+
+def _mapping(value: Any) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _list(value: Any) -> list:
+    return value if isinstance(value, list) else []
+
+
+def _iter_records(value: Any):
+    if isinstance(value, list):
+        return iter(value)
+    iterator = getattr(value, "iter_json_items", None)
+    if callable(iterator):
+        return iterator()
+    try:
+        return iter(value)
+    except TypeError:
+        return iter(())
+
+
+def _value(field: Any) -> Any:
+    return field.get("value") if isinstance(field, dict) else None
+
+
+def _counter_dict(counter: Counter) -> dict:
+    return dict(sorted(counter.items(), key=lambda item: str(item[0])))
+
+
+def _semantic_row(policy_input: dict, identity: dict) -> tuple[dict, dict | None, int | None, str]:
+    semantic = _mapping(policy_input.get("semantic_state"))
+    if not semantic:
+        return semantic, None, None, "semantic_state_missing"
+    if semantic.get("contract_id") != SEMANTIC_V8_CONTRACT:
+        return semantic, None, None, "semantic_contract_incompatible"
+    identities = _list(semantic.get("identities"))
+    exact = []
+    required = ("player_id", "round", "decision_sequence", "player_decision_sequence")
+    for index, candidate in enumerate(identities):
+        candidate = _mapping(candidate)
+        if any(identity.get(key) is None for key in required):
+            continue
+        if all(candidate.get(key) == identity.get(key) for key in required):
+            exact.append(index)
+    if len(exact) != 1:
+        return semantic, None, None, (
+            "semantic_identity_ambiguous" if len(exact) > 1
+            else "semantic_identity_unmatched"
+        )
+    index = exact[0]
+    numeric_rows = _list(semantic.get("numeric"))
+    champion_rows = _list(semantic.get("champion_ids"))
+    hashes = _list(semantic.get("hashes"))
+    if index >= len(numeric_rows) or index >= len(champion_rows) or index >= len(hashes):
+        return semantic, None, index, "semantic_row_missing"
+    numeric = _list(numeric_rows[index])
+    champions = _list(champion_rows[index])
+    digest = hashes[index]
+    if len(numeric) != SEMANTIC_V8_NUMERIC_DIM or len(champions) != SEMANTIC_V8_ENTITY_SLOTS:
+        return semantic, None, index, "semantic_shape_incompatible"
+    if not isinstance(digest, str) or len(digest) != 64:
+        return semantic, None, index, "semantic_hash_missing"
+    return semantic, {"numeric": numeric, "champion_ids": champions, "hash": digest}, index, "matched"
+
+
+def _policy_delivery(trace: dict, composition: dict) -> dict:
+    identity = _mapping(trace.get("identity"))
+    policy_input = _mapping(_mapping(trace.get("ppo")).get("policy_input"))
+    semantic, row, row_index, identity_status = _semantic_row(policy_input, identity)
+    recommendations_excluded = [
+        "strategic_planner.recommended_direction",
+        "strategic_planner.composition_decision",
+        "economic_controller.economic_posture",
+        "strategic_planner.strategic_confidence",
+        "economic_controller.economic_confidence",
+        "action_evaluator.recommended_action",
+    ]
+    if row is None:
+        return {
+            "carrier_status": identity_status,
+            "contract_id": semantic.get("contract_id"),
+            "contract_hash": semantic.get("contract_hash"),
+            "identity_status": identity_status,
+            "global_fields": {},
+            "unit_features": {},
+            "recommendations_excluded": recommendations_excluded,
+            "not_delivered_fields": list(_ECONOMIC_FACTS),
+        }
+
+    numeric = row["numeric"]
+    bridge = _mapping(composition.get("context_bridge"))
+    delivered = {}
+    for name, (index, factor, group) in _GLOBAL_FIELDS.items():
+        bridge_value = _value(_mapping(bridge.get(group)).get(name))
+        if bridge_value is None:
+            status, matches = "source_unavailable", None
+        else:
+            try:
+                matches = isclose(float(numeric[index]) * factor, float(bridge_value), rel_tol=1e-5, abs_tol=1e-4)
+                status = "delivered_and_value_matched" if matches else "delivered_value_mismatch"
+            except (TypeError, ValueError):
+                matches, status = False, "delivered_value_unverifiable"
+        delivered[name] = {
+            "status": status,
+            "semantic_index": index,
+            "bridge_value": bridge_value,
+            "semantic_value_normalized": numeric[index],
+            "decoded_value": float(numeric[index]) * factor,
+            "matches_bridge": matches,
+        }
+
+    entity_rows = []
+    for slot in range(SEMANTIC_V8_ENTITY_SLOTS):
+        offset = SEMANTIC_V8_GLOBAL_FEATURES + slot * SEMANTIC_V8_ENTITY_FEATURES
+        entity_rows.append({
+            "slot": slot,
+            "champion_id": (row["champion_ids"][slot] - 1) if row["champion_ids"][slot] else None,
+            "active_membership": numeric[offset + 6],
+            "core_membership": numeric[offset + 7],
+            "direction_membership": numeric[offset + 8],
+            "pivot_membership": numeric[offset + 9],
+            "owned_copies": numeric[offset + 10],
+            "copies_toward_next_star": numeric[offset + 11],
+            "priority": numeric[offset + 39],
+            "intent": numeric[offset + 40],
+            "lineup_selected": numeric[offset + 41],
+            "lineup_target": numeric[offset + 42],
+            "opportunity_cost": numeric[offset + 43],
+            "opportunity_cost_available": numeric[offset + 44],
+        })
+    occupied = [item for item in entity_rows if item["champion_id"] is not None]
+    unit_features = {
+        "occupied_entity_count": len(occupied),
+        "priority_count": sum(item["priority"] > 0 for item in occupied),
+        "intent_count": sum(item["intent"] > 0 for item in occupied),
+        "lineup_selected_count": sum(item["lineup_selected"] > 0 for item in occupied),
+        "lineup_target_count": sum(item["lineup_target"] > 0 for item in occupied),
+        "opportunity_cost_available_count": sum(item["opportunity_cost_available"] > 0 for item in occupied),
+        "opportunity_cost_value_count": sum(item["opportunity_cost"] > 0 for item in occupied),
+        "membership_flags": {
+            "active": sum(item["active_membership"] > 0 for item in occupied),
+            "core": sum(item["core_membership"] > 0 for item in occupied),
+            "direction": sum(item["direction_membership"] > 0 for item in occupied),
+            "pivot": sum(item["pivot_membership"] > 0 for item in occupied),
+        },
+        "entity_samples": occupied[:12],
+    }
+    return {
+        "carrier_status": "matched",
+        "contract_id": semantic.get("contract_id"),
+        "contract_hash": semantic.get("contract_hash"),
+        "identity_status": identity_status,
+        "semantic_row_index": row_index,
+        "numeric_dimension": len(numeric),
+        "entity_slot_count": len(row["champion_ids"]),
+        "global_fields": delivered,
+        "unit_features": unit_features,
+        "recommendations_excluded": recommendations_excluded,
+        "not_delivered_fields": [
+            "xp_to_next", "projected_next_round_income", "estimated_incoming_damage",
+            "elimination_risk", "progression_plan", "relative_board_power",
+            "raw_board_power", "planner_candidate_scores_and_rejection_reasons",
+            "economic_evidence_source_horizon_and_uncertainty",
+            "opportunity_cost_source_horizon_and_uncertainty",
+        ],
+        "delivery_contract_note": (
+            "A semantic-v8 carrier match proves delivery at the decision boundary; "
+            "it does not prove causal feature weighting inside the neural network."
+        ),
+    }
+
+
+def _producer_stage(composition: dict, name: str, payload_present: bool) -> dict:
+    lifecycle = _mapping(composition.get("producer_lifecycle"))
+    producer = _mapping(lifecycle.get(name))
+    if producer:
+        return {
+            "invoked": producer.get("invoked"),
+            "emitted": producer.get("emitted"),
+            "status": producer.get("status") or ("available" if payload_present else "not_evaluated"),
+            "reason": producer.get("reason"),
+            "evidence_source": "explicit_producer_lifecycle",
+        }
+    if payload_present:
+        return {
+            "invoked": True, "emitted": True, "status": "observed_legacy_payload",
+            "reason": "payload exists; explicit lifecycle metadata was not recorded",
+            "evidence_source": "payload_presence_legacy_inference",
+        }
+    return {
+        "invoked": None, "emitted": False, "status": "not_observable",
+        "reason": "no producer payload or explicit invocation marker",
+        "evidence_source": "no_execution_evidence",
+    }
+
+
+def _planner_summary(composition: dict) -> dict:
+    payload = _mapping(composition.get("strategic_planner_decision"))
+    evidence = _mapping(payload.get("evidence"))
+    decision = _mapping(payload.get("decision"))
+    input_context = _mapping(payload.get("input_context"))
+    candidates = _list(decision.get("candidate_diagnostics"))
+    accepted = [item for item in candidates if _mapping(item).get("accepted") is True]
+    rejection_counts = Counter(
+        str(_mapping(item).get("evaluation_reason") or "reason_unavailable")
+        for item in candidates if _mapping(item).get("accepted") is not True
+    )
+    return {
+        "payload_present": bool(payload),
+        "status": payload.get("status", "not_evaluated" if not payload else "unknown"),
+        "evidence_quality": evidence.get("quality"),
+        "evidence_reason": evidence.get("quality_reason"),
+        "provenance": _list(evidence.get("provenance")),
+        "input_context_present": bool(input_context),
+        "input_context": input_context,
+        "decision": decision,
+        "candidate_count": len(candidates),
+        "accepted_candidate_count": len(accepted),
+        "rejected_candidate_count": len(candidates) - len(accepted),
+        "rejection_reason_counts": _counter_dict(rejection_counts),
+        "commitment_after_evaluation": _mapping(payload.get("commitment_after_evaluation")),
+    }
+
+
+def _controller_summary(composition: dict) -> dict:
+    direct = _mapping(composition.get("economic_controller_decision"))
+    diagnostics = _mapping(composition.get("diagnostics"))
+    evidence = _mapping(_mapping(diagnostics.get("evidence")).get("economy"))
+    bridge = _mapping(composition.get("context_bridge"))
+    recommended = _mapping(_mapping(bridge.get("recommended")).get("economic_posture"))
+    decision = _mapping(direct.get("decision"))
+    source = "economic_controller_decision"
+    if not direct:
+        source = "diagnostics.evidence.economy"
+        decision = evidence
+    posture = decision.get("posture")
+    if posture is None:
+        posture = recommended.get("value")
+    if isinstance(posture, int):
+        posture = {
+            0: "ACCUMULATE_RESOURCES", 1: "PRESERVE_WIN_STREAK",
+            2: "PRESERVE_LOSS_STREAK", 3: "INVEST_EXPERIENCE",
+            4: "ROLL_FOR_UPGRADES", 5: "STABILIZE_BOARD",
+            6: "EMERGENCY_INVESTMENT",
+        }.get(posture, str(posture))
+    missing = decision.get("evidence_missing")
+    if not isinstance(missing, list):
+        missing = evidence.get("evidence_missing")
+    invalid = decision.get("evidence_invalid")
+    if not isinstance(invalid, list):
+        invalid = evidence.get("evidence_invalid")
+    used = decision.get("evidence_used")
+    if not isinstance(used, list):
+        used = evidence.get("evidence_used")
+    evidence_meta = _mapping(evidence.get("metadata"))
+    if not direct and not evidence and not recommended:
+        status = "not_observable"
+    elif recommended.get("quality") == "stale" or evidence_meta.get("quality_name") == "stale":
+        status = "stale"
+    elif invalid:
+        status = "invalid"
+    elif posture is not None:
+        status = "available"
+    elif missing or decision.get("sufficient_evidence") is False:
+        status = "insufficient_evidence"
+    else:
+        status = "not_evaluated"
+    return {
+        "payload_present": bool(direct or evidence or recommended),
+        "direct_decision_payload_present": bool(direct),
+        "evidence_source": source,
+        "status": status,
+        "posture": posture,
+        "posture_quality": recommended.get("quality"),
+        "posture_origin": recommended.get("origin"),
+        "posture_reason": recommended.get("reason"),
+        "confidence_not_probability": (
+            decision.get("confidence_not_probability")
+            if decision.get("confidence_not_probability") is not None
+            else _value(_mapping(_mapping(bridge.get("recommended")).get("economic_confidence")))
+        ),
+        "evidence_used": _list(used),
+        "evidence_missing": _list(missing),
+        "evidence_invalid": _list(invalid),
+        "input": _mapping(direct.get("input")),
+        "diagnostic_evidence": evidence,
+    }
+
+
+def build_planner_controller_coverage_audit(
+    decision_trace_audit: dict,
+    composition_report: dict,
+    *,
+    composition_artifact_found: bool,
+    parse_errors: Iterable[Any] = (),
+    progress_callback=None,
+) -> dict:
+    """Build producer -> ContextBridge -> PPO coverage without fuzzy joins."""
+    traces = _iter_records(_mapping(decision_trace_audit).get("records"))
+    parse_error_items = [str(item) for item in parse_errors]
+    records = []
+    planner_invocation = Counter()
+    controller_invocation = Counter()
+    planner_status = Counter()
+    controller_status = Counter()
+    lifecycle_counts = defaultdict(Counter)
+    delivery_counts = Counter()
+    by_player = defaultdict(Counter)
+    by_round = defaultdict(Counter)
+    processed = 0
+
+    for trace in traces:
+        processed += 1
+        if callable(progress_callback):
+            progress_callback(processed)
+        trace = _mapping(trace)
+        identity = _mapping(trace.get("identity"))
+        composition = _mapping(trace.get("composition_evidence"))
+        composition_present = bool(composition)
+        planner_payload = _mapping(composition.get("strategic_planner_decision"))
+        controller_payload = _mapping(composition.get("economic_controller_decision"))
+        planner = _planner_summary(composition)
+        controller = _controller_summary(composition)
+        planner_stage = _producer_stage(composition, "strategic_planner", bool(planner_payload))
+        controller_stage = _producer_stage(
+            composition, "economic_controller", bool(controller_payload or controller["payload_present"])
+        )
+        bridge = _mapping(composition.get("context_bridge"))
+        bridge_meta = _mapping(bridge.get("metadata"))
+        bridge_quality = bridge_meta.get("quality", "not_observable")
+        policy_delivery = _policy_delivery(trace, composition) if composition_present else {
+            "carrier_status": "composition_record_unmatched",
+            "global_fields": {}, "unit_features": {},
+            "recommendations_excluded": [], "not_delivered_fields": list(_ECONOMIC_FACTS),
+        }
+        persistence = {
+            "persisted": True if composition_present else (False if not composition_artifact_found else None),
+            "parsed": True if composition_present else (False if not composition_artifact_found else None),
+            "status": "parsed_from_composition_artifact" if composition_present else (
+                "artifact_missing" if not composition_artifact_found else "no_exact_composition_record"
+            ),
+        }
+        if not composition_present and parse_error_items:
+            persistence["status"] = "parse_errors_present_record_unattributed"
+        for stage in (planner_stage, controller_stage):
+            stage.update(persistence)
+        planner_stage["quality"] = planner.get("evidence_quality")
+        planner_stage["reason"] = planner.get("evidence_reason") or planner_stage.get("reason")
+        controller_evidence_meta = _mapping(_mapping(controller.get("diagnostic_evidence")).get("metadata"))
+        controller_stage["quality"] = controller.get("posture_quality") or controller_evidence_meta.get("quality_name")
+        controller_stage["reason"] = controller.get("posture_reason") or controller_stage.get("reason")
+
+        record = {
+            "identity": identity or None,
+            "composition_record_status": "matched" if composition_present else "unmatched",
+            "planner": planner,
+            "planner_lifecycle": planner_stage,
+            "economic_controller": controller,
+            "economic_controller_lifecycle": controller_stage,
+            "context_bridge": {
+                "present": bool(bridge),
+                "quality": bridge_quality,
+                "reason": bridge_meta.get("reason"),
+                "observed": _mapping(bridge.get("observed")),
+                "derived": _mapping(bridge.get("derived")),
+                "recommended": _mapping(bridge.get("recommended")),
+            },
+            "ppo_delivery": policy_delivery,
+            "persistence": persistence,
+            "evidence_references": _list(trace.get("evidence_references")),
+        }
+        records.append(record)
+        planner_invocation[str(planner_stage.get("invoked"))] += 1
+        controller_invocation[str(controller_stage.get("invoked"))] += 1
+        planner_status[str(planner.get("status"))] += 1
+        controller_status[str(controller.get("status"))] += 1
+        for producer, stage in (
+            ("strategic_planner", planner_stage),
+            ("economic_controller", controller_stage),
+        ):
+            for field in ("invoked", "emitted", "persisted", "parsed"):
+                lifecycle_counts[producer][field + ":" + str(stage.get(field))] += 1
+        delivery_counts[policy_delivery.get("carrier_status", "unknown")] += 1
+        for field, details in _mapping(policy_delivery.get("global_fields")).items():
+            delivery_counts[field + ":" + str(_mapping(details).get("status"))] += 1
+        player = str(identity.get("player_id", "unknown"))
+        round_value = str(identity.get("round", "unknown"))
+        by_player[player]["decisions"] += 1
+        by_player[player]["planner_available"] += int(planner.get("status") == "available")
+        by_player[player]["controller_available"] += int(controller.get("status") == "available")
+        by_player[player]["ppo_carrier_matched"] += int(policy_delivery.get("carrier_status") == "matched")
+        by_round[round_value]["decisions"] += 1
+        by_round[round_value]["planner_available"] += int(planner.get("status") == "available")
+        by_round[round_value]["controller_available"] += int(controller.get("status") == "available")
+
+    artifact_record_count = int(_mapping(composition_report).get("record_count", 0))
+    return {
+        "schema_version": 1,
+        "decision_count": len(records),
+        "composition_artifact": {
+            "found": bool(composition_artifact_found),
+            "record_count": artifact_record_count,
+            "parse_error_count": len(parse_error_items),
+            "parse_error_samples": parse_error_items[:10],
+        },
+        "planner": {
+            "status_counts": _counter_dict(planner_status),
+            "invocation_counts": _counter_dict(planner_invocation),
+            "lifecycle_counts": _counter_dict(lifecycle_counts["strategic_planner"]),
+        },
+        "economic_controller": {
+            "status_counts": _counter_dict(controller_status),
+            "invocation_counts": _counter_dict(controller_invocation),
+            "lifecycle_counts": _counter_dict(lifecycle_counts["economic_controller"]),
+        },
+        "ppo_delivery_status_counts": _counter_dict(delivery_counts),
+        "by_player": {key: _counter_dict(value) for key, value in sorted(by_player.items())},
+        "by_round": {key: _counter_dict(value) for key, value in sorted(by_round.items())},
+        "limitations": [
+            "not_observable não significa não executado; significa que não há payload nem marcador explícito de invocação.",
+            "persisted/parsed são confirmados somente quando a composição correspondente foi encontrada no artefato já lido.",
+            "erros de parse sem identidade recuperável são contabilizados globalmente e não atribuídos a uma decisão.",
+            "um carrier semantic-v8 correspondente prova entrega no limite de decisão, não o peso causal de cada feature na rede.",
+            "recomendações de Planner, Controller e Evaluator permanecem excluídas da entrada da PPO.",
+        ],
+        "records": records,
+    }
+
+
+def format_planner_controller_coverage_audit(audit: dict) -> str:
+    planner = _mapping(audit.get("planner"))
+    controller = _mapping(audit.get("economic_controller"))
+    artifact = _mapping(audit.get("composition_artifact"))
+    lines = [
+        "# Auditoria de cobertura — Strategic Planner e Economic Controller",
+        "",
+        f"- Decisões na trilha: **{audit.get('decision_count', 0)}**",
+        f"- Artefato de composição encontrado: **{'sim' if artifact.get('found') else 'não'}**",
+        f"- Registros de composição parseados: **{artifact.get('record_count', 0)}**",
+        f"- Erros de parse: **{artifact.get('parse_error_count', 0)}**",
+        "",
+        "## Strategic Planner",
+        "",
+        f"- Status de decisão: {planner.get('status_counts', {})}",
+        f"- Invocação observável: {planner.get('invocation_counts', {})}",
+        f"- Ciclo invoked/emitted/persisted/parsed: {planner.get('lifecycle_counts', {})}",
+        "",
+        "## Economic Controller",
+        "",
+        f"- Status de decisão: {controller.get('status_counts', {})}",
+        f"- Invocação observável: {controller.get('invocation_counts', {})}",
+        f"- Ciclo invoked/emitted/persisted/parsed: {controller.get('lifecycle_counts', {})}",
+        "",
+        "## Entrega para a PPO",
+        "",
+        f"- Estados do carrier semântico: {audit.get('ppo_delivery_status_counts', {})}",
+        "",
+        "As recomendações do Planner, Controller e Evaluator não são ações-alvo da PPO. "
+        "A auditoria verifica a entrega das evidências factuais e dos recursos semânticos.",
+        "",
+        "## Decisões rastreáveis",
+        "",
+    ]
+    for record in _list(audit.get("records"))[:12]:
+        identity = _mapping(_mapping(record).get("identity"))
+        planner_record = _mapping(record.get("planner"))
+        controller_record = _mapping(record.get("economic_controller"))
+        delivery = _mapping(record.get("ppo_delivery"))
+        lines.append(
+            f"- Jogador {identity.get('player_id', '?')} / round {identity.get('round', '?')} / "
+            f"decisão {identity.get('player_decision_sequence', '?')}: "
+            f"Planner {planner_record.get('status')}, Controller "
+            f"{controller_record.get('status')}, PPO carrier {delivery.get('carrier_status')}."
+        )
+    lines.extend(["", "## Limitações e interpretação", ""])
+    for limitation in _list(audit.get("limitations")):
+        lines.append(f"- {limitation}")
+    return "\n".join(lines) + "\n"
