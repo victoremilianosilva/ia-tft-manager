@@ -3696,6 +3696,122 @@ struct TFTEngine::Impl {
                     ci::StrategicContextBridge::adapt(bridge_input);
 
                 diagnostic_json["context_bridge"] = context_bridge.to_json();
+                const auto& planner_input = evidence_context.planner_context;
+                const auto optional_evidence_value = [](bool available, auto value) {
+                    return available ? nlohmann::json(value) : nlohmann::json(nullptr);
+                };
+                const auto economic_status = economic_decision.sufficient_evidence
+                    ? "available"
+                    : (!economic_decision.evidence_invalid.empty() ? "invalid" : "insufficient_evidence");
+                const auto economic_posture_name = [](strategy::EconomicPosture posture) {
+                    switch (posture) {
+                        case strategy::EconomicPosture::AccumulateResources: return "ACCUMULATE_RESOURCES";
+                        case strategy::EconomicPosture::PreserveWinStreak: return "PRESERVE_WIN_STREAK";
+                        case strategy::EconomicPosture::PreserveLossStreak: return "PRESERVE_LOSS_STREAK";
+                        case strategy::EconomicPosture::InvestExperience: return "INVEST_EXPERIENCE";
+                        case strategy::EconomicPosture::RollForUpgrades: return "ROLL_FOR_UPGRADES";
+                        case strategy::EconomicPosture::StabilizeBoard: return "STABILIZE_BOARD";
+                        case strategy::EconomicPosture::EmergencyInvestment: return "EMERGENCY_INVESTMENT";
+                    }
+                    return "UNKNOWN";
+                };
+                diagnostic_json["economic_controller_decision"] = {
+                    {"schema_version", 1},
+                    {"status", economic_status},
+                    {"identity", {
+                        {"engine_match_id", evidence_context.match_id},
+                        {"player_id", evidence_context.player_id},
+                        {"round", evidence_context.round},
+                        {"sequence", evidence_context.sequence},
+                        {"composition_id", active ? active->candidate.composition_id : std::string{}},
+                        {"composition_version", active ? active->version : 0}
+                    }},
+                    {"decision", {
+                        {"posture", economic_decision.sufficient_evidence
+                            ? nlohmann::json(economic_posture_name(economic_decision.posture))
+                            : nlohmann::json(nullptr)},
+                        {"posture_code", economic_decision.sufficient_evidence
+                            ? nlohmann::json(static_cast<int>(economic_decision.posture))
+                            : nlohmann::json(nullptr)},
+                        {"reason_code", static_cast<int>(economic_decision.reason)},
+                        {"sufficient_evidence", economic_decision.sufficient_evidence},
+                        {"confidence_not_probability", economic_decision.confidence},
+                        {"survival_pressure", economic_decision.survival_pressure},
+                        {"board_pressure", economic_decision.board_pressure},
+                        {"economy_pressure", economic_decision.economy_pressure},
+                        {"shadow_only", economic_decision.shadow_only},
+                        {"evidence_used", economic_decision.evidence_used},
+                        {"evidence_missing", economic_decision.evidence_missing},
+                        {"evidence_invalid", economic_decision.evidence_invalid}
+                    }},
+                    {"input", {
+                        {"hp", optional_evidence_value(planner_input.evidence.hp, planner_input.hp)},
+                        {"gold", optional_evidence_value(planner_input.evidence.gold, planner_input.gold)},
+                        {"level", optional_evidence_value(planner_input.evidence.level, planner_input.level)},
+                        {"xp", optional_evidence_value(planner_input.evidence.xp, planner_input.xp)},
+                        {"xp_to_next", optional_evidence_value(planner_input.evidence.xp_to_next, planner_input.xp_to_next)},
+                        {"interest_if_resolved_now", optional_evidence_value(
+                            planner_input.evidence.interest_if_resolved_now, planner_input.interest_if_resolved_now)},
+                        {"win_streak", optional_evidence_value(planner_input.evidence.streaks, planner_input.win_streak)},
+                        {"loss_streak", optional_evidence_value(planner_input.evidence.streaks, planner_input.loss_streak)},
+                        {"board_power", optional_evidence_value(planner_input.evidence.board_power, planner_input.board_power)},
+                        {"relative_board_power", optional_evidence_value(
+                            planner_input.evidence.relative_board_power, planner_input.relative_board_power)},
+                        {"projected_next_round_income", optional_evidence_value(
+                            planner_input.evidence.projected_next_round_income, planner_input.projected_next_round_income)},
+                        {"estimated_incoming_damage", optional_evidence_value(
+                            planner_input.evidence.estimated_incoming_damage, planner_input.estimated_incoming_damage)},
+                        {"elimination_risk", optional_evidence_value(
+                            planner_input.evidence.elimination_risk, planner_input.elimination_risk)},
+                        {"progression_plan", optional_evidence_value(
+                            planner_input.evidence.progression_plan, static_cast<int>(planner_input.progression_plan))},
+                        {"stage", optional_evidence_value(planner_input.evidence.stage, planner_input.stage)},
+                        {"evidence_availability", {
+                            {"hp", planner_input.evidence.hp},
+                            {"gold", planner_input.evidence.gold},
+                            {"level", planner_input.evidence.level},
+                            {"xp", planner_input.evidence.xp},
+                            {"xp_to_next", planner_input.evidence.xp_to_next},
+                            {"interest_if_resolved_now", planner_input.evidence.interest_if_resolved_now},
+                            {"streaks", planner_input.evidence.streaks},
+                            {"board_power", planner_input.evidence.board_power},
+                            {"relative_board_power", planner_input.evidence.relative_board_power},
+                            {"projected_next_round_income", planner_input.evidence.projected_next_round_income},
+                            {"estimated_incoming_damage", planner_input.evidence.estimated_incoming_damage},
+                            {"elimination_risk", planner_input.evidence.elimination_risk},
+                            {"progression_plan", planner_input.evidence.progression_plan},
+                            {"current_direction", planner_input.evidence.current_direction},
+                            {"stage", planner_input.evidence.stage}
+                        }},
+                        {"combat_provenance", {
+                            {"incoming_damage_source", planner_input.incoming_damage_source},
+                            {"elimination_risk_source", planner_input.elimination_risk_source},
+                            {"horizon_rounds", planner_input.combat_evidence_horizon_rounds},
+                            {"sequence", planner_input.combat_evidence_sequence},
+                            {"uncertainty", planner_input.combat_evidence_uncertainty},
+                            {"calibration_protocol_id", planner_input.combat_calibration_protocol_id},
+                            {"calibration_report_sha256", planner_input.combat_calibration_report_sha256},
+                            {"dataset_version", planner_input.combat_dataset_version},
+                            {"replay_artifact_ids", planner_input.combat_replay_artifact_ids}
+                        }}
+                    }}
+                };
+                runtime.mark_stage(
+                    "strategic_evidence_context", "completed",
+                    evidence_context.quality_reason, active);
+                runtime.mark_stage(
+                    "strategic_planner", "completed",
+                    strategic_decision.decision_path_reason, active);
+                runtime.mark_stage(
+                    "economic_controller", economic_status,
+                    economic_decision.evidence_missing.empty()
+                        ? "economic_evaluation_completed"
+                        : "missing_evidence:" + nlohmann::json(economic_decision.evidence_missing).dump(),
+                    active);
+                runtime.mark_stage(
+                    "context_bridge", ci::context_bridge_quality_name(context_bridge.metadata.quality),
+                    context_bridge.metadata.reason, active);
+
 
                 // Preserve the exact native StrategicPlanner result and the
                 // post-evaluation commitment state. This is diagnostic-only:
@@ -3723,6 +3839,182 @@ struct TFTEngine::Impl {
                     }
                     return "not_evaluated";
                 };
+                nlohmann::json owned_unit_inputs = nlohmann::json::array();
+                for (const auto& unit : planner_input.owned_units) {
+                    owned_unit_inputs.push_back({
+                        {"champion_id", unit.champion_id},
+                        {"champion_key", unit.champion_key},
+                        {"cost", unit.cost},
+                        {"star", unit.star},
+                        {"copies_owned", unit.copies_owned},
+                        {"copies_by_star", unit.copies_by_star},
+                        {"on_board", unit.on_board},
+                        {"on_bench", unit.on_bench},
+                        {"is_core", unit.is_core},
+                        {"board_contribution_available", unit.board_contribution_available},
+                        {"board_contribution", optional_evidence_value(unit.board_contribution_available, unit.board_contribution)},
+                        {"composition_fit", unit.composition_fit},
+                        {"item_fit_available", unit.item_fit_available},
+                        {"item_fit", optional_evidence_value(unit.item_fit_available, unit.item_fit)},
+                        {"item_fit_source", unit.item_fit_source},
+                        {"item_fit_uncertainty", unit.item_fit_uncertainty},
+                        {"traits", unit.traits}
+                    });
+                }
+                nlohmann::json anchor_candidate_inputs = nlohmann::json::array();
+                for (const auto& candidate : planner_input.anchor_candidates) {
+                    anchor_candidate_inputs.push_back({
+                        {"champion_id", candidate.unit.champion_id},
+                        {"target_composition_direction", candidate.target_composition_direction},
+                        {"composition_identity", candidate.composition_identity},
+                        {"candidate_unit_ids", candidate.candidate_unit_ids},
+                        {"main_carry_id", candidate.main_carry_id},
+                        {"candidate_traits", candidate.candidate_traits},
+                        {"evidence", candidate.evidence},
+                        {"anchor_value", candidate.anchor_value},
+                        {"transition_cost", candidate.transition_cost},
+                        {"contestation", candidate.contestation},
+                        {"reusable_owned_units", candidate.reusable_owned_units},
+                        {"shop_available", candidate.shop_available},
+                        {"unit", {
+                            {"cost", candidate.unit.cost},
+                            {"star", candidate.unit.star},
+                            {"copies_owned", candidate.unit.copies_owned},
+                            {"on_board", candidate.unit.on_board},
+                            {"on_bench", candidate.unit.on_bench},
+                            {"is_core", candidate.unit.is_core},
+                            {"board_contribution_available", candidate.unit.board_contribution_available},
+                            {"board_contribution", optional_evidence_value(
+                                candidate.unit.board_contribution_available, candidate.unit.board_contribution)},
+                            {"composition_fit", candidate.unit.composition_fit},
+                            {"item_fit_available", candidate.unit.item_fit_available},
+                            {"item_fit", optional_evidence_value(
+                                candidate.unit.item_fit_available, candidate.unit.item_fit)},
+                            {"item_fit_source", candidate.unit.item_fit_source},
+                            {"item_fit_uncertainty", candidate.unit.item_fit_uncertainty},
+                            {"traits", candidate.unit.traits}
+                        }}
+                    });
+                }
+                nlohmann::json action_candidate_inputs = nlohmann::json::array();
+                for (const auto& candidate : planner_input.action_candidates) {
+                    action_candidate_inputs.push_back({
+                        {"kind", static_cast<int>(candidate.kind)},
+                        {"champion_id", candidate.champion_id},
+                        {"candidate_id", candidate.candidate_id},
+                        {"source_unit_uuid", candidate.source_unit_uuid},
+                        {"source_sequence", candidate.source_sequence},
+                        {"shop_slot", candidate.shop_slot},
+                        {"source_slot", candidate.source_slot},
+                        {"target_board_slot", candidate.target_board_slot},
+                        {"source_is_bench", candidate.source_is_bench},
+                        {"gold_cost", candidate.gold_cost},
+                        {"direct_gold_cost", candidate.direct_gold_cost},
+                        {"lost_interest_cost", optional_evidence_value(
+                            candidate.lost_interest_evidence_available, candidate.lost_interest_cost)},
+                        {"opportunity_cost", optional_evidence_value(
+                            candidate.opportunity_cost_evidence_available, candidate.opportunity_cost)},
+                        {"opportunity_cost_evidence_available", candidate.opportunity_cost_evidence_available},
+                        {"opportunity_cost_source", candidate.opportunity_cost_source},
+                        {"opportunity_cost_forgone_candidate_id", candidate.opportunity_cost_forgone_candidate_id},
+                        {"opportunity_cost_horizon_rounds", candidate.opportunity_cost_horizon_rounds},
+                        {"opportunity_cost_uncertainty", candidate.opportunity_cost_uncertainty},
+                        {"expected_economy_cost", candidate.expected_economy_cost},
+                        {"expected_board_delta", candidate.expected_board_delta},
+                        {"composition_fit", candidate.composition_fit},
+                        {"upgrade_value", candidate.upgrade_value},
+                        {"available", candidate.available},
+                        {"evidence_reason", candidate.evidence_reason},
+                        {"evidence_source", candidate.evidence_source},
+                        {"evidence_horizon_rounds", candidate.evidence_horizon_rounds},
+                        {"evidence_uncertainty", candidate.evidence_uncertainty},
+                        {"marginal_economy_evidence_available", candidate.marginal_economy_evidence_available},
+                        {"marginal_gold_before", optional_evidence_value(
+                            candidate.marginal_economy_evidence_available, candidate.marginal_gold_before)},
+                        {"marginal_gold_after", optional_evidence_value(
+                            candidate.marginal_economy_evidence_available, candidate.marginal_gold_after)},
+                        {"marginal_interest_before", optional_evidence_value(
+                            candidate.marginal_economy_evidence_available, candidate.marginal_interest_before)},
+                        {"marginal_interest_after", optional_evidence_value(
+                            candidate.marginal_economy_evidence_available, candidate.marginal_interest_after)},
+                        {"marginal_interest_delta", optional_evidence_value(
+                            candidate.marginal_economy_evidence_available, candidate.marginal_interest_delta)},
+                        {"marginal_cost_source", candidate.marginal_cost_source},
+                        {"marginal_cost_horizon_rounds", candidate.marginal_cost_horizon_rounds},
+                        {"marginal_cost_uncertainty", candidate.marginal_cost_uncertainty}
+                    });
+                }
+                nlohmann::json planner_input_context = {
+                    {"schema_version", evidence_context.schema_version},
+                    {"match_id", evidence_context.match_id},
+                    {"player_id", evidence_context.player_id},
+                    {"round", evidence_context.round},
+                    {"sequence", evidence_context.sequence},
+                    {"quality", strategic_quality_name(evidence_context.quality)},
+                    {"quality_reason", evidence_context.quality_reason},
+                    {"direction", evidence_context.proposed_or_confirmed_direction},
+                    {"direction_identity", evidence_context.direction_identity},
+                    {"direction_source", evidence_context.direction_source},
+                    {"focus_traits", evidence_context.derived_focus_traits},
+                    {"provenance", strategic_provenance},
+                    {"planner_context", {
+                        {"alive", planner_input.alive},
+                        {"stage", optional_evidence_value(planner_input.evidence.stage, planner_input.stage)},
+                        {"hp", optional_evidence_value(planner_input.evidence.hp, planner_input.hp)},
+                        {"gold", optional_evidence_value(planner_input.evidence.gold, planner_input.gold)},
+                        {"level", optional_evidence_value(planner_input.evidence.level, planner_input.level)},
+                        {"xp", optional_evidence_value(planner_input.evidence.xp, planner_input.xp)},
+                        {"xp_to_next", optional_evidence_value(planner_input.evidence.xp_to_next, planner_input.xp_to_next)},
+                        {"interest_if_resolved_now", optional_evidence_value(
+                            planner_input.evidence.interest_if_resolved_now, planner_input.interest_if_resolved_now)},
+                        {"progression_plan", optional_evidence_value(
+                            planner_input.evidence.progression_plan, static_cast<int>(planner_input.progression_plan))},
+                        {"win_streak", optional_evidence_value(planner_input.evidence.streaks, planner_input.win_streak)},
+                        {"loss_streak", optional_evidence_value(planner_input.evidence.streaks, planner_input.loss_streak)},
+                        {"board_power", optional_evidence_value(planner_input.evidence.board_power, planner_input.board_power)},
+                        {"relative_board_power", optional_evidence_value(
+                            planner_input.evidence.relative_board_power, planner_input.relative_board_power)},
+                        {"current_direction_score", optional_evidence_value(
+                            planner_input.evidence.current_direction, planner_input.current_direction_score)},
+                        {"current_direction_viable", optional_evidence_value(
+                            planner_input.evidence.current_direction, planner_input.current_direction_viable)},
+                        {"current_composition_direction", planner_input.current_composition_direction},
+                        {"current_composition_focus", planner_input.current_composition_focus},
+                        {"current_core_traits", planner_input.current_core_traits},
+                        {"composition_locked", planner_input.composition_locked},
+                        {"evidence_availability", {
+                            {"hp", planner_input.evidence.hp}, {"gold", planner_input.evidence.gold},
+                            {"level", planner_input.evidence.level}, {"xp", planner_input.evidence.xp},
+                            {"xp_to_next", planner_input.evidence.xp_to_next},
+                            {"interest_if_resolved_now", planner_input.evidence.interest_if_resolved_now},
+                            {"streaks", planner_input.evidence.streaks},
+                            {"board_power", planner_input.evidence.board_power},
+                            {"relative_board_power", planner_input.evidence.relative_board_power},
+                            {"projected_next_round_income", planner_input.evidence.projected_next_round_income},
+                            {"estimated_incoming_damage", planner_input.evidence.estimated_incoming_damage},
+                            {"elimination_risk", planner_input.evidence.elimination_risk},
+                            {"progression_plan", planner_input.evidence.progression_plan},
+                            {"current_direction", planner_input.evidence.current_direction},
+                            {"stage", planner_input.evidence.stage}
+                        }},
+                        {"candidate_generation", {
+                            {"anchors_considered", planner_input.candidate_generation.anchors_considered},
+                            {"rejected_cost_below_four", planner_input.candidate_generation.rejected_cost_below_four},
+                            {"rejected_missing_champion_definition", planner_input.candidate_generation.rejected_missing_champion_definition},
+                            {"rejected_empty_trait", planner_input.candidate_generation.rejected_empty_trait},
+                            {"rejected_duplicate_direction", planner_input.candidate_generation.rejected_duplicate_direction},
+                            {"rejected_direction_limit", planner_input.candidate_generation.rejected_direction_limit},
+                            {"rejected_empty_plan", planner_input.candidate_generation.rejected_empty_plan},
+                            {"rejected_anchor_not_in_plan", planner_input.candidate_generation.rejected_anchor_not_in_plan},
+                            {"candidates_generated", planner_input.candidate_generation.candidates_generated},
+                            {"no_candidate_reason", planner_input.candidate_generation.no_candidate_reason}
+                        }},
+                        {"owned_units", owned_unit_inputs},
+                        {"anchor_candidates", anchor_candidate_inputs},
+                        {"action_candidates", action_candidate_inputs}
+                    }}
+                };
+
                 nlohmann::json strategic_candidates = nlohmann::json::array();
                 for (const auto& candidate : strategic_decision.candidate_diagnostics) {
                     strategic_candidates.push_back({
@@ -3814,6 +4106,32 @@ struct TFTEngine::Impl {
                         {"candidate_composition_direction", diagnostic_commitment.candidate_composition_direction},
                         {"candidate_anchor_id", diagnostic_commitment.candidate_anchor_id},
                         {"candidate_score", diagnostic_commitment.candidate_score}
+                    }}
+                };
+                diagnostic_json["strategic_planner_decision"]["input_context"] =
+                    std::move(planner_input_context);
+                diagnostic_json["producer_lifecycle"] = {
+                    {"schema_version", 1},
+                    {"strategic_planner", {
+                        {"invoked", true}, {"emitted", true},
+                        {"status", strategic_status()},
+                        {"reason", strategic_decision.decision_path_reason}
+                    }},
+                    {"economic_controller", {
+                        {"invoked", true}, {"emitted", true},
+                        {"status", economic_status},
+                        {"reason", economic_decision.evidence_missing.empty()
+                            ? "economic_evaluation_completed"
+                            : "insufficient_or_missing_evidence"}
+                    }},
+                    {"context_bridge", {
+                        {"invoked", true}, {"emitted", true},
+                        {"quality", ci::context_bridge_quality_name(context_bridge.metadata.quality)},
+                        {"reason", context_bridge.metadata.reason}
+                    }},
+                    {"persistence", {
+                        {"runtime_buffer", "append_pending"},
+                        {"session_artifact", "pending_export"}
                     }}
                 };
                 diagnostic_json["player_id"] = static_cast<std::int32_t>(i);
