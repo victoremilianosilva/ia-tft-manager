@@ -601,6 +601,17 @@ class DiskBackedJsonEntries:
             resolved += self._count
         if resolved < 0 or resolved >= self._count:
             raise IndexError("disk-backed entry index out of range")
+        order = (
+            "player_key, step_key, sequence_key, ordinal"
+            if self._decision_sorted else "ordinal"
+        )
+        row = self._connection.execute(
+            f"SELECT ordinal FROM entries ORDER BY {order} LIMIT 1 OFFSET ?",
+            (resolved,),
+        ).fetchone()
+        if row is None:
+            raise IndexError("disk-backed entry index out of range")
+        ordinal = int(row[0])
         sequence = entry.get("sequence_id", 0) if isinstance(entry, dict) else 0
         step = entry.get("step", 0) if isinstance(entry, dict) else 0
         player_value = entry.get("player") if isinstance(entry, dict) else None
@@ -611,7 +622,7 @@ class DiskBackedJsonEntries:
             "WHERE ordinal=?",
             (
                 str(player_value), self._number(sequence), self._number(step),
-                json.dumps(entry, ensure_ascii=False, separators=(",", ":")), resolved,
+                json.dumps(entry, ensure_ascii=False, separators=(",", ":")), ordinal,
             ),
         )
 
