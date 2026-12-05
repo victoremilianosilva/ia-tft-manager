@@ -76,8 +76,11 @@ def _semantic_row(policy_input: dict, identity: dict) -> tuple[dict, dict | None
         candidate = _mapping(candidate)
         if any(identity.get(key) is None for key in required):
             continue
-        if all(candidate.get(key) == identity.get(key) for key in required):
-            exact.append(index)
+        if not all(candidate.get(key) == identity.get(key) for key in required):
+            continue
+        if identity.get("engine_match_id") is not None and candidate.get("episode_id") != identity.get("engine_match_id"):
+            continue
+        exact.append(index)
     if len(exact) != 1:
         return semantic, None, None, (
             "semantic_identity_ambiguous" if len(exact) > 1
@@ -204,7 +207,8 @@ def _policy_delivery(trace: dict, composition: dict) -> dict:
         "not_delivered_fields": [
             "xp_to_next", "projected_next_round_income", "estimated_incoming_damage",
             "elimination_risk", "progression_plan", "relative_board_power",
-            "raw_board_power", "planner_candidate_scores_and_rejection_reasons",
+            "raw_board_power", "direction_text_score_and_viability",
+            "planner_candidate_scores_and_rejection_reasons",
             "economic_evidence_source_horizon_and_uncertainty",
             "opportunity_cost_source_horizon_and_uncertainty",
         ],
@@ -538,6 +542,22 @@ def format_planner_controller_coverage_audit(audit: dict) -> str:
         "",
         f"- Estados do carrier semântico: {audit.get('ppo_delivery_status_counts', {})}",
         "",
+    lines.extend([
+        "",
+        "| Campo factual | Contagem por status de entrega |",
+        "|---|---|",
+    ])
+    delivery_counts = _mapping(audit.get("ppo_delivery_status_counts"))
+    for field in (
+        "hp", "gold", "level", "xp", "win_streak", "loss_streak",
+        "gold_before_interest", "interest_if_resolved_now", "stage",
+    ):
+        field_statuses = {key: value for key, value in delivery_counts.items() if key.startswith(field + ":")}
+        lines.append(f"| {field} | {field_statuses} |")
+    lines.extend([
+        "",
+        "Campos não entregues diretamente no semantic-v8 aparecem em cada trilha por decisão; "
+        "valores ausentes não são substituídos por zeros.",
         "As recomendações do Planner, Controller e Evaluator não são ações-alvo da PPO. "
         "A auditoria verifica a entrega das evidências factuais e dos recursos semânticos.",
         "",
