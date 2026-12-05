@@ -469,18 +469,20 @@ def build_planner_controller_coverage_audit(
         controller_lifecycle_source = _mapping(
             _mapping(composition.get("producer_lifecycle")).get("economic_controller")
         )
-        planner_stage["quality"] = (
+        planner_quality_value = (
             planner_lifecycle_source.get("quality")
             or planner.get("evidence_quality")
             or planner_stage.get("quality")
         )
+        planner_stage["quality"] = planner_quality_value
         planner_stage["reason"] = planner.get("evidence_reason") or planner_stage.get("reason")
-        controller_stage["quality"] = (
+        controller_quality_value = (
             controller_lifecycle_source.get("quality")
             or controller.get("evidence_quality")
             or controller.get("posture_quality")
             or controller_stage.get("quality")
         )
+        controller_stage["quality"] = controller_quality_value
         controller_stage["reason"] = controller.get("posture_reason") or controller_stage.get("reason")
         bridge_recommended = _mapping(bridge.get("recommended"))
         planner_stage["consumed_by_context_bridge"] = (
@@ -568,8 +570,8 @@ def build_planner_controller_coverage_audit(
         controller_invocation[str(controller_stage.get("invoked"))] += 1
         planner_status[str(planner.get("status"))] += 1
         controller_status[str(controller.get("status"))] += 1
-        planner_quality[str(planner_stage.get("quality") or "unknown")] += 1
-        controller_quality[str(controller_stage.get("quality") or "unknown")] += 1
+        planner_quality[str(planner_quality_value or "unknown")] += 1
+        controller_quality[str(controller_quality_value or "unknown")] += 1
         planner_recommendation_state[str(planner.get("recommendation_state"))] += 1
         controller_recommendation_state[str(controller.get("recommendation_state"))] += 1
         controller_usage_gaps.update(controller.get("evidence_usage_gaps", []))
