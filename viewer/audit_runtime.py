@@ -240,9 +240,20 @@ class AuditMemoryBudgetUnavailable(RuntimeError):
 class AuditResourceMonitor:
     """Collect stage timing, input volume and process-memory observations."""
 
-    def __init__(self, max_memory_bytes: int | None = None) -> None:
+    def __init__(
+        self,
+        max_memory_bytes: int | None = None,
+        telemetry_path: str | Path | None = None,
+    ) -> None:
         self._stages: list[dict[str, Any]] = []
         self.max_memory_bytes = max_memory_bytes
+        self.telemetry_path = Path(telemetry_path) if telemetry_path is not None else None
+
+    def _persist(self) -> None:
+        if self.telemetry_path is None:
+            return
+        self.telemetry_path.parent.mkdir(parents=True, exist_ok=True)
+        AuditCheckpointStore._atomic_write_json(self.telemetry_path, self.to_dict())
 
     def start(self, name: str, inputs: Iterable[str | Path] = ()) -> dict[str, Any]:
         paths = [Path(item) for item in inputs]
@@ -257,6 +268,7 @@ class AuditResourceMonitor:
             "_started_at": time.perf_counter(),
         }
         self._stages.append(stage)
+        self._persist()
         return stage
 
     def finish(
@@ -280,22 +292,26 @@ class AuditResourceMonitor:
         if self.max_memory_bytes is not None and peak_rss is None:
             stage["status"] = "incomplete"
             stage["memory_budget_measurement_unavailable"] = True
+            self._persist()
             raise AuditMemoryBudgetUnavailable(
                 "configured memory budget cannot be enforced because process peak RSS is unavailable"
             )
         if self.max_memory_bytes is not None and peak_rss > self.max_memory_bytes:
             stage["status"] = "incomplete"
             stage["memory_budget_exceeded"] = True
+            self._persist()
             raise AuditMemoryBudgetExceeded(
                 f"process peak RSS {peak_rss} bytes exceeds "
                 f"configured budget {self.max_memory_bytes} bytes"
             )
+        self._persist()
 
     def progress(self, stage: dict[str, Any], records_processed: int) -> None:
         """Update a stage record counter without retaining processed records."""
         if stage.get("status") != "running":
             raise RuntimeError("cannot update progress for a finished audit stage")
         stage["progress_records"] = max(0, int(records_processed))
+        self._persist()
 
     @contextmanager
     def measure(
@@ -324,7 +340,10 @@ class AuditResourceMonitor:
             "schema_version": 1,
             "memory_metric": "process_peak_rss_bytes",
             "memory_budget_bytes": self.max_memory_bytes,
-            "stages": list(self._stages),
+            "stages": [
+                {key: value for key, value in stage.items() if key != "_started_at"}
+                for stage in self._stages
+            ],
             "observed_process_peak_rss_bytes": max(peaks) if peaks else None,
             "complete": bool(self._stages) and all(
                 stage.get("status") == "completed" for stage in self._stages
