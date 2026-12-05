@@ -3944,6 +3944,14 @@ struct TFTEngine::Impl {
                         {"marginal_cost_uncertainty", candidate.marginal_cost_uncertainty}
                     });
                 }
+                nlohmann::json planner_provenance = nlohmann::json::array();
+                for (const auto& item : evidence_context.provenance) {
+                    planner_provenance.push_back({
+                        {"field", item.field},
+                        {"source", item.source},
+                        {"reason", item.reason}
+                    });
+                }
                 nlohmann::json planner_input_context = {
                     {"schema_version", evidence_context.schema_version},
                     {"match_id", evidence_context.match_id},
@@ -3956,7 +3964,7 @@ struct TFTEngine::Impl {
                     {"direction_identity", evidence_context.direction_identity},
                     {"direction_source", evidence_context.direction_source},
                     {"focus_traits", evidence_context.derived_focus_traits},
-                    {"provenance", strategic_provenance},
+                    {"provenance", planner_provenance},
                     {"planner_context", {
                         {"alive", planner_input.alive},
                         {"stage", optional_evidence_value(planner_input.evidence.stage, planner_input.stage)},
