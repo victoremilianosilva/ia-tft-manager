@@ -377,6 +377,13 @@ def audit_behavior_loops(
         after = _dict(payload.get("state_after"))
         if not before or not after:
             missing_snapshots += 1
+            # Missing records break consecutive-action episodes; never bridge a gap.
+            no_change_streak.clear()
+            reroll_streak.clear()
+            reroll_alert_emitted = False
+            recent_actions.clear()
+            comp_changes.clear()
+            low_viability_streak.clear()
             continue
         processed += 1
         action = _action_name(entry)
