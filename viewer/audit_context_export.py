@@ -248,6 +248,8 @@ def _round_damage_lines(report: dict, player: str) -> list[str]:
     output = ["## Dano e contribuição por unidade observados", ""]
     found = 0
     for outcome in _iter(report.get("round_outcome_timeline")):
+        if found >= 8:
+            break
         if not isinstance(outcome, dict) or _player(outcome.get("player")) != player_number:
             continue
         payload = _dict(outcome.get("source_payload"))
@@ -261,7 +263,7 @@ def _round_damage_lines(report: dict, player: str) -> list[str]:
             f"truncado={_cell(evidence.get('damage_events_truncated', False))}."
         )
         unit_labels = _dict(evidence.get("unit_labels"))
-        for unit in _items(evidence.get("unit_damage_summary"))[:32]:
+        for unit in _items(evidence.get("unit_damage_summary"))[:16]:
             if not isinstance(unit, dict):
                 continue
             unit_uuid = str(unit.get("unit_uuid") or "")
@@ -282,7 +284,7 @@ def _round_damage_lines(report: dict, player: str) -> list[str]:
                 key=lambda event: float(event.get("final_damage") or event.get("raw_damage") or 0),
                 reverse=True,
             )
-            for event in ranked[:12]:
+            for event in ranked[:8]:
                 output.append(
                     f"    - {_cell(_dict(unit_labels.get(str(event.get('source_unit_uuid') or ''))).get('champion') or event.get('source_unit_uuid') or event.get('source_unit_id'))} → "
                     f"{_cell(_dict(unit_labels.get(str(event.get('target_unit_uuid') or ''))).get('champion') or event.get('target_unit_uuid') or event.get('target_unit_id'))}: "
@@ -360,7 +362,7 @@ def build_context_markdown_documents(report: dict) -> dict[str, str]:
         for _priority_score, _round_value, _step_value, _serial, decision, trace in selected:
             block = _decision_lines(decision, trace)
             candidate = "\n".join(body + block)
-            if len(candidate.encode("utf-8")) > MAX_PLAYER_MARKDOWN_BYTES - 1000:
+            if len(candidate.encode("utf-8")) > MAX_PLAYER_MARKDOWN_BYTES - 12 * 1024:
                 break
             body.extend(block)
             included += 1
@@ -374,9 +376,10 @@ def build_context_markdown_documents(report: dict) -> dict[str, str]:
             "- Relação com resultados posteriores é temporal/correlacional, não causalidade isolada.", "",
         ]
         rendered = "\n".join(body)
-        encoded = rendered.encode("utf-8")
-        if len(encoded) > MAX_PLAYER_MARKDOWN_BYTES:
-            rendered = encoded[:MAX_PLAYER_MARKDOWN_BYTES].decode("utf-8", errors="ignore")
+        lines = rendered.splitlines()
+        while len("\n".join(lines).encode("utf-8")) > MAX_PLAYER_MARKDOWN_BYTES - 80 and len(lines) > 12:
+            lines.pop()
+        rendered = "\n".join(lines) + "\n\n[Conteúdo final limitado a 64 KiB; consulte os relatórios de origem para a evidência integral.]\n"
         docs[filename] = rendered
         index.append(f"- [{player}]({filename}) — {bucket['count']} decisões; {included} detalhadas; {omitted} omitidas; ações={_cell(dict(action_counts), 260)}.")
 
