@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from viewer.audit_pipeline import generate_complete_audit
+from viewer.audit_pipeline import _GenerationTrace, _run_audit_subprocess, generate_complete_audit
 
 
 class CompleteAuditPipelineTests(unittest.TestCase):
@@ -58,7 +58,7 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         return SimpleNamespace(returncode=0, stdout="done", stderr="")
 
     def test_generates_complete_bundle_and_hash_index_before_returning(self):
-        with patch("viewer.audit_pipeline.subprocess.run", side_effect=self._fake_auditor) as run:
+        with patch("viewer.audit_pipeline._run_audit_subprocess", side_effect=self._fake_auditor) as run:
             result = generate_complete_audit(self.session)
 
         command = run.call_args.args[0]
@@ -117,7 +117,7 @@ class CompleteAuditPipelineTests(unittest.TestCase):
                 stderr="Traceback: ValueError: broken stage",
             )
 
-        with patch("viewer.audit_pipeline.subprocess.run", side_effect=incomplete_auditor):
+        with patch("viewer.audit_pipeline._run_audit_subprocess", side_effect=incomplete_auditor):
             with self.assertRaisesRegex(RuntimeError, "Processo auditor terminou com código 1"):
                 generate_complete_audit(self.session)
 
@@ -137,6 +137,58 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         )
         self.assertEqual(metrics["stages"][0]["progress_records"], 17)
         self.assertFalse((self.session / "audit" / "audit_bundle_manifest.json").exists())
+
+
+    def test_subprocess_reports_live_stage_progress_from_resource_telemetry(self):
+        import time
+
+        telemetry_path = self.session / "audit_resource_metrics.json"
+        trace = _GenerationTrace(self.session)
+        messages = []
+
+        class FakeProcess:
+            returncode = 0
+
+            def communicate(self):
+                telemetry_path.write_text(json.dumps({
+                    "complete": False,
+                    "stages": [{
+                        "name": "integrated_correlation",
+                        "status": "running",
+                        "progress_records": 23,
+                        "input_file_count": 4,
+                        "input_bytes": 4096,
+                    }],
+                }), encoding="utf-8")
+                time.sleep(0.7)
+                telemetry_path.write_text(json.dumps({
+                    "complete": True,
+                    "stages": [{
+                        "name": "integrated_correlation",
+                        "status": "completed",
+                        "progress_records": 23,
+                        "duration_seconds": 0.7,
+                    }],
+                }), encoding="utf-8")
+                return "stdout", "stderr"
+
+        with patch("viewer.audit_pipeline.subprocess.Popen", return_value=FakeProcess()):
+            result = _run_audit_subprocess(
+                ["python", "audit.py"],
+                cwd=self.session,
+                telemetry_path=telemetry_path,
+                trace=trace,
+                notify=messages.append,
+            )
+
+        self.assertEqual(result.returncode, 0)
+        self.assertTrue(any("integrated_correlation" in message for message in messages))
+        trace_data = json.loads((trace.root / "generation_trace.json").read_text(encoding="utf-8"))
+        self.assertTrue(any(
+            event["status"] == "progress"
+            and event.get("details", {}).get("current_stage") == "integrated_correlation"
+            for event in trace_data["events"]
+        ))
 
     def test_blocks_bundle_when_report_does_not_confirm_complete_audit(self):
         def incomplete_auditor(command, **_kwargs):
