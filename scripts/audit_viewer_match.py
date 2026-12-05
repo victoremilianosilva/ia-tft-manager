@@ -3903,6 +3903,65 @@ def _run_main() -> int:
     markdown_documents["audit_action_evaluator_por_decisao.md"] = (
         format_action_evaluator_decision_audit(evaluator_decision_audit)
     )
+
+    # Canonical end-to-end decision trace. Context records are replayed from
+    # their verified partition manifest; the trace does not infer matches from
+    # round proximity and keeps the Evaluator recommendation diagnostic-only.
+    try:
+        from viewer.decision_trace_audit import (
+            build_end_to_end_decision_trace,
+            format_end_to_end_decision_trace,
+        )
+    except ImportError:
+        from decision_trace_audit import (
+            build_end_to_end_decision_trace,
+            format_end_to_end_decision_trace,
+        )
+    trace_checkpoint_stage = f"end_to_end_decision_trace_v1_{checkpoint_match_key}"
+    trace_checkpoint_inputs = [
+        *evaluator_checkpoint_inputs,
+        *(path for path in composition_checkpoint_inputs if Path(path).is_file()),
+    ]
+    with resource_monitor.measure(
+        "end_to_end_decision_trace", trace_checkpoint_inputs
+    ) as trace_stage:
+        decision_trace_audit = checkpoint_store.load_json(
+            trace_checkpoint_stage,
+            trace_checkpoint_inputs,
+            disk_backed_arrays={"records": DiskBackedJsonEntries},
+        )
+        if decision_trace_audit is None:
+            decision_trace_audit = build_end_to_end_decision_trace(
+                evaluator_decision_audit,
+                report.get("decision_timeline", []),
+                composition_records,
+                report.get("round_outcome_timeline", []),
+                decision_context_records=load_action_evaluator_context_records(session_root),
+                match_id=session_match_id,
+            )
+            checkpoint_store.save_json(
+                trace_checkpoint_stage, trace_checkpoint_inputs, decision_trace_audit
+            )
+            trace_stage["checkpoint_hit"] = False
+        else:
+            trace_stage["checkpoint_hit"] = True
+            resource_monitor.progress(
+                trace_stage, decision_trace_audit.get("decision_count", 0)
+            )
+        trace_stage["records_processed"] = decision_trace_audit.get("decision_count", 0)
+    report["end_to_end_decision_trace"] = decision_trace_audit
+    report["end_to_end_decision_trace_metrics"] = {
+        "schema_version": decision_trace_audit["schema_version"],
+        "decision_count": decision_trace_audit["decision_count"],
+        "status_counts": decision_trace_audit["status_counts"],
+        "evidence_domain_counts": decision_trace_audit["evidence_domain_counts"],
+        "by_player": decision_trace_audit["by_player"],
+        "by_round": decision_trace_audit["by_round"],
+        "by_action": decision_trace_audit["by_action"],
+    }
+    markdown_documents["audit_trilha_decisao_ppo.md"] = (
+        format_end_to_end_decision_trace(decision_trace_audit)
+    )
     economic_checkpoint_stage = f"economic_controller_decisions_v2_{checkpoint_match_key}"
     economic_checkpoint_inputs = [
         *evaluator_checkpoint_inputs,
