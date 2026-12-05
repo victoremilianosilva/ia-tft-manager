@@ -377,7 +377,7 @@ def build_context_markdown_documents(report: dict) -> dict[str, str]:
         ]
         rendered = "\n".join(body)
         lines = rendered.splitlines()
-        while len("\n".join(lines).encode("utf-8")) > MAX_PLAYER_MARKDOWN_BYTES - 80 and len(lines) > 12:
+        while len("\n".join(lines).encode("utf-8")) > MAX_PLAYER_MARKDOWN_BYTES - 256 and len(lines) > 12:
             lines.pop()
         rendered = "\n".join(lines) + "\n\n[Conteúdo final limitado a 64 KiB; consulte os relatórios de origem para a evidência integral.]\n"
         docs[filename] = rendered
