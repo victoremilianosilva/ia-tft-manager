@@ -67,7 +67,7 @@ def _source_ref(artifact: str, record: dict, identity: tuple | None) -> dict:
     return {
         "artifact": artifact,
         "file": record.get("source_file") or (
-            "decision_context.jsonl" if artifact == "decision_context" else None
+            "decision_context.manifest.json" if artifact == "decision_context" else None
         ),
         "sequence_id": record.get("sequence_id"),
         "step": record.get("step"),
@@ -212,7 +212,7 @@ def build_end_to_end_decision_trace(
         action_status = source.get("action_match_status") or "unavailable"
         action_row = db.execute(
             "SELECT payload FROM action_refs WHERE k=?", (encode(key),)
-        ).fetchone() if key else None
+        ).fetchone() if key and action_status == "matched" else None
         action_event = json.loads(action_row[0]) if action_row else {}
         if action_status == "matched" and not action_event:
             action_status = "action_reference_missing"
@@ -282,7 +282,7 @@ def build_end_to_end_decision_trace(
 
         outcome_matches = []
         outcome_status = "identity_unavailable"
-        if key:
+        if key and action_event:
             action_step = action_event.get("step")
             if isinstance(action_step, int):
                 outcome_predicate = "step > ?"
@@ -304,6 +304,8 @@ def build_end_to_end_decision_trace(
                     outcome_status = "ambiguous"
             else:
                 outcome_status = "unmatched"
+        elif key:
+            outcome_status = "identity_unavailable"
 
         ppo_semantic = _semantic_action(source.get("action_name") or action_event.get("action_name"))
         evaluator_comparisons = {}
