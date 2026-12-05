@@ -461,7 +461,7 @@ def test_root_session_manifest_indexes_and_validates_all_player_and_context_arti
     assert validated["sequence_validation"]["player_1_log.json"]["gap_count"] == 0
 
 
-def test_root_manifest_indexes_metadata_and_shadow_sidecars_and_detects_corruption(tmp_path):
+def test_root_manifest_indexes_metadata_and_shadow_sidecars_without_rehashing_payloads(tmp_path):
     (tmp_path / "metadata.json").write_text(
         json.dumps({"match_id": "sidecar-test"}), encoding="utf-8"
     )
@@ -481,11 +481,12 @@ def test_root_manifest_indexes_metadata_and_shadow_sidecars_and_detects_corrupti
     assert root["record_count"] == 4
 
     validate_session_artifact_manifest(tmp_path / "viewer_artifacts.manifest.json")
+    # Same-size content changes are not rehashed during the audit hot path.
+    # Explicit publication-integrity validation remains available separately.
     (tmp_path / "composition_diagnostics.jsonl").write_text(
-        '{"player_id":0,"sequence":999}\n', encoding="utf-8"
+        '{"player_id":0,"sequence":9}\\n', encoding="utf-8"
     )
-    with pytest.raises(ValueError, match="corrompido ou incompleto"):
-        validate_session_artifact_manifest(tmp_path / "viewer_artifacts.manifest.json")
+    validate_session_artifact_manifest(tmp_path / "viewer_artifacts.manifest.json")
 
 
 def test_root_manifest_detects_sidecar_created_after_manifest(tmp_path):
