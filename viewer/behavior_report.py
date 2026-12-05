@@ -450,3 +450,93 @@ def format_behavioral_report_markdown(behavior: dict) -> str:
         "",
     ])
     return "\n".join(lines)
+
+
+def _markdown_fragment(markdown: str, prefix: str) -> str:
+    import html
+    import re
+
+    rendered = []
+    paragraph = []
+    list_open = False
+
+    def inline(value: str) -> str:
+        value = html.escape(value, quote=True)
+        value = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", value)
+        value = re.sub(r"`([^`]+)`", r"<code>\1</code>", value)
+        return value
+
+    def flush_paragraph() -> None:
+        nonlocal paragraph
+        if paragraph:
+            rendered.append("<p>" + inline(" ".join(paragraph)) + "</p>")
+            paragraph = []
+
+    def close_list() -> None:
+        nonlocal list_open
+        if list_open:
+            rendered.append("</ul>")
+            list_open = False
+
+    for raw in markdown.splitlines():
+        line = raw.strip()
+        if not line:
+            flush_paragraph()
+            close_list()
+            continue
+        if line.startswith("#"):
+            flush_paragraph()
+            close_list()
+            level = min(6, len(line) - len(line.lstrip("#")))
+            title = line[level:].strip()
+            anchor = re.sub(r"[^a-z0-9]+", "-", title.casefold()).strip("-")
+            rendered.append(
+                f'<h{level} id="{prefix}-{anchor}">{inline(title)}</h{level}>'
+            )
+            continue
+        if line.startswith("- "):
+            flush_paragraph()
+            if not list_open:
+                rendered.append("<ul>")
+                list_open = True
+            rendered.append("<li>" + inline(line[2:]) + "</li>")
+            continue
+        close_list()
+        paragraph.append(line)
+    flush_paragraph()
+    close_list()
+    return "\n".join(rendered)
+
+
+def format_audit_html(documents: dict[str, str]) -> str:
+    """Render the consolidated Markdown chapters as one self-contained HTML file."""
+    import html
+
+    chapter_names = [
+        name for name in sorted(documents)
+        if name.endswith(".md") and name != "audit_qualidade_partida.md"
+    ]
+    sections = []
+    toc = []
+    for index, name in enumerate(chapter_names, 1):
+        title = name.removesuffix(".md").replace("_", " ").title()
+        anchor = f"chapter-{index:03d}"
+        toc.append(f'<li><a href="#{anchor}">{html.escape(title)}</a></li>')
+        sections.append(
+            f'<section id="{anchor}"><h2>{html.escape(title)}</h2>'
+            + _markdown_fragment(documents[name], anchor)
+            + "</section>"
+        )
+    return "\n".join([
+        "<!doctype html>",
+        '<html lang="pt-BR"><head><meta charset="utf-8">',
+        '<meta name="viewport" content="width=device-width, initial-scale=1">',
+        "<title>Auditoria de qualidade da partida</title>",
+        "<style>body{font:16px/1.55 system-ui,sans-serif;max-width:1100px;margin:2rem auto;padding:0 1rem;color:#202124}nav{background:#f4f4f5;padding:1rem;border-radius:8px}section{border-top:1px solid #ddd;margin-top:2rem;padding-top:1rem}table{border-collapse:collapse}th,td{border:1px solid #ddd;padding:.35rem .6rem}code{background:#f4f4f5;padding:.1rem .25rem}a{color:#2457a7}</style>",
+        "</head><body>",
+        "<h1>Auditoria de qualidade da partida</h1>",
+        "<nav><h2>Sumário</h2><ol>" + "".join(toc) + "</ol></nav>",
+        *sections,
+        "</body></html>",
+        "",
+    ])
