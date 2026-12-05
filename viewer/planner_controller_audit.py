@@ -242,6 +242,8 @@ def _producer_stage(composition: dict, name: str, payload_present: bool) -> dict
             "invoked": producer.get("invoked"),
             "emitted": producer.get("emitted"),
             "status": producer.get("status") or ("available" if payload_present else "not_evaluated"),
+            "available": producer.get("available"),
+            "quality": producer.get("quality"),
             "reason": producer.get("reason"),
             "evidence_source": "explicit_producer_lifecycle",
         }
@@ -440,12 +442,18 @@ def build_planner_controller_coverage_audit(
             stage["persisted"] = persistence["persisted"]
             stage["parsed"] = persistence["parsed"]
             stage["persistence_status"] = persistence["status"]
-        planner_stage["available"] = planner.get("status") == "available"
-        controller_stage["available"] = controller.get("status") == "available"
-        planner_stage["quality"] = planner.get("evidence_quality")
+        if planner_stage.get("available") is None:
+            planner_stage["available"] = planner.get("status") == "available"
+        if controller_stage.get("available") is None:
+            controller_stage["available"] = controller.get("status") == "available"
+        planner_stage["quality"] = planner.get("evidence_quality") or planner_stage.get("quality")
         planner_stage["reason"] = planner.get("evidence_reason") or planner_stage.get("reason")
         controller_evidence_meta = _mapping(_mapping(controller.get("diagnostic_evidence")).get("metadata"))
-        controller_stage["quality"] = controller.get("posture_quality") or controller_evidence_meta.get("quality_name")
+        controller_stage["quality"] = (
+            controller.get("posture_quality")
+            or controller_evidence_meta.get("quality_name")
+            or controller_stage.get("quality")
+        )
         controller_stage["reason"] = controller.get("posture_reason") or controller_stage.get("reason")
         bridge_recommended = _mapping(bridge.get("recommended"))
         planner_stage["consumed_by_context_bridge"] = (
