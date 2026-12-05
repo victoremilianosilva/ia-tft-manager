@@ -243,6 +243,12 @@ def audit_purchase_unit_lifecycle(entries: Iterable[dict], player: str, report: 
                     "identity_quality": "stable_uuid",
                 })
             if old and old["star"] != unit["star"]:
+                if unit["star"] < old["star"]:
+                    anomalies.append({
+                        "code": "UNIT_STAR_REGRESSION", "step": entry.get("step"),
+                        "round": entry.get("round"), "uuid": uuid,
+                        "from_star": old["star"], "to_star": unit["star"],
+                    })
                 unit_timeline.append({
                     "step": entry.get("step"), "round": entry.get("round"),
                     "event": "star_changed", "uuid": uuid, "champion": unit["champion"],
@@ -358,6 +364,15 @@ def audit_purchase_unit_lifecycle(entries: Iterable[dict], player: str, report: 
             "gold_before": gold_before, "gold_after": gold_after,
             "xp_before": xp_before, "xp_after": xp_after,
             "level_before": level_before, "level_after": level_after,
+            "bench_after": [
+                {
+                    "champion": _champion(unit), "uuid": str(unit.get("uuid") or "") or None,
+                    "star": int(unit.get("star", 1) or 1),
+                    "identity_quality": "stable_uuid" if unit.get("uuid") else "slot_fallback",
+                }
+                for unit in (after.get("bench") if isinstance(after.get("bench"), list) else [])
+                if _occupied(unit)
+            ],
             "source_event_evidence": _event_evidence(payload),
         }
         transactions.append(transaction)
@@ -380,6 +395,17 @@ def audit_purchase_unit_lifecycle(entries: Iterable[dict], player: str, report: 
                 "bench_occupied_before": sum(1 for unit in before.get("bench", []) if _occupied(unit)) if isinstance(before.get("bench"), list) else None,
                 "bench_occupied_after": sum(1 for unit in after.get("bench", []) if _occupied(unit)) if isinstance(after.get("bench"), list) else None,
                 "shop_offer_count": sum(1 for unit in before.get("shop", []) if _occupied(unit)) if isinstance(before.get("shop"), list) else None,
+                "shop_alternatives_observed": [
+                    {"champion": _champion(unit), "cost": _number(unit.get("cost")),
+                     "star": int(unit.get("star", 1) or 1)}
+                    for slot, unit in enumerate(before.get("shop", []))
+                    if isinstance(before.get("shop"), list) and slot != (
+                        int(action[1]) if name == "BUY" and len(action) > 1
+                        and str(action[1]).lstrip("-").isdigit() else -1
+                    ) and _occupied(unit)
+                ] if isinstance(before.get("shop"), list) else None,
+                "components_before": before.get("item_components", before.get("components", before.get("item_inventory"))),
+                "components_after": after.get("item_components", after.get("components", after.get("item_inventory"))),
                 "alternative_evidence": (
                     "shop alternatives captured in before snapshot"
                     if name in {"BUY", "REROLL"} and isinstance(before.get("shop"), list)
