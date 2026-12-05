@@ -23,3 +23,28 @@ Partitioned JSONL and legacy/partitioned `.tft` logs expose line/record iterator
 
 JSON checkpoints are atomically written and fingerprint every supplied input by resolved path, byte size and SHA-256. For partitioned artifacts, include the pointer (when present), manifest, referenced parts and discovered orphan parts. Any source change invalidates the cached stage. The player-log checkpoint stores the completed player-audit report and is keyed by the loop/composition analysis windows; the integrated-correlation checkpoint includes player logs, composition diagnostics and decision-context artifacts and uses the same configuration key. A corrupt or mismatched checkpoint is treated as a cache miss and the stage is recomputed. A checkpoint is saved only after the measured stage completes successfully. Checkpoints are local working artifacts; they are not a substitute for publishing the original session evidence.
 
+
+## Diagnóstico da geração da auditoria no Viewer
+
+Cada execução de `generate_complete_audit` mantém um rastreamento independente do pacote final em
+`<sessão>/audit_generation_diagnostics/`. O arquivo `latest.json` aponta para a execução mais
+recente, em `runs/<run_id>/generation_trace.json`.
+
+O rastreamento registra:
+- fase atual e histórico ordenado de eventos, com timestamp e duração;
+- comando do subprocesso, diretório de trabalho e diretório temporário de saída;
+- código de saída, presença/validade do relatório, status e telemetria;
+- arquivos parciais preservados: relatório estruturado, status de execução e métricas de recursos;
+- `stdout.log`, `stderr.log` e traceback do próprio pipeline (limitados aos últimos 128 KiB);
+- último estágio de auditoria, status, contagem de progresso e erro, quando disponíveis;
+- progresso ao vivo no Viewer, lendo o arquivo de telemetria enquanto o subprocesso está em execução;
+- relatórios parciais já produzidos quando a validação de entregáveis ou a montagem do pacote falhar.
+
+Fases registradas: `prepare_staging`, `audit_subprocess`, `validate_subprocess`,
+`validate_deliverables`, `build_bundle_manifest` e `atomic_publish_local`.
+A geração falha de forma fechada: evidências de diagnóstico não transformam uma auditoria
+incompleta em auditoria válida e não substituem os critérios de conclusão integral.
+
+Em caso de falha, consultar primeiro `audit_generation_diagnostics/latest.json`, abrir o
+`generation_trace.json indicado e seguir os caminhos em `evidence`. O pacote anterior em
+`<sessão>/audit/` permanece intacto quando uma nova geração não é concluída.
