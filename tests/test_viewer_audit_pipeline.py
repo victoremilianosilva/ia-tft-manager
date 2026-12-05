@@ -88,6 +88,11 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         self.assertFalse((self.session / ".audit_internal").exists())
         self.assertFalse(legacy_diagnostics.exists())
         self.assertEqual(player_log.read_text(encoding="utf-8"), '{"player":1,"events":[]}')
+        remaining_json = {
+            path.relative_to(self.session).as_posix()
+            for path in self.session.rglob("*.json") if path.is_file()
+        }
+        self.assertEqual(remaining_json, {"metadata.json", "player_1_log.json"})
         bundle_md = (audit_dir / "audit_bundle_manifest.md").read_text(encoding="utf-8")
         self.assertIn("audit_contexto_compacto_index.md", bundle_md)
         self.assertIn("audit_economia.md", bundle_md)
