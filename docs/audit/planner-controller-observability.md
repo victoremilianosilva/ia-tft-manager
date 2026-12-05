@@ -72,8 +72,14 @@ opportunity-cost availability. The remaining entity features include active,
 core, direction and pivot membership, copy progress, target profile and traits.
 
 The policy receives compact factual features, not the entire diagnostic
-recommendation object. The audit explicitly identifies fields not directly
-encoded in semantic v8, including XP-to-next, projected next-round income,
+recommendation object. The audit also flags evidence-usage telemetry gaps; in
+particular, the current EconomicController scoring formula references stage in
+its experience-investment score without listing stage in its evidence-used
+telemetry or guarding that term with stage availability. This is surfaced as an
+audit finding rather than silently treated as validated evidence.
+
+The audit explicitly identifies fields not directly encoded in semantic v8,
+including XP-to-next, projected next-round income,
 incoming-damage and elimination-risk estimates, progression plan, raw
 board-power/relative-power values, planner candidate scores/rejection reasons,
 and cost provenance/horizon/uncertainty. Some strategic membership is delivered
