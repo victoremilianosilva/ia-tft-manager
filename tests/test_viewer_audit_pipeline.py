@@ -37,6 +37,13 @@ class CompleteAuditPipelineTests(unittest.TestCase):
             }),
             encoding="utf-8",
         )
+        (out_dir / "audit_execution_status.json").write_text(
+            json.dumps({"status": "completed", "complete": True, "exit_code": 0}),
+            encoding="utf-8",
+        )
+        (out_dir / "audit_resource_metrics.json").write_text(
+            json.dumps({"complete": True, "stages": []}), encoding="utf-8"
+        )
         (out_dir / "artifact_coverage.json").write_text(
             '{"complete":true}', encoding="utf-8"
         )
@@ -69,8 +76,69 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         self.assertNotIn("audit_bundle_manifest.json", indexed)
         self.assertEqual(result["file_count"], len(bundle["files"]))
         self.assertEqual(result["execution_status"]["status"], "completed")
+        trace = json.loads(Path(result["diagnostics"]).read_text(encoding="utf-8"))
+        self.assertEqual(trace["status"], "completed")
+        self.assertEqual(trace["phase"], "atomic_publish_local")
 
-    def test_blocks_publication_bundle_when_full_report_is_not_confirmed(self):
+    def test_incomplete_report_preserves_reason_and_partial_evidence(self):
+        def incomplete_auditor(command, **_kwargs):
+            out_dir = Path(command[command.index("--out-dir") + 1])
+            out_dir.mkdir(parents=True, exist_ok=True)
+            (out_dir / "audit_report.json").write_text(
+                json.dumps({
+                    "execution_status": {
+                        "status": "incomplete", "complete": False,
+                        "error": "ValueError: broken stage",
+                    }
+                }),
+                encoding="utf-8",
+            )
+            (out_dir / "audit_execution_status.json").write_text(
+                json.dumps({
+                    "status": "incomplete", "complete": False,
+                    "error": "ValueError: broken stage",
+                }),
+                encoding="utf-8",
+            )
+            (out_dir / "audit_resource_metrics.json").write_text(
+                json.dumps({
+                    "complete": False,
+                    "stages": [{
+                        "name": "integrated_correlation",
+                        "status": "failed",
+                        "progress_records": 17,
+                        "error": "ValueError: broken stage",
+                    }],
+                }),
+                encoding="utf-8",
+            )
+            return SimpleNamespace(
+                returncode=1, stdout="audit started",
+                stderr="Traceback: ValueError: broken stage",
+            )
+
+        with patch("viewer.audit_pipeline.subprocess.run", side_effect=incomplete_auditor):
+            with self.assertRaisesRegex(RuntimeError, "Processo auditor terminou com código 1"):
+                generate_complete_audit(self.session)
+
+        latest = json.loads(
+            (self.session / "audit_generation_diagnostics" / "latest.json").read_text(encoding="utf-8")
+        )
+        trace_path = self.session / "audit_generation_diagnostics" / latest["trace"]
+        trace = json.loads(trace_path.read_text(encoding="utf-8"))
+        self.assertEqual(trace["status"], "failed")
+        self.assertEqual(trace["phase"], "validate_subprocess")
+        self.assertEqual(trace["evidence"]["partial_report"]["path"], "evidence/audit_report.partial.json")
+        self.assertEqual(trace["evidence"]["resource_metrics"]["path"], "evidence/audit_resource_metrics.json")
+        stderr_path = trace_path.parent / trace["evidence"]["stderr"]["path"]
+        self.assertIn("ValueError: broken stage", stderr_path.read_text(encoding="utf-8"))
+        metrics = json.loads(
+            (trace_path.parent / "evidence" / "audit_resource_metrics.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(metrics["stages"][0]["progress_records"], 17)
+        self.assertFalse((self.session / "audit" / "audit_bundle_manifest.json").exists())
+
+    def test_blocks_bundle_when_report_does_not_confirm_complete_audit(self):
         def incomplete_auditor(command, **_kwargs):
             out_dir = Path(command[command.index("--out-dir") + 1])
             out_dir.mkdir(parents=True, exist_ok=True)
