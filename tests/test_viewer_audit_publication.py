@@ -350,7 +350,6 @@ def test_existing_audit_publication_requires_complete_bundle_and_does_not_regene
     import tempfile
     from pathlib import Path
 
-    from viewer.main import AuditPublishThread
 
     with tempfile.TemporaryDirectory() as temporary:
         session_dir = Path(temporary) / "session"
@@ -389,3 +388,10 @@ def test_existing_audit_publication_requires_complete_bundle_and_does_not_regene
         from viewer.audit_publication import _validate_complete_audit_bundle
         validated = _validate_complete_audit_bundle(session_dir)
         assert validated["file_count"] == len(entries)
+
+    main_source = (
+        Path(__file__).resolve().parents[1] / "viewer" / "main.py"
+    ).read_text(encoding="utf-8")
+    assert "if self.generate_audit:" in main_source
+    assert "generate_audit=False" in main_source
+    assert "require_complete_audit=True" in main_source
