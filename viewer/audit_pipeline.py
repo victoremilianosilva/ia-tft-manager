@@ -1,7 +1,6 @@
 """Generate the complete, publishable audit bundle for one finalized Viewer session."""
 from __future__ import annotations
 
-import hashlib
 import json
 import shutil
 import subprocess
@@ -25,14 +24,6 @@ REQUIRED_AUDIT_OUTPUTS = (
 )
 DIAGNOSTICS_ROOT = "audit_generation_diagnostics"
 _CAPTURE_LIMIT = 128 * 1024
-
-
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _write_json_atomic(path: Path, value: dict) -> None:
@@ -68,12 +59,11 @@ def _write_audit_bundle_manifest(audit_dir: Path) -> dict:
         files.append({
             "path": relative,
             "size_bytes": path.stat().st_size,
-            "sha256": _sha256_file(path),
         })
     if not files:
         raise ValueError("A auditoria não produziu arquivos para publicação.")
     manifest = {
-        "schema_version": 1,
+        "schema_version": 2,
         "format": "tft_viewer_complete_audit_bundle",
         "file_count": len(files),
         "total_bytes": sum(item["size_bytes"] for item in files),
@@ -505,7 +495,7 @@ def generate_complete_audit(
                     + ", ".join(missing)
                 )
 
-            trace.set_phase("build_bundle_manifest", "Calculando tamanhos e SHA-256 do pacote.")
+            trace.set_phase("build_bundle_manifest", "Indexando entregáveis e tamanhos do pacote.")
             try:
                 bundle = _write_audit_bundle_manifest(staging_dir)
             except BaseException:

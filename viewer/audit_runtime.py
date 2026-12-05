@@ -1,7 +1,6 @@
 """Resource telemetry and source-bound checkpoints for offline session audits."""
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import tempfile
@@ -10,14 +9,6 @@ import sys
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator
-
-
-def _file_sha256(path: Path, chunk_size: int = 1024 * 1024) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        while chunk := stream.read(chunk_size):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _iterencode_json_document(value: Any, encoder: json.JSONEncoder):
@@ -389,7 +380,7 @@ def artifact_checkpoint_inputs(
 class AuditCheckpointStore:
     """Atomically cache JSON stage outputs, bound to exact input file hashes."""
 
-    SCHEMA_VERSION = 1
+    SCHEMA_VERSION = 2
 
     def __init__(self, root: str | Path) -> None:
         self.root = Path(root)
@@ -400,10 +391,12 @@ class AuditCheckpointStore:
         for item in sorted({Path(value) for value in inputs}, key=str):
             if not item.is_file():
                 raise FileNotFoundError(item)
+            stat = item.stat()
             result.append({
                 "path": str(item.resolve()),
-                "size_bytes": item.stat().st_size,
-                "sha256": _file_sha256(item),
+                "size_bytes": stat.st_size,
+                "mtime_ns": stat.st_mtime_ns,
+                "ctime_ns": stat.st_ctime_ns,
             })
         return result
 
@@ -418,7 +411,7 @@ class AuditCheckpointStore:
     ) -> Path:
         fingerprints = self._fingerprints(inputs)
         output_path = self.root / f"{self._checkpoint_path(stage).stem}.output.json"
-        output_size, output_digest = self._atomic_write_json(output_path, output)
+        output_size = self._atomic_write_json(output_path, output)
         checkpoint = {
             "schema_version": self.SCHEMA_VERSION,
             "stage": stage,
@@ -426,7 +419,6 @@ class AuditCheckpointStore:
             "inputs": fingerprints,
             "output_path": output_path.name,
             "output_size_bytes": output_size,
-            "output_sha256": output_digest,
         }
         checkpoint_path = self._checkpoint_path(stage)
         self._atomic_write(
@@ -461,7 +453,6 @@ class AuditCheckpointStore:
             if (
                 not output_path.is_file()
                 or output_path.stat().st_size != int(checkpoint["output_size_bytes"])
-                or _file_sha256(output_path) != checkpoint["output_sha256"]
             ):
                 return None
             if disk_backed_arrays:
@@ -476,14 +467,13 @@ class AuditCheckpointStore:
             return None
 
     @staticmethod
-    def _atomic_write_json(path: Path, document: dict[str, Any]) -> tuple[int, str]:
+    def _atomic_write_json(path: Path, document: dict[str, Any]) -> int:
         """Atomically encode a JSON document in chunks without a full-size string."""
         path.parent.mkdir(parents=True, exist_ok=True)
         descriptor, temporary_name = tempfile.mkstemp(
             prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
         )
         temporary = Path(temporary_name)
-        digest = hashlib.sha256()
         size_bytes = 0
         encoder = json.JSONEncoder(ensure_ascii=False, sort_keys=True)
         try:
@@ -491,15 +481,13 @@ class AuditCheckpointStore:
                 for chunk in _iterencode_json_document(document, encoder):
                     encoded = chunk.encode("utf-8")
                     stream.write(chunk)
-                    digest.update(encoded)
                     size_bytes += len(encoded)
                 stream.write("\n")
-                digest.update(b"\n")
                 size_bytes += 1
                 stream.flush()
                 os.fsync(stream.fileno())
             os.replace(temporary, path)
-            return size_bytes, digest.hexdigest()
+            return size_bytes
         finally:
             try:
                 temporary.unlink(missing_ok=True)
