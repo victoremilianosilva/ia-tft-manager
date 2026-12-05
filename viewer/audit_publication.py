@@ -240,7 +240,7 @@ def _read_session_files(root: Path) -> list[tuple[str, Path, str, int]]:
 
 
 def _validate_complete_audit_bundle(root: Path) -> dict[str, Any]:
-    """Require every generated audit deliverable to exist and match its bundle hash."""
+    """Require every generated audit deliverable to exist in the bundle."""
     audit_dir = root / "audit"
     manifest_path = audit_dir / "audit_bundle_manifest.json"
     if audit_dir.is_symlink() or not manifest_path.is_file() or manifest_path.is_symlink():

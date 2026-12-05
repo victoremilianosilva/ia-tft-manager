@@ -59,12 +59,11 @@ def _write_audit_bundle_manifest(audit_dir: Path) -> dict:
         files.append({
             "path": relative,
             "size_bytes": path.stat().st_size,
-            "sha256": _sha256_file(path),
         })
     if not files:
         raise ValueError("A auditoria não produziu arquivos para publicação.")
     manifest = {
-        "schema_version": 1,
+        "schema_version": 2,
         "format": "tft_viewer_complete_audit_bundle",
         "file_count": len(files),
         "total_bytes": sum(item["size_bytes"] for item in files),
