@@ -251,6 +251,7 @@ def test_sufficient_evidence_without_posture_is_a_legitimate_no_recommendation()
     record = _first_record(_audit(_trace(composition)))
 
     assert record["economic_controller"]["recommendation_state"] == "legitimate_no_recommendation"
+    assert record["economic_controller_lifecycle"]["available"] is True
 
 
 def test_parse_errors_without_recoverable_identity_are_reported_globally_not_guessed():
