@@ -198,10 +198,15 @@ def _player_summary(player: str, decisions: list[dict], issues: list[dict],
             rewards.append(reward)
 
     indexed = []
+    decision_references = {}
     for decision in decisions:
         key = (_round_key(decision.get("round")), decision.get("step"))
         codes = issue_by_decision.get(key, [])
         indexed.append((decision, codes))
+        decision_references.setdefault(key, {
+            **_decision_ref(decision),
+            "source_file": decision.get("source_file"),
+        })
     # Prefer decisions tied to findings, then preserve temporal coverage.
     selected = []
     seen = set()
@@ -263,10 +268,19 @@ def _player_summary(player: str, decisions: list[dict], issues: list[dict],
                 "message": str(item.get("message") or "")[:500],
                 "classification": item.get("classification") or "unclassified",
                 "confidence": item.get("confidence"),
+                "source_reference": decision_references.get(
+                    (_round_key(item.get("round")), item.get("step"))
+                ),
                 "evidence": _compact_evidence(item.get("evidence")),
             }
-            for item in list(issues)[:12]
+            for item in sorted(
+                list(issues),
+                key=lambda item: {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3}.get(
+                    str(item.get("severity") or "").upper(), 4
+                ),
+            )[:12]
         ],
+        "findings_truncated_count": max(0, len(issues) - 12),
         "representative_decisions": selected,
         "round_outcomes": outcome_rows[-max_examples:],
     }
