@@ -603,8 +603,9 @@ def test_raw_shadow_jsonl_partition_is_byte_exact_and_detects_corruption(tmp_pat
 
     first_part = tmp_path / manifest["parts"][0]["path"]
     first_part.write_bytes(first_part.read_bytes() + b"corrupt")
+# Cryptographic verification is opt-in; request it explicitly for this corruption assertion.
     with pytest.raises(ValueError, match="Integridade inválida"):
-        read_partitioned_raw_jsonl(base)
+        read_partitioned_raw_jsonl(base, verify=True)
 
 
 
