@@ -1,7 +1,6 @@
-"""Generate the complete, publishable audit bundle for one finalized Viewer session."""
+"""Generate a compact, local-only Markdown audit bundle for one Viewer session."""
 from __future__ import annotations
 
-import hashlib
 import json
 import shutil
 import subprocess
@@ -23,14 +22,6 @@ REQUIRED_AUDIT_OUTPUTS = (
 )
 DIAGNOSTICS_ROOT = "audit_generation_diagnostics"
 _CAPTURE_LIMIT = 128 * 1024
-
-
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _write_json_atomic(path: Path, value: dict) -> None:
@@ -63,16 +54,18 @@ def _write_audit_bundle_manifest(audit_dir: Path) -> dict:
         relative = path.relative_to(audit_dir).as_posix()
         if path.name.endswith((".tmp", ".temp")):
             raise ValueError(f"Arquivo temporário encontrado no pacote de auditoria: {relative}")
+        stat = path.stat()
         files.append({
             "path": relative,
-            "size_bytes": path.stat().st_size,
-            "sha256": _sha256_file(path),
+            "size_bytes": stat.st_size,
+            "modified_ns": stat.st_mtime_ns,
         })
     if not files:
-        raise ValueError("A auditoria não produziu arquivos para publicação.")
+        raise ValueError("A auditoria não produziu arquivos para exportação.")
     manifest = {
-        "schema_version": 1,
-        "format": "tft_viewer_complete_audit_bundle",
+        "schema_version": 2,
+        "format": "tft_viewer_local_audit_bundle",
+        "integrity": "structural_metadata_only",
         "file_count": len(files),
         "total_bytes": sum(item["size_bytes"] for item in files),
         "files": files,
