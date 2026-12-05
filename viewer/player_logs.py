@@ -1273,7 +1273,11 @@ class PlayerJsonLogWriter:
                     ("damage_dealt", "source_player_id", "source_unit_uuid"),
                     ("damage_taken", "target_player_id", "target_unit_uuid"),
                 ):
-                    if int(event.get(owner_key, -1) or -1) != player_id:
+                    try:
+                        owner_id = int(event.get(owner_key, -1))
+                    except (TypeError, ValueError):
+                        owner_id = -1
+                    if owner_id != player_id:
                         continue
                     unit_uuid = str(event.get(uuid_key) or "")
                     if not unit_uuid:
