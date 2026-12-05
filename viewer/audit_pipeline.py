@@ -212,18 +212,58 @@ class _GenerationTrace:
         evidence = self.root / "evidence"
         evidence.mkdir(parents=True, exist_ok=True)
         copied = {}
-        for label, source, target_name in (
-            ("partial_report", report_source, "audit_report.partial.json"),
-            ("execution_status", status_source, "audit_execution_status.json"),
-            ("resource_metrics", telemetry_source, "audit_resource_metrics.json"),
+        for label, source in (
+            ("partial_report", report_source),
+            ("execution_status", status_source),
+            ("resource_metrics", telemetry_source),
         ):
-            if source is not None and source.is_file():
-                target = evidence / target_name
-                shutil.copy2(source, target)
-                copied[label] = {
-                    "path": target.relative_to(self.root).as_posix(),
-                    "size_bytes": target.stat().st_size,
-                }
+            document = _read_json_if_valid(source)
+            if document is None:
+                continue
+            target = evidence / f"{label}.md"
+            lines = [f"# Evidência: {label.replace('_', ' ')}", ""]
+            if label == "partial_report":
+                execution = document.get("execution_status") or {}
+                summary = document.get("summary") or {}
+                lines.extend([
+                    f"- Estado: {execution.get('status', 'indisponível')}",
+                    f"- Completa: {execution.get('complete', 'indisponível')}",
+                    f"- Exit code: {execution.get('exit_code', 'indisponível')}",
+                    f"- Entradas lidas: {document.get('entries_read', 'indisponível')}",
+                    f"- Arquivos de log: {len(document.get('log_files', []))}",
+                    f"- Achados: {len(document.get('issues', [])) if isinstance(document.get('issues'), list) else 'indisponível'}",
+                    "",
+                    "## Resumo por severidade",
+                    "",
+                ])
+                lines.extend(f"- {key}: {value}" for key, value in summary.items())
+                error = execution.get("error")
+                if error:
+                    lines.extend(["", "## Erro", "", str(error)])
+            elif label == "execution_status":
+                lines.extend(f"- {key}: {value}" for key, value in document.items())
+            else:
+                stages = document.get("stages", [])
+                lines.extend([
+                    f"- Completa: {document.get('complete', False)}",
+                    f"- Etapas registradas: {len(stages) if isinstance(stages, list) else 0}",
+                    "",
+                    "| Etapa | Estado | Registros | Duração (s) | Erro |",
+                    "|---|---|---:|---:|---|",
+                ])
+                if isinstance(stages, list):
+                    for stage in stages:
+                        if isinstance(stage, dict):
+                            lines.append(
+                                f"| {stage.get('name', '—')} | {stage.get('status', '—')} | "
+                                f"{stage.get('progress_records', '—')} | {stage.get('duration_seconds', '—')} | "
+                                f"{str(stage.get('error', '—')).replace('|', '\\|')} |"
+                            )
+            target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            copied[label] = {
+                "path": target.relative_to(self.root).as_posix(),
+                "size_bytes": target.stat().st_size,
+            }
         for label, value in (("stdout", stdout), ("stderr", stderr)):
             if value:
                 target = evidence / f"{label}.log"
@@ -386,7 +426,7 @@ def _run_audit_subprocess(
 
 
 def export_existing_context_markdown(session_root: str | Path) -> dict:
-    """Create compact Markdown from an existing report without rerunning analysis."""
+    """Convert a legacy audit JSON report once, then remove audit-generated JSON artifacts."""
     root = Path(session_root).expanduser().resolve()
     audit_dir = root / "audit"
     candidates = (
@@ -394,52 +434,27 @@ def export_existing_context_markdown(session_root: str | Path) -> dict:
         audit_dir / "audit_report.json",
     )
     report_path = next((path for path in candidates if path.is_file()), None)
-    if report_path is None:
+
+    if report_path is not None:
+        from viewer.audit_report_io import load_audit_report
+        from viewer.audit_context_export import build_context_markdown_documents
+
+        report = load_audit_report(report_path, returncode=0)
+        documents = build_context_markdown_documents(report)
+    elif (audit_dir / "audit_contexto_compacto_index.md").is_file():
+        documents = {}
+    else:
         raise FileNotFoundError(
-            "Relatório estruturado existente não encontrado. Execute a auditoria completa uma vez; "
-            "esta exportação não reexecuta a análise."
+            "Não há relatório legado nem pacote Markdown existente. "
+            "Execute a auditoria completa uma vez."
         )
 
-    from viewer.audit_report_io import load_audit_report
-    from viewer.audit_context_export import build_context_markdown_documents
-
-    report = load_audit_report(report_path, returncode=0)
-    documents = build_context_markdown_documents(report)
     audit_dir.mkdir(parents=True, exist_ok=True)
-
-    # Older audit folders may still contain the huge JSON/HTML exports. Move
-    # them outside the shareable folder after loading the report, preserving
-    # the original files locally while keeping audit/ Markdown-only.
-    cache_dir = root / ".audit_internal"
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    if report_path.parent == audit_dir:
-        cached_report = cache_dir / "audit_report.json"
-        if cached_report.exists():
-            cached_report.unlink()
-        report_path.replace(cached_report)
-        report_path = cached_report
-
-    legacy_dir = cache_dir / "legacy_artifacts"
-    for artifact in list(audit_dir.iterdir()):
-        if not artifact.is_file() or artifact.name == "audit_bundle_manifest.json":
-            continue
-        if artifact.suffix.casefold() != ".md":
-            legacy_dir.mkdir(parents=True, exist_ok=True)
-            target = legacy_dir / artifact.name
-            if target.exists():
-                target.unlink()
-            artifact.replace(target)
-
-    written = []
     for name, content in documents.items():
         target = audit_dir / name
         temporary = target.with_name(target.name + ".tmp")
         temporary.write_text(content, encoding="utf-8")
         temporary.replace(target)
-        written.append({
-            "path": target.name,
-            "size_bytes": target.stat().st_size,
-        })
 
     overview = audit_dir / "audit_report.md"
     if overview.is_file():
@@ -448,9 +463,35 @@ def export_existing_context_markdown(session_root: str | Path) -> dict:
         if link not in current:
             overview.write_text(current.rstrip() + "\n\n" + link + "\n", encoding="utf-8")
 
+    # Remove only audit-owned JSON artifacts. Viewer player logs and session
+    # metadata live at the session root and are deliberately untouched.
+    for artifact in list(audit_dir.rglob("*.json")):
+        if artifact.is_file() and not artifact.is_symlink():
+            artifact.unlink()
+    if report_path is not None and report_path.exists():
+        report_path.unlink()
+    legacy_cache = root / ".audit_internal"
+    if legacy_cache.is_dir():
+        for artifact in legacy_cache.rglob("*.json"):
+            if artifact.is_file() and not artifact.is_symlink():
+                artifact.unlink()
+        for directory in sorted(
+            (path for path in legacy_cache.rglob("*") if path.is_dir()),
+            key=lambda path: len(path.parts),
+            reverse=True,
+        ):
+            try:
+                directory.rmdir()
+            except OSError:
+                pass
+        try:
+            legacy_cache.rmdir()
+        except OSError:
+            pass
+
     bundle = _write_audit_bundle_manifest(audit_dir)
     return {
-        "report_path": str(report_path),
+        "report_path": None,
         "file_count": bundle["file_count"],
         "total_bytes": bundle["total_bytes"],
         "files": bundle["files"],
