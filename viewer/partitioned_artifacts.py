@@ -7,6 +7,7 @@ import os
 import re
 import sqlite3
 import tempfile
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -30,8 +31,13 @@ class _DiskBackedDecisionSequenceValidation:
 
     def __init__(self):
         self._temporary = tempfile.TemporaryDirectory(prefix="tft-audit-sequences-")
+        # Viewer sessions are created by the UI thread but stepped by a
+        # QThread worker. Keep one connection usable across those lifecycle
+        # boundaries and serialize every operation on it.
+        self._lock = threading.RLock()
         self._connection = sqlite3.connect(
-            str(Path(self._temporary.name) / "sequences.sqlite3")
+            str(Path(self._temporary.name) / "sequences.sqlite3"),
+            check_same_thread=False,
         )
         self._connection.execute(
             "CREATE TABLE sequences (player TEXT NOT NULL, ordinal INTEGER NOT NULL, value INTEGER NOT NULL)"
@@ -49,55 +55,58 @@ class _DiskBackedDecisionSequenceValidation:
             return
         player_id = record.get("player_id")
         player = str(player_id) if type(player_id) is int else "global"
-        self._connection.execute(
-            "INSERT INTO sequences(player, ordinal, value) VALUES (?, ?, ?)",
-            (player, self._ordinal, sequence),
-        )
-        self._ordinal += 1
+        with self._lock:
+            self._connection.execute(
+                "INSERT INTO sequences(player, ordinal, value) VALUES (?, ?, ?)",
+                (player, self._ordinal, sequence),
+            )
+            self._ordinal += 1
 
     def result(self) -> dict[str, Any]:
-        self._connection.commit()
-        rows = self._connection.execute(
-            """
-            SELECT player,
-                   COUNT(*) AS sequence_count,
-                   COUNT(DISTINCT value) AS unique_count,
-                   SUM(CASE WHEN previous_value IS NOT NULL
-                                  AND value < previous_value THEN 1 ELSE 0 END)
-                       AS out_of_order_count
-            FROM (
-                SELECT player, ordinal, value,
-                       LAG(value) OVER (PARTITION BY player ORDER BY ordinal) AS previous_value
-                FROM sequences
-            )
-            GROUP BY player
-            ORDER BY player
-            """
-        ).fetchall()
-        result = {}
-        for player, count, unique_count, out_of_order in rows:
-            gap_count = self._connection.execute(
+        with self._lock:
+            self._connection.commit()
+            rows = self._connection.execute(
                 """
-                SELECT COALESCE(SUM(value - previous_value - 1), 0)
+                SELECT player,
+                       COUNT(*) AS sequence_count,
+                       COUNT(DISTINCT value) AS unique_count,
+                       SUM(CASE WHEN previous_value IS NOT NULL
+                                      AND value < previous_value THEN 1 ELSE 0 END)
+                           AS out_of_order_count
                 FROM (
-                    SELECT value,
-                           LAG(value) OVER (ORDER BY value) AS previous_value
-                    FROM (SELECT DISTINCT value FROM sequences WHERE player = ?)
+                    SELECT player, ordinal, value,
+                           LAG(value) OVER (PARTITION BY player ORDER BY ordinal) AS previous_value
+                    FROM sequences
                 )
-                WHERE previous_value IS NOT NULL AND value > previous_value + 1
-                """,
-                (player,),
-            ).fetchone()[0]
-            result[player] = {
-                "sequence_count": int(count),
-                "duplicate_count": int(count - unique_count),
-                "out_of_order_count": int(out_of_order or 0),
-                "gap_count": int(gap_count or 0),
-            }
-        return result
+                GROUP BY player
+                ORDER BY player
+                """
+            ).fetchall()
+            result = {}
+            for player, count, unique_count, out_of_order in rows:
+                gap_count = self._connection.execute(
+                    """
+                    SELECT COALESCE(SUM(value - previous_value - 1), 0)
+                    FROM (
+                        SELECT value,
+                               LAG(value) OVER (ORDER BY value) AS previous_value
+                        FROM (SELECT DISTINCT value FROM sequences WHERE player = ?)
+                    )
+                    WHERE previous_value IS NOT NULL AND value > previous_value + 1
+                    """,
+                    (player,),
+                ).fetchone()[0]
+                result[player] = {
+                    "sequence_count": int(count),
+                    "duplicate_count": int(count - unique_count),
+                    "out_of_order_count": int(out_of_order or 0),
+                    "gap_count": int(gap_count or 0),
+                }
+            return result
 
     def close(self) -> None:
-        self._connection.close()
+        with self._lock:
+            self._connection.close()
         self._temporary.cleanup()
 
 
