@@ -143,7 +143,7 @@ class AuditWindow(QMainWindow):
             from viewer.audit_report_io import load_audit_report
 
             audit_result = generate_complete_audit(folder)
-            report_path = out_dir / "audit_report.json"
+            report_path = Path(audit_result.get("report_path") or out_dir / "audit_report.json")
             self.report = load_audit_report(report_path, returncode=0)
             md_path = out_dir / "audit_qualidade_partida.md"
             self.report_md = md_path.read_text(encoding="utf-8")
