@@ -201,3 +201,17 @@ def test_severity_uses_frequency_duration_realized_cost_and_confidence():
     assert alert["severity_factors"]["frequency"] == 3
     assert alert["severity_factors"]["realized_cost"] == 15
     assert alert["severity_factors"]["confidence"] == "medium"
+
+
+def test_low_viability_can_be_read_from_persisted_strategic_snapshot():
+    entries = []
+    for step in range(1, 4):
+        snapshot = state(direction="A")
+        entries.append(event(
+            step, "HOLD", snapshot, snapshot,
+            payload_extra={"strategic_snapshot_after": {
+                "current_direction_viable": False,
+                "current_direction": "A",
+            }},
+        ))
+    assert "LOW_VIABILITY_PLAN_PERSISTENCE" in codes(audit(entries))
