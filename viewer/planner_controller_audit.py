@@ -282,6 +282,15 @@ def _planner_summary(composition: dict) -> dict:
         "accepted_candidate_count": len(accepted),
         "rejected_candidate_count": len(candidates) - len(accepted),
         "rejection_reason_counts": _counter_dict(rejection_counts),
+        "recommendation_state": (
+            "not_observable" if not payload else
+            payload.get("status") if payload.get("status") in ("insufficient_evidence", "stale", "invalid") else
+            "decision_present" if decision.get("composition_decision") is not None else
+            "no_candidate_with_reason" if (
+                len(candidates) == 0 and
+                _mapping(decision.get("candidate_generation")).get("no_candidate_reason") not in (None, "", "not_evaluated")
+            ) else "no_recommendation_observed"
+        ),
         "commitment_after_evaluation": _mapping(payload.get("commitment_after_evaluation")),
     }
 
@@ -348,6 +357,13 @@ def _controller_summary(composition: dict) -> dict:
         "evidence_used": _list(used),
         "evidence_missing": _list(missing),
         "evidence_invalid": _list(invalid),
+        "recommendation_state": (
+            "not_observable" if not (direct or evidence or recommended) else
+            "recommendation_present" if posture is not None else
+            "legitimate_no_recommendation" if decision.get("sufficient_evidence") is True else
+            "insufficient_or_invalid_evidence" if (missing or invalid or decision.get("sufficient_evidence") is False) else
+            "not_evaluated"
+        ),
         "input": _mapping(direct.get("input")),
         "input_sources": _mapping(direct.get("input_sources")),
         "combat_provenance": _mapping(direct.get("combat_provenance")),
