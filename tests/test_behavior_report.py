@@ -54,7 +54,7 @@ def test_behavior_report_explains_multiple_players_and_links_findings():
         ],
         "issues": [{
             "player": "Jogador 1", "round": "2-1", "step": 11,
-            "severity": "HIGH", "code": "REROLL_LOOP",
+            "severity": "HIGH", "code": "REROLL_LOOP", "message": "Rerolls repetidos sem progresso",
         }, {
             "player": "Sessão", "round": "?", "step": None,
             "severity": "HIGH", "code": "SESSION_COVERAGE",
@@ -85,7 +85,7 @@ def test_behavior_report_explains_multiple_players_and_links_findings():
     assert player["action_distribution"] == {"BUY": 1, "REROLL": 1}
     assert player["gold_delta"]["mean"] == -2.5
     assert player["representative_decisions"][0]["issue_codes"] == ["REROLL_LOOP"]
-    assert player["findings"][0]["message"] == ""
+    assert player["findings"][0]["message"] == "Rerolls repetidos sem progresso"
     assert result["summary"]["players"] == 2
     assert player["round_outcomes"][0]["relationship"] == "correlation_only_not_causality"
     assert result["summary"]["evaluator"]["matched_actions"] == 2
