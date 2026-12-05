@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -176,6 +177,36 @@ class _GenerationTrace:
         self.evidence.update(copied)
         self.persist({"status": "running", "evidence_captured": True})
         return copied
+
+    def attach_staging_evidence(self, staging_dir: Path) -> None:
+        evidence_root = self.root / "evidence" / "staging"
+        copied = []
+        for source in sorted(staging_dir.rglob("*")):
+            if source.is_symlink() or not source.is_file() or source.name.endswith((".tmp", ".temp")):
+                continue
+            relative = source.relative_to(staging_dir)
+            target = evidence_root / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+            copied.append({
+                "path": target.relative_to(self.root).as_posix(),
+                "size_bytes": target.stat().st_size,
+                "sha256": _sha256_file(target),
+            })
+        self.evidence["staging_outputs"] = copied
+        self.persist({"status": "running", "staging_evidence_captured": True})
+
+    def attach_pipeline_traceback(self, formatted_traceback: str) -> None:
+        evidence = self.root / "evidence"
+        evidence.mkdir(parents=True, exist_ok=True)
+        target = evidence / "pipeline_traceback.log"
+        target.write_text(formatted_traceback[-_CAPTURE_LIMIT:], encoding="utf-8", errors="replace")
+        self.evidence["pipeline_traceback"] = {
+            "path": target.relative_to(self.root).as_posix(),
+            "size_bytes": target.stat().st_size,
+            "truncated": len(formatted_traceback) > _CAPTURE_LIMIT,
+        }
+        self.persist({"status": "running", "pipeline_traceback_captured": True})
 
     def fail(self, error: BaseException, **details) -> Path:
         self._record(
@@ -369,13 +400,18 @@ def generate_complete_audit(
                 if not (staging_dir / name).is_file()
             ]
             if missing:
+                trace.attach_staging_evidence(staging_dir)
                 raise RuntimeError(
                     "A auditoria terminou sem todos os entregáveis obrigatórios: "
                     + ", ".join(missing)
                 )
 
             trace.set_phase("build_bundle_manifest", "Calculando tamanhos e SHA-256 do pacote.")
-            bundle = _write_audit_bundle_manifest(staging_dir)
+            try:
+                bundle = _write_audit_bundle_manifest(staging_dir)
+            except BaseException:
+                trace.attach_staging_evidence(staging_dir)
+                raise
 
             trace.set_phase("atomic_publish_local", "Substituindo o pacote local de forma atômica.")
             backup_dir = root / f".audit-previous-{uuid.uuid4().hex}"
@@ -384,6 +420,7 @@ def generate_complete_audit(
             try:
                 staging_dir.rename(audit_dir)
             except Exception:
+                trace.attach_staging_evidence(staging_dir)
                 if backup_dir.exists() and not audit_dir.exists():
                     backup_dir.rename(audit_dir)
                 raise
@@ -409,6 +446,7 @@ def generate_complete_audit(
             "diagnostics": str(trace.root / "generation_trace.json"),
         }
     except BaseException as exc:
+        trace.attach_pipeline_traceback(traceback.format_exc())
         failure_dir = trace.fail(exc)
         notify(
             "Falha na geração da auditoria. Diagnóstico preservado em "
