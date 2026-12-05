@@ -63,6 +63,8 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         return SimpleNamespace(returncode=0, stdout="done", stderr="")
 
     def test_generates_compact_local_bundle_without_json_or_content_hashes(self):
+        player_log = self.session / "player_1_log.json"
+        player_log.write_text('{"player":1,"events":[]}', encoding="utf-8")
         with patch("viewer.audit_pipeline._run_audit_subprocess", side_effect=self._fake_auditor) as run:
             result = generate_complete_audit(self.session)
 
@@ -70,8 +72,6 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         markdown_dir = Path(command[command.index("--markdown-dir") + 1])
         self.assertEqual(markdown_dir.name, "audit")
         self.assertEqual(markdown_dir.parent.parent, self.session)
-        player_log = self.session / "player_1_log.json"
-        player_log.write_text('{"player":1,"events":[]}', encoding="utf-8")
         audit_dir = self.session / "audit"
         self.assertFalse((audit_dir / "audit_report.json").exists())
         self.assertTrue((audit_dir / "audit_qualidade_partida.md").is_file())
@@ -89,6 +89,11 @@ class CompleteAuditPipelineTests(unittest.TestCase):
             path for path in audit_dir.rglob("*") if path.is_file() and path.name != "audit_bundle_manifest.md"
         ]))
         self.assertTrue(all(path.suffix == ".md" for path in audit_dir.rglob("*") if path.is_file()))
+        diagnostics_root = self.session / "audit_generation_diagnostics"
+        self.assertTrue(all(
+            path.suffix in {".md", ".log"}
+            for path in diagnostics_root.rglob("*") if path.is_file()
+        ))
 
         # Re-exporting from the existing report must not run the 30-minute audit again.
         compact = export_existing_context_markdown(self.session)
