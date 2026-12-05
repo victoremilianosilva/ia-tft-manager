@@ -238,9 +238,40 @@ def _correlation(entry: dict) -> dict:
 
 def _alert(code: str, severity: str, classification: str, evidence: list[dict],
            explanation: str, *, confidence: str, realized_cost: float | None = None) -> dict:
+    steps = [item.get("step") for item in evidence if isinstance(item.get("step"), int)]
+    duration = max(steps) - min(steps) if len(steps) >= 2 else 0
+    severity_score = 0
+    if len(evidence) >= 3:
+        severity_score += 1
+    if len(evidence) >= 4:
+        severity_score += 1
+    if duration >= 6:
+        severity_score += 1
+    if realized_cost is not None and realized_cost >= 5:
+        severity_score += 1
+    if realized_cost is not None and realized_cost >= 10:
+        severity_score += 1
+    if confidence == "high":
+        severity_score += 1
+    elif confidence == "low":
+        severity_score -= 1
+    if classification == "observation":
+        severity_score += 1
+    derived_severity = (
+        "CRITICAL" if severity_score >= 5 else
+        "HIGH" if severity_score >= 3 else
+        "MEDIUM" if severity_score >= 1 else "LOW"
+    )
     return {
         "code": code, "catalog_version": PATTERN_CATALOG_VERSION,
-        "severity": severity, "classification": classification,
+        "severity": derived_severity, "severity_hint": severity,
+        "severity_score": severity_score,
+        "severity_factors": {
+            "frequency": len(evidence), "duration_steps": duration,
+            "realized_cost": realized_cost, "confidence": confidence,
+            "classification": classification,
+        },
+        "classification": classification,
         "confidence": confidence, "explanation": explanation,
         "evidence": evidence, "window": {
             "first_step": evidence[0].get("step") if evidence else None,
