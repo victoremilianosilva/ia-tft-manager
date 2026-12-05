@@ -1901,6 +1901,11 @@ def audit_json(path: Path, doc: dict, report: dict, loop_window: int, comp_windo
     except ImportError:
         from purchase_unit_lifecycle_audit import audit_purchase_unit_lifecycle
     audit_purchase_unit_lifecycle(entries, player, report)
+    try:
+        from viewer.behavior_loop_audit import audit_behavior_loops
+    except ImportError:
+        from behavior_loop_audit import audit_behavior_loops
+    audit_behavior_loops(entries, player, report, window=max(4, loop_window))
     audit_economic_actions(entries, player, report)
     audit_xp_stabilization_opportunities(entries, player, report)
     audit_composition_direction_changes(entries, player, report)
@@ -2660,6 +2665,43 @@ def markdown_report(report: dict) -> str:
             "Custos realizados vêm de deltas observados. Custo potencial só deve ser estimado quando alternativas e premissas estiverem registradas; ausência de evidência permanece indisponível, não zero.",
             "Identidade UUID é a referência forte. Fallback por campeão/estrela/local/slot é explicitamente fraco e não prova continuidade entre movimentos ou compactação.",
             "Falha e rollback só são separados quando há evento explícito de rollback; sem isso o status permanece agrupado ou inconclusivo.",
+            "",
+        ]
+
+    if report.get("behavior_loop_audit"):
+        lines += [
+            "", "## Loops, indecisão e comportamento estratégico", "",
+            "| Jogador | Ações analisadas | Alertas | Sem mudança | Estado recorrente | Buy/sell/rebuy | Reroll sem progresso | XP/reroll | Pivots sem ganho | Pivot sem evidência nova | Troca de unidade | Plano inviável persistente |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        ]
+        for player, audit in sorted(report["behavior_loop_audit"].items()):
+            counts = audit.get("alert_counts", {})
+            lines.append(
+                f"| {player} | {audit.get('actions', 0)} | {len(audit.get('alerts', []))} | "
+                f"{counts.get('REPEATED_NO_STATE_CHANGE', 0)} | {counts.get('RECURRING_TACTICAL_STATE', 0)} | "
+                f"{counts.get('BUY_SELL_REBUY', 0)} | {counts.get('REROLL_WITHOUT_BOARD_PROGRESS', 0)} | "
+                f"{counts.get('XP_REROLL_ALTERNATION', 0)} | {counts.get('COMPOSITION_PIVOT_WITHOUT_GAIN', 0)} | "
+                f"{counts.get('COMPOSITION_PIVOT_WITHOUT_NEW_EVIDENCE', 0)} | "
+                f"{counts.get('UNIT_LOCATION_OSCILLATION', 0)} | {counts.get('LOW_VIABILITY_PLAN_PERSISTENCE', 0)} |"
+            )
+            for round_id, action_counts in sorted(audit.get("round_action_counts", {}).items()):
+                action_summary = ", ".join(f"{action}={count}" for action, count in sorted(action_counts.items()))
+                lines.append(f"- **{player} · round {round_id}** — ações: {action_summary or 'sem dados'}.")
+            for alert in audit.get("alerts", []):
+                evidence = ", ".join(
+                    f"step {item.get('step')} {item.get('action')}"
+                    for item in alert.get("evidence", [])
+                )
+                lines.append(
+                    f"- **{player} · {alert.get('code')} ({alert.get('severity')})** — "
+                    f"{alert.get('classification')}; confiança={alert.get('confidence')}; "
+                    f"janela={evidence or 'sem referência'}. {alert.get('explanation')} "
+                    f"Custo realizado observado={alert.get('realized_cost') if alert.get('realized_cost') is not None else 'indisponível'}."
+                )
+        lines += [
+            "",
+            "Alertas de ciclo e pivot são hipóteses, não vereditos: a ausência de ganho mensurável não prova que a ação foi ruim. Cada evidência preserva referências para decisão, Evaluator, Planner/Controller, máscara e recompensas quando esses dados existem.",
+            "Máscaras, recomendações e rewards são contexto de auditoria; esta análise não altera ações, política ou recompensa PPO. Campos ausentes permanecem indisponíveis.",
             "",
         ]
 
