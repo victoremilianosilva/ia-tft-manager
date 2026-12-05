@@ -31,9 +31,9 @@ Os novos arquivos por jogador têm limite de 64 KiB cada e priorizam contexto pr
 - O pacote Markdown é uma síntese auditável; os logs originais continuam sendo a evidência de origem.
 
 
-O relatório estruturado completo fica em `.audit_internal/audit_report.json`, fora da pasta compartilhável, para alimentar as abas do Viewer. Não envie essa pasta nem os arquivos JSON internos; compartilhe somente os Markdown e os logs individuais dos players.
+O relatório estruturado é mantido somente em memória durante a execução para alimentar as abas da janela de auditoria. Nenhum relatório JSON, manifesto JSON ou diagnóstico JSON da auditoria permanece na sessão. A pasta `audit/` e os diagnósticos de execução são Markdown/logs. Os JSONs dos jogadores, metadados e demais registros estruturados gerados pelo Viewer permanecem intactos e continuam sendo entradas da auditoria.
 
 
 ## Exportar uma auditoria antiga sem reexecutá-la
 
-Na janela de auditoria, use **Gerar MDs compactos**. O Viewer lê o relatório estruturado já existente, gera o índice e os Markdown por jogador sem executar novamente as etapas de análise e move JSON/HTML antigos para `.audit_internal/legacy_artifacts/`. Assim, a pasta `audit/` fica pronta para compartilhar sem carregar o JSON gigante.
+Na janela de auditoria, **Gerar MDs compactos** converte um relatório legado já existente sem reexecutar as etapas de análise e remove os artefatos JSON/HTML antigos pertencentes à pasta `audit/`. Nas novas execuções, os Markdown são produzidos diretamente como entregáveis; o relatório estruturado usado pelas abas fica apenas em memória e não é armazenado na sessão.
