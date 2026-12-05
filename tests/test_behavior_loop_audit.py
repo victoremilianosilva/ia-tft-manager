@@ -215,3 +215,34 @@ def test_low_viability_can_be_read_from_persisted_strategic_snapshot():
             }},
         ))
     assert "LOW_VIABILITY_PLAN_PERSISTENCE" in codes(audit(entries))
+
+
+def test_pivots_without_new_observed_evaluator_or_planner_evidence_are_flagged():
+    directions = ["A", "B", "C", "D"]
+    entries = []
+    for index in range(3):
+        before = state(direction=directions[index])
+        after = state(direction=directions[index + 1])
+        entries.append(event(
+            index + 1, "HOLD", before, after,
+            payload_extra={"action_evaluator": {"reason": "same evidence"}},
+        ))
+    alert = next(
+        x for x in audit(entries)["alerts"]
+        if x["code"] == "COMPOSITION_PIVOT_WITHOUT_NEW_EVIDENCE"
+    )
+    assert alert["classification"] == "hypothesis"
+    assert alert["new_evidence_status"] == "same_observed_context"
+
+
+def test_pivot_with_changed_evaluator_evidence_is_not_called_no_new_evidence():
+    directions = ["A", "B", "C", "D"]
+    entries = []
+    for index in range(3):
+        before = state(direction=directions[index])
+        after = state(direction=directions[index + 1])
+        entries.append(event(
+            index + 1, "HOLD", before, after,
+            payload_extra={"action_evaluator": {"reason": f"evidence-{index}"}},
+        ))
+    assert "COMPOSITION_PIVOT_WITHOUT_NEW_EVIDENCE" not in codes(audit(entries))
