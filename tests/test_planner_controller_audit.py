@@ -77,7 +77,8 @@ def _composition():
                 "reason": "selected_best_candidate",
             },
             "economic_controller": {
-                "invoked": True, "emitted": True, "status": "insufficient_evidence",
+                "invoked": True, "emitted": True, "available": False,
+                "quality": "partial", "status": "insufficient_evidence",
                 "reason": "missing_progression_plan",
             },
         },
