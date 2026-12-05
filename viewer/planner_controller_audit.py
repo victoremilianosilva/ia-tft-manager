@@ -416,22 +416,41 @@ def build_planner_controller_coverage_audit(
         )
         matched_carrier = policy_delivery.get("carrier_status") == "matched"
         planner_features = _mapping(policy_delivery.get("unit_features"))
-        planner_stage["consumed_by_ppo"] = (
-            bool(matched_carrier and (
-                _mapping(policy_delivery.get("global_flags")).get("planner_outputs_valid", 0) > 0
-                or planner_features.get("priority_count", 0) > 0
-                or planner_features.get("lineup_selected_count", 0) > 0
-                or planner_features.get("opportunity_cost_available_count", 0) > 0
-            )) if matched_carrier else None
-        )
-        delivered_economy = [
-            _mapping(policy_delivery.get("global_fields")).get(name, {}).get("status")
-            for name in ("gold", "level", "xp", "win_streak", "loss_streak", "interest_if_resolved_now")
-        ]
-        controller_stage["consumed_by_ppo"] = (
-            any(status == "delivered_and_value_matched" for status in delivered_economy)
-            if matched_carrier else None
-        )
+        planner_flags = _mapping(policy_delivery.get("global_flags"))
+        planner_consumed_fields = []
+        if matched_carrier:
+            if planner_flags.get("planner_outputs_valid", 0) > 0:
+                planner_consumed_fields.append("planner_outputs_valid")
+            for field, metric in (
+                ("unit_priority", "priority_count"),
+                ("unit_intent", "intent_count"),
+                ("lineup_selection", "lineup_selected_count"),
+                ("lineup_target", "lineup_target_count"),
+                ("opportunity_cost_value_and_availability", "opportunity_cost_available_count"),
+            ):
+                if planner_features.get(metric, 0) > 0:
+                    planner_consumed_fields.append(field)
+            for field, count in _mapping(planner_features.get("membership_flags")).items():
+                if count:
+                    planner_consumed_fields.append(field + "_membership")
+        planner_stage["consumed_by_ppo_fields"] = planner_consumed_fields
+        planner_stage["consumed_by_ppo"] = bool(planner_consumed_fields) if matched_carrier else None
+
+        controller_field_map = {
+            "hp": ("hp",),
+            "gold": ("gold",),
+            "level": ("level",),
+            "win_loss_streaks": ("win_streak", "loss_streak"),
+        }
+        delivered_fields = _mapping(policy_delivery.get("global_fields"))
+        controller_consumed_fields = []
+        if matched_carrier:
+            for evidence_name in controller.get("evidence_used", []):
+                for policy_field in controller_field_map.get(evidence_name, ()):
+                    if _mapping(delivered_fields.get(policy_field)).get("status") == "delivered_and_value_matched":
+                        controller_consumed_fields.append(policy_field)
+        controller_stage["consumed_by_ppo_fields"] = controller_consumed_fields
+        controller_stage["consumed_by_ppo"] = bool(controller_consumed_fields) if matched_carrier else None
         for stage in (planner_stage, controller_stage):
             stage["consumed"] = (
                 None if stage.get("invoked") is None and not composition_present
