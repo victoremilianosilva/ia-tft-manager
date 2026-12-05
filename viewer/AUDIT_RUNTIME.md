@@ -48,3 +48,15 @@ incompleta em auditoria válida e não substituem os critérios de conclusão in
 Em caso de falha, consultar primeiro `audit_generation_diagnostics/latest.json`, abrir o
 `generation_trace.json indicado e seguir os caminhos em `evidence`. O pacote anterior em
 `<sessão>/audit/` permanece intacto quando uma nova geração não é concluída.
+
+
+### Validação de integridade sem releitura integral
+
+A auditoria interativa valida a estrutura do manifesto, a existência dos arquivos e partes,
+os tamanhos declarados, as contagens e a ausência de partes órfãs. Ela não recalcula SHA-256
+de cada payload particionado durante a geração, evitando uma segunda leitura integral dos
+arquivos grandes. Os hashes continuam registrados nos manifestos e podem ser conferidos
+explicitamente pelos validadores de publicação/integridade quando essa verificação for
+necessária. Os leitores particionados usados pelo Viewer também deixam SHA desativado por
+padrão; testes e rotinas de integridade podem solicitar `verify=True` explicitamente.
+A validação estrutural não deve ser interpretada como verificação criptográfica.

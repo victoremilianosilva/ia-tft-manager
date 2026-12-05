@@ -3103,7 +3103,7 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
     viewer_only_context_count = 0
     missing_input_fields = Counter()
     total = 0
-    for record in iter_partitioned_jsonl(manifest_path, verify=True):
+    for record in iter_partitioned_jsonl(manifest_path, verify=False):
         total += 1
         player = str(record.get("player_id", "unknown"))
         state = records_by_player.setdefault(player, {
@@ -3247,7 +3247,7 @@ class _ReplayableEvaluatorContextRecords:
         from viewer.partitioned_artifacts import iter_partitioned_jsonl
 
         count = 0
-        for record in iter_partitioned_jsonl(self.manifest_path, verify=True):
+        for record in iter_partitioned_jsonl(self.manifest_path, verify=False):
             if (
                 isinstance(record, dict)
                 and record.get("record_type") == "policy_decision_context"
@@ -4287,6 +4287,7 @@ def _run_main() -> int:
                 "payload_size_bytes": root_manifest["payload_size_bytes"],
                 "orphaned_part_count": root_manifest["orphaned_part_count"],
                 "local_integrity_verified": True,
+                "sha256_validation": "skipped_for_audit_performance",
                 "git_publication_verified": False,
                 "integrity_scope": "local_filesystem_only",
                 "publication_validation_command": (
@@ -4302,7 +4303,8 @@ def _run_main() -> int:
                 f"- Registros indexados: {root_manifest['record_count']}.",
                 f"- Payload total: {root_manifest['payload_size_bytes']} bytes.",
                 f"- Partes órfãs detectadas: {root_manifest['orphaned_part_count']}.",
-                "- Integridade local: verificada por tamanho e SHA-256.",
+                "- Integridade estrutural local: arquivos, tamanhos, contagens e partes órfãs verificados.",
+                "- SHA-256 não recalculado durante a auditoria para evitar releitura integral dos payloads.",
                 "- Publicação no GitHub: **não verificada por esta auditoria local**.",
                 "- Não considerar esta validação local como prova de reprodutibilidade no commit.",
                 f"- Validação da árvore versionada: python scripts/validate_viewer_session_publication.py {session_root} --ref HEAD",
