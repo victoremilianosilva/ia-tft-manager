@@ -2671,8 +2671,8 @@ def markdown_report(report: dict) -> str:
     if report.get("behavior_loop_audit"):
         lines += [
             "", "## Loops, indecisão e comportamento estratégico", "",
-            "| Jogador | Ações analisadas | Alertas | Sem mudança | Estado recorrente | Buy/sell/rebuy | Reroll sem progresso | XP/reroll | Pivots sem ganho | Troca de unidade | Plano inviável persistente |",
-            "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+            "| Jogador | Ações analisadas | Alertas | Sem mudança | Estado recorrente | Buy/sell/rebuy | Reroll sem progresso | XP/reroll | Pivots sem ganho | Pivot sem evidência nova | Troca de unidade | Plano inviável persistente |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
         ]
         for player, audit in sorted(report["behavior_loop_audit"].items()):
             counts = audit.get("alert_counts", {})
@@ -2681,6 +2681,7 @@ def markdown_report(report: dict) -> str:
                 f"{counts.get('REPEATED_NO_STATE_CHANGE', 0)} | {counts.get('RECURRING_TACTICAL_STATE', 0)} | "
                 f"{counts.get('BUY_SELL_REBUY', 0)} | {counts.get('REROLL_WITHOUT_BOARD_PROGRESS', 0)} | "
                 f"{counts.get('XP_REROLL_ALTERNATION', 0)} | {counts.get('COMPOSITION_PIVOT_WITHOUT_GAIN', 0)} | "
+                f"{counts.get('COMPOSITION_PIVOT_WITHOUT_NEW_EVIDENCE', 0)} | "
                 f"{counts.get('UNIT_LOCATION_OSCILLATION', 0)} | {counts.get('LOW_VIABILITY_PLAN_PERSISTENCE', 0)} |"
             )
             for round_id, action_counts in sorted(audit.get("round_action_counts", {}).items()):
