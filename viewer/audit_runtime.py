@@ -378,7 +378,7 @@ def artifact_checkpoint_inputs(
 
 
 class AuditCheckpointStore:
-    """Atomically cache JSON stage outputs, bound to exact input file hashes."""
+    """Atomically cache JSON stage outputs using cheap filesystem metadata fingerprints."""
 
     SCHEMA_VERSION = 2
 

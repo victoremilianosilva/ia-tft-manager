@@ -399,7 +399,7 @@ def publish_viewer_session(
     progress: Callable[[str], None] | None = None,
     require_complete_audit: bool = False,
 ) -> dict[str, Any]:
-    """Publish a finalized Viewer session as readable, integrity-indexed Git blobs."""
+    """Publish a finalized Viewer session as readable, size-indexed Git blobs."""
     env = os.environ if environ is None else environ
     config = PublicationConfig.from_env(env)
     request = request_fn or (

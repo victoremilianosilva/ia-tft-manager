@@ -1,7 +1,6 @@
 """Generate the complete, publishable audit bundle for one finalized Viewer session."""
 from __future__ import annotations
 
-import hashlib
 import json
 import shutil
 import subprocess
@@ -25,14 +24,6 @@ REQUIRED_AUDIT_OUTPUTS = (
 )
 DIAGNOSTICS_ROOT = "audit_generation_diagnostics"
 _CAPTURE_LIMIT = 128 * 1024
-
-
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _write_json_atomic(path: Path, value: dict) -> None:
@@ -211,7 +202,6 @@ class _GenerationTrace:
                 copied[label] = {
                     "path": target.relative_to(self.root).as_posix(),
                     "size_bytes": target.stat().st_size,
-                    "sha256": _sha256_file(target),
                 }
         for label, value in (("stdout", stdout), ("stderr", stderr)):
             if value:
@@ -239,7 +229,6 @@ class _GenerationTrace:
             copied.append({
                 "path": target.relative_to(self.root).as_posix(),
                 "size_bytes": target.stat().st_size,
-                "sha256": _sha256_file(target),
             })
         self.evidence["staging_outputs"] = copied
         self.persist({"status": "running", "staging_evidence_captured": True})
