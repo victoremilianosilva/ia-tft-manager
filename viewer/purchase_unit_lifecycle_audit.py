@@ -357,11 +357,22 @@ def audit_purchase_unit_lifecycle(entries: Iterable[dict], player: str, report: 
                 ),
             })
 
+    purchase_metrics = _mapping(report.get("purchase_sequence_metrics", {}).get(player))
+    purchase_sale_correlation = {
+        key: purchase_metrics.get(key)
+        for key in (
+            "buys", "sells", "reversed_1", "reversed_2", "reversed_4",
+            "net_gold_lost_reversed", "classified_sales",
+            "ambiguous_identity_sales", "sales_requiring_review",
+            "sales_with_demonstrated_compensation",
+        )
+        if key in purchase_metrics
+    }
     report.setdefault("purchase_unit_lifecycle", {})[player] = {
         "schema_version": SCHEMA_VERSION,
         "transaction_counts": dict(sorted(counts.items())),
         "transactions": transactions,
-        "purchase_sale_correlation": _mapping(report.get("purchase_sequence_metrics", {}).get(player)),
+        "purchase_sale_correlation": purchase_sale_correlation,
         "unit_timeline": unit_timeline,
         "opportunity_cost": opportunity,
         "anomalies": anomalies,
