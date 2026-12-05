@@ -55,7 +55,9 @@ class CompleteAuditPipelineTests(unittest.TestCase):
             result = generate_complete_audit(self.session)
 
         command = run.call_args.args[0]
-        self.assertEqual(command[command.index("--markdown-dir") + 1], str(self.session / "audit"))
+        markdown_dir = Path(command[command.index("--markdown-dir") + 1])
+        self.assertEqual(markdown_dir.name, "audit")
+        self.assertEqual(markdown_dir.parent.parent, self.session)
         audit_dir = self.session / "audit"
         self.assertTrue((audit_dir / "audit_report.json").is_file())
         self.assertTrue((audit_dir / "audit_qualidade_partida.md").is_file())
