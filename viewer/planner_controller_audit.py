@@ -400,7 +400,9 @@ def build_planner_controller_coverage_audit(
         if not composition_present and parse_error_items:
             persistence["status"] = "parse_errors_present_record_unattributed"
         for stage in (planner_stage, controller_stage):
-            stage.update(persistence)
+            stage["persisted"] = persistence["persisted"]
+            stage["parsed"] = persistence["parsed"]
+            stage["persistence_status"] = persistence["status"]
         planner_stage["available"] = planner.get("status") == "available"
         controller_stage["available"] = controller.get("status") == "available"
         planner_stage["quality"] = planner.get("evidence_quality")
