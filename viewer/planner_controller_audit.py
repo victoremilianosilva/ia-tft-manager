@@ -540,12 +540,6 @@ def build_planner_controller_coverage_audit(
                 None if stage.get("invoked") is None and not composition_present
                 else bool(stage.get("consumed_by_context_bridge") or stage.get("consumed_by_ppo"))
             )
-        planner_stage["quality"] = planner.get("evidence_quality")
-        planner_stage["reason"] = planner.get("evidence_reason") or planner_stage.get("reason")
-        controller_evidence_meta = _mapping(_mapping(controller.get("diagnostic_evidence")).get("metadata"))
-        controller_stage["quality"] = controller.get("posture_quality") or controller_evidence_meta.get("quality_name")
-        controller_stage["reason"] = controller.get("posture_reason") or controller_stage.get("reason")
-
         record = {
             "identity": identity or None,
             "composition_record_status": "matched" if composition_present else "unmatched",
