@@ -23,32 +23,12 @@ DIAGNOSTICS_ROOT = "audit_generation_diagnostics"
 _CAPTURE_LIMIT = 128 * 1024
 
 
-def _write_json_atomic(path: Path, value: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(
-        json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2, default=str) + "\n",
-        encoding="utf-8",
-    )
-    temporary.replace(path)
-
-
-def _read_json_if_valid(path: Path | None) -> dict | None:
-    if path is None or not path.is_file():
-        return None
-    try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError):
-        return None
-    return value if isinstance(value, dict) else None
-
-
 def _write_audit_bundle_manifest(audit_dir: Path) -> dict:
     files = []
     for path in sorted(audit_dir.rglob("*")):
         if path.is_symlink():
             raise ValueError(f"Link simbólico não permitido no pacote de auditoria: {path}")
-        if not path.is_file() or path.name == "audit_bundle_manifest.json":
+        if not path.is_file() or path.name == "audit_bundle_manifest.md":
             continue
         relative = path.relative_to(audit_dir).as_posix()
         if path.name.endswith((".tmp", ".temp")):
@@ -62,19 +42,31 @@ def _write_audit_bundle_manifest(audit_dir: Path) -> dict:
     if not files:
         raise ValueError("A auditoria não produziu arquivos para exportação.")
     manifest = {
-        "schema_version": 2,
+        "schema_version": 3,
         "format": "tft_viewer_local_audit_bundle",
         "integrity": "structural_metadata_only",
         "file_count": len(files),
         "total_bytes": sum(item["size_bytes"] for item in files),
         "files": files,
     }
-    target = audit_dir / "audit_bundle_manifest.json"
-    temporary = target.with_name(target.name + ".tmp")
-    temporary.write_text(
-        json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
-        encoding="utf-8",
+    lines = [
+        "# Manifesto do pacote de auditoria",
+        "",
+        f"- Versão do formato: {manifest['schema_version']}",
+        f"- Arquivos: {manifest['file_count']}",
+        f"- Tamanho total: {manifest['total_bytes']} bytes",
+        "- Integridade: metadados estruturais (sem hash de conteúdo)",
+        "",
+        "| Arquivo | Bytes | Modificado (ns) |",
+        "|---|---:|---:|",
+    ]
+    lines.extend(
+        f"| {item['path']} | {item['size_bytes']} | {item['modified_ns']} |"
+        for item in files
     )
+    target = audit_dir / "audit_bundle_manifest.md"
+    temporary = target.with_name(target.name + ".tmp")
+    temporary.write_text("\n".join(lines) + "\n", encoding="utf-8")
     temporary.replace(target)
     return manifest
 
@@ -85,7 +77,7 @@ class _GenerationTrace:
     def __init__(self, session_root: Path) -> None:
         self.run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:8]
         self.root = session_root / DIAGNOSTICS_ROOT / "runs" / self.run_id
-        self.latest = session_root / DIAGNOSTICS_ROOT / "latest.json"
+        self.latest = session_root / DIAGNOSTICS_ROOT / "latest.md"
         self.started_at = datetime.now(timezone.utc).isoformat()
         self.started_clock = time.perf_counter()
         self.events: list[dict] = []
@@ -112,25 +104,55 @@ class _GenerationTrace:
         self._record("running", message, **details)
 
     def persist(self, state: dict) -> None:
-        payload = {
-            "schema_version": 1,
-            "run_id": self.run_id,
-            "started_at": self.started_at,
-            "updated_at": datetime.now(timezone.utc).isoformat(),
-            "duration_seconds": round(time.perf_counter() - self.started_clock, 6),
-            "phase": self.phase,
-            "events": self.events,
-            "evidence": self.evidence,
-            **state,
-        }
-        _write_json_atomic(self.root / "generation_trace.json", payload)
-        _write_json_atomic(self.latest, {
-            "schema_version": 1,
-            "run_id": self.run_id,
-            "trace": f"runs/{self.run_id}/generation_trace.json",
-            "status": state.get("status", "running"),
-            "phase": self.phase,
-        })
+        status = state.get("status", "running")
+        duration = round(time.perf_counter() - self.started_clock, 3)
+        lines = [
+            "# Diagnóstico da geração da auditoria",
+            "",
+            f"- Execução: {self.run_id}",
+            f"- Início: {self.started_at}",
+            f"- Atualização: {datetime.now(timezone.utc).isoformat()}",
+            f"- Estado: **{status}**",
+            f"- Fase: `{self.phase}`",
+            f"- Duração: {duration:.3f} s",
+            "",
+            "## Eventos",
+            "",
+            "| # | Horário | Fase | Estado | Evento |",
+            "|---:|---|---|---|---|",
+        ]
+        for event in self.events:
+            message = str(event.get("message", "")).replace("|", "\\|").replace("\n", " ")
+            lines.append(
+                f"| {event['sequence']} | {event['timestamp']} | `{event['phase']}` | "
+                f"{event['status']} | {message} |"
+            )
+            details = event.get("details")
+            if details:
+                lines.append("")
+                lines.append(f"  - Detalhes: {details}")
+        if self.evidence:
+            lines.extend(["", "## Evidências", ""])
+            for name, value in self.evidence.items():
+                lines.append(f"- **{name}:** {value}")
+        for key in ("error_type", "error_message"):
+            if state.get(key):
+                lines.append(f"- **{key}:** {state[key]}")
+        self.root.mkdir(parents=True, exist_ok=True)
+        target = self.root / "generation_trace.md"
+        temporary = target.with_name(target.name + ".tmp")
+        temporary.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        temporary.replace(target)
+        latest_text = (
+            "# Última geração de auditoria\n\n"
+            f"- Execução: `{self.run_id}`\n"
+            f"- Estado: **{status}**\n"
+            f"- Fase: `{self.phase}`\n"
+            f"- Diagnóstico: [generation_trace.md](runs/{self.run_id}/generation_trace.md)\n"
+        )
+        latest_tmp = self.latest.with_name(self.latest.name + ".tmp")
+        latest_tmp.write_text(latest_text, encoding="utf-8")
+        latest_tmp.replace(self.latest)
 
     def update_audit_progress(self, telemetry: dict, notify: Callable[[str], None]) -> None:
         stages = telemetry.get("stages", []) if isinstance(telemetry, dict) else []
