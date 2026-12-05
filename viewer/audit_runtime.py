@@ -310,8 +310,11 @@ class AuditResourceMonitor:
         """Update a stage record counter without retaining processed records."""
         if stage.get("status") != "running":
             raise RuntimeError("cannot update progress for a finished audit stage")
-        stage["progress_records"] = max(0, int(records_processed))
-        self._persist()
+        previous = int(stage.get("progress_records", 0))
+        current = max(0, int(records_processed))
+        stage["progress_records"] = current
+        if current == 0 or current - previous >= 256:
+            self._persist()
 
     @contextmanager
     def measure(
