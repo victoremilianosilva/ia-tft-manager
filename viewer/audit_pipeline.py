@@ -274,10 +274,11 @@ class _GenerationTrace:
                 if isinstance(stages, list):
                     for stage in stages:
                         if isinstance(stage, dict):
+                            escaped_error = str(stage.get("error", "—")).replace("|", "\\|")
                             lines.append(
                                 f"| {stage.get('name', '—')} | {stage.get('status', '—')} | "
                                 f"{stage.get('progress_records', '—')} | {stage.get('duration_seconds', '—')} | "
-                                f"{str(stage.get('error', '—')).replace('|', '\\|')} |"
+                                f"{escaped_error} |"
                             )
             target.write_text("\n".join(lines) + "\n", encoding="utf-8")
             copied[label] = {
