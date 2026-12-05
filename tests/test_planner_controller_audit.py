@@ -110,7 +110,7 @@ def _composition():
                 "evidence_invalid": [],
                 "confidence_not_probability": 0.0,
             },
-            "input": {"gold": 100, "progression_plan": None, "progression_plan_name": None},
+            "input": {"gold": 100, "interest_if_resolved_now": 2, "progression_plan": None, "progression_plan_name": None},
             "input_sources": {"projected_next_round_income": {"source": "StrategicSharedContext", "horizon_rounds": 1}},
         },
         "context_bridge": {
@@ -206,7 +206,8 @@ def test_semantic_v8_delivery_decodes_factual_economy_and_unit_features():
     assert delivery["global_fields"]["gold"]["status"] == "delivered_and_value_matched"
     assert delivery["global_fields"]["hp"]["status"] == "delivered_and_value_matched"
     assert delivery["global_fields"]["stage"]["status"] == "delivered_and_value_matched"
-    assert delivery["global_fields"]["interest_if_resolved_now"]["status"] == "carrier_field_present_reference_unavailable"
+    assert delivery["global_fields"]["interest_if_resolved_now"]["status"] == "delivered_and_value_matched"
+    assert delivery["global_fields"]["gold_before_interest"]["status"] == "carrier_field_present_reference_unavailable"
     assert delivery["unit_features"]["priority_count"] == 1
     assert delivery["unit_features"]["lineup_selected_count"] == 1
     assert delivery["unit_features"]["opportunity_cost_available_count"] == 1
