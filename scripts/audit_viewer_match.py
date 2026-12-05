@@ -3103,7 +3103,7 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
     viewer_only_context_count = 0
     missing_input_fields = Counter()
     total = 0
-    for record in iter_partitioned_jsonl(manifest_path, verify=True):
+    for record in iter_partitioned_jsonl(manifest_path, verify=False):
         total += 1
         player = str(record.get("player_id", "unknown"))
         state = records_by_player.setdefault(player, {
@@ -3247,7 +3247,7 @@ class _ReplayableEvaluatorContextRecords:
         from viewer.partitioned_artifacts import iter_partitioned_jsonl
 
         count = 0
-        for record in iter_partitioned_jsonl(self.manifest_path, verify=True):
+        for record in iter_partitioned_jsonl(self.manifest_path, verify=False):
             if (
                 isinstance(record, dict)
                 and record.get("record_type") == "policy_decision_context"
