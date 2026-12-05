@@ -252,7 +252,7 @@ def test_legacy_controller_quality_falls_back_to_diagnostic_evidence_metadata():
     composition["producer_lifecycle"]["economic_controller"].pop("quality")
     audit = _audit(_trace(composition))
 
-    assert audit["economic_controller"]["quality_counts"]["partial"] == 1
+    assert audit["economic_controller"]["quality_counts"].get("partial") == 1, audit["economic_controller"]
 
 
 def test_sufficient_evidence_without_posture_is_a_legitimate_no_recommendation():
