@@ -361,13 +361,29 @@ def audit_behavior_loops(
     recent_actions: deque[dict] = deque(maxlen=4)
     buy_sell: dict[str, deque[dict]] = {}
     no_change_streak: deque[dict] = deque(maxlen=3)
-    reroll_alert_emitted = False
     unit_location_history: dict[str, deque[dict]] = {}
     low_viability_streak: deque[dict] = deque(maxlen=max(3, window))
 
     def emit(item: dict) -> None:
         alerts.append(item)
         counts[item["code"]] += 1
+
+    def flush_reroll_episode() -> None:
+        if len(reroll_streak) < 3:
+            return
+        if not all(_has_observable_board_metrics(item["progress"]) for item in reroll_streak):
+            return
+        if any(_has_measurable_gain(item["progress"]) for item in reroll_streak):
+            return
+        cost = sum(
+            max(0.0, -item["progress"]["gold_delta"])
+            for item in reroll_streak if item["progress"].get("gold_delta") is not None
+        )
+        emit(_alert(
+            "REROLL_WITHOUT_BOARD_PROGRESS", "MEDIUM", "hypothesis", list(reroll_streak),
+            f"{len(reroll_streak)} rerolls consecutivos sem ganho mensurável nos indicadores de tabuleiro disponíveis; isso não prova que a loja não trouxe valor.",
+            confidence="medium", realized_cost=cost,
+        ))
 
     for entry in entries:
         if not isinstance(entry, dict) or entry.get("event_type") != "action":
@@ -380,7 +396,8 @@ def audit_behavior_loops(
             # Missing records break consecutive-action episodes; never bridge a gap.
             no_change_streak.clear()
             reroll_streak.clear()
-            reroll_alert_emitted = False
+            flush_reroll_episode()
+            reroll_streak.clear()
             recent_actions.clear()
             comp_changes.clear()
             low_viability_streak.clear()
@@ -467,23 +484,9 @@ def audit_behavior_loops(
 
         if action == "REROLL":
             reroll_streak.append(evidence)
-            observable = all(_has_observable_board_metrics(x["progress"]) for x in reroll_streak)
-            if (len(reroll_streak) >= 3 and not reroll_alert_emitted and observable
-                    and not any(_has_measurable_gain(x["progress"]) for x in reroll_streak)):
-                cost = sum(
-                    max(0.0, -x["progress"]["gold_delta"])
-                    for x in reroll_streak if x["progress"].get("gold_delta") is not None
-                )
-                emit(_alert(
-                    "REROLL_WITHOUT_BOARD_PROGRESS", "MEDIUM", "hypothesis", list(reroll_streak),
-                    f"{len(reroll_streak)} rerolls consecutivos sem ganho mensurável nos indicadores de tabuleiro disponíveis; isso não prova que a loja não trouxe valor.",
-                    confidence="medium", realized_cost=cost,
-                ))
-                reroll_alert_emitted = True
-            reroll_streak = reroll_streak[-max(3, window):]
         else:
-            reroll_streak = []
-            reroll_alert_emitted = False
+            flush_reroll_episode()
+            reroll_streak.clear()
 
         if action in {"BUY", "SELL"}:
             before_counts = Counter(_champion(u) for _, u in _units(before, "bench") + _units(before, "board"))
@@ -579,6 +582,9 @@ def audit_behavior_loops(
             low_viability_streak.clear()
 
         recent.append(evidence)
+
+    # The final action may end the reroll episode without a following non-reroll event.
+    flush_reroll_episode()
 
     metrics = {
         "schema_version": SCHEMA_VERSION,
