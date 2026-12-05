@@ -1,5 +1,6 @@
 import json
 import subprocess
+import threading
 from pathlib import Path
 
 import pytest
@@ -1159,3 +1160,31 @@ def test_disk_backed_timelines_stream_to_json_in_decision_order(tmp_path):
     assert len(timeline) == 2
     assert timeline[0]["action"] == "SELL"
     timeline.close()
+
+
+
+def test_partitioned_jsonl_writer_supports_viewer_worker_thread(tmp_path):
+    base = tmp_path / "decision_context.jsonl"
+    writer = PartitionedJsonlWriter(base)
+    errors = []
+
+    def append_from_worker():
+        try:
+            writer.append({
+                "player_id": 0,
+                "player_decision_sequence": 1,
+                "decision_sequence": 1,
+                "value": "written-from-worker",
+            })
+        except Exception as exc:
+            errors.append(exc)
+
+    worker = threading.Thread(target=append_from_worker)
+    worker.start()
+    worker.join()
+    writer.close()
+
+    assert errors == []
+    records = read_partitioned_jsonl(tmp_path / "decision_context.manifest.json")
+    assert len(records) == 1
+    assert records[0]["value"] == "written-from-worker"
