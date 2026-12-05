@@ -148,6 +148,7 @@ class AuditWindow(QMainWindow):
             QMessageBox.warning(self, "Pasta inválida", "Selecione uma pasta de partida existente.")
             return
         self.export_context_button.setEnabled(False)
+        self.audit_button.setEnabled(False)
         self.status.setText(
             "Lendo o relatório estruturado existente e gerando os Markdown compactos. "
             "A auditoria completa não será reexecutada…"
@@ -159,6 +160,7 @@ class AuditWindow(QMainWindow):
 
     def _on_context_export_completed(self, result: dict):
         self.export_context_button.setEnabled(True)
+        self.audit_button.setEnabled(True)
         kib = result.get("total_bytes", 0) / 1024.0
         self.status.setText(
             f"MDs compactos gerados: {result.get('file_count', 0)} arquivos · "
@@ -168,6 +170,7 @@ class AuditWindow(QMainWindow):
 
     def _on_context_export_failed(self, message: str):
         self.export_context_button.setEnabled(True)
+        self.audit_button.setEnabled(True)
         self.status.setText("Não foi possível exportar o contexto compacto da auditoria existente.")
         QMessageBox.warning(self, "Falha ao gerar MDs compactos", message)
         self.context_export_worker = None
@@ -190,6 +193,7 @@ class AuditWindow(QMainWindow):
             return
         self.session_dir = None
         self.audit_button.setEnabled(False)
+        self.export_context_button.setEnabled(False)
         self.status.setText(f"Analisando {len(logs)} arquivos em {folder}…")
         QApplication.processEvents()
         out_dir = folder / "audit"
@@ -220,6 +224,7 @@ class AuditWindow(QMainWindow):
             self.status.setText("A auditoria falhou. Veja a mensagem de erro.")
         finally:
             self.audit_button.setEnabled(True)
+            self.export_context_button.setEnabled(True)
 
     def closeEvent(self, event):
         if self.context_export_worker is not None and self.context_export_worker.isRunning():
