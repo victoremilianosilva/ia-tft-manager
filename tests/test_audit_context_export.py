@@ -54,7 +54,11 @@ def _fixture_report():
             "domains": {"economy_and_progression": {"status": "present"}},
         },
         "composition_evidence": {},
-        "ppo": {},
+        "ppo": {
+            "policy_input": {"gold": 18, "hp": 62, "observation": [0.0, 1.0, 2.0]},
+            "policy_output": {"value": 0.4, "action_probabilities": [0.2, 0.8]},
+        },
+        "outcomes": [{"placement": 3, "damage_to_player": 4}],
     }
     return {
         "decision_timeline": [decision],
@@ -93,7 +97,11 @@ def test_compact_context_markdown_contains_decision_cost_units_and_damage():
     assert "audit_contexto_player_1.md" in index
     assert "HP=62" in player
     assert "custo=4" in player
+    assert "opportunity_cost=2.5" in player
     assert "PPO × Evaluator" in player
+    assert "PPO input observado" in player
+    assert "PPO output observado" in player
+    assert "Resultado temporal correlacionado" in player
     assert "TFT_Aatrox" in player
     assert "dano causado=123.5" in player
     assert "123.5" in player
