@@ -106,6 +106,37 @@ def _units(state: dict) -> list[dict]:
     return result
 
 
+def _vector_summaries(value: Any, prefix: str = "", depth: int = 0, limit: int = 6) -> list[tuple[str, dict]]:
+    result = []
+    if depth > 5:
+        return result
+    if isinstance(value, (list, tuple)) and value and all(
+        isinstance(item, (int, float)) and not isinstance(item, bool) for item in value
+    ):
+        numbers = [float(item) for item in value]
+        result.append((prefix or "vector", {
+            "length": len(numbers),
+            "min": round(min(numbers), 5),
+            "max": round(max(numbers), 5),
+            "mean": round(sum(numbers) / len(numbers), 5),
+            "nonzero": sum(1 for item in numbers if item != 0.0),
+        }))
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            if isinstance(item, (dict, list, tuple)) and len(result) < limit:
+                path = f"{prefix}.{key}" if prefix else str(key)
+                result.extend(_vector_summaries(item, path, depth + 1, limit - len(result)))
+            if len(result) >= limit:
+                break
+    elif isinstance(value, (list, tuple)):
+        for index, item in enumerate(value[:12]):
+            if isinstance(item, (dict, list, tuple)) and len(result) < limit:
+                result.extend(_vector_summaries(item, f"{prefix}[{index}]", depth + 1, limit - len(result)))
+            if len(result) >= limit:
+                break
+    return result[:limit]
+
+
 def _trace_index(report: dict) -> dict[tuple, dict]:
     # Keep only fields needed for the Markdown handoff; discard full semantic
     # states and bulky evaluator/composition payloads as soon as they are read.
@@ -135,11 +166,27 @@ def _trace_index(report: dict) -> dict[tuple, dict]:
         delivery = _dict(record.get("evaluator_evidence_delivery"))
         domains = {name: {"status": _dict(value).get("status")} for name, value in _dict(delivery.get("domains")).items()}
         composition_fields = dict(_collect(record.get("composition_evidence"), ("opportunity", "cost", "damage", "unit_intentions", "lineup_plan"), limit=24))
+        ppo = _dict(record.get("ppo"))
+        policy_input = ppo.get("policy_input")
+        policy_output = ppo.get("policy_output")
+        policy_input_fields = dict(_collect(
+            policy_input,
+            ("gold", "hp", "health", "level", "xp", "interest", "roll", "shop_odds", "synergy", "trait", "item", "streak"),
+            limit=24,
+        ))
+        policy_output_fields = dict(_collect(
+            policy_output, ("action", "value", "prob", "logit", "mask", "entropy"), limit=12
+        ))
+        outcome_fields = dict(_collect(record.get("outcomes"), ("placement", "rank", "win", "damage", "hp", "reward", "outcome"), limit=18))
         result[key] = {
             "identity": identity,
             "evaluator": evaluator,
             "evaluator_evidence_delivery": {"status": delivery.get("status"), "domains": domains},
             "composition_evidence": composition_fields,
+            "policy_input_fields": policy_input_fields,
+            "policy_input_vectors": _vector_summaries(policy_input),
+            "policy_output_fields": policy_output_fields,
+            "outcome_fields": outcome_fields,
         }
     return result
 
@@ -198,6 +245,15 @@ def _decision_lines(decision: dict, trace: dict) -> list[str]:
         f"- PPO × Evaluator: baseline={_cell(comparisons.get('baseline'))}; contextual={_cell(comparisons.get('contextual'))}; ações baseline/contextual={_cell(_dict(evaluator.get('baseline')).get('recommended_action'))}/{_cell(_dict(evaluator.get('contextual')).get('recommended_action'))}. Recomendação é diagnóstico independente, não alvo do PPO.",
         f"- Rewards: ação={_cell(rewards.get('action'))}; combate={_cell(rewards.get('combat'))}; colocação={_cell(rewards.get('placement'))}; retornada={_cell(rewards.get('returned_reward', decision.get('reward')))}.",
     ]
+    if trace.get("policy_input_fields") or trace.get("policy_input_vectors"):
+        lines.append(
+            f"- PPO input observado: campos={_cell(trace.get('policy_input_fields'), 360)}; "
+            f"vetores={_cell(trace.get('policy_input_vectors'), 320)}."
+        )
+    if trace.get("policy_output_fields"):
+        lines.append(f"- PPO output observado: {_cell(trace.get('policy_output_fields'), 320)}.")
+    if trace.get("outcome_fields"):
+        lines.append(f"- Resultado temporal correlacionado: {_cell(trace.get('outcome_fields'), 420)}.")
     changes = _dict(decision.get("unit_changes"))
     added = [f"{_dict(unit).get('champion_id') or _dict(unit).get('name') or _dict(unit).get('uuid')}" for unit in changes.get("added", [])]
     removed = [f"{_dict(unit).get('champion_id') or _dict(unit).get('name') or _dict(unit).get('uuid')}" for unit in changes.get("removed", [])]
