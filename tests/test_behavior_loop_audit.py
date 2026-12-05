@@ -126,3 +126,62 @@ def test_missing_snapshots_are_reported_as_missing_not_zero():
     metrics = audit([{"event_type": "action", "step": 1, "payload": {"action_name": "BUY"}}])
     assert metrics["quality"]["missing_before_after"] == 1
     assert metrics["actions"] == 0
+
+
+def test_round_action_metrics_are_reported_per_round():
+    first = state()
+    metrics = audit([
+        event(1, "BUY", first, state(gold=7)),
+        {**event(2, "REROLL", first, state(gold=8)), "round": "2-2"},
+        {**event(3, "BUY_XP", first, state(gold=6)), "round": "2-2"},
+    ])
+    assert metrics["round_action_counts"] == {
+        "2-1": {"BUY": 1},
+        "2-2": {"BUY_XP": 1, "REROLL": 1},
+    }
+
+
+def test_unit_location_oscillation_uses_uuid_and_is_only_a_hypothesis():
+    on_board = state(board=[unit(uuid="same")])
+    on_bench = state(bench=[unit(uuid="same")])
+    metrics = audit([
+        event(1, "MOVE", on_board, on_bench),
+        event(2, "MOVE", on_bench, on_board),
+        event(3, "MOVE", on_board, on_bench),
+    ])
+    alert = next(x for x in metrics["alerts"] if x["code"] == "UNIT_LOCATION_OSCILLATION")
+    assert alert["classification"] == "hypothesis"
+    assert alert["confidence"] == "medium"
+    assert len(alert["evidence"]) == 3
+
+
+def test_low_viability_plan_persistence_requires_explicit_false_and_same_plan():
+    entries = []
+    for step in range(1, 4):
+        snapshot = state(direction="A")
+        entries.append(event(
+            step, "HOLD", snapshot, snapshot,
+            payload_extra={"strategic_planner": {
+                "current_direction_viable": False,
+                "current_direction": "A",
+            }},
+        ))
+    metrics = audit(entries)
+    alert = next(x for x in metrics["alerts"] if x["code"] == "LOW_VIABILITY_PLAN_PERSISTENCE")
+    assert alert["classification"] == "hypothesis"
+    assert len(alert["evidence"]) == 3
+
+
+def test_missing_viability_is_not_treated_as_low_viability():
+    snapshot = state(direction="A")
+    metrics = audit([event(step, "HOLD", snapshot, snapshot) for step in range(1, 5)])
+    assert "LOW_VIABILITY_PLAN_PERSISTENCE" not in codes(metrics)
+
+
+def test_legitimate_single_pivot_is_not_flagged_as_persistent_loop():
+    directions = ["A", "A", "B"]
+    entries = [
+        event(1, "HOLD", state(direction=directions[0]), state(direction=directions[1])),
+        event(2, "HOLD", state(direction=directions[1]), state(direction=directions[2])),
+    ]
+    assert "COMPOSITION_PIVOT_WITHOUT_GAIN" not in codes(audit(entries))
