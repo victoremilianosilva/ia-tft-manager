@@ -240,7 +240,8 @@ def audit_purchase_unit_lifecycle(entries: Iterable[dict], player: str, report: 
             expected_cost = _number(offer.get("cost")) if target_champion else None
             acquired = [
                 item for key, item in after_units.items()
-                if key not in before_units and item["location"] in {"bench", "board"}
+                if item["location"] in {"bench", "board"}
+                and (key not in before_units or before_units[key]["location"] == "shop")
                 and (target_champion is None or item["champion"] == target_champion)
             ]
             if len(acquired) == 1:
@@ -304,10 +305,18 @@ def audit_purchase_unit_lifecycle(entries: Iterable[dict], player: str, report: 
                 "expected_gold_delta": expected_cost, "observed_gold_delta": gold_delta,
             })
 
+        rollback_events = [
+            event for event in _event_evidence(payload)
+            if any(token in str(event.get("event_type") or event.get("type") or "").casefold()
+                   for token in ("rollback", "revert"))
+        ]
+        if rollback_events:
+            execution, reason = "rolled_back", "explicit_engine_rollback_event"
+            counts[f"{name.lower()}_rolled_back"] += 1
         transaction = {
             "step": entry.get("step"), "sequence_id": entry.get("sequence_id"),
-            "round": entry.get("round"), "action": name,
-            "status": execution, "reason": reason,
+            "round": entry.get("round"), "action": name, "attempted": True,
+            "executed": execution == "executed", "status": execution, "reason": reason,
             "target": {"champion": target_champion, "uuid": target_uuid, "star": target_star},
             "expected_cost": expected_cost, "observed_gold_delta": gold_delta,
             "economic_reconciliation": reconciliation,
@@ -333,6 +342,9 @@ def audit_purchase_unit_lifecycle(entries: Iterable[dict], player: str, report: 
                 "xp_delta": xp_after - xp_before if xp_before is not None and xp_after is not None else None,
                 "level_delta": level_after - level_before if level_before is not None and level_after is not None else None,
                 "reroll_cost": expected_cost if name == "REROLL" else None,
+                "bench_occupied_before": sum(1 for unit in before.get("bench", []) if _occupied(unit)) if isinstance(before.get("bench"), list) else None,
+                "bench_occupied_after": sum(1 for unit in after.get("bench", []) if _occupied(unit)) if isinstance(after.get("bench"), list) else None,
+                "shop_offer_count": sum(1 for unit in before.get("shop", []) if _occupied(unit)) if isinstance(before.get("shop"), list) else None,
                 "alternative_evidence": (
                     "shop alternatives captured in before snapshot"
                     if name in {"BUY", "REROLL"} and isinstance(before.get("shop"), list)
@@ -349,6 +361,7 @@ def audit_purchase_unit_lifecycle(entries: Iterable[dict], player: str, report: 
         "schema_version": SCHEMA_VERSION,
         "transaction_counts": dict(sorted(counts.items())),
         "transactions": transactions,
+        "purchase_sale_correlation": _mapping(report.get("purchase_sequence_metrics", {}).get(player)),
         "unit_timeline": unit_timeline,
         "opportunity_cost": opportunity,
         "anomalies": anomalies,
