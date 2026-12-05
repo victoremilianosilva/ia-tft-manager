@@ -69,6 +69,27 @@ def test_checkpoint_rejects_corrupt_output_without_returning_partial_data(tmp_pa
     assert store.load_json("integrated_correlation", [source]) is None
 
 
+def test_issue_deduplication_is_disk_backed_and_preserves_first_seen_order():
+    from viewer.partitioned_artifacts import DiskBackedJsonEntries
+
+    issues = [
+        {"severity": "HIGH", "code": "A", "player": "Jogador 1", "round": "2-1", "step": 1, "message": "first"},
+        {"severity": "LOW", "code": "B", "player": "Jogador 1", "round": "2-1", "step": 2, "message": "second"},
+        {"severity": "HIGH", "code": "A", "player": "Jogador 1", "round": "2-1", "step": 1, "message": "first"},
+    ]
+    progress = []
+    unique, summary, processed = audit.deduplicate_issues_disk_backed(
+        issues, progress_callback=progress.append
+    )
+
+    assert isinstance(unique, DiskBackedJsonEntries)
+    assert list(unique) == issues[:2]
+    assert summary == {"HIGH": 1, "LOW": 1}
+    assert processed == 3
+    assert progress[-1] == 3
+    unique.close()
+
+
 def test_checkpoint_invalidates_same_size_source_changes_by_sha256(tmp_path):
     source = tmp_path / "source.jsonl"
     source.write_text('{"value":1}', encoding="utf-8")
