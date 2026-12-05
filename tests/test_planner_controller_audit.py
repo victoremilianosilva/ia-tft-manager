@@ -215,7 +215,7 @@ def test_semantic_v8_delivery_decodes_factual_economy_and_unit_features():
     assert "projected_next_round_income" in delivery["not_delivered_fields"]
 
 
-def test_missing_composition_artifact_is_not_misreported_as_producer_not_invoked():
+def test_persistence_failure_missing_artifact_is_not_misreported_as_producer_not_invoked():
     record = _first_record(_audit(_trace(None), artifact_found=False))
 
     assert record["planner_lifecycle"]["invoked"] is None
@@ -223,6 +223,35 @@ def test_missing_composition_artifact_is_not_misreported_as_producer_not_invoked
     assert record["planner_lifecycle"]["persisted"] is False
     assert record["planner_lifecycle"]["parsed"] is False
     assert record["persistence"]["status"] == "artifact_missing"
+
+
+def test_no_exact_record_with_existing_artifact_stays_unknown_not_assumed_failed():
+    record = _first_record(_audit(_trace(None), artifact_found=True))
+
+    assert record["planner_lifecycle"]["persisted"] is None
+    assert record["planner_lifecycle"]["parsed"] is None
+    assert record["planner_lifecycle"]["persistence_status"] == "no_exact_composition_record"
+    assert record["planner_lifecycle"]["invoked"] is None
+
+
+def test_coverage_and_quality_metrics_are_separate():
+    audit = _audit(_trace(_composition()))
+
+    assert audit["planner"]["lifecycle_counts"]["invoked:True"] == 1
+    assert audit["planner"]["quality_counts"]["complete"] == 1
+    assert audit["economic_controller"]["quality_counts"]["partial"] == 1
+    assert audit["economic_controller"]["recommendation_state_counts"]["insufficient_or_invalid_evidence"] == 1
+
+
+def test_sufficient_evidence_without_posture_is_a_legitimate_no_recommendation():
+    composition = _composition()
+    decision = composition["economic_controller_decision"]["decision"]
+    decision["sufficient_evidence"] = True
+    decision["evidence_missing"] = []
+    decision["posture"] = None
+    record = _first_record(_audit(_trace(composition)))
+
+    assert record["economic_controller"]["recommendation_state"] == "legitimate_no_recommendation"
 
 
 def test_parse_errors_without_recoverable_identity_are_reported_globally_not_guessed():
