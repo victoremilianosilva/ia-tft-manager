@@ -505,6 +505,7 @@ def audit_behavior_loops(
     metrics = {
         "schema_version": SCHEMA_VERSION,
         "catalog_version": PATTERN_CATALOG_VERSION,
+        "pattern_catalog": dict(sorted(CATALOG.items())),
         "actions": sum(action_counts.values()),
         "action_counts": dict(sorted(action_counts.items())),
         "round_counts": dict(sorted(round_counts.items())),
