@@ -57,4 +57,6 @@ os tamanhos declarados, as contagens e a ausência de partes órfãs. Ela não r
 de cada payload particionado durante a geração, evitando uma segunda leitura integral dos
 arquivos grandes. Os hashes continuam registrados nos manifestos e podem ser conferidos
 explicitamente pelos validadores de publicação/integridade quando essa verificação for
-necessária. A validação estrutural não deve ser interpretada como verificação criptográfica.
+necessária. Os leitores particionados usados pelo Viewer também deixam SHA desativado por
+padrão; testes e rotinas de integridade podem solicitar `verify=True` explicitamente.
+A validação estrutural não deve ser interpretada como verificação criptográfica.
