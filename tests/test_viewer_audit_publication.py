@@ -252,7 +252,7 @@ def test_viewer_audit_window_keeps_github_api_publication_disabled():
     assert "envio ao GitHub via API desativado" in source
 
 
-def test_publication_includes_complete_nested_audit_documents():
+def test_publication_includes_verified_complete_nested_audit_documents():
     import tempfile
     from pathlib import Path
 
@@ -261,27 +261,30 @@ def test_publication_includes_complete_nested_audit_documents():
         _make_session(session_dir)
         audit_dir = session_dir / "audit"
         audit_dir.mkdir()
-        (audit_dir / "audit_report.json").write_text('{"complete":true}', encoding="utf-8")
-        (audit_dir / "audit_qualidade_partida.md").write_text(
-            "# Relatório completo\n", encoding="utf-8"
-        )
-        (audit_dir / "audit_qualidade_partida.html").write_text(
-            "<html>complete</html>", encoding="utf-8"
-        )
+        report_files = {
+            "audit_report.json": b'{"complete":true}',
+            "artifact_coverage.json": b'{"complete":true}',
+            "behavioral_report.json": b'{"players":8}',
+            "audit_qualidade_partida.md": b"# Relatorio completo\n",
+            "audit_qualidade_partida.html": b"<html>complete</html>",
+        }
+        entries = []
+        for name, payload in report_files.items():
+            (audit_dir / name).write_bytes(payload)
+            entries.append({
+                "path": name,
+                "size_bytes": len(payload),
+                "sha256": hashlib.sha256(payload).hexdigest(),
+            })
+        bundle = {
+            "schema_version": 1,
+            "format": "tft_viewer_complete_audit_bundle",
+            "file_count": len(entries),
+            "total_bytes": sum(item["size_bytes"] for item in entries),
+            "files": entries,
+        }
         (audit_dir / "audit_bundle_manifest.json").write_text(
-            json.dumps({
-                "format": "tft_viewer_complete_audit_bundle",
-                "file_count": 3,
-                "files": [
-                    {"path": name}
-                    for name in (
-                        "audit_report.json",
-                        "audit_qualidade_partida.md",
-                        "audit_qualidade_partida.html",
-                    )
-                ],
-            }),
-            encoding="utf-8",
+            json.dumps(bundle), encoding="utf-8"
         )
         write_session_artifact_manifest(session_dir)
         github = FakeGitHub()
@@ -291,14 +294,38 @@ def test_publication_includes_complete_nested_audit_documents():
             "TFT_VIEWER_AUDIT_GITHUB_BRANCH": "main",
         }
         result = publish_viewer_session(
-            session_dir, environ=environment, request_fn=github
+            session_dir,
+            environ=environment,
+            request_fn=github,
+            require_complete_audit=True,
         )
         tree = github.trees[github.commits[github.head]["tree"]]
         manifest = json.loads(github.blobs[tree[result["manifest_path"]]])
         published_paths = {entry["path"] for entry in manifest["files"]}
         assert {
-            "audit/audit_report.json",
-            "audit/audit_qualidade_partida.md",
-            "audit/audit_qualidade_partida.html",
-            "audit/audit_bundle_manifest.json",
+            f"audit/{name}" for name in report_files
         }.issubset(published_paths)
+        assert "audit/audit_bundle_manifest.json" in published_paths
+
+
+def test_publication_can_require_audit_bundle_and_rejects_missing_reports():
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as temporary:
+        session_dir = Path(temporary) / "session"
+        _make_session(session_dir)
+        environment = {
+            "TFT_VIEWER_AUDIT_GITHUB_REPOSITORY": "owner/repository",
+            "TFT_VIEWER_AUDIT_GITHUB_TOKEN": "never-log-this-token",
+            "TFT_VIEWER_AUDIT_GITHUB_BRANCH": "main",
+        }
+        with unittest.TestCase().assertRaisesRegex(
+            ValueError, "Pacote completo da auditoria ausente"
+        ):
+            publish_viewer_session(
+                session_dir,
+                environ=environment,
+                request_fn=FakeGitHub(),
+                require_complete_audit=True,
+            )
