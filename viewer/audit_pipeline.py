@@ -108,7 +108,7 @@ def generate_complete_audit(
         coverage_source = internal_dir / "artifact_coverage.json"
         if coverage_source.is_file():
             shutil.copy2(coverage_source, audit_dir / "artifact_coverage.json")
-        if completed.returncode not in (0, 1):
+        if completed.returncode != 0:
             details = (completed.stderr or completed.stdout or "").strip()
             raise RuntimeError(
                 f"A auditoria terminou com código {completed.returncode}."
