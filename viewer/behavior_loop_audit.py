@@ -28,6 +28,7 @@ CATALOG = {
     "COMPOSITION_PIVOT_WITHOUT_GAIN": "Mudanças frequentes de direção sem ganho mensurável.",
     "UNIT_LOCATION_OSCILLATION": "A mesma unidade alterna repetidamente entre tabuleiro e banco.",
     "LOW_VIABILITY_PLAN_PERSISTENCE": "Plano explicitamente inviável persiste sem nova evidência de suporte.",
+    "COMPOSITION_PIVOT_WITHOUT_NEW_EVIDENCE": "Pivots repetidos sem mudança na evidência estratégica observada.",
 }
 
 
@@ -439,6 +440,26 @@ def audit_behavior_loops(
                         "Três mudanças de direção sem ganho mensurável nos snapshots associados; falta de ganho não prova pivot ruim.",
                         confidence="low",
                     ))
+                    observed_context = []
+                    for pivot_event in tail:
+                        correlation = _dict(pivot_event.get("correlation"))
+                        available = {
+                            key: value for key, value in correlation.items()
+                            if value not in (None, {}, [])
+                        }
+                        observed_context.append(repr(available) if available else None)
+                    # Only assert lack of new evidence when comparable producer
+                    # context is actually present in every pivot event.
+                    if (all(value is not None for value in observed_context)
+                            and len(set(observed_context)) == 1):
+                        alert = _alert(
+                            "COMPOSITION_PIVOT_WITHOUT_NEW_EVIDENCE", "MEDIUM",
+                            "hypothesis", tail,
+                            "Os pivots repetidos não apresentam mudança nos dados observáveis de Evaluator, Planner, Controller ou contexto; dados ausentes não são tratados como evidência estável.",
+                            confidence="low",
+                        )
+                        alert["new_evidence_status"] = "same_observed_context"
+                        emit(alert)
 
         # Track repeated movement of the same unit between board and bench.
         before_locations = _unit_locations(before)
