@@ -334,6 +334,8 @@ def _controller_summary(composition: dict) -> dict:
         status = "invalid"
     elif posture is not None:
         status = "available"
+    elif decision.get("sufficient_evidence") is True:
+        status = "no_recommendation"
     elif missing or decision.get("sufficient_evidence") is False:
         status = "insufficient_evidence"
     else:
