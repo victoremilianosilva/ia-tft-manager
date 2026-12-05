@@ -254,3 +254,67 @@ class AuditReportHandoffTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class AuditExecutionStatusTests(unittest.TestCase):
+    def test_failed_execution_publishes_incomplete_status_and_invalidates_old_report(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            output = root / "audit"
+            output.mkdir()
+            report_path = output / "audit_report.json"
+            report_path.write_text(json.dumps({"resource_metrics": {"complete": True}}), encoding="utf-8")
+            with patch("sys.argv", ["audit_viewer_match.py", str(root), "--out-dir", str(output)]):
+                with patch.object(audit, "_run_main", side_effect=RuntimeError("stage interrupted")):
+                    with self.assertRaisesRegex(RuntimeError, "stage interrupted"):
+                        audit.main()
+            status = json.loads((output / "audit_execution_status.json").read_text(encoding="utf-8"))
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            self.assertEqual(status["status"], "incomplete")
+            self.assertFalse(status["complete"])
+            self.assertFalse(report["resource_metrics"]["complete"])
+            self.assertEqual(report["execution_status"]["status"], "incomplete")
+
+    def test_successful_execution_marks_status_completed(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            output = root / "audit"
+            output.mkdir()
+            with patch("sys.argv", ["audit_viewer_match.py", str(root), "--out-dir", str(output)]):
+                with patch.object(audit, "_run_main", return_value=0):
+                    self.assertEqual(audit.main(), 0)
+            status = json.loads((output / "audit_execution_status.json").read_text(encoding="utf-8"))
+            self.assertEqual(status["status"], "completed")
+            self.assertTrue(status["complete"])
+
+
+
+    def test_player_log_audit_resumes_after_last_completed_player(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            first = root / "player_1_log.tft"
+            second = root / "player_2_log.tft"
+            first.write_text("legacy log one", encoding="utf-8")
+            second.write_text("legacy log two", encoding="utf-8")
+
+            def record_text(path, report, max_actions=None):
+                report.setdefault("processed_players", []).append(path.name)
+
+            # Simulate an interruption after player 1 and resume from its
+            # persisted report snapshot. Player 1 must not be audited twice.
+            report = {"issues": [], "players_seen": set(), "log_files": [],
+                      "processed_players": [first.name]}
+            completed = []
+            with patch.object(audit, "audit_text", side_effect=record_text):
+                count = audit.audit_session_inputs(
+                    [first, second], [], report, 20, 10,
+                    start_after=1, on_player_complete=completed.append,
+                )
+
+            self.assertEqual(count, 2)
+            self.assertEqual(report["processed_players"], [first.name, second.name])
+            self.assertEqual(completed, [2])

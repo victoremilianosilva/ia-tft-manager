@@ -4,6 +4,7 @@ from viewer.partitioned_artifacts import finalize_partitioned_raw_jsonl
 
 from viewer.composition_diagnostics import (
     audit_diagnostic_records, format_composition_vs_ppo, format_diagnostic_audit, load_diagnostic_jsonl,
+    ReplayableDiagnosticRecords,
 )
 
 
@@ -176,3 +177,19 @@ def test_composition_loader_reads_lossless_partitioned_session_sidecar(tmp_path)
     assert manifest is not None and len(manifest["parts"]) == 2
     assert records == expected
     assert errors == []
+
+
+
+def test_composition_audit_consumes_replayable_stream_without_source_list(tmp_path):
+    source = tmp_path / "composition_diagnostics.jsonl"
+    source.write_text(
+        "".join(json.dumps(_record(sequence=index)) + "\n" for index in range(1, 301)),
+        encoding="utf-8",
+    )
+    records = ReplayableDiagnosticRecords(source)
+    report = audit_diagnostic_records(records, records.errors)
+
+    assert report["record_count"] == 300
+    assert report["unique_review_count"] == 1
+    assert report["observed_intent_counts"]
+    assert len(list(records)) == 300

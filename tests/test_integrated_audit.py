@@ -1023,3 +1023,242 @@ def test_strategic_planner_audit_marks_absent_native_payload_not_evaluated():
     assert audit["records"][0]["identity"] is None
     assert audit["records"][0]["source_identity"]["composition_id"] == "comp-b"
     assert audit["records"][0]["action_match_status"] == "identity_unavailable"
+
+def test_integrated_index_accepts_one_pass_iterables_without_changing_semantics():
+    decisions = [_decision(), _decision(action="SELL", round_number=4)]
+    decisions[1]["sequence_id"] = 8
+    outcomes = [{
+        "player": "Jogador 1", "round": 3, "step": 30,
+        "placement": 2, "combat_reward": 0.4,
+    }]
+    compositions = [_composition(), _composition(sequence=11, round_number=4)]
+
+    expected = build_integrated_audit_index(
+        decisions, outcomes, compositions, match_id="match-a"
+    )
+    actual = build_integrated_audit_index(
+        (item for item in decisions),
+        (item for item in outcomes),
+        (item for item in compositions),
+        match_id="match-a",
+    )
+
+    assert actual == expected
+    assert actual["group_count"] == 2
+    assert sum(group["ppo_action_count"] for group in actual["groups"]) == 2
+    assert sum(group["composition_snapshot_count"] for group in actual["groups"]) == 2
+    assert sum(group["outcome_count"] for group in actual["groups"]) == 1
+
+def test_integrated_audit_reports_live_progress_across_all_input_streams():
+    decisions = [_decision(), _decision(action="SELL", round_number=4)]
+    outcomes = [
+        {"player": "Jogador 1", "round": 3, "step": 30},
+        {"player": "Jogador 1", "round": 4, "step": 40},
+    ]
+    compositions = [_composition(), _composition(sequence=11, round_number=4)]
+    progress = []
+
+    build_integrated_audit_index(
+        iter(decisions), iter(outcomes), iter(compositions),
+        match_id="match-a", progress_callback=progress.append,
+    )
+
+    assert progress == [1, 2, 3, 4, 5, 6]
+
+
+def test_integrated_groups_spill_beyond_lru_cache_without_losing_mutations():
+    decisions = []
+    outcomes = []
+    for player_id in range(130):
+        event = _decision()
+        event.update({
+            "player_id": player_id, "match_id": "match-a",
+            "sequence_id": player_id + 1,
+        })
+        decisions.append(event)
+        outcomes.append({
+            "player": player_id, "match_id": "match-a",
+            "round": 3, "step": player_id, "placement": player_id % 8 + 1,
+        })
+
+    index = build_integrated_audit_index(
+        iter(decisions), iter(outcomes), iter(()), match_id="match-a"
+    )
+
+    assert index["group_count"] == 130
+    assert index["players"] == list(range(130))
+    assert sum(group["ppo_action_count"] for group in index["groups"]) == 130
+    assert sum(group["outcome_count"] for group in index["groups"]) == 130
+    assert all(group["strategic_review_count"] == 1 for group in index["groups"])
+
+
+def test_composition_sequence_duplicate_identity_remains_match_wide():
+    first = _composition(player_id=0, sequence=12)
+    second = _composition(player_id=1, sequence=12)
+    second["composition_version"] = 5
+    second["context_bridge"]["metadata"]["player_id"] = 1
+    second["context_bridge"]["metadata"]["composition_version"] = 5
+
+    index = build_integrated_audit_index(
+        [], [], [first, second], match_id="match-a"
+    )
+
+    assert index["composition_duplicate_count"] == 1
+    assert index["composition_sequence_conflict_count"] == 1
+    assert sum(group["composition_snapshot_count"] for group in index["groups"]) == 2
+
+def test_integrated_diagnostic_samples_are_bounded_but_total_counts_are_exact():
+    missing = [
+        {"sequence": index, "round": None, "player_id": None}
+        for index in range(150)
+    ]
+    index = build_integrated_audit_index([], [], missing, match_id="match-a")
+
+    assert index["composition_envelope_missing_count"] == 150
+    assert len(index["composition_envelope_missing"]) == 100
+
+
+
+def test_action_evaluator_audit_reports_incremental_context_progress():
+    contexts = [
+        {"player_id": 0, "round": 3, "player_decision_sequence": 1},
+        {"player_id": 0, "round": 3, "player_decision_sequence": 2},
+    ]
+    progress = []
+
+    audit = build_action_evaluator_decision_audit(
+        contexts, [], match_id="match-a", progress_callback=progress.append
+    )
+
+    assert progress == [1, 2]
+    assert audit["decision_context_count"] == 2
+    assert audit["ppo_action_count"] == 0
+
+def test_economic_and_strategic_audits_report_incremental_progress():
+    from viewer.integrated_audit import (
+        build_economic_controller_decision_audit,
+        build_strategic_planner_decision_audit,
+    )
+
+    economic_progress = []
+    economic = build_economic_controller_decision_audit(
+        {"records": [], "decision_context_count": 0, "reconciliation": {}},
+        iter([{}, {}]),
+        progress_callback=economic_progress.append,
+    )
+    assert economic["records_with_identity"] == 0
+    assert economic_progress == [1, 2]
+
+    strategic_progress = []
+    strategic = build_strategic_planner_decision_audit(
+        iter([{}, {}]),
+        {"records": []},
+        progress_callback=strategic_progress.append,
+    )
+    assert strategic["record_count"] == 2
+    assert strategic_progress == [1, 2]
+
+def test_integrated_groups_remain_disk_backed_through_json_publication(tmp_path):
+    import json
+
+    from viewer.audit_runtime import AuditCheckpointStore
+
+    index = build_integrated_audit_index(
+        [_decision()],
+        [{"player": "Jogador 1", "round": 3, "step": 30, "placement": 2}],
+        [_composition()],
+        match_id="match-a",
+    )
+    groups = index["groups"]
+    assert callable(getattr(groups, "iter_json_items", None))
+    assert index["group_count"] == len(groups) == 1
+
+    output = tmp_path / "integrated-index.json"
+    AuditCheckpointStore._atomic_write_json(output, index)
+    persisted = json.loads(output.read_text(encoding="utf-8"))
+
+    assert persisted["group_count"] == 1
+    assert persisted["groups"][0]["player_id"] == 0
+    assert persisted["groups"][0]["ppo_action_count"] == 1
+    groups.close()
+
+def test_integrated_group_checkpoint_restores_disk_backed_records(tmp_path):
+    from viewer.audit_runtime import AuditCheckpointStore
+    from viewer.integrated_audit import _DiskBackedAuditGroups
+
+    index = build_integrated_audit_index(
+        [_decision(), _decision(action="SELL", round_number=4)],
+        [],
+        [],
+        match_id="match-a",
+    )
+    source = tmp_path / "session.source"
+    source.write_text("same source", encoding="utf-8")
+    store = AuditCheckpointStore(tmp_path / "checkpoints")
+    store.save_json("integrated", [source], index)
+
+    restored = store.load_json(
+        "integrated",
+        [source],
+        disk_backed_arrays={("groups",): _DiskBackedAuditGroups},
+    )
+    assert restored is not None
+    assert isinstance(restored["groups"], _DiskBackedAuditGroups)
+
+    assert len(restored["groups"]) == index["group_count"] == 2
+    assert [
+        (group["player_id"], group["round"])
+        for group in restored["groups"]
+    ] == [(0, 3), (0, 4)]
+    assert sum(group["ppo_action_count"] for group in restored["groups"]) == 2
+    index["groups"].close()
+    restored["groups"].close()
+
+def test_integrated_correlation_resumes_after_completed_decision_stream(tmp_path):
+    import gc
+    import pytest
+
+    source = tmp_path / "correlation-input.json"
+    source.write_text('{"version":1}', encoding="utf-8")
+    checkpoint_dir = tmp_path / "correlation-checkpoints"
+    decisions = [_decision()]
+    compositions = [_composition(sequence=10), _composition(sequence=11, round_number=4)]
+    outcomes = [{"player": "Jogador 1", "round": 3, "step": 30, "placement": 2}]
+
+    def interrupted_compositions():
+        yield compositions[0]
+        raise RuntimeError("interrupted during composition stream")
+
+    with pytest.raises(RuntimeError, match="interrupted during composition stream"):
+        build_integrated_audit_index(
+            decisions,
+            outcomes,
+            interrupted_compositions(),
+            match_id="match-a",
+            checkpoint_dir=checkpoint_dir,
+            checkpoint_inputs=[source],
+        )
+    gc.collect()
+
+    resumed = build_integrated_audit_index(
+        decisions,
+        outcomes,
+        compositions,
+        match_id="match-a",
+        checkpoint_dir=checkpoint_dir,
+        checkpoint_inputs=[source],
+    )
+    uninterrupted = build_integrated_audit_index(
+        decisions,
+        outcomes,
+        compositions,
+        match_id="match-a",
+    )
+
+    assert resumed["groups"] == uninterrupted["groups"]
+    assert resumed["producer_counts"] == uninterrupted["producer_counts"]
+    assert resumed["player_log_duplicate_count"] == uninterrupted["player_log_duplicate_count"]
+    assert resumed["composition_duplicate_count"] == uninterrupted["composition_duplicate_count"]
+    assert resumed["evaluator_comparison_count"] == uninterrupted["evaluator_comparison_count"]
+    resumed["groups"].close()
+    uninterrupted["groups"].close()

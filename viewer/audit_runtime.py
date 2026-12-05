@@ -1,0 +1,523 @@
+"""Resource telemetry and source-bound checkpoints for offline session audits."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import tempfile
+import time
+import sys
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any, Callable, Iterable, Iterator
+
+
+def _file_sha256(path: Path, chunk_size: int = 1024 * 1024) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while chunk := stream.read(chunk_size):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _iterencode_json_document(value: Any, encoder: json.JSONEncoder):
+    """Yield JSON text while traversing ordinary and disk-backed arrays."""
+    disk_iterator = getattr(value, "iter_json_items", None)
+    if callable(disk_iterator):
+        yield "["
+        first = True
+        for item in disk_iterator():
+            if not first:
+                yield ","
+            first = False
+            yield from _iterencode_json_document(item, encoder)
+        yield "]"
+        return
+    if isinstance(value, dict):
+        yield "{"
+        first = True
+        for key in sorted(value):
+            if not first:
+                yield ","
+            first = False
+            if isinstance(key, str):
+                json_key = key
+            elif key is None:
+                json_key = "null"
+            elif key is True:
+                json_key = "true"
+            elif key is False:
+                json_key = "false"
+            elif isinstance(key, (int, float)):
+                json_key = str(key)
+            else:
+                raise TypeError(f"unsupported JSON object key: {type(key).__name__}")
+            yield encoder.encode(json_key)
+            yield ":"
+            yield from _iterencode_json_document(value[key], encoder)
+        yield "}"
+        return
+    if isinstance(value, (list, tuple)):
+        yield "["
+        for index, item in enumerate(value):
+            if index:
+                yield ","
+            yield from _iterencode_json_document(item, encoder)
+        yield "]"
+        return
+    yield from encoder.iterencode(value)
+
+
+class _StreamingJsonReader:
+    """Incrementally decode a JSON document and spill selected arrays to disk."""
+
+    def __init__(self, stream, disk_backed_arrays: dict[tuple[str, ...], Callable[[], Any]]):
+        self.stream = stream
+        self.factories = disk_backed_arrays
+        self.decoder = json.JSONDecoder()
+        self.buffer = ""
+        self.offset = 0
+        self.eof = False
+
+    def _read_more(self) -> None:
+        if self.offset:
+            self.buffer = self.buffer[self.offset:]
+            self.offset = 0
+        chunk = self.stream.read(64 * 1024)
+        if chunk:
+            self.buffer += chunk
+        else:
+            self.eof = True
+
+    def _ensure(self) -> bool:
+        while self.offset >= len(self.buffer) and not self.eof:
+            self._read_more()
+        return self.offset < len(self.buffer)
+
+    def _skip_whitespace(self) -> None:
+        while self._ensure() and self.buffer[self.offset] in " \t\r\n":
+            self.offset += 1
+
+    def _peek(self) -> str:
+        if not self._ensure():
+            raise ValueError("unexpected end of JSON document")
+        return self.buffer[self.offset]
+
+    def _consume(self, expected: str) -> None:
+        self._skip_whitespace()
+        actual = self._peek()
+        if actual != expected:
+            raise ValueError(f"expected {expected!r} in JSON document, got {actual!r}")
+        self.offset += 1
+
+    def _scalar(self):
+        self._skip_whitespace()
+        while True:
+            try:
+                value, end = self.decoder.raw_decode(self.buffer, self.offset)
+            except json.JSONDecodeError:
+                if self.eof:
+                    raise
+                self._read_more()
+                continue
+            # A number/literal may be split at the end of a read chunk. Read
+            # one more chunk before accepting a token that touches that edge.
+            if end == len(self.buffer) and not self.eof:
+                self._read_more()
+                continue
+            self.offset = end
+            return value
+
+    def _object(self, path: tuple[str, ...]):
+        self._consume("{")
+        result = {}
+        self._skip_whitespace()
+        if self._peek() == "}":
+            self.offset += 1
+            return result
+        while True:
+            key = self._scalar()
+            if not isinstance(key, str):
+                raise ValueError("JSON object keys must be strings")
+            self._consume(":")
+            result[key] = self._value((*path, key))
+            self._skip_whitespace()
+            delimiter = self._peek()
+            self.offset += 1
+            if delimiter == "}":
+                return result
+            if delimiter != ",":
+                raise ValueError("expected ',' or '}' in JSON object")
+
+    def _array(self, path: tuple[str, ...]):
+        self._consume("[")
+        factory = self.factories.get(path)
+        if factory is None:
+            factory = next(
+                (
+                    candidate
+                    for pattern, candidate in self.factories.items()
+                    if len(pattern) == len(path)
+                    and all(expected == "*" or expected == actual
+                            for expected, actual in zip(pattern, path))
+                ),
+                None,
+            )
+        result = factory() if factory is not None else []
+        self._skip_whitespace()
+        if self._peek() == "]":
+            self.offset += 1
+            return result
+        while True:
+            item = self._value((*path, "[]"))
+            if factory is not None:
+                result.append(item)
+            else:
+                result.append(item)
+            self._skip_whitespace()
+            delimiter = self._peek()
+            self.offset += 1
+            if delimiter == "]":
+                return result
+            if delimiter != ",":
+                raise ValueError("expected ',' or ']' in JSON array")
+
+    def _value(self, path: tuple[str, ...]):
+        self._skip_whitespace()
+        token = self._peek()
+        if token == "{":
+            return self._object(path)
+        if token == "[":
+            return self._array(path)
+        return self._scalar()
+
+    def read(self):
+        document = self._value(())
+        self._skip_whitespace()
+        if self._ensure():
+            raise ValueError("unexpected trailing content after JSON document")
+        return document
+
+
+def _load_json_streaming(
+    path: Path,
+    disk_backed_arrays: dict[tuple[str, ...], Callable[[], Any]],
+    *,
+    encoding: str = "utf-8",
+):
+    with path.open("r", encoding=encoding) as stream:
+        return _StreamingJsonReader(stream, disk_backed_arrays).read()
+
+
+def _rss_bytes() -> int | None:
+    """Return process high-water RSS, never a misleading instantaneous sample."""
+    if sys.platform == "win32":
+        try:
+            import psutil  # type: ignore[import-not-found]
+
+            peak = getattr(psutil.Process().memory_info(), "peak_wset", None)
+            return int(peak) if peak is not None else None
+        except (ImportError, OSError, AttributeError):
+            return None
+    try:
+        import resource
+
+        value = int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
+        # macOS reports bytes; Linux and the BSDs commonly report KiB.
+        return value if sys.platform == "darwin" else value * 1024
+    except (ImportError, OSError, ValueError):
+        return None
+
+
+class AuditMemoryBudgetExceeded(RuntimeError):
+    """Raised when the audit process exceeds its configured RSS budget."""
+
+
+class AuditMemoryBudgetUnavailable(RuntimeError):
+    """Raised when a configured memory budget cannot be measured reliably."""
+
+
+class AuditResourceMonitor:
+    """Collect stage timing, input volume and process-memory observations."""
+
+    def __init__(
+        self,
+        max_memory_bytes: int | None = None,
+        telemetry_path: str | Path | None = None,
+    ) -> None:
+        self._stages: list[dict[str, Any]] = []
+        self.max_memory_bytes = max_memory_bytes
+        self.telemetry_path = Path(telemetry_path) if telemetry_path is not None else None
+
+    def _persist(self) -> None:
+        if self.telemetry_path is None:
+            return
+        self.telemetry_path.parent.mkdir(parents=True, exist_ok=True)
+        AuditCheckpointStore._atomic_write_json(self.telemetry_path, self.to_dict())
+
+    def start(self, name: str, inputs: Iterable[str | Path] = ()) -> dict[str, Any]:
+        paths = sorted({Path(item) for item in inputs}, key=str)
+        stage: dict[str, Any] = {
+            "name": str(name),
+            "status": "running",
+            "input_file_count": len(paths),
+            "input_bytes": sum(path.stat().st_size for path in paths if path.is_file()),
+            "records_processed": None,
+            "progress_records": 0,
+            "process_peak_rss_before_bytes": _rss_bytes(),
+            "_started_at": time.perf_counter(),
+        }
+        self._stages.append(stage)
+        self._persist()
+        return stage
+
+    def finish(
+        self, stage: dict[str, Any], *, records_processed: int | None = None,
+        error: BaseException | None = None,
+    ) -> None:
+        if records_processed is not None:
+            stage["records_processed"] = int(records_processed)
+            stage["progress_records"] = int(records_processed)
+        else:
+            # Preserve the last live counter when a stage is interrupted or
+            # fails before its final record total is known.
+            stage["records_processed"] = int(stage.get("progress_records", 0))
+        stage["status"] = "failed" if error is not None else "completed"
+        if error is not None:
+            stage["error"] = f"{type(error).__name__}: {error}"
+        stage["duration_seconds"] = round(time.perf_counter() - stage.pop("_started_at"), 6)
+        peak_rss = _rss_bytes()
+        stage["process_peak_rss_after_bytes"] = peak_rss
+        stage["process_peak_rss_bytes"] = peak_rss
+        if self.max_memory_bytes is not None and peak_rss is None:
+            stage["status"] = "incomplete"
+            stage["memory_budget_measurement_unavailable"] = True
+            self._persist()
+            raise AuditMemoryBudgetUnavailable(
+                "configured memory budget cannot be enforced because process peak RSS is unavailable"
+            )
+        if self.max_memory_bytes is not None and peak_rss > self.max_memory_bytes:
+            stage["status"] = "incomplete"
+            stage["memory_budget_exceeded"] = True
+            self._persist()
+            raise AuditMemoryBudgetExceeded(
+                f"process peak RSS {peak_rss} bytes exceeds "
+                f"configured budget {self.max_memory_bytes} bytes"
+            )
+        self._persist()
+
+    def progress(self, stage: dict[str, Any], records_processed: int) -> None:
+        """Update a stage record counter without retaining processed records."""
+        if stage.get("status") != "running":
+            raise RuntimeError("cannot update progress for a finished audit stage")
+        previous = int(stage.get("progress_records", 0))
+        current = max(0, int(records_processed))
+        stage["progress_records"] = current
+        if current == 0 or current - previous >= 256:
+            self._persist()
+
+    @contextmanager
+    def measure(
+        self, name: str, inputs: Iterable[str | Path] = (), *,
+        records_processed: int | None = None,
+    ) -> Iterator[dict[str, Any]]:
+        stage = self.start(name, inputs)
+        try:
+            yield stage
+        except BaseException as exc:
+            self.finish(stage, records_processed=records_processed, error=exc)
+            raise
+        else:
+            self.finish(
+                stage,
+                records_processed=stage.get("records_processed", records_processed),
+            )
+
+    def to_dict(self) -> dict[str, Any]:
+        peaks = [
+            stage["process_peak_rss_bytes"]
+            for stage in self._stages
+            if isinstance(stage.get("process_peak_rss_bytes"), int)
+        ]
+        return {
+            "schema_version": 1,
+            "memory_metric": "process_peak_rss_bytes",
+            "memory_budget_bytes": self.max_memory_bytes,
+            "stages": [
+                {
+                    **{key: value for key, value in stage.items() if key != "_started_at"},
+                    **(
+                        {"duration_seconds": round(time.perf_counter() - stage["_started_at"], 6)}
+                        if "_started_at" in stage else {}
+                    ),
+                }
+                for stage in self._stages
+            ],
+            "observed_process_peak_rss_bytes": max(peaks) if peaks else None,
+            "complete": bool(self._stages) and all(
+                stage.get("status") == "completed" for stage in self._stages
+            ),
+        }
+
+
+
+def artifact_checkpoint_inputs(
+    base_path: str | Path, manifest_path: str | Path | None = None
+) -> list[Path]:
+    """Fingerprint a pointer, its manifest, and every referenced immutable part."""
+    base = Path(base_path)
+    manifest = Path(manifest_path) if manifest_path is not None else base.with_name(base.name + ".manifest.json")
+    if not manifest.is_file():
+        inputs = [base] if base.is_file() else []
+        inputs.extend(sorted(base.parent.glob(f"{base.stem}*.part-*"), key=lambda path: str(path)))
+        return inputs or [base]
+    document = json.loads(manifest.read_text(encoding="utf-8"))
+    parts = document.get("parts", [])
+    if not isinstance(parts, list):
+        raise ValueError(f"invalid artifact parts list in {manifest}")
+    inputs = [manifest]
+    if base.is_file():
+        inputs.insert(0, base)
+    part_paths = {base.parent / str(part["path"]) for part in parts}
+    # Include orphaned part files too: adding an unreferenced tail must invalidate
+    # a cached audit so recovery/integrity checks cannot be skipped.
+    part_paths.update(base.parent.glob(f"{base.stem}*.part-*"))
+    inputs.extend(sorted(part_paths, key=lambda path: str(path)))
+    return inputs
+
+
+class AuditCheckpointStore:
+    """Atomically cache JSON stage outputs, bound to exact input file hashes."""
+
+    SCHEMA_VERSION = 1
+
+    def __init__(self, root: str | Path) -> None:
+        self.root = Path(root)
+        self.root.mkdir(parents=True, exist_ok=True)
+
+    def _fingerprints(self, inputs: Iterable[str | Path]) -> list[dict[str, Any]]:
+        result = []
+        for item in sorted({Path(value) for value in inputs}, key=str):
+            if not item.is_file():
+                raise FileNotFoundError(item)
+            result.append({
+                "path": str(item.resolve()),
+                "size_bytes": item.stat().st_size,
+                "sha256": _file_sha256(item),
+            })
+        return result
+
+    def _checkpoint_path(self, stage: str) -> Path:
+        safe_name = "".join(char if char.isalnum() or char in "-_" else "_" for char in stage)
+        if not safe_name:
+            raise ValueError("checkpoint stage name cannot be empty")
+        return self.root / f"{safe_name}.checkpoint.json"
+
+    def save_json(
+        self, stage: str, inputs: Iterable[str | Path], output: dict[str, Any]
+    ) -> Path:
+        fingerprints = self._fingerprints(inputs)
+        output_path = self.root / f"{self._checkpoint_path(stage).stem}.output.json"
+        output_size, output_digest = self._atomic_write_json(output_path, output)
+        checkpoint = {
+            "schema_version": self.SCHEMA_VERSION,
+            "stage": stage,
+            "status": "completed",
+            "inputs": fingerprints,
+            "output_path": output_path.name,
+            "output_size_bytes": output_size,
+            "output_sha256": output_digest,
+        }
+        checkpoint_path = self._checkpoint_path(stage)
+        self._atomic_write(
+            checkpoint_path,
+            (json.dumps(checkpoint, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
+        )
+        return checkpoint_path
+
+    def load_json(
+        self,
+        stage: str,
+        inputs: Iterable[str | Path],
+        *,
+        disk_backed_arrays: dict[tuple[str, ...], Callable[[], Any]] | None = None,
+    ) -> dict[str, Any] | None:
+        checkpoint_path = self._checkpoint_path(stage)
+        if not checkpoint_path.is_file():
+            return None
+        try:
+            checkpoint = json.loads(checkpoint_path.read_text(encoding="utf-8"))
+            if (
+                checkpoint.get("schema_version") != self.SCHEMA_VERSION
+                or checkpoint.get("stage") != stage
+                or checkpoint.get("status") != "completed"
+                or checkpoint.get("inputs") != self._fingerprints(inputs)
+            ):
+                return None
+            output_name = str(checkpoint["output_path"])
+            if Path(output_name).name != output_name:
+                return None
+            output_path = self.root / output_name
+            if (
+                not output_path.is_file()
+                or output_path.stat().st_size != int(checkpoint["output_size_bytes"])
+                or _file_sha256(output_path) != checkpoint["output_sha256"]
+            ):
+                return None
+            if disk_backed_arrays:
+                output = _load_json_streaming(output_path, disk_backed_arrays)
+            else:
+                # json.load avoids a second, full-size Python string created by
+                # Path.read_text() for ordinary checkpoint documents.
+                with output_path.open("r", encoding="utf-8") as stream:
+                    output = json.load(stream)
+            return output if isinstance(output, dict) else None
+        except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
+            return None
+
+    @staticmethod
+    def _atomic_write_json(path: Path, document: dict[str, Any]) -> tuple[int, str]:
+        """Atomically encode a JSON document in chunks without a full-size string."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        descriptor, temporary_name = tempfile.mkstemp(
+            prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
+        )
+        temporary = Path(temporary_name)
+        digest = hashlib.sha256()
+        size_bytes = 0
+        encoder = json.JSONEncoder(ensure_ascii=False, sort_keys=True)
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8", newline="") as stream:
+                for chunk in _iterencode_json_document(document, encoder):
+                    encoded = chunk.encode("utf-8")
+                    stream.write(chunk)
+                    digest.update(encoded)
+                    size_bytes += len(encoded)
+                stream.write("\n")
+                digest.update(b"\n")
+                size_bytes += 1
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, path)
+            return size_bytes, digest.hexdigest()
+        finally:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+    @staticmethod
+    def _atomic_write(path: Path, payload: bytes) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        descriptor, temporary = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+        try:
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(payload)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, path)
+        finally:
+            try:
+                Path(temporary).unlink(missing_ok=True)
+            except OSError:
+                pass

@@ -5,11 +5,100 @@ import hashlib
 import json
 import os
 import re
+import sqlite3
 import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
+
+
+
+
+
+def _sha256_file(path: Path, *, chunk_size: int = 1024 * 1024) -> str:
+    """Hash a file with bounded memory instead of reading its full payload."""
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while chunk := stream.read(chunk_size):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+class _DiskBackedDecisionSequenceValidation:
+    """Keep exact sequence-integrity accounting on disk for large JSONL streams."""
+
+    def __init__(self):
+        self._temporary = tempfile.TemporaryDirectory(prefix="tft-audit-sequences-")
+        self._connection = sqlite3.connect(
+            str(Path(self._temporary.name) / "sequences.sqlite3")
+        )
+        self._connection.execute(
+            "CREATE TABLE sequences (player TEXT NOT NULL, ordinal INTEGER NOT NULL, value INTEGER NOT NULL)"
+        )
+        self._ordinal = 0
+
+    def add(self, record: Any) -> None:
+        if not isinstance(record, dict):
+            return
+        sequence = record.get(
+            "player_decision_sequence",
+            record.get("decision_sequence", record.get("sequence_id")),
+        )
+        if type(sequence) is not int:
+            return
+        player_id = record.get("player_id")
+        player = str(player_id) if type(player_id) is int else "global"
+        self._connection.execute(
+            "INSERT INTO sequences(player, ordinal, value) VALUES (?, ?, ?)",
+            (player, self._ordinal, sequence),
+        )
+        self._ordinal += 1
+
+    def result(self) -> dict[str, Any]:
+        self._connection.commit()
+        rows = self._connection.execute(
+            """
+            SELECT player,
+                   COUNT(*) AS sequence_count,
+                   COUNT(DISTINCT value) AS unique_count,
+                   SUM(CASE WHEN previous_value IS NOT NULL
+                                  AND value < previous_value THEN 1 ELSE 0 END)
+                       AS out_of_order_count
+            FROM (
+                SELECT player, ordinal, value,
+                       LAG(value) OVER (PARTITION BY player ORDER BY ordinal) AS previous_value
+                FROM sequences
+            )
+            GROUP BY player
+            ORDER BY player
+            """
+        ).fetchall()
+        result = {}
+        for player, count, unique_count, out_of_order in rows:
+            gap_count = self._connection.execute(
+                """
+                SELECT COALESCE(SUM(value - previous_value - 1), 0)
+                FROM (
+                    SELECT value,
+                           LAG(value) OVER (ORDER BY value) AS previous_value
+                    FROM (SELECT DISTINCT value FROM sequences WHERE player = ?)
+                )
+                WHERE previous_value IS NOT NULL AND value > previous_value + 1
+                """,
+                (player,),
+            ).fetchone()[0]
+            result[player] = {
+                "sequence_count": int(count),
+                "duplicate_count": int(count - unique_count),
+                "out_of_order_count": int(out_of_order or 0),
+                "gap_count": int(gap_count or 0),
+            }
+        return result
+
+    def close(self) -> None:
+        self._connection.close()
+        self._temporary.cleanup()
 
 
 def _atomic_write(path: Path, payload: bytes) -> None:
@@ -49,6 +138,51 @@ def _sha256(payload: bytes) -> str:
 
 def _manifest_path(base_path: Path) -> Path:
     return base_path.with_name(base_path.name + ".manifest.json")
+
+
+def iter_partitioned_text_lines(
+    base_path: str | Path, *, verify: bool = True
+) -> Iterator[str]:
+    """Yield legacy or partitioned .tft lines without reconstructing the full log."""
+    base = Path(base_path)
+    manifest_path = _manifest_path(base)
+    if not manifest_path.is_file():
+        with base.open("r", encoding="utf-8", newline="") as stream:
+            first_line = stream.readline()
+            if first_line.startswith("TFT PLAYER LOG — PARTITIONED"):
+                raise ValueError(f"Manifesto obrigatório do log .tft ausente: {manifest_path}")
+            if first_line:
+                yield first_line
+            yield from stream
+        return
+
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("format") != "tft_text_partitions" or manifest.get("schema_version") != 1:
+        raise ValueError(f"Manifesto .tft incompatível: {manifest_path}")
+    parts = manifest.get("parts")
+    if not isinstance(parts, list) or not parts:
+        raise ValueError(f"Manifesto .tft sem partes: {manifest_path}")
+
+    expected_records = 0
+    for expected_index, part in enumerate(parts, 1):
+        if int(part.get("index", -1)) != expected_index:
+            raise ValueError("Índice de partes .tft fora de ordem.")
+        path = base.parent / str(part["path"])
+        digest = hashlib.sha256()
+        size = 0
+        with path.open("rb") as stream:
+            for raw_line in stream:
+                size += len(raw_line)
+                digest.update(raw_line)
+                yield raw_line.decode("utf-8")
+        if verify:
+            if size != int(part["size_bytes"]):
+                raise ValueError(f"Tamanho divergente na parte .tft: {path.name}")
+            if digest.hexdigest() != part["sha256"]:
+                raise ValueError(f"SHA-256 divergente na parte .tft: {path.name}")
+        expected_records += int(part.get("record_count", 0))
+    if verify and expected_records != int(manifest.get("record_count", -1)):
+        raise ValueError("Contagem de registros divergente no manifesto .tft.")
 
 
 def read_partitioned_text(base_path: str | Path, *, verify: bool = True) -> str:
@@ -414,6 +548,171 @@ def find_orphaned_json_document_parts(base_path: str | Path) -> list[str]:
     )
 
 
+class DiskBackedJsonEntries:
+    """Replayable JSON entries stored in temporary SQLite, not a Python list."""
+
+    def __init__(self):
+        self._temporary = tempfile.TemporaryDirectory(prefix="tft-player-entries-")
+        self._connection = sqlite3.connect(str(Path(self._temporary.name) / "entries.sqlite3"))
+        self._connection.execute(
+            "CREATE TABLE entries (ordinal INTEGER PRIMARY KEY, player_key TEXT NOT NULL, "
+            "sequence_key INTEGER, step_key INTEGER, payload TEXT NOT NULL)"
+        )
+        self._count = 0
+        self._closed = False
+        self._decision_sorted = False
+
+    @staticmethod
+    def _number(value: Any) -> int:
+        # Sequence and step identifiers are integral in the player-log schema.
+        # REAL silently collapses distinct integers above 2**53 and can reorder
+        # events; keep their exact value in SQLite's signed 64-bit INTEGER.
+        try:
+            return int(value)
+        except (TypeError, ValueError, OverflowError):
+            return 0
+
+    def append(self, entry: Any) -> None:
+        sequence = entry.get("sequence_id", 0) if isinstance(entry, dict) else 0
+        step = entry.get("step", 0) if isinstance(entry, dict) else 0
+        player_value = (
+            entry.get("player")
+            if isinstance(entry, dict) else None
+        )
+        if player_value is None and isinstance(entry, dict):
+            player_value = entry.get("player_id")
+        player = str(player_value)
+        self._connection.execute(
+            "INSERT INTO entries(ordinal, player_key, sequence_key, step_key, payload) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (self._count, str(player), self._number(sequence), self._number(step),
+             json.dumps(entry, ensure_ascii=False, separators=(",", ":"))),
+        )
+        self._count += 1
+
+    def extend(self, entries: Iterable[Any]) -> None:
+        for entry in entries:
+            self.append(entry)
+
+    def replace(self, index: int, entry: Any) -> None:
+        """Replace one stored record without materializing the surrounding sequence."""
+        resolved = int(index)
+        if resolved < 0:
+            resolved += self._count
+        if resolved < 0 or resolved >= self._count:
+            raise IndexError("disk-backed entry index out of range")
+        order = (
+            "player_key, step_key, sequence_key, ordinal"
+            if self._decision_sorted else "ordinal"
+        )
+        row = self._connection.execute(
+            f"SELECT ordinal FROM entries ORDER BY {order} LIMIT 1 OFFSET ?",
+            (resolved,),
+        ).fetchone()
+        if row is None:
+            raise IndexError("disk-backed entry index out of range")
+        ordinal = int(row[0])
+        sequence = entry.get("sequence_id", 0) if isinstance(entry, dict) else 0
+        step = entry.get("step", 0) if isinstance(entry, dict) else 0
+        player_value = entry.get("player") if isinstance(entry, dict) else None
+        if player_value is None and isinstance(entry, dict):
+            player_value = entry.get("player_id")
+        self._connection.execute(
+            "UPDATE entries SET player_key=?, sequence_key=?, step_key=?, payload=? "
+            "WHERE ordinal=?",
+            (
+                str(player_value), self._number(sequence), self._number(step),
+                json.dumps(entry, ensure_ascii=False, separators=(",", ":")), ordinal,
+            ),
+        )
+
+    def truncate(self, length: int) -> None:
+        """Discard appended tail records without materializing the remaining timeline."""
+        resolved = max(0, min(int(length), self._count))
+        self._connection.execute(
+            "DELETE FROM entries WHERE ordinal >= ?", (resolved,)
+        )
+        self._connection.commit()
+        self._count = resolved
+        self._decision_sorted = False
+
+    def __len__(self) -> int:
+        return self._count
+
+    def __iter__(self):
+        order = (
+            "player_key, step_key, sequence_key, ordinal"
+            if self._decision_sorted else "ordinal"
+        )
+        cursor = self._connection.execute(f"SELECT payload FROM entries ORDER BY {order}")
+        for (payload,) in cursor:
+            yield json.loads(payload)
+
+    def __getitem__(self, index: int):
+        if isinstance(index, slice):
+            start, stop, step = index.indices(self._count)
+            if step == 1:
+                order = (
+                    "player_key, step_key, sequence_key, ordinal"
+                    if self._decision_sorted else "ordinal"
+                )
+                cursor = self._connection.execute(
+                    f"SELECT payload FROM entries ORDER BY {order} LIMIT ? OFFSET ?",
+                    (max(0, stop - start), start),
+                )
+                return [json.loads(payload) for (payload,) in cursor]
+            return [self[position] for position in range(start, stop, step)]
+        resolved = int(index)
+        if resolved < 0:
+            resolved += self._count
+        if resolved < 0 or resolved >= self._count:
+            raise IndexError("disk-backed entry index out of range")
+        order = (
+            "player_key, step_key, sequence_key, ordinal"
+            if self._decision_sorted else "ordinal"
+        )
+        row = self._connection.execute(
+            f"SELECT payload FROM entries ORDER BY {order} LIMIT 1 OFFSET ?",
+            (resolved,),
+        ).fetchone()
+        if row is None:
+            raise IndexError("disk-backed entry index out of range")
+        return json.loads(row[0])
+
+    def iter_sorted(self):
+        cursor = self._connection.execute(
+            "SELECT payload FROM entries ORDER BY sequence_key, step_key, ordinal"
+        )
+        for (payload,) in cursor:
+            yield json.loads(payload)
+
+    def sort_decisions(self) -> None:
+        """Switch iteration to the same player/step/sequence ordering as the audit."""
+        self._decision_sorted = True
+
+    def iter_json_items(self):
+        """Expose a streaming array interface to the audit JSON writer."""
+        return iter(self)
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        self._connection.close()
+        self._temporary.cleanup()
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:
+            pass
+
+    def __eq__(self, other: Any) -> bool:
+        if isinstance(other, (list, tuple, DiskBackedJsonEntries)):
+            return list(self) == list(other)
+        return NotImplemented
+
+
 def read_partitioned_json_document(
     base_path: str | Path, *, verify: bool = True
 ) -> dict[str, Any]:
@@ -421,46 +720,67 @@ def read_partitioned_json_document(
     base = Path(base_path)
     manifest_path = _json_document_manifest_path(base)
     if not manifest_path.is_file():
-        document = json.loads(base.read_text(encoding="utf-8-sig"))
-        if not isinstance(document, dict) or not isinstance(document.get("entries"), list):
+        # Legacy single-file player documents must use the same bounded-memory
+        # path as partitioned documents. Only the entries array is spilled to
+        # SQLite; document metadata remains a small in-memory object.
+        try:
+            from viewer.audit_runtime import _load_json_streaming
+        except ImportError:
+            from audit_runtime import _load_json_streaming
+        document = _load_json_streaming(
+            base,
+            {("entries",): DiskBackedJsonEntries},
+            encoding="utf-8-sig",
+        )
+        if not isinstance(document, dict) or not isinstance(
+            document.get("entries"), DiskBackedJsonEntries
+        ):
             raise ValueError(f"Log JSON não reconhecido: {base}")
         return document
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if manifest.get("schema_version") != 1 or manifest.get("format") != "tft_player_json_partitions":
         raise ValueError(f"Manifesto JSON de player incompatível: {manifest_path}")
     metadata = None
-    entries = []
+    entries = DiskBackedJsonEntries()
     total_records = 0
     for expected_index, part in enumerate(manifest.get("parts", []), 1):
         if int(part.get("index", -1)) != expected_index:
             raise ValueError("Índice de partes JSON do player fora de ordem.")
-        payload = (base.parent / part["path"]).read_bytes()
+        part_path = base.parent / part["path"]
         if verify and (
-            len(payload) != int(part["size_bytes"]) or _sha256(payload) != part["sha256"]
+            part_path.stat().st_size != int(part["size_bytes"])
+            or _sha256_file(part_path) != part["sha256"]
         ):
             raise ValueError(f"Integridade inválida na parte JSON do player: {part['path']}")
         part_count = 0
         part_entry_count = 0
-        part_sequences = []
-        for line in payload.splitlines():
-            if not line:
-                continue
-            record = json.loads(line.decode("utf-8"))
-            if record.get("record_type") == "document_metadata":
-                if metadata is not None or expected_index != 1:
-                    raise ValueError("Metadados do log JSON fora da primeira posição.")
-                metadata = record.get("document")
-            elif record.get("record_type") == "entry":
-                entry = record.get("entry")
-                entries.append(entry)
-                part_entry_count += 1
-                sequence = entry.get("decision_sequence", entry.get("sequence_id")) if isinstance(entry, dict) else None
-                if sequence is not None:
-                    part_sequences.append(sequence)
-            else:
-                raise ValueError("Registro desconhecido no log JSON particionado.")
-            part_count += 1
-            total_records += 1
+        first_sequence = None
+        last_sequence = None
+        with part_path.open("rb") as stream:
+            for line in stream:
+                if not line.strip():
+                    continue
+                record = json.loads(line.decode("utf-8"))
+                if record.get("record_type") == "document_metadata":
+                    if metadata is not None or expected_index != 1:
+                        raise ValueError("Metadados do log JSON fora da primeira posição.")
+                    metadata = record.get("document")
+                elif record.get("record_type") == "entry":
+                    entry = record.get("entry")
+                    entries.append(entry)
+                    part_entry_count += 1
+                    sequence = (
+                        entry.get("decision_sequence", entry.get("sequence_id"))
+                        if isinstance(entry, dict) else None
+                    )
+                    if sequence is not None:
+                        if first_sequence is None:
+                            first_sequence = sequence
+                        last_sequence = sequence
+                else:
+                    raise ValueError("Registro desconhecido no log JSON particionado.")
+                part_count += 1
+                total_records += 1
         if verify and (
             part_count != int(part.get("record_count", -1))
             or (
@@ -469,11 +789,11 @@ def read_partitioned_json_document(
             )
             or (
                 "first_sequence" in part
-                and part.get("first_sequence") != (part_sequences[0] if part_sequences else None)
+                and part.get("first_sequence") != first_sequence
             )
             or (
                 "last_sequence" in part
-                and part.get("last_sequence") != (part_sequences[-1] if part_sequences else None)
+                and part.get("last_sequence") != last_sequence
             )
         ):
             raise ValueError(f"Contagem/intervalo divergente na parte JSON do player: {part['path']}")
@@ -490,34 +810,14 @@ def read_partitioned_json_document(
 
 
 def _decision_sequence_validation(records: Iterable[dict[str, Any]]) -> dict[str, Any]:
-    """Validate per-player decision order without treating shared engine sequence as duplicates."""
-    sequences: dict[str, list[int]] = {}
-    for record in records:
-        if not isinstance(record, dict):
-            continue
-        player_id = record.get("player_id")
-        player_sequence = record.get(
-            "player_decision_sequence",
-            record.get("decision_sequence", record.get("sequence_id")),
-        )
-        if type(player_sequence) is not int:
-            continue
-        key = str(player_id) if type(player_id) is int else "global"
-        sequences.setdefault(key, []).append(player_sequence)
-    result = {}
-    for player, values in sequences.items():
-        unique = sorted(set(values))
-        result[player] = {
-            "sequence_count": len(values),
-            "duplicate_count": len(values) - len(unique),
-            "out_of_order_count": sum(
-                right < left for left, right in zip(values, values[1:])
-            ),
-            "gap_count": sum(
-                max(0, right - left - 1) for left, right in zip(unique, unique[1:])
-            ),
-        }
-    return result
+    """Validate sequence integrity on disk; memory use is independent of record count."""
+    validator = _DiskBackedDecisionSequenceValidation()
+    try:
+        for record in records:
+            validator.add(record)
+        return validator.result()
+    finally:
+        validator.close()
 
 
 class PartitionedJsonlWriter:
@@ -538,7 +838,9 @@ class PartitionedJsonlWriter:
         self.metadata = metadata or {}
         self.manifest_path = self.base_path.with_name(self.base_path.stem + ".manifest.json")
         self.parts: list[dict[str, Any]] = []
-        self._sequence_values_by_player: dict[str, list[int]] = {}
+        # Keep sequence integrity state in a temporary SQLite database instead
+        # of retaining every sequence value in Python lists while writing.
+        self._sequence_validator = _DiskBackedDecisionSequenceValidation()
         self._closed = False
         self._open_part()
         self._write_manifest()
@@ -596,9 +898,7 @@ class PartitionedJsonlWriter:
             if part["first_sequence"] is None:
                 part["first_sequence"] = sequence
             part["last_sequence"] = sequence
-            player_id = record.get("player_id")
-            key = str(player_id) if type(player_id) is int else "global"
-            self._sequence_values_by_player.setdefault(key, []).append(sequence)
+        self._sequence_validator.add(record)
         part["oversized_record"] = len(line) > self.max_bytes
         self._write_manifest()
 
@@ -613,15 +913,7 @@ class PartitionedJsonlWriter:
             "size_bytes": sum(part["size_bytes"] for part in self.parts),
             "metadata": self.metadata,
             "complete": self._closed,
-            "sequence_validation": _decision_sequence_validation(
-                [
-                    {"player_id": int(player), "player_decision_sequence": sequence}
-                    if player != "global"
-                    else {"player_decision_sequence": sequence}
-                    for player, values in self._sequence_values_by_player.items()
-                    for sequence in values
-                ]
-            ),
+            "sequence_validation": self._sequence_validator.result(),
             "parts": self.parts,
         }
         _atomic_write(
@@ -633,7 +925,10 @@ class PartitionedJsonlWriter:
         if self._closed:
             return
         self._closed = True
-        self._write_manifest()
+        try:
+            self._write_manifest()
+        finally:
+            self._sequence_validator.close()
 
 
 
@@ -661,17 +956,21 @@ def read_last_partitioned_jsonl_record(
         raise ValueError(f"Manifesto JSONL incompatível: {manifest_file}")
     for part in reversed(manifest.get("parts", [])):
         path = manifest_file.parent / str(part["path"])
-        payload = path.read_bytes()
         if verify and (
-            len(payload) != int(part["size_bytes"]) or _sha256(payload) != part["sha256"]
+            path.stat().st_size != int(part["size_bytes"])
+            or _sha256_file(path) != part["sha256"]
         ):
             raise ValueError(f"Integridade inválida na parte JSONL: {part['path']}")
-        for line in reversed(payload.splitlines()):
-            if not line:
-                continue
-            record = json.loads(line.decode("utf-8"))
-            if player_id is None or int(record.get("player_id", -1)) == int(player_id):
-                return record
+        latest = None
+        with path.open("rb") as stream:
+            for line in stream:
+                if not line.strip():
+                    continue
+                record = json.loads(line.decode("utf-8"))
+                if player_id is None or int(record.get("player_id", -1)) == int(player_id):
+                    latest = record
+        if latest is not None:
+            return latest
     return None
 
 
@@ -682,39 +981,37 @@ def iter_partitioned_jsonl(manifest_path: str | Path, *, verify: bool = True):
     if manifest.get("schema_version") != 1 or manifest.get("format") != "partitioned_jsonl":
         raise ValueError(f"Manifesto JSONL incompatível: {manifest_file}")
     total = 0
-    sequence_records = []
-    for expected_index, part in enumerate(manifest.get("parts", []), 1):
-        if int(part.get("index", -1)) != expected_index:
-            raise ValueError("Índice de partes JSONL fora de ordem.")
-        payload = (manifest_file.parent / part["path"]).read_bytes()
-        if verify and (
-            len(payload) != int(part["size_bytes"]) or _sha256(payload) != part["sha256"]
-        ):
-            raise ValueError(f"Integridade inválida na parte JSONL: {part['path']}")
-        part_count = 0
-        for line in payload.splitlines():
-            if line:
-                record = json.loads(line.decode("utf-8"))
-                if isinstance(record, dict):
-                    sequence = record.get("player_decision_sequence")
-                    if sequence is None:
-                        sequence = record.get("decision_sequence", record.get("sequence_id"))
-                    if type(sequence) is int:
-                        sequence_records.append({
-                            "player_id": record.get("player_id"),
-                            "player_decision_sequence": sequence,
-                        })
-                yield record
-                part_count += 1
-                total += 1
-        if verify and part_count != int(part.get("record_count", -1)):
-            raise ValueError(f"Contagem de registros divergente na parte: {part['path']}")
-    if verify and total != int(manifest.get("record_count", -1)):
-        raise ValueError("Contagem de registros JSONL divergente.")
-    if verify and "sequence_validation" in manifest:
-        actual_sequence_validation = _decision_sequence_validation(sequence_records)
-        if actual_sequence_validation != manifest["sequence_validation"]:
-            raise ValueError("Validação de sequência divergente no manifesto JSONL.")
+    sequence_validation = _DiskBackedDecisionSequenceValidation()
+    try:
+        for expected_index, part in enumerate(manifest.get("parts", []), 1):
+            if int(part.get("index", -1)) != expected_index:
+                raise ValueError("Índice de partes JSONL fora de ordem.")
+            part_path = manifest_file.parent / part["path"]
+            if verify and (
+                part_path.stat().st_size != int(part["size_bytes"])
+                or _sha256_file(part_path) != part["sha256"]
+            ):
+                raise ValueError(f"Integridade inválida na parte JSONL: {part['path']}")
+            part_count = 0
+            with part_path.open("rb") as stream:
+                for line in stream:
+                    if not line.strip():
+                        continue
+                    record = json.loads(line.decode("utf-8"))
+                    sequence_validation.add(record)
+                    yield record
+                    part_count += 1
+                    total += 1
+            if verify and part_count != int(part.get("record_count", -1)):
+                raise ValueError(f"Contagem de registros divergente na parte: {part['path']}")
+        if verify and total != int(manifest.get("record_count", -1)):
+            raise ValueError("Contagem de registros JSONL divergente.")
+        if verify and "sequence_validation" in manifest:
+            actual_sequence_validation = sequence_validation.result()
+            if actual_sequence_validation != manifest["sequence_validation"]:
+                raise ValueError("Validação de sequência divergente no manifesto JSONL.")
+    finally:
+        sequence_validation.close()
 
 
 
@@ -961,37 +1258,58 @@ def finalize_partitioned_raw_jsonl(base_path: str | Path, *, max_bytes: int = 2 
     return manifest
 
 
-def read_partitioned_raw_jsonl(base_path: str | Path, *, verify: bool = True) -> bytes:
-    """Reconstruct raw JSONL bytes from verified parts or read a legacy stream."""
+def iter_partitioned_raw_jsonl_lines(
+    base_path: str | Path, *, verify: bool = True
+):
+    """Yield raw JSONL lines from legacy or partitioned artifacts with bounded memory."""
     base = Path(base_path)
     manifest_path = base.with_name(base.name + ".manifest.json")
     if not manifest_path.is_file():
-        raw = base.read_bytes()
-        try:
-            pointer = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            pointer = {}
-        if pointer.get("log_format") == "tft_raw_jsonl_partitioned":
-            raise ValueError(f"Manifesto JSONL bruto ausente: {manifest_path}")
-        return raw
+        with base.open("rb") as stream:
+            prefix = stream.read(64 * 1024)
+            try:
+                pointer = json.loads(prefix.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                pointer = {}
+            if pointer.get("log_format") == "tft_raw_jsonl_partitioned":
+                raise ValueError(f"Manifesto JSONL bruto ausente: {manifest_path}")
+            stream.seek(0)
+            yield from stream
+        return
+
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if manifest.get("schema_version") != 1 or manifest.get("format") != "partitioned_jsonl_raw":
         raise ValueError(f"Manifesto JSONL bruto incompatível: {manifest_path}")
-    payloads, total = [], 0
+    total_records = 0
+    source_digest = hashlib.sha256()
     for expected, part in enumerate(manifest.get("parts", []), 1):
         if int(part.get("index", -1)) != expected:
             raise ValueError("Índice de partes JSONL bruto fora de ordem.")
-        payload = (base.parent / str(part["path"])).read_bytes()
-        if verify and (len(payload) != int(part["size_bytes"]) or _sha256(payload) != part["sha256"]):
+        part_path = base.parent / str(part["path"])
+        if verify and (
+            part_path.stat().st_size != int(part["size_bytes"])
+            or _sha256_file(part_path) != part["sha256"]
+        ):
             raise ValueError(f"Integridade inválida na parte JSONL bruta: {part['path']}")
-        if verify and len(payload.splitlines()) != int(part["record_count"]):
+        part_records = 0
+        with part_path.open("rb") as stream:
+            for line in stream:
+                source_digest.update(line)
+                part_records += 1
+                total_records += 1
+                yield line
+        if verify and part_records != int(part["record_count"]):
             raise ValueError(f"Contagem divergente na parte JSONL bruta: {part['path']}")
-        payloads.append(payload)
-        total += len(payload.splitlines())
-    result = b"".join(payloads)
-    if verify and (total != int(manifest.get("record_count", -1)) or _sha256(result) != manifest.get("source_sha256")):
+    if verify and (
+        total_records != int(manifest.get("record_count", -1))
+        or source_digest.hexdigest() != manifest.get("source_sha256")
+    ):
         raise ValueError("Round-trip divergente no manifesto JSONL bruto.")
-    return result
+
+
+def read_partitioned_raw_jsonl(base_path: str | Path, *, verify: bool = True) -> bytes:
+    """Compatibility wrapper; streaming consumers should use iter_partitioned_raw_jsonl_lines."""
+    return b"".join(iter_partitioned_raw_jsonl_lines(base_path, verify=verify))
 
 
 def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
@@ -1072,16 +1390,18 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
                 "parts": indexed_parts,
             })
         elif base.is_file():
-            payload = base.read_bytes()
-            if payload.startswith(b"TFT PLAYER LOG"):
+            with base.open("rb") as stream:
+                prefix = stream.read(64 * 1024)
+            if prefix.startswith(b"TFT PLAYER LOG"):
                 raise ValueError(f"Manifesto .tft ausente para {base.name}")
             try:
-                pointer = json.loads(payload.decode("utf-8"))
+                pointer = json.loads(prefix.decode("utf-8"))
             except (UnicodeDecodeError, json.JSONDecodeError):
                 pointer = {}
             if pointer.get("log_format") == "tft_player_log_partitioned":
                 raise ValueError(f"Manifesto JSON ausente para {base.name}")
-            size_bytes = len(payload)
+            size_bytes = base.stat().st_size
+            digest = _sha256_file(base)
             total_bytes += size_bytes
             total_parts += 1
             artifacts.append({
@@ -1092,12 +1412,12 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
                 "record_count": None,
                 "part_count": 1,
                 "size_bytes": size_bytes,
-                "sha256": _sha256(payload),
+                "sha256": digest,
                 "parts": [{
                     "index": 1,
                     "path": base.name,
                     "size_bytes": size_bytes,
-                    "sha256": _sha256(payload),
+                    "sha256": digest,
                     "record_count": None,
                 }],
             })
@@ -1127,8 +1447,8 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
         nonlocal total_bytes, total_records, total_parts
         if not base.is_file():
             return
-        payload = base.read_bytes()
-        size_bytes = len(payload)
+        size_bytes = base.stat().st_size
+        digest = _sha256_file(base)
         total_bytes += size_bytes
         total_records += record_count
         total_parts += 1
@@ -1140,12 +1460,12 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
             "record_count": record_count,
             "part_count": 1,
             "size_bytes": size_bytes,
-            "sha256": _sha256(payload),
+            "sha256": digest,
             "parts": [{
                 "index": 1,
                 "path": base.name,
                 "size_bytes": size_bytes,
-                "sha256": _sha256(payload),
+                "sha256": digest,
                 "record_count": record_count,
             }],
         })
@@ -1163,7 +1483,9 @@ def write_session_artifact_manifest(session_dir: str | Path) -> dict[str, Any]:
                 orphaned.append({"artifact": sidecar.name, "path": orphan})
         elif sidecar.is_file():
             try:
-                sidecar_pointer = json.loads(sidecar.read_text(encoding="utf-8"))
+                with sidecar.open("rb") as stream:
+                    sidecar_prefix = stream.read(64 * 1024)
+                sidecar_pointer = json.loads(sidecar_prefix.decode("utf-8"))
             except (OSError, UnicodeDecodeError, json.JSONDecodeError):
                 sidecar_pointer = {}
             if sidecar_pointer.get("log_format") == "tft_raw_jsonl_partitioned":

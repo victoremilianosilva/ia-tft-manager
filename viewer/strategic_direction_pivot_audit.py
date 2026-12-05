@@ -11,34 +11,42 @@ import json
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from viewer.partitioned_artifacts import read_partitioned_raw_jsonl
-from typing import Any
+from viewer.partitioned_artifacts import iter_partitioned_raw_jsonl_lines
+from typing import Any, Iterable, Iterator
+
+
+def iter_direction_pivot_jsonl(
+    path: str | Path, errors: list[str] | None = None
+) -> Iterator[dict[str, Any]]:
+    """Yield validated strategic pivot records without materializing the source file."""
+    collected_errors = errors if errors is not None else []
+    try:
+        lines = iter_partitioned_raw_jsonl_lines(path)
+        for line_number, raw_line in enumerate(lines, 1):
+            if not raw_line.strip():
+                continue
+            try:
+                value = json.loads(raw_line.decode("utf-8-sig" if line_number == 1 else "utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                message = exc.msg if isinstance(exc, json.JSONDecodeError) else str(exc)
+                collected_errors.append(f"Linha {line_number}: JSON inválido ({message}).")
+                continue
+            if not isinstance(value, dict):
+                collected_errors.append(f"Linha {line_number}: registro precisa ser um objeto JSON.")
+                continue
+            if not isinstance(value.get("phase"), str):
+                collected_errors.append(f"Linha {line_number}: campo 'phase' ausente; registro ignorado.")
+                continue
+            yield value
+    except OSError as exc:
+        collected_errors.append(f"Não foi possível ler {path}: {exc}")
 
 
 def load_direction_pivot_jsonl(path: str | Path) -> tuple[list[dict[str, Any]], list[str]]:
-    records: list[dict[str, Any]] = []
+    """Compatibility wrapper; prefer iter_direction_pivot_jsonl for streaming consumers."""
     errors: list[str] = []
-    try:
-        source = read_partitioned_raw_jsonl(path).decode("utf-8-sig")
-    except OSError as exc:
-        return [], [f"Não foi possível ler {path}: {exc}"]
-    for line_number, line in enumerate(source.splitlines(), 1):
-        if not line.strip():
-            continue
-        try:
-            value = json.loads(line)
-        except json.JSONDecodeError as exc:
-            errors.append(f"Linha {line_number}: JSON inválido ({exc.msg}).")
-            continue
-        if not isinstance(value, dict):
-            errors.append(f"Linha {line_number}: registro precisa ser um objeto JSON.")
-            continue
-        if not isinstance(value.get("phase"), str):
-            errors.append(f"Linha {line_number}: campo 'phase' ausente; registro ignorado.")
-            continue
-        records.append(value)
+    records = list(iter_direction_pivot_jsonl(path, errors))
     return records, errors
-
 
 def _identity(value: Any) -> str | None:
     if isinstance(value, dict):
@@ -55,7 +63,7 @@ def _version(value: Any) -> int | None:
         return None
 
 
-def audit_direction_pivot_records(records: list[dict[str, Any]], errors: list[str] | None = None) -> dict[str, Any]:
+def audit_direction_pivot_records(records: Iterable[dict[str, Any]], errors: list[str] | None = None) -> dict[str, Any]:
     phase_counts: Counter[str] = Counter()
     pivot_counts: Counter[str] = Counter()
     carry_gate_counts: Counter[str] = Counter()
@@ -69,10 +77,13 @@ def audit_direction_pivot_records(records: list[dict[str, Any]], errors: list[st
     })
     conflicts: list[dict[str, Any]] = []
     transitions: list[dict[str, Any]] = []
-    sequence_by_player: dict[str, list[int]] = defaultdict(list)
-    sequence_values: list[int] = []
+    sequence_counts: dict[str, Counter[int]] = defaultdict(Counter)
+    sequence_last: dict[str, int] = {}
+    out_of_order: Counter[str] = Counter()
+    record_count = 0
 
     for record in records:
+        record_count += 1
         player = str(record.get("player_id", "unknown"))
         round_id = record.get("round")
         phase = str(record.get("phase") or "UNKNOWN").upper()
@@ -84,8 +95,11 @@ def audit_direction_pivot_records(records: list[dict[str, Any]], errors: list[st
             item["rounds"].add(str(round_id))
         sequence = record.get("sequence")
         if isinstance(sequence, int):
-            sequence_by_player[player].append(sequence)
-            sequence_values.append(sequence)
+            sequence_counts[player][sequence] += 1
+            previous_sequence = sequence_last.get(player)
+            if previous_sequence is not None and sequence < previous_sequence:
+                out_of_order[player] += 1
+            sequence_last[player] = sequence
 
         active = record.get("active_composition")
         direction = record.get("direction_anchor")
@@ -231,12 +245,11 @@ def audit_direction_pivot_records(records: list[dict[str, Any]], errors: list[st
                          {"pivot_candidate": pivot})
 
     duplicate_sequences = {
-        player: sorted(value for value, count in Counter(values).items() if count > 1)
-        for player, values in sequence_by_player.items()
+        player: sorted(value for value, count in counts.items() if count > 1)
+        for player, counts in sequence_counts.items()
     }
-    out_of_order = {
-        player: sum(1 for left, right in zip(values, values[1:]) if right < left)
-        for player, values in sequence_by_player.items()
+    out_of_order_by_player = {
+        player: out_of_order.get(player, 0) for player in sequence_counts
     }
     normalized_players = {}
     for player, value in per_player.items():
@@ -253,7 +266,7 @@ def audit_direction_pivot_records(records: list[dict[str, Any]], errors: list[st
             "confirmed_transitions": value["confirmed_transitions"],
         }
     return {
-        "record_count": len(records),
+        "record_count": record_count,
         "parse_errors": list(errors or []),
         "phase_counts": dict(phase_counts),
         "pivot_status_counts": dict(pivot_counts),
@@ -264,8 +277,8 @@ def audit_direction_pivot_records(records: list[dict[str, Any]], errors: list[st
         "conflicts": conflicts,
         "confirmed_transitions": transitions,
         "duplicate_sequences": duplicate_sequences,
-        "out_of_order_sequences": out_of_order,
-        "data_status": "AVAILABLE" if records else "NO_STRATEGIC_CYCLE_RECORDS",
+        "out_of_order_sequences": out_of_order_by_player,
+        "data_status": "AVAILABLE" if record_count else "NO_STRATEGIC_CYCLE_RECORDS",
         "interpretation": (
             "Auditoria observacional read-only. Ausência de campo é dado indisponível, "
             "não reprovação estratégica. Contagens repetidas são snapshots, não revisões independentes."

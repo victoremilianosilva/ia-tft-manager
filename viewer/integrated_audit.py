@@ -3,9 +3,24 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from datetime import datetime
-from typing import Any
+from typing import Any, Iterable
+import hashlib
 import json
+import os
 import re
+import shutil
+import sqlite3
+import tempfile
+import uuid
+from pathlib import Path
+
+
+def _new_disk_backed_records():
+    try:
+        from viewer.partitioned_artifacts import DiskBackedJsonEntries
+    except ImportError:
+        from partitioned_artifacts import DiskBackedJsonEntries
+    return DiskBackedJsonEntries()
 
 
 INDEX_SCHEMA_VERSION = 1
@@ -82,6 +97,385 @@ def classify_semantic_pair(ppo_normalized: dict, evaluator_normalized: dict) -> 
         return "partial_compatibility"
     return "direct_match"
 
+
+
+class _DiskBackedAuditGroups:
+    """Bound the in-memory correlation groups to a small LRU cache.
+
+    Group payloads are serialized to a temporary SQLite database. Iteration
+    loads one group at a time and persists mutations when the iterator resumes,
+    preserving the public dictionary-like behavior used by the audit builder.
+    """
+
+    def __init__(
+        self,
+        cache_size: int = 64,
+        database_path: str | Path | None = None,
+        *,
+        delete_database_on_close: bool = False,
+    ) -> None:
+        from collections import OrderedDict
+        import tempfile
+        from pathlib import Path
+
+        self._temporary = None
+        if database_path is None:
+            self._temporary = tempfile.TemporaryDirectory(prefix="tft-integrated-groups-")
+            resolved_database = Path(self._temporary.name) / "groups.sqlite3"
+        else:
+            resolved_database = Path(database_path)
+            resolved_database.parent.mkdir(parents=True, exist_ok=True)
+        self._database_path = resolved_database
+        self._delete_database_on_close = bool(delete_database_on_close)
+        self._connection = sqlite3.connect(str(resolved_database))
+        self._connection.execute("PRAGMA temp_store=FILE")
+        self._connection.execute(
+            "CREATE TABLE IF NOT EXISTS groups (group_key TEXT PRIMARY KEY, player_id INTEGER NOT NULL, "
+            "round_number INTEGER NOT NULL, payload TEXT NOT NULL) WITHOUT ROWID"
+        )
+        self._cache = OrderedDict()
+        self._cache_size = max(1, int(cache_size))
+
+    @staticmethod
+    def _encode_key(key: tuple) -> str:
+        return json.dumps(list(key), ensure_ascii=False, separators=(",", ":"))
+
+    def _flush(self, key: str, value: dict) -> None:
+        decoded = json.loads(key)
+        self._connection.execute(
+            "INSERT INTO groups(group_key, player_id, round_number, payload) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(group_key) DO UPDATE SET payload=excluded.payload",
+            (key, int(decoded[1]), int(decoded[2]),
+             json.dumps(value, ensure_ascii=False, separators=(",", ":"), default=str)),
+        )
+
+    def _flush_all(self) -> None:
+        for key, value in self._cache.items():
+            self._flush(key, value)
+        self._connection.commit()
+        self._cache.clear()
+
+    def setdefault(self, key: tuple, default: dict) -> dict:
+        encoded = self._encode_key(key)
+        if encoded in self._cache:
+            self._cache.move_to_end(encoded)
+            return self._cache[encoded]
+        row = self._connection.execute(
+            "SELECT payload FROM groups WHERE group_key=?", (encoded,)
+        ).fetchone()
+        value = json.loads(row[0]) if row else default
+        self._cache[encoded] = value
+        if len(self._cache) > self._cache_size:
+            evicted_key, evicted_value = self._cache.popitem(last=False)
+            self._flush(evicted_key, evicted_value)
+        return value
+
+    def values(self):
+        self._flush_all()
+        last_key = ""
+        while True:
+            row = self._connection.execute(
+                "SELECT group_key, payload FROM groups WHERE group_key > ? "
+                "ORDER BY group_key LIMIT 1", (last_key,)
+            ).fetchone()
+            if row is None:
+                break
+            key, payload = row
+            value = json.loads(payload)
+            yield value
+            self._flush(key, value)
+            last_key = key
+        self._connection.commit()
+
+    def append(self, record):
+        """Append one serialized group when restoring a streamed checkpoint."""
+        if not isinstance(record, dict):
+            return
+        key = (
+            record.get("match_id"),
+            record.get("player_id"),
+            record.get("round"),
+        )
+        if key[1] is None or key[2] is None:
+            return
+        self.setdefault(key, record)
+
+    def items(self):
+        self._flush_all()
+        last_key = ""
+        while True:
+            row = self._connection.execute(
+                "SELECT group_key, payload FROM groups WHERE group_key > ? "
+                "ORDER BY group_key LIMIT 1", (last_key,)
+            ).fetchone()
+            if row is None:
+                break
+            key, payload = row
+            value = json.loads(payload)
+            yield tuple(json.loads(key)), value
+            self._flush(key, value)
+            last_key = key
+        self._connection.commit()
+
+    @classmethod
+    def from_records(cls, records):
+        """Restore checkpointed group records into a bounded SQLite-backed store."""
+        store = cls()
+        for record in records or ():
+            if not isinstance(record, dict):
+                continue
+            key = (
+                record.get("match_id"),
+                record.get("player_id"),
+                record.get("round"),
+            )
+            if key[1] is None or key[2] is None:
+                continue
+            store.setdefault(key, record)
+        store._flush_all()
+        return store
+
+    def sorted_values(self):
+        """Iterate finalized groups in player/round order without building a list."""
+        self._flush_all()
+        last_player = -1
+        last_round = -1
+        last_key = ""
+        while True:
+            row = self._connection.execute(
+                "SELECT group_key, player_id, round_number, payload FROM groups "
+                "WHERE (player_id, round_number, group_key) > (?, ?, ?) "
+                "ORDER BY player_id, round_number, group_key LIMIT 1",
+                (last_player, last_round, last_key),
+            ).fetchone()
+            if row is None:
+                break
+            key, player_id, round_number, payload = row
+            value = json.loads(payload)
+            yield value
+            self._flush(key, value)
+            last_player, last_round, last_key = int(player_id), int(round_number), key
+        self._connection.commit()
+
+    def __iter__(self):
+        return self.sorted_values()
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            return list(self)[index]
+        resolved = int(index)
+        count = len(self)
+        if resolved < 0:
+            resolved += count
+        if resolved < 0 or resolved >= count:
+            raise IndexError("integrated audit group index out of range")
+        row = self._connection.execute(
+            "SELECT payload FROM groups ORDER BY player_id, round_number, group_key "
+            "LIMIT 1 OFFSET ?", (resolved,),
+        ).fetchone()
+        if row is None:
+            raise IndexError("integrated audit group index out of range")
+        return json.loads(row[0])
+
+    def iter_json_items(self):
+        return self.sorted_values()
+
+    def __len__(self) -> int:
+        self._flush_all()
+        return int(self._connection.execute("SELECT COUNT(*) FROM groups").fetchone()[0])
+
+    def __eq__(self, other):
+        if isinstance(other, (list, tuple, _DiskBackedAuditGroups)):
+            return list(self) == list(other)
+        return NotImplemented
+
+    def close(self) -> None:
+        connection = getattr(self, "_connection", None)
+        if connection is not None:
+            connection.close()
+            self._connection = None
+        if getattr(self, "_delete_database_on_close", False):
+            database_path = getattr(self, "_database_path", None)
+            if database_path is not None:
+                for suffix in ("", "-wal", "-shm"):
+                    Path(str(database_path) + suffix).unlink(missing_ok=True)
+        temporary = getattr(self, "_temporary", None)
+        if temporary is not None:
+            temporary.cleanup()
+            self._temporary = None
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:
+            pass
+
+
+class _IntegratedCorrelationCheckpoint:
+    """Persist phase-boundary snapshots so an interrupted correlation can resume safely."""
+
+    SCHEMA_VERSION = 1
+
+    def __init__(self, root: str | Path, inputs: Iterable[str | Path]):
+        self.root = Path(root)
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.inputs = self._fingerprints(inputs)
+        self.manifest_path = self.root / "integrated-correlation.checkpoint.json"
+        self.work_groups_path = self.root / "integrated-correlation.work.groups.sqlite3"
+        self.work_sequences_path = self.root / "integrated-correlation.work.sequences.sqlite3"
+
+    @staticmethod
+    def _digest(path: Path) -> str:
+        digest = hashlib.sha256()
+        with path.open("rb") as stream:
+            while chunk := stream.read(1024 * 1024):
+                digest.update(chunk)
+        return digest.hexdigest()
+
+    @classmethod
+    def _fingerprints(cls, inputs: Iterable[str | Path]) -> list[dict[str, Any]]:
+        fingerprints = []
+        for path in sorted((Path(item) for item in inputs), key=lambda item: str(item)):
+            if not path.is_file():
+                raise FileNotFoundError(path)
+            fingerprints.append({
+                "path": str(path.resolve()),
+                "size_bytes": path.stat().st_size,
+                "sha256": cls._digest(path),
+            })
+        return fingerprints
+
+    def _atomic_json(self, path: Path, document: dict[str, Any]) -> None:
+        descriptor, temporary_name = tempfile.mkstemp(
+            prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
+        )
+        temporary = Path(temporary_name)
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+                json.dump(document, stream, ensure_ascii=False, sort_keys=True)
+                stream.write("\n")
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+    def restore(self) -> dict[str, Any] | None:
+        if not self.manifest_path.is_file():
+            return None
+        try:
+            manifest = json.loads(self.manifest_path.read_text(encoding="utf-8"))
+            if (
+                manifest.get("schema_version") != self.SCHEMA_VERSION
+                or manifest.get("inputs") != self.inputs
+                or manifest.get("status") != "completed"
+                or manifest.get("phase_next") not in {"composition", "outcome", "finalize"}
+            ):
+                return None
+            snapshots = {}
+            for key in ("groups", "sequences", "state"):
+                item = manifest[key]
+                name = str(item["path"])
+                if Path(name).name != name:
+                    return None
+                path = self.root / name
+                if (
+                    not path.is_file()
+                    or path.stat().st_size != int(item["size_bytes"])
+                    or self._digest(path) != item["sha256"]
+                ):
+                    return None
+                snapshots[key] = path
+            for path, required_tables in (
+                (snapshots["groups"], {"groups"}),
+                (snapshots["sequences"], {"global_sequences", "seen_payloads"}),
+            ):
+                with sqlite3.connect(str(path)) as connection:
+                    integrity = connection.execute("PRAGMA quick_check").fetchone()
+                    tables = {
+                        row[0] for row in connection.execute(
+                            "SELECT name FROM sqlite_master WHERE type='table'"
+                        )
+                    }
+                if not integrity or integrity[0] != "ok" or not required_tables.issubset(tables):
+                    return None
+            for path in (self.work_groups_path, self.work_sequences_path):
+                for suffix in ("-wal", "-shm"):
+                    Path(str(path) + suffix).unlink(missing_ok=True)
+            shutil.copyfile(snapshots["groups"], self.work_groups_path)
+            shutil.copyfile(snapshots["sequences"], self.work_sequences_path)
+            state = json.loads(snapshots["state"].read_text(encoding="utf-8"))
+            if not isinstance(state, dict):
+                return None
+            state["phase_next"] = manifest["phase_next"]
+            return state
+        except (
+            OSError, ValueError, KeyError, TypeError,
+            json.JSONDecodeError, sqlite3.DatabaseError,
+        ):
+            return None
+
+    def save(
+        self,
+        groups_connection: sqlite3.Connection,
+        sequence_connection: sqlite3.Connection,
+        state: dict[str, Any],
+        *,
+        phase_next: str,
+    ) -> None:
+        if self._fingerprints_from_paths() != self.inputs:
+            raise RuntimeError("integrated audit inputs changed during correlation")
+        generation = uuid.uuid4().hex
+        files = {
+            "groups": self.root / f"integrated-correlation-{generation}.groups.sqlite3",
+            "sequences": self.root / f"integrated-correlation-{generation}.sequences.sqlite3",
+            "state": self.root / f"integrated-correlation-{generation}.state.json",
+        }
+        temporary_files = {
+            key: path.with_name(f".{path.name}.tmp") for key, path in files.items()
+        }
+        try:
+            for key, connection in (
+                ("groups", groups_connection), ("sequences", sequence_connection)
+            ):
+                with sqlite3.connect(str(temporary_files[key])) as destination:
+                    connection.commit()
+                    connection.backup(destination)
+            self._atomic_json(temporary_files["state"], state)
+            for key in ("groups", "sequences", "state"):
+                os.replace(temporary_files[key], files[key])
+            manifest = {
+                "schema_version": self.SCHEMA_VERSION,
+                "status": "completed",
+                "phase_next": phase_next,
+                "inputs": self.inputs,
+                **{
+                    key: {
+                        "path": path.name,
+                        "size_bytes": path.stat().st_size,
+                        "sha256": self._digest(path),
+                    }
+                    for key, path in files.items()
+                },
+            }
+            previous = None
+            if self.manifest_path.is_file():
+                try:
+                    previous = json.loads(self.manifest_path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    previous = None
+            self._atomic_json(self.manifest_path, manifest)
+            if isinstance(previous, dict):
+                for key in ("groups", "sequences", "state"):
+                    old_name = (previous.get(key) or {}).get("path")
+                    if old_name and old_name not in {path.name for path in files.values()}:
+                        (self.root / Path(old_name).name).unlink(missing_ok=True)
+        finally:
+            for path in temporary_files.values():
+                path.unlink(missing_ok=True)
+
+    def _fingerprints_from_paths(self) -> list[dict[str, Any]]:
+        return self._fingerprints(Path(item["path"]) for item in self.inputs)
 
 
 def _player_id(value: Any) -> int | None:
@@ -200,16 +594,18 @@ def _recommendations(record: dict) -> dict[str, Any]:
 
 
 def build_integrated_audit_index(
-    decision_timeline: list[dict],
-    outcome_timeline: list[dict],
-    composition_records: list[dict],
+    decision_timeline: Iterable[dict],
+    outcome_timeline: Iterable[dict],
+    composition_records: Iterable[dict],
     composition_errors: list[str] | None = None,
     *,
     match_id: str | None = None,
     session_metadata: dict | None = None,
+    progress_callback=None,
+    checkpoint_dir: str | Path | None = None,
+    checkpoint_inputs: Iterable[str | Path] = (),
 ) -> dict:
-    """Correlate only by explicit session/player/round identity; never infer missing data."""
-    errors = list(composition_errors or [])
+    """Correlate by explicit identity, resuming safely at stream boundaries."""
     metadata = session_metadata if isinstance(session_metadata, dict) else {}
     termination_status = metadata.get("termination_status", "unknown")
     if termination_status not in {"unknown", "running", "completed", "interrupted", "failed"}:
@@ -223,26 +619,133 @@ def build_integrated_audit_index(
         "last_step": metadata.get("last_step"),
         "alive_player_ids": metadata.get("alive_player_ids"),
     }
-    groups: dict[tuple, dict] = {}
-    player_decisions: dict[tuple[str | None, int, int], list[dict]] = defaultdict(list)
-    player_compositions: dict[tuple[str, int, int], list[dict]] = defaultdict(list)
-    producer_counts: Counter[str] = Counter()
-    missing_envelope = []
-    bridge_identity_mismatches = []
-    duplicate_sequences = []
-    player_sequence_conflicts = []
-    composition_sequence_conflicts = []
-    out_of_order_sequences = []
-    sequence_by_player: dict[tuple[str | None, int], list[int]] = defaultdict(list)
-    seen_comp_keys: dict[tuple, str] = {}
-    seen_player_event_keys: dict[tuple, str] = {}
-    player_duplicate_count = 0
-    global_sequences_by_match: dict[str, list[int]] = defaultdict(list)
-    duplicate_comp_count = 0
-    evaluator_comparison_count = 0
-    evaluator_divergence_count = 0
-    incompatible_schemas = []
-    legacy_schema_count = 0
+
+    checkpoint = (
+        _IntegratedCorrelationCheckpoint(checkpoint_dir, checkpoint_inputs)
+        if checkpoint_dir is not None else None
+    )
+    restored_state = checkpoint.restore() if checkpoint is not None else None
+    if restored_state is not None and restored_state.get("match_id") != match_id:
+        restored_state = None
+    if checkpoint is not None:
+        if restored_state is None:
+            for path in (checkpoint.work_groups_path, checkpoint.work_sequences_path):
+                for suffix in ("", "-wal", "-shm"):
+                    Path(str(path) + suffix).unlink(missing_ok=True)
+        groups = _DiskBackedAuditGroups(
+            database_path=checkpoint.work_groups_path,
+            delete_database_on_close=True,
+        )
+        sequence_db = sqlite3.connect(str(checkpoint.work_sequences_path))
+    else:
+        groups = _DiskBackedAuditGroups()
+        sequence_db = sqlite3.connect("")
+    sequence_db.execute("PRAGMA temp_store=FILE")
+    sequence_db.execute(
+        "CREATE TABLE IF NOT EXISTS global_sequences (match_id TEXT NOT NULL, sequence INTEGER NOT NULL, "
+        "PRIMARY KEY (match_id, sequence)) WITHOUT ROWID"
+    )
+    sequence_db.execute(
+        "CREATE TABLE IF NOT EXISTS seen_payloads (namespace TEXT NOT NULL, match_id TEXT NOT NULL, "
+        "player_id INTEGER NOT NULL, sequence INTEGER NOT NULL, digest TEXT NOT NULL, "
+        "PRIMARY KEY (namespace, match_id, player_id, sequence)) WITHOUT ROWID"
+    )
+
+    state = restored_state or {}
+    errors = list(state.get("errors", composition_errors or []))
+    processed_records = int(state.get("processed_records", 0))
+    phase_next = str(state.get("phase_next", "decision"))
+    producer_counts: Counter[str] = Counter(state.get("producer_counts", {}))
+    legacy_action_evaluator_active = bool(state.get("legacy_action_evaluator_active", False))
+    missing_envelope = list(state.get("missing_envelope", []))
+    missing_envelope_count = int(state.get("missing_envelope_count", 0))
+    bridge_identity_mismatches = list(state.get("bridge_identity_mismatches", []))
+    bridge_identity_mismatch_count = int(state.get("bridge_identity_mismatch_count", 0))
+    duplicate_sequences = list(state.get("duplicate_sequences", []))
+    player_sequence_conflicts = list(state.get("player_sequence_conflicts", []))
+    player_sequence_conflict_count = int(state.get("player_sequence_conflict_count", 0))
+    composition_sequence_conflicts = list(state.get("composition_sequence_conflicts", []))
+    composition_sequence_conflict_count = int(state.get("composition_sequence_conflict_count", 0))
+    out_of_order_sequences = list(state.get("out_of_order_sequences", []))
+    out_of_order_sequence_count = int(state.get("out_of_order_sequence_count", 0))
+    last_sequence_by_player = {
+        (item[0], int(item[1])): int(item[2])
+        for item in state.get("last_sequence_by_player", [])
+    }
+    player_duplicate_count = int(state.get("player_duplicate_count", 0))
+    duplicate_comp_count = int(state.get("duplicate_comp_count", 0))
+    evaluator_comparison_count = int(state.get("evaluator_comparison_count", 0))
+    evaluator_divergence_count = int(state.get("evaluator_divergence_count", 0))
+    incompatible_schemas = list(state.get("incompatible_schemas", []))
+    incompatible_schema_count = int(state.get("incompatible_schema_count", 0))
+    legacy_schema_count = int(state.get("legacy_schema_count", 0))
+
+    def report_progress() -> None:
+        nonlocal processed_records
+        processed_records += 1
+        if callable(progress_callback):
+            progress_callback(processed_records)
+
+    def save_phase_checkpoint(next_phase: str) -> None:
+        if checkpoint is None:
+            return
+        groups._flush_all()
+        sequence_db.commit()
+        checkpoint_state = {
+            "match_id": match_id,
+            "termination": termination,
+            "errors": errors,
+            "processed_records": processed_records,
+            "producer_counts": dict(producer_counts),
+            "legacy_action_evaluator_active": legacy_action_evaluator_active,
+            "missing_envelope": missing_envelope,
+            "missing_envelope_count": missing_envelope_count,
+            "bridge_identity_mismatches": bridge_identity_mismatches,
+            "bridge_identity_mismatch_count": bridge_identity_mismatch_count,
+            "duplicate_sequences": duplicate_sequences,
+            "player_sequence_conflicts": player_sequence_conflicts,
+            "player_sequence_conflict_count": player_sequence_conflict_count,
+            "composition_sequence_conflicts": composition_sequence_conflicts,
+            "composition_sequence_conflict_count": composition_sequence_conflict_count,
+            "out_of_order_sequences": out_of_order_sequences,
+            "out_of_order_sequence_count": out_of_order_sequence_count,
+            "last_sequence_by_player": [
+                [key[0], key[1], value]
+                for key, value in last_sequence_by_player.items()
+            ],
+            "player_duplicate_count": player_duplicate_count,
+            "duplicate_comp_count": duplicate_comp_count,
+            "evaluator_comparison_count": evaluator_comparison_count,
+            "evaluator_divergence_count": evaluator_divergence_count,
+            "incompatible_schemas": incompatible_schemas,
+            "incompatible_schema_count": incompatible_schema_count,
+            "legacy_schema_count": legacy_schema_count,
+        }
+        checkpoint.save(
+            groups._connection, sequence_db, checkpoint_state, phase_next=next_phase
+        )
+
+    if restored_state is not None and callable(progress_callback):
+        progress_callback(processed_records)
+
+    def payload_seen(namespace: str, source_match: Any, pid: int, sequence: int, payload: dict):
+        encoded = json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")
+        digest = hashlib.sha256(encoded).hexdigest()
+        # Composition sequence identity is match-wide in the legacy audit;
+        # player-log identity is scoped to the player as well.
+        key_pid = pid if namespace == "player" else -1
+        key = (namespace, str(source_match or ""), key_pid, sequence)
+        previous = sequence_db.execute(
+            "SELECT digest FROM seen_payloads WHERE namespace = ? AND match_id = ? "
+            "AND player_id = ? AND sequence = ?", key,
+        ).fetchone()
+        if previous is None:
+            sequence_db.execute(
+                "INSERT INTO seen_payloads(namespace, match_id, player_id, sequence, digest) "
+                "VALUES (?, ?, ?, ?, ?)", (*key, digest),
+            )
+            return False, False
+        return True, previous[0] == digest
 
     def group_for(pid: int, rnd: int, source_match: str | None = None) -> dict:
         resolved_match = source_match if source_match is not None else match_id
@@ -256,448 +759,465 @@ def build_integrated_audit_index(
             "correlation_semantics": "same_match_player_round_association_not_causality",
         })
 
-    for event in decision_timeline or []:
-        if not isinstance(event, dict):
-            continue
-        pid = _player_id(event.get("player_id", event.get("player")))
-        rnd = _round(event.get("round"))
-        if pid is None or rnd is None:
-            continue
-        event_match = event.get("match_id") or match_id
-        event_sequence = event.get("sequence_id")
-        if isinstance(event_sequence, int):
-            event_key = (event_match, pid, event_sequence)
-            signature = json.dumps(event, sort_keys=True, ensure_ascii=False, default=str)
-            if event_key in seen_player_event_keys:
-                player_duplicate_count += 1
-                if seen_player_event_keys[event_key] == signature:
-                    continue
-                player_sequence_conflicts.append({
-                    "match_id": event_match, "player_id": pid,
-                    "sequence": event_sequence, "conflict": "same_sequence_different_payload",
-                })
-            else:
-                seen_player_event_keys[event_key] = signature
-        group = group_for(pid, rnd, event_match)
-        action = str(event.get("action_name") or event.get("raw_action") or "UNKNOWN").upper()
-        category = PPO_ACTION_CATEGORIES.get(action)
-        state = _state(event)
-        composition_id = state.get("active_composition_id") or state.get("composition_id")
-        composition_version = state.get("active_composition_version", state.get("composition_version"))
-        composition_state = state.get("composition") if isinstance(state.get("composition"), dict) else {}
-        composition_id = composition_id or composition_state.get("composition_id")
-        composition_version = composition_version if composition_version is not None else composition_state.get("composition_version")
-        decision = {
-            "source": "structured_player_log",
-            "sequence_id": event.get("sequence_id"),
-            "composition_id": composition_id,
-            "composition_version": composition_version,
-            "source_reference": {
-                "file": event.get("source_file") or f"player_{pid + 1}_log.json",
-                "sequence_id": event.get("sequence_id"),
-                "step": event.get("step"),
-            },
-            "step": event.get("step"),
-            "timestamp": event.get("timestamp"),
-            "action": action,
-            "normalized_category": category,
-            "semantic_normalization": normalize_ppo_action(action),
-            "strategy": event.get("strategy"),
-            "strategy_reason": event.get("strategy_reason"),
-            "source_payload": event.get("source_payload") or {
-                "action": event.get("action"),
-                "state_before": event.get("state_before"),
-                "state_after": event.get("state_after"),
-                "decision_context": event.get("decision_context"),
-                "economic_diagnostics": event.get("economic_diagnostics"),
-                "legal_action_audit": event.get("legal_action_audit"),
-                "policy_diagnostics": event.get("policy_diagnostics"),
-                "reward_components": event.get("reward_components"),
-            },
-        }
-        shadow = _shadow(event)
-        if shadow:
-            decision["strategic_planner"] = shadow
-            group["strategic_reviews"].append({
-                "source": "shadow_planning",
-                "composition_id": composition_id,
-                "composition_version": composition_version,
-                "sequence_id": event.get("sequence_id"),
-                "source_reference": {"file": event.get("source_file") or f"player_{pid + 1}_log.json", "sequence_id": event.get("sequence_id")},
-                "payload": shadow,
-                "step": event.get("step"),
-                "timestamp": event.get("timestamp"),
-                "decision": shadow.get("strategic_decision_name"),
-                "decision_path_reason": shadow.get("decision_path_reason"),
-                "candidate_generation_reason": shadow.get("candidate_generation_reason"),
-                "current_direction": state.get("comp_direction"),
-                "target_direction": shadow.get("target_composition_direction"),
-                "current_direction_score": shadow.get("current_direction_score"),
-                "best_anchor_score": shadow.get("best_anchor_score"),
-                "alternative_advantage": shadow.get("alternative_advantage"),
-                "minimum_adapt_advantage": shadow.get("minimum_adapt_advantage"),
-                "required_pivot_advantage": shadow.get("required_pivot_advantage"),
-                "anchor_confidence": shadow.get("anchor_confidence"),
-                "current_direction_confidence": shadow.get("current_direction_confidence"),
-                "has_anchor_candidate": shadow.get("has_anchor_candidate"),
-                "current_direction_viable": shadow.get("current_direction_viable"),
-            })
-            producer_counts["strategic_planner"] += 1
-        group["ppo_actions"].append(decision)
-        player_decisions[(event_match, pid, rnd)].append(decision)
-        producer_counts["ppo"] += 1
-        if _economic_controller_available(event):
-            economy = event.get("economic_diagnostics") or {}
-            group["economic_observations"].append({
+    if phase_next == "decision":
+        for event in decision_timeline or []:
+            report_progress()
+            if not isinstance(event, dict):
+                continue
+            pid = _player_id(event.get("player_id", event.get("player")))
+            rnd = _round(event.get("round"))
+            if pid is None or rnd is None:
+                continue
+            event_match = event.get("match_id") or match_id
+            event_sequence = event.get("sequence_id")
+            if isinstance(event_sequence, int):
+                duplicate, identical = payload_seen("player", event_match, pid, event_sequence, event)
+                if duplicate:
+                    player_duplicate_count += 1
+                    if identical:
+                        continue
+                    player_sequence_conflict_count += 1
+                    if len(player_sequence_conflicts) < 100:
+                        player_sequence_conflicts.append({
+                            "match_id": event_match, "player_id": pid,
+                            "sequence": event_sequence, "conflict": "same_sequence_different_payload",
+                        })
+            group = group_for(pid, rnd, event_match)
+            action = str(event.get("action_name") or event.get("raw_action") or "UNKNOWN").upper()
+            category = PPO_ACTION_CATEGORIES.get(action)
+            state = _state(event)
+            composition_id = state.get("active_composition_id") or state.get("composition_id")
+            composition_version = state.get("active_composition_version", state.get("composition_version"))
+            composition_state = state.get("composition") if isinstance(state.get("composition"), dict) else {}
+            composition_id = composition_id or composition_state.get("composition_id")
+            composition_version = composition_version if composition_version is not None else composition_state.get("composition_version")
+            decision = {
                 "source": "structured_player_log",
                 "sequence_id": event.get("sequence_id"),
+                "composition_id": composition_id,
+                "composition_version": composition_version,
+                "source_reference": {
+                    "file": event.get("source_file") or f"player_{pid + 1}_log.json",
+                    "sequence_id": event.get("sequence_id"),
+                    "step": event.get("step"),
+                },
                 "step": event.get("step"),
                 "timestamp": event.get("timestamp"),
-                "observed": economy,
-            })
-            producer_counts["economic_controller"] += 1
-
-    for record in composition_records or []:
-        if not isinstance(record, dict):
-            continue
-        corr = record.get("correlation") if isinstance(record.get("correlation"), dict) else {}
-        record_match = record.get("match_id") or corr.get("match_id")
-        raw_player_id = record.get("player_id")
-        raw_round = record.get("round")
-        sequence = record.get("sequence")
-        pid = _player_id(raw_player_id if raw_player_id is not None else corr.get("player_id"))
-        rnd = _round(raw_round if raw_round is not None else corr.get("round"))
-        sequence = sequence if sequence is not None else corr.get("sequence_id")
-        schema = record.get("schema_version")
-        if schema is None:
-            legacy_schema_count += 1
-        elif schema != 1:
-            incompatible_schemas.append({"schema_version": schema, "sequence": sequence, "player_id": pid})
-        if pid is None or rnd is None or not record_match:
-            missing_envelope.append({
-                "sequence": sequence, "player_id": pid, "round": rnd,
-                "missing": [name for name, value in (
-                    ("match_id", record_match), ("player_id", pid), ("round", rnd)
-                ) if value is None],
-            })
-            continue
-        # Records from another match are never joined into this session.
-        if match_id and str(record_match) != str(match_id):
-            continue
-        bridge_snapshot = record.get("context_bridge") or {}
-        bridge_metadata = bridge_snapshot.get("metadata") or {} if isinstance(bridge_snapshot, dict) else {}
-        if isinstance(bridge_metadata, dict):
-            native_identity = {
-                "match_id": record.get("engine_match_id", corr.get("engine_match_id")),
-                "player_id": pid,
-                "round": rnd,
-                "composition_id": record.get("composition_id"),
-                "composition_version": record.get("composition_version"),
-                "timestamp_unix_ms": record.get("timestamp_unix_ms", corr.get("timestamp_unix_ms")),
+                "action": action,
+                "normalized_category": category,
+                "semantic_normalization": normalize_ppo_action(action),
+                "strategy": event.get("strategy"),
+                "strategy_reason": event.get("strategy_reason"),
+                "source_payload": event.get("source_payload") or {
+                    "action": event.get("action"),
+                    "state_before": event.get("state_before"),
+                    "state_after": event.get("state_after"),
+                    "decision_context": event.get("decision_context"),
+                    "economic_diagnostics": event.get("economic_diagnostics"),
+                    "legal_action_audit": event.get("legal_action_audit"),
+                    "policy_diagnostics": event.get("policy_diagnostics"),
+                    "reward_components": event.get("reward_components"),
+                },
             }
-            for field, top_value in native_identity.items():
-                bridge_value = bridge_metadata.get(field)
-                if top_value is not None and bridge_value is not None and str(top_value) != str(bridge_value):
-                    bridge_identity_mismatches.append({
-                        "player_id": pid, "round": rnd, "sequence": sequence,
-                        "field": field, "record_value": top_value, "bridge_value": bridge_value,
-                    })
-        if isinstance(sequence, int):
-            key = (str(record_match), sequence)
-            signature = json.dumps(record, sort_keys=True, ensure_ascii=False, default=str)
-            if key in seen_comp_keys:
-                duplicate_comp_count += 1
-                duplicate_sequences.append({"player_id": pid, "sequence": sequence})
-                if seen_comp_keys[key] == signature:
-                    continue
-                composition_sequence_conflicts.append({
-                    "match_id": str(record_match), "player_id": pid,
-                    "sequence": sequence, "conflict": "same_sequence_different_payload",
+            shadow = _shadow(event)
+            evaluator_shadow = shadow or event.get("strategic_planner") or {}
+            if evaluator_shadow.get("action_recommendation_name") is not None:
+                legacy_action_evaluator_active = True
+            if shadow:
+                decision["strategic_planner"] = shadow
+                group["strategic_reviews"].append({
+                    "source": "shadow_planning",
+                    "composition_id": composition_id,
+                    "composition_version": composition_version,
+                    "sequence_id": event.get("sequence_id"),
+                    "source_reference": {"file": event.get("source_file") or f"player_{pid + 1}_log.json", "sequence_id": event.get("sequence_id")},
+                    "payload": shadow,
+                    "step": event.get("step"),
+                    "timestamp": event.get("timestamp"),
+                    "decision": shadow.get("strategic_decision_name"),
+                    "decision_path_reason": shadow.get("decision_path_reason"),
+                    "candidate_generation_reason": shadow.get("candidate_generation_reason"),
+                    "current_direction": state.get("comp_direction"),
+                    "target_direction": shadow.get("target_composition_direction"),
+                    "current_direction_score": shadow.get("current_direction_score"),
+                    "best_anchor_score": shadow.get("best_anchor_score"),
+                    "alternative_advantage": shadow.get("alternative_advantage"),
+                    "minimum_adapt_advantage": shadow.get("minimum_adapt_advantage"),
+                    "required_pivot_advantage": shadow.get("required_pivot_advantage"),
+                    "anchor_confidence": shadow.get("anchor_confidence"),
+                    "current_direction_confidence": shadow.get("current_direction_confidence"),
+                    "has_anchor_candidate": shadow.get("has_anchor_candidate"),
+                    "current_direction_viable": shadow.get("current_direction_viable"),
                 })
-            else:
-                seen_comp_keys[key] = signature
-            sequence_by_player[(str(record_match), pid)].append(sequence)
-            global_sequences_by_match[str(record_match)].append(sequence)
-        group = group_for(pid, rnd, str(record_match))
-        recommendations = _recommendations(record)
-        evaluator_comparison = record.get("action_evaluator_comparison") or {}
-        evaluator_comparison_meta = evaluator_comparison.get("comparison") or {} if isinstance(evaluator_comparison, dict) else {}
-        if not isinstance(evaluator_comparison_meta, dict):
-            evaluator_comparison_meta = {}
-        if evaluator_comparison_meta.get("comparison_available"):
-            evaluator_comparison_count += 1
-            if evaluator_comparison_meta.get("diverged") is True:
-                evaluator_divergence_count += 1
-        item = {
-            "source": "composition_intelligence",
-            "source_reference": {"file": "composition_diagnostics.jsonl", "sequence": sequence},
-            "schema_version": schema,
-            "sequence": sequence,
-            "timestamp_unix_ms": record.get("timestamp_unix_ms", corr.get("timestamp_unix_ms")),
-            "composition_id": record.get("composition_id"),
-            "composition_version": record.get("composition_version"),
-            "stale": bool(record.get("stale", False)),
-            "stale_reason": record.get("stale_reason"),
-            "action_evaluator_comparison": record.get("action_evaluator_comparison"),
-            "recommendations": recommendations,
-            "context_bridge": record.get("context_bridge"),
-            "diagnostics": record.get("diagnostics"),
-            "source_payload": record,
-        }
-        group["composition_snapshots"].append(item)
-        identity = {
-            "composition_id": item["composition_id"],
-            "composition_version": item["composition_version"],
-        }
-        if identity not in group["composition_versions"]:
-            group["composition_versions"].append(identity)
-        group["action_evaluator_recommendations"].append({
-            "sequence": sequence, "composition_version": item["composition_version"],
-            **recommendations,
-        })
-        player_compositions[(str(record_match), pid, rnd)].append(record)
-        producer_counts["composition_intelligence"] += 1
-        if recommendations["baseline"] is not None:
-            producer_counts["action_evaluator_baseline"] += 1
-        if recommendations["contextual"] is not None:
-            producer_counts["contextual_action_evaluator"] += 1
-        bridge = record.get("context_bridge") or {}
-        recommended_bridge = bridge.get("recommended") or {} if isinstance(bridge, dict) else {}
-        if not isinstance(recommended_bridge, dict):
-            recommended_bridge = {}
-        strategic_value = recommended_bridge.get("composition_decision") or {}
-        economic_value = recommended_bridge.get("economic_posture") or {}
-        if not isinstance(strategic_value, dict):
-            strategic_value = {}
-        if not isinstance(economic_value, dict):
-            economic_value = {}
-        if isinstance(strategic_value, dict) and strategic_value.get("value") is not None:
-            producer_counts["strategic_planner"] += 1
-            group["strategic_reviews"].append({
-                "source": "context_bridge",
+                producer_counts["strategic_planner"] += 1
+            group["ppo_actions"].append(decision)
+            producer_counts["ppo"] += 1
+            if _economic_controller_available(event):
+                economy = event.get("economic_diagnostics") or {}
+                group["economic_observations"].append({
+                    "source": "structured_player_log",
+                    "sequence_id": event.get("sequence_id"),
+                    "step": event.get("step"),
+                    "timestamp": event.get("timestamp"),
+                    "observed": economy,
+                })
+                producer_counts["economic_controller"] += 1
+        save_phase_checkpoint("composition")
+
+    if phase_next in {"decision", "composition"}:
+        for record in composition_records or []:
+            report_progress()
+            if not isinstance(record, dict):
+                continue
+            corr = record.get("correlation") if isinstance(record.get("correlation"), dict) else {}
+            record_match = record.get("match_id") or corr.get("match_id")
+            raw_player_id = record.get("player_id")
+            raw_round = record.get("round")
+            sequence = record.get("sequence")
+            pid = _player_id(raw_player_id if raw_player_id is not None else corr.get("player_id"))
+            rnd = _round(raw_round if raw_round is not None else corr.get("round"))
+            sequence = sequence if sequence is not None else corr.get("sequence_id")
+            schema = record.get("schema_version")
+            if schema is None:
+                legacy_schema_count += 1
+            elif schema != 1:
+                incompatible_schema_count += 1
+                if len(incompatible_schemas) < 100:
+                    incompatible_schemas.append({"schema_version": schema, "sequence": sequence, "player_id": pid})
+            if pid is None or rnd is None or not record_match:
+                missing_envelope_count += 1
+                if len(missing_envelope) < 100:
+                    missing_envelope.append({
+                        "sequence": sequence, "player_id": pid, "round": rnd,
+                        "missing": [name for name, value in (
+                            ("match_id", record_match), ("player_id", pid), ("round", rnd)
+                        ) if value is None],
+                    })
+                continue
+            # Records from another match are never joined into this session.
+            if match_id and str(record_match) != str(match_id):
+                continue
+            bridge_snapshot = record.get("context_bridge") or {}
+            bridge_metadata = bridge_snapshot.get("metadata") or {} if isinstance(bridge_snapshot, dict) else {}
+            if isinstance(bridge_metadata, dict):
+                native_identity = {
+                    "match_id": record.get("engine_match_id", corr.get("engine_match_id")),
+                    "player_id": pid,
+                    "round": rnd,
+                    "composition_id": record.get("composition_id"),
+                    "composition_version": record.get("composition_version"),
+                    "timestamp_unix_ms": record.get("timestamp_unix_ms", corr.get("timestamp_unix_ms")),
+                }
+                for field, top_value in native_identity.items():
+                    bridge_value = bridge_metadata.get(field)
+                    if top_value is not None and bridge_value is not None and str(top_value) != str(bridge_value):
+                        bridge_identity_mismatch_count += 1
+                        if len(bridge_identity_mismatches) < 100:
+                            bridge_identity_mismatches.append({
+                                "player_id": pid, "round": rnd, "sequence": sequence,
+                                "field": field, "record_value": top_value, "bridge_value": bridge_value,
+                            })
+            if isinstance(sequence, int):
+                key = (str(record_match), sequence)
+                duplicate, identical = payload_seen("composition", record_match, pid, sequence, record)
+                if duplicate:
+                    duplicate_comp_count += 1
+                    if len(duplicate_sequences) < 100:
+                        duplicate_sequences.append({"player_id": pid, "sequence": sequence})
+                    if identical:
+                        continue
+                    composition_sequence_conflict_count += 1
+                    if len(composition_sequence_conflicts) < 100:
+                        composition_sequence_conflicts.append({
+                            "match_id": str(record_match), "player_id": pid,
+                            "sequence": sequence, "conflict": "same_sequence_different_payload",
+                        })
+                sequence_key = (str(record_match), pid)
+                previous_sequence = last_sequence_by_player.get(sequence_key)
+                if previous_sequence is not None and sequence < previous_sequence:
+                    out_of_order_sequence_count += 1
+                    if len(out_of_order_sequences) < 100:
+                        out_of_order_sequences.append({
+                            "match_id": sequence_key[0], "player_id": pid,
+                            "previous": previous_sequence, "current": sequence,
+                        })
+                last_sequence_by_player[sequence_key] = sequence
+                if sequence > 0:
+                    sequence_db.execute(
+                        "INSERT OR IGNORE INTO global_sequences(match_id, sequence) VALUES (?, ?)",
+                        (str(record_match), sequence),
+                    )
+            group = group_for(pid, rnd, str(record_match))
+            recommendations = _recommendations(record)
+            evaluator_comparison = record.get("action_evaluator_comparison") or {}
+            evaluator_comparison_meta = evaluator_comparison.get("comparison") or {} if isinstance(evaluator_comparison, dict) else {}
+            if not isinstance(evaluator_comparison_meta, dict):
+                evaluator_comparison_meta = {}
+            if evaluator_comparison_meta.get("comparison_available"):
+                evaluator_comparison_count += 1
+                if evaluator_comparison_meta.get("diverged") is True:
+                    evaluator_divergence_count += 1
+            item = {
+                "source": "composition_intelligence",
+                "source_reference": {"file": "composition_diagnostics.jsonl", "sequence": sequence},
+                "schema_version": schema,
+                "sequence": sequence,
+                "timestamp_unix_ms": record.get("timestamp_unix_ms", corr.get("timestamp_unix_ms")),
                 "composition_id": record.get("composition_id"),
                 "composition_version": record.get("composition_version"),
-                "sequence": sequence,
-                "source_reference": {"file": "composition_diagnostics.jsonl", "sequence": sequence},
-                "payload": strategic_value,
-                "decision": strategic_value.get("value"),
-                "quality": strategic_value.get("quality"),
-                "origin": strategic_value.get("origin"),
+                "stale": bool(record.get("stale", False)),
+                "stale_reason": record.get("stale_reason"),
+                "action_evaluator_comparison": record.get("action_evaluator_comparison"),
+                "recommendations": recommendations,
+                "context_bridge": record.get("context_bridge"),
+                "diagnostics": record.get("diagnostics"),
+                "source_payload": record,
+            }
+            group["composition_snapshots"].append(item)
+            identity = {
+                "composition_id": item["composition_id"],
+                "composition_version": item["composition_version"],
+            }
+            if identity not in group["composition_versions"]:
+                group["composition_versions"].append(identity)
+            group["action_evaluator_recommendations"].append({
+                "sequence": sequence, "composition_version": item["composition_version"],
+                **recommendations,
             })
-        if _economic_controller_available({}, record):
-            producer_counts["economic_controller"] += 1
-            group["economic_observations"].append({
-                "source": "context_bridge",
-                "sequence": sequence,
-                "posture": economic_value.get("value"),
-                "quality": economic_value.get("quality"),
-                "origin": economic_value.get("origin"),
-            })
-        diagnostics = record.get("diagnostics") or {}
-        if "unit_intentions" in diagnostics:
-            producer_counts["unit_priority"] += 1
-        if isinstance(diagnostics.get("lineup_plan"), dict):
-            producer_counts["lineup"] += 1
-        evidence = diagnostics.get("evidence") or {}
-        if not isinstance(evidence, dict):
-            evidence = {}
-        for domain in ("economy", "board", "items"):
-            domain_evidence = evidence.get(domain) or {}
-            metadata = domain_evidence.get("metadata") or {} if isinstance(domain_evidence, dict) else {}
-            if not isinstance(metadata, dict) or not metadata:
-                continue
-            producer_counts[f"{domain}_evidence_records"] += 1
-            evidence_key = "item_evidence" if domain == "items" else f"{domain}_evidence"
-            producer_counts[evidence_key] += 1
-            quality_name = str(metadata.get("quality_name") or "").lower()
-            is_valid = metadata.get("available") is True and (
-                quality_name == "valid" or (not quality_name and metadata.get("quality") == 2)
-            )
-            if is_valid:
-                valid_key = "item_evidence_valid" if domain == "items" else f"{domain}_evidence_valid"
-                producer_counts[valid_key] += 1
-            if domain == "economy":
-                group["economic_observations"].append({
-                    "source": "planner_evidence",
+            item["timestamp"] = record.get("timestamp")
+            producer_counts["composition_intelligence"] += 1
+            if recommendations["baseline"] is not None:
+                producer_counts["action_evaluator_baseline"] += 1
+            if recommendations["contextual"] is not None:
+                producer_counts["contextual_action_evaluator"] += 1
+            bridge = record.get("context_bridge") or {}
+            recommended_bridge = bridge.get("recommended") or {} if isinstance(bridge, dict) else {}
+            if not isinstance(recommended_bridge, dict):
+                recommended_bridge = {}
+            strategic_value = recommended_bridge.get("composition_decision") or {}
+            economic_value = recommended_bridge.get("economic_posture") or {}
+            if not isinstance(strategic_value, dict):
+                strategic_value = {}
+            if not isinstance(economic_value, dict):
+                economic_value = {}
+            if isinstance(strategic_value, dict) and strategic_value.get("value") is not None:
+                producer_counts["strategic_planner"] += 1
+                group["strategic_reviews"].append({
+                    "source": "context_bridge",
+                    "composition_id": record.get("composition_id"),
+                    "composition_version": record.get("composition_version"),
                     "sequence": sequence,
-                    "quality": metadata.get("quality_name") or metadata.get("quality"),
-                    "available": metadata.get("available"),
+                    "source_reference": {"file": "composition_diagnostics.jsonl", "sequence": sequence},
+                    "payload": strategic_value,
+                    "decision": strategic_value.get("value"),
+                    "quality": strategic_value.get("quality"),
+                    "origin": strategic_value.get("origin"),
                 })
-
-    for (sequence_match, pid), sequences in sequence_by_player.items():
-        for left, right in zip(sequences, sequences[1:]):
-            if right < left:
-                out_of_order_sequences.append({
-                    "match_id": sequence_match, "player_id": pid,
-                    "previous": left, "current": right,
+            if _economic_controller_available({}, record):
+                producer_counts["economic_controller"] += 1
+                group["economic_observations"].append({
+                    "source": "context_bridge",
+                    "sequence": sequence,
+                    "posture": economic_value.get("value"),
+                    "quality": economic_value.get("quality"),
+                    "origin": economic_value.get("origin"),
                 })
+            diagnostics = record.get("diagnostics") or {}
+            if "unit_intentions" in diagnostics:
+                producer_counts["unit_priority"] += 1
+            if isinstance(diagnostics.get("lineup_plan"), dict):
+                producer_counts["lineup"] += 1
+            evidence = diagnostics.get("evidence") or {}
+            if not isinstance(evidence, dict):
+                evidence = {}
+            for domain in ("economy", "board", "items"):
+                domain_evidence = evidence.get(domain) or {}
+                metadata = domain_evidence.get("metadata") or {} if isinstance(domain_evidence, dict) else {}
+                if not isinstance(metadata, dict) or not metadata:
+                    continue
+                producer_counts[f"{domain}_evidence_records"] += 1
+                evidence_key = "item_evidence" if domain == "items" else f"{domain}_evidence"
+                producer_counts[evidence_key] += 1
+                quality_name = str(metadata.get("quality_name") or "").lower()
+                is_valid = metadata.get("available") is True and (
+                    quality_name == "valid" or (not quality_name and metadata.get("quality") == 2)
+                )
+                if is_valid:
+                    valid_key = "item_evidence_valid" if domain == "items" else f"{domain}_evidence_valid"
+                    producer_counts[valid_key] += 1
+                if domain == "economy":
+                    group["economic_observations"].append({
+                        "source": "planner_evidence",
+                        "sequence": sequence,
+                        "quality": metadata.get("quality_name") or metadata.get("quality"),
+                        "available": metadata.get("available"),
+                    })
+        save_phase_checkpoint("outcome")
 
-    for outcome in outcome_timeline or []:
-        if not isinstance(outcome, dict):
-            continue
-        pid = _player_id(outcome.get("player"))
-        rnd = _round(outcome.get("round"))
-        if pid is None or rnd is None:
-            continue
-        outcome_match = outcome.get("match_id") or match_id
-        group = group_for(pid, rnd, outcome_match)
-        group["outcomes"].append({
-            "source": "round_outcome_timeline",
-            "source_reference": {
-                "file": outcome.get("source_file") or f"player_{pid + 1}_log.json",
-                "sequence_id": outcome.get("sequence_id"),
+    if phase_next in {"decision", "composition", "outcome"}:
+        for outcome in outcome_timeline or []:
+            report_progress()
+            if not isinstance(outcome, dict):
+                continue
+            pid = _player_id(outcome.get("player"))
+            rnd = _round(outcome.get("round"))
+            if pid is None or rnd is None:
+                continue
+            outcome_match = outcome.get("match_id") or match_id
+            group = group_for(pid, rnd, outcome_match)
+            group["outcomes"].append({
+                "source": "round_outcome_timeline",
+                "source_reference": {
+                    "file": outcome.get("source_file") or f"player_{pid + 1}_log.json",
+                    "sequence_id": outcome.get("sequence_id"),
+                    "step": outcome.get("step"),
+                },
                 "step": outcome.get("step"),
-            },
-            "step": outcome.get("step"),
-            "sequence_id": outcome.get("sequence_id"),
-            "placement": outcome.get("placement"),
-            "combat_reward": outcome.get("combat_reward"),
-            "reward": outcome.get("reward"),
-            "source_payload": outcome.get("source_payload") or {
-                "state_after": outcome.get("state_after"),
+                "sequence_id": outcome.get("sequence_id"),
+                "placement": outcome.get("placement"),
                 "combat_reward": outcome.get("combat_reward"),
                 "reward": outcome.get("reward"),
-                "placement": outcome.get("placement"),
+                "source_payload": outcome.get("source_payload") or {
+                    "state_after": outcome.get("state_after"),
+                    "combat_reward": outcome.get("combat_reward"),
+                    "reward": outcome.get("reward"),
+                    "placement": outcome.get("placement"),
+                },
+                "interpretation": "correlation_only_not_causation",
+            })
+            producer_counts["outcomes"] += 1
+
+        comparison = {
+            "baseline": {"compared": 0, "matches": 0, "divergences": 0, "unavailable": 0},
+            "contextual": {"compared": 0, "matches": 0, "divergences": 0, "unavailable": 0},
+            # This is the Action Evaluator recommendation embedded in the exact PPO
+            # decision event. It is a separate comparison track, not a substitute
+            # for the baseline/contextual snapshot tracks below.
+            "shadow_action_evaluator": {
+                "compared": 0, "matches": 0, "divergences": 0, "unavailable": 0,
+                "legacy_schema_skipped": 0,
             },
-            "interpretation": "correlation_only_not_causation",
-        })
-        producer_counts["outcomes"] += 1
-
-    comparison = {
-        "baseline": {"compared": 0, "matches": 0, "divergences": 0, "unavailable": 0},
-        "contextual": {"compared": 0, "matches": 0, "divergences": 0, "unavailable": 0},
-        # This is the Action Evaluator recommendation embedded in the exact PPO
-        # decision event. It is a separate comparison track, not a substitute
-        # for the baseline/contextual snapshot tracks below.
-        "shadow_action_evaluator": {
-            "compared": 0, "matches": 0, "divergences": 0, "unavailable": 0,
-            "legacy_schema_skipped": 0,
-        },
-        "method": "baseline/contextual: nearest timestamp within same player/round and at most 30 seconds; otherwise unavailable",
-        "shadow_action_evaluator_method": "recommendation embedded in the exact same PPO decision event",
-        "policy_action_is_not_ground_truth": True,
-        "semantic_taxonomy": {
-            source: {"direct_match": 0, "partial_compatibility": 0, "incompatible": 0, "not_comparable": 0}
-            for source in ("baseline", "contextual", "shadow_action_evaluator")
-        },
-        "semantic_examples": {"baseline": [], "contextual": [], "shadow_action_evaluator": []},
-        "taxonomy_version": 1,
-    }
-    # Compare the recommendation embedded in each PPO decision first. Unlike
-    # Composition Intelligence snapshots, this recommendation belongs to the
-    # exact same event, so no timestamp or composition-version join is needed.
-    legacy_action_evaluator_active = any(
-        (_shadow(event) or {}).get("action_recommendation_name") is not None
-        or (event.get("strategic_planner") or {}).get("action_recommendation_name") is not None
-        for events in player_decisions.values() for event in events
-    )
-    for (_event_match, pid, rnd), events in player_decisions.items():
-        for event in events:
-            source = "shadow_action_evaluator"
-            shadow = event.get("strategic_planner") or _shadow(event) or {}
-            ppo_semantic = event.get("semantic_normalization") or normalize_ppo_action(event.get("action"))
-            raw_recommendation = shadow.get("action_recommendation_name")
-            if raw_recommendation is None and not legacy_action_evaluator_active:
-                comparison[source]["legacy_schema_skipped"] += 1
-                continue
-            evaluator_semantic = normalize_evaluator_action(raw_recommendation)
-            classification = classify_semantic_pair(ppo_semantic, evaluator_semantic)
-            if classification == "not_comparable":
-                comparison[source]["unavailable"] += 1
-                comparison["semantic_taxonomy"][source]["not_comparable"] += 1
-            else:
-                comparison[source]["compared"] += 1
-                if ppo_semantic.get("semantic_category") == evaluator_semantic.get("semantic_category"):
-                    comparison[source]["matches"] += 1
-                else:
-                    comparison[source]["divergences"] += 1
-                comparison["semantic_taxonomy"][source][classification] += 1
-            if len(comparison["semantic_examples"][source]) < 20:
-                comparison["semantic_examples"][source].append({
-                    "player_id": pid, "round": rnd,
-                    "ppo_original": ppo_semantic.get("original"),
-                    "ppo_semantic": ppo_semantic.get("semantic_category"),
-                    "evaluator_original": raw_recommendation,
-                    "evaluator_semantic": evaluator_semantic.get("semantic_category"),
-                    "classification": classification,
-                    "correlation": "same_decision_event",
-                })
-
-    for key, events in player_decisions.items():
-        event_match, pid, rnd = key
-        snapshots = player_compositions.get(key, [])
-        usable = []
-        for record in snapshots:
-            rec_time = _timestamp_ms(record.get("timestamp_unix_ms"))
-            if rec_time is None:
-                corr = record.get("correlation") or {}
-                rec_time = _timestamp_ms(corr.get("timestamp_unix_ms"))
-            if rec_time is None:
-                rec_time = _timestamp_ms(record.get("timestamp"))
-            if rec_time is not None:
-                usable.append((rec_time, record))
-        for event in events:
-            event_time = _timestamp_ms(event.get("timestamp"))
-            action = str(event.get("action") or "UNKNOWN").upper()
-            actual = event.get("normalized_category") or PPO_ACTION_CATEGORIES.get(action)
-            event_comp_id = event.get("composition_id")
-            event_comp_version = event.get("composition_version")
-            eligible_snapshots = [
-                pair for pair in usable
-                if (event_comp_id is None or pair[1].get("composition_id") == event_comp_id)
-                and (event_comp_version is None or pair[1].get("composition_version") == event_comp_version)
-            ]
-            if event_time is None or not eligible_snapshots:
-                for source in ("baseline", "contextual"):
-                    comparison[source]["unavailable"] += 1
-                    comparison["semantic_taxonomy"][source]["not_comparable"] += 1
-                continue
-            nearest_time, record = min(eligible_snapshots, key=lambda pair: abs(pair[0] - event_time))
-            if abs(nearest_time - event_time) > 30_000:
-                for source in ("baseline", "contextual"):
-                    comparison[source]["unavailable"] += 1
-                    comparison["semantic_taxonomy"][source]["not_comparable"] += 1
-                continue
-            recommendations = _recommendations(record)
-            ppo_semantic = event.get("semantic_normalization") or normalize_ppo_action(action)
-            for source in ("baseline", "contextual"):
-                recommendation = recommendations[source]
-                if actual is None or recommendation is None or not recommendation.get("available"):
-                    comparison[source]["unavailable"] += 1
-                    evaluator_semantic = normalize_evaluator_action(
-                        recommendation.get("category") if recommendation else None
-                    )
-                    comparison["semantic_taxonomy"][source]["not_comparable"] += 1
-                    if len(comparison["semantic_examples"][source]) < 20:
-                        comparison["semantic_examples"][source].append({
-                            "player_id": pid, "round": rnd,
-                            "ppo_original": ppo_semantic.get("original"),
-                            "ppo_semantic": ppo_semantic.get("semantic_category"),
-                            "evaluator_original": recommendation.get("category") if recommendation else None,
-                            "evaluator_semantic": evaluator_semantic.get("semantic_category"),
-                            "classification": "not_comparable",
-                            "timestamp_delta_ms": abs(nearest_time - event_time),
-                        })
+            "method": "baseline/contextual: nearest timestamp within same player/round and at most 30 seconds; otherwise unavailable",
+            "shadow_action_evaluator_method": "recommendation embedded in the exact same PPO decision event",
+            "policy_action_is_not_ground_truth": True,
+            "semantic_taxonomy": {
+                source: {"direct_match": 0, "partial_compatibility": 0, "incompatible": 0, "not_comparable": 0}
+                for source in ("baseline", "contextual", "shadow_action_evaluator")
+            },
+            "semantic_examples": {"baseline": [], "contextual": [], "shadow_action_evaluator": []},
+            "taxonomy_version": 1,
+        }
+        # Compare the recommendation embedded in each PPO decision first. Unlike
+        # Composition Intelligence snapshots, this recommendation belongs to the
+        # exact same event, so no timestamp or composition-version join is needed.
+        for decision_group in groups.values():
+            pid = decision_group["player_id"]
+            rnd = decision_group["round"]
+            for event in decision_group["ppo_actions"]:
+                source = "shadow_action_evaluator"
+                shadow = event.get("strategic_planner") or _shadow(event) or {}
+                ppo_semantic = event.get("semantic_normalization") or normalize_ppo_action(event.get("action"))
+                raw_recommendation = shadow.get("action_recommendation_name")
+                if raw_recommendation is None and not legacy_action_evaluator_active:
+                    comparison[source]["legacy_schema_skipped"] += 1
                     continue
-                comparison[source]["compared"] += 1
-                if actual == recommendation["category"]:
-                    comparison[source]["matches"] += 1
-                else:
-                    comparison[source]["divergences"] += 1
-
-                evaluator_semantic = normalize_evaluator_action(recommendation.get("category"))
+                evaluator_semantic = normalize_evaluator_action(raw_recommendation)
                 classification = classify_semantic_pair(ppo_semantic, evaluator_semantic)
-                comparison["semantic_taxonomy"][source][classification] += 1
+                if classification == "not_comparable":
+                    comparison[source]["unavailable"] += 1
+                    comparison["semantic_taxonomy"][source]["not_comparable"] += 1
+                else:
+                    comparison[source]["compared"] += 1
+                    if ppo_semantic.get("semantic_category") == evaluator_semantic.get("semantic_category"):
+                        comparison[source]["matches"] += 1
+                    else:
+                        comparison[source]["divergences"] += 1
+                    comparison["semantic_taxonomy"][source][classification] += 1
                 if len(comparison["semantic_examples"][source]) < 20:
                     comparison["semantic_examples"][source].append({
                         "player_id": pid, "round": rnd,
-                        "ppo_original": action,
+                        "ppo_original": ppo_semantic.get("original"),
                         "ppo_semantic": ppo_semantic.get("semantic_category"),
-                        "evaluator_original": recommendation.get("category"),
+                        "evaluator_original": raw_recommendation,
                         "evaluator_semantic": evaluator_semantic.get("semantic_category"),
                         "classification": classification,
-                        "timestamp_delta_ms": abs(nearest_time - event_time),
+                        "correlation": "same_decision_event",
                     })
+
+        for key, decision_group in groups.items():
+            event_match, pid, rnd = key
+            events = decision_group["ppo_actions"]
+            snapshots = decision_group["composition_snapshots"]
+            usable = []
+            for record in snapshots:
+                rec_time = _timestamp_ms(record.get("timestamp_unix_ms"))
+                if rec_time is None:
+                    rec_time = _timestamp_ms(record.get("timestamp"))
+                if rec_time is not None:
+                    usable.append((rec_time, record))
+            for event in events:
+                event_time = _timestamp_ms(event.get("timestamp"))
+                action = str(event.get("action") or "UNKNOWN").upper()
+                actual = event.get("normalized_category") or PPO_ACTION_CATEGORIES.get(action)
+                event_comp_id = event.get("composition_id")
+                event_comp_version = event.get("composition_version")
+                eligible_snapshots = [
+                    pair for pair in usable
+                    if (event_comp_id is None or pair[1].get("composition_id") == event_comp_id)
+                    and (event_comp_version is None or pair[1].get("composition_version") == event_comp_version)
+                ]
+                if event_time is None or not eligible_snapshots:
+                    for source in ("baseline", "contextual"):
+                        comparison[source]["unavailable"] += 1
+                        comparison["semantic_taxonomy"][source]["not_comparable"] += 1
+                    continue
+                nearest_time, record = min(eligible_snapshots, key=lambda pair: abs(pair[0] - event_time))
+                if abs(nearest_time - event_time) > 30_000:
+                    for source in ("baseline", "contextual"):
+                        comparison[source]["unavailable"] += 1
+                        comparison["semantic_taxonomy"][source]["not_comparable"] += 1
+                    continue
+                recommendations = _recommendations(record)
+                ppo_semantic = event.get("semantic_normalization") or normalize_ppo_action(action)
+                for source in ("baseline", "contextual"):
+                    recommendation = recommendations[source]
+                    if actual is None or recommendation is None or not recommendation.get("available"):
+                        comparison[source]["unavailable"] += 1
+                        evaluator_semantic = normalize_evaluator_action(
+                            recommendation.get("category") if recommendation else None
+                        )
+                        comparison["semantic_taxonomy"][source]["not_comparable"] += 1
+                        if len(comparison["semantic_examples"][source]) < 20:
+                            comparison["semantic_examples"][source].append({
+                                "player_id": pid, "round": rnd,
+                                "ppo_original": ppo_semantic.get("original"),
+                                "ppo_semantic": ppo_semantic.get("semantic_category"),
+                                "evaluator_original": recommendation.get("category") if recommendation else None,
+                                "evaluator_semantic": evaluator_semantic.get("semantic_category"),
+                                "classification": "not_comparable",
+                                "timestamp_delta_ms": abs(nearest_time - event_time),
+                            })
+                        continue
+                    comparison[source]["compared"] += 1
+                    if actual == recommendation["category"]:
+                        comparison[source]["matches"] += 1
+                    else:
+                        comparison[source]["divergences"] += 1
+
+                    evaluator_semantic = normalize_evaluator_action(recommendation.get("category"))
+                    classification = classify_semantic_pair(ppo_semantic, evaluator_semantic)
+                    comparison["semantic_taxonomy"][source][classification] += 1
+                    if len(comparison["semantic_examples"][source]) < 20:
+                        comparison["semantic_examples"][source].append({
+                            "player_id": pid, "round": rnd,
+                            "ppo_original": action,
+                            "ppo_semantic": ppo_semantic.get("semantic_category"),
+                            "evaluator_original": recommendation.get("category"),
+                            "evaluator_semantic": evaluator_semantic.get("semantic_category"),
+                            "classification": classification,
+                            "timestamp_delta_ms": abs(nearest_time - event_time),
+                        })
+        save_phase_checkpoint("finalize")
 
     for group in groups.values():
         observations = group["strategic_reviews"]
@@ -742,14 +1262,40 @@ def build_integrated_audit_index(
         )
 
     sequence_gap_report = []
-    for sequence_match, values in sorted(global_sequences_by_match.items()):
-        missing = sorted(set(range(1, max(values) + 1)) - set(values)) if values else []
-        if missing:
+    sequence_matches = [
+        row[0] for row in sequence_db.execute(
+            "SELECT DISTINCT match_id FROM global_sequences ORDER BY match_id"
+        )
+    ]
+    for sequence_match in sequence_matches:
+        missing_count = 0
+        missing_sample = []
+        previous = 0
+        cursor = sequence_db.execute(
+            "SELECT sequence FROM global_sequences WHERE match_id = ? ORDER BY sequence",
+            (sequence_match,),
+        )
+        for (sequence_value,) in cursor:
+            if sequence_value > previous + 1:
+                gap_size = sequence_value - previous - 1
+                missing_count += gap_size
+                remaining_sample = 100 - len(missing_sample)
+                if remaining_sample > 0:
+                    missing_sample.extend(
+                        range(previous + 1, min(sequence_value, previous + 1 + remaining_sample))
+                    )
+            previous = sequence_value
+        if missing_count:
             sequence_gap_report.append({
-                "match_id": sequence_match, "count": len(missing), "missing": missing[:100],
+                "match_id": sequence_match, "count": missing_count, "missing": missing_sample,
             })
+    sequence_db.close()
+    if checkpoint is not None:
+        for suffix in ("", "-wal", "-shm"):
+            Path(str(checkpoint.work_sequences_path) + suffix).unlink(missing_ok=True)
 
     players = sorted({group["player_id"] for group in groups.values()})
+    group_count = len(groups)
     source_presence = {
         "strategic_planner": producer_counts["strategic_planner"] > 0,
         "economic_controller": producer_counts["economic_controller"] > 0,
@@ -768,34 +1314,34 @@ def build_integrated_audit_index(
         "outcomes": producer_counts["outcomes"] > 0,
     }
     missing_producers = [name for name, present in source_presence.items() if not present]
-    index_groups = sorted(groups.values(), key=lambda x: (x["player_id"], x["round"]))
-    return {
+    result = {
         "schema_version": INDEX_SCHEMA_VERSION,
         "match_id": match_id,
         "termination": termination,
-        "group_count": len(index_groups),
+        "group_count": group_count,
+        "records_processed": processed_records,
         "players": players,
-        "groups": index_groups,
+        "groups": groups,
         "producer_counts": dict(producer_counts),
         "source_presence": source_presence,
         "missing_producers": missing_producers,
-        "composition_envelope_missing_count": len(missing_envelope),
+        "composition_envelope_missing_count": missing_envelope_count,
         "composition_envelope_missing": missing_envelope[:100],
-        "bridge_identity_mismatch_count": len(bridge_identity_mismatches),
+        "bridge_identity_mismatch_count": bridge_identity_mismatch_count,
         "bridge_identity_mismatches": bridge_identity_mismatches[:100],
         "composition_duplicate_count": duplicate_comp_count,
         "player_log_duplicate_count": player_duplicate_count,
-        "player_sequence_conflict_count": len(player_sequence_conflicts),
+        "player_sequence_conflict_count": player_sequence_conflict_count,
         "player_sequence_conflicts": player_sequence_conflicts[:100],
-        "composition_sequence_conflict_count": len(composition_sequence_conflicts),
+        "composition_sequence_conflict_count": composition_sequence_conflict_count,
         "composition_sequence_conflicts": composition_sequence_conflicts[:100],
         "evaluator_comparison_count": evaluator_comparison_count,
         "evaluator_divergence_count": evaluator_divergence_count,
         "duplicate_sequences": duplicate_sequences[:100],
-        "out_of_order_sequence_count": len(out_of_order_sequences),
+        "out_of_order_sequence_count": out_of_order_sequence_count,
         "out_of_order_sequences": out_of_order_sequences[:100],
         "sequence_gaps": sequence_gap_report,
-        "incompatible_schema_count": len(incompatible_schemas),
+        "incompatible_schema_count": incompatible_schema_count,
         "incompatible_schemas": incompatible_schemas[:100],
         "legacy_schema_count": legacy_schema_count,
         "parse_errors": errors,
@@ -810,6 +1356,7 @@ def build_integrated_audit_index(
             "Fontes ausentes, stale, partial ou invalid não são convertidas em zero nem substituídas por decisões artificiais.",
         ],
     }
+    return result
 
 
 
@@ -818,6 +1365,7 @@ def build_action_evaluator_decision_audit(
     decision_timeline: list[dict],
     *,
     match_id: str | None = None,
+    progress_callback=None,
 ) -> dict:
     """Reconcile evaluator evidence using exact match/player/round/sequence/composition identity.
 
@@ -826,20 +1374,69 @@ def build_action_evaluator_decision_audit(
     sequence are cross-checked against the original policy context. Mismatches
     or absent identities remain explicitly unavailable.
     """
-    actions_by_identity: dict[tuple[str | None, int, int, int], list[dict]] = defaultdict(list)
-    action_events = [event for event in (decision_timeline or []) if isinstance(event, dict)]
-    unindexed_actions = []
-    for event in action_events:
+    # Identity indexes live in SQLite: unique action/context keys can scale
+    # with the match, so keeping them in Python dictionaries would reintroduce
+    # an unbounded in-memory correlation structure.
+    reconciliation_db = sqlite3.connect("")
+    reconciliation_db.execute("PRAGMA temp_store=FILE")
+    reconciliation_db.execute(
+        "CREATE TABLE action_identity (identity_key TEXT PRIMARY KEY, "
+        "match_count INTEGER NOT NULL, projection TEXT) WITHOUT ROWID"
+    )
+    reconciliation_db.execute(
+        "CREATE TABLE context_identity (identity_key TEXT PRIMARY KEY, "
+        "match_count INTEGER NOT NULL) WITHOUT ROWID"
+    )
+
+    def encode_identity_key(key: tuple) -> str:
+        return json.dumps(list(key), ensure_ascii=False, separators=(",", ":"))
+
+    unindexed_action_count = 0
+    action_count = 0
+    for event in decision_timeline or []:
+        if not isinstance(event, dict):
+            continue
+        action_count += 1
         pid = _player_id(event.get("player_id", event.get("player")))
         rnd = _round(event.get("round"))
         player_sequence = event.get("player_decision_sequence")
         event_match = event.get("match_id") or match_id
         if pid is None or rnd is None or not isinstance(player_sequence, int) or event_match is None:
-            unindexed_actions.append(event)
+            unindexed_action_count += 1
             continue
-        actions_by_identity[(event_match, pid, rnd, player_sequence)].append(event)
+        key = (event_match, pid, rnd, player_sequence)
+        encoded_key = encode_identity_key(key)
+        previous = reconciliation_db.execute(
+            "SELECT match_count FROM action_identity WHERE identity_key=?",
+            (encoded_key,),
+        ).fetchone()
+        if previous is None:
+            legal_audit = event.get("legal_action_audit")
+            legal_audit = legal_audit if isinstance(legal_audit, dict) else {}
+            action_projection = {
+                "step": event.get("step"),
+                "player_decision_sequence": event.get("player_decision_sequence"),
+                "decision_sequence": event.get("decision_sequence"),
+                "engine_match_id": event.get("engine_match_id"),
+                "composition_id": event.get("composition_id"),
+                "composition_version": event.get("composition_version"),
+                "action_name": event.get("action_name"),
+                "legal_action_audit": {
+                    "action_source": legal_audit.get("action_source")
+                },
+            }
+            reconciliation_db.execute(
+                "INSERT INTO action_identity(identity_key, match_count, projection) "
+                "VALUES (?, 1, ?)",
+                (encoded_key, json.dumps(action_projection, ensure_ascii=False, separators=(",", ":"))),
+            )
+        else:
+            reconciliation_db.execute(
+                "UPDATE action_identity SET match_count=match_count+1, projection=NULL "
+                "WHERE identity_key=?",
+                (encoded_key,),
+            )
 
-    context_key_counts: Counter[tuple[str | None, int, int, int]] = Counter()
     for context in decision_context_records or []:
         if not isinstance(context, dict):
             continue
@@ -848,8 +1445,21 @@ def build_action_evaluator_decision_audit(
         player_sequence = context.get("player_decision_sequence")
         context_match = context.get("match_id") or match_id
         if context_match is not None and pid is not None and rnd is not None and isinstance(player_sequence, int):
-            context_key_counts[(context_match, pid, rnd, player_sequence)] += 1
-    context_keys = set(context_key_counts)
+            encoded_key = encode_identity_key((context_match, pid, rnd, player_sequence))
+            reconciliation_db.execute(
+                "INSERT INTO context_identity(identity_key, match_count) VALUES (?, 1) "
+                "ON CONFLICT(identity_key) DO UPDATE SET match_count=match_count+1",
+                (encoded_key,),
+            )
+    reconciliation_db.commit()
+
+    def has_context_identity(identity_key: tuple | None) -> bool:
+        if identity_key is None:
+            return False
+        return reconciliation_db.execute(
+            "SELECT 1 FROM context_identity WHERE identity_key=?",
+            (encode_identity_key(identity_key),),
+        ).fetchone() is not None
 
     ppo_action_kinds = {
         "BUY": 1, "BUY_XP": 2, "REROLL": 3, "SELL": 4,
@@ -859,8 +1469,8 @@ def build_action_evaluator_decision_audit(
     recommendation_output_leak_count = 0
     candidate_coverage_counts: Counter[str] = Counter()
     ppo_contextual_relation_counts: Counter[str] = Counter()
-    records = []
-    matched_action_keys = set()
+    records = _new_disk_backed_records()
+    matched_action_count = 0
     status_counts: Counter[str] = Counter()
     reason_counts: Counter[str] = Counter()
     reconciliation = Counter({
@@ -883,7 +1493,12 @@ def build_action_evaluator_decision_audit(
     })
     identity_mismatches = []
     identity_mismatch_total = 0
+    context_record_count = 0
     for context in decision_context_records or []:
+        if isinstance(context, dict):
+            context_record_count += 1
+            if callable(progress_callback):
+                progress_callback(context_record_count)
         if not isinstance(context, dict):
             continue
         context_match = context.get("match_id") or match_id
@@ -899,7 +1514,21 @@ def build_action_evaluator_decision_audit(
             reason_counts["decision_identity_unavailable"] += 1
             continue
         key = (context_match, pid, rnd, player_sequence)
-        matches = actions_by_identity.get(key, [])
+        encoded_key = encode_identity_key(key)
+        context_row = reconciliation_db.execute(
+            "SELECT match_count FROM context_identity WHERE identity_key=?",
+            (encoded_key,),
+        ).fetchone()
+        context_identity_count = int(context_row[0]) if context_row else 0
+        action_row = reconciliation_db.execute(
+            "SELECT match_count, projection FROM action_identity WHERE identity_key=?",
+            (encoded_key,),
+        ).fetchone()
+        match_count = int(action_row[0]) if action_row else 0
+        action_candidate = (
+            json.loads(action_row[1])
+            if action_row and action_row[1] is not None else None
+        )
         evaluator = context.get("shadow_evaluator_at_decision")
         if not isinstance(evaluator, dict):
             evaluator = {"status": "unavailable", "reason": "evaluator_context_missing"}
@@ -932,14 +1561,15 @@ def build_action_evaluator_decision_audit(
                         "player_decision_sequence": player_sequence,
                         "diagnostic_identity": diagnostic, "evaluator_identity": identity,
                     })
-        action_candidate = matches[0] if len(matches) == 1 else None
+        if match_count != 1:
+            action_candidate = None
         action = None
         action_match_status = "unavailable"
-        if context_key_counts.get(key, 0) > 1:
+        if context_identity_count > 1:
             reconciliation["ambiguous_context_identity"] += 1
             action_candidate = None
             action_match_status = "ambiguous_context"
-        elif len(matches) > 1:
+        elif match_count > 1:
             action_match_status = "ambiguous"
             reconciliation["ambiguous_action_identity"] += 1
         elif action_candidate is None:
@@ -966,7 +1596,7 @@ def build_action_evaluator_decision_audit(
             elif all(str(left) == str(right) for left, right in action_identity_pairs):
                 action = action_candidate
                 action_match_status = "matched"
-                matched_action_keys.add(key)
+                matched_action_count += 1
                 reconciliation["matched_context_action"] += 1
             else:
                 identity_mismatch_total += 1
@@ -1094,19 +1724,24 @@ def build_action_evaluator_decision_audit(
             "correlation_semantics": "exact_viewer_match_player_round_player_decision_sequence_engine_episode_composition_identity",
         })
 
-    action_count = len(action_events)
-    matched_action_count = len(matched_action_keys)
     reconciliation["action_without_context"] = sum(
-        1 for event in action_events
-        if (
+        1 for event in (decision_timeline or [])
+        if isinstance(event, dict) and (
             (event.get("match_id") or match_id),
             _player_id(event.get("player_id", event.get("player"))),
             _round(event.get("round")),
             event.get("player_decision_sequence"),
-        ) not in context_keys
+        ) and not has_context_identity((
+            (event.get("match_id") or match_id),
+            _player_id(event.get("player_id", event.get("player"))),
+            _round(event.get("round")),
+            event.get("player_decision_sequence"),
+        ))
     )
-    reconciliation["action_identity_unavailable"] = len(unindexed_actions)
-    for event in action_events:
+    reconciliation["action_identity_unavailable"] = unindexed_action_count
+    for event in (decision_timeline or []):
+        if not isinstance(event, dict):
+            continue
         pid = _player_id(event.get("player_id", event.get("player")))
         rnd = _round(event.get("round"))
         player_sequence = event.get("player_decision_sequence")
@@ -1121,20 +1756,21 @@ def build_action_evaluator_decision_audit(
         source = legal.get("action_source") if isinstance(legal, dict) else None
         if source == "forced_or_fallback":
             reconciliation["forced_or_fallback_actions"] += 1
-            if key not in context_keys:
+            if not has_context_identity(key):
                 reconciliation["forced_or_fallback_without_context"] += 1
         elif source == "policy":
             reconciliation["policy_actions"] += 1
-            if key not in context_keys:
+            if not has_context_identity(key):
                 reconciliation["policy_action_without_context"] += 1
         else:
             reconciliation["action_source_unavailable"] += 1
-            if key not in context_keys:
+            if not has_context_identity(key):
                 reconciliation["action_without_context_source_unknown"] += 1
+    reconciliation_db.close()
     return {
         "schema_version": 1,
         "match_id": match_id,
-        "decision_context_count": len(decision_context_records or []),
+        "decision_context_count": context_record_count,
         "ppo_action_count": action_count,
         "matched_action_count": matched_action_count,
         "evaluator_status_counts": dict(status_counts),
@@ -1159,6 +1795,8 @@ def build_action_evaluator_decision_audit(
 def build_economic_controller_decision_audit(
     decision_audit: dict,
     composition_records: list[dict],
+    *,
+    progress_callback=None,
 ) -> dict:
     """Report Economic Controller evidence from exact native decision identities.
 
@@ -1184,8 +1822,17 @@ def build_economic_controller_decision_audit(
             return None
         return tuple(str(value) for value in values)
 
-    composition_by_identity: dict[tuple, list[dict]] = defaultdict(list)
+    composition_index_db = sqlite3.connect("")
+    composition_index_db.execute("PRAGMA temp_store=FILE")
+    composition_index_db.execute(
+        "CREATE TABLE composition_identity (identity_key TEXT PRIMARY KEY, "
+        "match_count INTEGER NOT NULL, retained_source TEXT) WITHOUT ROWID"
+    )
+    processed_records = 0
     for source in composition_records or []:
+        processed_records += 1
+        if callable(progress_callback):
+            progress_callback(processed_records)
         if not isinstance(source, dict):
             continue
         correlation = source.get("correlation") if isinstance(source.get("correlation"), dict) else {}
@@ -1198,14 +1845,53 @@ def build_economic_controller_decision_audit(
             source.get("composition_version"),
         )
         if key is not None:
-            composition_by_identity[key].append(source)
+            encoded_key = json.dumps(list(key), ensure_ascii=False, separators=(",", ":"))
+            previous = composition_index_db.execute(
+                "SELECT match_count FROM composition_identity WHERE identity_key=?",
+                (encoded_key,),
+            ).fetchone()
+            if previous is None:
+                bridge = source.get("context_bridge")
+                bridge = bridge if isinstance(bridge, dict) else {}
+                metadata = bridge.get("metadata")
+                metadata = metadata if isinstance(metadata, dict) else {}
+                recommended = bridge.get("recommended")
+                recommended = recommended if isinstance(recommended, dict) else {}
+                retained_source = {
+                    "context_bridge": {
+                        "metadata": metadata,
+                        "recommended": {
+                            "economic_posture": recommended.get("economic_posture"),
+                            "economic_confidence": recommended.get("economic_confidence"),
+                            "economic_survival_pressure": recommended.get("economic_survival_pressure"),
+                            "economic_board_pressure": recommended.get("economic_board_pressure"),
+                            "economic_economy_pressure": recommended.get("economic_economy_pressure"),
+                        },
+                    },
+                    "stale": bool(source.get("stale")),
+                }
+                composition_index_db.execute(
+                    "INSERT INTO composition_identity(identity_key, match_count, retained_source) "
+                    "VALUES (?, 1, ?)",
+                    (encoded_key, json.dumps(retained_source, ensure_ascii=False, separators=(",", ":"))),
+                )
+            else:
+                composition_index_db.execute(
+                    "UPDATE composition_identity SET match_count=match_count+1, retained_source=NULL "
+                    "WHERE identity_key=?",
+                    (encoded_key,),
+                )
+    composition_index_db.commit()
 
-    records = []
+    records = _new_disk_backed_records()
     status_counts: Counter[str] = Counter()
     correlated_status_counts: Counter[str] = Counter()
     execution_evidence_counts: Counter[str] = Counter()
     posture_counts: Counter[str] = Counter()
     for decision in decision_audit.get("records", []):
+        processed_records += 1
+        if callable(progress_callback):
+            progress_callback(processed_records)
         if not isinstance(decision, dict):
             continue
         diagnostic = decision.get("diagnostic_identity")
@@ -1218,11 +1904,21 @@ def build_economic_controller_decision_audit(
             diagnostic.get("composition_id"),
             diagnostic.get("composition_version"),
         )
-        composition_matches = composition_by_identity.get(key, []) if key is not None else []
-        composition_record = composition_matches[0] if len(composition_matches) == 1 else None
+        composition_row = (
+            composition_index_db.execute(
+                "SELECT match_count, retained_source FROM composition_identity WHERE identity_key=?",
+                (json.dumps(list(key), ensure_ascii=False, separators=(",", ":")),),
+            ).fetchone()
+            if key is not None else None
+        )
+        composition_count = int(composition_row[0]) if composition_row else 0
+        composition_record = (
+            json.loads(composition_row[1])
+            if composition_count == 1 and composition_row[1] is not None else None
+        )
         composition_identity_status = (
-            "matched" if len(composition_matches) == 1
-            else "ambiguous" if len(composition_matches) > 1
+            "matched" if composition_count == 1
+            else "ambiguous" if composition_count > 1
             else "unavailable" if key is None
             else "not_found"
         )
@@ -1422,6 +2118,7 @@ def build_economic_controller_decision_audit(
         1 for item in records if item["correlated_to_action"] and item["controller_executed"]
     )
     available_count = status_counts.get("available", 0)
+    composition_index_db.close()
     return {
         "schema_version": 1,
         "decision_context_count": decision_context_count,
@@ -1814,6 +2511,8 @@ def format_integrated_audit_markdown(index: dict) -> str:
 def build_strategic_planner_decision_audit(
     composition_records: list[dict],
     decision_audit: dict,
+    *,
+    progress_callback=None,
 ) -> dict:
     """Expose the native StrategicPlanner payload without recomputation or temporal joins."""
     def key(identity):
@@ -1828,8 +2527,17 @@ def build_strategic_planner_decision_audit(
             return None
         return tuple(str(value) for value in values)
 
-    action_keys: dict[tuple, list[dict]] = defaultdict(list)
+    action_index_db = sqlite3.connect("")
+    action_index_db.execute("PRAGMA temp_store=FILE")
+    action_index_db.execute(
+        "CREATE TABLE action_identity (identity_key TEXT PRIMARY KEY, "
+        "match_count INTEGER NOT NULL, action_name TEXT) WITHOUT ROWID"
+    )
+    processed_records = 0
     for action in decision_audit.get("records", []):
+        processed_records += 1
+        if callable(progress_callback):
+            progress_callback(processed_records)
         if not isinstance(action, dict):
             continue
         identity = action.get("diagnostic_identity")
@@ -1842,14 +2550,34 @@ def build_strategic_planner_decision_audit(
             "composition_version": identity.get("composition_version"),
         }) if isinstance(identity, dict) else None
         if action_key is not None:
-            action_keys[action_key].append(action)
+            encoded_key = json.dumps(list(action_key), ensure_ascii=False, separators=(",", ":"))
+            previous = action_index_db.execute(
+                "SELECT match_count FROM action_identity WHERE identity_key=?",
+                (encoded_key,),
+            ).fetchone()
+            if previous is None:
+                action_index_db.execute(
+                    "INSERT INTO action_identity(identity_key, match_count, action_name) "
+                    "VALUES (?, 1, ?)",
+                    (encoded_key, action.get("action_name")),
+                )
+            else:
+                action_index_db.execute(
+                    "UPDATE action_identity SET match_count=match_count+1, action_name=NULL "
+                    "WHERE identity_key=?",
+                    (encoded_key,),
+                )
+    action_index_db.commit()
 
-    records = []
+    records = _new_disk_backed_records()
     status_counts: Counter[str] = Counter()
     correlated_status_counts: Counter[str] = Counter()
     identity_unavailable = 0
     ambiguous_action_identity = 0
     for source in composition_records or []:
+        processed_records += 1
+        if callable(progress_callback):
+            progress_callback(processed_records)
         if not isinstance(source, dict):
             continue
         payload = source.get("strategic_planner_decision")
@@ -1858,15 +2586,24 @@ def build_strategic_planner_decision_audit(
         identity_key = key(identity)
         if identity_key is None:
             identity_unavailable += 1
-        matches = action_keys.get(identity_key, []) if identity_key is not None else []
-        action = matches[0] if len(matches) == 1 else None
-        if len(matches) > 1:
+        action_row = (
+            action_index_db.execute(
+                "SELECT match_count, action_name FROM action_identity WHERE identity_key=?",
+                (json.dumps(list(identity_key), ensure_ascii=False, separators=(",", ":")),),
+            ).fetchone()
+            if identity_key is not None else None
+        )
+        match_count = int(action_row[0]) if action_row else 0
+        ppo_action_name = (
+            action_row[1] if match_count == 1 and action_row[1] is not None else None
+        )
+        if match_count > 1:
             ambiguous_action_identity += 1
         status = str(payload.get("status") or "not_evaluated")
         if status not in {"available", "insufficient_evidence", "stale", "invalid", "not_evaluated"}:
             status = "not_evaluated"
         status_counts[status] += 1
-        if action is not None:
+        if match_count == 1:
             correlated_status_counts[status] += 1
         records.append({
             "identity": identity,
@@ -1885,14 +2622,15 @@ def build_strategic_planner_decision_audit(
                 if isinstance(payload.get("commitment_after_evaluation"), dict) else {}
             ),
             "action_match_status": (
-                "matched" if action is not None
-                else "ambiguous" if len(matches) > 1
+                "matched" if match_count == 1
+                else "ambiguous" if match_count > 1
                 else "not_found" if identity_key is not None
                 else "identity_unavailable"
             ),
-            "ppo_action": action.get("action_name") if action is not None else None,
+            "ppo_action": ppo_action_name,
             "native_payload_schema_version": payload.get("schema_version"),
         })
+    action_index_db.close()
     return {
         "schema_version": 1,
         "native_payload_schema_version": 1,
