@@ -26,6 +26,8 @@ CATALOG = {
     "REROLL_WITHOUT_BOARD_PROGRESS": "Rerolls repetidos sem progresso observável no tabuleiro.",
     "XP_REROLL_ALTERNATION": "Alternância repetida entre investimento em XP e reroll.",
     "COMPOSITION_PIVOT_WITHOUT_GAIN": "Mudanças frequentes de direção sem ganho mensurável.",
+    "UNIT_LOCATION_OSCILLATION": "A mesma unidade alterna repetidamente entre tabuleiro e banco.",
+    "LOW_VIABILITY_PLAN_PERSISTENCE": "Plano explicitamente inviável persiste sem nova evidência de suporte.",
 }
 
 
@@ -77,6 +79,44 @@ def _board_signature(state: dict) -> tuple:
             values.append((location, slot, _unit_key(unit, location, slot),
                            _champion(unit).casefold(), int(unit.get("star", 1) or 1)))
     return tuple(values)
+
+
+def _unit_locations(state: dict) -> dict[str, tuple[str, str]]:
+    """Return stable unit identity -> (location, identity confidence)."""
+    result = {}
+    for location in ("board", "bench"):
+        for slot, unit in _units(state, location):
+            uuid = str(unit.get("uuid") or "").strip()
+            if uuid:
+                key, confidence = "uuid:" + uuid, "high"
+            else:
+                key = "fallback:" + _champion(unit).casefold() + ":" + str(int(unit.get("star", 1) or 1))
+                confidence = "low"
+            result[key] = (location, confidence)
+    return result
+
+
+def _planner_viability(payload: dict, state: dict) -> tuple[bool | None, str | None]:
+    """Read only explicit viability fields; never infer viability from scores."""
+    candidates = [_dict(payload.get("strategic_planner")),
+                  _dict(payload.get("planner_diagnostics")),
+                  _dict(payload.get("shadow")), state]
+    for candidate in candidates:
+        for key in ("current_direction_viable", "direction_viable", "plan_viable"):
+            if isinstance(candidate.get(key), bool):
+                plan = (candidate.get("current_direction") or
+                        candidate.get("strategic_committed_direction") or
+                        candidate.get("strategy") or state.get("comp_direction") or
+                        state.get("composition_direction") or "unknown")
+                return candidate[key], str(plan)
+        decision = _dict(candidate.get("decision"))
+        for key in ("current_direction_viable", "direction_viable", "plan_viable"):
+            if isinstance(decision.get(key), bool):
+                plan = (decision.get("current_direction") or
+                        decision.get("strategic_committed_direction") or
+                        state.get("comp_direction") or state.get("composition_direction") or "unknown")
+                return decision[key], str(plan)
+    return None, None
 
 
 def _shop_signature(state: dict) -> tuple | None:
@@ -221,6 +261,7 @@ def audit_behavior_loops(
     counts: Counter[str] = Counter()
     action_counts: Counter[str] = Counter()
     round_counts: Counter[str] = Counter()
+    round_action_counts: dict[str, Counter[str]] = {}
     recent: deque[dict] = deque(maxlen=max(4, window))
     processed = 0
     missing_snapshots = 0
@@ -231,6 +272,8 @@ def audit_behavior_loops(
     recent_actions: deque[dict] = deque(maxlen=4)
     buy_sell: dict[str, deque[dict]] = {}
     no_change_streak: deque[dict] = deque(maxlen=3)
+    unit_location_history: dict[str, deque[dict]] = {}
+    low_viability_streak: deque[dict] = deque(maxlen=max(3, window))
 
     def emit(item: dict) -> None:
         alerts.append(item)
@@ -252,6 +295,7 @@ def audit_behavior_loops(
         action_counts[action] += 1
         rnd = str(entry.get("round") or "?")
         round_counts[rnd] += 1
+        round_action_counts.setdefault(rnd, Counter())[action] += 1
         progress = _progress(before, after)
         evidence = _record_ref(entry, player, action)
         evidence.update({
@@ -275,9 +319,17 @@ def audit_behavior_loops(
         else:
             no_change_streak.clear()
 
+        # Seed the initial pre-action state so A -> B -> A is recognized.
+        before_visits = state_visits.setdefault(before_sig, deque(maxlen=window))
+        if not before_visits:
+            baseline = dict(evidence)
+            baseline["action"] = "STATE_BEFORE"
+            baseline["step"] = int(entry["step"]) - 1 if isinstance(entry.get("step"), int) else entry.get("step")
+            before_visits.append(baseline)
+
         signature = after_sig
         visits = state_visits.setdefault(signature, deque(maxlen=window))
-        if visits:
+        if visits and after_sig != before_sig:
             previous = visits[-1]
             try:
                 distance = int(entry.get("step")) - int(previous["step"])
@@ -335,6 +387,9 @@ def audit_behavior_loops(
                         confidence="medium",
                     ))
 
+        before_direction = str(before.get("comp_direction") or before.get("composition_direction") or "").strip()
+        if previous_direction is None and before_direction:
+            previous_direction = before_direction
         direction = str(after.get("comp_direction") or after.get("composition_direction") or "").strip()
         if direction and direction != previous_direction:
             if previous_direction is not None:
@@ -350,6 +405,45 @@ def audit_behavior_loops(
                         confidence="low",
                     ))
 
+        # Track repeated movement of the same unit between board and bench.
+        before_locations = _unit_locations(before)
+        after_locations = _unit_locations(after)
+        for unit_key in set(before_locations) & set(after_locations):
+            old_location, old_confidence = before_locations[unit_key]
+            new_location, new_confidence = after_locations[unit_key]
+            if old_location == new_location:
+                continue
+            history = unit_location_history.setdefault(unit_key, deque(maxlen=max(4, window)))
+            history.append({**evidence, "unit_identity": unit_key,
+                            "from_location": old_location, "to_location": new_location,
+                            "identity_confidence": "high" if old_confidence == new_confidence == "high" else "low"})
+            tail = list(history)[-3:]
+            oscillates = (len(tail) == 3 and
+                          tail[0]["from_location"] == tail[1]["to_location"] == tail[2]["from_location"] and
+                          tail[0]["to_location"] == tail[1]["from_location"] == tail[2]["to_location"])
+            if oscillates:
+                emit(_alert(
+                    "UNIT_LOCATION_OSCILLATION", "MEDIUM", "hypothesis", tail,
+                    "A mesma unidade alternou entre tabuleiro e banco repetidamente; validar intenção tática, espaço disponível e upgrades.",
+                    confidence="medium" if tail[-1]["identity_confidence"] == "high" else "low",
+                ))
+
+        # Persistence requires an explicit negative viability signal from a producer.
+        viable, plan = _planner_viability(payload, after)
+        if viable is False:
+            if low_viability_streak and low_viability_streak[-1].get("plan") != plan:
+                low_viability_streak.clear()
+            low_viability_streak.append({**evidence, "plan": plan, "viability": False})
+            if len(low_viability_streak) >= 3:
+                tail = list(low_viability_streak)[-3:]
+                emit(_alert(
+                    "LOW_VIABILITY_PLAN_PERSISTENCE", "HIGH", "hypothesis", tail,
+                    "O produtor marcou explicitamente o plano como inviável em decisões consecutivas; verificar se surgiu evidência nova antes de concluir insistência contraproducente.",
+                    confidence="medium",
+                ))
+        else:
+            low_viability_streak.clear()
+
         recent.append(evidence)
 
     metrics = {
@@ -358,6 +452,7 @@ def audit_behavior_loops(
         "actions": sum(action_counts.values()),
         "action_counts": dict(sorted(action_counts.items())),
         "round_counts": dict(sorted(round_counts.items())),
+        "round_action_counts": {round_id: dict(sorted(counts.items())) for round_id, counts in sorted(round_action_counts.items())},
         "alert_counts": dict(sorted(counts.items())),
         "alerts": alerts,
         "quality": {
@@ -369,6 +464,8 @@ def audit_behavior_loops(
                 "Evaluator and Planner are contextual evidence, not ground truth",
                 "missing reward channels, masks, or state metrics remain unavailable",
                 "no policy or reward is changed by this retrospective audit",
+                "low-viability persistence requires an explicit producer boolean; absent viability is inconclusive",
+                "unit-location oscillation uses UUID identity when available and lower-confidence fallback identity otherwise",
             ],
         },
     }
