@@ -4450,6 +4450,12 @@ def _run_main() -> int:
     )
     markdown_documents.clear()
     markdown_documents.update(quality_documents)
+
+    # Compact handoff: context, opportunity costs, evaluator comparison,
+    # unit identity and any explicitly captured per-unit combat damage.
+    from viewer.audit_context_export import build_context_markdown_documents
+    markdown_documents.update(build_context_markdown_documents(report))
+
     resource_monitor.finish(markdown_stage, records_processed=len(markdown_documents))
 
     report["resource_metrics"] = resource_monitor.to_dict()
