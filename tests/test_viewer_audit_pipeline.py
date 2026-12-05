@@ -70,6 +70,8 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         markdown_dir = Path(command[command.index("--markdown-dir") + 1])
         self.assertEqual(markdown_dir.name, "audit")
         self.assertEqual(markdown_dir.parent.parent, self.session)
+        player_log = self.session / "player_1_log.json"
+        player_log.write_text('{"player":1,"events":[]}', encoding="utf-8")
         audit_dir = self.session / "audit"
         self.assertFalse((audit_dir / "audit_report.json").exists())
         self.assertTrue((audit_dir / "audit_qualidade_partida.md").is_file())
@@ -78,6 +80,7 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         self.assertIsInstance(result["report"], dict)
         self.assertEqual(result["report"]["execution_status"]["status"], "completed")
         self.assertFalse((self.session / ".audit_internal").exists())
+        self.assertEqual(player_log.read_text(encoding="utf-8"), '{"player":1,"events":[]}')
         bundle_md = (audit_dir / "audit_bundle_manifest.md").read_text(encoding="utf-8")
         self.assertIn("audit_contexto_compacto_index.md", bundle_md)
         self.assertIn("audit_economia.md", bundle_md)
@@ -240,7 +243,7 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         with patch("viewer.audit_pipeline._run_audit_subprocess", side_effect=incomplete_auditor):
             with self.assertRaisesRegex(RuntimeError, "não confirmou conclusão integral"):
                 generate_complete_audit(self.session)
-        self.assertFalse((self.session / "audit" / "audit_bundle_manifest.json").exists())
+        self.assertFalse((self.session / "audit" / "audit_bundle_manifest.md").exists())
 
 
 if __name__ == "__main__":
