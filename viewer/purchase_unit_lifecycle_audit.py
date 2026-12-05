@@ -114,6 +114,7 @@ def audit_purchase_unit_lifecycle(entries: Iterable[dict], player: str, report: 
     anomalies: list[dict] = []
     opportunity: list[dict] = []
     counts: Counter[str] = Counter()
+    identity_quality_counts: Counter[str] = Counter()
     previous_by_uuid: dict[str, dict] = {}
 
     ordered = getattr(entries, "iter_sorted", None)
@@ -143,6 +144,10 @@ def audit_purchase_unit_lifecycle(entries: Iterable[dict], player: str, report: 
 
         before_units, before_duplicates = _snapshot(before)
         after_units, after_duplicates = _snapshot(after)
+        identity_quality_counts["stable_uuid"] += sum(1 for key in before_units if key.startswith("uuid:"))
+        identity_quality_counts["stable_uuid"] += sum(1 for key in after_units if key.startswith("uuid:"))
+        identity_quality_counts["slot_fallback"] += sum(1 for key in before_units if key.startswith("fallback:"))
+        identity_quality_counts["slot_fallback"] += sum(1 for key in after_units if key.startswith("fallback:"))
         for duplicate in before_duplicates + after_duplicates:
             anomalies.append({
                 "code": "DUPLICATE_UNIT_IDENTITY", "step": entry.get("step"),
@@ -348,8 +353,8 @@ def audit_purchase_unit_lifecycle(entries: Iterable[dict], player: str, report: 
         "opportunity_cost": opportunity,
         "anomalies": anomalies,
         "quality": {
-            "uuid_identity_records": sum(1 for item in unit_timeline if item.get("identity_quality") == "stable_uuid"),
-            "fallback_identity_records": sum(1 for item in unit_timeline if item.get("identity_quality") == "slot_fallback"),
+            "uuid_identity_records": identity_quality_counts["stable_uuid"],
+            "fallback_identity_records": identity_quality_counts["slot_fallback"],
             "missing_snapshot_transactions": counts["incomplete_snapshots"],
             "limitations": [
                 "slot fallback is not stable across moves or compaction",
