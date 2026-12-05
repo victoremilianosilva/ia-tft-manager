@@ -1896,6 +1896,11 @@ def audit_json(path: Path, doc: dict, report: dict, loop_window: int, comp_windo
         "active_action_count": sum(1 for entry in entries if isinstance(entry, dict) and entry.get("event_type") == "action"),
     }
     audit_purchase_sequences(entries, player, report)
+    try:
+        from viewer.purchase_unit_lifecycle_audit import audit_purchase_unit_lifecycle
+    except ImportError:
+        from purchase_unit_lifecycle_audit import audit_purchase_unit_lifecycle
+    audit_purchase_unit_lifecycle(entries, player, report)
     audit_economic_actions(entries, player, report)
     audit_xp_stabilization_opportunities(entries, player, report)
     audit_composition_direction_changes(entries, player, report)
@@ -2623,6 +2628,41 @@ def markdown_report(report: dict) -> str:
                   "As classificações detalhadas e sequências correlacionadas permanecem nos dados estruturados de origem.",
                   "Compra/venda impulsiva exige baixo fit e baixo valor estratégico, sem par/upgrade, alternativa melhor ainda possuída, transição de composição, implantação, banco cheio ou venda que financie uma ação necessária.",
                   "Compras de alto fit sem justificativa observável ficam em UNJUSTIFIED_REVIEW, não são tratadas como impulsivas. Uma venda sem compra correspondente na janela é UNKNOWN; identidades ambíguas nunca são penalizadas automaticamente.", ""]
+    if report.get("purchase_unit_lifecycle"):
+        lines += ["", "## Ciclo de vida de compras, unidades e custo de oportunidade", "",
+                  "| Jogador | Compras executadas | Compras inconclusivas/falhas | Vendas executadas | Rollbacks explícitos | Transições de unidade | Anomalias |",
+                  "|---|---:|---:|---:|---:|---:|---:|"]
+        for player, audit in sorted(report["purchase_unit_lifecycle"].items()):
+            tx = audit.get("transaction_counts", {})
+            timeline = audit.get("unit_timeline", [])
+            lines.append(
+                f"| {player} | {tx.get('buy_executed', 0)} | "
+                f"{tx.get('buy_inconclusive', 0) + tx.get('buy_failed_or_rolled_back', 0)} | "
+                f"{tx.get('sell_executed', 0)} | {tx.get('buy_rolled_back', 0) + tx.get('sell_rolled_back', 0)} | "
+                f"{len(timeline)} | {len(audit.get('anomalies', []))} |"
+            )
+            for item in audit.get("opportunity_cost", []):
+                lines.append(
+                    f"- {player} — {item.get('action')} ({item.get('round')}, step {item.get('step')}): "
+                    f"ouro gasto realizado={item.get('realized_gold_spent')}, "
+                    f"ouro recuperado={item.get('realized_gold_recovered')}, "
+                    f"juros observados perdidos={item.get('observed_interest_loss')}, "
+                    f"Δ XP={item.get('xp_delta')}, Δ nível={item.get('level_delta')}, "
+                    f"custo potencial={item.get('potential_cost') or 'não estimado'}."
+                )
+            for anomaly in audit.get("anomalies", []):
+                lines.append(
+                    f"- {player} — anomalia candidata {anomaly.get('code')} (step {anomaly.get('step')}): "
+                    f"{anomaly.get('evidence') or anomaly.get('champion') or anomaly.get('action') or 'evidência incompleta'}."
+                )
+        lines += [
+            "",
+            "Custos realizados vêm de deltas observados. Custo potencial só deve ser estimado quando alternativas e premissas estiverem registradas; ausência de evidência permanece indisponível, não zero.",
+            "Identidade UUID é a referência forte. Fallback por campeão/estrela/local/slot é explicitamente fraco e não prova continuidade entre movimentos ou compactação.",
+            "Falha e rollback só são separados quando há evento explícito de rollback; sem isso o status permanece agrupado ou inconclusivo.",
+            "",
+        ]
+
     if report["issues"]:
         lines += ["## Achados", "", "| Severidade | Jogador | Round | Step | Código | Descrição |",
                   "|---|---|---:|---:|---|---|"]
