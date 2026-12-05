@@ -312,13 +312,59 @@ def build_end_to_end_decision_trace(
         elif key:
             outcome_status = "identity_unavailable"
 
+        source_evidence = (
+            (composition_matches[0].get("diagnostics") or {}).get("evidence") or {}
+            if len(composition_matches) == 1 else {}
+        )
+        evidence_source_names = {
+            "economy_and_progression": "economy",
+            "board_bench_shop_and_unit_identity": "board",
+            "items_inventory_and_target_fit": "items",
+        }
+        for domain, source_name in evidence_source_names.items():
+            evidence_record = source_evidence.get(source_name) or {}
+            metadata = evidence_record.get("metadata") or {} if isinstance(evidence_record, dict) else {}
+            quality = metadata.get("quality_name") or metadata.get("quality")
+            domains[domain]["evaluator_source"] = {
+                "status": (
+                    "present" if metadata.get("available") is True
+                    else "stale" if str(quality).lower() == "stale"
+                    else "unavailable" if metadata else "not_observable"
+                ),
+                "available": metadata.get("available"),
+                "quality": quality,
+                "source": metadata.get("source") or metadata.get("producer"),
+            }
+        planner_diagnostics = (
+            composition_matches[0].get("diagnostics") or {}
+            if len(composition_matches) == 1 else {}
+        )
+        domains["unit_priorities_and_opportunity_costs"]["evaluator_source"] = {
+            "status": "present" if _present(planner_diagnostics.get("unit_intentions")) else "not_observable",
+            "available": _present(planner_diagnostics.get("unit_intentions")),
+            "quality": None,
+            "source": "unit_intentions",
+        }
+        domains["lineup_selection_entry_exit_and_deferred_units"]["evaluator_source"] = {
+            "status": "present" if _present(planner_diagnostics.get("lineup_plan")) else "not_observable",
+            "available": _present(planner_diagnostics.get("lineup_plan")),
+            "quality": (planner_diagnostics.get("lineup_plan") or {}).get("quality") if isinstance(planner_diagnostics.get("lineup_plan"), dict) else None,
+            "source": "lineup_plan",
+        }
+
         ppo_semantic = _semantic_action(source.get("action_name") or action_event.get("action_name"))
         evaluator_comparisons = {}
         for label in ("baseline", "contextual"):
             recommendation = source.get(label) or {}
             recommended = _semantic_action(recommendation.get("recommended_action"))
+            is_stale = (
+                source.get("evaluator_status") == "stale"
+                or recommendation.get("stale") is True
+                or source.get(f"{label}_status") == "stale"
+            )
             evaluator_comparisons[label] = (
-                "unavailable" if ppo_semantic is None or recommended is None
+                "stale" if is_stale
+                else "unavailable" if ppo_semantic is None or recommended is None
                 else "match" if ppo_semantic == recommended else "divergence"
             )
         evaluator = {
