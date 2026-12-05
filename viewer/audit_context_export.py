@@ -41,7 +41,9 @@ def _player(value: Any) -> int | None:
 
 def _round(value: Any) -> int | None:
     parts = re.findall(r"\d+", str(value or ""))
-    return int(parts[0]) * 10 + (int(parts[1]) if len(parts) > 1 else 0) if parts else None
+    if not parts:
+        return None
+    return int(parts[0]) * 10 + int(parts[1]) if len(parts) > 1 else int(parts[0])
 
 
 def _collect(value: Any, tokens: tuple[str, ...], prefix: str = "", depth: int = 0, limit: int = 20) -> list[tuple[str, Any]]:
@@ -102,20 +104,23 @@ def _trace_index(report: dict) -> dict[tuple, dict]:
         if not isinstance(record, dict):
             continue
         identity = _dict(record.get("identity"))
-        player_id, round_id, sequence = identity.get("player_id"), identity.get("round"), identity.get("player_decision_sequence")
-        if player_id is not None and round_id is not None and sequence is not None:
-            result[(int(player_id), int(round_id), int(sequence))] = record
+        player_id, sequence = identity.get("player_id"), identity.get("player_decision_sequence")
+        if player_id is not None and sequence is not None:
+            key = (int(player_id), int(sequence))
+            if key in result:
+                result[key] = {}
+            else:
+                result[key] = record
     return result
 
 
 def _trace_for(decision: dict, index: dict[tuple, dict]) -> dict:
     player_id = _player(decision.get("player"))
-    round_id = _round(decision.get("round"))
     sequence = decision.get("player_decision_sequence")
-    if player_id is None or round_id is None or sequence is None:
+    if player_id is None or sequence is None:
         return {}
     for candidate in (player_id - 1, player_id):
-        found = index.get((candidate, round_id, int(sequence)))
+        found = index.get((candidate, int(sequence)))
         if found:
             return found
     return {}
@@ -125,8 +130,13 @@ def _priority(decision: dict, trace: dict) -> int:
     action = str(decision.get("action_name") or "").upper()
     score = 2 if any(token in action for token in ("BUY", "SELL", "REROLL", "XP", "MOVE")) else 0
     econ = _dict(decision.get("economic_diagnostics"))
-    if any(float(econ.get(key) or 0) != 0 for key in ("potential_interest_delta", "gold_delta", "action_cost")):
-        score += 3
+    for key in ("potential_interest_delta", "gold_delta", "action_cost"):
+        try:
+            if float(econ.get(key) or 0) != 0:
+                score += 3
+                break
+        except (TypeError, ValueError):
+            continue
     evaluator = _dict(trace.get("evaluator"))
     if any(value in ("divergence", "stale") for value in _dict(evaluator.get("comparisons")).values()):
         score += 5
@@ -188,6 +198,56 @@ def _decision_lines(decision: dict, trace: dict) -> list[str]:
     return lines
 
 
+def _round_damage_lines(report: dict, player: str) -> list[str]:
+    player_number = _player(player)
+    if player_number is None:
+        return []
+    output = ["## Dano e contribuição por unidade observados", ""]
+    found = 0
+    for outcome in _items(report.get("round_outcome_timeline")):
+        if not isinstance(outcome, dict) or _player(outcome.get("player")) != player_number:
+            continue
+        payload = _dict(outcome.get("source_payload"))
+        evidence = _dict(payload.get("combat_evidence"))
+        if not evidence:
+            continue
+        found += 1
+        output.append(
+            f"- Round {outcome.get('round', '—')} · combat_sequence={_cell(evidence.get('combat_sequence'))} · "
+            f"eventos de dano={_cell(evidence.get('damage_event_count', 0))} · "
+            f"truncado={_cell(evidence.get('damage_events_truncated', False))}."
+        )
+        for unit in _items(evidence.get("unit_damage_summary"))[:32]:
+            if not isinstance(unit, dict):
+                continue
+            output.append(
+                f"  - UUID { _cell(unit.get('unit_uuid')) }: dano causado={_cell(round(float(unit.get('damage_dealt') or 0), 2))}; "
+                f"dano recebido={_cell(round(float(unit.get('damage_taken') or 0), 2))}; "
+                f"eventos={_cell(unit.get('damage_events'))}; críticos={_cell(unit.get('critical_hits'))}; "
+                f"habilidades={_cell(unit.get('ability_hits'))}."
+            )
+        events = _items(evidence.get("damage_events"))
+        if events:
+            output.append("  - Eventos mais relevantes (origem → alvo; dano final):")
+            ranked = sorted(
+                (event for event in events if isinstance(event, dict)),
+                key=lambda event: float(event.get("final_damage") or event.get("raw_damage") or 0),
+                reverse=True,
+            )
+            for event in ranked[:12]:
+                output.append(
+                    f"    - {_cell(event.get('source_unit_uuid') or event.get('source_unit_id'))} → "
+                    f"{_cell(event.get('target_unit_uuid') or event.get('target_unit_id'))}: "
+                    f"{_cell(event.get('final_damage', event.get('raw_damage')))} "
+                    f"(crit={_cell(event.get('critical'))}, ability={_cell(event.get('ability_damage'))})."
+                )
+    if not found:
+        output += ["Nenhum evento de dano por unidade foi persistido/correlacionado nos logs desta sessão.", ""]
+    else:
+        output += ["", "Dano é atribuído por UUID persistente da unidade; eventos truncados são sinalizados e não devem ser tratados como totais completos.", ""]
+    return output
+
+
 def build_context_markdown_documents(report: dict) -> dict[str, str]:
     """Create small Markdown handoff files without copying full JSON payloads."""
     decisions = _items(report.get("decision_timeline"))
@@ -240,6 +300,7 @@ def build_context_markdown_documents(report: dict) -> dict[str, str]:
             body.extend(block)
             included += 1
         omitted = max(0, len(records) - included)
+        body += ["", *_round_damage_lines(report, player)]
         body += [
             "## Limitações", "",
             f"- Decisões não detalhadas por limite/prioridade: **{omitted}**.",
