@@ -227,13 +227,13 @@ def _execution_failure_reason(
         if source_status.get("complete") is not True:
             return f"{source_name}: complete deveria ser true."
     stages = (telemetry or {}).get("stages", [])
-    if not isinstance(telemetry, dict) or telemetry.get("complete") is not True:
-        if not failed:
-            return "audit_resource_metrics.json ausente ou marcado como incompleto."
     failed = [
         stage for stage in stages
         if isinstance(stage, dict) and stage.get("status") in ("failed", "incomplete", "running")
     ]
+    if not isinstance(telemetry, dict) or telemetry.get("complete") is not True:
+        if not failed:
+            return "audit_resource_metrics.json ausente ou marcado como incompleto."
     if failed:
         last = failed[-1]
         return (
