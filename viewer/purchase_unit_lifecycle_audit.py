@@ -154,8 +154,8 @@ def audit_purchase_unit_lifecycle(entries: Iterable[dict], player: str, report: 
                 "round": entry.get("round"), "evidence": duplicate,
             })
 
-        before_uuid = {key[4:]: value for key, value in before_units.items() if key.startswith("uuid:")}
-        after_uuid = {key[4:]: value for key, value in after_units.items() if key.startswith("uuid:")}
+        before_uuid = {key[5:]: value for key, value in before_units.items() if key.startswith("uuid:")}
+        after_uuid = {key[5:]: value for key, value in after_units.items() if key.startswith("uuid:")}
         sold_uuid_for_action = None
         if name == "SELL" and len(action) > 2:
             sell_slot = int(action[2]) if str(action[2]).lstrip("-").isdigit() else -1
