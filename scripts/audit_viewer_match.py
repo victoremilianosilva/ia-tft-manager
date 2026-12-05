@@ -4391,6 +4391,21 @@ def _run_main() -> int:
     markdown_documents["audit_cobertura_artefatos.md"] = (
         format_artifact_coverage_markdown(coverage_audit)
     )
+    if not coverage_audit["complete"]:
+        report["issues"].append({
+            "severity": "HIGH",
+            "code": "ARTIFACT_COVERAGE_INCOMPLETE",
+            "player": "Sessão",
+            "round": "?",
+            "step": None,
+            "message": (
+                "A cobertura dos artefatos/campos não foi comprovada. "
+                "Consulte audit_cobertura_artefatos.md e artifact_coverage.json."
+            ),
+            "evidence": coverage_audit["summary"],
+        })
+        report["summary"]["HIGH"] = report["summary"].get("HIGH", 0) + 1
+
     # Build the explainable, player-by-player synthesis only after all
     # decision-domain audits and coverage checks have completed.
     try:
@@ -4418,25 +4433,10 @@ def _run_main() -> int:
         "finding_count": behavioral_report["summary"]["findings"],
         "limitation_count": len(behavioral_report["limitations"]),
     }
-    _write_json_report(out_dir / "behavioral_report.json", behavioral_report)
+    _write_json_report(out_dir / "behavioral_report.json", behavioral_report)\n    _write_json_report(markdown_dir / "behavioral_report.json", behavioral_report)
     markdown_documents["audit_relatorio_comportamental.md"] = (
         format_behavioral_report_markdown(behavioral_report)
     )
-
-    if not coverage_audit["complete"]:
-        report["issues"].append({
-            "severity": "HIGH",
-            "code": "ARTIFACT_COVERAGE_INCOMPLETE",
-            "player": "Sessão",
-            "round": "?",
-            "step": None,
-            "message": (
-                "A cobertura dos artefatos/campos não foi comprovada. "
-                "Consulte audit_cobertura_artefatos.md e artifact_coverage.json."
-            ),
-            "evidence": coverage_audit["summary"],
-        })
-        report["summary"]["HIGH"] = report["summary"].get("HIGH", 0) + 1
 
     # Publish the consolidated quality audit and its lossless chapters.
     # The obsolete legacy evaluator chapter is omitted; the current-schema
