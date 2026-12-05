@@ -321,6 +321,21 @@ def audit_purchase_unit_lifecycle(entries: Iterable[dict], player: str, report: 
             if execution == "inconclusive":
                 reason = "shop_transition_not_observable"
 
+        elif name in {"MOVE_BENCH", "MOVE_BOARD"}:
+            moved = any(
+                key in after_units
+                and before_units[key]["location"] in {"bench", "board"}
+                and after_units[key]["location"] in {"bench", "board"}
+                and (
+                    before_units[key]["location"] != after_units[key]["location"]
+                    or before_units[key]["slot"] != after_units[key]["slot"]
+                )
+                for key in before_units if key.startswith("uuid:")
+            )
+            execution = "executed" if moved else "inconclusive"
+            if not moved:
+                reason = "unit_move_not_observable_by_stable_uuid"
+
         rollback_events = [
             event for event in _event_evidence(payload)
             if any(token in str(event.get("event_type") or event.get("type") or "").casefold()
