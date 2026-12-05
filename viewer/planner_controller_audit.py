@@ -328,6 +328,8 @@ def _controller_summary(composition: dict) -> dict:
         "evidence_missing": _list(missing),
         "evidence_invalid": _list(invalid),
         "input": _mapping(direct.get("input")),
+        "input_sources": _mapping(direct.get("input_sources")),
+        "combat_provenance": _mapping(direct.get("combat_provenance")),
         "diagnostic_evidence": evidence,
     }
 
