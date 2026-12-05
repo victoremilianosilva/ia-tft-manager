@@ -730,6 +730,22 @@ def test_partitioned_player_json_reader_streams_parts_without_read_bytes(tmp_pat
 
 
 
+def test_disk_backed_entry_slice_reads_only_the_requested_range(tmp_path, monkeypatch):
+    from viewer.partitioned_artifacts import DiskBackedJsonEntries
+
+    entries = DiskBackedJsonEntries()
+    expected = [{"sequence_id": index, "step": index} for index in range(100)]
+    entries.extend(expected)
+
+    def forbidden_iteration(_self):
+        raise AssertionError("slice must not iterate/materialize the full disk-backed store")
+
+    monkeypatch.setattr(DiskBackedJsonEntries, "__iter__", forbidden_iteration)
+    assert entries[20:23] == expected[20:23]
+    assert entries[-2:] == expected[-2:]
+    entries.close()
+
+
 def test_legacy_text_audit_keeps_unbounded_evidence_disk_backed(tmp_path):
     from viewer.partitioned_artifacts import DiskBackedJsonEntries
 
