@@ -4433,7 +4433,8 @@ def _run_main() -> int:
         "finding_count": behavioral_report["summary"]["findings"],
         "limitation_count": len(behavioral_report["limitations"]),
     }
-    _write_json_report(out_dir / "behavioral_report.json", behavioral_report)\n    _write_json_report(markdown_dir / "behavioral_report.json", behavioral_report)
+    _write_json_report(out_dir / "behavioral_report.json", behavioral_report)
+    _write_json_report(markdown_dir / "behavioral_report.json", behavioral_report)
     markdown_documents["audit_relatorio_comportamental.md"] = (
         format_behavioral_report_markdown(behavioral_report)
     )
