@@ -152,6 +152,17 @@ class _StreamingJsonReader:
     def _array(self, path: tuple[str, ...]):
         self._consume("[")
         factory = self.factories.get(path)
+        if factory is None:
+            factory = next(
+                (
+                    candidate
+                    for pattern, candidate in self.factories.items()
+                    if len(pattern) == len(path)
+                    and all(expected == "*" or expected == actual
+                            for expected, actual in zip(pattern, path))
+                ),
+                None,
+            )
         result = factory() if factory is not None else []
         self._skip_whitespace()
         if self._peek() == "]":
