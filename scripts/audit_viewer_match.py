@@ -2295,10 +2295,9 @@ def audit_text(path: Path, report: dict, max_actions: int | None = None) -> None
                 add_issue(report, "HIGH", "TEXT_MOVE_OSCILLATION", player, d[1], d[0],
                           "Possível alternância de duas unidades; confirme identidade/estado nos snapshots estruturados.",
                           [a[6], b[6], c[6], d[6]])
-    # The canonical text timeline is persisted separately below; do not retain
-    # a second nested copy inside per-player metrics.
-    metrics["timeline"].close()
-    metrics.pop("timeline", None)
+    # Keep the per-player timeline available to direct audit_text callers.
+    # audit_session_inputs moves it into the aggregate text timeline and then
+    # releases this per-player store to avoid duplicate persisted payloads.
     report.setdefault("text_log_metrics", {})[player] = metrics
 
 
@@ -2899,6 +2898,12 @@ def audit_session_inputs(
                     truncate_timeline(timeline_start)
                 else:
                     del timeline[timeline_start:]
+            player_text_metrics = report.get("text_log_metrics", {}).get(
+                f"Jogador {player_key}", {}
+            )
+            player_text_timeline = player_text_metrics.pop("timeline", None)
+            if callable(getattr(player_text_timeline, "close", None)):
+                player_text_timeline.close()
         elif sidecar is not None:
             report.setdefault("notes", []).append(
                 f"{text_path.name}: JSON estruturado duplicado; priorizado {sidecar.name}."
