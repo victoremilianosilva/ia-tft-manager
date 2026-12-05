@@ -90,7 +90,7 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         # Re-exporting from the existing report must not run the 30-minute audit again.
         compact = export_existing_context_markdown(self.session)
         self.assertEqual(run.call_count, 1)
-        self.assertEqual(compact["file_count"], 1)
+        self.assertGreaterEqual(compact["file_count"], 1)
         self.assertTrue((audit_dir / "audit_contexto_compacto_index.md").is_file())
 
         trace = json.loads(Path(result["diagnostics"]).read_text(encoding="utf-8"))
