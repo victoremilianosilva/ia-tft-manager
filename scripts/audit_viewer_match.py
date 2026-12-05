@@ -3414,7 +3414,10 @@ def _run_main() -> int:
     memory_budget_bytes = (
         args.max_memory_mb * 1024 * 1024 if args.max_memory_mb is not None else None
     )
-    resource_monitor = AuditResourceMonitor(max_memory_bytes=memory_budget_bytes)
+    resource_monitor = AuditResourceMonitor(
+        max_memory_bytes=memory_budget_bytes,
+        telemetry_path=(args.out_dir or default_out) / "audit_resource_metrics.json",
+    )
     checkpoint_store = AuditCheckpointStore(args.checkpoint_dir or ((args.out_dir or default_out) / ".checkpoints"))
     repository_root = Path(__file__).resolve().parents[1]
     audit_code_inputs = [
@@ -4280,6 +4283,7 @@ def main() -> int:
     """Run the audit with an external fail-closed execution status."""
     status_path = None
     report_path = None
+    telemetry_path = None
     try:
         status_parser = argparse.ArgumentParser(add_help=False)
         status_parser.add_argument("input", type=Path)
@@ -4291,6 +4295,7 @@ def main() -> int:
         output_root.mkdir(parents=True, exist_ok=True)
         status_path = output_root / "audit_execution_status.json"
         report_path = output_root / "audit_report.json"
+        telemetry_path = output_root / "audit_resource_metrics.json"
         running_status = {
             "schema_version": 1,
             "status": "running",
@@ -4326,11 +4331,24 @@ def main() -> int:
             except OSError:
                 pass
         if report_path is not None:
+            resource_metrics = {"complete": False, "stages": []}
+            if telemetry_path is not None and telemetry_path.is_file():
+                try:
+                    resource_metrics = json.loads(
+                        telemetry_path.read_text(encoding="utf-8")
+                    )
+                    resource_metrics["complete"] = False
+                    for stage in resource_metrics.get("stages", []):
+                        if stage.get("status") == "running":
+                            stage["status"] = "incomplete"
+                            stage["error"] = failure["error"]
+                except (OSError, ValueError, TypeError):
+                    resource_metrics = {"complete": False, "stages": []}
             try:
                 _write_json_report(report_path, {
                     "schema_version": 1,
                     "execution_status": failure,
-                    "resource_metrics": {"complete": False, "stages": []},
+                    "resource_metrics": resource_metrics,
                 })
             except OSError:
                 pass
