@@ -254,3 +254,64 @@ def test_versioned_pattern_catalog_is_embedded_in_audit_output():
     assert metrics["catalog_version"] == "1.0.0"
     assert "LOW_VIABILITY_PLAN_PERSISTENCE" in metrics["pattern_catalog"]
     assert "COMPOSITION_PIVOT_WITHOUT_NEW_EVIDENCE" in metrics["pattern_catalog"]
+
+
+
+def test_missing_board_and_bench_are_unknown_not_zero_progress():
+    before = {"gold": 10, "xp": 0, "level": 4, "comp_direction": "A"}
+    after = {"gold": 8, "xp": 0, "level": 4, "comp_direction": "A"}
+    metrics = audit([
+        event(1, "REROLL", before, after),
+        event(2, "REROLL", before, after),
+        event(3, "REROLL", before, after),
+    ])
+    assert "REROLL_WITHOUT_BOARD_PROGRESS" not in codes(metrics)
+    assert metrics["alerts"] == []
+
+
+def test_reroll_episode_emits_only_one_alert_and_keeps_full_window():
+    entries = []
+    current = state(gold=30, shop=[unit("Shop0", "shop-0")])
+    for step in range(1, 7):
+        following = state(gold=30 - step * 2, shop=[unit(f"Shop{step}", f"shop-{step}")])
+        entries.append(event(step, "REROLL", current, following))
+        current = following
+    metrics = audit(entries)
+    alerts = [item for item in metrics["alerts"] if item["code"] == "REROLL_WITHOUT_BOARD_PROGRESS"]
+    assert len(alerts) == 1
+    assert len(alerts[0]["evidence"]) == 6
+    assert alerts[0]["realized_cost"] == 12
+
+
+def test_missing_snapshot_breaks_consecutive_reroll_episode():
+    snapshot = state()
+    metrics = audit([
+        event(1, "REROLL", snapshot, snapshot),
+        event(2, "REROLL", snapshot, snapshot),
+        {"event_type": "action", "step": 3, "payload": {"action_name": "REROLL"}},
+        event(4, "REROLL", snapshot, snapshot),
+    ])
+    assert "REROLL_WITHOUT_BOARD_PROGRESS" not in codes(metrics)
+
+
+def test_alert_severity_and_hint_are_always_consistent():
+    snapshot = state()
+    metrics = audit([
+        event(1, "BUY", snapshot, snapshot),
+        event(2, "BUY", snapshot, snapshot),
+    ])
+    alert = next(item for item in metrics["alerts"] if item["code"] == "REPEATED_NO_STATE_CHANGE")
+    assert alert["severity"] == alert["severity_hint"]
+    assert alert["severity_requested"] == "MEDIUM"
+
+
+def test_decision_signature_includes_hp_and_unit_items():
+    before = state(board=[unit(uuid="same")])
+    after = state(board=[{**unit(uuid="same"), "items": ["ItemA"]}])
+    after["hp"] = 69
+    before["hp"] = 70
+    metrics = audit([
+        event(1, "BUY", before, after),
+        event(2, "BUY", after, before),
+    ])
+    assert "REPEATED_NO_STATE_CHANGE" not in codes(metrics)
