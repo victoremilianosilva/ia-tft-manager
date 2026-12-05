@@ -300,13 +300,16 @@ def audit_purchase_sequences(entries: list[dict], player: str, report: dict) -> 
         "composition_decision_found": decision_start_index is not None,
         "composition_decision_round": decision_round,
         "composition_decision_action_index": decision_start_index,
-        "classified_sales": {}, "purchase_records": [], "sale_review_records": [],
-        "sale_potential_records": [], "upgrade_potential_sales": 0,
+        "classified_sales": {},
+        "purchase_records": DiskBackedJsonEntries(),
+        "sale_review_records": DiskBackedJsonEntries(),
+        "sale_potential_records": DiskBackedJsonEntries(),
+        "upgrade_potential_sales": 0,
         "high_upgrade_potential_sales": 0,
     }
     purchases = []
     classifications = Counter()
-    sale_review_records = []
+    sale_review_records = metrics["sale_review_records"]
     for idx, entry in enumerate(actions):
         payload = entry.get("payload") or {}
         action = payload.get("action") or []
@@ -616,8 +619,15 @@ def audit_purchase_sequences(entries: list[dict], player: str, report: dict) -> 
     metrics["sales_with_demonstrated_compensation"] = sum(
         1 for item in sale_review_records if item["compensated"]
     )
-    values = [float(record.get("strategic_value", 0.0)) for record in metrics["purchase_records"]]
-    metrics["average_strategic_value_per_purchase"] = round(sum(values) / len(values), 4) if values else 0.0
+    strategic_value_sum = 0.0
+    strategic_value_count = 0
+    for record in metrics["purchase_records"]:
+        strategic_value_sum += float(record.get("strategic_value", 0.0))
+        strategic_value_count += 1
+    metrics["average_strategic_value_per_purchase"] = (
+        round(strategic_value_sum / strategic_value_count, 4)
+        if strategic_value_count else 0.0
+    )
     buys = max(1, metrics["buys"])
     metrics["upgrade_completion_rate"] = round(metrics["upgrade_completing_buys"] / buys, 4)
     metrics["positive_comp_fit_rate"] = round(metrics["buys_with_positive_comp_fit"] / buys, 4)
@@ -730,10 +740,14 @@ def audit_economic_actions(entries: list[dict], player: str, report: dict) -> No
 
 def audit_xp_stabilization_opportunities(entries: list[dict], player: str, report: dict) -> None:
     """Surface XP/stabilization decision windows without assuming an action was mandatory."""
+    try:
+        from viewer.partitioned_artifacts import DiskBackedJsonEntries
+    except ImportError:
+        from partitioned_artifacts import DiskBackedJsonEntries
     ordered = (entry for entry in _ordered_entries(entries)
                if isinstance(entry, dict) and entry.get("event_type") == "action")
-    xp_buys = []
-    review_windows = []
+    xp_buys = DiskBackedJsonEntries()
+    review_windows = DiskBackedJsonEntries()
     for index, entry in enumerate(ordered):
         payload = entry.get("payload") or {}
         before = payload.get("state_before") or {}
@@ -3359,19 +3373,27 @@ def _run_main() -> int:
     metadata_checkpoint_path = session_root / "metadata.json"
     if metadata_checkpoint_path.is_file():
         player_input_paths.append(metadata_checkpoint_path)
-    player_checkpoint_stage = f"player_logs_v3_loop{args.loop_window}_comp{args.comp_window}"
-    player_incremental_stage = f"player_logs_incremental_v3_loop{args.loop_window}_comp{args.comp_window}_latest"
+    player_checkpoint_stage = f"player_logs_v4_loop{args.loop_window}_comp{args.comp_window}"
+    player_incremental_stage = f"player_logs_incremental_v4_loop{args.loop_window}_comp{args.comp_window}_latest"
     player_timeline_factories = {
         ("decision_timeline",): DiskBackedJsonEntries,
         ("round_outcome_timeline",): DiskBackedJsonEntries,
         ("text_decision_timeline",): DiskBackedJsonEntries,
         ("issues",): DiskBackedJsonEntries,
     }
-    for text_path in tft_files:
-        text_player = f"Jogador {_player_log_key(text_path)}"
+    for player_path in [*tft_files, *json_files]:
+        text_player = f"Jogador {_player_log_key(player_path)}"
         for field in ("gold_observations", "rounds", "composition_change_events"):
             player_timeline_factories[
                 ("text_log_metrics", text_player, field)
+            ] = DiskBackedJsonEntries
+        for field in ("purchase_records", "sale_review_records", "sale_potential_records"):
+            player_timeline_factories[
+                ("purchase_sequence_metrics", text_player, field)
+            ] = DiskBackedJsonEntries
+        for field in ("xp_purchase_records", "review_windows"):
+            player_timeline_factories[
+                ("xp_stabilization_metrics", text_player, field)
             ] = DiskBackedJsonEntries
     integrated_checkpoint_stage = f"integrated_correlation_v1_loop{args.loop_window}_comp{args.comp_window}"
     player_checkpoint_hit = False
@@ -4177,6 +4199,15 @@ def _run_main() -> int:
             disk_records = text_metrics.get(key)
             if callable(getattr(disk_records, "close", None)):
                 disk_records.close()
+    for metric_name, fields in (
+        ("purchase_sequence_metrics", ("purchase_records", "sale_review_records", "sale_potential_records")),
+        ("xp_stabilization_metrics", ("xp_purchase_records", "review_windows")),
+    ):
+        for player_metrics in report.get(metric_name, {}).values():
+            for key in fields:
+                disk_records = player_metrics.get(key)
+                if callable(getattr(disk_records, "close", None)):
+                    disk_records.close()
     integrated_groups = (
         report.get("integrated_audit_index", {}).get("groups")
         if isinstance(report.get("integrated_audit_index"), dict) else None
