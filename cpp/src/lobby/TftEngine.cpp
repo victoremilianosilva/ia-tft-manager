@@ -3715,6 +3715,16 @@ struct TFTEngine::Impl {
                     }
                     return "UNKNOWN";
                 };
+                const auto progression_plan_name = [](strategy::ProgressionPlan plan) {
+                    switch (plan) {
+                        case strategy::ProgressionPlan::Flexible: return "FLEXIBLE";
+                        case strategy::ProgressionPlan::StandardLeveling: return "STANDARD_LEVELING";
+                        case strategy::ProgressionPlan::LevelToEight: return "LEVEL_TO_EIGHT";
+                        case strategy::ProgressionPlan::LevelToNine: return "LEVEL_TO_NINE";
+                        case strategy::ProgressionPlan::RerollForThreeStar: return "REROLL_FOR_THREE_STAR";
+                    }
+                    return "UNKNOWN";
+                };
                 diagnostic_json["economic_controller_decision"] = {
                     {"schema_version", 1},
                     {"status", economic_status},
@@ -3765,6 +3775,8 @@ struct TFTEngine::Impl {
                             planner_input.evidence.elimination_risk, planner_input.elimination_risk)},
                         {"progression_plan", optional_evidence_value(
                             planner_input.evidence.progression_plan, static_cast<int>(planner_input.progression_plan))},
+                        {"progression_plan_name", optional_evidence_value(
+                            planner_input.evidence.progression_plan, progression_plan_name(planner_input.progression_plan))},
                         {"stage", optional_evidence_value(planner_input.evidence.stage, planner_input.stage)},
                         {"evidence_availability", {
                             {"hp", planner_input.evidence.hp},
@@ -4001,6 +4013,8 @@ struct TFTEngine::Impl {
                             planner_input.evidence.interest_if_resolved_now, planner_input.interest_if_resolved_now)},
                         {"progression_plan", optional_evidence_value(
                             planner_input.evidence.progression_plan, static_cast<int>(planner_input.progression_plan))},
+                        {"progression_plan_name", optional_evidence_value(
+                            planner_input.evidence.progression_plan, progression_plan_name(planner_input.progression_plan))},
                         {"win_streak", optional_evidence_value(planner_input.evidence.streaks, planner_input.win_streak)},
                         {"loss_streak", optional_evidence_value(planner_input.evidence.streaks, planner_input.loss_streak)},
                         {"board_power", optional_evidence_value(planner_input.evidence.board_power, planner_input.board_power)},
