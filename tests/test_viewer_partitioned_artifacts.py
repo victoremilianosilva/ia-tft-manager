@@ -110,7 +110,7 @@ def test_tft_manifest_detects_corrupted_part(tmp_path):
     part = tmp_path / manifest["parts"][0]["path"]
     part.write_text("corrupted", encoding="utf-8")
     with pytest.raises(ValueError, match="Tamanho|SHA-256"):
-        read_partitioned_text(base)
+        read_partitioned_text(base, verify=True)
 
 
 def test_partitioned_jsonl_rotates_and_round_trips_without_loss(tmp_path):
@@ -419,7 +419,7 @@ def test_structured_player_json_integrity_and_orphan_detection(tmp_path):
     part = tmp_path / manifest["parts"][0]["path"]
     part.write_text("corrupted", encoding="utf-8")
     with pytest.raises(ValueError, match="Integridade inválida"):
-        read_partitioned_json_document(base)
+        read_partitioned_json_document(base, verify=True)
 
 
 def test_partitioned_tft_pointer_without_manifest_is_not_silently_read_as_legacy(tmp_path):
