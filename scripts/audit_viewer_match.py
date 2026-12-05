@@ -4454,10 +4454,6 @@ def _run_main() -> int:
 
     report["resource_metrics"] = resource_monitor.to_dict()
     written_reports = finalize_markdown_documents(markdown_dir, markdown_documents)
-    html_report = format_audit_html(markdown_documents)
-    (markdown_dir / "audit_qualidade_partida.html").write_text(
-        html_report, encoding="utf-8"
-    )
 
     exit_code = int(
         args.strict and any(
