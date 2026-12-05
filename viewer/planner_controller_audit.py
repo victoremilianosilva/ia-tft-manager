@@ -375,6 +375,10 @@ def build_planner_controller_coverage_audit(
     controller_invocation = Counter()
     planner_status = Counter()
     controller_status = Counter()
+    planner_quality = Counter()
+    controller_quality = Counter()
+    planner_recommendation_state = Counter()
+    controller_recommendation_state = Counter()
     lifecycle_counts = defaultdict(Counter)
     delivery_counts = Counter()
     by_player = defaultdict(Counter)
@@ -505,6 +509,10 @@ def build_planner_controller_coverage_audit(
         controller_invocation[str(controller_stage.get("invoked"))] += 1
         planner_status[str(planner.get("status"))] += 1
         controller_status[str(controller.get("status"))] += 1
+        planner_quality[str(planner_stage.get("quality") or "unknown")] += 1
+        controller_quality[str(controller_stage.get("quality") or "unknown")] += 1
+        planner_recommendation_state[str(planner.get("recommendation_state"))] += 1
+        controller_recommendation_state[str(controller.get("recommendation_state"))] += 1
         for producer, stage in (
             ("strategic_planner", planner_stage),
             ("economic_controller", controller_stage),
@@ -536,11 +544,15 @@ def build_planner_controller_coverage_audit(
         },
         "planner": {
             "status_counts": _counter_dict(planner_status),
+            "quality_counts": _counter_dict(planner_quality),
+            "recommendation_state_counts": _counter_dict(planner_recommendation_state),
             "invocation_counts": _counter_dict(planner_invocation),
             "lifecycle_counts": _counter_dict(lifecycle_counts["strategic_planner"]),
         },
         "economic_controller": {
             "status_counts": _counter_dict(controller_status),
+            "quality_counts": _counter_dict(controller_quality),
+            "recommendation_state_counts": _counter_dict(controller_recommendation_state),
             "invocation_counts": _counter_dict(controller_invocation),
             "lifecycle_counts": _counter_dict(lifecycle_counts["economic_controller"]),
         },
