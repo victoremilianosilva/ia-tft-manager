@@ -73,12 +73,34 @@ def _unit_key(unit: dict, location: str, slot: int) -> str:
     return f"fallback:{_champion(unit).casefold()}:{int(unit.get('star', 1) or 1)}:{location}:{slot}"
 
 
-def _board_signature(state: dict) -> tuple:
+def _freeze(value: Any) -> Any:
+    """Create a deterministic, hashable representation of JSON-like state."""
+    if isinstance(value, dict):
+        return tuple(sorted((str(key), _freeze(item)) for key, item in value.items()))
+    if isinstance(value, (list, tuple)):
+        return tuple(_freeze(item) for item in value)
+    if isinstance(value is None or isinstance(value, (str, int, float, bool))):
+        return value
+    return repr(value)
+
+
+def _unit_signature(unit: dict) -> tuple:
+    # Include decision-relevant unit data instead of only champion/star identity.
+    fields = (
+        "uuid", "champion_id", "apiName", "name", "star", "tier",
+        "items", "itemNames", "item_ids", "traits", "chosen", "equipped_items",
+    )
+    return tuple((key, _freeze(unit.get(key))) for key in fields if key in unit)
+
+
+def _board_signature(state: dict) -> tuple | None:
+    # An absent collection is unknown, not an observed empty board/bench.
+    if not isinstance(state.get("board"), list) or not isinstance(state.get("bench"), list):
+        return None
     values = []
     for location in ("board", "bench"):
         for slot, unit in _units(state, location):
-            values.append((location, slot, _unit_key(unit, location, slot),
-                           _champion(unit).casefold(), int(unit.get("star", 1) or 1)))
+            values.append((location, slot, _unit_key(unit, location, slot), _unit_signature(unit)))
     return tuple(values)
 
 
@@ -129,25 +151,36 @@ def _shop_signature(state: dict) -> tuple | None:
     if not isinstance(shop, list):
         return None
     return tuple(
-        (_champion(unit).casefold(), int(unit.get("star", 1) or 1), _number(unit.get("cost")))
+        (_champion(unit).casefold(), int(unit.get("star", 1) or 1), _number(unit.get("cost")),
+         _freeze({key: unit.get(key) for key in ("items", "itemNames", "traits") if key in unit}))
         if isinstance(unit, dict) and unit.get("occupied", True) else None
         for unit in shop
     )
 
 
-def _tactical_signature(state: dict) -> tuple:
+def _tactical_signature(state: dict) -> tuple | None:
+    board = _board_signature(state)
+    direction = state.get("comp_direction", state.get("composition_direction"))
+    level = _number(state.get("level"))
+    if board is None or direction is None or level is None:
+        return None
     return (
-        _board_signature(state),
-        str(state.get("comp_direction") or state.get("composition_direction") or "").casefold(),
+        board, str(direction).casefold(),
         str(state.get("comp_focus") or state.get("composition_focus") or "").casefold(),
-        _number(state.get("level")),
+        level,
+        _freeze(state.get("active_traits")),
     )
 
 
-def _decision_state_signature(state: dict) -> tuple:
+def _decision_state_signature(state: dict) -> tuple | None:
+    tactical = _tactical_signature(state)
+    gold, xp, shop = _number(state.get("gold")), _number(state.get("xp")), _shop_signature(state)
+    if tactical is None or gold is None or xp is None or shop is None:
+        return None
     return (
-        _tactical_signature(state), _number(state.get("gold")),
-        _number(state.get("xp")), _shop_signature(state),
+        tactical, gold, xp, shop,
+        _number(state.get("hp")), _number(state.get("win_streak")),
+        _number(state.get("loss_streak")),
     )
 
 
@@ -156,47 +189,60 @@ def _board_power(state: dict) -> float | None:
         value = _number(state.get(key))
         if value is not None:
             return value
-    total = 0.0
-    found = False
-    for _, unit in _units(state, "board"):
-        value = _number(unit.get("impact"))
-        if value is not None:
-            total += value
-            found = True
-    return total if found else None
+    board = state.get("board")
+    if not isinstance(board, list):
+        return None
+    units = _units(state, "board")
+    impacts = [_number(unit.get("impact")) for _, unit in units]
+    # Empty is a known zero only when the board collection itself was recorded.
+    if not units:
+        return 0.0
+    if any(value is None for value in impacts):
+        return None
+    return sum(impacts)
 
 
 def _progress(before: dict, after: dict) -> dict:
+    before_board, after_board = before.get("board"), after.get("board")
+    before_units = _units(before, "board") if isinstance(before_board, list) else None
+    after_units = _units(after, "board") if isinstance(after_board, list) else None
     before_power, after_power = _board_power(before), _board_power(after)
-    before_units = _units(before, "board")
-    after_units = _units(after, "board")
-    before_stars = sum(int(u.get("star", 1) or 1) for _, u in before_units)
-    after_stars = sum(int(u.get("star", 1) or 1) for _, u in after_units)
     before_traits, after_traits = before.get("active_traits"), after.get("active_traits")
     trait_delta = None
     if isinstance(before_traits, dict) and isinstance(after_traits, dict):
-        trait_delta = sum(int(v or 0) for v in after_traits.values()) - sum(
-            int(v or 0) for v in before_traits.values()
-        )
+        try:
+            trait_delta = sum(float(v) for v in after_traits.values()) - sum(float(v) for v in before_traits.values())
+        except (TypeError, ValueError):
+            trait_delta = None
+    before_stars = after_stars = None
+    if before_units is not None and after_units is not None:
+        try:
+            before_stars = sum(int(u.get("star", 1) or 1) for _, u in before_units)
+            after_stars = sum(int(u.get("star", 1) or 1) for _, u in after_units)
+        except (TypeError, ValueError):
+            before_stars = after_stars = None
+    before_level, after_level = _number(before.get("level")), _number(after.get("level"))
+    before_gold, after_gold = _number(before.get("gold")), _number(after.get("gold"))
     return {
         "board_power_delta": after_power - before_power if before_power is not None and after_power is not None else None,
-        "board_unit_delta": len(after_units) - len(before_units),
-        "board_star_sum_delta": after_stars - before_stars,
-        "level_delta": (
-            _number(after.get("level")) - _number(before.get("level"))
-            if _number(after.get("level")) is not None and _number(before.get("level")) is not None else None
-        ),
-        "gold_delta": (
-            _number(after.get("gold")) - _number(before.get("gold"))
-            if _number(after.get("gold")) is not None and _number(before.get("gold")) is not None else None
-        ),
+        "board_unit_delta": len(after_units) - len(before_units) if before_units is not None and after_units is not None else None,
+        "board_star_sum_delta": after_stars - before_stars if before_stars is not None and after_stars is not None else None,
+        "level_delta": after_level - before_level if before_level is not None and after_level is not None else None,
+        "gold_delta": after_gold - before_gold if before_gold is not None and after_gold is not None else None,
         "synergy_count_delta": trait_delta,
     }
 
 
+def _has_observable_board_metrics(progress: dict) -> bool:
+    return any(progress.get(key) is not None for key in (
+        "board_power_delta", "board_unit_delta", "board_star_sum_delta", "synergy_count_delta"
+    ))
+
+
 def _has_measurable_gain(progress: dict) -> bool:
     return any(
-        isinstance(progress.get(key), (int, float)) and progress[key] > 0
+        isinstance(progress.get(key), (int, float)) and not isinstance(progress.get(key), bool)
+        and progress[key] > 0
         for key in ("board_power_delta", "board_unit_delta", "board_star_sum_delta", "level_delta", "synergy_count_delta")
     )
 
@@ -262,14 +308,21 @@ def _alert(code: str, severity: str, classification: str, evidence: list[dict],
         severity_score -= 1
     if classification == "observation":
         severity_score += 1
-    derived_severity = (
+    score_severity = (
         "CRITICAL" if severity_score >= 5 else
         "HIGH" if severity_score >= 3 else
         "MEDIUM" if severity_score >= 1 else "LOW"
     )
+    severity_rank = {"LOW": 0, "MEDIUM": 1, "HIGH": 2, "CRITICAL": 3}
+    requested = str(severity).upper()
+    derived_severity = max(
+        (score_severity, requested if requested in severity_rank else "LOW"),
+        key=lambda value: severity_rank[value],
+    )
     return {
         "code": code, "catalog_version": PATTERN_CATALOG_VERSION,
-        "severity": derived_severity, "severity_hint": severity,
+        "severity": derived_severity, "severity_hint": derived_severity,
+        "severity_requested": requested,
         "severity_score": severity_score,
         "severity_factors": {
             "frequency": len(evidence), "duration_steps": duration,
@@ -308,6 +361,7 @@ def audit_behavior_loops(
     recent_actions: deque[dict] = deque(maxlen=4)
     buy_sell: dict[str, deque[dict]] = {}
     no_change_streak: deque[dict] = deque(maxlen=3)
+    reroll_alert_emitted = False
     unit_location_history: dict[str, deque[dict]] = {}
     low_viability_streak: deque[dict] = deque(maxlen=max(3, window))
 
@@ -342,30 +396,41 @@ def audit_behavior_loops(
         })
 
         before_sig, after_sig = _tactical_signature(before), _tactical_signature(after)
-        unchanged = _decision_state_signature(before) == _decision_state_signature(after)
+        before_decision_sig = _decision_state_signature(before)
+        after_decision_sig = _decision_state_signature(after)
+        unchanged = (
+            before_decision_sig is not None
+            and after_decision_sig is not None
+            and before_decision_sig == after_decision_sig
+        )
         if unchanged and action in {"BUY", "SELL", "BUY_XP", "REROLL", "MOVE"}:
+            if no_change_streak and no_change_streak[-1]["action"] != action:
+                no_change_streak.clear()
             no_change_streak.append(evidence)
-            if len(no_change_streak) >= 2 and all(x["action"] == action for x in no_change_streak):
+            if len(no_change_streak) == 2:
                 emit(_alert(
                     "REPEATED_NO_STATE_CHANGE", "MEDIUM", "observation",
-                    list(no_change_streak), f"{len(no_change_streak)} ações {action} consecutivas sem mudança observável.",
+                    list(no_change_streak), f"2 ações {action} consecutivas sem mudança observável.",
                     confidence="high",
-                    realized_cost=sum(max(0.0, -(x["progress"].get("gold_delta") or 0.0)) for x in no_change_streak),
+                    realized_cost=sum(
+                        max(0.0, -x["progress"]["gold_delta"])
+                        for x in no_change_streak if x["progress"].get("gold_delta") is not None
+                    ),
                 ))
         else:
             no_change_streak.clear()
 
         # Seed the initial pre-action state so A -> B -> A is recognized.
-        before_visits = state_visits.setdefault(before_sig, deque(maxlen=window))
-        if not before_visits:
+        before_visits = state_visits.setdefault(before_sig, deque(maxlen=window)) if before_sig is not None else deque()
+        if before_sig is not None and not before_visits:
             baseline = dict(evidence)
             baseline["action"] = "STATE_BEFORE"
             baseline["step"] = int(entry["step"]) - 1 if isinstance(entry.get("step"), int) else entry.get("step")
             before_visits.append(baseline)
 
         signature = after_sig
-        visits = state_visits.setdefault(signature, deque(maxlen=window))
-        if visits and after_sig != before_sig:
+        visits = state_visits.setdefault(signature, deque(maxlen=window)) if signature is not None else deque()
+        if signature is not None and visits and after_sig != before_sig:
             previous = visits[-1]
             try:
                 distance = int(entry.get("step")) - int(previous["step"])
@@ -378,7 +443,8 @@ def audit_behavior_loops(
                     "O mesmo estado tático reapareceu após outra ação; pode ser ciclo improdutivo ou retorno legítimo.",
                     confidence="medium",
                 ))
-        visits.append(evidence)
+        if signature is not None:
+            visits.append(evidence)
 
         recent_actions.append(evidence)
         if len(recent_actions) == 4:
@@ -394,18 +460,23 @@ def audit_behavior_loops(
 
         if action == "REROLL":
             reroll_streak.append(evidence)
-            if len(reroll_streak) >= 3:
-                tail = reroll_streak[-3:]
-                if not any(_has_measurable_gain(x["progress"]) for x in tail):
-                    cost = sum(max(0.0, -(x["progress"].get("gold_delta") or 0.0)) for x in tail)
-                    emit(_alert(
-                        "REROLL_WITHOUT_BOARD_PROGRESS", "MEDIUM", "hypothesis", tail,
-                        "Três rerolls na janela sem ganho observável de força, unidades, estrelas, nível ou sinergia; pode haver valor de loja não persistido.",
-                        confidence="medium", realized_cost=cost,
-                    ))
+            observable = all(_has_observable_board_metrics(x["progress"]) for x in reroll_streak)
+            if (len(reroll_streak) >= 3 and not reroll_alert_emitted and observable
+                    and not any(_has_measurable_gain(x["progress"]) for x in reroll_streak)):
+                cost = sum(
+                    max(0.0, -x["progress"]["gold_delta"])
+                    for x in reroll_streak if x["progress"].get("gold_delta") is not None
+                )
+                emit(_alert(
+                    "REROLL_WITHOUT_BOARD_PROGRESS", "MEDIUM", "hypothesis", list(reroll_streak),
+                    f"{len(reroll_streak)} rerolls consecutivos sem ganho mensurável nos indicadores de tabuleiro disponíveis; isso não prova que a loja não trouxe valor.",
+                    confidence="medium", realized_cost=cost,
+                ))
+                reroll_alert_emitted = True
             reroll_streak = reroll_streak[-max(3, window):]
         else:
             reroll_streak = []
+            reroll_alert_emitted = False
 
         if action in {"BUY", "SELL"}:
             before_counts = Counter(_champion(u) for _, u in _units(before, "bench") + _units(before, "board"))
