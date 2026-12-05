@@ -285,13 +285,6 @@ def audit_purchase_unit_lifecycle(entries: Iterable[dict], player: str, report: 
             if execution == "inconclusive":
                 reason = "shop_transition_not_observable"
 
-        if execution == "executed":
-            counts[f"{name.lower()}_executed"] += 1
-        elif execution == "failed_or_rolled_back":
-            counts[f"{name.lower()}_failed_or_rolled_back"] += 1
-        else:
-            counts[f"{name.lower()}_inconclusive"] += 1
-
         if expected_cost is not None and gold_delta is not None:
             reconciliation = "matched" if abs(gold_delta - expected_cost) < 1e-6 else "mismatch"
         elif name == "SELL" and gold_delta is not None and execution == "executed":
@@ -312,7 +305,14 @@ def audit_purchase_unit_lifecycle(entries: Iterable[dict], player: str, report: 
         ]
         if rollback_events:
             execution, reason = "rolled_back", "explicit_engine_rollback_event"
+        if execution == "executed":
+            counts[f"{name.lower()}_executed"] += 1
+        elif execution == "rolled_back":
             counts[f"{name.lower()}_rolled_back"] += 1
+        elif execution == "failed_or_rolled_back":
+            counts[f"{name.lower()}_failed_or_rolled_back"] += 1
+        else:
+            counts[f"{name.lower()}_inconclusive"] += 1
         transaction = {
             "step": entry.get("step"), "sequence_id": entry.get("sequence_id"),
             "round": entry.get("round"), "action": name, "attempted": True,
