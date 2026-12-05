@@ -15,6 +15,8 @@ def test_viewer_has_no_github_audit_publisher_or_upload_controls():
 
     assert "Gerar auditoria completa e publicar" not in main_source
     assert "Publicar auditoria existente" not in audit_source
+    assert "Gerar MDs compactos" in audit_source
+    assert "export_existing_context" in audit_source
     assert "_publish_existing_audit" not in main_source + audit_source
     assert "self.session.close()" in main_source
 
