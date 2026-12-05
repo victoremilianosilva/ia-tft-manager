@@ -4329,7 +4329,7 @@ def _run_main() -> int:
     coverage_code_inputs = [
         repository_root / "viewer" / name
         for name in (
-            "coverage_audit.py", "integrated_audit.py",
+            "coverage_audit.py", "integrated_audit.py", "behavior_report.py",
             "composition_diagnostics.py", "planner_controller_audit.py",
             "strategic_direction_pivot_audit.py",
             "partitioned_artifacts.py", "audit_report_io.py",
@@ -4391,6 +4391,38 @@ def _run_main() -> int:
     markdown_documents["audit_cobertura_artefatos.md"] = (
         format_artifact_coverage_markdown(coverage_audit)
     )
+    # Build the explainable, player-by-player synthesis only after all
+    # decision-domain audits and coverage checks have completed.
+    try:
+        from viewer.behavior_report import (
+            build_behavioral_report,
+            format_behavioral_report_markdown,
+            format_audit_html,
+        )
+    except ImportError:
+        from behavior_report import (
+            build_behavioral_report,
+            format_behavioral_report_markdown,
+            format_audit_html,
+        )
+    report["execution_status"] = {
+        "schema_version": 1, "status": "completed", "complete": True,
+    }
+    behavioral_report = build_behavioral_report(report)
+    report["behavioral_report"] = behavioral_report
+    report["behavioral_report_metrics"] = {
+        "schema_version": behavioral_report["schema_version"],
+        "report_version": behavioral_report["report_version"],
+        "player_count": behavioral_report["summary"]["players"],
+        "decision_count": behavioral_report["summary"]["decisions"],
+        "finding_count": behavioral_report["summary"]["findings"],
+        "limitation_count": len(behavioral_report["limitations"]),
+    }
+    _write_json_report(out_dir / "behavioral_report.json", behavioral_report)
+    markdown_documents["audit_relatorio_comportamental.md"] = (
+        format_behavioral_report_markdown(behavioral_report)
+    )
+
     if not coverage_audit["complete"]:
         report["issues"].append({
             "severity": "HIGH",
@@ -4422,6 +4454,10 @@ def _run_main() -> int:
 
     report["resource_metrics"] = resource_monitor.to_dict()
     written_reports = finalize_markdown_documents(markdown_dir, markdown_documents)
+    html_report = format_audit_html(markdown_documents)
+    (markdown_dir / "audit_qualidade_partida.html").write_text(
+        html_report, encoding="utf-8"
+    )
 
     exit_code = int(
         args.strict and any(
