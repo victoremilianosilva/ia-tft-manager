@@ -250,3 +250,55 @@ def test_viewer_audit_window_keeps_github_api_publication_disabled():
     assert "AuditPublishThread" not in source
     assert 'QPushButton("Envio ao GitHub desativado")' in source
     assert "envio ao GitHub via API desativado" in source
+
+
+def test_publication_includes_complete_nested_audit_documents():
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as temporary:
+        session_dir = Path(temporary) / "session"
+        _make_session(session_dir)
+        audit_dir = session_dir / "audit"
+        audit_dir.mkdir()
+        (audit_dir / "audit_report.json").write_text('{"complete":true}', encoding="utf-8")
+        (audit_dir / "audit_qualidade_partida.md").write_text(
+            "# Relatório completo\n", encoding="utf-8"
+        )
+        (audit_dir / "audit_qualidade_partida.html").write_text(
+            "<html>complete</html>", encoding="utf-8"
+        )
+        (audit_dir / "audit_bundle_manifest.json").write_text(
+            json.dumps({
+                "format": "tft_viewer_complete_audit_bundle",
+                "file_count": 3,
+                "files": [
+                    {"path": name}
+                    for name in (
+                        "audit_report.json",
+                        "audit_qualidade_partida.md",
+                        "audit_qualidade_partida.html",
+                    )
+                ],
+            }),
+            encoding="utf-8",
+        )
+        write_session_artifact_manifest(session_dir)
+        github = FakeGitHub()
+        environment = {
+            "TFT_VIEWER_AUDIT_GITHUB_REPOSITORY": "owner/repository",
+            "TFT_VIEWER_AUDIT_GITHUB_TOKEN": "never-log-this-token",
+            "TFT_VIEWER_AUDIT_GITHUB_BRANCH": "main",
+        }
+        result = publish_viewer_session(
+            session_dir, environ=environment, request_fn=github
+        )
+        tree = github.trees[github.commits[github.head]["tree"]]
+        manifest = json.loads(github.blobs[tree[result["manifest_path"]]])
+        published_paths = {entry["path"] for entry in manifest["files"]}
+        assert {
+            "audit/audit_report.json",
+            "audit/audit_qualidade_partida.md",
+            "audit/audit_qualidade_partida.html",
+            "audit/audit_bundle_manifest.json",
+        }.issubset(published_paths)
