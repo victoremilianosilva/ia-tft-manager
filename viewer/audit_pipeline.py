@@ -363,6 +363,53 @@ def _run_audit_subprocess(
     )()
 
 
+def export_existing_context_markdown(session_root: str | Path) -> dict:
+    """Create compact per-player Markdown from an existing report without rerunning the audit."""
+    root = Path(session_root).expanduser().resolve()
+    candidates = (
+        root / ".audit_internal" / "audit_report.json",
+        root / "audit" / "audit_report.json",
+    )
+    report_path = next((path for path in candidates if path.is_file()), None)
+    if report_path is None:
+        raise FileNotFoundError(
+            "Relatório estruturado existente não encontrado. Execute a auditoria completa uma vez; "
+            "esta exportação não reexecuta a análise."
+        )
+
+    from viewer.audit_report_io import load_audit_report
+    from viewer.audit_context_export import build_context_markdown_documents
+
+    report = load_audit_report(report_path, returncode=0)
+    documents = build_context_markdown_documents(report)
+    audit_dir = root / "audit"
+    audit_dir.mkdir(parents=True, exist_ok=True)
+    written = []
+    for name, content in documents.items():
+        target = audit_dir / name
+        temporary = target.with_name(target.name + ".tmp")
+        temporary.write_text(content, encoding="utf-8")
+        temporary.replace(target)
+        written.append({
+            "path": target.name,
+            "size_bytes": target.stat().st_size,
+        })
+
+    overview = audit_dir / "audit_report.md"
+    if overview.is_file():
+        current = overview.read_text(encoding="utf-8")
+        link = "- [Pacote compacto de contexto para auditoria externa](audit_contexto_compacto_index.md)"
+        if link not in current:
+            overview.write_text(current.rstrip() + "\n\n" + link + "\n", encoding="utf-8")
+
+    return {
+        "report_path": str(report_path),
+        "file_count": len(written),
+        "total_bytes": sum(item["size_bytes"] for item in written),
+        "files": written,
+    }
+
+
 def generate_complete_audit(
     session_dir: str | Path,
     *,
