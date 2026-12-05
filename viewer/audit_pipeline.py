@@ -98,6 +98,7 @@ class _GenerationTrace:
         self.started_clock = time.perf_counter()
         self.events: list[dict] = []
         self.phase = "initializing"
+        self.evidence: dict = {}
         self._record("started", "Geração da auditoria iniciada.")
 
     def _record(self, status: str, message: str, **details) -> None:
@@ -126,6 +127,7 @@ class _GenerationTrace:
             "duration_seconds": round(time.perf_counter() - self.started_clock, 6),
             "phase": self.phase,
             "events": self.events,
+            "evidence": self.evidence,
             **state,
         }
         _write_json_atomic(self.root / "generation_trace.json", payload)
@@ -171,6 +173,8 @@ class _GenerationTrace:
                     "size_bytes": target.stat().st_size,
                     "truncated": len(value) > _CAPTURE_LIMIT,
                 }
+        self.evidence.update(copied)
+        self.persist({"status": "running", "evidence_captured": True})
         return copied
 
     def fail(self, error: BaseException, **details) -> Path:
