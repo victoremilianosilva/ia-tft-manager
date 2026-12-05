@@ -93,9 +93,16 @@ def _shop_signature(state: dict) -> tuple | None:
 def _tactical_signature(state: dict) -> tuple:
     return (
         _board_signature(state),
-        str(state.get("comp_direction") or "").casefold(),
-        str(state.get("comp_focus") or "").casefold(),
+        str(state.get("comp_direction") or state.get("composition_direction") or "").casefold(),
+        str(state.get("comp_focus") or state.get("composition_focus") or "").casefold(),
         _number(state.get("level")),
+    )
+
+
+def _decision_state_signature(state: dict) -> tuple:
+    return (
+        _tactical_signature(state), _number(state.get("gold")),
+        _number(state.get("xp")), _shop_signature(state),
     )
 
 
@@ -215,10 +222,13 @@ def audit_behavior_loops(
     action_counts: Counter[str] = Counter()
     round_counts: Counter[str] = Counter()
     recent: deque[dict] = deque(maxlen=max(4, window))
+    processed = 0
+    missing_snapshots = 0
     state_visits: dict[tuple, deque[dict]] = {}
     comp_changes: deque[dict] = deque(maxlen=max(4, window))
     previous_direction = None
     reroll_streak: list[dict] = []
+    recent_actions: deque[dict] = deque(maxlen=4)
     buy_sell: dict[str, deque[dict]] = {}
     no_change_streak: deque[dict] = deque(maxlen=3)
 
@@ -233,7 +243,9 @@ def audit_behavior_loops(
         before = _dict(payload.get("state_before"))
         after = _dict(payload.get("state_after"))
         if not before or not after:
+            missing_snapshots += 1
             continue
+        processed += 1
         action = _action_name(entry)
         if action not in {"BUY", "SELL", "BUY_XP", "REROLL", "MOVE", "HOLD"}:
             continue
@@ -250,7 +262,7 @@ def audit_behavior_loops(
         })
 
         before_sig, after_sig = _tactical_signature(before), _tactical_signature(after)
-        unchanged = before_sig == after_sig and _shop_signature(before) == _shop_signature(after)
+        unchanged = _decision_state_signature(before) == _decision_state_signature(after)
         if unchanged and action in {"BUY", "SELL", "BUY_XP", "REROLL", "MOVE"}:
             no_change_streak.append(evidence)
             if len(no_change_streak) >= 2 and all(x["action"] == action for x in no_change_streak):
@@ -279,6 +291,18 @@ def audit_behavior_loops(
                     confidence="medium",
                 ))
         visits.append(evidence)
+
+        recent_actions.append(evidence)
+        if len(recent_actions) == 4:
+            action_tail = [item["action"] for item in recent_actions]
+            if action_tail in (["BUY_XP", "REROLL", "BUY_XP", "REROLL"],
+                               ["REROLL", "BUY_XP", "REROLL", "BUY_XP"]):
+                emit(_alert(
+                    "XP_REROLL_ALTERNATION", "MEDIUM", "hypothesis", list(recent_actions),
+                    "Alternância XP/reroll repetida; comparar HP, nível-alvo, loja, reserva de juros e Planner antes de concluir indecisão.",
+                    confidence="medium",
+                    realized_cost=sum(max(0.0, -(x["progress"].get("gold_delta") or 0.0)) for x in recent_actions),
+                ))
 
         if action == "REROLL":
             reroll_streak.append(evidence)
@@ -337,9 +361,9 @@ def audit_behavior_loops(
         "alert_counts": dict(sorted(counts.items())),
         "alerts": alerts,
         "quality": {
-            "entries_with_before_after": sum(1 for _ in recent),
+            "entries_with_before_after": processed,
             "window_size": window,
-            "missing_before_after": None,
+            "missing_before_after": missing_snapshots,
             "limitations": [
                 "cycles are hypotheses unless a no-op or impossible transition is directly observed",
                 "Evaluator and Planner are contextual evidence, not ground truth",
