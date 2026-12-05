@@ -78,6 +78,9 @@ def test_move_and_star_upgrade_are_traced_by_stable_uuid():
     events = [item["event"] for item in result["unit_timeline"]]
     assert "moved" in events
     assert "star_changed" in events
+    assert result["transactions"][0]["status"] == "executed"
+    assert result["opportunity_cost"][0]["bench_occupied_before"] == 1
+    assert result["opportunity_cost"][0]["bench_occupied_after"] == 0
 
 
 def test_missing_uuid_is_explicitly_fallback_identity_not_stable():
