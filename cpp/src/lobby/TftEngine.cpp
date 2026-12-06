@@ -1913,11 +1913,12 @@ struct TFTEngine::Impl {
             if (high < 1 || high >= 3) continue;
             auto& counts = owned[id];
             const auto before = strategy::copies_toward_next_star(counts, high);
-            const auto after = strategy::copies_toward_next_star(counts, high, 1);
-            const auto marginal = std::max(0, after - before);
-            if (marginal <= 0) continue;
-            score += 0.5 * static_cast<double>(marginal);
+            // Simulate buying this affordable copy even when it is the first
+            // or second of three needed to complete a higher-star merge.
             ++counts[1];
+            const auto after = strategy::copies_toward_next_star(counts, high);
+            const auto marginal = std::max(0, after - before);
+            score += 0.5 * static_cast<double>(marginal);
             gold -= definition->cost;
             --free_bench_slots;
         }
