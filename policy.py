@@ -486,13 +486,15 @@ class TFTPolicy(nn.Module):
 
     def get_action(
         self, obs=None, masks=None, deterministic=False, semantic_state=None, native_input=None,
-        compute_entropy=True
+        compute_entropy=True, recurrent_state=None, episode_start=None,
+        return_recurrent_state=False,
     ):
         """Sample actions and evaluate log probabilities through the native policy contract."""
         return self.get_action_and_value(
             obs, masks=masks, deterministic=deterministic,
             semantic_state=semantic_state, native_input=native_input,
-            compute_entropy=compute_entropy,
+            compute_entropy=compute_entropy, recurrent_state=recurrent_state,
+            episode_start=episode_start, return_recurrent_state=return_recurrent_state,
         )
 
     @staticmethod
@@ -629,17 +631,23 @@ class TFTPolicy(nn.Module):
 
     def get_action_and_value(
         self, obs=None, masks=None, deterministic=False, semantic_state=None, native_input=None,
-        compute_entropy=True
+        compute_entropy=True, recurrent_state=None, episode_start=None,
+        return_recurrent_state=False,
     ):
         """Consume either explicit PPO tensors or one typed native input batch."""
         obs, masks, semantic_state = self._resolve_native_ppo_input(
             obs, masks, semantic_state, native_input
         )
-        actions, logprob, entropy, value, _ = self._get_action_and_value_impl(
+        result = self._get_action_and_value_impl(
             obs, masks=masks, deterministic=deterministic, semantic_state=semantic_state,
-            collect_diagnostics=False, compute_entropy=compute_entropy
+            collect_diagnostics=False, compute_entropy=compute_entropy,
+            recurrent_state=recurrent_state, episode_start=episode_start,
+            return_recurrent_state=return_recurrent_state,
         )
-        return actions, logprob, entropy, value
+        actions, logprob, entropy, value, _ = result[:5]
+        return (actions, logprob, entropy, value, result[5]) if return_recurrent_state else (
+            actions, logprob, entropy, value
+        )
 
     def get_action_and_value_with_diagnostics(
         self, obs=None, masks=None, deterministic=False, semantic_state=None, native_input=None,
