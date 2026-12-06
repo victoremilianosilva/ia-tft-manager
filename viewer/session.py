@@ -417,6 +417,9 @@ class ViewerSession:
         self.config: ViewerConfig | None = None
         self.match_id = ""
         self.checkpoint_sha256 = ""
+        self.policy_input_dimensions: dict | None = None
+        self.policy_input_dimensions_source: str | None = None
+        self.checkpoint_observation_carrier_dim: int | None = None
         self.started = False
         self.finished = False
         self._player_log_writer: PlayerJsonLogWriter | None = None
