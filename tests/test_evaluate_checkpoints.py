@@ -93,6 +93,63 @@ class _FakePolicy:
         return actions, None, None
 
 
+def test_policy_actions_carries_memory_and_resets_on_native_episode_change():
+    class _RecurrentFakePolicy:
+        recurrent_hidden_size = 4
+
+        def __init__(self):
+            self.starts = []
+            self.states = []
+
+        def get_action(
+            self, observations, masks, deterministic, semantic_state,
+            recurrent_state, episode_start, return_recurrent_state,
+        ):
+            assert deterministic is True
+            assert return_recurrent_state is True
+            self.starts.append(episode_start.clone())
+            self.states.append(recurrent_state.clone())
+            next_state = recurrent_state + 1.0
+            actions = torch.zeros((observations.shape[0], 6), dtype=torch.int64)
+            actions[:, 0] = 6
+            return actions, None, None, None, next_state
+
+    observations = np.zeros((4, 12), dtype=np.float32)
+    masks = [{"type_mask": np.ones(9, dtype=np.bool_)} for _ in range(4)]
+    semantic_state = {
+        "numeric": torch.zeros((2, SEMANTIC_NUMERIC_DIM), dtype=torch.float32),
+        "champion_ids": torch.zeros((2, SEMANTIC_ENTITY_SLOTS), dtype=torch.long),
+        "identities": [
+            {"engine_instance_id": "engine-a", "episode_id": "episode-1", "player_id": 1},
+            {"engine_instance_id": "engine-a", "episode_id": "episode-1", "player_id": 3},
+        ],
+        "hashes": ["a" * 64, "b" * 64],
+        "contract_id": "tft.ppo.semantic-native-state.v8",
+        "contract_hash": "c" * 64,
+    }
+    policy = _RecurrentFakePolicy()
+    memory = {
+        "states": torch.zeros((8, 4), dtype=torch.float32),
+        "identities": [None] * 8,
+    }
+    policy_actions(
+        policy, observations, masks, [1, 3], torch.device("cpu"), semantic_state,
+        recurrent_memory=memory,
+    )
+    assert policy.starts[0].tolist() == [True, True]
+    assert memory["states"][1].tolist() == [1.0] * 4
+    assert memory["states"][3].tolist() == [1.0] * 4
+
+    semantic_state["identities"][0]["episode_id"] = "episode-2"
+    policy_actions(
+        policy, observations, masks, [1, 3], torch.device("cpu"), semantic_state,
+        recurrent_memory=memory,
+    )
+    assert policy.starts[1].tolist() == [True, False]
+    assert policy.states[1][0].tolist() == [0.0] * 4
+    assert policy.states[1][1].tolist() == [1.0] * 4
+
+
 def test_policy_actions_returns_one_six_component_action_per_requested_index():
     observations = np.zeros((4, 12), dtype=np.float32)
     masks = [{"type_mask": np.ones(9, dtype=np.bool_)} for _ in range(4)]
