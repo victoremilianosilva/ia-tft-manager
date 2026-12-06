@@ -2192,6 +2192,11 @@ def build_action_evaluator_decision_audit(
             context_stream_integrity = {
                 "manifest_record_count": context_manifest.get("record_count"),
                 "part_count": len(context_manifest.get("parts") or []),
+                "sequence_validation_version": context_manifest.get("sequence_validation_version", 1),
+                "sequence_validation_status": (
+                    "verified_v2" if int(context_manifest.get("sequence_validation_version", 1) or 1) >= 2
+                    else "legacy_v1_manifest"
+                ),
                 "sequence_validation": context_manifest.get("sequence_validation") or {},
                 "global_sequence_validation": context_manifest.get("global_sequence_validation") or {},
             }
@@ -2701,6 +2706,7 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
         "", "## Integridade das partições de contexto", "",
         f"- Registros no manifesto: {stream_integrity.get('manifest_record_count', 'indisponível')}",
         f"- Partições verificadas: {stream_integrity.get('part_count', 'indisponível')}",
+        f"- Schema da validação de sequência: {stream_integrity.get('sequence_validation_status', 'indisponível')}",
         "", "| Escopo de sequência do jogador | Registros | Duplicados | Fora de ordem | Lacunas |",
         "|---|---:|---:|---:|---:|",
     ])
