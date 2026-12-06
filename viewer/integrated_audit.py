@@ -1392,15 +1392,14 @@ def reconcile_integrated_evaluator_comparisons(index: dict, evaluator_audit: dic
     identity_counts: Counter[tuple] = Counter()
     missing_identity_count = 0
     def identity_of(record: dict) -> tuple | None:
-        match, player, round_value, sequence = (record.get("match_id"), record.get("player_id"),
-                                                record.get("round"), record.get("player_decision_sequence"))
-        if (match is None or player is None or isinstance(player, bool) or round_value is None
-                or isinstance(round_value, bool) or not isinstance(sequence, int) or isinstance(sequence, bool)):
-            return None
-        try:
-            return (str(match), int(player), int(round_value), int(sequence))
-        except (TypeError, ValueError):
-            return None
+        engine_match_id = record.get("engine_match_id")
+        if engine_match_id is None:
+            engine_match_id = record.get("episode_id")
+        return _action_decision_identity_key(
+            record.get("match_id"), record.get("player_id"), record.get("round"),
+            record.get("player_decision_sequence"), engine_match_id,
+            record.get("decision_sequence"),
+        )
     for record in records:
         if not isinstance(record, dict):
             continue
@@ -1427,8 +1426,12 @@ def reconcile_integrated_evaluator_comparisons(index: dict, evaluator_audit: dic
         if not isinstance(record, dict):
             continue
         identity = identity_of(record)
-        identity_status = ("identity_unavailable" if identity is None else
-                           "ambiguous_identity" if identity_counts[identity] > 1 else "unique")
+        identity_status = (
+            "identity_unavailable" if identity is None
+            else "legacy_identity_unverified" if identity[0] == "legacy-v1"
+            else "ambiguous_identity" if identity_counts[identity] > 1
+            else "unique"
+        )
         action_status = str(record.get("action_match_status") or "unavailable")
         evaluator_status = str(record.get("evaluator_status") or "unavailable")
         action_status_counts[action_status] += 1
@@ -1484,8 +1487,9 @@ def reconcile_integrated_evaluator_comparisons(index: dict, evaluator_audit: dic
     comparison["contextual"] = exact["contextual"]
     comparison["semantic_taxonomy"] = {**(comparison.get("semantic_taxonomy") or {}), **semantic}
     comparison["semantic_examples"] = {**(comparison.get("semantic_examples") or {}), **examples}
-    comparison["method"] = ("baseline/contextual: exact viewer match + player + round + player_decision_sequence; "
-        "source audit also validates engine_match_id, decision_sequence and composition_id/version. No timestamp or round-only fallback.")
+    comparison["method"] = ("baseline/contextual: exact viewer match + engine episode + player + player round "
+        "+ player_decision_sequence + global decision_sequence; optional engine_instance_id is cross-checked when present. "
+        "Legacy identities without episode/global sequence are isolated and never counted as exact. No timestamp or round-only fallback.")
     reconciliation = {
         "source": "action_evaluator_decision_audit",
         "decision_context_count": int(evaluator_audit.get("decision_context_count", 0)),
@@ -1493,14 +1497,14 @@ def reconcile_integrated_evaluator_comparisons(index: dict, evaluator_audit: dic
         "unique_identity_count": unique_identity_count,
         "missing_identity_count": missing_identity_count,
         "duplicate_identity_count": duplicate_identity_count,
-        "exact_context_action_matches": int(evaluator_audit.get("matched_action_count", exact_action_match_count)),
+        "exact_context_action_matches": int(evaluator_audit.get("native_v2_matched_action_count", exact_action_match_count)),
         "exact_context_action_matches_observed": exact_action_match_count,
         "evaluator_available_on_exact_action": evaluator_available_exact_count,
         "action_match_status_counts": dict(action_status_counts),
         "evaluator_status_counts": dict(evaluator_status_counts),
         "identity_mismatch_count": int(evaluator_audit.get("identity_mismatch_count", 0)),
         "action_reconciliation": dict(evaluator_audit.get("reconciliation") or {}),
-        "comparison_scope": "Only unique exact decision identities with action_match_status=matched and evaluator_status=available are eligible; recommendations may still be unavailable or not comparable.",
+        "comparison_scope": "Only unique native-v2 decision identities with action_match_status=matched and evaluator_status=available are eligible; legacy identities remain unverified and are never counted as exact.",
     }
     comparison["exact_identity_reconciliation"] = reconciliation
     index["exact_evaluator_reconciliation"] = reconciliation
@@ -1789,6 +1793,8 @@ def build_action_evaluator_decision_audit(
     ppo_contextual_relation_counts: Counter[str] = Counter()
     records = _new_disk_backed_records()
     matched_action_count = 0
+    native_v2_matched_action_count = 0
+    legacy_matched_action_count = 0
     status_counts: Counter[str] = Counter()
     reason_counts: Counter[str] = Counter()
     reconciliation = Counter({
@@ -1988,6 +1994,10 @@ def build_action_evaluator_decision_audit(
                 action = action_candidate
                 action_match_status = "matched"
                 matched_action_count += 1
+                if key[0] == "native-v2":
+                    native_v2_matched_action_count += 1
+                else:
+                    legacy_matched_action_count += 1
                 matched_coverage_by_player[str(pid)] += 1
                 matched_coverage_by_player_sequence[f"{pid}:{player_sequence}"] += 1
                 reconciliation["matched_context_action"] += 1
@@ -2265,6 +2275,8 @@ def build_action_evaluator_decision_audit(
         "decision_context_count": context_record_count,
         "ppo_action_count": action_count,
         "matched_action_count": matched_action_count,
+        "native_v2_matched_action_count": native_v2_matched_action_count,
+        "legacy_matched_action_count": legacy_matched_action_count,
         "evaluator_status_counts": dict(status_counts),
         "evaluator_reason_counts": dict(reason_counts),
         "reconciliation": dict(reconciliation),
@@ -2745,7 +2757,8 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
         f"- Ações PPO observadas: {audit.get('ppo_action_count', 0)}",
         f"- Entrega de dados nativos ao PPO: {audit.get('evaluator_input_delivery_counts', {})}",
         f"- Recomendações do Evaluator detectadas na entrada da política: {audit.get('recommendation_output_leak_count', 0)}",
-        f"- Pares context/action com identidade exata: {audit.get('matched_action_count', 0)}",
+        f"- Pares native-v2 com identidade exata: {audit.get('native_v2_matched_action_count', 0)}",
+        f"- Pares legados isolados (não contabilizados como exatos): {audit.get('legacy_matched_action_count', 0)}",
         f"- Identidades native-v2: {((audit.get('reconciliation') or {}).get('native_v2_identity_contexts', 0))} contextos / {((audit.get('reconciliation') or {}).get('native_v2_identity_actions', 0))} ações",
         f"- Identidades legadas isoladas: {((audit.get('reconciliation') or {}).get('legacy_identity_contexts', 0))} contextos / {((audit.get('reconciliation') or {}).get('legacy_identity_actions', 0))} ações",
         f"- Mismatches de identidade do evaluator: {audit.get('identity_mismatch_count', 0)}",
