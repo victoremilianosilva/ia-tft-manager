@@ -791,6 +791,10 @@ class Trainer:
             dtype=torch.float32,
             device=self.device
         )
+        recurrent_state = torch.zeros(
+            (self.num_agents, self.policy.recurrent_hidden_size),
+            dtype=torch.float32, device=self.device,
+        )
 
         # ============================================================
         # 📈 EPISODE RETURNS
@@ -971,21 +975,28 @@ class Trainer:
                 # ====================================================
 
                 head_entropy_diagnostics = None
+                recurrent_state_before_action = recurrent_state.detach().clone()
                 with torch.no_grad():
                     if step % 10 == 0:
                         (
-                            actions,
-                            logprobs,
-                            _,
-                            values,
-                            head_entropy_diagnostics,
+                            actions, logprobs, _, values,
+                            head_entropy_diagnostics, recurrent_state,
                         ) = self.policy.get_action_and_value_with_entropy_diagnostics(
-                            native_input=ppo_input
+                            native_input=ppo_input,
+                            recurrent_state=recurrent_state,
+                            episode_start=dones.to(dtype=torch.bool),
+                            return_recurrent_state=True,
                         )
                     else:
-                        actions, logprobs, _, values = self.policy.get_action(
-                            native_input=ppo_input,
+                        (
+                            actions, logprobs, _, values, _, recurrent_state
+                        ) = self.policy._get_action_and_value_impl(
+                            ppo_input.obs, masks=ppo_input.masks,
+                            semantic_state=ppo_input.semantic_state,
                             compute_entropy=False,
+                            recurrent_state=recurrent_state,
+                            episode_start=dones.to(dtype=torch.bool),
+                            return_recurrent_state=True,
                         )
 
                 # Sample entropy diagnostics every ten rollout steps to avoid
@@ -1228,6 +1239,7 @@ class Trainer:
                     semantic_state=semantic_state,
                     native_metadata=native_transition_metadata,
                     semantic_state_finite_validated=True,
+                    recurrent_state=recurrent_state_before_action,
                 )
 
                 # ====================================================
@@ -1235,6 +1247,11 @@ class Trainer:
                 # ====================================================
 
                 dones = next_dones
+                reset_memory = torch.as_tensor(
+                    player_dones_np | np.repeat(lobby_done_flags, self.PLAYERS_PER_LOBBY),
+                    dtype=torch.bool, device=self.device,
+                )
+                recurrent_state = recurrent_state.masked_fill(reset_memory.unsqueeze(-1), 0.0)
 
                 episode_returns += (
                     rewards_np
