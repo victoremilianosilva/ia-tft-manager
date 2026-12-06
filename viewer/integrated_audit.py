@@ -1665,9 +1665,9 @@ def build_action_evaluator_decision_audit(
         if not isinstance(context, dict):
             continue
         pid = _player_id(context.get("player_id"))
-        # The Engine snapshot round is the decision identity. player_round is
-        # strategic-state metadata and may legitimately lag or be unavailable.
-        rnd = _round(context.get("round"))
+        # The player-specific round is the action identity. The global Engine
+        # round can advance between decisions for different players.
+        rnd = _round(context.get("player_round") if context.get("player_round") is not None else context.get("round"))
         player_sequence = context.get("player_decision_sequence")
         context_match = context.get("match_id") or match_id
         context_engine_match = (
@@ -1730,12 +1730,10 @@ def build_action_evaluator_decision_audit(
         "legacy_identity_actions": 0,
         "native_v2_identity_actions": 0,
         "partial_native_identity_actions": 0,
-        "context_player_round_mismatch": 0,
     })
     identity_mismatches = []
     identity_mismatch_total = 0
     context_identity_unavailable_samples = []
-    context_player_round_mismatch_samples = []
     inference_without_action_samples = []
     context_record_count = 0
     for context in decision_context_records or []:
@@ -1747,19 +1745,11 @@ def build_action_evaluator_decision_audit(
             continue
         context_match = context.get("match_id") or match_id
         pid = _player_id(context.get("player_id"))
-        # Do not key policy decisions by strategic_state.round. The top-level
-        # round is copied from the same native Engine snapshot as the action.
-        rnd = _round(context.get("round"))
+        # Prefer the player-specific round; the global Engine round can move
+        # between per-player decisions in the same step.
+        rnd = _round(context.get("player_round") if context.get("player_round") is not None else context.get("round"))
         player_sequence = context.get("player_decision_sequence")
         player_round = _round(context.get("player_round"))
-        if player_round is not None and rnd is not None and player_round != rnd:
-            reconciliation["context_player_round_mismatch"] += 1
-            if len(context_player_round_mismatch_samples) < 100:
-                context_player_round_mismatch_samples.append({
-                    "match_id": context_match, "player_id": pid,
-                    "engine_round": rnd, "strategic_player_round": player_round,
-                    "player_decision_sequence": player_sequence,
-                })
         if pid is not None:
             context_coverage_by_player[str(pid)] += 1
         if rnd is not None:
@@ -2104,7 +2094,6 @@ def build_action_evaluator_decision_audit(
         "identity_mismatches": identity_mismatches,
         "action_identity_unavailable_samples": action_identity_unavailable_samples,
         "context_identity_unavailable_samples": context_identity_unavailable_samples,
-        "context_player_round_mismatch_samples": context_player_round_mismatch_samples,
         "inference_without_action_samples": inference_without_action_samples,
         "action_without_context_samples": action_without_context_samples,
         "ppo_candidate_coverage_counts": dict(candidate_coverage_counts),
@@ -2630,11 +2619,6 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
         )
     if not audit.get("inference_without_action_samples"):
         lines.append("- Nenhuma amostra.")
-    lines.extend(["", "## Divergência entre round do Engine e strategic_state", ""])
-    for item in audit.get("context_player_round_mismatch_samples", []):
-        lines.append(f"- {item}")
-    if not audit.get("context_player_round_mismatch_samples"):
-        lines.append("- Nenhuma divergência.")
     lines.extend(["", "## Identidades indisponíveis", ""])
     for item in audit.get("context_identity_unavailable_samples", []):
         lines.append(f"- Contexto: {item}")
