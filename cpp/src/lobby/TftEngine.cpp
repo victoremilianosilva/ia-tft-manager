@@ -6123,9 +6123,12 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             type == 0 || type == 1 || type == 2 || type == 5;
         const bool economic_shop_evidence_available =
             type != 1 || (lobby.catalog != nullptr && this->shop != nullptr);
+        const bool economic_reserve_evidence_available =
+            type != 2 || economic_bench_reserve_available ||
+            (lobby.catalog != nullptr && this->shop != nullptr);
         const bool economic_reward_evidence_available =
             success && economic_action && board_quality_evidence_available &&
-            economic_shop_evidence_available &&
+            economic_shop_evidence_available && economic_reserve_evidence_available &&
             std::isfinite(economic_xp_progress_before) &&
             std::isfinite(economic_xp_progress_after) &&
             std::isfinite(economic_shop_opportunity_before) &&
