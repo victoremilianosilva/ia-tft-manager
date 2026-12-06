@@ -141,6 +141,7 @@ def test_reward_audit_rejects_action_reward_without_native_provenance():
 
 def _attach_economic_reward(values, *, interest_before=5, interest_after=4,
                             shop_before=0.25, shop_after=0.75,
+                            hp_before=50.0, board_quality_before=0.0,
                             health_pressure=1.25, stage=3, total=None):
     event = values["action_outcome_events"][0]
     action = [1, 0, 0, 0, 0, 0]
@@ -161,8 +162,8 @@ def _attach_economic_reward(values, *, interest_before=5, interest_after=4,
         "economic_shop_opportunity_before": shop_before,
         "economic_shop_opportunity_after": shop_after,
         "economic_capacity_pressure": 0.0,
-        "economic_hp_before": 50.0,
-        "board_quality_score_before": 0.0,
+        "economic_hp_before": hp_before,
+        "board_quality_score_before": board_quality_before,
         "economic_health_pressure": health_pressure,
         "economic_stage": stage,
     })
@@ -213,6 +214,23 @@ def test_reward_audit_keeps_reroll_without_useful_candidates_neutral():
     assert economic["shop_opportunity"] == 0.0
     assert economic["total"] == 0.0
     assert values["action_rewards"][0] == 0.0
+
+
+
+def test_reward_audit_validates_urgent_stabilization_from_hp_and_board_strength():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    values = _inputs()
+    _attach_economic_reward(
+        values, hp_before=25.0, board_quality_before=-1.0,
+        health_pressure=1.475,
+    )
+
+    record = _build(ledger, values)
+    economic = record["player_rewards"][0]["economic_contextual_reward"]
+    assert economic["hp_before"] == 25.0
+    assert economic["board_quality_score_before"] == -1.0
+    assert economic["health_pressure"] == pytest.approx(1.475)
 
 
 def test_reward_audit_rejects_tampered_economic_reward_component():
