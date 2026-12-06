@@ -55,6 +55,15 @@ class _DiskBackedDecisionSequenceValidation:
             return
         player_id = record.get("player_id")
         player = str(player_id) if type(player_id) is int else "global"
+        engine_instance_id = record.get("engine_instance_id")
+        engine_match_id = record.get("engine_match_id")
+        if engine_match_id is None:
+            engine_match_id = record.get("episode_id")
+        if engine_match_id is not None:
+            # Sequence counters may restart at an Engine episode boundary.
+            # Keep validation scoped to the native Engine instance/episode
+            # instead of reporting legitimate resets as duplicates or gaps.
+            player = f"engine={engine_instance_id or 'unknown'}|episode={engine_match_id}|player={player}"
         with self._lock:
             self._connection.execute(
                 "INSERT INTO sequences(player, ordinal, value) VALUES (?, ?, ?)",
