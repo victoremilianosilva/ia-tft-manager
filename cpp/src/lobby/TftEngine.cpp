@@ -289,6 +289,9 @@ struct TFTEngine::Impl {
         double economic_shop_opportunity_before{0.0};
         double economic_shop_opportunity_after{0.0};
         double economic_capacity_pressure{0.0};
+        std::int32_t economic_board_count_before{0};
+        std::int32_t economic_level_before{2};
+        bool economic_bench_reserve_available{false};
         double economic_hp_before{100.0};
         std::int32_t economic_win_streak_before{0};
         std::int32_t economic_loss_streak_before{0};
@@ -5643,8 +5646,12 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             lobby.economic_xp_progress(economy);
         const std::int32_t economic_interest_before =
             lobby.economy_engine.get_interest(old_gold);
-        const double economic_shop_opportunity_before = type == 1
-            ? lobby.economic_shop_opportunity_score(player_id) : 0.0;
+        const double economic_shop_opportunity_before =
+            (type == 1 || type == 2)
+                ? lobby.economic_shop_opportunity_score(player_id) : 0.0;
+        const bool economic_bench_reserve_available = std::any_of(
+            this->bench.begin(), this->bench.end(),
+            [](const auto& unit) { return unit.has_value(); });
         const double economic_capacity_pressure = type == 2
             ? lobby.economic_capacity_pressure(player_id, old_board_count) : 0.0;
         const double economic_hp_before =
@@ -6180,6 +6187,9 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             economic_shop_opportunity_before,
             economic_shop_opportunity_after,
             economic_capacity_pressure,
+            old_board_count,
+            old_level,
+            economic_bench_reserve_available,
             economic_hp_before,
             economic_win_streak_before,
             economic_loss_streak_before,
@@ -6620,6 +6630,9 @@ StepResult TFTEngine::step(
             outcome.economic_shop_opportunity_before = transition.economic_shop_opportunity_before;
             outcome.economic_shop_opportunity_after = transition.economic_shop_opportunity_after;
             outcome.economic_capacity_pressure = transition.economic_capacity_pressure;
+            outcome.economic_board_count_before = transition.economic_board_count_before;
+            outcome.economic_level_before = transition.economic_level_before;
+            outcome.economic_bench_reserve_available = transition.economic_bench_reserve_available;
             outcome.economic_hp_before = transition.economic_hp_before;
             outcome.economic_win_streak_before = transition.economic_win_streak_before;
             outcome.economic_loss_streak_before = transition.economic_loss_streak_before;
