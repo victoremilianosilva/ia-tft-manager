@@ -146,6 +146,10 @@ class TFTPolicy(nn.Module):
         )
         nn.init.zeros_(self.critic_mask_encoder.weight)
         nn.init.zeros_(self.critic_mask_encoder.bias)
+        # Shared recurrent state is the PPO agent's own temporal memory. It is
+        # deliberately independent from Evaluator/StrategicPlanner outputs.
+        self.recurrent_hidden_size = int(hidden_size)
+        self.recurrent_cell = nn.GRUCell(hidden_size, hidden_size)
         self.value_head = nn.Linear(hidden_size + CRITIC_MASK_EMBED_DIM, 1)
 
         # Native semantic state is an independent, versioned side input. A
@@ -637,7 +641,8 @@ class TFTPolicy(nn.Module):
         )
 
     def get_action_and_value_with_entropy_diagnostics(
-        self, obs=None, masks=None, deterministic=False, semantic_state=None, native_input=None
+        self, obs=None, masks=None, deterministic=False, semantic_state=None, native_input=None,
+        recurrent_state=None, episode_start=None, return_recurrent_state=False
     ):
         """Entropy diagnostics over explicit tensors or a typed native batch."""
         obs, masks, semantic_state = self._resolve_native_ppo_input(
@@ -645,7 +650,9 @@ class TFTPolicy(nn.Module):
         )
         return self._get_action_and_value_impl(
             obs, masks=masks, deterministic=deterministic, semantic_state=semantic_state,
-            collect_entropy_diagnostics=True, compute_entropy=False
+            collect_entropy_diagnostics=True, compute_entropy=False,
+            recurrent_state=recurrent_state, episode_start=episode_start,
+            return_recurrent_state=return_recurrent_state,
         )
 
     @staticmethod
@@ -698,7 +705,8 @@ class TFTPolicy(nn.Module):
 
     def _get_action_and_value_impl(
         self, obs, masks=None, deterministic=False, semantic_state=None, collect_diagnostics=False,
-        collect_entropy_diagnostics=False, compute_entropy=True
+        collect_entropy_diagnostics=False, compute_entropy=True,
+        recurrent_state=None, episode_start=None, return_recurrent_state=False
     ):
         masks = self._validate_mask_bundle(obs, masks)
         self._validate_semantic_state_finite(semantic_state, obs)
@@ -793,9 +801,22 @@ class TFTPolicy(nn.Module):
                 }
                 player_diagnostics[player_id].append(item)
 
-        features = self.encode(
+        encoded_features = self.encode(
             obs, semantic_state=semantic_state, semantic_entities=semantic_entities
         )
+        if recurrent_state is None:
+            recurrent_state = encoded_features.new_zeros(
+                (batch_size, self.recurrent_hidden_size)
+            )
+        if tuple(recurrent_state.shape) != (batch_size, self.recurrent_hidden_size):
+            raise ValueError("PPO recurrent state has an incompatible shape")
+        if episode_start is not None:
+            episode_start = torch.as_tensor(
+                episode_start, dtype=torch.bool, device=obs.device
+            ).reshape(batch_size)
+            recurrent_state = recurrent_state * (~episode_start).to(encoded_features.dtype).unsqueeze(-1)
+        recurrent_state_out = self.recurrent_cell(encoded_features, recurrent_state)
+        features = recurrent_state_out
 
         # --- Action type ---
         type_logits = self.type_head(features)
@@ -1092,14 +1113,19 @@ class TFTPolicy(nn.Module):
         value = self._critic_value(features, masks)
 
         if collect_diagnostics:
-            return actions, total_logprob, total_entropy, value, player_diagnostics
-        if collect_entropy_diagnostics:
-            return actions, total_logprob, total_entropy, value, entropy_totals
-        return actions, total_logprob, total_entropy, value, None
+            result = (actions, total_logprob, total_entropy, value, player_diagnostics)
+        elif collect_entropy_diagnostics:
+            result = (actions, total_logprob, total_entropy, value, entropy_totals)
+        else:
+            result = (actions, total_logprob, total_entropy, value, None)
+        if return_recurrent_state:
+            return (*result, recurrent_state_out)
+        return result
 
     def evaluate_actions(
         self, obs, actions, masks, semantic_state=None, validate_semantic_finite=True,
-        compute_entropy=True,
+        compute_entropy=True, recurrent_state=None, episode_start=None,
+        return_recurrent_state=False,
     ):
         masks = self._validate_mask_bundle(obs, masks)
         if not isinstance(actions, torch.Tensor) or tuple(actions.shape) != (obs.shape[0], 6):
@@ -1120,9 +1146,22 @@ class TFTPolicy(nn.Module):
         if validate_semantic_finite:
             self._validate_semantic_state_finite(semantic_state, obs)
         semantic_entities = self._semantic_entity_features(semantic_state, obs)
-        hidden = self.encode(
+        encoded_features = self.encode(
             obs, semantic_state=semantic_state, semantic_entities=semantic_entities
         )
+        if recurrent_state is None:
+            recurrent_state = encoded_features.new_zeros(
+                (obs.shape[0], self.recurrent_hidden_size)
+            )
+        if tuple(recurrent_state.shape) != (obs.shape[0], self.recurrent_hidden_size):
+            raise ValueError("PPO recurrent state has an incompatible shape")
+        if episode_start is not None:
+            episode_start = torch.as_tensor(
+                episode_start, dtype=torch.bool, device=obs.device
+            ).reshape(obs.shape[0])
+            recurrent_state = recurrent_state * (~episode_start).to(encoded_features.dtype).unsqueeze(-1)
+        next_recurrent_state = self.recurrent_cell(encoded_features, recurrent_state)
+        hidden = next_recurrent_state
         bench_candidate_features, shop_candidate_features = self._candidate_features(
             obs, semantic_state, semantic_entities=semantic_entities
         )
@@ -1421,4 +1460,6 @@ class TFTPolicy(nn.Module):
                 total_entropy[sell_mask] += dist.entropy()
 
         value = self._critic_value(hidden, masks)
+        if return_recurrent_state:
+            return total_logprob, total_entropy, value, next_recurrent_state
         return total_logprob, total_entropy, value
