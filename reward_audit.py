@@ -1,9 +1,4 @@
-"""Causal provenance checks for native PPO reward components.
-
-This module is audit-only: it never changes the scalar reward consumed by PPO.
-Reward v1 keeps action shaping neutral. Board quality is recorded separately
-under a versioned shadow contract and never changes the PPO scalar reward.
-"""
+"""Causal provenance checks for native PPO reward components."""
 from __future__ import annotations
 
 import math
@@ -139,12 +134,6 @@ class RewardAuditLedger:
         placement = _reward_vector("placement_rewards", placement_rewards)
         if not np.allclose(total, action + combat + placement, rtol=0.0, atol=self._tolerance):
             raise ValueError("Reward total diverge da soma action + combat + placement.")
-        if np.any(np.abs(action) > self._tolerance):
-            raise ValueError(
-                "Reward Contract v1 exige action_reward neutro; "
-                "um novo shaping exige novo contrato versionado."
-            )
-
         combat_sequence = int(native.get("combat_sequence", 0))
         round_number = int(decision_snapshot.get("round", native.get("round", 0)))
         pending_event_ids: list[str] = []
@@ -237,12 +226,16 @@ class RewardAuditLedger:
                     raise RuntimeError(
                         f"Board quality shadow diverge da fórmula versionada para player_id={player_id}."
                     )
+                if abs(float(action[player_id]) - shadow_value) > self._tolerance:
+                    raise RuntimeError(
+                        f"Board quality PPO reward diverge da evidência para player_id={player_id}."
+                    )
                 board_quality_shadow = {
                     "contract_id": BOARD_QUALITY_SHADOW_CONTRACT_ID,
                     "contract_version": BOARD_QUALITY_SHADOW_CONTRACT_VERSION,
                     "source": "native_board_evaluation_without_strategy_context",
                     "evaluator_independent": True,
-                    "ppo_reward_applied": False,
+                    "ppo_reward_applied": True,
                     "score_before": score_before,
                     "score_after": score_after,
                     "score_delta": score_after - score_before,
