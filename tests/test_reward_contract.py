@@ -72,6 +72,22 @@ def test_active_engine_action_reward_does_not_consume_legacy_or_shadow_shaping()
     assert "const double old_positioning_score = lobby.positioning_score(player_id);" not in source
 
 
+def test_board_quality_shadow_is_independent_of_planner_and_evaluator_context():
+    from pathlib import Path
+
+    source = (
+        Path(__file__).resolve().parents[1] / "cpp" / "src" / "lobby" / "TftEngine.cpp"
+    ).read_text(encoding="utf-8")
+    start = source.index("double board_quality_score(std::size_t player_index) const")
+    end = source.index("double positioning_score(std::size_t player_index) const", start)
+    board_quality = source[start:end]
+    assert "board_evaluation_impl(player_index, nullptr, false)" in board_quality
+    assert "synergy_score(player_index)" in board_quality
+    assert "Evaluator" not in board_quality
+    assert "composition_id" not in board_quality
+    assert "strategic_fit_score" not in board_quality
+
+
 def test_native_reward_batch_components_validate_production_carriers():
     import numpy as np
 
