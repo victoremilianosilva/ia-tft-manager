@@ -309,8 +309,9 @@ class Trainer:
         vector_observation_shape = (
             self.num_envs, self.PLAYERS_PER_LOBBY, self.obs_dim,
         )
-        print(f"📐 Observation dim: {self.obs_dim}")
-        print(f"📐 Vec observation shape: {vector_observation_shape}")
+        print(f"📐 Observation carrier dim: {self.obs_dim} (neutral scalar; no semantic features)")
+        print(f"📐 Vec observation carrier shape: {vector_observation_shape}")
+        print(f"📐 Semantic state numeric dim: {SEMANTIC_NUMERIC_DIM}")
 
         # ============================================================
         # 🧠 POLICY
