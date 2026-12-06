@@ -1409,7 +1409,14 @@ def reconcile_integrated_evaluator_comparisons(index: dict, evaluator_audit: dic
         else:
             identity_counts[identity] += 1
     duplicate_identity_count = sum(1 for count in identity_counts.values() if count > 1)
-    unique_identity_count = sum(1 for count in identity_counts.values() if count == 1)
+    unique_identity_count = sum(
+        1 for identity, count in identity_counts.items()
+        if identity[0] == "native-v2" and count == 1
+    )
+    legacy_identity_count = sum(
+        1 for record in records if isinstance(record, dict)
+        and (identity_of(record) or (None,))[0] == "legacy-v1"
+    )
     exact_action_match_count = 0
     evaluator_available_exact_count = 0
     action_status_counts: Counter[str] = Counter()
@@ -1495,6 +1502,7 @@ def reconcile_integrated_evaluator_comparisons(index: dict, evaluator_audit: dic
         "decision_context_count": int(evaluator_audit.get("decision_context_count", 0)),
         "ppo_action_count": int(evaluator_audit.get("ppo_action_count", 0)),
         "unique_identity_count": unique_identity_count,
+        "legacy_identity_count": legacy_identity_count,
         "missing_identity_count": missing_identity_count,
         "duplicate_identity_count": duplicate_identity_count,
         "exact_context_action_matches": int(evaluator_audit.get("native_v2_matched_action_count", exact_action_match_count)),
