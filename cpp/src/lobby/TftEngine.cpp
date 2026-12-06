@@ -1821,15 +1821,17 @@ struct TFTEngine::Impl {
         }
 
         std::vector<strategy::BenchUnitProfile> bench_profiles;
-        bench_profiles.reserve(kBenchSlots);
-        for (const auto& unit : player_envs[player_index].bench) {
-            if (!unit) continue;
-            const auto* def = catalog->find_by_id(unit->champion_internal_id);
-            if (!def) continue;
-            bench_profiles.push_back({
-                classify_unit(*unit, *def).positioning_role,
-                unit->star
-            });
+        if (include_strategy_context) {
+            bench_profiles.reserve(kBenchSlots);
+            for (const auto& unit : player_envs[player_index].bench) {
+                if (!unit) continue;
+                const auto* def = catalog->find_by_id(unit->champion_internal_id);
+                if (!def) continue;
+                bench_profiles.push_back({
+                    classify_unit(*unit, *def).positioning_role,
+                    unit->star
+                });
+            }
         }
 
         // Trait milestones contribute a bounded coherence diagnostic. The
