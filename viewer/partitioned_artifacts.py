@@ -52,10 +52,11 @@ class _DiskBackedDecisionSequenceValidation:
     def add(self, record: Any) -> None:
         if not isinstance(record, dict):
             return
-        sequence = record.get(
-            "player_decision_sequence",
-            record.get("decision_sequence", record.get("sequence_id")),
-        )
+        sequence = record.get("player_decision_sequence")
+        if sequence is None:
+            sequence = record.get("decision_sequence")
+        if sequence is None:
+            sequence = record.get("sequence_id")
         if type(sequence) is not int:
             sequence = None
         player_id = record.get("player_id")
