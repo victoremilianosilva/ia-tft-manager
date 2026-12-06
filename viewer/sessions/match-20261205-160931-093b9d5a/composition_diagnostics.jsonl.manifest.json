@@ -1,0 +1,446 @@
+{
+  "schema_version": 1,
+  "format": "partitioned_jsonl_raw",
+  "stream": "composition_diagnostics.jsonl",
+  "max_part_bytes": 2097152,
+  "max_records_per_part": 2000,
+  "record_count": 1469,
+  "size_bytes": 63920167,
+  "complete": true,
+  "parts": [
+    {
+      "index": 1,
+      "path": "composition_diagnostics.081f3bbf1d0d218d679224ebb60be621128310a4959a07f09c8c0c72a9d81ab2.part-000001.jsonl",
+      "record_count": 59,
+      "size_bytes": 2070580,
+      "sha256": "081f3bbf1d0d218d679224ebb60be621128310a4959a07f09c8c0c72a9d81ab2",
+      "first_sequence": 1,
+      "last_sequence": 59,
+      "first_round": 1,
+      "last_round": 1,
+      "oversized_record": false
+    },
+    {
+      "index": 2,
+      "path": "composition_diagnostics.762bd105bfdf651b669331bedb774a5776645ef1cd8f9268a4e75a46fda91127.part-000002.jsonl",
+      "record_count": 54,
+      "size_bytes": 2091753,
+      "sha256": "762bd105bfdf651b669331bedb774a5776645ef1cd8f9268a4e75a46fda91127",
+      "first_sequence": 60,
+      "last_sequence": 113,
+      "first_round": 1,
+      "last_round": 2,
+      "oversized_record": false
+    },
+    {
+      "index": 3,
+      "path": "composition_diagnostics.db7ed12d5b8719462825c60850f5fdc1d7e3402bffc01d77ff0211909886bc8f.part-000003.jsonl",
+      "record_count": 48,
+      "size_bytes": 2054958,
+      "sha256": "db7ed12d5b8719462825c60850f5fdc1d7e3402bffc01d77ff0211909886bc8f",
+      "first_sequence": 114,
+      "last_sequence": 161,
+      "first_round": 2,
+      "last_round": 2,
+      "oversized_record": false
+    },
+    {
+      "index": 4,
+      "path": "composition_diagnostics.c454c8098ec9aed2c4d8c93fa35df82f6b270f93dac33cbc5b617ad7971efbe2.part-000004.jsonl",
+      "record_count": 52,
+      "size_bytes": 2073127,
+      "sha256": "c454c8098ec9aed2c4d8c93fa35df82f6b270f93dac33cbc5b617ad7971efbe2",
+      "first_sequence": 162,
+      "last_sequence": 213,
+      "first_round": 2,
+      "last_round": 3,
+      "oversized_record": false
+    },
+    {
+      "index": 5,
+      "path": "composition_diagnostics.f47132490cd18dae8dede73c0bb4d895f2327ea1ab59acb687c3ccf697f7f40a.part-000005.jsonl",
+      "record_count": 53,
+      "size_bytes": 2083633,
+      "sha256": "f47132490cd18dae8dede73c0bb4d895f2327ea1ab59acb687c3ccf697f7f40a",
+      "first_sequence": 214,
+      "last_sequence": 266,
+      "first_round": 3,
+      "last_round": 4,
+      "oversized_record": false
+    },
+    {
+      "index": 6,
+      "path": "composition_diagnostics.0fc20f852f1b629c5b70f5d27167a725079090f4dd879e510a81a7c8c9a55a5a.part-000006.jsonl",
+      "record_count": 48,
+      "size_bytes": 2058567,
+      "sha256": "0fc20f852f1b629c5b70f5d27167a725079090f4dd879e510a81a7c8c9a55a5a",
+      "first_sequence": 267,
+      "last_sequence": 314,
+      "first_round": 4,
+      "last_round": 4,
+      "oversized_record": false
+    },
+    {
+      "index": 7,
+      "path": "composition_diagnostics.7c95841fd932b359d8037831c5e34ecbb634690fc341dc7931c4cfc0130ed4d8.part-000007.jsonl",
+      "record_count": 47,
+      "size_bytes": 2063245,
+      "sha256": "7c95841fd932b359d8037831c5e34ecbb634690fc341dc7931c4cfc0130ed4d8",
+      "first_sequence": 315,
+      "last_sequence": 361,
+      "first_round": 4,
+      "last_round": 5,
+      "oversized_record": false
+    },
+    {
+      "index": 8,
+      "path": "composition_diagnostics.4642f48383968b982058ebe3e08b6f5a1dc09c916708f000010e5f57e8c53530.part-000008.jsonl",
+      "record_count": 50,
+      "size_bytes": 2082651,
+      "sha256": "4642f48383968b982058ebe3e08b6f5a1dc09c916708f000010e5f57e8c53530",
+      "first_sequence": 362,
+      "last_sequence": 411,
+      "first_round": 5,
+      "last_round": 6,
+      "oversized_record": false
+    },
+    {
+      "index": 9,
+      "path": "composition_diagnostics.466484545d95d549694b85d8cf02955950d3f2f9ead5bd549ef752a3c2d6f828.part-000009.jsonl",
+      "record_count": 46,
+      "size_bytes": 2053668,
+      "sha256": "466484545d95d549694b85d8cf02955950d3f2f9ead5bd549ef752a3c2d6f828",
+      "first_sequence": 412,
+      "last_sequence": 457,
+      "first_round": 6,
+      "last_round": 7,
+      "oversized_record": false
+    },
+    {
+      "index": 10,
+      "path": "composition_diagnostics.39284dfda46617c2bcacccb9f0d1d97fc2a0a785ff384e9c48a8a09634d16483.part-000010.jsonl",
+      "record_count": 48,
+      "size_bytes": 2080567,
+      "sha256": "39284dfda46617c2bcacccb9f0d1d97fc2a0a785ff384e9c48a8a09634d16483",
+      "first_sequence": 458,
+      "last_sequence": 505,
+      "first_round": 7,
+      "last_round": 8,
+      "oversized_record": false
+    },
+    {
+      "index": 11,
+      "path": "composition_diagnostics.4800eed553baa87eb74462e25110db9d4797164dd2535284b506470567b5a118.part-000011.jsonl",
+      "record_count": 47,
+      "size_bytes": 2064194,
+      "sha256": "4800eed553baa87eb74462e25110db9d4797164dd2535284b506470567b5a118",
+      "first_sequence": 506,
+      "last_sequence": 552,
+      "first_round": 8,
+      "last_round": 9,
+      "oversized_record": false
+    },
+    {
+      "index": 12,
+      "path": "composition_diagnostics.cd9f824df13a64043cb8abb1e75ec80000edb86d3afb95c9bca775130a240df9.part-000012.jsonl",
+      "record_count": 47,
+      "size_bytes": 2063906,
+      "sha256": "cd9f824df13a64043cb8abb1e75ec80000edb86d3afb95c9bca775130a240df9",
+      "first_sequence": 553,
+      "last_sequence": 599,
+      "first_round": 9,
+      "last_round": 10,
+      "oversized_record": false
+    },
+    {
+      "index": 13,
+      "path": "composition_diagnostics.b9d0891be46d4f7e1fb659469331b39035b321d9b524f5786b743f8131e5e08d.part-000013.jsonl",
+      "record_count": 46,
+      "size_bytes": 2053310,
+      "sha256": "b9d0891be46d4f7e1fb659469331b39035b321d9b524f5786b743f8131e5e08d",
+      "first_sequence": 600,
+      "last_sequence": 645,
+      "first_round": 10,
+      "last_round": 11,
+      "oversized_record": false
+    },
+    {
+      "index": 14,
+      "path": "composition_diagnostics.9cf753165e2e920b6ab82732882e9ea7f9c2f484693f479ba2098021d85abccb.part-000014.jsonl",
+      "record_count": 46,
+      "size_bytes": 2066097,
+      "sha256": "9cf753165e2e920b6ab82732882e9ea7f9c2f484693f479ba2098021d85abccb",
+      "first_sequence": 646,
+      "last_sequence": 691,
+      "first_round": 11,
+      "last_round": 12,
+      "oversized_record": false
+    },
+    {
+      "index": 15,
+      "path": "composition_diagnostics.1ca4e1efe920e4a29602be28f019b48ba6f64393dc600d25b247ce1d5c83ae58.part-000015.jsonl",
+      "record_count": 46,
+      "size_bytes": 2076744,
+      "sha256": "1ca4e1efe920e4a29602be28f019b48ba6f64393dc600d25b247ce1d5c83ae58",
+      "first_sequence": 692,
+      "last_sequence": 737,
+      "first_round": 12,
+      "last_round": 14,
+      "oversized_record": false
+    },
+    {
+      "index": 16,
+      "path": "composition_diagnostics.c2b985a84bbc0f56e2e0a56a14b07c6bc99069b2545f9abb3d264f40157599f1.part-000016.jsonl",
+      "record_count": 46,
+      "size_bytes": 2053124,
+      "sha256": "c2b985a84bbc0f56e2e0a56a14b07c6bc99069b2545f9abb3d264f40157599f1",
+      "first_sequence": 738,
+      "last_sequence": 783,
+      "first_round": 14,
+      "last_round": 15,
+      "oversized_record": false
+    },
+    {
+      "index": 17,
+      "path": "composition_diagnostics.f2c5bc0740831e646b4b51046f1976bd151fcfa7def98248c516ab56a289cf8c.part-000017.jsonl",
+      "record_count": 46,
+      "size_bytes": 2056341,
+      "sha256": "f2c5bc0740831e646b4b51046f1976bd151fcfa7def98248c516ab56a289cf8c",
+      "first_sequence": 784,
+      "last_sequence": 829,
+      "first_round": 15,
+      "last_round": 16,
+      "oversized_record": false
+    },
+    {
+      "index": 18,
+      "path": "composition_diagnostics.57a8ebef39583f8262dc4145830e283f8de7ea63ae8d8a283ca1cd14e21b7544.part-000018.jsonl",
+      "record_count": 46,
+      "size_bytes": 2086127,
+      "sha256": "57a8ebef39583f8262dc4145830e283f8de7ea63ae8d8a283ca1cd14e21b7544",
+      "first_sequence": 830,
+      "last_sequence": 875,
+      "first_round": 16,
+      "last_round": 17,
+      "oversized_record": false
+    },
+    {
+      "index": 19,
+      "path": "composition_diagnostics.1905ec623c8a7df3728c0fa740e0c9fa1400b09c426882a59c11ccf73513159a.part-000019.jsonl",
+      "record_count": 46,
+      "size_bytes": 2076860,
+      "sha256": "1905ec623c8a7df3728c0fa740e0c9fa1400b09c426882a59c11ccf73513159a",
+      "first_sequence": 876,
+      "last_sequence": 921,
+      "first_round": 17,
+      "last_round": 18,
+      "oversized_record": false
+    },
+    {
+      "index": 20,
+      "path": "composition_diagnostics.8b498b115a8e0749e5e5f32cd05b00128d2086b4e63752fe2788a6793928ca34.part-000020.jsonl",
+      "record_count": 46,
+      "size_bytes": 2050982,
+      "sha256": "8b498b115a8e0749e5e5f32cd05b00128d2086b4e63752fe2788a6793928ca34",
+      "first_sequence": 922,
+      "last_sequence": 967,
+      "first_round": 18,
+      "last_round": 20,
+      "oversized_record": false
+    },
+    {
+      "index": 21,
+      "path": "composition_diagnostics.e73b6048a955d54be7d831d03181b0ade81192deb87e0dac55cce7bd0ad694ca.part-000021.jsonl",
+      "record_count": 47,
+      "size_bytes": 2094670,
+      "sha256": "e73b6048a955d54be7d831d03181b0ade81192deb87e0dac55cce7bd0ad694ca",
+      "first_sequence": 968,
+      "last_sequence": 1014,
+      "first_round": 20,
+      "last_round": 21,
+      "oversized_record": false
+    },
+    {
+      "index": 22,
+      "path": "composition_diagnostics.47c81fa910f2f775e0d6f5cf2032eb25cd4149205399bc96895a98cd4b9d4853.part-000022.jsonl",
+      "record_count": 46,
+      "size_bytes": 2055103,
+      "sha256": "47c81fa910f2f775e0d6f5cf2032eb25cd4149205399bc96895a98cd4b9d4853",
+      "first_sequence": 1015,
+      "last_sequence": 1060,
+      "first_round": 21,
+      "last_round": 22,
+      "oversized_record": false
+    },
+    {
+      "index": 23,
+      "path": "composition_diagnostics.b7be563c00dd3ec306de629e8762cad66f6ec3a984fda84960b157e8585f127c.part-000023.jsonl",
+      "record_count": 46,
+      "size_bytes": 2063923,
+      "sha256": "b7be563c00dd3ec306de629e8762cad66f6ec3a984fda84960b157e8585f127c",
+      "first_sequence": 1061,
+      "last_sequence": 1106,
+      "first_round": 22,
+      "last_round": 24,
+      "oversized_record": false
+    },
+    {
+      "index": 24,
+      "path": "composition_diagnostics.2f8eadc863840e9b26aaf390c37d52eabd836f7095ca4502573eaa766e27450a.part-000024.jsonl",
+      "record_count": 47,
+      "size_bytes": 2092219,
+      "sha256": "2f8eadc863840e9b26aaf390c37d52eabd836f7095ca4502573eaa766e27450a",
+      "first_sequence": 1107,
+      "last_sequence": 1153,
+      "first_round": 24,
+      "last_round": 25,
+      "oversized_record": false
+    },
+    {
+      "index": 25,
+      "path": "composition_diagnostics.9a756c1256f2caee3c57d0eae063aecf78c73b78db95469e09ab2978bca1f27f.part-000025.jsonl",
+      "record_count": 46,
+      "size_bytes": 2053021,
+      "sha256": "9a756c1256f2caee3c57d0eae063aecf78c73b78db95469e09ab2978bca1f27f",
+      "first_sequence": 1154,
+      "last_sequence": 1199,
+      "first_round": 25,
+      "last_round": 27,
+      "oversized_record": false
+    },
+    {
+      "index": 26,
+      "path": "composition_diagnostics.79440f746262b5776c87e2226a999a82cb16d83fedbd626e30fb1e2cad572d0f.part-000026.jsonl",
+      "record_count": 47,
+      "size_bytes": 2092799,
+      "sha256": "79440f746262b5776c87e2226a999a82cb16d83fedbd626e30fb1e2cad572d0f",
+      "first_sequence": 1200,
+      "last_sequence": 1246,
+      "first_round": 27,
+      "last_round": 29,
+      "oversized_record": false
+    },
+    {
+      "index": 27,
+      "path": "composition_diagnostics.21486e5027df6d70eacb1e2921074900d29a565975ba829211b57d04d2cc3ded.part-000027.jsonl",
+      "record_count": 46,
+      "size_bytes": 2063671,
+      "sha256": "21486e5027df6d70eacb1e2921074900d29a565975ba829211b57d04d2cc3ded",
+      "first_sequence": 1247,
+      "last_sequence": 1292,
+      "first_round": 29,
+      "last_round": 31,
+      "oversized_record": false
+    },
+    {
+      "index": 28,
+      "path": "composition_diagnostics.c4ab7afa46fc6cda70723afe8224856ab1fba4902458732671fa377c143db9cb.part-000028.jsonl",
+      "record_count": 46,
+      "size_bytes": 2070091,
+      "sha256": "c4ab7afa46fc6cda70723afe8224856ab1fba4902458732671fa377c143db9cb",
+      "first_sequence": 1293,
+      "last_sequence": 1338,
+      "first_round": 31,
+      "last_round": 33,
+      "oversized_record": false
+    },
+    {
+      "index": 29,
+      "path": "composition_diagnostics.c10591d161f3d07b3edd32dd0190828a7e517ebba2cca80bd72591c7a264c9a8.part-000029.jsonl",
+      "record_count": 45,
+      "size_bytes": 2051989,
+      "sha256": "c10591d161f3d07b3edd32dd0190828a7e517ebba2cca80bd72591c7a264c9a8",
+      "first_sequence": 1339,
+      "last_sequence": 1383,
+      "first_round": 33,
+      "last_round": 36,
+      "oversized_record": false
+    },
+    {
+      "index": 30,
+      "path": "composition_diagnostics.35c2f88fee08abf9ceda7956b0b666640797fec859ac5b195005a9388096a2ba.part-000030.jsonl",
+      "record_count": 46,
+      "size_bytes": 2095397,
+      "sha256": "35c2f88fee08abf9ceda7956b0b666640797fec859ac5b195005a9388096a2ba",
+      "first_sequence": 1384,
+      "last_sequence": 1429,
+      "first_round": 36,
+      "last_round": 40,
+      "oversized_record": false
+    },
+    {
+      "index": 31,
+      "path": "composition_diagnostics.6384cb28750c1d3a87950d80314afb69904853835d750f89035173a9972b7d53.part-000031.jsonl",
+      "record_count": 40,
+      "size_bytes": 1826850,
+      "sha256": "6384cb28750c1d3a87950d80314afb69904853835d750f89035173a9972b7d53",
+      "first_sequence": 1430,
+      "last_sequence": 1469,
+      "first_round": 40,
+      "last_round": 45,
+      "oversized_record": false
+    }
+  ],
+  "sequence_validation": {
+    "contract_id": "tft.sequence-validation",
+    "contract_version": 2,
+    "scope": "global_and_per_player",
+    "global_stream": {
+      "sequence_count": 1469,
+      "duplicate_count": 0,
+      "out_of_order_count": 0,
+      "gap_count": 0
+    },
+    "player_sequence_by_player": {
+      "0": {
+        "sequence_count": 190,
+        "duplicate_count": 0,
+        "out_of_order_count": 0,
+        "gap_count": 0
+      },
+      "1": {
+        "sequence_count": 148,
+        "duplicate_count": 0,
+        "out_of_order_count": 0,
+        "gap_count": 0
+      },
+      "2": {
+        "sequence_count": 222,
+        "duplicate_count": 0,
+        "out_of_order_count": 0,
+        "gap_count": 0
+      },
+      "3": {
+        "sequence_count": 194,
+        "duplicate_count": 0,
+        "out_of_order_count": 0,
+        "gap_count": 0
+      },
+      "4": {
+        "sequence_count": 163,
+        "duplicate_count": 0,
+        "out_of_order_count": 0,
+        "gap_count": 0
+      },
+      "5": {
+        "sequence_count": 152,
+        "duplicate_count": 0,
+        "out_of_order_count": 0,
+        "gap_count": 0
+      },
+      "6": {
+        "sequence_count": 221,
+        "duplicate_count": 0,
+        "out_of_order_count": 0,
+        "gap_count": 0
+      },
+      "7": {
+        "sequence_count": 179,
+        "duplicate_count": 0,
+        "out_of_order_count": 0,
+        "gap_count": 0
+      }
+    }
+  },
+  "source_sha256": "7686cf4c9d3feab83aba1b7daa1eff6e473f69bbc1f071981c2e154abc6255cf"
+}

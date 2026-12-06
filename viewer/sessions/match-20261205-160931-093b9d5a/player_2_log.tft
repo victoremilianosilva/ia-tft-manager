@@ -1,0 +1,2180 @@
+==========================================================
+TFT AI LOG · JOGADOR 2
+Partida: 093b9d5a-53fb-42fa-bbcc-d262c01aa908
+Seed: 20261016 | Política: determinística
+Checkpoint SHA-256: a523f13cb8d7bc171f12793621c052822095eb7a32f9140562941b88c1cd6cff
+Impacto (i): custo × estrelas × 2 (contribuição nativa da engine)
+==========================================================
+--- INÍCIO DA PARTIDA · JOGADOR 2 ---
+[16:09:34] MOVE Bench -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 0 | renda base +0 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:09:36] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 0 | renda base +0 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:09:36] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 0 | renda base +0 | juros +0 | sequência +0 | vitória +0
+
+[16:09:40] --- FIM DO ROUND 1-1 | GOLD: 2 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +2 base, +0 juros, +0 sequência, +0 vitória (total: +2)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Vei|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:09:40] 🛒 LOJA: Leona(i:2.0), Rakan(i:2.0), Yorick(i:2.0), Ornn(i:2.0), Veigar(i:2.0)
+[16:09:41] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 2 | renda base +2 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:09:42] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 2 | renda base +2 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:09:43] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 2 | renda base +2 | juros +0 | sequência +0 | vitória +0
+
+[16:09:48] --- FIM DO ROUND 1-2 | GOLD: 4 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +2 base, +0 juros, +0 sequência, +0 vitória (total: +2)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Vei|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:09:48] 🛒 LOJA: Sejuani(i:4.0), Rubrivirim(i:2.0), Veigar(i:2.0), Elise(i:4.0), Kobuko(i:2.0)
+[16:09:49] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 0 | renda base +2 | juros +0 | sequência +0 | vitória +0
+[16:09:50] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 0 | renda base +2 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:09:51] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 0 | renda base +2 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:09:52] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 0 | renda base +2 | juros +0 | sequência +0 | vitória +0
+
+[16:09:55] --- FIM DO ROUND 1-3 | GOLD: 3 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +3 base, +0 juros, +0 sequência, +0 vitória (total: +3)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+ [Vei|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:09:55] 🛒 LOJA: Rubrivirim(i:2.0), Yorick(i:2.0), Veigar(i:2.0), Yunara(i:4.0), Teemo(i:4.0)
+[16:09:57] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 3 | renda base +3 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:09:58] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 3 | renda base +3 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:09:59] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 3 | renda base +3 | juros +0 | sequência +0 | vitória +0
+
+[16:10:03] --- FIM DO ROUND 1-4 | GOLD: 7 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +4 base, +0 juros, +0 sequência, +0 vitória (total: +4)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Vei|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:10:03] 🛒 LOJA: Veigar(i:2.0), Rakan(i:2.0), LeBlanc(i:4.0), Akali(i:2.0), Vi(i:6.0)
+[16:10:05] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 7 | renda base +4 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:10:06] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 7 | renda base +4 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:10:07] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 7 | renda base +4 | juros +0 | sequência +0 | vitória +0
+
+[16:10:11] --- FIM DO ROUND 2-1 | GOLD: 12 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +0 juros, +0 sequência, +0 vitória (total: +5)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]        [Vei|C|1*|i:2.0] 
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:10:11] 🛒 LOJA: Xayah(i:2.0), Veigar(i:2.0), Camille(i:2.0), Leona(i:2.0), Sejuani(i:4.0)
+[16:10:13] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 12 | renda base +5 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:10:15] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 12 | renda base +5 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:10:16] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 12 | renda base +5 | juros +0 | sequência +0 | vitória +0
+
+[16:10:20] --- FIM DO ROUND 2-2 | GOLD: 19 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +1 juros, +1 sequência, +0 vitória (total: +7)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]        [Vei|C|1*|i:2.0]       [ . ]       
+----------------------------------
+⚠️ sem frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:10:20] 🛒 LOJA: Camille(i:2.0), Master Yi(i:6.0), Lobo Trevoguari(i:4.0), Rek'Sai(i:2.0), Caitlyn(i:4.0)
+[16:10:23] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 19 | renda base +5 | juros +1 | sequência +1 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:10:25] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 19 | renda base +5 | juros +1 | sequência +1 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:10:26] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 19 | renda base +5 | juros +1 | sequência +1 | vitória +0
+
+[16:10:29] --- FIM DO ROUND 2-3 | GOLD: 26 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +1 juros, +1 sequência, +0 vitória (total: +7)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]        [Vei|C|1*|i:2.0]       [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:10:29] 🛒 LOJA: Kha'Zix(i:6.0), Varus(i:2.0), Xayah(i:2.0), Fiddlesticks(i:6.0), Cascalho(i:2.0)
+[16:10:32] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 26 | renda base +5 | juros +1 | sequência +1 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:10:34] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 22 | renda base +5 | juros +1 | sequência +1 | vitória +0
+[16:10:36] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 22 | renda base +5 | juros +1 | sequência +1 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:10:37] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 22 | renda base +5 | juros +1 | sequência +1 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+
+[16:10:39] --- FIM DO ROUND 2-4 | GOLD: 30 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +2 juros, +1 sequência, +0 vitória (total: +8)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:10:39] 🛒 LOJA: Camille(i:2.0), Ornn(i:2.0), Rengar(i:6.0), Tristana(i:6.0), Azir(i:6.0)
+[16:10:42] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 30 | renda base +5 | juros +2 | sequência +1 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:10:44] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 30 | renda base +5 | juros +2 | sequência +1 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:10:46] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 30 | renda base +5 | juros +2 | sequência +1 | vitória +0
+
+[16:10:51] --- FIM DO ROUND 2-5 | GOLD: 39 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +3 juros, +1 sequência, +0 vitória (total: +9)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Vei|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:10:51] 🛒 LOJA: Karma(i:2.0), Sejuani(i:4.0), Cascalho(i:2.0), Leona(i:2.0), Kog'Maw(i:6.0)
+[16:10:55] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 39 | renda base +5 | juros +3 | sequência +1 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:10:57] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 39 | renda base +5 | juros +3 | sequência +1 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:10:58] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 39 | renda base +5 | juros +3 | sequência +1 | vitória +0
+
+[16:11:02] --- FIM DO ROUND 2-6 | GOLD: 49 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +3 juros, +2 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Vei|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:11:02] 🛒 LOJA: Warwick(i:4.0), Kha'Zix(i:6.0), Ornn(i:2.0), Rek'Sai(i:2.0), Grompe(i:4.0)
+[16:11:06] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 49 | renda base +5 | juros +3 | sequência +2 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:11:08] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 49 | renda base +5 | juros +3 | sequência +2 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:11:10] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 49 | renda base +5 | juros +3 | sequência +2 | vitória +0
+
+[16:11:15] --- FIM DO ROUND 2-7 | GOLD: 60 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +4 juros, +2 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]        [Vei|C|1*|i:2.0] 
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:11:15] 🛒 LOJA: Yorick(i:2.0), Karma(i:2.0), Teemo(i:4.0), Cascalho(i:2.0), Master Yi(i:6.0)
+[16:11:20] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 60 | renda base +5 | juros +4 | sequência +2 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:11:22] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 56 | renda base +5 | juros +4 | sequência +2 | vitória +0
+[16:11:24] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 52 | renda base +5 | juros +4 | sequência +2 | vitória +0
+
+[16:11:26] --- FIM DO ROUND 3-1 | GOLD: 65 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Vei|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:11:26] 🛒 LOJA: Yorick(i:2.0), Xayah(i:2.0), Akali(i:2.0), Caitlyn(i:4.0), Lobo Trevoguari(i:4.0)
+[16:11:30] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 61 | renda base +5 | juros +5 | sequência +3 | vitória +0
+[16:11:33] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 57 | renda base +5 | juros +5 | sequência +3 | vitória +0
+[16:11:34] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 57 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+
+[16:11:37] --- FIM DO ROUND 3-2 | GOLD: 70 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]        [Vei|C|1*|i:2.0] 
+----------------------------------
+⚠️ sem frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:11:37] 🛒 LOJA: Yunara(i:4.0), Nidalee(i:8.0), Kayle(i:4.0), Tristana(i:6.0), Cassiopeia(i:6.0)
+[16:11:42] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 70 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:11:46] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 70 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+
+[16:11:49] --- FIM DO ROUND 3-3 | GOLD: 83 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Vei|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:11:49] 🛒 LOJA: Elise(i:4.0), Warwick(i:4.0), Warwick(i:4.0), Elise(i:4.0), Shen(i:4.0)
+[16:11:54] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 83 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:11:56] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 83 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:11:58] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 83 | renda base +5 | juros +5 | sequência +3 | vitória +0
+
+[16:12:01] --- FIM DO ROUND 3-4 | GOLD: 96 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+ [Vei|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:12:01] 🛒 LOJA: Varus(i:2.0), Cascalho(i:2.0), Cascalho(i:2.0), Rammus(i:6.0), Teemo(i:4.0)
+[16:12:06] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 96 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:12:08] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 96 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:12:11] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 96 | renda base +5 | juros +5 | sequência +3 | vitória +0
+
+[16:12:13] --- FIM DO ROUND 3-5 | GOLD: 109 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]        [Vei|C|1*|i:2.0]       [ . ]       
+----------------------------------
+⚠️ sem frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:12:13] 🛒 LOJA: Veigar(i:2.0), Cassiopeia(i:6.0), Sejuani(i:4.0), Vi(i:6.0), Mamãe Bicuda(i:6.0)
+[16:12:19] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 109 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:12:21] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 109 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:12:24] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 109 | renda base +5 | juros +5 | sequência +3 | vitória +0
+
+[16:12:26] --- FIM DO ROUND 3-6 | GOLD: 122 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]        [Vei|C|1*|i:2.0] 
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:12:26] 🛒 LOJA: Kha'Zix(i:6.0), Veigar(i:2.0), Krugue(i:6.0), Tristana(i:6.0), Alistar(i:4.0)
+[16:12:32] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 122 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:12:34] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 122 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:12:37] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 122 | renda base +5 | juros +5 | sequência +3 | vitória +0
+
+[16:12:39] --- FIM DO ROUND 3-7 | GOLD: 135 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Vei|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves, TFT_Item_NeedlesslyLargeRod, TFT_Item_NegatronCloak, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:12:39] 🛒 LOJA: Kobuko(i:2.0), Ezreal(i:8.0), Teemo(i:4.0), Leona(i:2.0), Lobo Trevoguari(i:4.0)
+[16:12:46] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 135 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:12:49] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 135 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+
+[16:12:55] --- FIM DO ROUND 4-1 | GOLD: 148 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Vei|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves, TFT_Item_NeedlesslyLargeRod, TFT_Item_NegatronCloak, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:12:55] 🛒 LOJA: Rakan(i:2.0), Karma(i:2.0), Kobuko(i:2.0), Rakan(i:2.0), Krugue(i:6.0)
+[16:13:01] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 148 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:13:04] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 148 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:13:07] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 148 | renda base +5 | juros +5 | sequência +3 | vitória +0
+
+[16:13:09] --- FIM DO ROUND 4-2 | GOLD: 161 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]        [Vei|C|1*|i:2.0]       [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves, TFT_Item_NeedlesslyLargeRod, TFT_Item_NegatronCloak, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:13:09] 🛒 LOJA: Lobo Trevoguari(i:4.0), Camille(i:2.0), Tristana(i:6.0), Grompe(i:4.0), Rubrivirim(i:2.0)
+[16:13:17] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 161 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:13:20] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 161 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+
+[16:13:22] --- FIM DO ROUND 4-3 | GOLD: 174 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Vei|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves, TFT_Item_NeedlesslyLargeRod, TFT_Item_NegatronCloak, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:13:22] 🛒 LOJA: Akali(i:2.0), Karma(i:2.0), Sejuani(i:4.0), Teemo(i:4.0), Aronguejo(i:4.0)
+[16:13:30] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 174 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:13:33] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 174 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+
+[16:13:40] --- FIM DO ROUND 4-4 | GOLD: 187 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]        [Vei|C|1*|i:2.0]       [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves, TFT_Item_NeedlesslyLargeRod, TFT_Item_NegatronCloak, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:13:40] 🛒 LOJA: Tristana(i:6.0), Ornn(i:2.0), Rek'Sai(i:2.0), Camille(i:2.0), Azir(i:6.0)
+[16:13:48] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 187 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:13:51] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 187 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+
+[16:13:54] --- FIM DO ROUND 4-5 | GOLD: 200 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]        [Vei|C|1*|i:2.0] 
+----------------------------------
+⚠️ sem frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves, TFT_Item_NeedlesslyLargeRod, TFT_Item_NegatronCloak, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:13:54] 🛒 LOJA: Veigar(i:2.0), Karma(i:2.0), Rakan(i:2.0), LeBlanc(i:4.0), Cascalho(i:2.0)
+[16:14:02] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 200 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:14:05] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 200 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+
+[16:14:08] --- FIM DO ROUND 4-6 | GOLD: 213 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Vei|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves, TFT_Item_NeedlesslyLargeRod, TFT_Item_NegatronCloak, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:14:08] 🛒 LOJA: Warwick(i:4.0), Leona(i:2.0), Rek'Sai(i:2.0), Varus(i:2.0), Ornn(i:2.0)
+[16:14:16] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 213 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:14:20] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 213 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+
+[16:14:23] --- FIM DO ROUND 4-7 | GOLD: 226 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]        [Vei|C|1*|i:2.0]       [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves, TFT_Item_NeedlesslyLargeRod, TFT_Item_NegatronCloak, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_NeedlesslyLargeRod, TFT_Item_ChainVest, TFT_Item_ChainVest
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:14:23] 🛒 LOJA: Lux (Sabugueiro)(i:10.0), Kha'Zix(i:6.0), LeBlanc(i:4.0), Sejuani(i:4.0), Diana(i:6.0)
+[16:14:31] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 226 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:14:35] MOVE Board -> Board: Veigar (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 226 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[16:14:38] ELIMINADO · colocação final #8 · HP 0.0
+
+[16:14:38] --- FIM DO ROUND 5-1 | GOLD: 226 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:14:38] 🛒 LOJA: None, None, None, None, None
+[16:14:47] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 226 | renda base +5 | juros +5 | sequência +3 | vitória +0
+
+[16:14:54] --- FIM DO ROUND 5-2 | GOLD: 226 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:14:54] 🛒 LOJA: None, None, None, None, None
+[16:15:04] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 226 | renda base +5 | juros +5 | sequência +3 | vitória +0
+
+[16:15:12] --- FIM DO ROUND 5-3 | GOLD: 226 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:15:12] 🛒 LOJA: None, None, None, None, None
+[16:15:23] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 226 | renda base +5 | juros +5 | sequência +3 | vitória +0
+
+[16:15:33] --- FIM DO ROUND 5-4 | GOLD: 226 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:15:33] 🛒 LOJA: None, None, None, None, None
+[16:15:44] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 226 | renda base +5 | juros +5 | sequência +3 | vitória +0
+
+[16:15:53] --- FIM DO ROUND 5-5 | GOLD: 226 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:15:53] 🛒 LOJA: None, None, None, None, None
+[16:16:04] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 226 | renda base +5 | juros +5 | sequência +3 | vitória +0
+
+[16:16:13] --- FIM DO ROUND 5-6 | GOLD: 226 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:16:13] 🛒 LOJA: None, None, None, None, None
+[16:16:24] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 226 | renda base +5 | juros +5 | sequência +3 | vitória +0
+
+[16:16:32] --- FIM DO ROUND 5-7 | GOLD: 226 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:16:32] 🛒 LOJA: None, None, None, None, None
+[16:16:44] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 226 | renda base +5 | juros +5 | sequência +3 | vitória +0
+
+[16:16:53] --- FIM DO ROUND 6-1 | GOLD: 226 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:16:53] 🛒 LOJA: None, None, None, None, None
+[16:17:05] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 226 | renda base +5 | juros +5 | sequência +3 | vitória +0
+
+[16:17:14] --- FIM DO ROUND 6-2 | GOLD: 226 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:17:14] 🛒 LOJA: None, None, None, None, None
+[16:17:26] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 226 | renda base +5 | juros +5 | sequência +3 | vitória +0
+
+[16:17:35] --- FIM DO ROUND 6-3 | GOLD: 226 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:17:35] 🛒 LOJA: None, None, None, None, None
+[16:17:48] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 226 | renda base +5 | juros +5 | sequência +3 | vitória +0
+
+[16:18:01] --- FIM DO ROUND 6-4 | GOLD: 226 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:18:01] 🛒 LOJA: None, None, None, None, None
+[16:18:13] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 226 | renda base +5 | juros +5 | sequência +3 | vitória +0
+
+[16:18:23] --- FIM DO ROUND 6-5 | GOLD: 226 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:18:23] 🛒 LOJA: None, None, None, None, None
+[16:18:35] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 226 | renda base +5 | juros +5 | sequência +3 | vitória +0
+
+[16:18:45] --- FIM DO ROUND 6-6 | GOLD: 226 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:18:45] 🛒 LOJA: None, None, None, None, None
+[16:19:06] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 226 | renda base +5 | juros +5 | sequência +3 | vitória +0
+
+[16:19:15] --- FIM DO ROUND 6-7 | GOLD: 226 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:19:15] 🛒 LOJA: None, None, None, None, None
+[16:19:38] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 226 | renda base +5 | juros +5 | sequência +3 | vitória +0
+
+[16:19:47] --- FIM DO ROUND 7-1 | GOLD: 226 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:19:47] 🛒 LOJA: None, None, None, None, None
+[16:20:06] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 226 | renda base +5 | juros +5 | sequência +3 | vitória +0
+
+[16:20:14] --- FIM DO ROUND 7-2 | GOLD: 226 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:20:14] 🛒 LOJA: None, None, None, None, None
+[16:20:36] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 226 | renda base +5 | juros +5 | sequência +3 | vitória +0
+
+[16:20:46] --- FIM DO ROUND 7-3 | GOLD: 226 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:20:46] 🛒 LOJA: None, None, None, None, None
+[16:21:08] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 226 | renda base +5 | juros +5 | sequência +3 | vitória +0
+
+[16:21:32] --- FIM DO ROUND 7-4 | GOLD: 226 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:21:32] 🛒 LOJA: None, None, None, None, None
+[16:21:55] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 226 | renda base +5 | juros +5 | sequência +3 | vitória +0
+
+[16:22:05] --- FIM DO ROUND 7-5 | GOLD: 226 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:22:05] 🛒 LOJA: None, None, None, None, None
+[16:22:29] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 226 | renda base +5 | juros +5 | sequência +3 | vitória +0
+
+[16:22:40] --- FIM DO ROUND 7-6 | GOLD: 226 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:22:40] 🛒 LOJA: None, None, None, None, None
+
+========================================
+ GAME OVER - RELATÓRIO FINAL
+========================================
+  VENCEDOR DA PARTIDA: JOGADOR 3
+  COLOCAÇÃO FINAL: #8
+  HP final: 0.0 | Ouro final: 226 | Nível: 7
+  Vitórias: 0 | Derrotas: 16

@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "format": "tft_player_json_partitions",
+  "generation": 52,
+  "sequence_validation": {
+    "duplicate_count": 0,
+    "out_of_order_count": 0,
+    "gap_count": 0
+  },
+  "match_id": "093b9d5a-53fb-42fa-bbcc-d262c01aa908",
+  "player_id": 2,
+  "record_count": 519,
+  "entry_count": 518,
+  "size_bytes": 21513831,
+  "max_part_bytes": 5242880,
+  "max_records_per_part": 2000,
+  "parts": [
+    {
+      "index": 1,
+      "path": "player_3_log.651d062a74201807a2cb91a5f511f2eacc48533de9d82129910e055ee629247e.part-000001.jsonl",
+      "record_count": 106,
+      "entry_count": 105,
+      "first_sequence": 1,
+      "last_sequence": 105,
+      "size_bytes": 5200237,
+      "sha256": "651d062a74201807a2cb91a5f511f2eacc48533de9d82129910e055ee629247e",
+      "oversized_record": false
+    },
+    {
+      "index": 2,
+      "path": "player_3_log.40847f27229c1da1d6b6bab389dc334c68f02d76da15f5abde9e651d14bf16ef.part-000002.jsonl",
+      "record_count": 117,
+      "entry_count": 117,
+      "first_sequence": 106,
+      "last_sequence": 222,
+      "size_bytes": 5155202,
+      "sha256": "40847f27229c1da1d6b6bab389dc334c68f02d76da15f5abde9e651d14bf16ef",
+      "oversized_record": false
+    },
+    {
+      "index": 3,
+      "path": "player_3_log.3f30d6252948d94f33a4582a55ad241794f462170de3576cee7da590d796f35b.part-000003.jsonl",
+      "record_count": 133,
+      "entry_count": 133,
+      "first_sequence": 223,
+      "last_sequence": 355,
+      "size_bytes": 5173410,
+      "sha256": "3f30d6252948d94f33a4582a55ad241794f462170de3576cee7da590d796f35b",
+      "oversized_record": false
+    },
+    {
+      "index": 4,
+      "path": "player_3_log.0c539ec3db15d608a8e2cc0b83aa7fd14eb8eae60a1ccf611855fd0dce1fdc2d.part-000004.jsonl",
+      "record_count": 141,
+      "entry_count": 141,
+      "first_sequence": 356,
+      "last_sequence": 496,
+      "size_bytes": 5229332,
+      "sha256": "0c539ec3db15d608a8e2cc0b83aa7fd14eb8eae60a1ccf611855fd0dce1fdc2d",
+      "oversized_record": false
+    },
+    {
+      "index": 5,
+      "path": "player_3_log.7cee610521b487ed8d87b755db743b1df1d3328d159bc4cd46accdd3cc582ac4.part-000005.jsonl",
+      "record_count": 22,
+      "entry_count": 22,
+      "first_sequence": 497,
+      "last_sequence": 518,
+      "size_bytes": 755650,
+      "sha256": "7cee610521b487ed8d87b755db743b1df1d3328d159bc4cd46accdd3cc582ac4",
+      "oversized_record": false
+    }
+  ]
+}

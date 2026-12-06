@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "format": "partitioned_jsonl",
+  "stream": "decision_context.jsonl",
+  "max_part_bytes": 2097152,
+  "max_records_per_part": 1000,
+  "record_count": 1,
+  "size_bytes": 174902,
+  "metadata": {
+    "match_id": "ddaecc6e-6d5e-4a24-89f5-cb426232f62b",
+    "checkpoint_sha256": "a523f13cb8d7bc171f12793621c052822095eb7a32f9140562941b88c1cd6cff",
+    "policy_class": "TFTPolicy",
+    "capture_point": "immediately_before/after_policy_inference",
+    "record_kind": "exact_policy_input_and_output"
+  },
+  "complete": true,
+  "sequence_validation": {},
+  "parts": [
+    {
+      "index": 1,
+      "path": "decision_context.jsonl",
+      "record_count": 1,
+      "size_bytes": 174902,
+      "sha256": "0a4315c2ab9c17c3b4ea0dc1e70d5b4693bd7308ac6219b6fd504aa4f0cd4f48",
+      "first_sequence": 1,
+      "last_sequence": 1,
+      "oversized_record": false
+    }
+  ]
+}

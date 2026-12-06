@@ -1,0 +1,2479 @@
+==========================================================
+TFT AI LOG · JOGADOR 7
+Partida: 093b9d5a-53fb-42fa-bbcc-d262c01aa908
+Seed: 20261016 | Política: determinística
+Checkpoint SHA-256: a523f13cb8d7bc171f12793621c052822095eb7a32f9140562941b88c1cd6cff
+Impacto (i): custo × estrelas × 2 (contribuição nativa da engine)
+==========================================================
+--- INÍCIO DA PARTIDA · JOGADOR 7 ---
+[16:09:34] MOVE Bench -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 0 | renda base +0 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+[16:09:36] MOVE Board -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 0 | renda base +0 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+[16:09:36] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 0 | renda base +0 | juros +0 | sequência +0 | vitória +0
+
+[16:09:40] --- FIM DO ROUND 1-1 | GOLD: 2 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +2 base, +0 juros, +0 sequência, +0 vitória (total: +2)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:09:40] 🛒 LOJA: Rek'Sai(i:2.0), Kobuko(i:2.0), Rek'Sai(i:2.0), Varus(i:2.0), Rakan(i:2.0)
+[16:09:41] MOVE Board -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 2 | renda base +2 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+[16:09:42] MOVE Board -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 2 | renda base +2 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+[16:09:43] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 2 | renda base +2 | juros +0 | sequência +0 | vitória +0
+
+[16:09:48] --- FIM DO ROUND 1-2 | GOLD: 4 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +2 base, +0 juros, +0 sequência, +0 vitória (total: +2)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:09:48] 🛒 LOJA: Elise(i:4.0), Akali(i:2.0), Yorick(i:2.0), Caitlyn(i:4.0), Aronguejo(i:4.0)
+[16:09:49] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 0 | renda base +2 | juros +0 | sequência +0 | vitória +0
+[16:09:50] MOVE Board -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 0 | renda base +2 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+[16:09:51] MOVE Board -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 0 | renda base +2 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+[16:09:52] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 0 | renda base +2 | juros +0 | sequência +0 | vitória +0
+
+[16:09:55] --- FIM DO ROUND 1-3 | GOLD: 3 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +3 base, +0 juros, +0 sequência, +0 vitória (total: +3)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+ [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:09:55] 🛒 LOJA: Elise(i:4.0), Veigar(i:2.0), Camille(i:2.0), Warwick(i:4.0), Cascalho(i:2.0)
+[16:09:57] MOVE Board -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 3 | renda base +3 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+[16:09:58] MOVE Board -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 3 | renda base +3 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+[16:09:59] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 3 | renda base +3 | juros +0 | sequência +0 | vitória +0
+
+[16:10:03] --- FIM DO ROUND 1-4 | GOLD: 7 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +4 base, +0 juros, +0 sequência, +0 vitória (total: +4)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NegatronCloak, TFT_Item_GiantsBelt, TFT_Item_ChainVest, TFT_Item_SparringGloves
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:10:03] 🛒 LOJA: Alistar(i:4.0), Leona(i:2.0), Shen(i:4.0), Lobo Trevoguari(i:4.0), Yorick(i:2.0)
+[16:10:05] MOVE Board -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 7 | renda base +4 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+[16:10:06] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 3 | renda base +4 | juros +0 | sequência +0 | vitória +0
+[16:10:07] MOVE Board -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 3 | renda base +4 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+[16:10:09] MOVE Board -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 3 | renda base +4 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+
+[16:10:11] --- FIM DO ROUND 2-1 | GOLD: 9 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +0 juros, +0 sequência, +1 vitória (total: +6)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]        [Aka|F|1*|i:2.0]       [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NegatronCloak, TFT_Item_GiantsBelt, TFT_Item_ChainVest, TFT_Item_SparringGloves
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:10:11] 🛒 LOJA: Akali(i:2.0), Lobo Trevoguari(i:4.0), Grompe(i:4.0), Ezreal(i:8.0), Rubrivirim(i:2.0)
+[16:10:13] MOVE Board -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 9 | renda base +5 | juros +0 | sequência +0 | vitória +1
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+[16:10:15] MOVE Board -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 9 | renda base +5 | juros +0 | sequência +0 | vitória +1
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+[16:10:16] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 9 | renda base +5 | juros +0 | sequência +0 | vitória +1
+
+[16:10:20] --- FIM DO ROUND 2-2 | GOLD: 17 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +1 juros, +1 sequência, +1 vitória (total: +8)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NegatronCloak, TFT_Item_GiantsBelt, TFT_Item_ChainVest, TFT_Item_SparringGloves
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:10:20] 🛒 LOJA: Cassiopeia(i:6.0), Camille(i:2.0), Shen(i:4.0), Rek'Sai(i:2.0), Alistar(i:4.0)
+[16:10:23] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 13 | renda base +5 | juros +1 | sequência +1 | vitória +1
+[16:10:25] MOVE Board -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 13 | renda base +5 | juros +1 | sequência +1 | vitória +1
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+[16:10:26] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 9 | renda base +5 | juros +1 | sequência +1 | vitória +1
+
+[16:10:29] --- FIM DO ROUND 2-3 | GOLD: 17 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +1 juros, +1 sequência, +1 vitória (total: +8)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NegatronCloak, TFT_Item_GiantsBelt, TFT_Item_ChainVest, TFT_Item_SparringGloves
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:10:29] 🛒 LOJA: Kog'Maw(i:6.0), Leona(i:2.0), Ornn(i:2.0), Aronguejo(i:4.0), Azuporã(i:8.0)
+[16:10:32] COMPROU: Azuporã (Custo 4 | i:8.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 13 | renda base +5 | juros +1 | sequência +1 | vitória +1
+    FIT UNIDADE: Azuporã | core=não | fit=0.00 | nenhum trait de foco
+[16:10:34] MOVE Bench -> Board: Azuporã (i:8.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 13 | renda base +5 | juros +1 | sequência +1 | vitória +1
+    FIT UNIDADE: Azuporã | core=não | fit=0.00 | nenhum trait de foco
+[16:10:36] CRAFT_AND_EQUIP: TFT_Item_SparringGloves + TFT_Item_ChainVest -> Azuporã (i:8.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 13 | renda base +5 | juros +1 | sequência +1 | vitória +1
+    ITEM AUDIT: op=craft_and_equip | selecionado=TFT_Item_NightHarvester | receita=TFT_Item_SparringGloves + TFT_Item_ChainVest | alvo={'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'champion_id': 'DA_Sentinel18', 'name': 'Azuporã', 'star': 1, 'location': 'board', 'slot': 12, 'items_after': ['TFT_Item_NightHarvester']} | fit=56.960 | força_estimada=0.714 | reward_atribuição=0.122
+    COMPONENTES ['TFT_Item_NegatronCloak', 'TFT_Item_GiantsBelt', 'TFT_Item_ChainVest', 'TFT_Item_SparringGloves'] -> ['TFT_Item_NegatronCloak', 'TFT_Item_GiantsBelt'] | BAG [] -> [] | EQUIPADOS [] -> [{'location': 'board', 'slot': 12, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester']}]
+[16:10:37] CRAFT_AND_EQUIP: TFT_Item_NegatronCloak + TFT_Item_GiantsBelt -> Azuporã (i:8.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 13 | renda base +5 | juros +1 | sequência +1 | vitória +1
+    ITEM AUDIT: op=craft_and_equip | selecionado=TFT_Item_SpectralGauntlet | receita=TFT_Item_NegatronCloak + TFT_Item_GiantsBelt | alvo={'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'champion_id': 'DA_Sentinel18', 'name': 'Azuporã', 'star': 1, 'location': 'board', 'slot': 12, 'items_after': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']} | fit=45.833 | força_estimada=0.362 | reward_atribuição=0.068
+    COMPONENTES ['TFT_Item_NegatronCloak', 'TFT_Item_GiantsBelt'] -> [] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 12, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester']}] -> [{'location': 'board', 'slot': 12, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+
+[16:10:39] --- FIM DO ROUND 2-4 | GOLD: 20 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +1 juros, +1 sequência, +0 vitória (total: +7)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]        [Azu|T|1*|i:8.0]       [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  BOARD slot 12 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:10:39] 🛒 LOJA: Mamãe Bicuda(i:6.0), Rengar(i:6.0), Veigar(i:2.0), Karma(i:2.0), Xayah(i:2.0)
+[16:10:42] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 16 | renda base +5 | juros +1 | sequência +1 | vitória +0
+[16:10:44] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 12 | renda base +5 | juros +1 | sequência +1 | vitória +0
+[16:10:46] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 8 | renda base +5 | juros +1 | sequência +1 | vitória +0
+[16:10:47] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 4 | renda base +5 | juros +1 | sequência +1 | vitória +0
+
+[16:10:51] --- FIM DO ROUND 2-5 | GOLD: 11 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +0 juros, +1 sequência, +1 vitória (total: +7)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]        [Azu|T|1*|i:8.0]       [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  BOARD slot 12 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:10:51] 🛒 LOJA: Lobo Trevoguari(i:4.0), Kog'Maw(i:6.0), Teemo(i:4.0), Shen(i:4.0), Elise(i:4.0)
+[16:10:55] MOVE Board -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 11 | renda base +5 | juros +0 | sequência +1 | vitória +1
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+[16:10:57] MOVE Board -> Board: Azuporã (i:8.0) <-> Akali (i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 11 | renda base +5 | juros +0 | sequência +1 | vitória +1
+    FIT UNIDADE: Azuporã | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES [] -> [] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 12, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+[16:10:58] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 11 | renda base +5 | juros +0 | sequência +1 | vitória +1
+
+[16:11:02] --- FIM DO ROUND 2-6 | GOLD: 20 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +1 juros, +2 sequência, +1 vitória (total: +9)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Azu|T|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]        [Aka|F|1*|i:2.0]       [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  BOARD slot 2 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:11:02] 🛒 LOJA: Lobo Trevoguari(i:4.0), Kobuko(i:2.0), Rammus(i:6.0), Ornn(i:2.0), Warwick(i:4.0)
+[16:11:06] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 16 | renda base +5 | juros +1 | sequência +2 | vitória +1
+[16:11:08] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 12 | renda base +5 | juros +1 | sequência +2 | vitória +1
+[16:11:10] MOVE Board -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 12 | renda base +5 | juros +1 | sequência +2 | vitória +1
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+[16:11:11] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 8 | renda base +5 | juros +1 | sequência +2 | vitória +1
+
+[16:11:15] --- FIM DO ROUND 2-7 | GOLD: 15 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +0 juros, +2 sequência, +0 vitória (total: +7)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Azu|T|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]        [Aka|F|1*|i:2.0] 
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess
+  Itens na bag: nenhum
+  BOARD slot 2 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:11:15] 🛒 LOJA: Ornn(i:2.0), Aronguejo(i:4.0), Diana(i:6.0), Karma(i:2.0), Yunara(i:4.0)
+[16:11:20] MOVE Board -> Board: Akali (i:2.0) <-> Azuporã (i:8.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 15 | renda base +5 | juros +0 | sequência +2 | vitória +0
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 13, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+[16:11:22] MOVE Board -> Board: Azuporã (i:8.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 15 | renda base +5 | juros +0 | sequência +2 | vitória +0
+    FIT UNIDADE: Azuporã | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 13, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 15, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+[16:11:24] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 15 | renda base +5 | juros +0 | sequência +2 | vitória +0
+
+[16:11:26] --- FIM DO ROUND 3-1 | GOLD: 25 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +1 juros, +3 sequência, +1 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Azu|T|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess
+  Itens na bag: nenhum
+  BOARD slot 15 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:11:26] 🛒 LOJA: Master Yi(i:6.0), Vi(i:6.0), Lobo Trevoguari(i:4.0), Lobo Trevoguari(i:4.0), Ornn(i:2.0)
+[16:11:30] MOVE Board -> Board: Azuporã (i:8.0) <-> Akali (i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 25 | renda base +5 | juros +1 | sequência +3 | vitória +1
+    FIT UNIDADE: Azuporã | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 15, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+[16:11:33] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 21 | renda base +5 | juros +1 | sequência +3 | vitória +1
+[16:11:34] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 17 | renda base +5 | juros +1 | sequência +3 | vitória +1
+
+[16:11:37] --- FIM DO ROUND 3-2 | GOLD: 27 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +1 juros, +3 sequência, +1 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Azu|T|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+✅ posicionamento parece consistente
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess
+  Itens na bag: nenhum
+  BOARD slot 2 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:11:37] 🛒 LOJA: Fiddlesticks(i:6.0), Aronguejo(i:4.0), Yorick(i:2.0), Kha'Zix(i:6.0), Rek'Sai(i:2.0)
+[16:11:42] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 23 | renda base +5 | juros +1 | sequência +3 | vitória +1
+[16:11:46] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 19 | renda base +5 | juros +1 | sequência +3 | vitória +1
+
+[16:11:49] --- FIM DO ROUND 3-3 | GOLD: 30 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +2 juros, +3 sequência, +1 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Azu|T|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+✅ posicionamento parece consistente
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess
+  Itens na bag: nenhum
+  BOARD slot 2 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:11:49] 🛒 LOJA: Aphelios(i:8.0), Kog'Maw(i:6.0), Aronguejo(i:4.0), Shen(i:4.0), Rakan(i:2.0)
+[16:11:54] MOVE Board -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 30 | renda base +5 | juros +2 | sequência +3 | vitória +1
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+[16:11:56] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 26 | renda base +5 | juros +2 | sequência +3 | vitória +1
+[16:11:58] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 22 | renda base +5 | juros +2 | sequência +3 | vitória +1
+
+[16:12:01] --- FIM DO ROUND 3-4 | GOLD: 32 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +2 juros, +3 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Azu|T|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+✅ posicionamento parece consistente
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess
+  Itens na bag: nenhum
+  BOARD slot 2 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:12:01] 🛒 LOJA: Xayah(i:2.0), Diana(i:6.0), Kayle(i:4.0), LeBlanc(i:4.0), Alistar(i:4.0)
+[16:12:06] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 28 | renda base +5 | juros +2 | sequência +3 | vitória +0
+[16:12:08] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 24 | renda base +5 | juros +2 | sequência +3 | vitória +0
+[16:12:11] MOVE Board -> Board: Azuporã (i:8.0) <-> Akali (i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 24 | renda base +5 | juros +2 | sequência +3 | vitória +0
+    FIT UNIDADE: Azuporã | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 17, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+
+[16:12:13] --- FIM DO ROUND 3-5 | GOLD: 35 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +2 juros, +3 sequência, +1 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Azu|T|1*|i:8.0]       [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess
+  Itens na bag: nenhum
+  BOARD slot 17 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:12:13] 🛒 LOJA: Morgana(i:8.0), Aphelios(i:8.0), Rengar(i:6.0), Ezreal(i:8.0), Aphelios(i:8.0)
+[16:12:19] MOVE Board -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 35 | renda base +5 | juros +2 | sequência +3 | vitória +1
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+[16:12:21] MOVE Board -> Board: Akali (i:2.0) <-> Azuporã (i:8.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 35 | renda base +5 | juros +2 | sequência +3 | vitória +1
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 17, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 13, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+[16:12:24] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 35 | renda base +5 | juros +2 | sequência +3 | vitória +1
+
+[16:12:26] --- FIM DO ROUND 3-6 | GOLD: 47 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +3 juros, +3 sequência, +1 vitória (total: +12)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]        [Azu|T|1*|i:8.0] 
+      [ . ]             [ . ]             [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+✅ posicionamento parece consistente
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess
+  Itens na bag: nenhum
+  BOARD slot 13 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:12:26] 🛒 LOJA: Grompe(i:4.0), Aronguejo(i:4.0), Azuporã(i:8.0), Rammus(i:6.0), Cascalho(i:2.0)
+[16:12:32] MOVE Board -> Board: Azuporã (i:8.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 47 | renda base +5 | juros +3 | sequência +3 | vitória +1
+    FIT UNIDADE: Azuporã | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 13, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 27, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+[16:12:34] MOVE Board -> Board: Azuporã (i:8.0) <-> Akali (i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 47 | renda base +5 | juros +3 | sequência +3 | vitória +1
+    FIT UNIDADE: Azuporã | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 27, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 17, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+[16:12:37] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 47 | renda base +5 | juros +3 | sequência +3 | vitória +1
+
+[16:12:39] --- FIM DO ROUND 3-7 | GOLD: 59 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +4 juros, +3 sequência, +0 vitória (total: +12)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Azu|T|1*|i:8.0]       [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]        [Aka|F|1*|i:2.0] 
+----------------------------------
+⚠️ 1 tank(s) posicionados atrás
+⚠️ sem frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_NegatronCloak
+  Itens na bag: nenhum
+  BOARD slot 17 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:12:39] 🛒 LOJA: Azir(i:6.0), Ornn(i:2.0), Master Yi(i:6.0), Rengar(i:6.0), Ornn(i:2.0)
+[16:12:46] MOVE Board -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 59 | renda base +5 | juros +4 | sequência +3 | vitória +0
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+[16:12:49] MOVE Board -> Board: Akali (i:2.0) <-> Azuporã (i:8.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 59 | renda base +5 | juros +4 | sequência +3 | vitória +0
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 17, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 15, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+
+[16:12:55] --- FIM DO ROUND 4-1 | GOLD: 73 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +1 vitória (total: +14)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Azu|T|1*|i:8.0]       [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 tank(s) posicionados atrás
+⚠️ sem frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_NegatronCloak
+  Itens na bag: nenhum
+  BOARD slot 15 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:12:55] 🛒 LOJA: Teemo(i:4.0), Grompe(i:4.0), Sejuani(i:4.0), Sejuani(i:4.0), Yunara(i:4.0)
+[16:13:01] MOVE Board -> Board: Azuporã (i:8.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 73 | renda base +5 | juros +5 | sequência +3 | vitória +1
+    FIT UNIDADE: Azuporã | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 15, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 0, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+[16:13:04] MOVE Board -> Board: Azuporã (i:8.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 73 | renda base +5 | juros +5 | sequência +3 | vitória +1
+    FIT UNIDADE: Azuporã | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 0, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 23, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+[16:13:07] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 73 | renda base +5 | juros +5 | sequência +3 | vitória +1
+
+[16:13:09] --- FIM DO ROUND 4-2 | GOLD: 87 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +1 vitória (total: +14)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Azu|T|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 tank(s) posicionados atrás
+⚠️ sem frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_NegatronCloak
+  Itens na bag: nenhum
+  BOARD slot 23 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:13:09] 🛒 LOJA: Soraka(i:8.0), Rammus(i:6.0), Alistar(i:4.0), Kayle(i:4.0), LeBlanc(i:4.0)
+[16:13:17] MOVE Board -> Board: Azuporã (i:8.0) <-> Akali (i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 87 | renda base +5 | juros +5 | sequência +3 | vitória +1
+    FIT UNIDADE: Azuporã | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 23, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 17, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+[16:13:20] MOVE Board -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 87 | renda base +5 | juros +5 | sequência +3 | vitória +1
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+
+[16:13:22] --- FIM DO ROUND 4-3 | GOLD: 101 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +1 vitória (total: +14)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+ [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Azu|T|1*|i:8.0]       [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_NegatronCloak
+  Itens na bag: nenhum
+  BOARD slot 17 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:13:22] 🛒 LOJA: Yunara(i:4.0), Mamãe Bicuda(i:6.0), Elise(i:4.0), Master Yi(i:6.0), Fiddlesticks(i:6.0)
+[16:13:30] MOVE Board -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 101 | renda base +5 | juros +5 | sequência +3 | vitória +1
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+[16:13:33] MOVE Board -> Board: Azuporã (i:8.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 101 | renda base +5 | juros +5 | sequência +3 | vitória +1
+    FIT UNIDADE: Azuporã | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 17, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+
+[16:13:40] --- FIM DO ROUND 4-4 | GOLD: 114 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Azu|T|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_NegatronCloak
+  Itens na bag: nenhum
+  BOARD slot 2 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:13:40] 🛒 LOJA: Diana(i:6.0), Ezreal(i:8.0), Teemo(i:4.0), LeBlanc(i:4.0), LeBlanc(i:4.0)
+[16:13:48] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 110 | renda base +5 | juros +5 | sequência +3 | vitória +0
+[16:13:51] MOVE Board -> Board: Akali (i:2.0) <-> Azuporã (i:8.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 110 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 9, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+
+[16:13:54] --- FIM DO ROUND 4-5 | GOLD: 124 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +1 vitória (total: +14)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Azu|T|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_NegatronCloak
+  Itens na bag: nenhum
+  BOARD slot 9 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:13:54] 🛒 LOJA: Rakan(i:2.0), Kog'Maw(i:6.0), Yunara(i:4.0), Hecarim(i:6.0), Tristana(i:6.0)
+[16:14:02] MOVE Board -> Board: Azuporã (i:8.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 124 | renda base +5 | juros +5 | sequência +3 | vitória +1
+    FIT UNIDADE: Azuporã | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 9, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 13, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+[16:14:05] MOVE Board -> Board: Azuporã (i:8.0) <-> Akali (i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 124 | renda base +5 | juros +5 | sequência +3 | vitória +1
+    FIT UNIDADE: Azuporã | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 13, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+
+[16:14:08] --- FIM DO ROUND 4-6 | GOLD: 138 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +1 vitória (total: +14)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Azu|T|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]        [Aka|F|1*|i:2.0] 
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_NegatronCloak
+  Itens na bag: nenhum
+  BOARD slot 2 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:14:08] 🛒 LOJA: Grompe(i:4.0), Sivir(i:8.0), Hecarim(i:6.0), Aronguejo(i:4.0), Kobuko(i:2.0)
+[16:14:16] MOVE Board -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 138 | renda base +5 | juros +5 | sequência +3 | vitória +1
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+[16:14:20] MOVE Board -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 138 | renda base +5 | juros +5 | sequência +3 | vitória +1
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+
+[16:14:23] --- FIM DO ROUND 4-7 | GOLD: 151 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Azu|T|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+✅ posicionamento parece consistente
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow
+  Itens na bag: nenhum
+  BOARD slot 2 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:14:23] 🛒 LOJA: Grompe(i:4.0), Tristana(i:6.0), Ashe(i:10.0), Caitlyn(i:4.0), Rengar(i:6.0)
+[16:14:31] MOVE Board -> Board: Akali (i:2.0) <-> Azuporã (i:8.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 151 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 23, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+[16:14:35] MOVE Board -> Board: Azuporã (i:8.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 151 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Azuporã | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 23, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 0, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+
+[16:14:38] --- FIM DO ROUND 5-1 | GOLD: 165 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +1 vitória (total: +14)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+ [Azu|T|1*|i:8.0]       [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow
+  Itens na bag: nenhum
+  BOARD slot 0 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:14:38] 🛒 LOJA: Kha'Zix(i:6.0), Tristana(i:6.0), Mamãe Bicuda(i:6.0), Rubrivira(i:8.0), Sivir(i:8.0)
+[16:14:47] MOVE Board -> Board: Azuporã (i:8.0) <-> Akali (i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 165 | renda base +5 | juros +5 | sequência +3 | vitória +1
+    FIT UNIDADE: Azuporã | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 0, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+[16:14:51] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 161 | renda base +5 | juros +5 | sequência +3 | vitória +1
+
+[16:14:54] --- FIM DO ROUND 5-2 | GOLD: 175 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +1 vitória (total: +14)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+ [Aka|F|1*|i:2.0]       [ . ]        [Azu|T|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow
+  Itens na bag: nenhum
+  BOARD slot 2 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:14:54] 🛒 LOJA: Kha'Zix(i:6.0), Leona(i:2.0), Veigar(i:2.0), Shen(i:4.0), Shen(i:4.0)
+[16:15:04] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 171 | renda base +5 | juros +5 | sequência +3 | vitória +1
+[16:15:08] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 167 | renda base +5 | juros +5 | sequência +3 | vitória +1
+
+[16:15:12] --- FIM DO ROUND 5-3 | GOLD: 181 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +1 vitória (total: +14)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+ [Aka|F|1*|i:2.0]       [ . ]        [Azu|T|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow
+  Itens na bag: nenhum
+  BOARD slot 2 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:15:12] 🛒 LOJA: Aronguejo(i:4.0), Yunara(i:4.0), Rubrivira(i:8.0), Kayle(i:4.0), Kog'Maw(i:6.0)
+[16:15:23] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 177 | renda base +5 | juros +5 | sequência +3 | vitória +1
+
+[16:15:33] --- FIM DO ROUND 5-4 | GOLD: 190 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+ [Aka|F|1*|i:2.0]       [ . ]        [Azu|T|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow
+  Itens na bag: nenhum
+  BOARD slot 2 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:15:33] 🛒 LOJA: Rammus(i:6.0), Alistar(i:4.0), Krugue(i:6.0), Malphite(i:8.0), Vi(i:6.0)
+[16:15:44] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 186 | renda base +5 | juros +5 | sequência +3 | vitória +0
+[16:15:49] MOVE Board -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 186 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+
+[16:15:53] --- FIM DO ROUND 5-5 | GOLD: 200 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +1 vitória (total: +14)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Azu|T|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]        [Aka|F|1*|i:2.0] 
+----------------------------------
+✅ posicionamento parece consistente
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow
+  Itens na bag: nenhum
+  BOARD slot 2 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:15:53] 🛒 LOJA: Tristana(i:6.0), Sett(i:8.0), Kayle(i:4.0), Morgana(i:8.0), LeBlanc(i:4.0)
+[16:16:04] MOVE Board -> Board: Akali (i:2.0) <-> Azuporã (i:8.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 200 | renda base +5 | juros +5 | sequência +3 | vitória +1
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 27, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+[16:16:08] MOVE Board -> Board: Azuporã (i:8.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 200 | renda base +5 | juros +5 | sequência +3 | vitória +1
+    FIT UNIDADE: Azuporã | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 27, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 17, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+
+[16:16:13] --- FIM DO ROUND 5-6 | GOLD: 214 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +1 vitória (total: +14)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Azu|T|1*|i:8.0]       [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow
+  Itens na bag: nenhum
+  BOARD slot 17 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:16:13] 🛒 LOJA: Ahri(i:8.0), Aronguejo(i:4.0), Master Yi(i:6.0), Nidalee(i:8.0), Rammus(i:6.0)
+[16:16:24] MOVE Board -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 214 | renda base +5 | juros +5 | sequência +3 | vitória +1
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+[16:16:28] MOVE Board -> Board: Akali (i:2.0) <-> Azuporã (i:8.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 214 | renda base +5 | juros +5 | sequência +3 | vitória +1
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 17, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 15, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+
+[16:16:32] --- FIM DO ROUND 5-7 | GOLD: 227 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +0 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Azu|T|1*|i:8.0]       [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 tank(s) posicionados atrás
+⚠️ sem frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow
+  Itens na bag: TFT_Item_StatikkShiv
+  BOARD slot 15 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:16:32] 🛒 LOJA: Soraka(i:8.0), Ezreal(i:8.0), Grompe(i:4.0), Yunara(i:4.0), Kha'Zix(i:6.0)
+[16:16:44] MOVE Board -> Board: Azuporã (i:8.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 227 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Azuporã | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] | BAG ['TFT_Item_StatikkShiv'] -> ['TFT_Item_StatikkShiv'] | EQUIPADOS [{'location': 'board', 'slot': 15, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 9, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+[16:16:48] MOVE Board -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 227 | renda base +5 | juros +5 | sequência +3 | vitória +0
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+
+[16:16:53] --- FIM DO ROUND 6-1 | GOLD: 237 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Azu|T|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow
+  Itens na bag: TFT_Item_StatikkShiv
+  BOARD slot 9 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:16:53] 🛒 LOJA: Yunara(i:4.0), Nidalee(i:8.0), Shen(i:4.0), Diana(i:6.0), Aronguejo(i:4.0)
+[16:17:05] MOVE Board -> Board: Azuporã (i:8.0) <-> Akali (i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 237 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Azuporã | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] | BAG ['TFT_Item_StatikkShiv'] -> ['TFT_Item_StatikkShiv'] | EQUIPADOS [{'location': 'board', 'slot': 9, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+[16:17:09] EQUIP_FROM_INVENTORY: TFT_Item_StatikkShiv -> Akali (i:2.0) (tabuleiro slot 9) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 237 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    ITEM AUDIT: op=equip_inventory_item | selecionado=TFT_Item_StatikkShiv | receita=— + — | alvo={'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'champion_id': 'DA_18_Akali_AD', 'name': 'Akali', 'star': 1, 'location': 'board', 'slot': 9, 'items_after': ['TFT_Item_StatikkShiv']} | fit=2.772 | força_estimada=0.572 | reward_atribuição=0.100
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] | BAG ['TFT_Item_StatikkShiv'] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}]
+
+[16:17:14] --- FIM DO ROUND 6-2 | GOLD: 248 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +1 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Azu|T|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow
+  Itens na bag: nenhum
+  BOARD slot 2 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+  BOARD slot 9 · Akali: TFT_Item_StatikkShiv
+[16:17:14] 🛒 LOJA: Azuporã(i:8.0), Rammus(i:6.0), Master Yi(i:6.0), Mamãe Bicuda(i:6.0), Camille(i:2.0)
+[16:17:26] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 244 | renda base +5 | juros +5 | sequência +0 | vitória +1
+[16:17:31] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 240 | renda base +5 | juros +5 | sequência +0 | vitória +1
+
+[16:17:35] --- FIM DO ROUND 6-3 | GOLD: 250 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Azu|T|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow
+  Itens na bag: nenhum
+  BOARD slot 2 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+  BOARD slot 9 · Akali: TFT_Item_StatikkShiv
+[16:17:35] 🛒 LOJA: Rubrivira(i:8.0), Malphite(i:8.0), Teemo(i:4.0), Yunara(i:4.0), Alistar(i:4.0)
+[16:17:48] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 246 | renda base +5 | juros +5 | sequência +0 | vitória +0
+
+[16:18:01] --- FIM DO ROUND 6-4 | GOLD: 256 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Azu|T|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow
+  Itens na bag: nenhum
+  BOARD slot 2 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+  BOARD slot 9 · Akali: TFT_Item_StatikkShiv
+[16:18:01] 🛒 LOJA: Lobo Trevoguari(i:4.0), Krugue(i:6.0), Lillia(i:8.0), Master Yi(i:6.0), Cascalho(i:2.0)
+[16:18:13] MOVE Board -> Board: Azuporã (i:8.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 256 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Azuporã | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}] -> [{'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+[16:18:18] MOVE Board -> Board: Azuporã (i:8.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 256 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Azuporã | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}, {'location': 'board', 'slot': 23, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+
+[16:18:23] --- FIM DO ROUND 6-5 | GOLD: 267 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +1 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Azu|T|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow
+  Itens na bag: nenhum
+  BOARD slot 9 · Akali: TFT_Item_StatikkShiv
+  BOARD slot 23 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:18:23] 🛒 LOJA: Mamãe Bicuda(i:6.0), Ahri(i:8.0), Yorick(i:2.0), Ahri(i:8.0), Karma(i:2.0)
+[16:18:35] MOVE Board -> Board: Azuporã (i:8.0) <-> Akali (i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 267 | renda base +5 | juros +5 | sequência +0 | vitória +1
+    FIT UNIDADE: Azuporã | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}, {'location': 'board', 'slot': 23, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 9, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}, {'location': 'board', 'slot': 23, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}]
+[16:18:40] MOVE Board -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 267 | renda base +5 | juros +5 | sequência +0 | vitória +1
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 9, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}, {'location': 'board', 'slot': 23, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}] -> [{'location': 'board', 'slot': 0, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+
+[16:18:45] --- FIM DO ROUND 6-6 | GOLD: 277 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+ [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Azu|T|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow
+  Itens na bag: nenhum
+  BOARD slot 0 · Akali: TFT_Item_StatikkShiv
+  BOARD slot 9 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:18:45] 🛒 LOJA: Aphelios(i:8.0), Rammus(i:6.0), Vi(i:6.0), Varus(i:2.0), Lillia(i:8.0)
+[16:19:06] MOVE Board -> Board: Akali (i:2.0) <-> Azuporã (i:8.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 277 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 0, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 0, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}]
+[16:19:11] MOVE Board -> Board: Azuporã (i:8.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 277 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Azuporã | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 0, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}] -> [{'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}, {'location': 'board', 'slot': 13, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+
+[16:19:15] --- FIM DO ROUND 6-7 | GOLD: 287 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]        [Azu|T|1*|i:8.0] 
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow
+  Itens na bag: TFT_Item_ArchangelsStaff
+  BOARD slot 9 · Akali: TFT_Item_StatikkShiv
+  BOARD slot 13 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:19:15] 🛒 LOJA: Lillia(i:8.0), Lobo Trevoguari(i:4.0), Ezreal(i:8.0), Cassiopeia(i:6.0), Karma(i:2.0)
+[16:19:38] MOVE Board -> Board: Azuporã (i:8.0) <-> Akali (i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 287 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Azuporã | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] | BAG ['TFT_Item_ArchangelsStaff'] -> ['TFT_Item_ArchangelsStaff'] | EQUIPADOS [{'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}, {'location': 'board', 'slot': 13, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 9, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}, {'location': 'board', 'slot': 13, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}]
+[16:19:42] MOVE Board -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 287 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] | BAG ['TFT_Item_ArchangelsStaff'] -> ['TFT_Item_ArchangelsStaff'] | EQUIPADOS [{'location': 'board', 'slot': 9, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}, {'location': 'board', 'slot': 13, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}] -> [{'location': 'board', 'slot': 9, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}, {'location': 'board', 'slot': 15, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}]
+
+[16:19:47] --- FIM DO ROUND 7-1 | GOLD: 299 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +1 vitória (total: +12)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Azu|T|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+✅ posicionamento parece consistente
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow
+  Itens na bag: TFT_Item_ArchangelsStaff
+  BOARD slot 9 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+  BOARD slot 15 · Akali: TFT_Item_StatikkShiv
+[16:19:47] 🛒 LOJA: Sett(i:8.0), Sivir(i:8.0), Morgana(i:8.0), Diana(i:6.0), Morgana(i:8.0)
+[16:20:06] MOVE Board -> Board: Akali (i:2.0) <-> Azuporã (i:8.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 299 | renda base +5 | juros +5 | sequência +1 | vitória +1
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] | BAG ['TFT_Item_ArchangelsStaff'] -> ['TFT_Item_ArchangelsStaff'] | EQUIPADOS [{'location': 'board', 'slot': 9, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}, {'location': 'board', 'slot': 15, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}] -> [{'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}, {'location': 'board', 'slot': 15, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+[16:20:10] MOVE Board -> Board: Azuporã (i:8.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 299 | renda base +5 | juros +5 | sequência +1 | vitória +1
+    FIT UNIDADE: Azuporã | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] | BAG ['TFT_Item_ArchangelsStaff'] -> ['TFT_Item_ArchangelsStaff'] | EQUIPADOS [{'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}, {'location': 'board', 'slot': 15, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}, {'location': 'board', 'slot': 19, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+
+[16:20:14] --- FIM DO ROUND 7-2 | GOLD: 309 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]        [Azu|T|1*|i:8.0]       [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow
+  Itens na bag: TFT_Item_ArchangelsStaff
+  BOARD slot 9 · Akali: TFT_Item_StatikkShiv
+  BOARD slot 19 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:20:14] 🛒 LOJA: LeBlanc(i:4.0), Malphite(i:8.0), Ezreal(i:8.0), Karma(i:2.0), Kayle(i:4.0)
+[16:20:36] MOVE Board -> Board: Azuporã (i:8.0) <-> Akali (i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 309 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Azuporã | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] | BAG ['TFT_Item_ArchangelsStaff'] -> ['TFT_Item_ArchangelsStaff'] | EQUIPADOS [{'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}, {'location': 'board', 'slot': 19, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 9, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}, {'location': 'board', 'slot': 19, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}]
+[16:20:41] MOVE Board -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 309 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] | BAG ['TFT_Item_ArchangelsStaff'] -> ['TFT_Item_ArchangelsStaff'] | EQUIPADOS [{'location': 'board', 'slot': 9, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}, {'location': 'board', 'slot': 19, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}] -> [{'location': 'board', 'slot': 9, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}]
+
+[16:20:46] --- FIM DO ROUND 7-3 | GOLD: 320 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Azu|T|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+✅ posicionamento parece consistente
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow
+  Itens na bag: TFT_Item_ArchangelsStaff
+  BOARD slot 9 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+  BOARD slot 17 · Akali: TFT_Item_StatikkShiv
+[16:20:46] 🛒 LOJA: Nidalee(i:8.0), Shen(i:4.0), Krugue(i:6.0), Yunara(i:4.0), Teemo(i:4.0)
+[16:21:08] MOVE Board -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 320 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] | BAG ['TFT_Item_ArchangelsStaff'] -> ['TFT_Item_ArchangelsStaff'] | EQUIPADOS [{'location': 'board', 'slot': 9, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}]
+
+[16:21:32] --- FIM DO ROUND 7-4 | GOLD: 331 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Azu|T|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow
+  Itens na bag: TFT_Item_ArchangelsStaff
+  BOARD slot 2 · Akali: TFT_Item_StatikkShiv
+  BOARD slot 9 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet
+[16:21:32] 🛒 LOJA: Sivir(i:8.0), Lux (Florescer)(i:10.0), Ahri(i:8.0), Lobo Trevoguari(i:4.0), Malphite(i:8.0)
+[16:21:55] EQUIP_FROM_INVENTORY: TFT_Item_ArchangelsStaff -> Azuporã (i:8.0) (tabuleiro slot 9) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=9 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 331 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    ITEM AUDIT: op=equip_inventory_item | selecionado=TFT_Item_ArchangelsStaff | receita=— + — | alvo={'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'champion_id': 'DA_Sentinel18', 'name': 'Azuporã', 'star': 1, 'location': 'board', 'slot': 9, 'items_after': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet', 'TFT_Item_ArchangelsStaff']} | fit=4.050 | força_estimada=0.509 | reward_atribuição=0.079
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] | BAG ['TFT_Item_ArchangelsStaff'] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet', 'TFT_Item_ArchangelsStaff']}]
+[16:22:00] MOVE Board -> Board: Azuporã (i:8.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=9 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 331 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    FIT UNIDADE: Azuporã | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet', 'TFT_Item_ArchangelsStaff']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}, {'location': 'board', 'slot': 15, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet', 'TFT_Item_ArchangelsStaff']}]
+
+[16:22:05] --- FIM DO ROUND 7-5 | GOLD: 342 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Aka|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Azu|T|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_ChainVest, TFT_Item_GiantsBelt, TFT_Item_RecurveBow
+  Itens na bag: nenhum
+  BOARD slot 2 · Akali: TFT_Item_StatikkShiv
+  BOARD slot 15 · Azuporã: TFT_Item_NightHarvester, TFT_Item_SpectralGauntlet, TFT_Item_ArchangelsStaff
+[16:22:05] 🛒 LOJA: Kobuko(i:2.0), Akali(i:2.0), Lux (Feérica)(i:10.0), Ivern(i:10.0), Malphite(i:8.0)
+[16:22:29] MOVE Board -> Board: Azuporã (i:8.0) <-> Akali (i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=9 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 342 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    FIT UNIDADE: Azuporã | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}, {'location': 'board', 'slot': 15, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet', 'TFT_Item_ArchangelsStaff']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet', 'TFT_Item_ArchangelsStaff']}, {'location': 'board', 'slot': 15, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}]
+[16:22:34] MOVE Board -> Board: Akali (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=9 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 342 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    FIT UNIDADE: Akali | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_ChainVest', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet', 'TFT_Item_ArchangelsStaff']}, {'location': 'board', 'slot': 15, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Sentinel18', 'uuid': 'fb7c0635-9f86-4c1e-b354-37372f84d656', 'items': ['TFT_Item_NightHarvester', 'TFT_Item_SpectralGauntlet', 'TFT_Item_ArchangelsStaff']}, {'location': 'board', 'slot': 17, 'champion_id': 'DA_18_Akali_AD', 'uuid': '66b7d7c5-62d3-49aa-b8f4-b3f936b1f987', 'items': ['TFT_Item_StatikkShiv']}]
+[16:22:40] ELIMINADO · colocação final #2 · HP 0.0
+
+[16:22:40] --- FIM DO ROUND 7-6 | GOLD: 342 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[16:22:40] 🛒 LOJA: None, None, None, None, None
+
+========================================
+ GAME OVER - RELATÓRIO FINAL
+========================================
+  VENCEDOR DA PARTIDA: JOGADOR 3
+  COLOCAÇÃO FINAL: #2
+  HP final: 0.0 | Ouro final: 342 | Nível: 9
+  Vitórias: 23 | Derrotas: 6

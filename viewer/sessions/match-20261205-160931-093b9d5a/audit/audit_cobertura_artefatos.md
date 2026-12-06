@@ -1,0 +1,563 @@
+# Cobertura dos artefatos e campos da sessão
+
+**Status: INCOMPLETE**
+
+A sessão só é completa quando o manifesto é válido, todos os artefatos presentes estão indexados, os declarados existem, os obrigatórios existem, os JSON são parseáveis e todos os campos têm destino candidato mapeado. Mapeamento de destino não prova consumo semântico do campo.
+
+## Resumo
+
+- Arquivos físicos encontrados (sem partes): 31.
+- Arquivos de parte encontrados: 230.
+- Partes órfãs não referenciadas: 0.
+- Artefatos declarados no manifesto: 20.
+- Artefatos JSON/JSONL perfilados: 12.
+- Campos observados: 35010.
+- Campos sem destino candidato: 1045.
+- Arquivos presentes e não indexados: 0.
+- Artefatos declarados ausentes: 0.
+- Artefatos obrigatórios ausentes: 0.
+- Arquivos com falha de parse: 0.
+- Consumidores mapeados sem fonte: 0.
+- Divergências de contagem vs manifesto: 1.
+- Campos com referência estática no código: 21419.
+
+## Matriz de artefatos
+
+| Artefato | Presente | Indexado | Leitor mapeado | Destino do relatório | Status |
+|---|---:|---:|---|---|---|
+| composition_diagnostics.jsonl | sim | sim | viewer.composition_diagnostics.load_diagnostic_jsonl | audit_composition_intelligence.md, audit_sessao_integrado.md | present_and_declared |
+| decision_context.jsonl | sim | sim | scripts.audit_viewer_match.build_decision_context_audit | audit_contexto_ia.md, audit_action_evaluator_por_decisao.md | present_and_declared |
+| metadata.json | sim | sim | scripts.audit_viewer_match.main | session_metadata, audit_integridade_artefatos.md | present_and_declared |
+| player_1_log.json | sim | sim | scripts.audit_viewer_match.audit_session_inputs | audit_report.md, audit_report_completo.md, audit_economia.md, audit_action_evaluator_por_decisao.md, audit_sessao_integrado.md | present_and_declared |
+| player_1_log.tft | sim | sim | scripts.audit_viewer_match.audit_session_inputs | audit_report.md, audit_report_completo.md, audit_economia.md, audit_action_evaluator_por_decisao.md, audit_sessao_integrado.md | present_and_declared |
+| player_2_log.json | sim | sim | scripts.audit_viewer_match.audit_session_inputs | audit_report.md, audit_report_completo.md, audit_economia.md, audit_action_evaluator_por_decisao.md, audit_sessao_integrado.md | present_and_declared |
+| player_2_log.tft | sim | sim | scripts.audit_viewer_match.audit_session_inputs | audit_report.md, audit_report_completo.md, audit_economia.md, audit_action_evaluator_por_decisao.md, audit_sessao_integrado.md | present_and_declared |
+| player_3_log.json | sim | sim | scripts.audit_viewer_match.audit_session_inputs | audit_report.md, audit_report_completo.md, audit_economia.md, audit_action_evaluator_por_decisao.md, audit_sessao_integrado.md | present_and_declared |
+| player_3_log.tft | sim | sim | scripts.audit_viewer_match.audit_session_inputs | audit_report.md, audit_report_completo.md, audit_economia.md, audit_action_evaluator_por_decisao.md, audit_sessao_integrado.md | present_and_declared |
+| player_4_log.json | sim | sim | scripts.audit_viewer_match.audit_session_inputs | audit_report.md, audit_report_completo.md, audit_economia.md, audit_action_evaluator_por_decisao.md, audit_sessao_integrado.md | present_and_declared |
+| player_4_log.tft | sim | sim | scripts.audit_viewer_match.audit_session_inputs | audit_report.md, audit_report_completo.md, audit_economia.md, audit_action_evaluator_por_decisao.md, audit_sessao_integrado.md | present_and_declared |
+| player_5_log.json | sim | sim | scripts.audit_viewer_match.audit_session_inputs | audit_report.md, audit_report_completo.md, audit_economia.md, audit_action_evaluator_por_decisao.md, audit_sessao_integrado.md | present_and_declared |
+| player_5_log.tft | sim | sim | scripts.audit_viewer_match.audit_session_inputs | audit_report.md, audit_report_completo.md, audit_economia.md, audit_action_evaluator_por_decisao.md, audit_sessao_integrado.md | present_and_declared |
+| player_6_log.json | sim | sim | scripts.audit_viewer_match.audit_session_inputs | audit_report.md, audit_report_completo.md, audit_economia.md, audit_action_evaluator_por_decisao.md, audit_sessao_integrado.md | present_and_declared |
+| player_6_log.tft | sim | sim | scripts.audit_viewer_match.audit_session_inputs | audit_report.md, audit_report_completo.md, audit_economia.md, audit_action_evaluator_por_decisao.md, audit_sessao_integrado.md | present_and_declared |
+| player_7_log.json | sim | sim | scripts.audit_viewer_match.audit_session_inputs | audit_report.md, audit_report_completo.md, audit_economia.md, audit_action_evaluator_por_decisao.md, audit_sessao_integrado.md | present_and_declared |
+| player_7_log.tft | sim | sim | scripts.audit_viewer_match.audit_session_inputs | audit_report.md, audit_report_completo.md, audit_economia.md, audit_action_evaluator_por_decisao.md, audit_sessao_integrado.md | present_and_declared |
+| player_8_log.json | sim | sim | scripts.audit_viewer_match.audit_session_inputs | audit_report.md, audit_report_completo.md, audit_economia.md, audit_action_evaluator_por_decisao.md, audit_sessao_integrado.md | present_and_declared |
+| player_8_log.tft | sim | sim | scripts.audit_viewer_match.audit_session_inputs | audit_report.md, audit_report_completo.md, audit_economia.md, audit_action_evaluator_por_decisao.md, audit_sessao_integrado.md | present_and_declared |
+| strategic_direction_pivot.jsonl | sim | sim | viewer.strategic_direction_pivot_audit.load_direction_pivot_jsonl | audit_direcao_pivot.md | present_and_declared |
+
+## Partes órfãs
+
+Nenhuma parte física órfã encontrada.
+
+## Consumidores sem fonte
+
+Nenhum consumidor mapeado sem fonte.
+
+## Campos sem destino candidato
+
+- `decision_context.jsonl.engine_instance_id`
+- `decision_context.jsonl.future_projection_delivery.fields`
+- `decision_context.jsonl.native_provenance.contract_id`
+- `decision_context.jsonl.native_provenance.contract_version`
+- `decision_context.jsonl.native_snapshot`
+- `decision_context.jsonl.native_snapshot.board_columns`
+- `decision_context.jsonl.native_snapshot.board_geometry_id`
+- `decision_context.jsonl.native_snapshot.board_geometry_version`
+- `decision_context.jsonl.native_snapshot.board_position_formula`
+- `decision_context.jsonl.native_snapshot.board_rows`
+- `decision_context.jsonl.native_snapshot.combat_attack_events`
+- `decision_context.jsonl.native_snapshot.combat_attack_events[]`
+- `decision_context.jsonl.native_snapshot.combat_attack_events_truncated`
+- `decision_context.jsonl.native_snapshot.combat_damage_events`
+- `decision_context.jsonl.native_snapshot.combat_damage_events[]`
+- `decision_context.jsonl.native_snapshot.combat_damage_events_truncated`
+- `decision_context.jsonl.native_snapshot.combat_death_events`
+- `decision_context.jsonl.native_snapshot.combat_death_events[]`
+- `decision_context.jsonl.native_snapshot.combat_death_events_truncated`
+- `decision_context.jsonl.native_snapshot.contract_id`
+- `decision_context.jsonl.native_snapshot.contract_version`
+- `decision_context.jsonl.native_snapshot.economy_resolution_events`
+- `decision_context.jsonl.native_snapshot.economy_resolution_events[]`
+- `decision_context.jsonl.native_snapshot.economy_resolution_events[].base_gold`
+- `decision_context.jsonl.native_snapshot.economy_resolution_events[].contract_id`
+- `decision_context.jsonl.native_snapshot.economy_resolution_events[].contract_version`
+- `decision_context.jsonl.native_snapshot.economy_resolution_events[].gold_before_income`
+- `decision_context.jsonl.native_snapshot.economy_resolution_events[].gold_before_interest`
+- `decision_context.jsonl.native_snapshot.economy_resolution_events[].income_for_round`
+- `decision_context.jsonl.native_snapshot.economy_resolution_events[].interest_gold`
+- `decision_context.jsonl.native_snapshot.economy_resolution_events[].leveled_up`
+- `decision_context.jsonl.native_snapshot.economy_resolution_events[].new_gold`
+- `decision_context.jsonl.native_snapshot.economy_resolution_events[].new_level`
+- `decision_context.jsonl.native_snapshot.economy_resolution_events[].old_gold`
+- `decision_context.jsonl.native_snapshot.economy_resolution_events[].old_level`
+- `decision_context.jsonl.native_snapshot.economy_resolution_events[].resolved_after_round`
+- `decision_context.jsonl.native_snapshot.economy_resolution_events[].streak_gold`
+- `decision_context.jsonl.native_snapshot.economy_resolution_events[].total_gold`
+- `decision_context.jsonl.native_snapshot.economy_resolution_events[].win_gold`
+- `decision_context.jsonl.native_snapshot.economy_resolution_events[].xp_to_next`
+- `decision_context.jsonl.native_snapshot.engine_instance_id`
+- `decision_context.jsonl.native_snapshot.finished`
+- `decision_context.jsonl.native_snapshot.pvp_result_credit_events`
+- `decision_context.jsonl.native_snapshot.pvp_result_credit_events[]`
+- `decision_context.jsonl.native_snapshot.pvp_result_credit_events[].contract_id`
+- `decision_context.jsonl.native_snapshot.pvp_result_credit_events[].contract_version`
+- `decision_context.jsonl.native_snapshot.pvp_result_credit_events[].credited_gold`
+- `decision_context.jsonl.native_snapshot.pvp_result_credit_events[].gold_after_credit`
+- `decision_context.jsonl.native_snapshot.pvp_result_credit_events[].gold_before_credit`
+- `decision_context.jsonl.native_snapshot.pvp_result_credit_events[].loser_player_id`
+- `decision_context.jsonl.native_snapshot.pvp_result_credit_events[].win_streak_after`
+- `decision_context.jsonl.native_snapshot.pvp_result_credit_events[].win_streak_before`
+- `decision_context.jsonl.native_snapshot.pvp_result_credit_events[].winner_player_id`
+- `decision_context.jsonl.native_snapshot.shared_pool`
+- `decision_context.jsonl.native_snapshot.shared_pool.catalog_fingerprint`
+- `decision_context.jsonl.native_snapshot.shared_pool.champions`
+- `decision_context.jsonl.native_snapshot.shared_pool.champions[].available_count`
+- `decision_context.jsonl.native_snapshot.shared_pool.champions[].champion_internal_id`
+- `decision_context.jsonl.native_snapshot.shared_pool.champions[].initial_count`
+- `decision_context.jsonl.native_snapshot.shared_pool.contract_id`
+- `decision_context.jsonl.native_snapshot.shared_pool.contract_version`
+- `decision_context.jsonl.native_snapshot.shared_pool.total_available`
+- `decision_context.jsonl.native_snapshot.temporal_causal_anchor_ids`
+- `decision_context.jsonl.native_snapshot.temporal_contract_id`
+- `decision_context.jsonl.native_snapshot.temporal_contract_version`
+- `decision_context.jsonl.native_snapshot.temporal_events`
+- `decision_context.jsonl.native_snapshot.temporal_events[]`
+- `decision_context.jsonl.native_snapshot.temporal_events[].causal_event_id`
+- `decision_context.jsonl.native_snapshot.temporal_events[].contract_id`
+- `decision_context.jsonl.native_snapshot.temporal_events[].contract_version`
+- `decision_context.jsonl.native_snapshot.temporal_events[].delayed`
+- `decision_context.jsonl.native_snapshot.temporal_events[].delta`
+- `decision_context.jsonl.native_snapshot.temporal_events[].engine_instance_id`
+- `decision_context.jsonl.native_snapshot.temporal_events[].event_id`
+- `decision_context.jsonl.native_snapshot.temporal_events[].fact_source`
+- `decision_context.jsonl.native_snapshot.temporal_events[].related_unit_uuid`
+- `decision_context.jsonl.native_snapshot.temporal_events[].resource`
+- `decision_context.jsonl.native_snapshot.temporal_events[].scope`
+- `decision_context.jsonl.native_snapshot.temporal_events[].transition_kind`
+- `decision_context.jsonl.native_snapshot.temporal_events[].unit_uuid`
+- `decision_context.jsonl.native_snapshot.temporal_events[].value_after`
+- `decision_context.jsonl.native_snapshot.temporal_events[].value_before`
+- `decision_context.jsonl.native_snapshot.temporal_history_complete`
+- `decision_context.jsonl.native_snapshot.temporal_retention_events`
+- `decision_context.jsonl.policy_output.distributions[].entropy_nats`
+- `decision_context.jsonl.policy_output.distributions[].entropy_normalized`
+- `decision_context.jsonl.policy_output.distributions[].top_choices`
+- `decision_context.jsonl.policy_output.distributions[].top_choices[].probability`
+- `decision_context.jsonl.policy_output.entropy`
+- `decision_context.jsonl.policy_output.log_probability`
+- `decision_context.jsonl.policy_output.value_estimate`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.anti_loop_history`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.anti_loop_history.blocked_moves`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.anti_loop_history.blocked_moves[]`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.anti_loop_history.contract_id`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.anti_loop_history.contract_version`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.anti_loop_history.current_round`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.anti_loop_history.move_history`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.anti_loop_history.move_history[]`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.anti_loop_history.move_history[].displaced_unit_uuid`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.anti_loop_history.move_history[].move_type`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.anti_loop_history.move_history[].unit_uuid`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.anti_loop_history.position_history`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.anti_loop_history.position_history[].bench_unit_identities`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.anti_loop_history.position_history[].board_unit_identities`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.anti_loop_history.position_history[].fingerprint`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.anti_loop_history.position_history_hashes`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.bench[].armor`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.bench[].attack_damage`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.bench[].attack_speed`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.bench[].champion_internal_id`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.bench[].magic_resist`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.bench[].max_health`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.bench[].role`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.bench[].trait_names`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.bench[].trait_names[]`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.board[].armor`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.board[].attack_damage`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.board[].attack_speed`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.board[].champion_internal_id`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.board[].magic_resist`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.board[].max_health`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.board[].role`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.board[].trait_names`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.board[].trait_names[]`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.board_active_trait_count`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.board_exposed_carries`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.board_exposed_main_carries`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.board_fragile_frontline_count`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.board_frontline_count`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.board_frontline_lane_count`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.board_important_bench_units_unplayed`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.board_isolated_frontline_count`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.board_missing_backline_count`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.board_missing_frontline_count`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.board_move_age`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.board_quality_delta`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.board_strategic_fit_score`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.board_trait_coherence_score`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.board_unit_quality_score`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.damage_taken`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.equipped_items[].catalog_id`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.equipped_items[].location`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.equipped_items[].unit_uuid`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.gold_before_interest`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.item_component_catalog`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.item_component_counts`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.item_component_counts[]`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.item_component_counts[].catalog_id`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.item_component_features`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.item_inventory_counts`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.item_inventory_counts[]`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.item_inventory_counts[].catalog_id`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.item_inventory_features`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.item_inventory_target_fit`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.item_ownership_retired`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.item_recipe_features`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.item_recipe_target_fit`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.last_item_first_component`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.last_item_fit`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.last_item_id`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.last_item_immediate_strength`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.last_item_role_alignment`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.last_item_second_component`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.last_item_target_on_board`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.last_item_target_slot`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.last_item_target_uuid`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.losses`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.opponent_id`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.pending_anvil`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.pending_anvil_kind`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.pending_anvil_option_features`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.pending_anvil_options`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.pending_anvil_options[]`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.retired_equipped_item_counts`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.retired_equipped_item_counts[]`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.retired_item_component_counts`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.retired_item_component_counts[]`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.retired_item_inventory_counts`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.retired_item_inventory_counts[]`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.retired_pending_anvils`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.retired_pending_anvils[]`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.round_base_gold`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.round_gold`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.round_interest`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.round_streak_gold`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.round_win_gold`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.shop[].armor`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.shop[].attack_damage`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.shop[].attack_speed`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.shop[].champion_internal_id`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.shop[].magic_resist`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.shop[].max_health`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.shop[].role`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.shop[].trait_names`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.shop[].trait_names[]`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.shop_offer_revisions`
+- `decision_context.jsonl.viewer_only_context_not_passed_to_policy.wins`
+- `player_1_log.json.created_at`
+- `player_1_log.json.impact_estimate_formula`
+- `player_1_log.json.payload.alive_after`
+- `player_1_log.json.payload.alive_before`
+- `player_1_log.json.payload.assassins_frontline`
+- `player_1_log.json.payload.backline`
+- `player_1_log.json.payload.carries_frontline`
+- `player_1_log.json.payload.composition_diagnostics.after.focus`
+- `player_1_log.json.payload.composition_diagnostics.after.focus_weights`
+- `player_1_log.json.payload.composition_diagnostics.after.strength`
+- `player_1_log.json.payload.composition_diagnostics.before.focus`
+- `player_1_log.json.payload.composition_diagnostics.before.strength`
+- `player_1_log.json.payload.composition_diagnostics.candidate_strength`
+- `player_1_log.json.payload.composition_diagnostics.direction_changed`
+- `player_1_log.json.payload.composition_diagnostics.focus_changed`
+- `player_1_log.json.payload.composition_diagnostics.focus_weights`
+- `player_1_log.json.payload.composition_diagnostics.lock_changed`
+- `player_1_log.json.payload.composition_diagnostics.opgg_meta_audit`
+- `player_1_log.json.payload.composition_diagnostics.opgg_meta_audit[]`
+- `player_1_log.json.payload.composition_diagnostics.policy_status`
+- `player_1_log.json.payload.composition_diagnostics.strength_changed`
+- `player_1_log.json.payload.decision_context.opponent_id`
+- `player_1_log.json.payload.economic_diagnostics.base_income`
+- `player_1_log.json.payload.economic_diagnostics.composition_direction_after`
+- `player_1_log.json.payload.economic_diagnostics.composition_direction_before`
+- `player_1_log.json.payload.economic_diagnostics.composition_fit`
+- `player_1_log.json.payload.economic_diagnostics.composition_fit.focus_trait_matches`
+- `player_1_log.json.payload.economic_diagnostics.composition_fit.focus_trait_matches[]`
+- `player_1_log.json.payload.economic_diagnostics.cost_source`
+- `player_1_log.json.payload.economic_diagnostics.engine_synergy_after`
+- `player_1_log.json.payload.economic_diagnostics.engine_synergy_before`
+- `player_1_log.json.payload.economic_diagnostics.interest_if_resolved_after`
+- `player_1_log.json.payload.economic_diagnostics.interest_if_resolved_before`
+- `player_1_log.json.payload.economic_diagnostics.interest_income`
+- `player_1_log.json.payload.economic_diagnostics.listed_cost`
+- `player_1_log.json.payload.economic_diagnostics.pair_progress`
+- `player_1_log.json.payload.economic_diagnostics.pairs_after`
+- `player_1_log.json.payload.economic_diagnostics.pairs_before`
+- `player_1_log.json.payload.economic_diagnostics.positioning_after`
+- `player_1_log.json.payload.economic_diagnostics.positioning_before`
+- `player_1_log.json.payload.economic_diagnostics.positioning_delta`
+- `player_1_log.json.payload.economic_diagnostics.sold_champion`
+- `player_1_log.json.payload.economic_diagnostics.space_freed`
+- `player_1_log.json.payload.economic_diagnostics.strategic_snapshot_after.active_synergies.Caçador`
+- `player_1_log.json.payload.economic_diagnostics.strategic_snapshot_after.active_synergies.Defendente`
+- `player_1_log.json.payload.economic_diagnostics.strategic_snapshot_after.active_synergies.Fera do Rift`
+- `player_1_log.json.payload.economic_diagnostics.strategic_snapshot_after.active_synergies.Sabugueiro`
+- `player_1_log.json.payload.economic_diagnostics.strategic_snapshot_after.active_trait_counts`
+- `player_1_log.json.payload.economic_diagnostics.strategic_snapshot_after.active_trait_counts.Caçador`
+- `player_1_log.json.payload.economic_diagnostics.strategic_snapshot_after.active_trait_counts.Defendente`
+- `player_1_log.json.payload.economic_diagnostics.strategic_snapshot_after.active_trait_counts.Fera do Rift`
+- `player_1_log.json.payload.economic_diagnostics.strategic_snapshot_after.active_trait_counts.Sabugueiro`
+- `player_1_log.json.payload.economic_diagnostics.strategic_snapshot_after.combined_pairs`
+- `player_1_log.json.payload.economic_diagnostics.strategic_snapshot_before.active_synergies.Caçador`
+- `player_1_log.json.payload.economic_diagnostics.strategic_snapshot_before.active_synergies.Defendente`
+- `player_1_log.json.payload.economic_diagnostics.strategic_snapshot_before.active_synergies.Fera do Rift`
+- `player_1_log.json.payload.economic_diagnostics.strategic_snapshot_before.active_synergies.Sabugueiro`
+- `player_1_log.json.payload.economic_diagnostics.strategic_snapshot_before.active_trait_counts`
+- `player_1_log.json.payload.economic_diagnostics.strategic_snapshot_before.active_trait_counts.Caçador`
+- `player_1_log.json.payload.economic_diagnostics.strategic_snapshot_before.active_trait_counts.Defendente`
+- `player_1_log.json.payload.economic_diagnostics.strategic_snapshot_before.active_trait_counts.Fera do Rift`
+- `player_1_log.json.payload.economic_diagnostics.strategic_snapshot_before.active_trait_counts.Sabugueiro`
+- `player_1_log.json.payload.economic_diagnostics.strategic_snapshot_before.combined_pairs`
+- `player_1_log.json.payload.economic_diagnostics.streak_income`
+- `player_1_log.json.payload.economic_diagnostics.three_star_after`
+- `player_1_log.json.payload.economic_diagnostics.three_star_before`
+- `player_1_log.json.payload.economic_diagnostics.two_star_or_higher_after`
+- `player_1_log.json.payload.economic_diagnostics.two_star_or_higher_before`
+- `player_1_log.json.payload.economic_diagnostics.win_income`
+- `player_1_log.json.payload.frontline`
+- `player_1_log.json.payload.inventory`
+- `player_1_log.json.payload.inventory[]`
+- `player_1_log.json.payload.policy_diagnostics.distributions[].entropy_nats`
+- `player_1_log.json.payload.policy_diagnostics.distributions[].entropy_normalized`
+- `player_1_log.json.payload.policy_diagnostics.distributions[].mask`
+- `player_1_log.json.payload.policy_diagnostics.distributions[].top_choices`
+- `player_1_log.json.payload.policy_diagnostics.distributions[].top_choices[].probability`
+- `player_1_log.json.payload.policy_diagnostics.entropy`
+- `player_1_log.json.payload.policy_diagnostics.log_probability`
+- `player_1_log.json.payload.policy_diagnostics.value_estimate`
+- `player_1_log.json.payload.ranking`
+- `player_1_log.json.payload.strategic_snapshot_after.active_synergies.Caçador`
+- `player_1_log.json.payload.strategic_snapshot_after.active_synergies.Defendente`
+- `player_1_log.json.payload.strategic_snapshot_after.active_synergies.Fera do Rift`
+- `player_1_log.json.payload.strategic_snapshot_after.active_synergies.Sabugueiro`
+- `player_1_log.json.payload.strategic_snapshot_after.active_trait_counts`
+- `player_1_log.json.payload.strategic_snapshot_after.active_trait_counts.Caçador`
+- `player_1_log.json.payload.strategic_snapshot_after.active_trait_counts.Defendente`
+- `player_1_log.json.payload.strategic_snapshot_after.active_trait_counts.Fera do Rift`
+- `player_1_log.json.payload.strategic_snapshot_after.active_trait_counts.Sabugueiro`
+- `player_1_log.json.payload.strategic_snapshot_after.combined_pairs`
+- `player_1_log.json.payload.strategic_snapshot_before.active_synergies.Caçador`
+- `player_1_log.json.payload.strategic_snapshot_before.active_synergies.Defendente`
+- `player_1_log.json.payload.strategic_snapshot_before.active_synergies.Fera do Rift`
+- `player_1_log.json.payload.strategic_snapshot_before.active_synergies.Sabugueiro`
+- `player_1_log.json.payload.strategic_snapshot_before.active_trait_counts`
+- `player_1_log.json.payload.strategic_snapshot_before.active_trait_counts.Caçador`
+- `player_1_log.json.payload.strategic_snapshot_before.active_trait_counts.Defendente`
+- `player_1_log.json.payload.strategic_snapshot_before.active_trait_counts.Fera do Rift`
+- `player_1_log.json.payload.strategic_snapshot_before.active_trait_counts.Sabugueiro`
+- `player_1_log.json.payload.strategic_snapshot_before.combined_pairs`
+- `player_1_log.json.payload.tanks_backline`
+- `player_1_log.json.payload.warnings`
+- `player_1_log.json.payload.winner_id`
+- `player_1_log.json.player_label`
+- `player_1_log.json.tag`
+- `player_1_log.json.text`
+- `player_1_log.json.timestamp_iso`
+- `player_1_log.json.updated_at`
+- `player_2_log.json.created_at`
+- `player_2_log.json.impact_estimate_formula`
+- `player_2_log.json.payload.alive_after`
+- `player_2_log.json.payload.alive_before`
+- `player_2_log.json.payload.assassins_frontline`
+- `player_2_log.json.payload.backline`
+- `player_2_log.json.payload.carries_frontline`
+- `player_2_log.json.payload.composition_diagnostics.after.focus`
+- `player_2_log.json.payload.composition_diagnostics.after.focus_weights`
+- `player_2_log.json.payload.composition_diagnostics.after.strength`
+- `player_2_log.json.payload.composition_diagnostics.before.focus`
+- `player_2_log.json.payload.composition_diagnostics.before.strength`
+- `player_2_log.json.payload.composition_diagnostics.candidate_strength`
+- `player_2_log.json.payload.composition_diagnostics.direction_changed`
+- `player_2_log.json.payload.composition_diagnostics.focus_changed`
+- `player_2_log.json.payload.composition_diagnostics.focus_weights`
+- `player_2_log.json.payload.composition_diagnostics.lock_changed`
+- `player_2_log.json.payload.composition_diagnostics.opgg_meta_audit`
+- `player_2_log.json.payload.composition_diagnostics.opgg_meta_audit[]`
+- `player_2_log.json.payload.composition_diagnostics.policy_status`
+- `player_2_log.json.payload.composition_diagnostics.strength_changed`
+- `player_2_log.json.payload.decision_context.opponent_id`
+- `player_2_log.json.payload.economic_diagnostics.base_income`
+- `player_2_log.json.payload.economic_diagnostics.composition_direction_after`
+- `player_2_log.json.payload.economic_diagnostics.composition_direction_before`
+- `player_2_log.json.payload.economic_diagnostics.composition_fit`
+- `player_2_log.json.payload.economic_diagnostics.composition_fit.focus_trait_matches`
+- `player_2_log.json.payload.economic_diagnostics.composition_fit.focus_trait_matches[]`
+- `player_2_log.json.payload.economic_diagnostics.cost_source`
+- `player_2_log.json.payload.economic_diagnostics.engine_synergy_after`
+- `player_2_log.json.payload.economic_diagnostics.engine_synergy_before`
+- `player_2_log.json.payload.economic_diagnostics.interest_if_resolved_after`
+- `player_2_log.json.payload.economic_diagnostics.interest_if_resolved_before`
+- `player_2_log.json.payload.economic_diagnostics.interest_income`
+- `player_2_log.json.payload.economic_diagnostics.listed_cost`
+- `player_2_log.json.payload.economic_diagnostics.pair_progress`
+- `player_2_log.json.payload.economic_diagnostics.pairs_after`
+- `player_2_log.json.payload.economic_diagnostics.pairs_before`
+- `player_2_log.json.payload.economic_diagnostics.positioning_after`
+- `player_2_log.json.payload.economic_diagnostics.positioning_before`
+- `player_2_log.json.payload.economic_diagnostics.positioning_delta`
+- `player_2_log.json.payload.economic_diagnostics.sold_champion`
+- `player_2_log.json.payload.economic_diagnostics.space_freed`
+- `player_2_log.json.payload.economic_diagnostics.strategic_snapshot_after.active_synergies.Enfeitiçador`
+- `player_2_log.json.payload.economic_diagnostics.strategic_snapshot_after.active_synergies.Espinhos Negros`
+- `player_2_log.json.payload.economic_diagnostics.strategic_snapshot_after.active_synergies.Vivaz`
+- `player_2_log.json.payload.economic_diagnostics.strategic_snapshot_after.active_trait_counts`
+- `player_2_log.json.payload.economic_diagnostics.strategic_snapshot_after.active_trait_counts.Enfeitiçador`
+- `player_2_log.json.payload.economic_diagnostics.strategic_snapshot_after.active_trait_counts.Espinhos Negros`
+- `player_2_log.json.payload.economic_diagnostics.strategic_snapshot_after.active_trait_counts.Vivaz`
+- `player_2_log.json.payload.economic_diagnostics.strategic_snapshot_after.combined_pairs`
+- `player_2_log.json.payload.economic_diagnostics.strategic_snapshot_before.active_synergies.Enfeitiçador`
+- `player_2_log.json.payload.economic_diagnostics.strategic_snapshot_before.active_synergies.Espinhos Negros`
+- `player_2_log.json.payload.economic_diagnostics.strategic_snapshot_before.active_synergies.Vivaz`
+- `player_2_log.json.payload.economic_diagnostics.strategic_snapshot_before.active_trait_counts`
+- `player_2_log.json.payload.economic_diagnostics.strategic_snapshot_before.active_trait_counts.Enfeitiçador`
+- `player_2_log.json.payload.economic_diagnostics.strategic_snapshot_before.active_trait_counts.Espinhos Negros`
+- `player_2_log.json.payload.economic_diagnostics.strategic_snapshot_before.active_trait_counts.Vivaz`
+- `player_2_log.json.payload.economic_diagnostics.strategic_snapshot_before.combined_pairs`
+- `player_2_log.json.payload.economic_diagnostics.streak_income`
+- `player_2_log.json.payload.economic_diagnostics.three_star_after`
+- `player_2_log.json.payload.economic_diagnostics.three_star_before`
+- `player_2_log.json.payload.economic_diagnostics.two_star_or_higher_after`
+- `player_2_log.json.payload.economic_diagnostics.two_star_or_higher_before`
+- `player_2_log.json.payload.economic_diagnostics.win_income`
+- `player_2_log.json.payload.frontline`
+- `player_2_log.json.payload.inventory`
+- `player_2_log.json.payload.inventory[]`
+- `player_2_log.json.payload.policy_diagnostics.distributions[].entropy_nats`
+- `player_2_log.json.payload.policy_diagnostics.distributions[].entropy_normalized`
+- `player_2_log.json.payload.policy_diagnostics.distributions[].mask`
+- `player_2_log.json.payload.policy_diagnostics.distributions[].top_choices`
+- `player_2_log.json.payload.policy_diagnostics.distributions[].top_choices[].probability`
+- `player_2_log.json.payload.policy_diagnostics.entropy`
+- `player_2_log.json.payload.policy_diagnostics.log_probability`
+- `player_2_log.json.payload.policy_diagnostics.value_estimate`
+- `player_2_log.json.payload.ranking`
+- `player_2_log.json.payload.strategic_snapshot_after.active_synergies.Enfeitiçador`
+- `player_2_log.json.payload.strategic_snapshot_after.active_synergies.Espinhos Negros`
+- `player_2_log.json.payload.strategic_snapshot_after.active_synergies.Vivaz`
+- `player_2_log.json.payload.strategic_snapshot_after.active_trait_counts`
+- `player_2_log.json.payload.strategic_snapshot_after.active_trait_counts.Enfeitiçador`
+- `player_2_log.json.payload.strategic_snapshot_after.active_trait_counts.Espinhos Negros`
+- `player_2_log.json.payload.strategic_snapshot_after.active_trait_counts.Vivaz`
+- `player_2_log.json.payload.strategic_snapshot_after.combined_pairs`
+- `player_2_log.json.payload.strategic_snapshot_before.active_synergies.Enfeitiçador`
+- `player_2_log.json.payload.strategic_snapshot_before.active_synergies.Espinhos Negros`
+- `player_2_log.json.payload.strategic_snapshot_before.active_synergies.Vivaz`
+- `player_2_log.json.payload.strategic_snapshot_before.active_trait_counts`
+- `player_2_log.json.payload.strategic_snapshot_before.active_trait_counts.Enfeitiçador`
+- `player_2_log.json.payload.strategic_snapshot_before.active_trait_counts.Espinhos Negros`
+- `player_2_log.json.payload.strategic_snapshot_before.active_trait_counts.Vivaz`
+- `player_2_log.json.payload.strategic_snapshot_before.combined_pairs`
+- `player_2_log.json.payload.tanks_backline`
+- `player_2_log.json.payload.warnings`
+- `player_2_log.json.payload.winner_id`
+- `player_2_log.json.player_label`
+- `player_2_log.json.tag`
+- `player_2_log.json.text`
+- `player_2_log.json.timestamp_iso`
+- `player_2_log.json.updated_at`
+- `player_3_log.json.created_at`
+- `player_3_log.json.impact_estimate_formula`
+- `player_3_log.json.payload.assassins_frontline`
+- `player_3_log.json.payload.backline`
+- `player_3_log.json.payload.carries_frontline`
+- `player_3_log.json.payload.composition_diagnostics.after.focus`
+- `player_3_log.json.payload.composition_diagnostics.after.focus_weights`
+- `player_3_log.json.payload.composition_diagnostics.after.strength`
+- `player_3_log.json.payload.composition_diagnostics.before.focus`
+- `player_3_log.json.payload.composition_diagnostics.before.strength`
+- `player_3_log.json.payload.composition_diagnostics.candidate_strength`
+- `player_3_log.json.payload.composition_diagnostics.direction_changed`
+- `player_3_log.json.payload.composition_diagnostics.focus_changed`
+- `player_3_log.json.payload.composition_diagnostics.focus_weights`
+- `player_3_log.json.payload.composition_diagnostics.lock_changed`
+- `player_3_log.json.payload.composition_diagnostics.opgg_meta_audit`
+- `player_3_log.json.payload.composition_diagnostics.opgg_meta_audit[]`
+- `player_3_log.json.payload.composition_diagnostics.policy_status`
+- `player_3_log.json.payload.composition_diagnostics.strength_changed`
+- `player_3_log.json.payload.decision_context.opponent_id`
+- `player_3_log.json.payload.economic_diagnostics.base_income`
+- `player_3_log.json.payload.economic_diagnostics.composition_direction_after`
+- `player_3_log.json.payload.economic_diagnostics.composition_direction_before`
+- `player_3_log.json.payload.economic_diagnostics.composition_fit`
+- `player_3_log.json.payload.economic_diagnostics.composition_fit.focus_trait_matches`
+- `player_3_log.json.payload.economic_diagnostics.composition_fit.focus_trait_matches[]`
+- `player_3_log.json.payload.economic_diagnostics.cost_source`
+- `player_3_log.json.payload.economic_diagnostics.engine_synergy_after`
+- `player_3_log.json.payload.economic_diagnostics.engine_synergy_before`
+- `player_3_log.json.payload.economic_diagnostics.interest_if_resolved_after`
+- `player_3_log.json.payload.economic_diagnostics.interest_if_resolved_before`
+- `player_3_log.json.payload.economic_diagnostics.interest_income`
+- `player_3_log.json.payload.economic_diagnostics.listed_cost`
+- `player_3_log.json.payload.economic_diagnostics.pair_progress`
+- `player_3_log.json.payload.economic_diagnostics.pairs_after`
+- `player_3_log.json.payload.economic_diagnostics.pairs_before`
+- `player_3_log.json.payload.economic_diagnostics.positioning_after`
+- `player_3_log.json.payload.economic_diagnostics.positioning_before`
+- `player_3_log.json.payload.economic_diagnostics.positioning_delta`
+- `player_3_log.json.payload.economic_diagnostics.sold_champion`
+- `player_3_log.json.payload.economic_diagnostics.space_freed`
+- `player_3_log.json.payload.economic_diagnostics.strategic_snapshot_after.active_synergies.Adaptador`
+- `player_3_log.json.payload.economic_diagnostics.strategic_snapshot_after.active_synergies.Devastador`
+- `player_3_log.json.payload.economic_diagnostics.strategic_snapshot_after.active_synergies.Inferno`
+- `player_3_log.json.payload.economic_diagnostics.strategic_snapshot_after.active_synergies.Rival`
+- `player_3_log.json.payload.economic_diagnostics.strategic_snapshot_after.active_trait_counts`
+- `player_3_log.json.payload.economic_diagnostics.strategic_snapshot_after.active_trait_counts.Adaptador`
+- `player_3_log.json.payload.economic_diagnostics.strategic_snapshot_after.active_trait_counts.Devastador`
+- `player_3_log.json.payload.economic_diagnostics.strategic_snapshot_after.active_trait_counts.Inferno`
+- `player_3_log.json.payload.economic_diagnostics.strategic_snapshot_after.active_trait_counts.Rival`
+- `player_3_log.json.payload.economic_diagnostics.strategic_snapshot_after.combined_pairs`
+- `player_3_log.json.payload.economic_diagnostics.strategic_snapshot_before.active_synergies.Adaptador`
+- `player_3_log.json.payload.economic_diagnostics.strategic_snapshot_before.active_synergies.Devastador`
+- `player_3_log.json.payload.economic_diagnostics.strategic_snapshot_before.active_synergies.Inferno`
+- `player_3_log.json.payload.economic_diagnostics.strategic_snapshot_before.active_synergies.Rival`
+- `player_3_log.json.payload.economic_diagnostics.strategic_snapshot_before.active_trait_counts`
+- `player_3_log.json.payload.economic_diagnostics.strategic_snapshot_before.active_trait_counts.Adaptador`
+- `player_3_log.json.payload.economic_diagnostics.strategic_snapshot_before.active_trait_counts.Devastador`
+- `player_3_log.json.payload.economic_diagnostics.strategic_snapshot_before.active_trait_counts.Inferno`
+- `player_3_log.json.payload.economic_diagnostics.strategic_snapshot_before.active_trait_counts.Rival`
+- `player_3_log.json.payload.economic_diagnostics.strategic_snapshot_before.combined_pairs`
+- `player_3_log.json.payload.economic_diagnostics.streak_income`
+- `player_3_log.json.payload.economic_diagnostics.three_star_after`
+- `player_3_log.json.payload.economic_diagnostics.three_star_before`
+- `player_3_log.json.payload.economic_diagnostics.two_star_or_higher_after`
+- `player_3_log.json.payload.economic_diagnostics.two_star_or_higher_before`
+- `player_3_log.json.payload.economic_diagnostics.win_income`
+- `player_3_log.json.payload.frontline`
+- `player_3_log.json.payload.inventory`
+- `player_3_log.json.payload.inventory[]`
+- `player_3_log.json.payload.policy_diagnostics.distributions[].entropy_nats`
+- `player_3_log.json.payload.policy_diagnostics.distributions[].entropy_normalized`
+- `player_3_log.json.payload.policy_diagnostics.distributions[].mask`
+- `player_3_log.json.payload.policy_diagnostics.distributions[].top_choices`
+- `player_3_log.json.payload.policy_diagnostics.distributions[].top_choices[].probability`
+- `player_3_log.json.payload.policy_diagnostics.entropy`
+- `player_3_log.json.payload.policy_diagnostics.log_probability`
+- `player_3_log.json.payload.policy_diagnostics.value_estimate`
+- `player_3_log.json.payload.ranking`
+- `player_3_log.json.payload.strategic_snapshot_after.active_synergies.Adaptador`
+- `player_3_log.json.payload.strategic_snapshot_after.active_synergies.Devastador`
+- `player_3_log.json.payload.strategic_snapshot_after.active_synergies.Inferno`
+- `player_3_log.json.payload.strategic_snapshot_after.active_synergies.Rival`
+- `player_3_log.json.payload.strategic_snapshot_after.active_trait_counts`
+- `player_3_log.json.payload.strategic_snapshot_after.active_trait_counts.Adaptador`
+- `player_3_log.json.payload.strategic_snapshot_after.active_trait_counts.Devastador`
+- `player_3_log.json.payload.strategic_snapshot_after.active_trait_counts.Inferno`
+- `player_3_log.json.payload.strategic_snapshot_after.active_trait_counts.Rival`
+- `player_3_log.json.payload.strategic_snapshot_after.combined_pairs`
+- `player_3_log.json.payload.strategic_snapshot_before.active_synergies.Adaptador`
+- `player_3_log.json.payload.strategic_snapshot_before.active_synergies.Devastador`
+- `player_3_log.json.payload.strategic_snapshot_before.active_synergies.Inferno`
+- ... mais 545 campos.
+
+## Limite da evidência
+
+Este relatório prova descoberta e parse dos campos e registra destinos candidatos. Ele **não** afirma que cada campo foi semanticamente usado por uma regra ou métrica. A comprovação campo-a-campo exige instrumentação nos consumidores; por isso, `field_level_analysis_proven` permanece falso até essa instrumentação existir.

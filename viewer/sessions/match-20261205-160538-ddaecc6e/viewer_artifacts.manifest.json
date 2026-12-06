@@ -1,0 +1,384 @@
+{
+  "schema_version": 1,
+  "format": "viewer_session_artifacts",
+  "session_id": "ddaecc6e-6d5e-4a24-89f5-cb426232f62b",
+  "created_at": "2026-12-05T19:05:58.068716+00:00",
+  "termination": {
+    "status": "interrupted",
+    "reason": "manual_close",
+    "timestamp": "2026-12-05T19:05:53.183714+00:00",
+    "last_round": 1,
+    "last_stage": 1,
+    "last_step": 0,
+    "alive_player_ids": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ]
+  },
+  "artifact_count": 18,
+  "part_count": 18,
+  "record_count": 2,
+  "payload_size_bytes": 1698879,
+  "sequence_validation": {
+    "decision_context.jsonl": {}
+  },
+  "orphaned_part_count": 0,
+  "orphaned_parts": [],
+  "artifacts": [
+    {
+      "name": "player_1_log.tft",
+      "format": "tft_player_text",
+      "complete": true,
+      "partitioned": false,
+      "record_count": null,
+      "part_count": 1,
+      "size_bytes": 427,
+      "sha256": "cb89471a280ec116ee7210d560bd17f01a1d980caefe5dafc7518944ed09f4d2",
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_1_log.tft",
+          "size_bytes": 427,
+          "sha256": "cb89471a280ec116ee7210d560bd17f01a1d980caefe5dafc7518944ed09f4d2",
+          "record_count": null
+        }
+      ]
+    },
+    {
+      "name": "player_1_log.json",
+      "format": "tft_player_structured_json",
+      "complete": true,
+      "partitioned": false,
+      "record_count": null,
+      "part_count": 1,
+      "size_bytes": 15700,
+      "sha256": "8b72042f24421293c75a3f0e8b9181d286fe385b094b88dd50b6970e2448e28e",
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_1_log.json",
+          "size_bytes": 15700,
+          "sha256": "8b72042f24421293c75a3f0e8b9181d286fe385b094b88dd50b6970e2448e28e",
+          "record_count": null
+        }
+      ]
+    },
+    {
+      "name": "player_2_log.tft",
+      "format": "tft_player_text",
+      "complete": true,
+      "partitioned": false,
+      "record_count": null,
+      "part_count": 1,
+      "size_bytes": 427,
+      "sha256": "50843706fd6fed994a25ec28951bf78a6dcdf7c5d51627d55e1d06d74afcb830",
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_2_log.tft",
+          "size_bytes": 427,
+          "sha256": "50843706fd6fed994a25ec28951bf78a6dcdf7c5d51627d55e1d06d74afcb830",
+          "record_count": null
+        }
+      ]
+    },
+    {
+      "name": "player_2_log.json",
+      "format": "tft_player_structured_json",
+      "complete": true,
+      "partitioned": false,
+      "record_count": null,
+      "part_count": 1,
+      "size_bytes": 15699,
+      "sha256": "f439605ce398872774a39a3e8742d3c64d3422af2425723578ef6882b18f2628",
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_2_log.json",
+          "size_bytes": 15699,
+          "sha256": "f439605ce398872774a39a3e8742d3c64d3422af2425723578ef6882b18f2628",
+          "record_count": null
+        }
+      ]
+    },
+    {
+      "name": "player_3_log.tft",
+      "format": "tft_player_text",
+      "complete": true,
+      "partitioned": false,
+      "record_count": null,
+      "part_count": 1,
+      "size_bytes": 427,
+      "sha256": "e416d275e537c5e2f3f796c69f66e241695b6653a0e8899b2f654240bef3bc36",
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_3_log.tft",
+          "size_bytes": 427,
+          "sha256": "e416d275e537c5e2f3f796c69f66e241695b6653a0e8899b2f654240bef3bc36",
+          "record_count": null
+        }
+      ]
+    },
+    {
+      "name": "player_3_log.json",
+      "format": "tft_player_structured_json",
+      "complete": true,
+      "partitioned": false,
+      "record_count": null,
+      "part_count": 1,
+      "size_bytes": 15648,
+      "sha256": "c7b208d1a9f2996c2ee0a3d35fbf3f23275f7481f721ea359c5e37cd5d7fd0ef",
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_3_log.json",
+          "size_bytes": 15648,
+          "sha256": "c7b208d1a9f2996c2ee0a3d35fbf3f23275f7481f721ea359c5e37cd5d7fd0ef",
+          "record_count": null
+        }
+      ]
+    },
+    {
+      "name": "player_4_log.tft",
+      "format": "tft_player_text",
+      "complete": true,
+      "partitioned": false,
+      "record_count": null,
+      "part_count": 1,
+      "size_bytes": 427,
+      "sha256": "1b39d1fea95056a1c9a8ad024041a26b511cd06349600d098db8209217044689",
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_4_log.tft",
+          "size_bytes": 427,
+          "sha256": "1b39d1fea95056a1c9a8ad024041a26b511cd06349600d098db8209217044689",
+          "record_count": null
+        }
+      ]
+    },
+    {
+      "name": "player_4_log.json",
+      "format": "tft_player_structured_json",
+      "complete": true,
+      "partitioned": false,
+      "record_count": null,
+      "part_count": 1,
+      "size_bytes": 15667,
+      "sha256": "aa92709db825d10de9484c4da1793261124234d3dad197e2ad07623e3e1e155f",
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_4_log.json",
+          "size_bytes": 15667,
+          "sha256": "aa92709db825d10de9484c4da1793261124234d3dad197e2ad07623e3e1e155f",
+          "record_count": null
+        }
+      ]
+    },
+    {
+      "name": "player_5_log.tft",
+      "format": "tft_player_text",
+      "complete": true,
+      "partitioned": false,
+      "record_count": null,
+      "part_count": 1,
+      "size_bytes": 427,
+      "sha256": "b9294f88deb6f02a07db83fb7afaf3e471dcbc903de2d692e8486e55e4be5484",
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_5_log.tft",
+          "size_bytes": 427,
+          "sha256": "b9294f88deb6f02a07db83fb7afaf3e471dcbc903de2d692e8486e55e4be5484",
+          "record_count": null
+        }
+      ]
+    },
+    {
+      "name": "player_5_log.json",
+      "format": "tft_player_structured_json",
+      "complete": true,
+      "partitioned": false,
+      "record_count": null,
+      "part_count": 1,
+      "size_bytes": 15695,
+      "sha256": "ca034ff7f52f1664b5e6bfecae4679c617cdaab7acd62edb4d241561ca6bf99e",
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_5_log.json",
+          "size_bytes": 15695,
+          "sha256": "ca034ff7f52f1664b5e6bfecae4679c617cdaab7acd62edb4d241561ca6bf99e",
+          "record_count": null
+        }
+      ]
+    },
+    {
+      "name": "player_6_log.tft",
+      "format": "tft_player_text",
+      "complete": true,
+      "partitioned": false,
+      "record_count": null,
+      "part_count": 1,
+      "size_bytes": 427,
+      "sha256": "ce7723c29dfbd2c49b2c15e595251c13a2cd0e0a343872163f8482051ae39e29",
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_6_log.tft",
+          "size_bytes": 427,
+          "sha256": "ce7723c29dfbd2c49b2c15e595251c13a2cd0e0a343872163f8482051ae39e29",
+          "record_count": null
+        }
+      ]
+    },
+    {
+      "name": "player_6_log.json",
+      "format": "tft_player_structured_json",
+      "complete": true,
+      "partitioned": false,
+      "record_count": null,
+      "part_count": 1,
+      "size_bytes": 15692,
+      "sha256": "9f2220d858127483b2aaada1251e009e34ef324ee716c2323a001f6872d2e052",
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_6_log.json",
+          "size_bytes": 15692,
+          "sha256": "9f2220d858127483b2aaada1251e009e34ef324ee716c2323a001f6872d2e052",
+          "record_count": null
+        }
+      ]
+    },
+    {
+      "name": "player_7_log.tft",
+      "format": "tft_player_text",
+      "complete": true,
+      "partitioned": false,
+      "record_count": null,
+      "part_count": 1,
+      "size_bytes": 427,
+      "sha256": "1ad3bda7bf1a9b244fb1b7380784fc7e196c3cff9a0df6cd90f97827bbd86187",
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_7_log.tft",
+          "size_bytes": 427,
+          "sha256": "1ad3bda7bf1a9b244fb1b7380784fc7e196c3cff9a0df6cd90f97827bbd86187",
+          "record_count": null
+        }
+      ]
+    },
+    {
+      "name": "player_7_log.json",
+      "format": "tft_player_structured_json",
+      "complete": true,
+      "partitioned": false,
+      "record_count": null,
+      "part_count": 1,
+      "size_bytes": 15746,
+      "sha256": "78e9e64f2b84c2ea80638746ce0fa03e30ecb0fd048b52acd4e79e1bace530ff",
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_7_log.json",
+          "size_bytes": 15746,
+          "sha256": "78e9e64f2b84c2ea80638746ce0fa03e30ecb0fd048b52acd4e79e1bace530ff",
+          "record_count": null
+        }
+      ]
+    },
+    {
+      "name": "player_8_log.tft",
+      "format": "tft_player_text",
+      "complete": true,
+      "partitioned": false,
+      "record_count": null,
+      "part_count": 1,
+      "size_bytes": 427,
+      "sha256": "17728afa7b2593e2031dfc8fb78a0c8fd719b8f0657f52a673dc2ca8c1ef208d",
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_8_log.tft",
+          "size_bytes": 427,
+          "sha256": "17728afa7b2593e2031dfc8fb78a0c8fd719b8f0657f52a673dc2ca8c1ef208d",
+          "record_count": null
+        }
+      ]
+    },
+    {
+      "name": "player_8_log.json",
+      "format": "tft_player_structured_json",
+      "complete": true,
+      "partitioned": false,
+      "record_count": null,
+      "part_count": 1,
+      "size_bytes": 15668,
+      "sha256": "ef638bf892b56470ad3dcf4129057ffbc6dc154117c56d9ca9183b5aebea21ae",
+      "parts": [
+        {
+          "index": 1,
+          "path": "player_8_log.json",
+          "size_bytes": 15668,
+          "sha256": "ef638bf892b56470ad3dcf4129057ffbc6dc154117c56d9ca9183b5aebea21ae",
+          "record_count": null
+        }
+      ]
+    },
+    {
+      "name": "decision_context.jsonl",
+      "format": "decision_context_jsonl",
+      "partitioned": true,
+      "complete": true,
+      "manifest": "decision_context.manifest.json",
+      "manifest_sha256": "f01e14573d414c46b1f45119827108f83f29c2c5815f65a5222f73449a6a9f3c",
+      "manifest_size_bytes": 882,
+      "record_count": 1,
+      "part_count": 1,
+      "size_bytes": 174902,
+      "sequence_validation": {},
+      "parts": [
+        {
+          "index": 1,
+          "path": "decision_context.jsonl",
+          "size_bytes": 174902,
+          "sha256": "0a4315c2ab9c17c3b4ea0dc1e70d5b4693bd7308ac6219b6fd504aa4f0cd4f48",
+          "record_count": 1,
+          "first_sequence": 1,
+          "last_sequence": 1,
+          "first_round": null,
+          "last_round": null
+        }
+      ]
+    },
+    {
+      "name": "metadata.json",
+      "format": "viewer_session_metadata_json",
+      "complete": true,
+      "partitioned": false,
+      "record_count": 1,
+      "part_count": 1,
+      "size_bytes": 1395046,
+      "sha256": "09cf2a39754624022873b2da376a1059476c7e805ec48acf5e78a0e45e22a573",
+      "parts": [
+        {
+          "index": 1,
+          "path": "metadata.json",
+          "size_bytes": 1395046,
+          "sha256": "09cf2a39754624022873b2da376a1059476c7e805ec48acf5e78a0e45e22a573",
+          "record_count": 1
+        }
+      ]
+    }
+  ]
+}

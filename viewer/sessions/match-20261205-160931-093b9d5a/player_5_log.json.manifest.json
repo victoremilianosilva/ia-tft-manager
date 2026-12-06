@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "format": "tft_player_json_partitions",
+  "generation": 52,
+  "sequence_validation": {
+    "duplicate_count": 0,
+    "out_of_order_count": 0,
+    "gap_count": 0
+  },
+  "match_id": "093b9d5a-53fb-42fa-bbcc-d262c01aa908",
+  "player_id": 4,
+  "record_count": 505,
+  "entry_count": 504,
+  "size_bytes": 18937130,
+  "max_part_bytes": 5242880,
+  "max_records_per_part": 2000,
+  "parts": [
+    {
+      "index": 1,
+      "path": "player_5_log.e9a0c44a40bc86d0cc6b86544f0c465c60bb5ebef77b36c2d242e9667148faa5.part-000001.jsonl",
+      "record_count": 113,
+      "entry_count": 112,
+      "first_sequence": 1,
+      "last_sequence": 112,
+      "size_bytes": 5207413,
+      "sha256": "e9a0c44a40bc86d0cc6b86544f0c465c60bb5ebef77b36c2d242e9667148faa5",
+      "oversized_record": false
+    },
+    {
+      "index": 2,
+      "path": "player_5_log.de1a57c4a196b370f99edcea414b0fd8dec6324ac41fe63957e1d08acc70cdc8.part-000002.jsonl",
+      "record_count": 108,
+      "entry_count": 108,
+      "first_sequence": 113,
+      "last_sequence": 220,
+      "size_bytes": 5099121,
+      "sha256": "de1a57c4a196b370f99edcea414b0fd8dec6324ac41fe63957e1d08acc70cdc8",
+      "oversized_record": false
+    },
+    {
+      "index": 3,
+      "path": "player_5_log.aba241cb41206981491d5d16362fa9d3c9dacf2aac5a5a9132c52a05d6ad08ae.part-000003.jsonl",
+      "record_count": 143,
+      "entry_count": 143,
+      "first_sequence": 221,
+      "last_sequence": 363,
+      "size_bytes": 5199479,
+      "sha256": "aba241cb41206981491d5d16362fa9d3c9dacf2aac5a5a9132c52a05d6ad08ae",
+      "oversized_record": false
+    },
+    {
+      "index": 4,
+      "path": "player_5_log.2331d323248dbb7207d4a14a8cdefcb414b4d9199298112a08bcdc597394aa2c.part-000004.jsonl",
+      "record_count": 141,
+      "entry_count": 141,
+      "first_sequence": 364,
+      "last_sequence": 504,
+      "size_bytes": 3431117,
+      "sha256": "2331d323248dbb7207d4a14a8cdefcb414b4d9199298112a08bcdc597394aa2c",
+      "oversized_record": false
+    }
+  ]
+}

@@ -1,0 +1,497 @@
+{
+  "schema_version": 2,
+  "log_format": "tft_player_log",
+  "match_id": "ddaecc6e-6d5e-4a24-89f5-cb426232f62b",
+  "player_id": 2,
+  "player_number": 3,
+  "player_label": "Jogador 3",
+  "checkpoint_sha256": "a523f13cb8d7bc171f12793621c052822095eb7a32f9140562941b88c1cd6cff",
+  "seed": 20261016,
+  "deterministic": true,
+  "created_at": "2026-12-05T19:05:38.703974+00:00",
+  "updated_at": "2026-12-05T19:05:53.279956+00:00",
+  "impact_estimate_formula": "cost * star * 2.0 (contribuição de board_power da engine C++)",
+  "entries": [
+    {
+      "schema_version": 1,
+      "match_id": "ddaecc6e-6d5e-4a24-89f5-cb426232f62b",
+      "player_id": 2,
+      "player_number": 3,
+      "sequence_id": 1,
+      "timestamp": "16:05:38",
+      "timestamp_iso": "2026-12-05T16:05:38.704042-03:00",
+      "step": 0,
+      "round": 1,
+      "stage": 1,
+      "round_in_stage": 1,
+      "event_type": "match_started",
+      "tag": "round_msg",
+      "text": "--- INÍCIO DA PARTIDA · JOGADOR 3 ---",
+      "payload": {
+        "state": {
+          "player_id": 2,
+          "hp": 100.0,
+          "gold": 0,
+          "level": 2,
+          "xp": 0,
+          "alive": true,
+          "eliminated": false,
+          "wins": 0,
+          "losses": 0,
+          "placement": null,
+          "opponent_id": null,
+          "win_streak": 0,
+          "loss_streak": 0,
+          "gold_before_interest": 0,
+          "interest_if_resolved_now": 0,
+          "board_power": 0.0,
+          "synergy_score": 0.0,
+          "positioning_score": 0.0,
+          "board_quality_score": 0.0,
+          "board_positional_score": 0.0,
+          "board_structural_score": 0.0,
+          "board_quality_delta": 0.0,
+          "board_exposed_carries": 0,
+          "board_frontline_count": 0,
+          "board_isolated_frontline_count": 0,
+          "board_important_bench_units_unplayed": 0,
+          "round_gold": 0,
+          "round_base_gold": 0,
+          "round_interest": 0,
+          "round_streak_gold": 0,
+          "round_win_gold": 0,
+          "round_total_income": 0,
+          "legacy_strategy_compatibility": {
+            "status": "unavailable",
+            "source": null,
+            "authority": "compatibility_only_not_canonical_strategy_state",
+            "canonical_shadow_source": "composition_diagnostics.jsonl"
+          },
+          "shadow_composition": {
+            "status": "unavailable",
+            "reason": "no_shadow_snapshot_for_player_in_current_episode"
+          },
+          "strategy_name": null,
+          "strategy_id": null,
+          "comp_direction": null,
+          "comp_focus": null,
+          "composition_locked": null,
+          "composition_strength": null,
+          "composition_candidate_direction": null,
+          "composition_candidate_strength": null,
+          "composition_candidate_streak": null,
+          "previous_composition_direction": null,
+          "previous_composition_strength": null,
+          "composition_direction_change_was_locked": null,
+          "composition_direction_change_round": null,
+          "composition_direction_change_focus_weight": null,
+          "composition_direction_change_reason": null,
+          "composition_direction_change_count": null,
+          "composition_focus_weights": null,
+          "strategy_confidence": null,
+          "strategy_reason": null,
+          "shadow_planning": {
+            "strategic_decision_name": null,
+            "strategic_target_direction": null,
+            "strategic_reason": null,
+            "strategic_anchor_champion_id": null,
+            "strategic_confidence": null,
+            "strategic_transition_cost": null,
+            "strategic_preserve_unit_ids": null,
+            "strategic_replaceable_unit_ids": null,
+            "strategic_candidate_diagnostics": null,
+            "decision_path_reason": null,
+            "current_direction_score": null,
+            "best_anchor_score": null,
+            "alternative_advantage": null,
+            "minimum_adapt_advantage": null,
+            "required_pivot_advantage": null,
+            "anchor_confidence": null,
+            "current_direction_confidence": null,
+            "current_direction_viable": null,
+            "has_anchor_candidate": null,
+            "candidate_generation_reason": null,
+            "anchors_considered": null,
+            "rejected_cost_below_four": null,
+            "rejected_missing_champion_definition": null,
+            "rejected_empty_trait": null,
+            "rejected_duplicate_direction": null,
+            "rejected_direction_limit": null,
+            "rejected_empty_plan": null,
+            "rejected_anchor_not_in_plan": null,
+            "candidates_generated": null,
+            "strategic_shadow_only": null,
+            "economic_posture_name": null,
+            "economic_posture_reason": null,
+            "economic_posture_confidence": null,
+            "economic_survival_pressure": null,
+            "economic_board_pressure": null,
+            "economic_resource_pressure": null,
+            "economic_shadow_only": null,
+            "action_recommendation_name": null,
+            "action_reason": null,
+            "action_expected_board_delta": null,
+            "action_expected_hp_preservation": null,
+            "action_expected_economy_cost": null,
+            "action_expected_direct_gold_cost": null,
+            "action_expected_lost_interest_cost": null,
+            "action_expected_opportunity_cost": null,
+            "action_recommended_champion_id": null,
+            "action_candidate_scores": null,
+            "action_expected_streak_value": null,
+            "action_confidence": null
+          },
+          "core_units": [],
+          "core_traits": [],
+          "planned_units": [],
+          "planned_unit_ids": [],
+          "planned_traits": [],
+          "planned_main_carry_id": -1,
+          "planned_composition_score": 0.0,
+          "planned_acquisition_notes": [],
+          "composition_source": "NATIVE",
+          "composition_source_name": "",
+          "planner_target_slots": 8,
+          "planner_mode": "WAITING_FOR_DIRECTION",
+          "active_traits": {},
+          "strategy_scores": {},
+          "board": [
+            {
+              "slot": 0,
+              "location": "board",
+              "occupied": false
+            },
+            {
+              "slot": 1,
+              "location": "board",
+              "occupied": false
+            },
+            {
+              "slot": 2,
+              "location": "board",
+              "occupied": false
+            },
+            {
+              "slot": 3,
+              "location": "board",
+              "occupied": false
+            },
+            {
+              "slot": 4,
+              "location": "board",
+              "occupied": false
+            },
+            {
+              "slot": 5,
+              "location": "board",
+              "occupied": false
+            },
+            {
+              "slot": 6,
+              "location": "board",
+              "occupied": false
+            },
+            {
+              "slot": 7,
+              "location": "board",
+              "occupied": false
+            },
+            {
+              "slot": 8,
+              "location": "board",
+              "occupied": false
+            },
+            {
+              "slot": 9,
+              "location": "board",
+              "occupied": false
+            },
+            {
+              "slot": 10,
+              "location": "board",
+              "occupied": false
+            },
+            {
+              "slot": 11,
+              "location": "board",
+              "occupied": false
+            },
+            {
+              "slot": 12,
+              "location": "board",
+              "occupied": false
+            },
+            {
+              "slot": 13,
+              "location": "board",
+              "occupied": false
+            },
+            {
+              "slot": 14,
+              "location": "board",
+              "occupied": false
+            },
+            {
+              "slot": 15,
+              "location": "board",
+              "occupied": false
+            },
+            {
+              "slot": 16,
+              "location": "board",
+              "occupied": false
+            },
+            {
+              "slot": 17,
+              "location": "board",
+              "occupied": false
+            },
+            {
+              "slot": 18,
+              "location": "board",
+              "occupied": false
+            },
+            {
+              "slot": 19,
+              "location": "board",
+              "occupied": false
+            },
+            {
+              "slot": 20,
+              "location": "board",
+              "occupied": false
+            },
+            {
+              "slot": 21,
+              "location": "board",
+              "occupied": false
+            },
+            {
+              "slot": 22,
+              "location": "board",
+              "occupied": false
+            },
+            {
+              "slot": 23,
+              "location": "board",
+              "occupied": false
+            },
+            {
+              "slot": 24,
+              "location": "board",
+              "occupied": false
+            },
+            {
+              "slot": 25,
+              "location": "board",
+              "occupied": false
+            },
+            {
+              "slot": 26,
+              "location": "board",
+              "occupied": false
+            },
+            {
+              "slot": 27,
+              "location": "board",
+              "occupied": false
+            }
+          ],
+          "bench": [
+            {
+              "slot": 0,
+              "location": "bench",
+              "occupied": true,
+              "champion_id": "DA_18_Akali_AD",
+              "name": "Akali",
+              "uuid": "36f58657-5835-4389-95e9-a7d26464c2aa",
+              "cost": 1,
+              "star": 1,
+              "role": 3,
+              "role_name": "fighter",
+              "role_abbreviation": "F",
+              "traits": [
+                "Inferno",
+                "Adaptador",
+                "Devastador"
+              ],
+              "impact": 2.0,
+              "impact_method": "cost * star * 2.0 (native board_power contribution)",
+              "items": []
+            },
+            {
+              "slot": 1,
+              "location": "bench",
+              "occupied": false
+            },
+            {
+              "slot": 2,
+              "location": "bench",
+              "occupied": false
+            },
+            {
+              "slot": 3,
+              "location": "bench",
+              "occupied": false
+            },
+            {
+              "slot": 4,
+              "location": "bench",
+              "occupied": false
+            },
+            {
+              "slot": 5,
+              "location": "bench",
+              "occupied": false
+            },
+            {
+              "slot": 6,
+              "location": "bench",
+              "occupied": false
+            },
+            {
+              "slot": 7,
+              "location": "bench",
+              "occupied": false
+            },
+            {
+              "slot": 8,
+              "location": "bench",
+              "occupied": false
+            }
+          ],
+          "shop": [
+            {
+              "slot": 0,
+              "location": "shop",
+              "occupied": true,
+              "champion_id": "DA_18_Varus",
+              "name": "Varus",
+              "uuid": "3170d4ae-46bc-4ec2-a3ee-630362107fd2",
+              "cost": 1,
+              "star": 1,
+              "role": 1,
+              "role_name": "carry",
+              "role_abbreviation": "C",
+              "traits": [
+                "Inferno",
+                "Fumegante"
+              ],
+              "impact": 2.0,
+              "impact_method": "cost * star * 2.0 (native board_power contribution)",
+              "items": []
+            },
+            {
+              "slot": 1,
+              "location": "shop",
+              "occupied": true,
+              "champion_id": "DA_Karma18",
+              "name": "Karma",
+              "uuid": "1f20bd44-3914-49a1-90ca-3b9c76872262",
+              "cost": 1,
+              "star": 1,
+              "role": 1,
+              "role_name": "carry",
+              "role_abbreviation": "C",
+              "traits": [
+                "Florescer",
+                "Enfeitiçador"
+              ],
+              "impact": 2.0,
+              "impact_method": "cost * star * 2.0 (native board_power contribution)",
+              "items": []
+            },
+            {
+              "slot": 2,
+              "location": "shop",
+              "occupied": true,
+              "champion_id": "DA_18_RekSai",
+              "name": "Rek'Sai",
+              "uuid": "2cf5ccdc-76f4-4fc8-b12c-7b3b68b1b2c8",
+              "cost": 1,
+              "star": 1,
+              "role": 3,
+              "role_name": "fighter",
+              "role_abbreviation": "F",
+              "traits": [
+                "Espinhos Negros",
+                "Lutador"
+              ],
+              "impact": 2.0,
+              "impact_method": "cost * star * 2.0 (native board_power contribution)",
+              "items": []
+            },
+            {
+              "slot": 3,
+              "location": "shop",
+              "occupied": true,
+              "champion_id": "DA_Karma18",
+              "name": "Karma",
+              "uuid": "3d895d6c-444a-4174-9fe4-540da192ba48",
+              "cost": 1,
+              "star": 1,
+              "role": 1,
+              "role_name": "carry",
+              "role_abbreviation": "C",
+              "traits": [
+                "Florescer",
+                "Enfeitiçador"
+              ],
+              "impact": 2.0,
+              "impact_method": "cost * star * 2.0 (native board_power contribution)",
+              "items": []
+            },
+            {
+              "slot": 4,
+              "location": "shop",
+              "occupied": true,
+              "champion_id": "DA_18_Sentry",
+              "name": "Cascalho",
+              "uuid": "8c4ff350-dfc7-4739-9f73-cfef8b750f6d",
+              "cost": 1,
+              "star": 1,
+              "role": 1,
+              "role_name": "carry",
+              "role_abbreviation": "C",
+              "traits": [
+                "Fera do Rift",
+                "Emanador"
+              ],
+              "impact": 2.0,
+              "impact_method": "cost * star * 2.0 (native board_power contribution)",
+              "items": []
+            }
+          ],
+          "item_components": [],
+          "item_inventory": [],
+          "item_component_catalog": [
+            "TFT_Item_BFSword",
+            "TFT_Item_ChainVest",
+            "TFT_Item_FryingPan",
+            "TFT_Item_GiantsBelt",
+            "TFT_Item_NeedlesslyLargeRod",
+            "TFT_Item_NegatronCloak",
+            "TFT_Item_RecurveBow",
+            "TFT_Item_SparringGloves",
+            "TFT_Item_Spatula",
+            "TFT_Item_TearOfTheGoddess"
+          ],
+          "pending_anvil": false,
+          "pending_anvil_kind": -1,
+          "pending_anvil_options": [],
+          "last_item_action_kind": "",
+          "last_item_id": "",
+          "last_item_first_component": "",
+          "last_item_second_component": "",
+          "last_item_target_uuid": "",
+          "last_item_target_slot": -1,
+          "last_item_target_on_board": false,
+          "last_item_fit": 0.0,
+          "last_item_immediate_strength": 0.0,
+          "last_item_role_alignment": 0.0,
+          "last_item_assignment_reward": 0.0
+        }
+      }
+    }
+  ]
+}
