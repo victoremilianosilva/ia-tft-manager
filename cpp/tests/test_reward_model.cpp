@@ -41,6 +41,18 @@ int main() {
     require_close(item_crafting_bonus(0.0), 0.0,
                   "non-positive crafting annotation");
 
+    require_close(RewardManager::calculate_board_quality_score(0.0, 0.0, 0.0),
+                  0.0, "neutral board quality potential");
+    require_close(RewardManager::calculate_board_quality_score(1.0, 0.0, 0.0),
+                  0.40 * std::tanh(1.0),
+                  "board quality potential weights positional evidence");
+    require_close(RewardManager::calculate_board_quality_score(
+                      100.0, 100.0, 100.0),
+                  1.0, "board quality potential is bounded");
+    require_close(RewardManager::calculate_board_quality_score(
+                      std::numeric_limits<double>::quiet_NaN(), 0.0, 0.0),
+                  0.0, "invalid board quality potential is neutral");
+
     require_close(RewardManager::calculate_board_quality_shadow_reward(0.2, 0.8, 0, 1),
                   0.10 * std::tanh(0.6 * 0.90),
                   "board quality improvement shadow reward");
