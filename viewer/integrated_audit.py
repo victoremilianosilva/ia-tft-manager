@@ -24,7 +24,7 @@ def _new_disk_backed_records():
     return DiskBackedJsonEntries()
 
 
-INDEX_SCHEMA_VERSION = 1
+INDEX_SCHEMA_VERSION = 2
 ACTION_KIND_NAMES = {
     0: "NONE", 1: "BUY_UNIT", 2: "BUY_XP", 3: "REROLL",
     4: "SELL", 5: "MOVE", 6: "HOLD",
@@ -1354,7 +1354,7 @@ def build_integrated_audit_index(
         "recommendation_vs_ppo": comparison,
         "limitations": [
             "Associação por match/player/round não demonstra causalidade.",
-            "Comparação com PPO usa a ação observada no log e a recomendação temporalmente mais próxima no mesmo jogador/round.",
+            "Comparação PPO × Evaluator canônica usa a auditoria por decisão com identidade exata; snapshots próximos no tempo permanecem em trilha diagnóstica separada.",
             "Ação PPO não é ground truth; concordância não é métrica de qualidade.",
             "Taxonomia semântica v1 é uma relação diagnóstica; compatibilidade parcial não equivale a execução idêntica.",
             "Snapshots sem identidade ou timestamp suficiente permanecem unavailable e não são reconstruídos.",
@@ -1363,6 +1363,148 @@ def build_integrated_audit_index(
         ],
     }
     return result
+
+
+
+def reconcile_integrated_evaluator_comparisons(index: dict, evaluator_audit: dict) -> dict:
+    """Reconcile PPO/Evaluator comparisons from the exact per-decision audit.
+
+    The source audit validates viewer match, player, round, player decision
+    sequence, engine match, global decision sequence and composition identity.
+    This function never falls back to timestamp proximity or round-only joins.
+    """
+    comparison = index.setdefault("recommendation_vs_ppo", {})
+    comparison["composition_snapshot_temporal"] = {
+        "baseline": dict(comparison.get("baseline") or {}),
+        "contextual": dict(comparison.get("contextual") or {}),
+        "method": comparison.get("method"),
+        "interpretation": "Legacy nearest-timestamp composition snapshot comparison; diagnostic only, not an exact PPO decision join.",
+    }
+    sources = ("baseline", "contextual")
+    exact = {source: {"compared": 0, "matches": 0, "divergences": 0, "unavailable": 0,
+                      "exact_action_matches": 0, "evaluator_available": 0, "unavailable_reasons": {}}
+             for source in sources}
+    semantic = {source: {"direct_match": 0, "partial_compatibility": 0, "incompatible": 0, "not_comparable": 0}
+                for source in sources}
+    examples = {source: [] for source in sources}
+    unavailable_reasons = {source: Counter() for source in sources}
+    records = evaluator_audit.get("records") or ()
+    identity_counts: Counter[tuple] = Counter()
+    missing_identity_count = 0
+    def identity_of(record: dict) -> tuple | None:
+        match, player, round_value, sequence = (record.get("match_id"), record.get("player_id"),
+                                                record.get("round"), record.get("player_decision_sequence"))
+        if (match is None or player is None or isinstance(player, bool) or round_value is None
+                or isinstance(round_value, bool) or not isinstance(sequence, int) or isinstance(sequence, bool)):
+            return None
+        try:
+            return (str(match), int(player), int(round_value), int(sequence))
+        except (TypeError, ValueError):
+            return None
+    for record in records:
+        if not isinstance(record, dict):
+            continue
+        identity = identity_of(record)
+        if identity is None:
+            missing_identity_count += 1
+        else:
+            identity_counts[identity] += 1
+    duplicate_identity_count = sum(1 for count in identity_counts.values() if count > 1)
+    unique_identity_count = sum(1 for count in identity_counts.values() if count == 1)
+    exact_action_match_count = 0
+    evaluator_available_exact_count = 0
+    action_status_counts: Counter[str] = Counter()
+    evaluator_status_counts: Counter[str] = Counter()
+    def evaluator_action(raw: Any) -> dict:
+        if raw is None:
+            return normalize_evaluator_action(None)
+        try:
+            numeric = int(raw)
+        except (TypeError, ValueError):
+            return normalize_evaluator_action(raw)
+        return normalize_evaluator_action(ACTION_KIND_NAMES.get(numeric))
+    for record in records:
+        if not isinstance(record, dict):
+            continue
+        identity = identity_of(record)
+        identity_status = ("identity_unavailable" if identity is None else
+                           "ambiguous_identity" if identity_counts[identity] > 1 else "unique")
+        action_status = str(record.get("action_match_status") or "unavailable")
+        evaluator_status = str(record.get("evaluator_status") or "unavailable")
+        action_status_counts[action_status] += 1
+        evaluator_status_counts[evaluator_status] += 1
+        if identity_status == "unique" and action_status == "matched":
+            exact_action_match_count += 1
+            if evaluator_status == "available":
+                evaluator_available_exact_count += 1
+        ppo = normalize_ppo_action(record.get("action_name"))
+        for source in sources:
+            bucket = exact[source]
+            recommendation = record.get(source)
+            recommendation = recommendation if isinstance(recommendation, dict) else {}
+            reason = None
+            if identity_status != "unique":
+                reason = identity_status
+            elif action_status != "matched":
+                reason = action_status
+            elif evaluator_status != "available":
+                reason = f"evaluator_{evaluator_status}"
+            elif recommendation.get("stale") is True or (source == "baseline" and record.get("baseline_status") == "stale"):
+                reason = "recommendation_stale"
+            else:
+                evaluator = evaluator_action(recommendation.get("recommended_action"))
+                classification = classify_semantic_pair(ppo, evaluator)
+                if classification == "not_comparable":
+                    reason = "recommendation_or_action_not_comparable"
+                else:
+                    bucket["compared"] += 1
+                    if ppo.get("semantic_category") == evaluator.get("semantic_category"):
+                        bucket["matches"] += 1
+                    else:
+                        bucket["divergences"] += 1
+                    semantic[source][classification] += 1
+                    if len(examples[source]) < 20:
+                        examples[source].append({"match_id": identity[0], "player_id": identity[1],
+                            "round": identity[2], "player_decision_sequence": identity[3],
+                            "ppo_original": ppo.get("original"), "ppo_semantic": ppo.get("semantic_category"),
+                            "evaluator_original": recommendation.get("recommended_action"),
+                            "evaluator_semantic": evaluator.get("semantic_category"),
+                            "classification": classification, "correlation": "exact_decision_identity"})
+            if reason:
+                bucket["unavailable"] += 1
+                unavailable_reasons[source][reason] += 1
+                semantic[source]["not_comparable"] += 1
+            if identity_status == "unique" and action_status == "matched":
+                bucket["exact_action_matches"] += 1
+                if evaluator_status == "available":
+                    bucket["evaluator_available"] += 1
+    for source in sources:
+        exact[source]["unavailable_reasons"] = dict(unavailable_reasons[source])
+    comparison["baseline"] = exact["baseline"]
+    comparison["contextual"] = exact["contextual"]
+    comparison["semantic_taxonomy"] = {**(comparison.get("semantic_taxonomy") or {}), **semantic}
+    comparison["semantic_examples"] = {**(comparison.get("semantic_examples") or {}), **examples}
+    comparison["method"] = ("baseline/contextual: exact viewer match + player + round + player_decision_sequence; "
+        "source audit also validates engine_match_id, decision_sequence and composition_id/version. No timestamp or round-only fallback.")
+    reconciliation = {
+        "source": "action_evaluator_decision_audit",
+        "decision_context_count": int(evaluator_audit.get("decision_context_count", 0)),
+        "ppo_action_count": int(evaluator_audit.get("ppo_action_count", 0)),
+        "unique_identity_count": unique_identity_count,
+        "missing_identity_count": missing_identity_count,
+        "duplicate_identity_count": duplicate_identity_count,
+        "exact_context_action_matches": int(evaluator_audit.get("matched_action_count", exact_action_match_count)),
+        "exact_context_action_matches_observed": exact_action_match_count,
+        "evaluator_available_on_exact_action": evaluator_available_exact_count,
+        "action_match_status_counts": dict(action_status_counts),
+        "evaluator_status_counts": dict(evaluator_status_counts),
+        "identity_mismatch_count": int(evaluator_audit.get("identity_mismatch_count", 0)),
+        "action_reconciliation": dict(evaluator_audit.get("reconciliation") or {}),
+        "comparison_scope": "Only unique exact decision identities with action_match_status=matched and evaluator_status=available are eligible; recommendations may still be unavailable or not comparable.",
+    }
+    comparison["exact_identity_reconciliation"] = reconciliation
+    index["exact_evaluator_reconciliation"] = reconciliation
+    return reconciliation
 
 
 
@@ -2427,13 +2569,19 @@ def format_integrated_audit_markdown(index: dict) -> str:
         f"- Eventos duplicados no log de jogadores: {index.get('player_log_duplicate_count', 0)}",
         f"- Conflitos de sequência no log de jogadores: {index.get('player_sequence_conflict_count', 0)}",
         f"- Conflitos de sequência Composition Intelligence: {index.get('composition_sequence_conflict_count', 0)}",
-        f"- Comparações baseline/contextual disponíveis: {index.get('evaluator_comparison_count', 0)}",
-        f"- Divergências baseline/contextual: {index.get('evaluator_divergence_count', 0)}",
+        f"- Comparações baseline × contextual nos snapshots de composição (não PPO×Evaluator): {index.get('evaluator_comparison_count', 0)}",
+        f"- Divergências baseline × contextual nesses snapshots: {index.get('evaluator_divergence_count', 0)}",
         f"- Registros sem versão (legado): {index.get('legacy_schema_count', 0)}",
         f"- Schemas incompatíveis: {index.get('incompatible_schema_count', 0)}",
         f"- Erros de parsing: {len(index.get('parse_errors', []))}",
         "",
-        "## Comparação observacional com PPO",
+        "## Comparação PPO × Evaluator por identidade exata",
+        "",
+        f"- Contextos de decisão: {(index.get('exact_evaluator_reconciliation') or {}).get('decision_context_count', 'não integrado')}.",
+        f"- Pares contexto/ação com identidade exata: {(index.get('exact_evaluator_reconciliation') or {}).get('exact_context_action_matches', 'não integrado')}.",
+        f"- Pares exatos com Evaluator disponível: {(index.get('exact_evaluator_reconciliation') or {}).get('evaluator_available_on_exact_action', 'não integrado')}.",
+        "- Chave: match da sessão + jogador + rodada + sequência da decisão do jogador; o pareamento também valida identidade nativa do Engine e composição/versão.",
+        "- Ausência, duplicidade ou mismatch de identidade nunca usa fallback por jogador/rodada ou timestamp.",
         "",
         "| Evaluator | Comparáveis | Concordâncias | Divergências | Indisponíveis |",
         "|---|---:|---:|---:|---:|",
@@ -2444,6 +2592,22 @@ def format_integrated_audit_markdown(index: dict) -> str:
             f"| {label} | {data.get('compared', 0)} | {data.get('matches', 0)} | "
             f"{data.get('divergences', 0)} | {data.get('unavailable', 0)} |"
         )
+    snapshot_temporal = index.get("recommendation_vs_ppo", {}).get("composition_snapshot_temporal", {})
+    if snapshot_temporal:
+        lines += [
+            "",
+            "## Comparação temporal de snapshots — trilha separada",
+            "",
+            "- Esta comparação usa snapshots de composição próximos no tempo e não representa pareamento exato de uma decisão PPO.",
+            "| Fonte | Comparáveis | Concordâncias | Divergências | Indisponíveis |",
+            "|---|---:|---:|---:|---:|",
+        ]
+        for key, label in (("baseline", "Baseline"), ("contextual", "Contextual")):
+            data = snapshot_temporal.get(key, {})
+            lines.append(
+                f"| {label} | {data.get('compared', 0)} | {data.get('matches', 0)} | "
+                f"{data.get('divergences', 0)} | {data.get('unavailable', 0)} |"
+            )
     lines += [
         "",
         "### Comparação com taxonomia semântica normalizada",

@@ -3542,7 +3542,7 @@ def _run_main() -> int:
     player_timeline_factories[
         ("team_progression_metrics", "*", "purchase_records")
     ] = DiskBackedJsonEntries
-    integrated_checkpoint_stage = f"integrated_correlation_v1_loop{args.loop_window}_comp{args.comp_window}"
+    integrated_checkpoint_stage = f"integrated_correlation_v2_loop{args.loop_window}_comp{args.comp_window}"
     player_checkpoint_hit = False
     standalone_json_files = [
         path for path in json_files
@@ -3785,6 +3785,7 @@ def _run_main() -> int:
         from viewer.integrated_audit import (
             _DiskBackedAuditGroups,
             build_integrated_audit_index,
+            reconcile_integrated_evaluator_comparisons,
             build_action_evaluator_decision_audit,
             format_integrated_audit_markdown,
             format_action_evaluator_decision_audit,
@@ -3797,6 +3798,7 @@ def _run_main() -> int:
         from integrated_audit import (
             _DiskBackedAuditGroups,
             build_integrated_audit_index,
+            reconcile_integrated_evaluator_comparisons,
             build_action_evaluator_decision_audit,
             format_integrated_audit_markdown,
             format_action_evaluator_decision_audit,
@@ -4255,9 +4257,16 @@ def _run_main() -> int:
         name for name, present in integrated_index["source_presence"].items() if not present
     ]
     integrated_index["action_evaluator_decision_metrics"] = report["action_evaluator_decision_metrics"]
+    exact_reconciliation = reconcile_integrated_evaluator_comparisons(
+        integrated_index, evaluator_decision_audit
+    )
     report["integrated_audit_index"] = integrated_index
     report["integrated_audit_metrics"]["action_evaluator_decision_metrics"] = (
         report["action_evaluator_decision_metrics"]
+    )
+    report["integrated_audit_metrics"]["exact_evaluator_reconciliation"] = exact_reconciliation
+    report["integrated_audit_metrics"]["recommendation_vs_ppo"] = (
+        integrated_index["recommendation_vs_ppo"]
     )
     markdown_documents["audit_sessao_integrado.md"] = format_integrated_audit_markdown(
         integrated_index

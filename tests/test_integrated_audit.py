@@ -2,6 +2,7 @@ from viewer.integrated_audit import (
     build_integrated_audit_index, format_integrated_audit_markdown,
     normalize_ppo_action, normalize_evaluator_action, classify_semantic_pair,
     build_action_evaluator_decision_audit, format_action_evaluator_decision_audit,
+    reconcile_integrated_evaluator_comparisons,
     build_economic_controller_decision_audit, format_economic_controller_decision_audit,
     build_strategic_planner_decision_audit, format_strategic_planner_decision_audit,
 )
@@ -1326,3 +1327,104 @@ def test_integrated_checkpoint_closes_sqlite_snapshot_handles_before_publish(tmp
 
     groups.close()
     sequences.close()
+
+
+
+def _exact_evaluator_audit_record(
+    *,
+    match_id="session-a",
+    player_id=0,
+    round_number=3,
+    player_sequence=7,
+    action_status="matched",
+    evaluator_status="available",
+    action_name="BUY",
+    baseline_action=1,
+    contextual_action=1,
+):
+    return {
+        "match_id": match_id,
+        "player_id": player_id,
+        "round": round_number,
+        "player_decision_sequence": player_sequence,
+        "action_match_status": action_status,
+        "evaluator_status": evaluator_status,
+        "action_name": action_name,
+        "baseline_status": "available",
+        "baseline": {"recommended_action": baseline_action, "stale": False},
+        "contextual": {"recommended_action": contextual_action, "stale": False},
+    }
+
+
+def test_integrated_reconciliation_uses_exact_action_evaluator_decision_identity():
+    index = build_integrated_audit_index(
+        [_decision(timestamp=None)], [], [], match_id="session-a"
+    )
+    evaluator_audit = {
+        "decision_context_count": 1,
+        "ppo_action_count": 1,
+        "matched_action_count": 1,
+        "identity_mismatch_count": 0,
+        "reconciliation": {"matched_context_action": 1},
+        "records": [_exact_evaluator_audit_record(contextual_action=3)],
+    }
+
+    reconciliation = reconcile_integrated_evaluator_comparisons(index, evaluator_audit)
+    comparison = index["recommendation_vs_ppo"]
+
+    assert reconciliation["exact_context_action_matches"] == 1
+    assert reconciliation["evaluator_available_on_exact_action"] == 1
+    assert comparison["contextual"]["compared"] == 1
+    assert comparison["contextual"]["divergences"] == 1
+    assert comparison["contextual"]["unavailable"] == 0
+    assert comparison["contextual"]["exact_action_matches"] == 1
+    assert comparison["composition_snapshot_temporal"]["contextual"]["compared"] == 0
+    assert "player_decision_sequence" in comparison["method"]
+
+
+def test_integrated_reconciliation_never_falls_back_to_same_player_round():
+    index = build_integrated_audit_index([], [], [], match_id="session-a")
+    evaluator_audit = {
+        "decision_context_count": 1,
+        "ppo_action_count": 1,
+        "matched_action_count": 0,
+        "identity_mismatch_count": 0,
+        "reconciliation": {"inference_without_action": 1},
+        "records": [
+            _exact_evaluator_audit_record(
+                action_status="action_reference_missing",
+                contextual_action=1,
+            )
+        ],
+    }
+
+    reconciliation = reconcile_integrated_evaluator_comparisons(index, evaluator_audit)
+
+    assert reconciliation["exact_context_action_matches"] == 0
+    assert index["recommendation_vs_ppo"]["contextual"]["compared"] == 0
+    assert index["recommendation_vs_ppo"]["contextual"]["unavailable"] == 1
+    assert index["recommendation_vs_ppo"]["contextual"]["unavailable_reasons"] == {
+        "action_reference_missing": 1
+    }
+
+
+def test_integrated_reconciliation_rejects_duplicate_exact_decision_identities():
+    index = build_integrated_audit_index([], [], [], match_id="session-a")
+    duplicate = _exact_evaluator_audit_record()
+    evaluator_audit = {
+        "decision_context_count": 2,
+        "ppo_action_count": 1,
+        "matched_action_count": 1,
+        "identity_mismatch_count": 0,
+        "reconciliation": {},
+        "records": [duplicate, dict(duplicate)],
+    }
+
+    reconciliation = reconcile_integrated_evaluator_comparisons(index, evaluator_audit)
+
+    assert reconciliation["duplicate_identity_count"] == 1
+    assert index["recommendation_vs_ppo"]["baseline"]["compared"] == 0
+    assert index["recommendation_vs_ppo"]["baseline"]["unavailable"] == 2
+    assert index["recommendation_vs_ppo"]["baseline"]["unavailable_reasons"] == {
+        "ambiguous_identity": 2
+    }
