@@ -2325,7 +2325,7 @@ def _resolve_policy_input_dimensions_from_checkpoint(metadata: dict) -> dict:
     """Recover legacy session dimensions only from the exact SHA-256-bound checkpoint."""
     if isinstance(metadata.get("policy_input_dimensions"), dict):
         return {}
-    raw_checkpoint_path = str(metadata.get("checkpoint_path") or "").replace("\\\\", "/")
+    raw_checkpoint_path = str(metadata.get("checkpoint_path") or "").replace("\\", "/")
     checkpoint_path = Path(raw_checkpoint_path).expanduser()
     expected_sha = metadata.get("checkpoint_sha256")
     checkpoint_name = raw_checkpoint_path.rsplit("/", 1)[-1]
