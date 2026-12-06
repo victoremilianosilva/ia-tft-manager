@@ -55,6 +55,10 @@ def _identity(record: dict, default_match: Any = None) -> tuple | None:
     player = _player(record.get("player_id", record.get("player")))
     round_source = record.get("player_round")
     if round_source is None:
+        # Player round identifies this player's decision; the global Engine round
+    # may advance between decisions for different seats.
+    round_source = record.get("player_round")
+    if round_source is None:
         round_source = record.get("round")
     round_value = _round(round_source)
     sequence = record.get("player_decision_sequence")
