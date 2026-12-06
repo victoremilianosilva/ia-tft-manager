@@ -104,6 +104,8 @@ class PPOTrainer:
         semantic_state=None,
         validate_semantic_finite=True,
         recurrent_state=None,
+        episode_start=None,
+        loss_mask=None,
     ):
         """
         Calcula a loss PPO de um mini-batch.
@@ -118,18 +120,17 @@ class PPOTrainer:
         # POLICY EVALUATION
         # ============================================================
 
-        (
-            new_logprob,
-            entropy,
-            new_values
-        ) = self.policy.evaluate_actions(
+        evaluated = self.policy.evaluate_actions(
             obs,
             actions,
             masks=masks,
             semantic_state=semantic_state,
             validate_semantic_finite=validate_semantic_finite,
             recurrent_state=recurrent_state,
+            episode_start=episode_start,
+            return_recurrent_state=obs.ndim == 3,
         )
+        new_logprob, entropy, new_values = evaluated[:3]
 
         # ============================================================
         # GARANTIR SHAPES
@@ -145,6 +146,17 @@ class PPOTrainer:
 
         new_logprob = new_logprob.reshape(-1)
         entropy = entropy.reshape(-1)
+        if loss_mask is not None:
+            selected = loss_mask.reshape(-1).to(dtype=torch.bool)
+            if not selected.any():
+                raise ValueError("Recurrent PPO minibatch contains no optimization-valid rows")
+            new_values = new_values[selected]
+            old_values = old_values[selected]
+            old_logprobs = old_logprobs[selected]
+            advantages = advantages[selected]
+            returns = returns[selected]
+            new_logprob = new_logprob[selected]
+            entropy = entropy[selected]
 
         # ============================================================
         # PPO RATIO
@@ -354,10 +366,9 @@ class PPOTrainer:
                 break
             epochs_started = epoch + 1
 
-            for batch in rollout.get_batches(
+            for batch in rollout.get_recurrent_batches(
                 batch_size=batch_size,
-                normalize_advantages=False,
-                valid_indices=valid_indices,
+                sequence_length=16,
             ):
                 attempted_batches += 1
 
@@ -388,6 +399,8 @@ class PPOTrainer:
                     semantic_state=batch["semantic_state"],
                     validate_semantic_finite=False,
                     recurrent_state=batch["recurrent_state"],
+                    episode_start=batch["episode_start"],
+                    loss_mask=batch["loss_mask"],
                 )
 
                 max_kl = max(max_kl, float(approx_kl.item()))
