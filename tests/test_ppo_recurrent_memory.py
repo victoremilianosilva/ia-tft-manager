@@ -1,12 +1,12 @@
 import torch
 
+from action_contract import ACTION_DIMS
 from policy import TFTPolicy
 from rollout import RolloutBuffer
-from trainer import Trainer
 
 
 def test_policy_has_shared_gru_memory_for_actor_and_critic():
-    policy = TFTPolicy(obs_dim=1, action_dims=Trainer.ACTION_DIMS, hidden_size=32)
+    policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=32)
     assert policy.recurrent_hidden_size == 32
     assert isinstance(policy.recurrent_cell, torch.nn.GRUCell)
     assert policy.recurrent_cell.input_size == 32
