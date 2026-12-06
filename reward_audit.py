@@ -7,8 +7,8 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 
 
-REWARD_AUDIT_CONTRACT_ID = "tft.ppo.reward-audit.v2"
-REWARD_AUDIT_CONTRACT_VERSION = 2
+REWARD_AUDIT_CONTRACT_ID = "tft.ppo.reward-audit.v3"
+REWARD_AUDIT_CONTRACT_VERSION = 3
 BOARD_QUALITY_SHADOW_CONTRACT_ID = "tft.ppo.board-quality-shadow"
 BOARD_QUALITY_SHADOW_CONTRACT_VERSION = 1
 
