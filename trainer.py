@@ -1301,7 +1301,10 @@ class Trainer:
 
             with torch.no_grad():
 
-                next_value = self.policy.get_value(native_input=next_ppo_input)
+                next_value = self.policy.get_value(
+                    native_input=next_ppo_input,
+                    recurrent_state=recurrent_state,
+                )
 
             rollout.compute_returns_and_advantages(
                 next_value,
