@@ -72,6 +72,19 @@ def _state_dict_signature(state_dict: Mapping) -> list[dict]:
     return signature
 
 
+def _recurrent_hidden_size_from_state_dict(policy_state_dict: Mapping) -> int:
+    """Infer GRU hidden width from the actual checkpoint tensor schema."""
+    weight = policy_state_dict.get("recurrent_cell.weight_ih")
+    if isinstance(weight, torch.Tensor) and weight.ndim == 2:
+        hidden_size = int(weight.shape[1])
+        if int(weight.shape[0]) == 3 * hidden_size and hidden_size > 0:
+            return hidden_size
+        raise ValueError("recurrent_cell.weight_ih has an invalid GRU shape")
+    # Contract unit fixtures may use synthetic pre-model state dictionaries;
+    # production recurrent checkpoints always carry the explicit GRU tensor.
+    return 512
+
+
 def build_checkpoint_lineage_contract(
     policy_state_dict: Mapping,
     action_mask_contract: Mapping,
@@ -98,7 +111,7 @@ def build_checkpoint_lineage_contract(
         "version": CHECKPOINT_LINEAGE_VERSION,
         "policy_architecture": {
             "recurrent": "gru-cell-v1",
-            "hidden_size": 512,
+            "hidden_size": _recurrent_hidden_size_from_state_dict(policy_state_dict),
             "state_scope": "engine-episode-player",
             "sequence_replay": "ordered-chunk-bptt-v1",
             "resume_policy": "cold-memory-at-update-boundary-engine-not-serialized",
