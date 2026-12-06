@@ -100,7 +100,7 @@ def test_trace_joins_exact_policy_context_action_composition_and_later_outcome()
         },
     }
     outcome = {
-        "match_id": "session-a", "player": "Jogador 1", "round": 3,
+        "match_id": "session-a", "engine_match_id": 42, "player": "Jogador 1", "round": 3,
         "step": 12, "placement": 2, "combat_reward": 0.4,
     }
 
@@ -200,3 +200,46 @@ def test_trace_classifies_stale_and_out_of_window_exact_composition_snapshots():
         decision_context_records=[_context()], match_id="session-a",
     )
     assert outside_audit["records"][0]["status"]["composition"] == "out_of_window"
+
+
+def test_trace_does_not_cross_engine_episode_when_player_sequence_repeats():
+    wrong_episode = _action()
+    wrong_episode["engine_match_id"] = 43
+    wrong_episode["decision_sequence"] = 101
+    right_episode = _action()
+    audit = build_end_to_end_decision_trace(
+        {"records": [_evaluator_record()]},
+        [wrong_episode, right_episode], [], [],
+        decision_context_records=[_context()], match_id="session-a",
+    )
+
+    trace = audit["records"][0]
+    assert trace["status"]["action_context"] == "matched"
+    assert trace["ppo"]["state_before"] == {"gold": 20}
+    assert trace["identity"]["engine_match_id"] == 42
+
+
+def test_trace_refuses_outcome_from_another_engine_episode():
+    wrong_episode_outcome = {
+        "match_id": "session-a", "engine_match_id": 43,
+        "player": "Jogador 1", "round": 3, "step": 12, "placement": 2,
+    }
+    audit = build_end_to_end_decision_trace(
+        {"records": [_evaluator_record()]}, [_action()], [], [wrong_episode_outcome],
+        decision_context_records=[_context()], match_id="session-a",
+    )
+
+    trace = audit["records"][0]
+    assert trace["status"]["outcome"] == "unmatched"
+    assert trace["outcomes"] == []
+
+
+def test_trace_counts_duplicate_exact_action_references_as_ambiguous():
+    audit = build_end_to_end_decision_trace(
+        {"records": [_evaluator_record()]}, [_action(), _action()], [], [],
+        decision_context_records=[_context()], match_id="session-a",
+    )
+
+    trace = audit["records"][0]
+    assert trace["status"]["action_context"] == "ambiguous_action_reference"
+    assert trace["ppo"]["state_before"] is None
