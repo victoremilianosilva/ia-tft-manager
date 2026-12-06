@@ -526,30 +526,33 @@ def test_publication_validator_requires_every_manifest_file_in_git_tree(tmp_path
         validate_session_artifact_publication(manifest_path, missing)
 
 
-def test_gitignore_only_unignores_viewer_session_audit_sidecars():
+def test_gitignore_keeps_generated_viewer_json_local_and_markdown_versionable():
     repo_root = Path(__file__).resolve().parents[1]
-    allowed = [
-        "viewer/sessions/match-test/player_1_log.json",
-        "viewer/sessions/match-test/composition_diagnostics.jsonl",
-        "viewer/sessions/match-test/strategic_direction_pivot.jsonl",
-    ]
-    protected = [
+    versionable = [
+        "viewer/sessions/match-test/audit/audit_report.md",
+        "viewer/sessions/match-test/audit/audit_action_evaluator_por_decisao.md",
         "artifacts/training_trace.jsonl",
         "economy_finetuning/scenarios.jsonl",
+    ]
+    local_only = [
+        "viewer/sessions/match-test/player_1_log.json",
+        "viewer/sessions/match-test/audit_report.json",
+        "viewer/sessions/match-test/composition_diagnostics.jsonl",
+        "viewer/sessions/match-test/strategic_direction_pivot.jsonl",
         "logs/player_1_log.json",
     ]
-    for relative in allowed:
+    for relative in versionable:
         result = subprocess.run(
             ["git", "check-ignore", "--no-index", "-q", relative],
             cwd=repo_root, check=False,
         )
-        assert result.returncode == 1, f"{relative} should be publishable"
-    for relative in protected:
+        assert result.returncode == 1, f"{relative} should remain versionable"
+    for relative in local_only:
         result = subprocess.run(
             ["git", "check-ignore", "--no-index", "-q", relative],
             cwd=repo_root, check=False,
         )
-        assert result.returncode == 0, f"{relative} should remain ignored"
+        assert result.returncode == 0, f"{relative} should remain local/ignored"
 
 
 def test_root_manifest_validation_detects_new_orphaned_partition(tmp_path):
