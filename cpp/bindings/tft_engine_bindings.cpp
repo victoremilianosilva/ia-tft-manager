@@ -1392,6 +1392,14 @@ py::dict step_to_dict(
             item["action_cost"] = event.action_cost;
             item["sale_proceeds"] = event.sale_proceeds;
             item["auto_merge"] = event.auto_merge;
+            item["board_quality_contract_id"] = event.board_quality_contract_id;
+            item["board_quality_contract_version"] = event.board_quality_contract_version;
+            item["board_quality_evidence_available"] = event.board_quality_evidence_available;
+            item["board_quality_score_before"] = event.board_quality_score_before;
+            item["board_quality_score_after"] = event.board_quality_score_after;
+            item["board_quality_shadow_reward"] = event.board_quality_shadow_reward;
+            item["board_quality_action_cost"] = event.board_quality_action_cost;
+            item["board_quality_stage"] = event.board_quality_stage;
             action_outcome_events.append(std::move(item));
         }
         result["action_outcome_events"] = std::move(action_outcome_events);
