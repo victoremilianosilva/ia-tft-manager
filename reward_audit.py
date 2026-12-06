@@ -28,6 +28,12 @@ def _economic_reward_components(
     gold_after: int,
     xp_progress_before: float,
     xp_progress_after: float,
+    xp_before: int,
+    xp_after: int,
+    level_before: int,
+    level_after: int,
+    xp_to_next_before: int,
+    xp_to_next_after: int,
     shop_opportunity_before: float,
     shop_opportunity_after: float,
     capacity_pressure: float,
@@ -45,6 +51,9 @@ def _economic_reward_components(
         action_type not in (0, 1, 2, 5)
         or interest_before < 0 or interest_after < 0
         or gold_before < 0 or gold_after < 0 or stage < 1
+        or xp_before < 0 or xp_after < 0
+        or level_before < 2 or level_after < 2
+        or xp_to_next_before < 0 or xp_to_next_after < 0
         or not all(math.isfinite(value) for value in (
             xp_progress_before, xp_progress_after,
             shop_opportunity_before, shop_opportunity_after,
@@ -61,6 +70,22 @@ def _economic_reward_components(
         or not 1.0 <= health_pressure <= 1.5
     ):
         raise ValueError("Economic reward evidence is outside its contract bounds.")
+
+    expected_xp_progress_before = (
+        max(0, level_before - 2)
+        + min(1.0, max(0.0, xp_before / xp_to_next_before))
+        if xp_to_next_before > 0 else max(0, level_before - 2)
+    )
+    expected_xp_progress_after = (
+        max(0, level_after - 2)
+        + min(1.0, max(0.0, xp_after / xp_to_next_after))
+        if xp_to_next_after > 0 else max(0, level_after - 2)
+    )
+    if (
+        abs(xp_progress_before - expected_xp_progress_before) > 1e-6
+        or abs(xp_progress_after - expected_xp_progress_after) > 1e-6
+    ):
+        raise ValueError("Economic XP progress diverges from native level/XP evidence.")
 
     expected_interest_before = min(gold_before // 10, 5)
     expected_interest_after = min(gold_after // 10, 5)
@@ -382,6 +407,12 @@ class RewardAuditLedger:
                         "gold_after": int(action_event.get("gold_after", -1)),
                         "xp_progress_before": float(action_event.get("economic_xp_progress_before", float("nan"))),
                         "xp_progress_after": float(action_event.get("economic_xp_progress_after", float("nan"))),
+                        "xp_before": int(action_event.get("xp_before", -1)),
+                        "xp_after": int(action_event.get("xp_after", -1)),
+                        "level_before": int(action_event.get("level_before", -1)),
+                        "level_after": int(action_event.get("level_after", -1)),
+                        "xp_to_next_before": int(action_event.get("economic_xp_to_next_before", -1)),
+                        "xp_to_next_after": int(action_event.get("economic_xp_to_next_after", -1)),
                         "shop_opportunity_before": float(action_event.get("economic_shop_opportunity_before", float("nan"))),
                         "shop_opportunity_after": float(action_event.get("economic_shop_opportunity_after", float("nan"))),
                         "capacity_pressure": float(action_event.get("economic_capacity_pressure", float("nan"))),
