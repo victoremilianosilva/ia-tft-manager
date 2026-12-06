@@ -642,7 +642,8 @@ class TFTPolicy(nn.Module):
         return actions, logprob, entropy, value
 
     def get_action_and_value_with_diagnostics(
-        self, obs=None, masks=None, deterministic=False, semantic_state=None, native_input=None
+        self, obs=None, masks=None, deterministic=False, semantic_state=None, native_input=None,
+        recurrent_state=None, episode_start=None, return_recurrent_state=False,
     ):
         """Optional action diagnostics over explicit tensors or a typed native batch."""
         obs, masks, semantic_state = self._resolve_native_ppo_input(
@@ -650,7 +651,9 @@ class TFTPolicy(nn.Module):
         )
         return self._get_action_and_value_impl(
             obs, masks=masks, deterministic=deterministic, semantic_state=semantic_state,
-            collect_diagnostics=True, compute_entropy=True
+            collect_diagnostics=True, compute_entropy=True,
+            recurrent_state=recurrent_state, episode_start=episode_start,
+            return_recurrent_state=return_recurrent_state,
         )
 
     def get_action_and_value_with_entropy_diagnostics(
