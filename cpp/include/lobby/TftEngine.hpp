@@ -870,6 +870,8 @@ struct ActionOutcomeEvent {
     std::int32_t economic_interest_after{0};
     double economic_xp_progress_before{0.0};
     double economic_xp_progress_after{0.0};
+    std::int32_t economic_xp_to_next_before{0};
+    std::int32_t economic_xp_to_next_after{0};
     double economic_shop_opportunity_before{0.0};
     double economic_shop_opportunity_after{0.0};
     double economic_capacity_pressure{0.0};
