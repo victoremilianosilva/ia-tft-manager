@@ -23,6 +23,7 @@ from checkpoint_contract import (
     build_checkpoint_lineage_contract,
     build_training_resume_contract,
 )
+from semantic_observation import build_policy_input_dimension_contract
 
 
 def state_dict_sha256(state_dict: Any) -> str:
@@ -120,7 +121,7 @@ def _catalog_identity() -> list[dict[str, str]]:
         })
     return catalogs
 
-def _policy_identity(policy: Any) -> dict[str, Any]:
+def _policy_identity(policy: Any, semantic_state_contract: dict) -> dict[str, Any]:
     state_schema = [
         {
             "name": name,
@@ -134,6 +135,12 @@ def _policy_identity(policy: Any) -> dict[str, Any]:
         "architecture_version": 1,
         "implementation": type(policy).__qualname__,
         "observation_carrier_dim": int(policy.obs_dim),
+        "semantic_encoder_input_dim": int(policy.semantic_encoder[0].in_features),
+        "input_dimensions": build_policy_input_dimension_contract(
+            int(policy.obs_dim),
+            semantic_state_contract,
+            int(policy.semantic_encoder[0].in_features),
+        ),
         "action_dimensions": [int(value) for value in policy.action_dims],
         "hidden_size": int(policy.fusion[0].out_features),
         "state_dict_schema": state_schema,
@@ -170,7 +177,7 @@ def build_training_run_manifest(
             "numpy": str(np.__version__),
         },
         "training_config": config.to_dict(),
-        "policy": _policy_identity(policy),
+        "policy": _policy_identity(policy, semantic_state_contract),
         "contracts": {
             "semantic_state": semantic_state_contract,
             "action_mask": build_action_mask_checkpoint_contract(),

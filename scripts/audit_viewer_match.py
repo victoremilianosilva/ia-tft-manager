@@ -12,6 +12,7 @@ Exemplos:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -2320,6 +2321,92 @@ def audit_text(path: Path, report: dict, max_actions: int | None = None) -> None
     report.setdefault("text_log_metrics", {})[player] = metrics
 
 
+def _resolve_policy_input_dimensions_from_checkpoint(metadata: dict) -> dict:
+    """Recover legacy session dimensions only from the exact SHA-256-bound checkpoint."""
+    if isinstance(metadata.get("policy_input_dimensions"), dict):
+        return {}
+    raw_checkpoint_path = str(metadata.get("checkpoint_path") or "").replace("\\", "/")
+    checkpoint_path = Path(raw_checkpoint_path).expanduser()
+    expected_sha = metadata.get("checkpoint_sha256")
+    checkpoint_name = raw_checkpoint_path.rsplit("/", 1)[-1]
+    if not checkpoint_path.is_file() and checkpoint_name:
+        # A cloned repository may move while the session keeps the old absolute path.
+        # Resolve only by basename here; the exact SHA-256 below remains mandatory.
+        local_candidate = REPO_ROOT / checkpoint_name
+        if local_candidate.is_file():
+            checkpoint_path = local_candidate
+    if not checkpoint_path.is_file() or not isinstance(expected_sha, str) or len(expected_sha) != 64:
+        return {"policy_input_dimensions_error": "checkpoint_path_or_sha256_unavailable"}
+
+    digest = hashlib.sha256()
+    try:
+        with checkpoint_path.open("rb") as source:
+            for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                digest.update(chunk)
+    except OSError:
+        return {"policy_input_dimensions_error": "checkpoint_file_unreadable"}
+    if digest.hexdigest() != expected_sha:
+        return {"policy_input_dimensions_error": "checkpoint_sha256_mismatch"}
+
+    try:
+        import torch
+        from semantic_observation import build_policy_input_dimension_contract
+        try:
+            payload = torch.load(
+                checkpoint_path, map_location="cpu", weights_only=False, mmap=True
+            )
+        except TypeError:
+            payload = torch.load(
+                checkpoint_path, map_location="cpu", weights_only=False
+            )
+    except Exception as exc:
+        return {"policy_input_dimensions_error": f"checkpoint_metadata_load_failed:{type(exc).__name__}"}
+
+    run_manifest = payload.get("training_run_manifest") if isinstance(payload, dict) else None
+    policy_identity = run_manifest.get("policy") if isinstance(run_manifest, dict) else None
+    carrier_dim = policy_identity.get("observation_carrier_dim") if isinstance(policy_identity, dict) else None
+    session_dim = metadata.get("observation_dim")
+    if type(carrier_dim) is not int:
+        return {"policy_input_dimensions_error": "checkpoint_carrier_dimension_missing"}
+    if type(session_dim) is not int:
+        return {"policy_input_dimensions_error": "session_observation_dimension_missing"}
+    if carrier_dim != session_dim:
+        return {
+            "checkpoint_observation_carrier_dim": carrier_dim,
+            "policy_input_dimensions_error": "checkpoint_session_carrier_dimension_mismatch",
+        }
+
+    policy_state = payload.get("policy")
+    encoder_weight = (
+        policy_state.get("semantic_encoder.0.weight")
+        if isinstance(policy_state, dict) else None
+    )
+    semantic_contract = payload.get("semantic_state_contract")
+    if not isinstance(encoder_weight, torch.Tensor) or encoder_weight.ndim != 2:
+        return {"policy_input_dimensions_error": "checkpoint_semantic_encoder_shape_missing"}
+    encoder_dim = int(encoder_weight.shape[1])
+    declared_encoder_dim = policy_identity.get("semantic_encoder_input_dim") if isinstance(policy_identity, dict) else None
+    if declared_encoder_dim is not None and declared_encoder_dim != encoder_dim:
+        return {"policy_input_dimensions_error": "checkpoint_semantic_encoder_dimension_mismatch"}
+    try:
+        dimensions = build_policy_input_dimension_contract(
+            carrier_dim, semantic_contract, encoder_dim
+        )
+    except (TypeError, ValueError):
+        return {"policy_input_dimensions_error": "checkpoint_semantic_contract_invalid"}
+    declared_dimensions = policy_identity.get("input_dimensions") if isinstance(policy_identity, dict) else None
+    if declared_dimensions is not None and declared_dimensions != dimensions:
+        return {"policy_input_dimensions_error": "checkpoint_declared_input_dimensions_mismatch"}
+    return {
+        "observation_carrier_dim": session_dim,
+        "checkpoint_observation_carrier_dim": carrier_dim,
+        "observation_carrier_dimension_status": "matched",
+        "policy_input_dimensions_verified": True,
+        "policy_input_dimensions": dimensions,
+        "policy_input_dimensions_source": "checkpoint_file_sha256_verified",
+    }
+
+
 def markdown_report(report: dict) -> str:
     counts = Counter(x["severity"] for x in report["issues"])
     lines = [
@@ -2338,7 +2425,39 @@ def markdown_report(report: dict) -> str:
             f"- Match ID: {metadata.get('match_id', '—')}",
             f"- Seed: {metadata.get('seed', '—')} | Engine: {metadata.get('engine', '—')} | Política determinística: {metadata.get('deterministic', '—')}",
             f"- Checkpoint SHA-256: {metadata.get('checkpoint_sha256', '—')}",
-            f"- Policy: {metadata.get('policy_class', '—')} | Observation dim: {metadata.get('observation_dim', '—')} | Action dims: {metadata.get('action_dims', '—')}",
+            f"- Policy: {metadata.get('policy_class', '—')} | Action dims: {metadata.get('action_dims', '—')}",
+        ]
+        dimensions = metadata.get("policy_input_dimensions")
+        if isinstance(dimensions, dict):
+            carrier = dimensions.get("observation_carrier") or {}
+            semantic = dimensions.get("semantic_state") or {}
+            numeric = semantic.get("numeric") or {}
+            champions = semantic.get("champion_ids") or {}
+            traits = semantic.get("trait_ids") or {}
+            item_blocks = semantic.get("item_blocks") or {}
+            encoder = dimensions.get("policy_encoder") or {}
+            lines += [
+                f"- Observation carrier: {carrier.get('shape', 'não registrado')} "
+                f"(dimensão {carrier.get('dimension', 'não registrada')}; papel: {carrier.get('role', 'não identificado')})",
+                f"- Carrier no Engine: {metadata.get('observation_carrier_shape', 'não registrado')} | "
+                f"Carrier esperado pelo checkpoint: {metadata.get('checkpoint_observation_carrier_dim', 'não registrado')} "
+                f"(validação: {metadata.get('observation_carrier_dimension_status', 'não registrada')})",
+                f"- Semantic state: {semantic.get('contract_id', 'não registrado')} v{semantic.get('contract_version', '—')} | "
+                f"numeric {numeric.get('shape', 'não registrado')} | champion_ids {champions.get('shape', 'não registrado')} | "
+                f"trait_ids {traits.get('shape', 'não registrado')}",
+                f"- Semantic item blocks: {item_blocks or 'não registrados'}",
+                f"- Entrada do semantic encoder: {encoder.get('semantic_encoder_input_dim', 'não registrada')} | "
+                f"Dimensões verificadas: {metadata.get('policy_input_dimensions_verified', False)} | "
+                f"Origem da validação: {metadata.get('policy_input_dimensions_source', 'não registrada')}",
+            ]
+        else:
+            lines.append(
+                f"- Dimensões PPO: não registradas no contrato explícito. "
+                f"Campo legado observation_dim={metadata.get('observation_dim', 'ausente')} "
+                "não é interpretado como dimensão total de features. "
+                f"Validação do checkpoint: {metadata.get('policy_input_dimensions_error', 'não executada ou indisponível')}."
+            )
+        lines += [
             f"- Sidecars estruturados descobertos: {report.get('input_inventory', {}).get('structured_sidecars_discovered', 0)}",
             "",
         ]
@@ -3510,12 +3629,18 @@ def _run_main() -> int:
                 report["session_metadata"] = {
                     key: raw_metadata.get(key) for key in (
                         "match_id", "seed", "engine", "deterministic", "created_at",
-                        "checkpoint_sha256", "policy_class", "observation_dim",
-                        "action_dims", "log_format", "termination_status",
+                        "checkpoint_sha256", "checkpoint_path", "policy_class", "observation_dim",
+                        "observation_carrier_dim", "observation_carrier_shape",
+                        "checkpoint_observation_carrier_dim", "observation_carrier_dimension_status",
+                        "policy_input_dimensions_verified", "policy_input_dimensions",
+                        "policy_input_dimensions_source", "action_dims", "log_format", "termination_status",
                         "termination_reason", "termination_timestamp", "last_round",
                         "last_stage", "last_step", "alive_player_ids",
                     ) if raw_metadata.get(key) is not None
                 }
+                report["session_metadata"].update(
+                    _resolve_policy_input_dimensions_from_checkpoint(report["session_metadata"])
+                )
         except (OSError, json.JSONDecodeError):
             report.setdefault("notes", []).append("metadata.json indisponível ou inválido.")
     try:

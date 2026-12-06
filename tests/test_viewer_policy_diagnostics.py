@@ -179,6 +179,12 @@ def test_viewer_accepts_only_a_complete_native_checkpoint_lineage():
         "semantic_state_contract": semantic_contract,
         "native_ppo_input_contract": native_contract,
         "reward_contract": reward_contract,
+        "training_run_manifest": {
+            "policy": {
+                "observation_carrier_dim": 1,
+                "semantic_encoder_input_dim": int(policy.semantic_encoder[0].in_features),
+            },
+        },
         "checkpoint_contract": build_checkpoint_lineage_contract(
             state,
             action_contract,

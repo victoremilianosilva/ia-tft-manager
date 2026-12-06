@@ -52,6 +52,73 @@ SEMANTIC_POLICY_STATE_KEYS = frozenset({
 })
 
 
+def build_policy_input_dimension_contract(
+    observation_carrier_dim: int,
+    semantic_state_contract: Mapping,
+    semantic_encoder_input_dim: int,
+) -> dict:
+    """Describe the complete native PPO input boundary without conflating carrier and features."""
+    if type(observation_carrier_dim) is not int or observation_carrier_dim != 1:
+        raise ValueError(
+            "Native PPO observation carrier must have exactly one neutral scalar feature; "
+            f"received {observation_carrier_dim!r}."
+        )
+    if not isinstance(semantic_state_contract, Mapping):
+        raise TypeError("semantic_state_contract must be a mapping.")
+    semantic_contract = semantic_state_contract.get("contract")
+    if not isinstance(semantic_contract, Mapping):
+        raise ValueError("semantic_state_contract.contract is missing.")
+    if (
+        semantic_contract.get("contract_id") != SEMANTIC_STATE_CONTRACT_ID
+        or semantic_contract.get("version") != SEMANTIC_STATE_CONTRACT_VERSION
+    ):
+        raise ValueError("Policy input dimensions require the active semantic-state v8 contract.")
+    if type(semantic_encoder_input_dim) is not int or semantic_encoder_input_dim <= 0:
+        raise ValueError("semantic_encoder_input_dim must be a positive integer.")
+
+    return {
+        "contract_id": "tft.ppo.policy-input-dimensions.v1",
+        "version": 1,
+        "observation_carrier": {
+            "shape": ["agent", observation_carrier_dim],
+            "dtype": "float32",
+            "dimension": observation_carrier_dim,
+            "role": "neutral_scalar_carrier",
+            "semantic_features": False,
+        },
+        "semantic_state": {
+            "contract_id": SEMANTIC_STATE_CONTRACT_ID,
+            "contract_version": SEMANTIC_STATE_CONTRACT_VERSION,
+            "numeric": {"shape": ["agent", SEMANTIC_NUMERIC_DIM], "dtype": "float32"},
+            "champion_ids": {"shape": ["agent", SEMANTIC_ENTITY_SLOTS], "dtype": "int64"},
+            "trait_ids": {
+                "shape": ["agent", SEMANTIC_ENTITY_SLOTS, SEMANTIC_TRAIT_SLOTS],
+                "dtype": "int64",
+            },
+            "item_blocks": {
+                "components": ["agent", SEMANTIC_ITEM_COMPONENT_FEATURES],
+                "inventory": ["agent", 9, SEMANTIC_ITEM_SEMANTIC_FEATURES],
+                "recipes": ["agent", 100, SEMANTIC_ITEM_SEMANTIC_FEATURES],
+                "inventory_target_fit": ["agent", 9, SEMANTIC_ITEM_TARGETS],
+                "recipe_target_fit": ["agent", 100, SEMANTIC_ITEM_TARGETS],
+                "anvil_state": ["agent", 3],
+                "anvil_options": ["agent", SEMANTIC_ANVIL_OPTIONS, SEMANTIC_ANVIL_OPTION_FEATURES],
+            },
+        },
+        "policy_encoder": {
+            "semantic_encoder_input_dim": semantic_encoder_input_dim,
+        },
+        "input_components": [
+            "neutral_observation_carrier",
+            "semantic_state.numeric",
+            "semantic_state.champion_ids",
+            "semantic_state.trait_ids",
+            "action_masks",
+        ],
+    }
+
+
+
 def semantic_policy_state_keys(state_dict: Mapping) -> set[str]:
     """Return every semantic-policy parameter present in a checkpoint state dict."""
     if not isinstance(state_dict, Mapping):
