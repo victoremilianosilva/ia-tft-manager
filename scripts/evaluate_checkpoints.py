@@ -184,6 +184,17 @@ def policy_actions(
     ):
         raise ValueError("checkpoint inference requires semantic identity, projection hashes and contract lineage")
 
+    if not hasattr(policy, "recurrent_hidden_size"):
+        # Lightweight test doubles and legacy evaluation adapters retain the
+        # original stateless interface; real TFTPolicy checkpoints are recurrent.
+        with torch.no_grad():
+            actions = policy.get_action(
+                obs, masks=batch_masks, deterministic=True, semantic_state=semantic_state
+            )[0]
+        actions = actions.detach().cpu().numpy()
+        return {player_id: [int(v) for v in actions[row]]
+                for row, player_id in enumerate(indices)}
+
     if recurrent_memory is None:
         recurrent_state = torch.zeros(
             (len(indices), policy.recurrent_hidden_size), dtype=torch.float32, device=device
@@ -280,12 +291,15 @@ def run_match(factory, baseline, candidate, candidate_slots, seed, device, catal
                          for player_id in range(8)}
         memories = {}
         for label, model in (("baseline", baseline), ("candidate", candidate)):
-            memories[label] = {
-                "states": torch.zeros(
-                    (8, model.recurrent_hidden_size), dtype=torch.float32, device=device
-                ),
-                "identities": [None] * 8,
-            }
+            memories[label] = (
+                {
+                    "states": torch.zeros(
+                        (8, model.recurrent_hidden_size), dtype=torch.float32, device=device
+                    ),
+                    "identities": [None] * 8,
+                }
+                if hasattr(model, "recurrent_hidden_size") else None
+            )
         for _ in range(max_steps):
             masks = lobby.get_action_masks()
             alive = [i for i, player in enumerate(lobby.players)
