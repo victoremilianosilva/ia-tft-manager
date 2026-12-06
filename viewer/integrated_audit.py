@@ -2696,7 +2696,7 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
     lines.extend(["", "## Amostras de ações sem contexto", ""])
     for item in audit.get("action_without_context_samples", []):
         lines.append(
-            f"- scope={item.get('identity_scope')} match={item.get('match_id')} "
+            f"- reason={item.get('reason')} scope={item.get('identity_scope')} match={item.get('match_id')} "
             f"engine={item.get('engine_match_id')} decision={item.get('decision_sequence')} "
             f"player={item.get('player_id')} round={item.get('round')} "
             f"player_seq={item.get('player_decision_sequence')} step={item.get('step')} "
@@ -2707,13 +2707,19 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
     lines.extend(["", "## Amostras de inferências sem ação", ""])
     for item in audit.get("inference_without_action_samples", []):
         lines.append(
-            f"- scope={item.get('identity_scope')} match={item.get('match_id')} "
+            f"- reason={item.get('reason')} scope={item.get('identity_scope')} match={item.get('match_id')} "
             f"engine={item.get('engine_match_id')} decision={item.get('decision_sequence')} "
             f"player={item.get('player_id')} round={item.get('round')} "
             f"player_seq={item.get('player_decision_sequence')} status={item.get('action_match_status')}"
         )
     if not audit.get("inference_without_action_samples"):
         lines.append("- Nenhuma amostra.")
+    lines.extend(["", "## Causas das ações sem contexto", "", "| Causa | Registros |", "|---|---:|"])
+    for reason, count in sorted((audit.get("action_without_context_reason_counts") or {}).items()):
+        lines.append(f"| {reason} | {count} |")
+    lines.extend(["", "## Causas das inferências sem ação", "", "| Causa | Registros |", "|---|---:|"])
+    for reason, count in sorted((audit.get("inference_without_action_reason_counts") or {}).items()):
+        lines.append(f"| {reason} | {count} |")
     lines.extend(["", "## Identidades indisponíveis", ""])
     for item in audit.get("context_identity_unavailable_samples", []):
         lines.append(f"- Contexto: {item}")
