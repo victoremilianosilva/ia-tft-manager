@@ -270,6 +270,12 @@ struct TFTEngine::Impl {
         std::int32_t xp_before_action{0};
         std::int32_t xp_after_action{0};
         bool auto_merge{false};
+        bool board_quality_evidence_available{false};
+        double board_quality_score_before{0.0};
+        double board_quality_score_after{0.0};
+        double board_quality_shadow_reward{0.0};
+        std::int32_t board_quality_action_cost{0};
+        std::uint32_t board_quality_stage{0};
         std::vector<std::string> affected_unit_uuids;
         std::string status_reason;
     };
@@ -5537,6 +5543,9 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             return transition;
         }
 
+        const double board_quality_before = lobby.board_quality_score(player_id);
+        const std::uint32_t board_quality_stage = lobby.stage;
+
         if (type == 0) {
             // BUY
             const auto* offer = shop.get_unit(shop_slot);
@@ -5964,6 +5973,11 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
 
         // Refresh the native strategic owners independently from PPO action rewards.
         lobby.refresh_native_strategic_state(player_id);
+        // Shadow-only board potential deliberately excludes planner fit and all
+        // Evaluator outputs. It is recorded for calibration, not consumed by PPO.
+        const double board_quality_after = lobby.board_quality_score(player_id);
+        const bool board_quality_evidence_available =
+            std::isfinite(board_quality_before) && std::isfinite(board_quality_after);
         // Capture actual action economics before round income is resolved.
         // Net gold after TFTEngine::step may include income and cannot be used
         // to infer the action's true cost. This trace is audit-only and never
@@ -5972,6 +5986,11 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             ? 0 : std::max<std::int32_t>(0, old_gold - economy.gold);
         const auto actual_sale_proceeds = type == 5
             ? std::max<std::int32_t>(0, economy.gold - old_gold) : 0;
+        const auto board_quality_shadow = board_quality_evidence_available && success
+            ? reward_model::board_quality_shadow_reward(
+                board_quality_before, board_quality_after,
+                actual_action_cost, static_cast<std::int32_t>(board_quality_stage))
+            : 0.0;
         std::string status_reason = "applied";
         if (!success) {
             if (board_capacity_violation) status_reason = "board_capacity_limit";
@@ -6000,6 +6019,12 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             old_xp,
             economy.xp,
             bought_upgrade,
+            board_quality_evidence_available,
+            board_quality_before,
+            board_quality_after,
+            board_quality_shadow,
+            actual_action_cost,
+            board_quality_stage,
             std::move(affected_unit_uuids),
             std::move(status_reason)
         };
@@ -6420,6 +6445,16 @@ StepResult TFTEngine::step(
         outcome.sale_proceeds = transition.sale_proceeds;
         outcome.auto_merge = transition.auto_merge;
         outcome.affected_unit_uuids = transition.affected_unit_uuids;
+        if (transition.board_quality_evidence_available) {
+            outcome.board_quality_contract_id = "tft.ppo.board-quality-shadow";
+            outcome.board_quality_contract_version = 1;
+            outcome.board_quality_evidence_available = true;
+            outcome.board_quality_score_before = transition.board_quality_score_before;
+            outcome.board_quality_score_after = transition.board_quality_score_after;
+            outcome.board_quality_shadow_reward = transition.board_quality_shadow_reward;
+            outcome.board_quality_action_cost = transition.board_quality_action_cost;
+            outcome.board_quality_stage = transition.board_quality_stage;
+        }
         outcome.execution_status = transition.action_succeeded
             ? "applied"
             : (!transition.affected_unit_uuids.empty()
