@@ -109,7 +109,7 @@ def test_reward_audit_records_action_trace_and_authoritative_delayed_outcomes():
 
     record = _build(ledger, values)
 
-    assert record["contract_id"] == "tft.ppo.reward-audit.v2"
+    assert record["contract_id"] == "tft.ppo.reward-audit.v3"
     assert record["temporal_credit_owner"] == "per_player_gae"
     assert record["source_decision_sequence"] == 9
     first = record["player_rewards"][0]
