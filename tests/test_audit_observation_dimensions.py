@@ -169,7 +169,7 @@ def test_checkpoint_resolver_handles_relocated_windows_session_path(tmp_path, mo
     monkeypatch.setattr(audit_module, "REPO_ROOT", tmp_path)
 
     resolved = _resolve_policy_input_dimensions_from_checkpoint({
-        "checkpoint_path": r"C:\\Users\\Victor\\old-clone\\native_ppo_checkpoint.pt",
+        "checkpoint_path": r"C:\Users\Victor\old-clone\native_ppo_checkpoint.pt",
         "checkpoint_sha256": hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
         "observation_dim": 1,
     })
