@@ -1575,6 +1575,7 @@ def build_action_evaluator_decision_audit(
         return json.dumps(list(key), ensure_ascii=False, separators=(",", ":"))
 
     unindexed_action_count = 0
+    partial_native_action_count = 0
     action_identity_unavailable_samples = []
     action_count = 0
     for event in decision_timeline or []:
@@ -1593,7 +1594,7 @@ def build_action_evaluator_decision_audit(
             unindexed_action_count += 1
             if (event.get("engine_match_id") is None) != (event.get("decision_sequence") is None):
                 # Do not downgrade a partially populated native identity to legacy.
-                pass
+                partial_native_action_count += 1
             if len(action_identity_unavailable_samples) < 100:
                 action_identity_unavailable_samples.append({
                     "match_id": event_match, "player_id": pid, "round": rnd,
@@ -2023,6 +2024,7 @@ def build_action_evaluator_decision_audit(
                 })
     reconciliation["action_without_context"] = action_without_context_count
     reconciliation["action_identity_unavailable"] = unindexed_action_count
+    reconciliation["partial_native_identity_actions"] = partial_native_action_count
     for event in (decision_timeline or []):
         if not isinstance(event, dict):
             continue
