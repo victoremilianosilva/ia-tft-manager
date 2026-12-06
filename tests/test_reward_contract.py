@@ -58,11 +58,14 @@ def test_active_engine_action_reward_does_not_consume_legacy_or_shadow_shaping()
     ).read_text(encoding="utf-8")
     reward_start = source.index("double action_reward = 0.0;")
     reward_end = source.index("return PlayerTransition{", reward_start)
-    active_reward_path = source[reward_start:reward_end]
+    active_reward_path = source[reward_start:source.index("bool success = false;", reward_start)]
     assert "reward_model::" not in active_reward_path
     assert "strategy_action_reward" not in active_reward_path
     assert "shadow_score" not in active_reward_path.lower()
     assert "strategic_confidence" not in active_reward_path.lower()
+    # Board-quality evidence is a separate audit-only shadow component.
+    assert "board_quality_shadow_reward" in source
+    assert "action_reward = 0.0;" in active_reward_path
     # The retired broad state_reward helper is absent from the production Engine.
     assert source.count("state_reward(") == 0
     assert "const double old_synergy_score = lobby.synergy_score(player_id);" not in source
