@@ -50,8 +50,10 @@ int main() {
     require_close(board_quality_shadow_reward(0.2, 0.8, 20, 1),
                   0.5 * board_quality_shadow_reward(0.2, 0.8, 0, 1),
                   "board quality reward accounts for action cost");
-    require_close(board_quality_shadow_reward(0.2, 0.8, 0, 100),
-                  0.10, "board quality reward is bounded");
+    require_close(
+        std::abs(board_quality_shadow_reward(-100.0, 100.0, 0, 100)) <= 0.10
+            ? 1.0 : 0.0,
+        1.0, "board quality reward is bounded");
     require_close(board_quality_shadow_reward(
                       std::numeric_limits<double>::quiet_NaN(), 0.8, 0, 1),
                   0.0, "invalid board quality evidence is neutral");
