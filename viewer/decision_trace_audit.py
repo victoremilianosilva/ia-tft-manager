@@ -458,7 +458,13 @@ def build_end_to_end_decision_trace(
                 "engine_match_id": (
                     action_event.get("engine_match_id")
                     if action_event.get("engine_match_id") is not None
-                    else context_payload.get("engine_match_id", context_payload.get("episode_id", identity[4]))
+                    else (
+                        context_payload.get("engine_match_id")
+                        if context_payload.get("engine_match_id") is not None
+                        else context_payload.get("episode_id")
+                        if context_payload.get("episode_id") is not None
+                        else identity[4]
+                    )
                 ),
                 "decision_sequence": identity[5],
                 "engine_instance_id": (
