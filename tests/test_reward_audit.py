@@ -137,6 +137,94 @@ def test_reward_audit_rejects_action_reward_without_native_provenance():
         _build(ledger, values)
 
 
+
+def _attach_economic_reward(values, *, interest_before=5, interest_after=4,
+                            shop_before=0.25, shop_after=0.75,
+                            health_pressure=1.25, stage=3, total=None):
+    event = values["action_outcome_events"][0]
+    action = [1, 0, 0, 0, 0, 0]
+    values["action_traces"][0]["requested_action"] = action
+    values["action_traces"][0]["effective_action"] = action
+    event["requested_action"] = action
+    event["normalized_action"] = action
+    event["effective_action"] = action
+    event["action_type"] = 1
+    event.update({
+        "economic_reward_contract_id": "tft.ppo.economic-contextual",
+        "economic_reward_contract_version": 1,
+        "economic_reward_evidence_available": True,
+        "economic_interest_before": interest_before,
+        "economic_interest_after": interest_after,
+        "economic_xp_progress_before": 0.0,
+        "economic_xp_progress_after": 0.0,
+        "economic_shop_opportunity_before": shop_before,
+        "economic_shop_opportunity_after": shop_after,
+        "economic_capacity_pressure": 0.0,
+        "economic_health_pressure": health_pressure,
+        "economic_stage": stage,
+    })
+    stage_factor = min(1.20, max(0.90, 0.90 + 0.04 * (stage - 1)))
+    interest_context = shop_before > 0.0 or shop_after > 0.0
+    interest = min(0.025, max(-0.025, 0.01 * (interest_after - interest_before))) if interest_context else 0.0
+    shop = 0.02 * np.tanh((shop_after - shop_before) * health_pressure * stage_factor) if interest_context else 0.0
+    computed = float(interest + shop)
+    if total is not None:
+        computed = total
+    event["economic_interest_reward"] = float(interest)
+    event["economic_xp_reward"] = 0.0
+    event["economic_shop_opportunity_reward"] = float(shop)
+    event["economic_reward"] = float(computed)
+    values["action_rewards"][0] = computed
+    values["rewards"] = (
+        values["action_rewards"] + values["combat_rewards"] + values["placement_rewards"]
+    )
+
+
+def test_reward_audit_validates_contextual_economic_reward_and_composite_action_carrier():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    values = _inputs()
+    _attach_economic_reward(values)
+
+    record = _build(ledger, values)
+    economic = record["player_rewards"][0]["economic_contextual_reward"]
+    assert economic["contract_id"] == "tft.ppo.economic-contextual"
+    assert economic["ppo_reward_applied"] is True
+    assert economic["interest"] == pytest.approx(-0.01)
+    assert economic["shop_opportunity"] > 0.0
+    assert economic["total"] == pytest.approx(values["action_rewards"][0])
+
+
+def test_reward_audit_keeps_reroll_without_useful_candidates_neutral():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    values = _inputs()
+    _attach_economic_reward(
+        values, interest_before=5, interest_after=4,
+        shop_before=0.0, shop_after=0.0,
+    )
+
+    record = _build(ledger, values)
+    economic = record["player_rewards"][0]["economic_contextual_reward"]
+    assert economic["interest"] == 0.0
+    assert economic["shop_opportunity"] == 0.0
+    assert economic["total"] == 0.0
+    assert values["action_rewards"][0] == 0.0
+
+
+def test_reward_audit_rejects_tampered_economic_reward_component():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    values = _inputs()
+    _attach_economic_reward(values)
+    values["action_outcome_events"][0]["economic_reward"] += 0.01
+    values["action_rewards"][0] += 0.01
+    values["rewards"][0] += 0.01
+
+    with pytest.raises(RuntimeError, match="Economic reward diverge"):
+        _build(ledger, values)
+
+
 def test_reward_audit_rejects_total_that_does_not_match_components():
     ledger = RewardAuditLedger()
     ledger.reset("engine-test", 2)
