@@ -2,6 +2,7 @@ import hashlib
 
 import torch
 
+import scripts.audit_viewer_match as audit_module
 from scripts.audit_viewer_match import (
     markdown_report,
     _resolve_policy_input_dimensions_from_checkpoint,
@@ -146,3 +147,32 @@ def test_legacy_session_without_observation_dimension_is_not_assumed(tmp_path):
     assert resolved == {
         "policy_input_dimensions_error": "session_observation_dimension_missing"
     }
+
+
+def test_checkpoint_resolver_handles_relocated_windows_session_path(tmp_path, monkeypatch):
+    policy_state = {
+        "semantic_encoder.0.weight": torch.zeros((256, 3304), dtype=torch.float32),
+    }
+    semantic_contract = {
+        "contract": {
+            "contract_id": "tft.ppo.semantic-native-state.v8",
+            "version": 8,
+        },
+        "sha256": "a" * 64,
+    }
+    checkpoint = tmp_path / "native_ppo_checkpoint.pt"
+    torch.save({
+        "policy": policy_state,
+        "semantic_state_contract": semantic_contract,
+        "training_run_manifest": {"policy": {"observation_carrier_dim": 1}},
+    }, checkpoint)
+    monkeypatch.setattr(audit_module, "REPO_ROOT", tmp_path)
+
+    resolved = _resolve_policy_input_dimensions_from_checkpoint({
+        "checkpoint_path": r"C:\\Users\\Victor\\old-clone\\native_ppo_checkpoint.pt",
+        "checkpoint_sha256": hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
+        "observation_dim": 1,
+    })
+
+    assert resolved["policy_input_dimensions_verified"] is True
+    assert resolved["policy_input_dimensions_source"] == "checkpoint_file_sha256_verified"
