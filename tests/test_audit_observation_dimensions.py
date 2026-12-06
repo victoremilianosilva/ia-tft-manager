@@ -40,6 +40,15 @@ def test_markdown_report_distinguishes_neutral_carrier_from_semantic_features():
                 "numeric": {"shape": ["agent", 4628]},
                 "champion_ids": {"shape": ["agent", 42]},
                 "trait_ids": {"shape": ["agent", 42, 10]},
+                "item_blocks": {
+                    "components": ["agent", 10],
+                    "inventory": ["agent", 9, 17],
+                    "recipes": ["agent", 100, 17],
+                    "inventory_target_fit": ["agent", 9, 37],
+                    "recipe_target_fit": ["agent", 100, 37],
+                    "anvil_state": ["agent", 3],
+                    "anvil_options": ["agent", 9, 11],
+                },
             },
             "policy_encoder": {"semantic_encoder_input_dim": 3304},
         },
@@ -53,6 +62,8 @@ def test_markdown_report_distinguishes_neutral_carrier_from_semantic_features():
     assert "numeric ['agent', 4628]" in markdown
     assert "champion_ids ['agent', 42]" in markdown
     assert "trait_ids ['agent', 42, 10]" in markdown
+    assert "Semantic item blocks:" in markdown
+    assert "'recipes': ['agent', 100, 17]" in markdown
     assert "Entrada do semantic encoder: 3304" in markdown
     assert "Observation dim:" not in markdown
 
