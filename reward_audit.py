@@ -1,8 +1,8 @@
 """Causal provenance checks for native PPO reward components.
 
 This module is audit-only: it never changes the scalar reward consumed by PPO.
-Reward v1 keeps action shaping neutral and attributes delayed outcomes to their
-authoritative native events; GAE remains responsible for temporal credit.
+Reward v1 keeps action shaping neutral. Board quality is recorded separately
+under a versioned shadow contract and never changes the PPO scalar reward.
 """
 from __future__ import annotations
 
