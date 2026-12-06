@@ -1584,12 +1584,12 @@ def build_action_evaluator_decision_audit(
     )
     reconciliation_db.execute(
         "CREATE TABLE action_base_identity (base_key TEXT NOT NULL, "
-        "engine_match_id TEXT, decision_sequence TEXT)"
+        "engine_match_id TEXT, decision_sequence TEXT, engine_instance_id TEXT)"
     )
     reconciliation_db.execute("CREATE INDEX action_base_identity_key ON action_base_identity(base_key)")
     reconciliation_db.execute(
         "CREATE TABLE context_base_identity (base_key TEXT NOT NULL, "
-        "engine_match_id TEXT, decision_sequence TEXT)"
+        "engine_match_id TEXT, decision_sequence TEXT, engine_instance_id TEXT)"
     )
     reconciliation_db.execute("CREATE INDEX context_base_identity_key ON context_base_identity(base_key)")
 
@@ -1632,10 +1632,11 @@ def build_action_evaluator_decision_audit(
         base_key = _action_decision_base_identity_key(event_match, pid, rnd, player_sequence)
         if base_key is not None:
             reconciliation_db.execute(
-                "INSERT INTO action_base_identity(base_key, engine_match_id, decision_sequence) VALUES (?, ?, ?)",
+                "INSERT INTO action_base_identity(base_key, engine_match_id, decision_sequence, engine_instance_id) VALUES (?, ?, ?, ?)",
                 (encode_base_identity_key(base_key),
                  str(event_engine_match_id) if event_engine_match_id is not None else None,
-                 str(event.get("decision_sequence")) if event.get("decision_sequence") is not None else None),
+                 str(event.get("decision_sequence")) if event.get("decision_sequence") is not None else None,
+                 str(event.get("engine_instance_id")) if event.get("engine_instance_id") is not None else None),
             )
         key = _action_decision_identity_key(
             event_match, pid, rnd, player_sequence,
@@ -1710,10 +1711,11 @@ def build_action_evaluator_decision_audit(
         base_key = _action_decision_base_identity_key(context_match, pid, rnd, player_sequence)
         if base_key is not None:
             reconciliation_db.execute(
-                "INSERT INTO context_base_identity(base_key, engine_match_id, decision_sequence) VALUES (?, ?, ?)",
+                "INSERT INTO context_base_identity(base_key, engine_match_id, decision_sequence, engine_instance_id) VALUES (?, ?, ?, ?)",
                 (encode_base_identity_key(base_key),
                  str(context_engine_match) if context_engine_match is not None else None,
-                 str(context.get("decision_sequence")) if context.get("decision_sequence") is not None else None),
+                 str(context.get("decision_sequence")) if context.get("decision_sequence") is not None else None,
+                 str(context.get("engine_instance_id")) if context.get("engine_instance_id") is not None else None),
             )
         key = _action_decision_identity_key(
             context_match, pid, rnd, player_sequence,
@@ -1730,17 +1732,18 @@ def build_action_evaluator_decision_audit(
 
     def classify_counterpart_identity(
         table: str, base_key: tuple | None, engine_match_id: Any, decision_sequence: Any,
+        engine_instance_id: Any = None,
     ) -> str:
         if base_key is None:
             return "base_identity_unavailable"
         rows = reconciliation_db.execute(
-            f"SELECT engine_match_id, decision_sequence FROM {table} WHERE base_key=?",
+            f"SELECT engine_match_id, decision_sequence, engine_instance_id FROM {table} WHERE base_key=?",
             (encode_base_identity_key(base_key),),
         ).fetchall()
         if not rows:
             return "no_counterpart_for_player_sequence"
         reasons = []
-        for counterpart_engine, counterpart_sequence in rows:
+        for counterpart_engine, counterpart_sequence, counterpart_instance in rows:
             if (
                 engine_match_id is None or decision_sequence is None
                 or counterpart_engine is None or counterpart_sequence is None
@@ -1752,6 +1755,8 @@ def build_action_evaluator_decision_audit(
                 mismatches.append("engine_episode")
             if str(decision_sequence) != str(counterpart_sequence):
                 mismatches.append("decision_sequence")
+            if engine_instance_id is not None and counterpart_instance is not None and str(engine_instance_id) != str(counterpart_instance):
+                mismatches.append("engine_instance")
             reasons.append(
                 "_and_".join(mismatches) + "_mismatch" if mismatches
                 else "exact_identity_not_indexed"
@@ -1941,7 +1946,7 @@ def build_action_evaluator_decision_audit(
             base_key = _action_decision_base_identity_key(context_match, pid, rnd, player_sequence)
             missing_action_reason = classify_counterpart_identity(
                 "action_base_identity", base_key, context_engine_match_id,
-                context.get("decision_sequence"),
+                context.get("decision_sequence"), context.get("engine_instance_id"),
             )
             inference_without_action_reason_counts[missing_action_reason] += 1
             if len(inference_without_action_samples) < 100:
@@ -2142,7 +2147,7 @@ def build_action_evaluator_decision_audit(
             missing_context_reason = classify_counterpart_identity(
                 "context_base_identity", base_key,
                 (event.get("engine_match_id") if event.get("engine_match_id") is not None else event.get("episode_id")),
-                event.get("decision_sequence"),
+                event.get("decision_sequence"), event.get("engine_instance_id"),
             )
             action_without_context_reason_counts[missing_context_reason] += 1
             if len(action_without_context_samples) < 100:
