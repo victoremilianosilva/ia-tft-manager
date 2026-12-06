@@ -480,3 +480,47 @@ def test_new_shadow_snapshot_does_not_fabricate_legacy_strategy_fields():
     assert projected["composition_strength"] is None
     assert projected["strategy_confidence"] is None
     assert projected["shadow_composition"] == canonical_shadow
+
+
+def test_force_flush_rewrites_only_dirty_player_logs(tmp_path):
+    from unittest.mock import patch
+
+    catalog = tmp_path / "units.json"
+    catalog.write_text("[]", encoding="utf-8")
+    writer = PlayerJsonLogWriter(
+        tmp_path / "match-dirty-flush",
+        match_id="match-dirty-flush",
+        checkpoint_sha256="abc123",
+        seed=42,
+        deterministic=True,
+        catalog_path=catalog,
+        initial_snapshot=_snapshot(),
+    )
+
+    try:
+        # Simulate one player's new event while the other seven persisted
+        # documents remain unchanged.
+        writer.documents[0]["entries"].append({
+            "sequence_id": 2,
+            "step": 1,
+            "text": "new player event",
+        })
+        writer._dirty.add(0)
+
+        with patch("viewer.player_logs.write_partitioned_text") as write_text, patch(
+            "viewer.player_logs.write_partitioned_json_document"
+        ) as write_json:
+            writer.flush(force=True)
+
+            assert write_text.call_count == 1
+            assert write_json.call_count == 1
+            assert write_text.call_args.args[0] == writer.paths[0]
+            assert write_json.call_args.args[0] == writer.json_paths[0]
+
+            # A forced flush with no pending changes is a no-op. In particular,
+            # it must not reserialize the other seven players' full histories.
+            writer.flush(force=True)
+            assert write_text.call_count == 1
+            assert write_json.call_count == 1
+    finally:
+        writer.close()
