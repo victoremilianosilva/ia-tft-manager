@@ -26,7 +26,7 @@ _REWARD_CONTRACT_PAYLOAD = {
                 "contract_id": "tft.ppo.economic-contextual",
                 "contract_version": 1,
                 "source": "native_economy_engine_and_actionable_shop_state",
-                "components": ["realized_interest_threshold_delta", "productive_xp_level_progress", "actionable_shop_opportunity_delta"],
+                "components": ["next_resolution_interest_potential_delta", "productive_xp_level_progress", "actionable_shop_opportunity_delta"],
                 "formula": {
                     "interest": "clamp(0.01*(interest_after-interest_before), -0.025, 0.025); applied to buy/sell, useful rerolls, or capacity-pressured XP",
                     "xp": "0.015*tanh((level_progress_after-level_progress_before)*capacity_pressure*stabilization_pressure*stage_factor)",
