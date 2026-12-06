@@ -1602,6 +1602,9 @@ def build_action_evaluator_decision_audit(
     action_coverage_by_player: Counter[str] = Counter()
     action_coverage_by_round: Counter[str] = Counter()
     action_coverage_by_source: Counter[str] = Counter()
+    action_coverage_by_player_sequence: Counter[str] = Counter()
+    context_coverage_by_player_sequence: Counter[str] = Counter()
+    matched_coverage_by_player_sequence: Counter[str] = Counter()
     context_coverage_by_player: Counter[str] = Counter()
     context_coverage_by_round: Counter[str] = Counter()
     matched_coverage_by_player: Counter[str] = Counter()
@@ -1626,6 +1629,8 @@ def build_action_evaluator_decision_audit(
             action_coverage_by_player[str(pid)] += 1
         if rnd is not None:
             action_coverage_by_round[str(rnd)] += 1
+        if pid is not None and type(player_sequence) is int:
+            action_coverage_by_player_sequence[f"{pid}:{player_sequence}"] += 1
         legal_source = event.get("legal_action_audit")
         legal_source = legal_source if isinstance(legal_source, dict) else {}
         action_coverage_by_source[str(legal_source.get("action_source") or "unavailable")] += 1
@@ -1835,6 +1840,8 @@ def build_action_evaluator_decision_audit(
             context_coverage_by_player[str(pid)] += 1
         if rnd is not None:
             context_coverage_by_round[str(rnd)] += 1
+        if pid is not None and type(player_sequence) is int:
+            context_coverage_by_player_sequence[f"{pid}:{player_sequence}"] += 1
         context_engine_match_id = (
             context.get("engine_match_id")
             if context.get("engine_match_id") is not None else context.get("episode_id")
@@ -1982,6 +1989,7 @@ def build_action_evaluator_decision_audit(
                 action_match_status = "matched"
                 matched_action_count += 1
                 matched_coverage_by_player[str(pid)] += 1
+                matched_coverage_by_player_sequence[f"{pid}:{player_sequence}"] += 1
                 reconciliation["matched_context_action"] += 1
             else:
                 identity_mismatch_total += 1
@@ -2207,6 +2215,20 @@ def build_action_evaluator_decision_audit(
                 reconciliation["action_without_context_source_unknown"] += 1
     reconciliation["action_without_context"] = action_without_context_count
     reconciliation_db.close()
+    player_sequence_keys = sorted(
+        set(action_coverage_by_player_sequence)
+        | set(context_coverage_by_player_sequence)
+        | set(matched_coverage_by_player_sequence)
+    )
+    player_sequence_coverage = {
+        key: {
+            "contexts": context_coverage_by_player_sequence.get(key, 0),
+            "actions": action_coverage_by_player_sequence.get(key, 0),
+            "matched": matched_coverage_by_player_sequence.get(key, 0),
+        }
+        for key in player_sequence_keys
+    }
+
     context_stream_integrity = {}
     context_manifest_path = getattr(decision_context_records, "manifest_path", None)
     if context_manifest_path is not None:
@@ -2266,6 +2288,7 @@ def build_action_evaluator_decision_audit(
             "contexts_by_player": dict(context_coverage_by_player),
             "contexts_by_round": dict(context_coverage_by_round),
             "matched_by_player": dict(matched_coverage_by_player),
+            "by_player_sequence": player_sequence_coverage,
             "identity_scope_counts": dict(identity_scope_counts),
         },
         "recommendation_output_leak_count": recommendation_output_leak_count,
