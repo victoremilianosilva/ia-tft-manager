@@ -24,6 +24,8 @@ def _economic_reward_components(
     action_type: int,
     interest_before: int,
     interest_after: int,
+    gold_before: int,
+    gold_after: int,
     xp_progress_before: float,
     xp_progress_after: float,
     shop_opportunity_before: float,
@@ -41,7 +43,8 @@ def _economic_reward_components(
 ) -> dict[str, float]:
     if (
         action_type not in (0, 1, 2, 5)
-        or interest_before < 0 or interest_after < 0 or stage < 1
+        or interest_before < 0 or interest_after < 0
+        or gold_before < 0 or gold_after < 0 or stage < 1
         or not all(math.isfinite(value) for value in (
             xp_progress_before, xp_progress_after,
             shop_opportunity_before, shop_opportunity_after,
@@ -58,6 +61,14 @@ def _economic_reward_components(
         or not 1.0 <= health_pressure <= 1.5
     ):
         raise ValueError("Economic reward evidence is outside its contract bounds.")
+
+    expected_interest_before = min(gold_before // 10, 5)
+    expected_interest_after = min(gold_after // 10, 5)
+    if (
+        interest_before != expected_interest_before
+        or interest_after != expected_interest_after
+    ):
+        raise ValueError("Economic interest evidence diverges from native gold balances.")
 
     expected_capacity_pressure = (
         1.0
@@ -367,6 +378,8 @@ class RewardAuditLedger:
                         "action_type": int(action_event.get("action_type", -1)),
                         "interest_before": int(action_event.get("economic_interest_before", -1)),
                         "interest_after": int(action_event.get("economic_interest_after", -1)),
+                        "gold_before": int(action_event.get("gold_before", -1)),
+                        "gold_after": int(action_event.get("gold_after", -1)),
                         "xp_progress_before": float(action_event.get("economic_xp_progress_before", float("nan"))),
                         "xp_progress_after": float(action_event.get("economic_xp_progress_after", float("nan"))),
                         "shop_opportunity_before": float(action_event.get("economic_shop_opportunity_before", float("nan"))),
