@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <string>
 
 namespace {
@@ -37,6 +38,25 @@ int main() {
                   "item crafting audit annotation");
     require_close(item_crafting_bonus(0.0), 0.0,
                   "non-positive crafting annotation");
+
+    require_close(board_quality_shadow_reward(0.2, 0.8, 0, 1),
+                  0.10 * std::tanh(0.6 * 0.90),
+                  "board quality improvement shadow reward");
+    require_close(board_quality_shadow_reward(0.8, 0.2, 0, 1),
+                  -0.10 * std::tanh(0.6 * 0.90),
+                  "board quality regression shadow reward");
+    require_close(board_quality_shadow_reward(0.5, 0.5, 0, 3),
+                  0.0, "neutral board quality transition");
+    require_close(board_quality_shadow_reward(0.2, 0.8, 20, 1),
+                  0.5 * board_quality_shadow_reward(0.2, 0.8, 0, 1),
+                  "board quality reward accounts for action cost");
+    require_close(board_quality_shadow_reward(0.2, 0.8, 0, 100),
+                  0.10, "board quality reward is bounded");
+    require_close(board_quality_shadow_reward(
+                      std::numeric_limits<double>::quiet_NaN(), 0.8, 0, 1),
+                  0.0, "invalid board quality evidence is neutral");
+    require_close(board_quality_shadow_reward(0.2, 0.8, -1, 1),
+                  0.0, "invalid action cost is neutral");
 
     std::cout << "[OK] Native reward helpers\n";
     return EXIT_SUCCESS;
