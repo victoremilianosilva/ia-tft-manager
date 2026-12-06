@@ -1391,6 +1391,7 @@ def reconcile_integrated_evaluator_comparisons(index: dict, evaluator_audit: dic
     records = evaluator_audit.get("records") or ()
     identity_counts: Counter[tuple] = Counter()
     missing_identity_count = 0
+    legacy_identity_count = 0
     def identity_of(record: dict) -> tuple | None:
         engine_match_id = record.get("engine_match_id")
         if engine_match_id is None:
@@ -1408,14 +1409,12 @@ def reconcile_integrated_evaluator_comparisons(index: dict, evaluator_audit: dic
             missing_identity_count += 1
         else:
             identity_counts[identity] += 1
+            if identity[0] == "legacy-v1":
+                legacy_identity_count += 1
     duplicate_identity_count = sum(1 for count in identity_counts.values() if count > 1)
     unique_identity_count = sum(
         1 for identity, count in identity_counts.items()
         if identity[0] == "native-v2" and count == 1
-    )
-    legacy_identity_count = sum(
-        1 for record in records if isinstance(record, dict)
-        and (identity_of(record) or (None,))[0] == "legacy-v1"
     )
     exact_action_match_count = 0
     evaluator_available_exact_count = 0
