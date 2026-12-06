@@ -4611,8 +4611,13 @@ def _run_main() -> int:
 
     resource_monitor.finish(markdown_stage, records_processed=len(markdown_documents))
 
-    report["resource_metrics"] = resource_monitor.to_dict()
+    markdown_persistence_stage = resource_monitor.start("markdown_persistence")
     written_reports = finalize_markdown_documents(markdown_dir, markdown_documents)
+    resource_monitor.finish(
+        markdown_persistence_stage,
+        records_processed=len(written_reports),
+    )
+    report["resource_metrics"] = resource_monitor.to_dict()
 
     exit_code = int(
         args.strict and any(
@@ -4640,9 +4645,12 @@ def _run_main() -> int:
     # The report is the final publication step. If any earlier stage fails,
     # main() leaves the incomplete stub in place instead of rewriting a huge
     # previous report in memory.
+    publication_stage = resource_monitor.start("report_publication")
     _write_json_report(json_path, dict(report))
+    resource_monitor.finish(publication_stage, records_processed=1)
 
     # Release temporary stores only after every output has been persisted.
+    cleanup_stage = resource_monitor.start("temporary_store_cleanup")
     report["decision_timeline"].close()
     report["round_outcome_timeline"].close()
     report["issues"].close()
@@ -4684,6 +4692,7 @@ def _run_main() -> int:
                 audit_records.close()
             except Exception:
                 pass
+    resource_monitor.finish(cleanup_stage, records_processed=1)
     return exit_code
 
 
