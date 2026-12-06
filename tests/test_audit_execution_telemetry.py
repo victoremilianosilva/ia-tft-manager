@@ -87,3 +87,34 @@ def test_checkpoint_fingerprints_are_cached_and_invalidated_when_file_changes(tm
     assert file_metrics["cache_hits"] == 1
     assert file_metrics["bytes_hashed"] == changed_stats["bytes_hashed"]
     assert file_metrics["hash_duration_seconds"] >= 0
+
+
+def test_player_log_audit_records_per_file_batch_profile(tmp_path):
+    from unittest.mock import patch
+
+    from scripts.audit_viewer_match import audit_session_inputs
+
+    player_log = tmp_path / "player_1_log.tft"
+    player_log.write_text("legacy player timeline", encoding="utf-8")
+    report = {"entries_read": 0}
+
+    def fake_audit_text(_path, current_report, max_actions=None):
+        current_report["entries_read"] += 3
+
+    with patch("scripts.audit_viewer_match.audit_text", side_effect=fake_audit_text):
+        audit_session_inputs([player_log], [], report, loop_window=4, comp_window=8)
+
+    assert report["player_log_profile"] == [
+        {
+            "batch_index": 1,
+            "player_key": "1",
+            "input_files": ["player_1_log.tft"],
+            "input_bytes": player_log.stat().st_size,
+            "records_processed": 3,
+            "duration_seconds": report["player_log_profile"][0]["duration_seconds"],
+            "records_per_second": report["player_log_profile"][0]["records_per_second"],
+        }
+    ]
+    profile = report["player_log_profile"][0]
+    assert profile["duration_seconds"] >= 0
+    assert profile["records_per_second"] is None or profile["records_per_second"] > 0
