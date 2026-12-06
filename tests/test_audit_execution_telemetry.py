@@ -82,3 +82,8 @@ def test_checkpoint_fingerprints_are_cached_and_invalidated_when_file_changes(tm
         first[0]["size_bytes"] + changed[0]["size_bytes"]
     )
     assert changed_stats["cached_file_count"] == 1
+    file_metrics = changed_stats["files"][str(source.resolve())]
+    assert file_metrics["cache_misses"] == 2
+    assert file_metrics["cache_hits"] == 1
+    assert file_metrics["bytes_hashed"] == changed_stats["bytes_hashed"]
+    assert file_metrics["hash_duration_seconds"] >= 0
