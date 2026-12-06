@@ -109,7 +109,7 @@ def test_reward_audit_records_action_trace_and_authoritative_delayed_outcomes():
 
     record = _build(ledger, values)
 
-    assert record["contract_id"] == "tft.ppo.reward-audit.v1"
+    assert record["contract_id"] == "tft.ppo.reward-audit.v2"
     assert record["temporal_credit_owner"] == "per_player_gae"
     assert record["source_decision_sequence"] == 9
     first = record["player_rewards"][0]
@@ -238,3 +238,48 @@ def test_reward_audit_deduplicates_native_action_events():
 
     with pytest.raises(RuntimeError, match="ActionOutcomeEvent repetido"):
         _build(ledger, repeated)
+
+
+def test_reward_audit_records_board_quality_shadow_without_changing_ppo_reward():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    values = _inputs()
+    event = values["action_outcome_events"][0]
+    event.update({
+        "board_quality_contract_id": "tft.ppo.board-quality-shadow",
+        "board_quality_contract_version": 1,
+        "board_quality_evidence_available": True,
+        "board_quality_score_before": 0.2,
+        "board_quality_score_after": 0.8,
+        "board_quality_action_cost": 0,
+        "board_quality_stage": 1,
+    })
+    event["board_quality_shadow_reward"] = 0.10 * np.tanh(0.6 * 0.90)
+
+    record = _build(ledger, values)
+    shadow = record["player_rewards"][0]["board_quality_shadow"]
+    assert shadow["contract_id"] == "tft.ppo.board-quality-shadow"
+    assert shadow["evaluator_independent"] is True
+    assert shadow["ppo_reward_applied"] is False
+    assert shadow["score_delta"] == pytest.approx(0.6)
+    assert shadow["shadow_reward"] == pytest.approx(event["board_quality_shadow_reward"])
+    assert record["player_rewards"][0]["action_decision"]["reward"] == 0.0
+    assert record["player_rewards"][0]["components"]["total"] == 0.0
+
+
+def test_reward_audit_rejects_tampered_board_quality_shadow():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    values = _inputs()
+    values["action_outcome_events"][0].update({
+        "board_quality_contract_id": "tft.ppo.board-quality-shadow",
+        "board_quality_contract_version": 1,
+        "board_quality_evidence_available": True,
+        "board_quality_score_before": 0.2,
+        "board_quality_score_after": 0.8,
+        "board_quality_shadow_reward": 0.09,
+        "board_quality_action_cost": 0,
+        "board_quality_stage": 1,
+    })
+    with pytest.raises(RuntimeError, match="fórmula versionada"):
+        _build(ledger, values)
