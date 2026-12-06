@@ -146,8 +146,8 @@ def test_trace_does_not_match_composition_by_round_or_nearby_sequence():
 
 def test_trace_marks_ambiguous_later_outcomes_instead_of_guessing():
     outcomes = [
-        {"match_id": "session-a", "player": "Jogador 1", "round": 3, "step": 12, "placement": 2},
-        {"match_id": "session-a", "player": "Jogador 1", "round": 3, "step": 12, "placement": 3},
+        {"match_id": "session-a", "engine_match_id": 42, "player": "Jogador 1", "round": 3, "step": 12, "placement": 2},
+        {"match_id": "session-a", "engine_match_id": 42, "player": "Jogador 1", "round": 3, "step": 12, "placement": 3},
     ]
     audit = build_end_to_end_decision_trace(
         {"records": [_evaluator_record()]}, [_action()], [], outcomes,
