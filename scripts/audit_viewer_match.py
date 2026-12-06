@@ -2358,6 +2358,7 @@ def markdown_report(report: dict) -> str:
                 f"numeric {numeric.get('shape', 'não registrado')} | champion_ids {champions.get('shape', 'não registrado')} | "
                 f"trait_ids {traits.get('shape', 'não registrado')}",
                 f"- Entrada do semantic encoder: {encoder.get('semantic_encoder_input_dim', 'não registrada')} | "
+                f"Dimensões verificadas: {metadata.get('policy_input_dimensions_verified', False)} | "
                 f"Origem da validação: {metadata.get('policy_input_dimensions_source', 'não registrada')}",
             ]
         else:
