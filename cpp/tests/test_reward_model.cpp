@@ -53,7 +53,7 @@ int main() {
                       std::numeric_limits<double>::quiet_NaN(), 0.0, 0.0),
                   0.0, "invalid board quality potential is neutral");
 
-    require_close(RewardManager::calculate_RewardManager::calculate_board_quality_shadow_reward(0.2, 0.8, 0, 1),
+    require_close(RewardManager::calculate_board_quality_shadow_reward(0.2, 0.8, 0, 1),
                   0.10 * std::tanh(0.6 * 0.90),
                   "board quality improvement shadow reward");
     require_close(RewardManager::calculate_board_quality_shadow_reward(0.8, 0.2, 0, 1),
