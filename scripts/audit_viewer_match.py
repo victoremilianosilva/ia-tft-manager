@@ -3246,6 +3246,7 @@ class _ReplayableEvaluatorContextRecords:
     def __init__(self, manifest_path: Path):
         self.manifest_path = manifest_path
         self._count: int | None = None
+        self._verified = False
 
     def __bool__(self) -> bool:
         return self.manifest_path.is_file()
@@ -3254,13 +3255,14 @@ class _ReplayableEvaluatorContextRecords:
         from viewer.partitioned_artifacts import iter_partitioned_jsonl
 
         count = 0
-        for record in iter_partitioned_jsonl(self.manifest_path, verify=False):
+        for record in iter_partitioned_jsonl(self.manifest_path, verify=not self._verified):
             if (
                 isinstance(record, dict)
                 and record.get("record_type") == "policy_decision_context"
             ):
                 count += 1
                 yield record
+        self._verified = True
         self._count = count
 
     def __len__(self) -> int:
