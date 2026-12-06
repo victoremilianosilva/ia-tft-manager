@@ -2327,6 +2327,12 @@ def _resolve_policy_input_dimensions_from_checkpoint(metadata: dict) -> dict:
         return {}
     checkpoint_path = Path(str(metadata.get("checkpoint_path") or "")).expanduser()
     expected_sha = metadata.get("checkpoint_sha256")
+    if not checkpoint_path.is_file() and checkpoint_path.name:
+        # A cloned repository may move while the session keeps the old absolute path.
+        # Resolve only by basename here; the exact SHA-256 below remains mandatory.
+        local_candidate = REPO_ROOT / checkpoint_path.name
+        if local_candidate.is_file():
+            checkpoint_path = local_candidate
     if not checkpoint_path.is_file() or not isinstance(expected_sha, str) or len(expected_sha) != 64:
         return {"policy_input_dimensions_error": "checkpoint_path_or_sha256_unavailable"}
 
