@@ -290,6 +290,8 @@ struct TFTEngine::Impl {
         double economic_shop_opportunity_after{0.0};
         double economic_capacity_pressure{0.0};
         double economic_hp_before{100.0};
+        std::int32_t economic_win_streak_before{0};
+        std::int32_t economic_loss_streak_before{0};
         double economic_health_pressure{1.0};
         std::uint32_t economic_stage{0};
         std::vector<std::string> affected_unit_uuids;
@@ -5647,11 +5649,17 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             ? lobby.economic_capacity_pressure(player_id, old_board_count) : 0.0;
         const double economic_hp_before =
             std::clamp(static_cast<double>(this->info.hp), 0.0, 100.0);
-        // Stabilization urgency combines low HP with weak native board quality.
-        // Board quality is a context multiplier only; its reward is not duplicated.
+        const std::int32_t economic_win_streak_before = economy.win_streak;
+        const std::int32_t economic_loss_streak_before = economy.loss_streak;
+        // Stabilization urgency combines HP, weak native board quality and
+        // loss-streak pressure. A win streak offsets urgency slightly; neither
+        // streak is itself rewarded or treated as an action consequence.
+        const double streak_pressure =
+            0.02 * static_cast<double>(std::clamp(economic_loss_streak_before, 0, 5)) -
+            0.01 * static_cast<double>(std::clamp(economic_win_streak_before, 0, 5));
         const double economic_health_pressure = std::clamp(
             1.0 + (100.0 - economic_hp_before) / 200.0 +
-                std::max(0.0, -board_quality_before) * 0.10,
+                std::max(0.0, -board_quality_before) * 0.10 + streak_pressure,
             1.0, 1.5);
 
         if (type == 0) {
@@ -6170,6 +6178,8 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             economic_shop_opportunity_after,
             economic_capacity_pressure,
             economic_hp_before,
+            economic_win_streak_before,
+            economic_loss_streak_before,
             economic_health_pressure,
             lobby.stage,
             std::move(affected_unit_uuids),
@@ -6608,6 +6618,8 @@ StepResult TFTEngine::step(
             outcome.economic_shop_opportunity_after = transition.economic_shop_opportunity_after;
             outcome.economic_capacity_pressure = transition.economic_capacity_pressure;
             outcome.economic_hp_before = transition.economic_hp_before;
+            outcome.economic_win_streak_before = transition.economic_win_streak_before;
+            outcome.economic_loss_streak_before = transition.economic_loss_streak_before;
             outcome.economic_health_pressure = transition.economic_health_pressure;
             outcome.economic_stage = transition.economic_stage;
         }
