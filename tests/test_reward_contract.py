@@ -25,6 +25,11 @@ def test_reward_checkpoint_contract_rejects_unknown_version_or_hash():
         validate_reward_checkpoint_contract(changed)
 
     changed = copy.deepcopy(contract)
+    changed["version"] = 2
+    with pytest.raises(ValueError, match="reward_contract incompatível"):
+        validate_reward_checkpoint_contract(changed)
+
+    changed = copy.deepcopy(contract)
     changed["sha256"] = "0" * 64
     with pytest.raises(ValueError, match="reward_contract incompatível"):
         validate_reward_checkpoint_contract(changed)
