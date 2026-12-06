@@ -2189,16 +2189,26 @@ def build_action_evaluator_decision_audit(
     if context_manifest_path is not None:
         try:
             context_manifest = json.loads(Path(context_manifest_path).read_text(encoding="utf-8"))
+            computed_player_sequences = getattr(decision_context_records, "sequence_validation", None)
+            computed_global_sequences = getattr(decision_context_records, "global_sequence_validation", None)
             context_stream_integrity = {
                 "manifest_record_count": context_manifest.get("record_count"),
                 "part_count": len(context_manifest.get("parts") or []),
-                "sequence_validation_version": context_manifest.get("sequence_validation_version", 1),
+                "manifest_sequence_validation_version": context_manifest.get("sequence_validation_version", 1),
                 "sequence_validation_status": (
-                    "verified_v2" if int(context_manifest.get("sequence_validation_version", 1) or 1) >= 2
+                    "computed_from_verified_stream_v2"
+                    if computed_player_sequences is not None and computed_global_sequences is not None
+                    else "manifest_v2" if int(context_manifest.get("sequence_validation_version", 1) or 1) >= 2
                     else "legacy_v1_manifest"
                 ),
-                "sequence_validation": context_manifest.get("sequence_validation") or {},
-                "global_sequence_validation": context_manifest.get("global_sequence_validation") or {},
+                "sequence_validation": (
+                    computed_player_sequences if computed_player_sequences is not None
+                    else context_manifest.get("sequence_validation") or {}
+                ),
+                "global_sequence_validation": (
+                    computed_global_sequences if computed_global_sequences is not None
+                    else context_manifest.get("global_sequence_validation") or {}
+                ),
             }
         except (OSError, ValueError, TypeError):
             context_stream_integrity = {"manifest_metadata_status": "unavailable"}
