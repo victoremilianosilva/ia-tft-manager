@@ -28,6 +28,7 @@ def _inputs(*, action=None, combat=None, placement=None, combat_sequence=4,
             "engine_instance_id": "engine-test",
             "episode_id": episode_id,
             "player_id": player_id,
+            "action_type": 6,
             "source_player_decision_sequence": source_sequence,
             "outcome_player_decision_sequence": decision_sequence,
             "requested_action": [6, 0, 0, 0, 0, 0],
@@ -109,7 +110,7 @@ def test_reward_audit_records_action_trace_and_authoritative_delayed_outcomes():
 
     record = _build(ledger, values)
 
-    assert record["contract_id"] == "tft.ppo.reward-audit.v3"
+    assert record["contract_id"] == "tft.ppo.reward-audit.v4"
     assert record["temporal_credit_owner"] == "per_player_gae"
     assert record["source_decision_sequence"] == 9
     first = record["player_rewards"][0]
@@ -134,6 +135,186 @@ def test_reward_audit_rejects_action_reward_without_native_provenance():
     values = _inputs(action=[0.1, 0, 0, 0, 0, 0, 0, 0])
 
     with pytest.raises(RuntimeError, match="Action reward sem componente nativo validado"):
+        _build(ledger, values)
+
+
+
+def _attach_economic_reward(values, *, action_type=1,
+                            interest_before=5, interest_after=4,
+                            xp_progress_before=0.0, xp_progress_after=0.0,
+                            xp_before=0, xp_after=0, level_before=2, level_after=2,
+                            xp_to_next_before=2, xp_to_next_after=2,
+                            shop_before=0.25, shop_after=0.75,
+                            capacity_pressure=0.0,
+                            board_count_before=0, board_level_before=2,
+                            bench_reserve_available=False,
+                            hp_before=50.0, board_quality_before=0.0,
+                            win_streak=0, loss_streak=0,
+                            health_pressure=1.25, stage=3, total=None):
+    event = values["action_outcome_events"][0]
+    action = [action_type, 0, 0, 0, 0, 0]
+    values["action_traces"][0]["requested_action"] = action
+    values["action_traces"][0]["effective_action"] = action
+    event["requested_action"] = action
+    event["normalized_action"] = action
+    event["effective_action"] = action
+    event["action_type"] = action_type
+    event["gold_before"] = interest_before * 10
+    event["gold_after"] = interest_after * 10
+    event.update({
+        "economic_reward_contract_id": "tft.ppo.economic-contextual",
+        "economic_reward_contract_version": 1,
+        "economic_reward_evidence_available": True,
+        "economic_interest_before": interest_before,
+        "economic_interest_after": interest_after,
+        "economic_xp_progress_before": xp_progress_before,
+        "economic_xp_progress_after": xp_progress_after,
+        "xp_before": xp_before,
+        "xp_after": xp_after,
+        "level_before": level_before,
+        "level_after": level_after,
+        "economic_xp_to_next_before": xp_to_next_before,
+        "economic_xp_to_next_after": xp_to_next_after,
+        "economic_shop_opportunity_before": shop_before,
+        "economic_shop_opportunity_after": shop_after,
+        "economic_capacity_pressure": capacity_pressure,
+        "economic_board_count_before": board_count_before,
+        "economic_level_before": board_level_before,
+        "economic_bench_reserve_available": bench_reserve_available,
+        "economic_hp_before": hp_before,
+        "board_quality_score_before": board_quality_before,
+        "economic_win_streak_before": win_streak,
+        "economic_loss_streak_before": loss_streak,
+        "economic_health_pressure": health_pressure,
+        "economic_stage": stage,
+    })
+    stage_factor = min(1.20, max(0.90, 0.90 + 0.04 * (stage - 1)))
+    interest_context = (
+        action_type in (0, 5)
+        or (action_type == 1 and (shop_before > 0.0 or shop_after > 0.0))
+        or (action_type == 2 and capacity_pressure > 0.0)
+    )
+    interest = min(0.025, max(-0.025, 0.01 * (interest_after - interest_before))) if interest_context else 0.0
+    xp = (
+        0.015 * np.tanh((xp_progress_after - xp_progress_before)
+                        * capacity_pressure * health_pressure * stage_factor)
+        if action_type == 2 and capacity_pressure > 0.0 else 0.0
+    )
+    shop = (
+        0.02 * np.tanh((shop_after - shop_before) * health_pressure * stage_factor)
+        if action_type == 1 and (shop_before > 0.0 or shop_after > 0.0) else 0.0
+    )
+    computed = float(interest + xp + shop)
+    if total is not None:
+        computed = total
+    event["economic_interest_reward"] = float(interest)
+    event["economic_xp_reward"] = float(xp)
+    event["economic_shop_opportunity_reward"] = float(shop)
+    event["economic_reward"] = float(computed)
+    values["action_rewards"][0] = computed
+    values["rewards"] = (
+        values["action_rewards"] + values["combat_rewards"] + values["placement_rewards"]
+    )
+
+
+def test_reward_audit_validates_contextual_economic_reward_and_composite_action_carrier():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    values = _inputs()
+    _attach_economic_reward(values)
+
+    record = _build(ledger, values)
+    economic = record["player_rewards"][0]["economic_contextual_reward"]
+    assert economic["contract_id"] == "tft.ppo.economic-contextual"
+    assert economic["ppo_reward_applied"] is True
+    assert economic["interest"] == pytest.approx(-0.01)
+    assert economic["shop_opportunity"] > 0.0
+    assert economic["total"] == pytest.approx(values["action_rewards"][0])
+
+
+
+def test_reward_audit_validates_productive_xp_investment_with_capacity_pressure():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    values = _inputs()
+    _attach_economic_reward(
+        values, action_type=2, interest_before=2, interest_after=2,
+        xp_progress_before=0.8, xp_progress_after=1.2,
+        xp_before=4, xp_after=1, level_before=2, level_after=3,
+        xp_to_next_before=5, xp_to_next_after=5,
+        shop_before=0.0, shop_after=0.0,
+        capacity_pressure=1.0, board_count_before=2, board_level_before=2,
+        bench_reserve_available=True,
+    )
+
+    record = _build(ledger, values)
+    economic = record["player_rewards"][0]["economic_contextual_reward"]
+    assert economic["capacity_pressure"] == 1.0
+    assert economic["xp"] > 0.0
+    assert economic["total"] == pytest.approx(values["action_rewards"][0])
+
+
+def test_reward_audit_keeps_reroll_without_useful_candidates_neutral():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    values = _inputs()
+    _attach_economic_reward(
+        values, interest_before=5, interest_after=4,
+        shop_before=0.0, shop_after=0.0,
+    )
+
+    record = _build(ledger, values)
+    economic = record["player_rewards"][0]["economic_contextual_reward"]
+    assert economic["interest"] == 0.0
+    assert economic["shop_opportunity"] == 0.0
+    assert economic["total"] == 0.0
+    assert values["action_rewards"][0] == 0.0
+
+
+
+def test_reward_audit_validates_urgent_stabilization_from_hp_and_board_strength():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    values = _inputs()
+    _attach_economic_reward(
+        values, hp_before=25.0, board_quality_before=-1.0,
+        health_pressure=1.475,
+    )
+
+    record = _build(ledger, values)
+    economic = record["player_rewards"][0]["economic_contextual_reward"]
+    assert economic["hp_before"] == 25.0
+    assert economic["board_quality_score_before"] == -1.0
+    assert economic["health_pressure"] == pytest.approx(1.475)
+
+
+
+def test_reward_audit_uses_loss_streak_as_stabilization_context_not_reward():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    values = _inputs()
+    _attach_economic_reward(
+        values, hp_before=50.0, board_quality_before=0.0,
+        loss_streak=2, health_pressure=1.29,
+    )
+
+    record = _build(ledger, values)
+    economic = record["player_rewards"][0]["economic_contextual_reward"]
+    assert economic["loss_streak_before"] == 2
+    assert economic["health_pressure"] == pytest.approx(1.29)
+    assert economic["total"] == pytest.approx(values["action_rewards"][0])
+
+
+def test_reward_audit_rejects_tampered_economic_reward_component():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    values = _inputs()
+    _attach_economic_reward(values)
+    values["action_outcome_events"][0]["economic_reward"] += 0.01
+    values["action_rewards"][0] += 0.01
+    values["rewards"][0] += 0.01
+
+    with pytest.raises(RuntimeError, match="Economic reward diverge"):
         _build(ledger, values)
 
 

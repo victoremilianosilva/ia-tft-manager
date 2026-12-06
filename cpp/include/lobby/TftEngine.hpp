@@ -805,8 +805,8 @@ struct ActionExecutionTrace {
     std::string status_reason;
 };
 
-// One factual action result emitted by the native handler. This is an audit
-// event, not a reward/label and never influences PPO targets.
+// One factual action result emitted by the native handler. Its independently
+// versioned evidence validates the board/economy components consumed by PPO.
 struct ActionOutcomeEvent {
     std::string contract_id{"tft.engine.action-outcome-event"};
     std::uint32_t contract_version{1};
@@ -848,8 +848,8 @@ struct ActionOutcomeEvent {
     std::int32_t action_cost{0};
     std::int32_t sale_proceeds{0};
     bool auto_merge{false};
-    // Optional, independently versioned board-quality shadow evidence. This is
-    // diagnostic-only and is not part of the scalar PPO reward under contract v1.
+    // Independently versioned board-quality component evidence. The value is
+    // consumed by the scalar PPO action reward and revalidated by RewardAuditLedger.
     std::string board_quality_contract_id;
     std::uint32_t board_quality_contract_version{0};
     bool board_quality_evidence_available{false};
@@ -858,6 +858,31 @@ struct ActionOutcomeEvent {
     double board_quality_shadow_reward{0.0};
     std::int32_t board_quality_action_cost{0};
     std::uint32_t board_quality_stage{0};
+    // Independently versioned contextual economy evidence consumed by PPO.
+    std::string economic_reward_contract_id;
+    std::uint32_t economic_reward_contract_version{0};
+    bool economic_reward_evidence_available{false};
+    double economic_reward{0.0};
+    double economic_interest_reward{0.0};
+    double economic_xp_reward{0.0};
+    double economic_shop_opportunity_reward{0.0};
+    std::int32_t economic_interest_before{0};
+    std::int32_t economic_interest_after{0};
+    double economic_xp_progress_before{0.0};
+    double economic_xp_progress_after{0.0};
+    std::int32_t economic_xp_to_next_before{0};
+    std::int32_t economic_xp_to_next_after{0};
+    double economic_shop_opportunity_before{0.0};
+    double economic_shop_opportunity_after{0.0};
+    double economic_capacity_pressure{0.0};
+    std::int32_t economic_board_count_before{0};
+    std::int32_t economic_level_before{2};
+    bool economic_bench_reserve_available{false};
+    double economic_hp_before{100.0};
+    std::int32_t economic_win_streak_before{0};
+    std::int32_t economic_loss_streak_before{0};
+    double economic_health_pressure{1.0};
+    std::uint32_t economic_stage{0};
 };
 
 struct StepResult {

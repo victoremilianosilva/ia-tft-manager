@@ -7,8 +7,8 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 
 
-REWARD_AUDIT_CONTRACT_ID = "tft.ppo.reward-audit.v3"
-REWARD_AUDIT_CONTRACT_VERSION = 3
+REWARD_AUDIT_CONTRACT_ID = "tft.ppo.reward-audit.v4"
+REWARD_AUDIT_CONTRACT_VERSION = 4
 BOARD_QUALITY_SHADOW_CONTRACT_ID = "tft.ppo.board-quality-shadow"
 BOARD_QUALITY_SHADOW_CONTRACT_VERSION = 1
 
@@ -20,6 +20,142 @@ def _board_quality_shadow_reward(
     stage_factor = min(1.20, max(0.90, 0.90 + 0.04 * (stage - 1)))
     cost_factor = 1.0 / (1.0 + action_cost / 20.0)
     return min(0.10, max(-0.10, 0.10 * math.tanh(delta * stage_factor) * cost_factor))
+def _economic_reward_components(
+    action_type: int,
+    interest_before: int,
+    interest_after: int,
+    gold_before: int,
+    gold_after: int,
+    xp_progress_before: float,
+    xp_progress_after: float,
+    xp_before: int,
+    xp_after: int,
+    level_before: int,
+    level_after: int,
+    xp_to_next_before: int,
+    xp_to_next_after: int,
+    shop_opportunity_before: float,
+    shop_opportunity_after: float,
+    capacity_pressure: float,
+    board_count_before: int,
+    board_level_before: int,
+    bench_reserve_available: bool,
+    hp_before: float,
+    board_quality_score_before: float,
+    win_streak_before: int,
+    loss_streak_before: int,
+    health_pressure: float,
+    stage: int,
+) -> dict[str, float]:
+    if (
+        action_type not in (0, 1, 2, 5)
+        or interest_before < 0 or interest_after < 0
+        or gold_before < 0 or gold_after < 0 or stage < 1
+        or xp_before < 0 or xp_after < 0
+        or level_before < 2 or level_after < 2
+        or xp_to_next_before < 0 or xp_to_next_after < 0
+        or not all(math.isfinite(value) for value in (
+            xp_progress_before, xp_progress_after,
+            shop_opportunity_before, shop_opportunity_after,
+            capacity_pressure, health_pressure,
+        ))
+        or not 0.0 <= shop_opportunity_before <= 1.0
+        or not 0.0 <= shop_opportunity_after <= 1.0
+        or not 0.0 <= capacity_pressure <= 1.0
+        or board_count_before < 0 or board_level_before < 2
+        or board_level_before != level_before
+        or not isinstance(bench_reserve_available, bool)
+        or not 0.0 <= hp_before <= 100.0
+        or not -1.0 <= board_quality_score_before <= 1.0
+        or win_streak_before < 0 or loss_streak_before < 0
+        or not 1.0 <= health_pressure <= 1.5
+    ):
+        raise ValueError("Economic reward evidence is outside its contract bounds.")
+
+    expected_xp_progress_before = (
+        max(0, level_before - 2)
+        + min(1.0, max(0.0, xp_before / xp_to_next_before))
+        if xp_to_next_before > 0 else max(0, level_before - 2)
+    )
+    expected_xp_progress_after = (
+        max(0, level_after - 2)
+        + min(1.0, max(0.0, xp_after / xp_to_next_after))
+        if xp_to_next_after > 0 else max(0, level_after - 2)
+    )
+    if (
+        abs(xp_progress_before - expected_xp_progress_before) > 1e-6
+        or abs(xp_progress_after - expected_xp_progress_after) > 1e-6
+    ):
+        raise ValueError("Economic XP progress diverges from native level/XP evidence.")
+
+    expected_interest_before = min(gold_before // 10, 5)
+    expected_interest_after = min(gold_after // 10, 5)
+    if (
+        interest_before != expected_interest_before
+        or interest_after != expected_interest_after
+    ):
+        raise ValueError("Economic interest evidence diverges from native gold balances.")
+
+    expected_capacity_pressure = (
+        1.0
+        if action_type == 2
+        and board_count_before >= board_level_before
+        and (bench_reserve_available or shop_opportunity_before > 0.0)
+        else 0.0
+    )
+    if abs(capacity_pressure - expected_capacity_pressure) > 1e-6:
+        raise ValueError("Economic capacity pressure diverges from native board/reserve evidence.")
+
+    streak_pressure = (
+        0.02 * min(loss_streak_before, 5)
+        - 0.01 * min(win_streak_before, 5)
+    )
+    expected_health_pressure = min(
+        1.5,
+        max(1.0, 1.0 + (100.0 - hp_before) / 200.0
+            + max(0.0, -board_quality_score_before) * 0.10
+            + streak_pressure),
+    )
+    if abs(health_pressure - expected_health_pressure) > 1e-6:
+        raise ValueError("Economic stabilization pressure diverges from native HP/board evidence.")
+
+    stage_factor = min(1.20, max(0.90, 0.90 + 0.04 * (stage - 1)))
+    interest_context = (
+        action_type in (0, 5)
+        or (action_type == 1 and (
+            shop_opportunity_before > 0.0 or shop_opportunity_after > 0.0
+        ))
+        or (action_type == 2 and capacity_pressure > 0.0)
+    )
+    interest = (
+        min(0.025, max(-0.025, 0.01 * (interest_after - interest_before)))
+        if interest_context else 0.0
+    )
+    xp = (
+        0.015 * math.tanh(
+            (xp_progress_after - xp_progress_before)
+            * capacity_pressure * health_pressure * stage_factor
+        )
+        if action_type == 2 and capacity_pressure > 0.0 else 0.0
+    )
+    shop = (
+        0.02 * math.tanh(
+            (shop_opportunity_after - shop_opportunity_before)
+            * health_pressure * stage_factor
+        )
+        if action_type == 1 and (
+            shop_opportunity_before > 0.0 or shop_opportunity_after > 0.0
+        ) else 0.0
+    )
+    total = min(0.05, max(-0.05, interest + xp + shop))
+    return {
+        "interest": interest,
+        "xp": xp,
+        "shop_opportunity": shop,
+        "total": total,
+    }
+
+
 _PLAYERS_PER_LOBBY = 8
 
 
@@ -179,6 +315,9 @@ class RewardAuditLedger:
                 or action_event.get("requested_action") != trace.get("requested_action")
                 or action_event.get("effective_action") != trace.get("effective_action")
                 or action_event.get("normalized_action") != action_event.get("requested_action")
+                or not isinstance(action_event.get("effective_action"), Sequence)
+                or len(action_event.get("effective_action", ())) != 6
+                or int(action_event.get("action_type", -1)) != int(action_event["effective_action"][0])
             ):
                 raise RuntimeError(f"ActionOutcomeEvent desalinhado ou incompleto para player_id={player_id}.")
             affected_entities = action_event.get("affected_unit_uuids")
@@ -192,6 +331,7 @@ class RewardAuditLedger:
             if action_event["execution_status"] != expected_execution_status:
                 raise RuntimeError(f"Status de execução inconsistente para player_id={player_id}.")
             board_quality_shadow = None
+            board_quality_value = 0.0
             board_quality_contract = action_event.get("board_quality_contract_id", "")
             if board_quality_contract:
                 if (
@@ -226,10 +366,7 @@ class RewardAuditLedger:
                     raise RuntimeError(
                         f"Board quality shadow diverge da fórmula versionada para player_id={player_id}."
                     )
-                if abs(float(action[player_id]) - shadow_value) > self._tolerance:
-                    raise RuntimeError(
-                        f"Board quality PPO reward diverge da evidência para player_id={player_id}."
-                    )
+                board_quality_value = shadow_value
                 board_quality_shadow = {
                     "contract_id": BOARD_QUALITY_SHADOW_CONTRACT_ID,
                     "contract_version": BOARD_QUALITY_SHADOW_CONTRACT_VERSION,
@@ -248,9 +385,95 @@ class RewardAuditLedger:
                 raise RuntimeError(
                     f"Board quality evidence sem contrato para player_id={player_id}."
                 )
-            if abs(float(action[player_id])) > self._tolerance and board_quality_shadow is None:
+
+            economic_reward_record = None
+            economic_reward_value = 0.0
+            economic_contract = action_event.get("economic_reward_contract_id", "")
+            if economic_contract:
+                if (
+                    economic_contract != "tft.ppo.economic-contextual"
+                    or int(action_event.get("economic_reward_contract_version", 0)) != 1
+                    or action_event.get("economic_reward_evidence_available") is not True
+                    or action_event.get("handler_applied") is not True
+                ):
+                    raise RuntimeError(
+                        f"Economic reward contract inválido para player_id={player_id}."
+                    )
+                try:
+                    evidence = {
+                        "action_type": int(action_event.get("action_type", -1)),
+                        "interest_before": int(action_event.get("economic_interest_before", -1)),
+                        "interest_after": int(action_event.get("economic_interest_after", -1)),
+                        "gold_before": int(action_event.get("gold_before", -1)),
+                        "gold_after": int(action_event.get("gold_after", -1)),
+                        "xp_progress_before": float(action_event.get("economic_xp_progress_before", float("nan"))),
+                        "xp_progress_after": float(action_event.get("economic_xp_progress_after", float("nan"))),
+                        "xp_before": int(action_event.get("xp_before", -1)),
+                        "xp_after": int(action_event.get("xp_after", -1)),
+                        "level_before": int(action_event.get("level_before", -1)),
+                        "level_after": int(action_event.get("level_after", -1)),
+                        "xp_to_next_before": int(action_event.get("economic_xp_to_next_before", -1)),
+                        "xp_to_next_after": int(action_event.get("economic_xp_to_next_after", -1)),
+                        "shop_opportunity_before": float(action_event.get("economic_shop_opportunity_before", float("nan"))),
+                        "shop_opportunity_after": float(action_event.get("economic_shop_opportunity_after", float("nan"))),
+                        "capacity_pressure": float(action_event.get("economic_capacity_pressure", float("nan"))),
+                        "board_count_before": int(action_event.get("economic_board_count_before", -1)),
+                        "board_level_before": int(action_event.get("economic_level_before", -1)),
+                        "bench_reserve_available": action_event.get("economic_bench_reserve_available"),
+                        "hp_before": float(action_event.get("economic_hp_before", float("nan"))),
+                        "board_quality_score_before": float(action_event.get("board_quality_score_before", float("nan"))),
+                        "win_streak_before": int(action_event.get("economic_win_streak_before", -1)),
+                        "loss_streak_before": int(action_event.get("economic_loss_streak_before", -1)),
+                        "health_pressure": float(action_event.get("economic_health_pressure", float("nan"))),
+                        "stage": int(action_event.get("economic_stage", 0)),
+                    }
+                    expected_economic = _economic_reward_components(**evidence)
+                    actual_components = {
+                        "interest": float(action_event.get("economic_interest_reward", float("nan"))),
+                        "xp": float(action_event.get("economic_xp_reward", float("nan"))),
+                        "shop_opportunity": float(action_event.get("economic_shop_opportunity_reward", float("nan"))),
+                        "total": float(action_event.get("economic_reward", float("nan"))),
+                    }
+                except (TypeError, ValueError, OverflowError) as exc:
+                    raise RuntimeError(
+                        f"Economic reward evidence inválida para player_id={player_id}."
+                    ) from exc
+                if any(
+                    not math.isfinite(actual_components[key])
+                    or abs(actual_components[key] - expected_economic[key]) > 1e-6
+                    for key in expected_economic
+                ):
+                    raise RuntimeError(
+                        f"Economic reward diverge da fórmula versionada para player_id={player_id}."
+                    )
+                economic_reward_value = actual_components["total"]
+                economic_reward_record = {
+                    "contract_id": economic_contract,
+                    "contract_version": 1,
+                    "source": "native_economy_engine_and_actionable_shop_state",
+                    "evaluator_independent": True,
+                    "ppo_reward_applied": True,
+                    **evidence,
+                    **actual_components,
+                    "causal_action_event_id": action_event["event_id"],
+                }
+            elif action_event.get("economic_reward_evidence_available", False):
+                raise RuntimeError(
+                    f"Economic reward evidence sem contrato para player_id={player_id}."
+                )
+
+            if (
+                abs(float(action[player_id])) > self._tolerance
+                and board_quality_shadow is None
+                and economic_reward_record is None
+            ):
                 raise RuntimeError(
                     f"Action reward sem componente nativo validado para player_id={player_id}."
+                )
+            expected_action_reward = board_quality_value + economic_reward_value
+            if abs(float(action[player_id]) - expected_action_reward) > self._tolerance:
+                raise RuntimeError(
+                    f"Action PPO reward diverge da soma dos componentes nativos para player_id={player_id}."
                 )
 
             event_id = str(action_event["event_id"])
@@ -316,6 +539,7 @@ class RewardAuditLedger:
                 "combat_outcome": combat_event,
                 "terminal_placement": placement_event,
                 "board_quality_shadow": board_quality_shadow,
+                "economic_contextual_reward": economic_reward_record,
                 "components": {
                     "action": float(action[player_id]),
                     "combat": combat_value,

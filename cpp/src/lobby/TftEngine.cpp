@@ -277,6 +277,28 @@ struct TFTEngine::Impl {
         double board_quality_shadow_reward{0.0};
         std::int32_t board_quality_action_cost{0};
         std::uint32_t board_quality_stage{0};
+        bool economic_reward_evidence_available{false};
+        double economic_reward{0.0};
+        double economic_interest_reward{0.0};
+        double economic_xp_reward{0.0};
+        double economic_shop_opportunity_reward{0.0};
+        std::int32_t economic_interest_before{0};
+        std::int32_t economic_interest_after{0};
+        double economic_xp_progress_before{0.0};
+        double economic_xp_progress_after{0.0};
+        std::int32_t economic_xp_to_next_before{0};
+        std::int32_t economic_xp_to_next_after{0};
+        double economic_shop_opportunity_before{0.0};
+        double economic_shop_opportunity_after{0.0};
+        double economic_capacity_pressure{0.0};
+        std::int32_t economic_board_count_before{0};
+        std::int32_t economic_level_before{2};
+        bool economic_bench_reserve_available{false};
+        double economic_hp_before{100.0};
+        std::int32_t economic_win_streak_before{0};
+        std::int32_t economic_loss_streak_before{0};
+        double economic_health_pressure{1.0};
+        std::uint32_t economic_stage{0};
         std::vector<std::string> affected_unit_uuids;
         std::string status_reason;
     };
@@ -1852,6 +1874,76 @@ struct TFTEngine::Impl {
             evaluation.positional_score,
             evaluation.structural_score,
             synergy);
+    }
+
+    // Monotonic level-plus-progress coordinate. It preserves progress across
+    // level-ups instead of making a successful level-up look like an XP regression.
+    double economic_xp_progress(const PlayerEconomy& economy) const noexcept {
+        const auto required = economy_engine.get_xp_to_next(economy);
+        const double fraction = required > 0
+            ? std::clamp(static_cast<double>(economy.xp) / required, 0.0, 1.0)
+            : 0.0;
+        return static_cast<double>(std::max(
+            0, economy.level - EconomyEngine::STARTING_LEVEL)) + fraction;
+    }
+
+    // Native actionable shop opportunity: only affordable offers that advance
+    // an already-owned copy toward its next star count. No strategic recommendation is consulted.
+    double economic_shop_opportunity_score(std::size_t player_index) const {
+        if (player_index >= player_envs.size() || !catalog) return 0.0;
+        const auto& player = player_envs[player_index];
+        if (!player.shop) return 0.0;
+
+        std::unordered_map<std::int32_t, std::array<std::int32_t, 4>> owned;
+        std::unordered_map<std::int32_t, std::int32_t> highest_star;
+        const auto record_owned = [&](const auto& slot) {
+            if (!slot || slot->champion_internal_id < 0 ||
+                slot->star < 1 || slot->star > 3) return;
+            auto& counts = owned[slot->champion_internal_id];
+            ++counts[static_cast<std::size_t>(slot->star)];
+            highest_star[slot->champion_internal_id] = std::max(
+                highest_star[slot->champion_internal_id], slot->star);
+        };
+        for (const auto& unit : player.board) record_owned(unit);
+        for (const auto& unit : player.bench) record_owned(unit);
+
+        std::int32_t gold = player.economy.gold;
+        std::int32_t free_bench_slots = static_cast<std::int32_t>(
+            std::count_if(player.bench.begin(), player.bench.end(),
+                [](const auto& unit) { return !unit.has_value(); }));
+        double score = 0.0;
+        for (const auto& offer : player.shop->offers()) {
+            if (!offer || free_bench_slots <= 0) continue;
+            const auto* definition = catalog->find_by_id(offer->champion_internal_id);
+            if (!definition || definition->cost <= 0 || definition->cost > gold) continue;
+            const auto id = offer->champion_internal_id;
+            const auto high = highest_star[id];
+            if (high < 1 || high >= 3) continue;
+            auto& counts = owned[id];
+            const auto before = strategy::copies_toward_next_star(counts, high);
+            // Simulate buying this affordable copy even when it is the first
+            // or second of three needed to complete a higher-star merge.
+            ++counts[1];
+            const auto after = strategy::copies_toward_next_star(counts, high);
+            const auto marginal = std::max(0, after - before);
+            score += 0.5 * static_cast<double>(marginal);
+            gold -= definition->cost;
+            --free_bench_slots;
+        }
+        return std::clamp(score, 0.0, 1.0);
+    }
+
+    double economic_capacity_pressure(std::size_t player_index,
+                                      std::int32_t board_count) const {
+        if (player_index >= player_envs.size()) return 0.0;
+        const auto& player = player_envs[player_index];
+        if (board_count < player.economy.level) return 0.0;
+        const bool reserve_on_bench = std::any_of(
+            player.bench.begin(), player.bench.end(),
+            [](const auto& unit) { return unit.has_value(); });
+        const bool actionable_shop_reserve =
+            economic_shop_opportunity_score(player_index) > 0.0;
+        return reserve_on_bench || actionable_shop_reserve ? 1.0 : 0.0;
     }
 
     double positioning_score(std::size_t player_index) const {
@@ -5552,6 +5644,34 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
 
         const double board_quality_before = lobby.board_quality_score(player_id);
         const std::uint32_t board_quality_stage = lobby.stage;
+        const double economic_xp_progress_before =
+            lobby.economic_xp_progress(economy);
+        const std::int32_t economic_xp_to_next_before =
+            lobby.economy_engine.get_xp_to_next(economy);
+        const std::int32_t economic_interest_before =
+            lobby.economy_engine.get_interest(old_gold);
+        const double economic_shop_opportunity_before =
+            (type == 1 || type == 2)
+                ? lobby.economic_shop_opportunity_score(player_id) : 0.0;
+        const bool economic_bench_reserve_available = std::any_of(
+            this->bench.begin(), this->bench.end(),
+            [](const auto& unit) { return unit.has_value(); });
+        const double economic_capacity_pressure = type == 2
+            ? lobby.economic_capacity_pressure(player_id, old_board_count) : 0.0;
+        const double economic_hp_before =
+            std::clamp(static_cast<double>(this->info.hp), 0.0, 100.0);
+        const std::int32_t economic_win_streak_before = economy.win_streak;
+        const std::int32_t economic_loss_streak_before = economy.loss_streak;
+        // Stabilization urgency combines HP, weak native board quality and
+        // loss-streak pressure. A win streak offsets urgency slightly; neither
+        // streak is itself rewarded or treated as an action consequence.
+        const double streak_pressure =
+            0.02 * static_cast<double>(std::clamp(economic_loss_streak_before, 0, 5)) -
+            0.01 * static_cast<double>(std::clamp(economic_win_streak_before, 0, 5));
+        const double economic_health_pressure = std::clamp(
+            1.0 + (100.0 - economic_hp_before) / 200.0 +
+                std::max(0.0, -board_quality_before) * 0.10 + streak_pressure,
+            1.0, 1.5);
 
         if (type == 0) {
             // BUY
@@ -5944,11 +6064,10 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
         }
 
         lobby.sync_player_economy(player_id);
-        // Reward Contract v1 deliberately does not turn read-only recommendation scores,
-        // legacy composition fit, heuristic board scores, or action costs into
-        // PPO targets. Until an outcome has a versioned causal definition and
-        // calibration evidence, action-level shaping is neutral. Combat and
-        // terminal placement remain the authoritative delayed outcomes.
+        // The action carrier is assembled after execution from independently
+        // versioned native board-quality and contextual economy evidence.
+        // Recommendation/Evaluator outputs remain excluded. Combat and terminal
+        // placement are separate delayed components.
         double action_reward = 0.0;
         bool success = false;
         if (type == 0) {
@@ -5980,15 +6099,15 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
 
         // Refresh the native strategic owners independently from PPO action rewards.
         lobby.refresh_native_strategic_state(player_id);
-        // Shadow-only board potential deliberately excludes planner fit and all
-        // Evaluator outputs. It is recorded for calibration, not consumed by PPO.
+        // Native board potential deliberately excludes planner fit and all
+        // Evaluator outputs; it is one independently audited PPO reward component.
         const double board_quality_after = lobby.board_quality_score(player_id);
         const bool board_quality_evidence_available =
             std::isfinite(board_quality_before) && std::isfinite(board_quality_after);
         // Capture actual action economics before round income is resolved.
         // Net gold after TFTEngine::step may include income and cannot be used
-        // to infer the action's true cost. This trace is audit-only and never
-        // enters the policy observation or PPO reward calculation.
+        // to infer the action's true cost. The measured cost is supplied to the
+        // board-quality potential delta; it is never inferred from round income.
         const auto actual_action_cost = type == 5
             ? 0 : std::max<std::int32_t>(0, old_gold - economy.gold);
         const auto actual_sale_proceeds = type == 5
@@ -5998,9 +6117,39 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                 board_quality_before, board_quality_after,
                 actual_action_cost, static_cast<std::int32_t>(board_quality_stage))
             : 0.0;
-        // The native board-quality component is an effective PPO action reward.
-        // Its exact inputs/value are also carried by ActionOutcomeEvent for audit.
-        action_reward = board_quality_shadow;
+        const std::int32_t economic_interest_after =
+            lobby.economy_engine.get_interest(economy.gold);
+        const double economic_xp_progress_after =
+            lobby.economic_xp_progress(economy);
+        const std::int32_t economic_xp_to_next_after =
+            lobby.economy_engine.get_xp_to_next(economy);
+        const double economic_shop_opportunity_after = type == 1
+            ? lobby.economic_shop_opportunity_score(player_id) : 0.0;
+        const bool economic_action =
+            type == 0 || type == 1 || type == 2 || type == 5;
+        const bool economic_shop_evidence_available =
+            type != 1 || (lobby.catalog != nullptr && this->shop != nullptr);
+        const bool economic_reserve_evidence_available =
+            type != 2 || economic_bench_reserve_available ||
+            (lobby.catalog != nullptr && this->shop != nullptr);
+        const bool economic_reward_evidence_available =
+            success && economic_action && board_quality_evidence_available &&
+            economic_shop_evidence_available && economic_reserve_evidence_available &&
+            std::isfinite(economic_xp_progress_before) &&
+            std::isfinite(economic_xp_progress_after) &&
+            std::isfinite(economic_shop_opportunity_before) &&
+            std::isfinite(economic_shop_opportunity_after);
+        const auto economic_reward = RewardManager::calculate_economic_reward(
+            static_cast<std::int32_t>(type),
+            economic_interest_before, economic_interest_after,
+            economic_xp_progress_before, economic_xp_progress_after,
+            economic_shop_opportunity_before, economic_shop_opportunity_after,
+            economic_capacity_pressure, economic_health_pressure,
+            static_cast<std::int32_t>(lobby.stage),
+            economic_reward_evidence_available);
+        // The action carrier is the sum of independently evidenced board and
+        // economy components. No recommendation/Evaluator output is consulted.
+        action_reward = board_quality_shadow + economic_reward.total;
         std::string status_reason = "applied";
         if (!success) {
             if (board_capacity_violation) status_reason = "board_capacity_limit";
@@ -6035,6 +6184,28 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             board_quality_shadow,
             actual_action_cost,
             board_quality_stage,
+            economic_reward_evidence_available,
+            economic_reward.total,
+            economic_reward.interest,
+            economic_reward.xp,
+            economic_reward.shop_opportunity,
+            economic_interest_before,
+            economic_interest_after,
+            economic_xp_progress_before,
+            economic_xp_progress_after,
+            economic_xp_to_next_before,
+            economic_xp_to_next_after,
+            economic_shop_opportunity_before,
+            economic_shop_opportunity_after,
+            economic_capacity_pressure,
+            old_board_count,
+            old_level,
+            economic_bench_reserve_available,
+            economic_hp_before,
+            economic_win_streak_before,
+            economic_loss_streak_before,
+            economic_health_pressure,
+            lobby.stage,
             std::move(affected_unit_uuids),
             std::move(status_reason)
         };
@@ -6455,6 +6626,32 @@ StepResult TFTEngine::step(
         outcome.sale_proceeds = transition.sale_proceeds;
         outcome.auto_merge = transition.auto_merge;
         outcome.affected_unit_uuids = transition.affected_unit_uuids;
+        if (transition.economic_reward_evidence_available) {
+            outcome.economic_reward_contract_id = "tft.ppo.economic-contextual";
+            outcome.economic_reward_contract_version = 1;
+            outcome.economic_reward_evidence_available = true;
+            outcome.economic_reward = transition.economic_reward;
+            outcome.economic_interest_reward = transition.economic_interest_reward;
+            outcome.economic_xp_reward = transition.economic_xp_reward;
+            outcome.economic_shop_opportunity_reward = transition.economic_shop_opportunity_reward;
+            outcome.economic_interest_before = transition.economic_interest_before;
+            outcome.economic_interest_after = transition.economic_interest_after;
+            outcome.economic_xp_progress_before = transition.economic_xp_progress_before;
+            outcome.economic_xp_progress_after = transition.economic_xp_progress_after;
+            outcome.economic_xp_to_next_before = transition.economic_xp_to_next_before;
+            outcome.economic_xp_to_next_after = transition.economic_xp_to_next_after;
+            outcome.economic_shop_opportunity_before = transition.economic_shop_opportunity_before;
+            outcome.economic_shop_opportunity_after = transition.economic_shop_opportunity_after;
+            outcome.economic_capacity_pressure = transition.economic_capacity_pressure;
+            outcome.economic_board_count_before = transition.economic_board_count_before;
+            outcome.economic_level_before = transition.economic_level_before;
+            outcome.economic_bench_reserve_available = transition.economic_bench_reserve_available;
+            outcome.economic_hp_before = transition.economic_hp_before;
+            outcome.economic_win_streak_before = transition.economic_win_streak_before;
+            outcome.economic_loss_streak_before = transition.economic_loss_streak_before;
+            outcome.economic_health_pressure = transition.economic_health_pressure;
+            outcome.economic_stage = transition.economic_stage;
+        }
         if (transition.board_quality_evidence_available) {
             outcome.board_quality_contract_id = "tft.ppo.board-quality-shadow";
             outcome.board_quality_contract_version = 1;

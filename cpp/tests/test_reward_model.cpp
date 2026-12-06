@@ -74,6 +74,71 @@ int main() {
     require_close(RewardManager::calculate_board_quality_shadow_reward(0.2, 0.8, -1, 1),
                   0.0, "invalid action cost is neutral");
 
+    const auto purchase_interest = RewardManager::calculate_economic_reward(
+        0, 2, 1, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1, true);
+    require_close(purchase_interest.interest, -0.01,
+                  "purchase records exact lost interest threshold");
+    require_close(purchase_interest.total, -0.01,
+                  "purchase economy reward uses realized interest only");
+
+    const auto unproductive_reroll = RewardManager::calculate_economic_reward(
+        1, 5, 4, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1, true);
+    require_close(unproductive_reroll.total, 0.0,
+                  "reroll without actionable candidates is neutral");
+
+    const auto productive_reroll = RewardManager::calculate_economic_reward(
+        1, 5, 5, 0.0, 0.0, 0.25, 0.75, 0.0, 1.25, 3, true);
+    require_close(productive_reroll.shop_opportunity,
+                  0.02 * std::tanh(0.5 * 1.25 * 0.98),
+                  "reroll reward follows actionable shop opportunity and urgency");
+    require_close(productive_reroll.interest, 0.0,
+                  "reroll does not reward raw gold reserve");
+
+    const auto productive_xp = RewardManager::calculate_economic_reward(
+        2, 2, 1, 0.2, 0.6, 0.0, 0.0, 1.0, 1.5, 1, true);
+    require_close(productive_xp.xp,
+                  0.015 * std::tanh(0.4 * 1.0 * 1.5 * 0.90),
+                  "XP reward requires productive capacity pressure");
+    const auto unproductive_xp = RewardManager::calculate_economic_reward(
+        2, 2, 1, 0.2, 0.6, 0.0, 0.0, 0.0, 1.5, 1, true);
+    require_close(unproductive_xp.total, 0.0,
+                  "XP purchase without board capacity demand is neutral");
+
+    const auto sale_interest = RewardManager::calculate_economic_reward(
+        5, 0, 1, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1, true);
+    require_close(sale_interest.total, 0.01,
+                  "sale reward reflects only realized interest threshold");
+
+    const auto purchase_without_interest_change = RewardManager::calculate_economic_reward(
+        0, 2, 2, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1, true);
+    require_close(purchase_without_interest_change.total, 0.0,
+                  "purchase alone without realized board or interest benefit is neutral");
+
+    const auto passive_gold_accumulation = RewardManager::calculate_economic_reward(
+        6, 0, 5, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1, true);
+    require_close(passive_gold_accumulation.total, 0.0,
+                  "passive gold accumulation is not an action reward");
+
+    const auto routine_stabilization = RewardManager::calculate_economic_reward(
+        1, 5, 5, 0.0, 0.0, 0.25, 0.75, 0.0, 1.0, 3, true);
+    const auto urgent_stabilization = RewardManager::calculate_economic_reward(
+        1, 5, 5, 0.0, 0.0, 0.25, 0.75, 0.0, 1.5, 3, true);
+    require_close(urgent_stabilization.shop_opportunity >
+                      routine_stabilization.shop_opportunity ? 1.0 : 0.0,
+                  1.0,
+                  "urgent stabilization must increase the value of a real upgrade opportunity");
+
+    const auto invalid_economy = RewardManager::calculate_economic_reward(
+        1, 0, 1, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1, false);
+    require_close(invalid_economy.total, 0.0,
+                  "missing economic evidence is neutral");
+
+    require_close(
+        std::abs(RewardManager::calculate_economic_reward(
+            1, 0, 5, 0.0, 0.0, 0.0, 1.0, 0.0, 1.5, 100, true).total) <= 0.05
+            ? 1.0 : 0.0,
+        1.0, "economic reward is bounded");
+
     std::cout << "[OK] Native reward helpers\n";
     return EXIT_SUCCESS;
 }

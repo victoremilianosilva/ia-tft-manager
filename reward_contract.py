@@ -1,4 +1,4 @@
-"""Versioned PPO reward contract with native board-quality action shaping."""
+"""Versioned PPO reward contract with native board-quality and economy shaping."""
 from __future__ import annotations
 
 import hashlib
@@ -7,18 +7,44 @@ import json
 import numpy as np
 from collections.abc import Mapping, Sequence
 
-REWARD_CONTRACT_ID = "tft.ppo.outcome-reward.v2"
-REWARD_CONTRACT_VERSION = 2
+REWARD_CONTRACT_ID = "tft.ppo.outcome-reward.v3"
+REWARD_CONTRACT_VERSION = 3
 
 _REWARD_CONTRACT_PAYLOAD = {
     "contract_id": REWARD_CONTRACT_ID,
     "version": REWARD_CONTRACT_VERSION,
     "action_reward": {
-        "mode": "native_board_quality_potential_delta",
+        "mode": "native_board_quality_plus_contextual_economy",
         "owner": "RewardManager",
-        "source": "native_board_evaluation_without_strategy_context",
-        "formula": "0.10*tanh((score_after-score_before)*stage_factor)/(1+action_cost/20)",
-        "bounds": [-0.10, 0.10],
+        "components": {
+            "board_quality": {
+                "source": "native_board_evaluation_without_strategy_context",
+                "formula": "0.10*tanh((score_after-score_before)*stage_factor)/(1+action_cost/20)",
+                "bounds": [-0.10, 0.10],
+            },
+            "economy": {
+                "contract_id": "tft.ppo.economic-contextual",
+                "contract_version": 1,
+                "source": "native_economy_engine_and_actionable_shop_state",
+                "components": ["next_resolution_interest_potential_delta", "productive_xp_level_progress", "actionable_shop_opportunity_delta"],
+                "formula": {
+                    "interest": "clamp(0.01*(interest_after-interest_before), -0.025, 0.025); applied to buy/sell, useful rerolls, or capacity-pressured XP",
+                    "xp": "0.015*tanh((level_progress_after-level_progress_before)*capacity_pressure*stabilization_pressure*stage_factor)",
+                    "shop_opportunity": "0.02*tanh((actionable_upgrade_score_after-actionable_upgrade_score_before)*stabilization_pressure*stage_factor)",
+                    "total": "clamp(interest + xp + shop_opportunity, -0.05, 0.05)",
+                },
+                "context": {
+                    "capacity_pressure": "1 only when board_count >= level and a native bench reserve or actionable shop reserve exists",
+                    "stabilization_pressure": "clamp(1+(100-hp)/200+max(0,-board_quality_before)*0.10+0.02*min(loss_streak,5)-0.01*min(win_streak,5),1,1.5)",
+                    "stage_factor": "clamp(0.90+0.04*(stage-1),0.90,1.20)",
+                    "actionable_upgrade_score": "affordable shop copies that advance owned native copy progress toward the next star; no planner/Evaluator score",
+                },
+                "bounds": [-0.05, 0.05],
+                "credit": "same_action_transition",
+                "evaluator_independent": True,
+            },
+        },
+        "bounds": [-0.15, 0.15],
         "credit": "same_action_transition",
     },
     "combat_reward": {
