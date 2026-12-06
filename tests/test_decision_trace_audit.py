@@ -100,7 +100,7 @@ def test_trace_joins_exact_policy_context_action_composition_and_later_outcome()
         },
     }
     outcome = {
-        "match_id": "session-a", "player": "Jogador 1", "round": 3,
+        "match_id": "session-a", "engine_match_id": 42, "player": "Jogador 1", "round": 3,
         "step": 12, "placement": 2, "combat_reward": 0.4,
     }
 
@@ -146,8 +146,8 @@ def test_trace_does_not_match_composition_by_round_or_nearby_sequence():
 
 def test_trace_marks_ambiguous_later_outcomes_instead_of_guessing():
     outcomes = [
-        {"match_id": "session-a", "player": "Jogador 1", "round": 3, "step": 12, "placement": 2},
-        {"match_id": "session-a", "player": "Jogador 1", "round": 3, "step": 12, "placement": 3},
+        {"match_id": "session-a", "engine_match_id": 42, "player": "Jogador 1", "round": 3, "step": 12, "placement": 2},
+        {"match_id": "session-a", "engine_match_id": 42, "player": "Jogador 1", "round": 3, "step": 12, "placement": 3},
     ]
     audit = build_end_to_end_decision_trace(
         {"records": [_evaluator_record()]}, [_action()], [], outcomes,
@@ -200,3 +200,99 @@ def test_trace_classifies_stale_and_out_of_window_exact_composition_snapshots():
         decision_context_records=[_context()], match_id="session-a",
     )
     assert outside_audit["records"][0]["status"]["composition"] == "out_of_window"
+
+
+def test_trace_does_not_cross_engine_episode_when_player_sequence_repeats():
+    wrong_episode = _action()
+    wrong_episode["engine_match_id"] = 43
+    wrong_episode["decision_sequence"] = 101
+    right_episode = _action()
+    audit = build_end_to_end_decision_trace(
+        {"records": [_evaluator_record()]},
+        [wrong_episode, right_episode], [], [],
+        decision_context_records=[_context()], match_id="session-a",
+    )
+
+    trace = audit["records"][0]
+    assert trace["status"]["action_context"] == "matched"
+    assert trace["ppo"]["state_before"] == {"gold": 20}
+    assert trace["identity"]["engine_match_id"] == 42
+
+
+def test_trace_refuses_outcome_from_another_engine_episode():
+    wrong_episode_outcome = {
+        "match_id": "session-a", "engine_match_id": 43,
+        "player": "Jogador 1", "round": 3, "step": 12, "placement": 2,
+    }
+    audit = build_end_to_end_decision_trace(
+        {"records": [_evaluator_record()]}, [_action()], [], [wrong_episode_outcome],
+        decision_context_records=[_context()], match_id="session-a",
+    )
+
+    trace = audit["records"][0]
+    assert trace["status"]["outcome"] == "unmatched"
+    assert trace["outcomes"] == []
+
+
+def test_trace_counts_duplicate_exact_action_references_as_ambiguous():
+    audit = build_end_to_end_decision_trace(
+        {"records": [_evaluator_record()]}, [_action(), _action()], [], [],
+        decision_context_records=[_context()], match_id="session-a",
+    )
+
+    trace = audit["records"][0]
+    assert trace["status"]["action_context"] == "ambiguous_action_reference"
+    assert trace["ppo"]["state_before"] is None
+
+
+def test_trace_normalizes_stage_round_without_weakening_episode_identity():
+    action = _action()
+    action["round"] = "1-3"
+    context = _context()
+    context["round"] = 3
+    context["player_round"] = 3
+    audit = build_end_to_end_decision_trace(
+        {"records": [_evaluator_record()]}, [action], [], [],
+        decision_context_records=[context], match_id="session-a",
+    )
+
+    trace = audit["records"][0]
+    assert trace["status"]["action_context"] == "matched"
+    assert trace["identity"]["round"] == 3
+
+
+def test_trace_disambiguates_reused_episode_identity_by_engine_instance():
+    source = _evaluator_record()
+    source["engine_instance_id"] = "engine-a"
+    wrong_instance = _action()
+    wrong_instance["engine_instance_id"] = "engine-b"
+    wrong_instance["state_before"] = {"gold": 99}
+    right_instance = _action()
+    right_instance["engine_instance_id"] = "engine-a"
+    context = _context()
+    context["engine_instance_id"] = "engine-a"
+    audit = build_end_to_end_decision_trace(
+        {"records": [source]}, [wrong_instance, right_instance], [], [],
+        decision_context_records=[context], match_id="session-a",
+    )
+
+    trace = audit["records"][0]
+    assert trace["status"]["action_context"] == "matched"
+    assert trace["ppo"]["state_before"] == {"gold": 20}
+    assert trace["identity"]["engine_instance_id"] == "engine-a"
+
+
+def test_trace_never_treats_legacy_player_sequence_as_exact_identity():
+    legacy = _evaluator_record()
+    legacy["identity_scope"] = "legacy-v1"
+    legacy["evaluator_identity"] = {}
+    legacy.pop("engine_match_id", None)
+    legacy.pop("decision_sequence", None)
+    audit = build_end_to_end_decision_trace(
+        {"records": [legacy]}, [_action()], [], [],
+        decision_context_records=[_context()], match_id="session-a",
+    )
+
+    trace = audit["records"][0]
+    assert trace["status"]["action_context"] == "legacy_identity_unverified"
+    assert trace["ppo"]["state_before"] is None

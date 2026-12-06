@@ -42,25 +42,56 @@ class _DiskBackedDecisionSequenceValidation:
         self._connection.execute(
             "CREATE TABLE sequences (player TEXT NOT NULL, ordinal INTEGER NOT NULL, value INTEGER NOT NULL)"
         )
+        self._connection.execute(
+            "CREATE TABLE global_sequences (scope TEXT NOT NULL, ordinal INTEGER NOT NULL, value INTEGER NOT NULL)"
+        )
         self._ordinal = 0
+        self._global_ordinal = 0
+        self._last_global_sequence: dict[str, int] = {}
 
     def add(self, record: Any) -> None:
         if not isinstance(record, dict):
             return
-        sequence = record.get(
-            "player_decision_sequence",
-            record.get("decision_sequence", record.get("sequence_id")),
-        )
+        sequence = record.get("player_decision_sequence")
+        if sequence is None:
+            sequence = record.get("decision_sequence")
+        if sequence is None:
+            sequence = record.get("sequence_id")
         if type(sequence) is not int:
-            return
+            sequence = None
         player_id = record.get("player_id")
         player = str(player_id) if type(player_id) is int else "global"
+        engine_instance_id = record.get("engine_instance_id")
+        engine_match_id = record.get("engine_match_id")
+        if engine_match_id is None:
+            engine_match_id = record.get("episode_id")
+        engine_scope = (
+            f"engine={engine_instance_id or 'unknown'}|episode={engine_match_id}"
+            if engine_match_id is not None else "legacy-engine"
+        )
+        if engine_match_id is not None:
+            # Sequence counters may restart at an Engine episode boundary.
+            # Keep validation scoped to the native Engine instance/episode
+            # instead of reporting legitimate resets as duplicates or gaps.
+            player = f"{engine_scope}|player={player}"
         with self._lock:
-            self._connection.execute(
-                "INSERT INTO sequences(player, ordinal, value) VALUES (?, ?, ?)",
-                (player, self._ordinal, sequence),
-            )
-            self._ordinal += 1
+            if sequence is not None:
+                self._connection.execute(
+                    "INSERT INTO sequences(player, ordinal, value) VALUES (?, ?, ?)",
+                    (player, self._ordinal, sequence),
+                )
+                self._ordinal += 1
+            global_sequence = record.get("decision_sequence")
+            if type(global_sequence) is int and self._last_global_sequence.get(engine_scope) != global_sequence:
+                # The same global snapshot sequence is emitted once per player
+                # decision. Collapse adjacent repeats while preserving a later
+                # reappearance so out-of-order resets remain detectable.
+                self._connection.execute(
+                    "INSERT INTO global_sequences(scope, ordinal, value) VALUES (?, ?, ?)",
+                    (engine_scope, self._global_ordinal, global_sequence),
+                )
+                self._global_ordinal += 1
+                self._last_global_sequence[engine_scope] = global_sequence
 
     def result(self) -> dict[str, Any]:
         with self._lock:
@@ -97,6 +128,49 @@ class _DiskBackedDecisionSequenceValidation:
                     (player,),
                 ).fetchone()[0]
                 result[player] = {
+                    "sequence_count": int(count),
+                    "duplicate_count": int(count - unique_count),
+                    "out_of_order_count": int(out_of_order or 0),
+                    "gap_count": int(gap_count or 0),
+                }
+            return result
+
+    def global_result(self) -> dict[str, Any]:
+        """Validate global Engine decision_sequence independently of player sequences."""
+        with self._lock:
+            self._connection.commit()
+            rows = self._connection.execute(
+                """
+                SELECT scope,
+                       COUNT(*) AS sequence_count,
+                       COUNT(DISTINCT value) AS unique_count,
+                       SUM(CASE WHEN previous_value IS NOT NULL
+                                      AND value < previous_value THEN 1 ELSE 0 END)
+                           AS out_of_order_count
+                FROM (
+                    SELECT scope, ordinal, value,
+                           LAG(value) OVER (PARTITION BY scope ORDER BY ordinal) AS previous_value
+                    FROM global_sequences
+                )
+                GROUP BY scope
+                ORDER BY scope
+                """
+            ).fetchall()
+            result = {}
+            for scope, count, unique_count, out_of_order in rows:
+                gap_count = self._connection.execute(
+                    """
+                    SELECT COALESCE(SUM(value - previous_value - 1), 0)
+                    FROM (
+                        SELECT value,
+                               LAG(value) OVER (ORDER BY value) AS previous_value
+                        FROM (SELECT DISTINCT value FROM global_sequences WHERE scope = ?)
+                    )
+                    WHERE previous_value IS NOT NULL AND value > previous_value + 1
+                    """,
+                    (scope,),
+                ).fetchone()[0]
+                result[scope] = {
                     "sequence_count": int(count),
                     "duplicate_count": int(count - unique_count),
                     "out_of_order_count": int(out_of_order or 0),
@@ -829,6 +903,17 @@ def _decision_sequence_validation(records: Iterable[dict[str, Any]]) -> dict[str
         validator.close()
 
 
+def _global_decision_sequence_validation(records: Iterable[dict[str, Any]]) -> dict[str, Any]:
+    """Validate Engine-global decision_sequence independently of player counters."""
+    validator = _DiskBackedDecisionSequenceValidation()
+    try:
+        for record in records:
+            validator.add(record)
+        return validator.global_result()
+    finally:
+        validator.close()
+
+
 class PartitionedJsonlWriter:
     """Append-only JSONL stream with bounded, atomically replaced parts."""
 
@@ -900,9 +985,13 @@ class PartitionedJsonlWriter:
         part["size_bytes"] += len(line)
         part["record_count"] += 1
         part["sha256"] = self._hasher.hexdigest()
-        sequence = record.get("player_decision_sequence")
+        # Part boundaries describe the global Engine stream when available;
+        # player-local counters are validated independently per player below.
+        sequence = record.get("decision_sequence")
         if sequence is None:
-            sequence = record.get("decision_sequence", record.get("sequence_id"))
+            sequence = record.get("player_decision_sequence")
+        if sequence is None:
+            sequence = record.get("sequence_id")
         if type(sequence) is int:
             if part["first_sequence"] is None:
                 part["first_sequence"] = sequence
@@ -922,7 +1011,9 @@ class PartitionedJsonlWriter:
             "size_bytes": sum(part["size_bytes"] for part in self.parts),
             "metadata": self.metadata,
             "complete": self._closed,
+            "sequence_validation_version": 2,
             "sequence_validation": self._sequence_validator.result(),
+            "global_sequence_validation": self._sequence_validator.global_result(),
             "parts": self.parts,
         }
         _atomic_write(
@@ -1015,10 +1106,15 @@ def iter_partitioned_jsonl(manifest_path: str | Path, *, verify: bool = False):
                 raise ValueError(f"Contagem de registros divergente na parte: {part['path']}")
         if verify and total != int(manifest.get("record_count", -1)):
             raise ValueError("Contagem de registros JSONL divergente.")
-        if verify and "sequence_validation" in manifest:
+        validation_version = int(manifest.get("sequence_validation_version", 1) or 1)
+        if verify and validation_version >= 2 and "sequence_validation" in manifest:
             actual_sequence_validation = sequence_validation.result()
             if actual_sequence_validation != manifest["sequence_validation"]:
                 raise ValueError("Validação de sequência divergente no manifesto JSONL.")
+        if verify and validation_version >= 2 and "global_sequence_validation" in manifest:
+            actual_global_sequence_validation = sequence_validation.global_result()
+            if actual_global_sequence_validation != manifest["global_sequence_validation"]:
+                raise ValueError("Validação da sequência global divergente no manifesto JSONL.")
     finally:
         sequence_validation.close()
 
@@ -1123,12 +1219,15 @@ def recover_partitioned_jsonl(manifest_path: str | Path) -> dict[str, Any]:
         expected_index += 1
 
     manifest["parts"] = parts
-    manifest["sequence_validation"] = _decision_sequence_validation(
-        json.loads(line.decode("utf-8"))
-        for part in parts
-        for line in (manifest_file.parent / str(part["path"])).read_bytes().splitlines()
-        if line
-    )
+    manifest["sequence_validation_version"] = 2
+    def recovered_records_iter():
+        for part in parts:
+            for line in (manifest_file.parent / str(part["path"])).read_bytes().splitlines():
+                if line:
+                    yield json.loads(line.decode("utf-8"))
+
+    manifest["sequence_validation"] = _decision_sequence_validation(recovered_records_iter())
+    manifest["global_sequence_validation"] = _global_decision_sequence_validation(recovered_records_iter())
     manifest["record_count"] = sum(int(part["record_count"]) for part in parts)
     manifest["size_bytes"] = sum(int(part["size_bytes"]) for part in parts)
     manifest["complete"] = False

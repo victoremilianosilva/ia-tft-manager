@@ -1193,3 +1193,173 @@ def test_partitioned_jsonl_writer_supports_viewer_worker_thread(tmp_path):
     records = read_partitioned_jsonl(tmp_path / "decision_context.manifest.json")
     assert len(records) == 1
     assert records[0]["value"] == "written-from-worker"
+
+
+def test_sequence_validation_scopes_reused_player_counters_by_engine_episode(tmp_path):
+    base = tmp_path / "decision_context.jsonl"
+    writer = PartitionedJsonlWriter(base, max_bytes=4096, max_records=10)
+    for episode_id, sequence in ((41, 1), (41, 2), (42, 1)):
+        writer.append({
+            "engine_instance_id": "engine-a",
+            "engine_match_id": episode_id,
+            "episode_id": episode_id,
+            "player_id": 0,
+            "player_decision_sequence": sequence,
+        })
+    writer.close()
+
+    manifest = json.loads(
+        (tmp_path / "decision_context.manifest.json").read_text(encoding="utf-8")
+    )
+    validation = manifest["sequence_validation"]
+    assert validation == {
+        "engine=engine-a|episode=41|player=0": {
+            "sequence_count": 2, "duplicate_count": 0,
+            "out_of_order_count": 0, "gap_count": 0,
+        },
+        "engine=engine-a|episode=42|player=0": {
+            "sequence_count": 1, "duplicate_count": 0,
+            "out_of_order_count": 0, "gap_count": 0,
+        },
+    }
+
+
+def test_global_decision_sequence_validation_collapses_per_player_snapshot_repeats(tmp_path):
+    base = tmp_path / "decision_context.jsonl"
+    writer = PartitionedJsonlWriter(base, max_bytes=4096, max_records=10)
+    records = [
+        (41, 0, 1, 100), (41, 1, 1, 100),
+        (41, 0, 2, 101), (41, 1, 2, 101),
+        (42, 0, 1, 1),
+    ]
+    for episode_id, player_id, player_sequence, global_sequence in records:
+        writer.append({
+            "engine_instance_id": "engine-a",
+            "engine_match_id": episode_id,
+            "episode_id": episode_id,
+            "player_id": player_id,
+            "player_decision_sequence": player_sequence,
+            "decision_sequence": global_sequence,
+        })
+    writer.close()
+
+    manifest = json.loads(
+        (tmp_path / "decision_context.manifest.json").read_text(encoding="utf-8")
+    )
+    assert manifest["global_sequence_validation"] == {
+        "engine=engine-a|episode=41": {
+            "sequence_count": 2, "duplicate_count": 0,
+            "out_of_order_count": 0, "gap_count": 0,
+        },
+        "engine=engine-a|episode=42": {
+            "sequence_count": 1, "duplicate_count": 0,
+            "out_of_order_count": 0, "gap_count": 0,
+        },
+    }
+    assert manifest["parts"][0]["first_sequence"] == 100
+    assert manifest["parts"][0]["last_sequence"] == 1
+    assert len(list(iter_partitioned_jsonl(
+        tmp_path / "decision_context.manifest.json", verify=True
+    ))) == len(records)
+
+
+def test_global_decision_sequence_validation_detects_reappearance_out_of_order(tmp_path):
+    base = tmp_path / "decision_context.jsonl"
+    writer = PartitionedJsonlWriter(base, max_bytes=4096, max_records=10)
+    for global_sequence in (100, 100, 101, 99):
+        writer.append({
+            "engine_match_id": 41,
+            "player_id": 0,
+            "player_decision_sequence": global_sequence,
+            "decision_sequence": global_sequence,
+        })
+    writer.close()
+
+    manifest = json.loads(
+        (tmp_path / "decision_context.manifest.json").read_text(encoding="utf-8")
+    )
+    validation = manifest["global_sequence_validation"]["engine=unknown|episode=41"]
+    assert validation["sequence_count"] == 3
+    assert validation["duplicate_count"] == 0
+    assert validation["out_of_order_count"] == 1
+
+
+def test_legacy_partition_manifest_remains_readable_after_sequence_schema_upgrade(tmp_path):
+    base = tmp_path / "decision_context.jsonl"
+    writer = PartitionedJsonlWriter(base, max_bytes=4096, max_records=10)
+    writer.append({
+        "engine_match_id": 41,
+        "player_id": 0,
+        "player_decision_sequence": 1,
+        "decision_sequence": 100,
+    })
+    writer.close()
+
+    manifest_path = tmp_path / "decision_context.manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest.pop("sequence_validation_version", None)
+    manifest.pop("global_sequence_validation", None)
+    # Simulate the legacy player-only scope emitted by schema v1.
+    manifest["sequence_validation"] = {
+        "0": {
+            "sequence_count": 1, "duplicate_count": 0,
+            "out_of_order_count": 0, "gap_count": 0,
+        }
+    }
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    records = list(iter_partitioned_jsonl(manifest_path, verify=True))
+    assert len(records) == 1
+    assert records[0]["decision_sequence"] == 100
+
+
+def test_replayable_context_stream_recomputes_v2_sequence_integrity_for_legacy_manifest(tmp_path):
+    base = tmp_path / "decision_context.jsonl"
+    writer = PartitionedJsonlWriter(base, max_bytes=4096, max_records=10)
+    for player_id in (0, 1):
+        writer.append({
+            "record_type": "policy_decision_context",
+            "match_id": "session-a",
+            "engine_instance_id": "engine-a",
+            "engine_match_id": 41,
+            "episode_id": 41,
+            "player_id": player_id,
+            "player_decision_sequence": 1,
+            "decision_sequence": 100,
+        })
+    writer.close()
+
+    manifest_path = tmp_path / "decision_context.manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest.pop("sequence_validation_version", None)
+    manifest.pop("global_sequence_validation", None)
+    manifest["sequence_validation"] = {
+        "0": {
+            "sequence_count": 1, "duplicate_count": 0,
+            "out_of_order_count": 0, "gap_count": 0,
+        },
+        "1": {
+            "sequence_count": 1, "duplicate_count": 0,
+            "out_of_order_count": 0, "gap_count": 0,
+        },
+    }
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    stream = load_action_evaluator_context_records(tmp_path)
+    assert len(list(stream)) == 2
+    assert stream.sequence_validation == {
+        "engine=engine-a|episode=41|player=0": {
+            "sequence_count": 1, "duplicate_count": 0,
+            "out_of_order_count": 0, "gap_count": 0,
+        },
+        "engine=engine-a|episode=41|player=1": {
+            "sequence_count": 1, "duplicate_count": 0,
+            "out_of_order_count": 0, "gap_count": 0,
+        },
+    }
+    assert stream.global_sequence_validation == {
+        "engine=engine-a|episode=41": {
+            "sequence_count": 1, "duplicate_count": 0,
+            "out_of_order_count": 0, "gap_count": 0,
+        }
+    }

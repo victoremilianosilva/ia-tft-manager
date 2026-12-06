@@ -1726,6 +1726,11 @@ def audit_decision_context(entries: list[dict], player: str, report: dict) -> No
                 "round": get_round(entry),
                 "step": entry.get("step"),
                 "sequence_id": entry.get("sequence_id"),
+                "engine_match_id": p.get("engine_match_id"),
+                "episode_id": p.get("episode_id"),
+                "engine_instance_id": p.get("engine_instance_id"),
+                "decision_sequence": p.get("decision_sequence"),
+                "player_decision_sequence": p.get("player_decision_sequence"),
                 "state_after": p.get("state_after") or {},
                 "source_payload": p,
                 "combat_reward": p.get("combat_reward"),
@@ -1788,6 +1793,8 @@ def audit_decision_context(entries: list[dict], player: str, report: dict) -> No
             "player_decision_sequence": p.get("player_decision_sequence"),
             "decision_sequence": p.get("decision_sequence"),
             "engine_match_id": p.get("engine_match_id"),
+            "episode_id": p.get("episode_id"),
+            "engine_instance_id": p.get("engine_instance_id"),
             "composition_id": p.get("composition_id"),
             "composition_version": p.get("composition_version"),
             "round": get_round(entry), "timestamp": entry.get("timestamp"),
@@ -3239,22 +3246,37 @@ class _ReplayableEvaluatorContextRecords:
     def __init__(self, manifest_path: Path):
         self.manifest_path = manifest_path
         self._count: int | None = None
+        self._verified = False
 
     def __bool__(self) -> bool:
         return self.manifest_path.is_file()
 
     def __iter__(self):
-        from viewer.partitioned_artifacts import iter_partitioned_jsonl
+        from viewer.partitioned_artifacts import (
+            _DiskBackedDecisionSequenceValidation,
+            iter_partitioned_jsonl,
+        )
 
         count = 0
-        for record in iter_partitioned_jsonl(self.manifest_path, verify=False):
-            if (
-                isinstance(record, dict)
-                and record.get("record_type") == "policy_decision_context"
-            ):
-                count += 1
-                yield record
-        self._count = count
+        validator = _DiskBackedDecisionSequenceValidation() if not self._verified else None
+        try:
+            for record in iter_partitioned_jsonl(self.manifest_path, verify=not self._verified):
+                if validator is not None:
+                    validator.add(record)
+                if (
+                    isinstance(record, dict)
+                    and record.get("record_type") == "policy_decision_context"
+                ):
+                    count += 1
+                    yield record
+            if validator is not None:
+                self.sequence_validation = validator.result()
+                self.global_sequence_validation = validator.global_result()
+            self._verified = True
+            self._count = count
+        finally:
+            if validator is not None:
+                validator.close()
 
     def __len__(self) -> int:
         if self._count is None:
@@ -3941,6 +3963,7 @@ def _run_main() -> int:
         *player_input_paths,
         *(path for path in context_inputs if Path(path).is_file()),
     ]
+    evaluator_context_records = load_action_evaluator_context_records(session_root)
     with resource_monitor.measure(
         "action_evaluator_decisions", evaluator_checkpoint_inputs
     ) as evaluator_stage:
@@ -3950,7 +3973,6 @@ def _run_main() -> int:
             disk_backed_arrays={("records",): DiskBackedJsonEntries},
         )
         if evaluator_decision_audit is None:
-            evaluator_context_records = load_action_evaluator_context_records(session_root)
             evaluator_decision_audit = build_action_evaluator_decision_audit(
                 evaluator_context_records,
                 report.get("decision_timeline", []),
@@ -4002,9 +4024,11 @@ def _run_main() -> int:
             build_end_to_end_decision_trace,
             format_end_to_end_decision_trace,
         )
-    trace_checkpoint_stage = f"end_to_end_decision_trace_v1_{checkpoint_match_key}"
+    trace_checkpoint_stage = f"end_to_end_decision_trace_v2_{checkpoint_match_key}"
+    trace_code_input = repository_root / "viewer" / "decision_trace_audit.py"
     trace_checkpoint_inputs = [
         *evaluator_checkpoint_inputs,
+        *([trace_code_input] if trace_code_input.is_file() else []),
         *(path for path in composition_checkpoint_inputs if Path(path).is_file()),
     ]
     with resource_monitor.measure(
@@ -4021,7 +4045,7 @@ def _run_main() -> int:
                 report.get("decision_timeline", []),
                 composition_records,
                 report.get("round_outcome_timeline", []),
-                decision_context_records=load_action_evaluator_context_records(session_root),
+                decision_context_records=evaluator_context_records,
                 match_id=session_match_id,
             )
             checkpoint_store.save_json(

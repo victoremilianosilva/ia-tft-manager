@@ -863,6 +863,8 @@ class ViewerSession:
             "decision_sequence": snapshot.get("decision_sequence"),
             "player_decision_sequence": player_sequences[player_id],
             "engine_match_id": snapshot.get("episode_id"),
+            "episode_id": snapshot.get("episode_id"),
+            "engine_instance_id": snapshot.get("engine_instance_id"),
         }
         viewer_players = self.audit_snapshot.get("players", []) if isinstance(self.audit_snapshot, dict) else []
         viewer_only_player_context = next(

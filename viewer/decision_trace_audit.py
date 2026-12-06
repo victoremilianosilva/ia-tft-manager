@@ -11,7 +11,7 @@ import json
 import sqlite3
 from datetime import datetime
 
-TRACE_SCHEMA_VERSION = 1
+TRACE_SCHEMA_VERSION = 2
 EVIDENCE_DOMAINS = (
     "economy_and_progression",
     "board_bench_shop_and_unit_identity",
@@ -40,20 +40,47 @@ def _round(value: Any) -> int | None:
     try:
         return int(value)
     except (TypeError, ValueError):
-        return None
+        import re
+        match = re.fullmatch(r"\s*(\d+)\s*-\s*(\d+)\s*", str(value or ""))
+        if not match:
+            return None
+        stage, round_in_stage = (int(part) for part in match.groups())
+        if stage < 1 or round_in_stage < 1:
+            return None
+        return round_in_stage if stage == 1 else 5 + (stage - 2) * 7 + (round_in_stage - 1)
 
 
 def _identity(record: dict, default_match: Any = None) -> tuple | None:
     match = record.get("match_id") or default_match
     player = _player(record.get("player_id", record.get("player")))
+    # Player round identifies this player's decision; the global Engine round
+    # may advance between decisions for different seats.
     round_source = record.get("player_round")
     if round_source is None:
         round_source = record.get("round")
     round_value = _round(round_source)
     sequence = record.get("player_decision_sequence")
-    if match is None or player is None or round_value is None or not isinstance(sequence, int) or isinstance(sequence, bool):
+    engine_match = record.get("engine_match_id")
+    if engine_match is None:
+        engine_match = record.get("episode_id")
+    snapshot_sequence = record.get("decision_sequence")
+    if match is None or player is None or round_value is None or type(sequence) is not int or sequence < 0:
         return None
-    return (str(match), player, round_value, sequence)
+    if (engine_match is None) != (snapshot_sequence is None):
+        return None
+    if engine_match is not None and (
+        isinstance(engine_match, bool)
+        or not isinstance(engine_match, (int, str))
+        or (isinstance(engine_match, str) and not engine_match.strip())
+        or type(snapshot_sequence) is not int or snapshot_sequence < 0
+    ):
+        return None
+    # The outer Viewer match scopes the Engine instance. Native episode and
+    # global snapshot sequence prevent a reset/replayed player sequence from
+    # colliding with an earlier decision in the same session.
+    return (str(match), player, round_value, sequence,
+            str(engine_match) if engine_match is not None else None,
+            snapshot_sequence)
 
 
 def _timestamp_ms(value: Any) -> int | None:
@@ -137,7 +164,8 @@ def build_end_to_end_decision_trace(
     db.execute("CREATE INDEX compositions_key ON compositions(k)")
     db.execute("CREATE TABLE outcomes(k TEXT NOT NULL, step INTEGER, payload TEXT NOT NULL)")
     db.execute("CREATE INDEX outcomes_key ON outcomes(k, step)")
-    db.execute("CREATE TABLE action_refs(k TEXT PRIMARY KEY, payload TEXT NOT NULL)")
+    db.execute("CREATE TABLE action_refs(k TEXT NOT NULL, payload TEXT NOT NULL)")
+    db.execute("CREATE INDEX action_refs_key ON action_refs(k)")
     db.execute("CREATE TABLE contexts(k TEXT NOT NULL, payload TEXT NOT NULL)")
     db.execute("CREATE INDEX contexts_key ON contexts(k)")
 
@@ -151,7 +179,7 @@ def build_end_to_end_decision_trace(
         key = _identity(event, match_id)
         if key is not None:
             db.execute(
-                "INSERT INTO action_refs(k,payload) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET payload=excluded.payload",
+                "INSERT INTO action_refs(k,payload) VALUES (?,?)",
                 (encode(key), json.dumps(event, ensure_ascii=False, default=str)),
             )
 
@@ -187,6 +215,9 @@ def build_end_to_end_decision_trace(
         player = _player(outcome.get("player_id", outcome.get("player")))
         round_value = _round(outcome.get("round"))
         outcome_match = outcome.get("match_id") or match_id
+        outcome_engine_match = outcome.get("engine_match_id")
+        if outcome_engine_match is None:
+            outcome_engine_match = outcome.get("episode_id")
         if player is None or round_value is None or outcome_match is None:
             continue
         try:
@@ -194,7 +225,7 @@ def build_end_to_end_decision_trace(
         except (TypeError, ValueError):
             step = None
         db.execute("INSERT INTO outcomes(k,step,payload) VALUES (?,?,?)", (
-            encode((str(outcome_match), player, round_value)), step,
+            encode((str(outcome_match), player, round_value, str(outcome_engine_match) if outcome_engine_match is not None else None)), step,
             json.dumps(outcome, ensure_ascii=False, default=str)
         ))
     db.commit()
@@ -217,26 +248,89 @@ def build_end_to_end_decision_trace(
     for source in evaluator_audit.get("records", ()):
         if not isinstance(source, dict):
             continue
+        evaluator_identity = source.get("evaluator_identity") or {}
+        engine_match_id = source.get("engine_match_id")
+        if engine_match_id is None:
+            engine_match_id = source.get("action_engine_match_id")
+        if engine_match_id is None and isinstance(evaluator_identity, dict):
+            engine_match_id = evaluator_identity.get("match_id")
+        decision_sequence = source.get("decision_sequence")
+        if decision_sequence is None:
+            decision_sequence = source.get("action_decision_sequence")
+        if decision_sequence is None and isinstance(evaluator_identity, dict):
+            decision_sequence = evaluator_identity.get("sequence")
         identity = (
             source.get("match_id"), source.get("player_id"),
             source.get("round"), source.get("player_decision_sequence"),
+            str(engine_match_id) if engine_match_id is not None else None,
+            decision_sequence,
         )
         valid_identity = (
-            identity[0] is not None and isinstance(identity[1], int)
-            and isinstance(identity[2], int) and isinstance(identity[3], int)
+            identity[0] is not None and type(identity[1]) is int
+            and type(identity[2]) is int and type(identity[3]) is int
+            and ((identity[4] is None and identity[5] is None)
+                 or (identity[4] is not None and type(identity[5]) is int))
         )
         key = tuple(str(value) if index == 0 else value for index, value in enumerate(identity)) if valid_identity else None
         action_status = source.get("action_match_status") or "unavailable"
-        action_row = db.execute(
+        identity_scope = source.get("identity_scope") or (
+            "native-v2" if valid_identity and identity[4] is not None else "legacy-v1"
+        )
+        if not valid_identity:
+            action_status = "identity_unavailable"
+        elif identity_scope != "native-v2":
+            action_status = "legacy_identity_unverified"
+        action_rows = db.execute(
             "SELECT payload FROM action_refs WHERE k=?", (encode(key),)
-        ).fetchone() if key and action_status == "matched" else None
-        action_event = json.loads(action_row[0]) if action_row else {}
-        if action_status == "matched" and not action_event:
+        ).fetchall() if key and action_status == "matched" else []
+        source_engine_instance = source.get("engine_instance_id")
+        if action_status == "matched" and source_engine_instance is not None and action_rows:
+            decoded_rows = [(row, json.loads(row[0])) for row in action_rows]
+            matching_rows = [
+                row for row, payload in decoded_rows
+                if payload.get("engine_instance_id") == source_engine_instance
+            ]
+            if matching_rows:
+                action_rows = matching_rows
+            elif len(action_rows) == 1 and decoded_rows[0][1].get("engine_instance_id") is None:
+                # Legacy action logs lack this optional field; the Viewer
+                # session + episode + global sequence still scope the join.
+                pass
+            else:
+                action_rows = []
+                action_status = (
+                    "engine_instance_mismatch"
+                    if all(payload.get("engine_instance_id") is not None for _, payload in decoded_rows)
+                    else "ambiguous_action_reference"
+                )
+        action_event = json.loads(action_rows[0][0]) if len(action_rows) == 1 else {}
+        if action_status == "matched" and not action_rows:
             action_status = "action_reference_missing"
+        elif action_status == "matched" and len(action_rows) > 1:
+            action_status = "ambiguous_action_reference"
 
         context_rows = db.execute(
             "SELECT payload FROM contexts WHERE k=?", (encode(key),)
         ).fetchall() if key else []
+        context_instance_status = None
+        if source_engine_instance is not None and context_rows:
+            decoded_context_rows = [(row, json.loads(row[0])) for row in context_rows]
+            matching_context_rows = [
+                row for row, payload in decoded_context_rows
+                if payload.get("engine_instance_id") == source_engine_instance
+            ]
+            if matching_context_rows:
+                context_rows = matching_context_rows
+            elif len(context_rows) == 1 and decoded_context_rows[0][1].get("engine_instance_id") is None:
+                # Legacy context schema did not carry this optional field.
+                pass
+            else:
+                context_rows = []
+                context_instance_status = (
+                    "engine_instance_mismatch"
+                    if all(payload.get("engine_instance_id") is not None for _, payload in decoded_context_rows)
+                    else "ambiguous"
+                )
         context_payload = json.loads(context_rows[0][0]) if len(context_rows) == 1 else {}
         context_delivery = context_payload.get("evaluator_input_delivery") or source.get("evaluator_input_delivery") or {}
         delivery = context_delivery.get("status") or "unavailable"
@@ -269,14 +363,8 @@ def build_end_to_end_decision_trace(
                 "fields": found_fields,
             }
 
-        evaluator_identity = source.get("evaluator_identity") or {}
-        engine_match = (
-            evaluator_identity.get("match_id")
-            if isinstance(evaluator_identity, dict) else None
-        )
-        if engine_match is None:
-            engine_match = action_event.get("engine_match_id")
-        engine_sequence = action_event.get("decision_sequence")
+        engine_match = identity[4] if valid_identity else action_event.get("engine_match_id")
+        engine_sequence = identity[5] if valid_identity else action_event.get("decision_sequence")
         composition_id = action_event.get("composition_id")
         composition_version = action_event.get("composition_version")
         composition_matches = []
@@ -318,10 +406,10 @@ def build_end_to_end_decision_trace(
             action_step = action_event.get("step")
             if isinstance(action_step, int):
                 outcome_predicate = "step > ?"
-                outcome_params = (encode(key[:3]), action_step)
+                outcome_params = (encode(key[:3] + (key[4],)), action_step)
             else:
                 outcome_predicate = "step IS NOT NULL"
-                outcome_params = (encode(key[:3]),)
+                outcome_params = (encode(key[:3] + (key[4],)),)
             rows = db.execute(
                 f"SELECT step,payload FROM outcomes WHERE k=? AND {outcome_predicate} ORDER BY step",
                 outcome_params,
@@ -408,14 +496,29 @@ def build_end_to_end_decision_trace(
                 else context_delivery.get("recommendation_output_passed_to_policy")
             ),
         }
+        engine_match_id_output = action_event.get("engine_match_id")
+        if engine_match_id_output is None:
+            engine_match_id_output = context_payload.get("engine_match_id")
+        if engine_match_id_output is None:
+            engine_match_id_output = context_payload.get("episode_id")
+        if engine_match_id_output is None:
+            engine_match_id_output = identity[4]
+        if isinstance(engine_match_id_output, str) and engine_match_id_output.isdigit():
+            engine_match_id_output = int(engine_match_id_output)
+
         trace = {
             "trace_schema_version": TRACE_SCHEMA_VERSION,
             "identity": {
                 "match_id": identity[0], "player_id": identity[1],
                 "round": identity[2], "player_decision_sequence": identity[3],
+                "engine_match_id": engine_match_id_output,
+                "decision_sequence": identity[5],
+                "engine_instance_id": (
+                    context_payload.get("engine_instance_id")
+                    or action_event.get("engine_instance_id")
+                    or source.get("engine_instance_id")
+                ),
                 "step": action_event.get("step"),
-                "engine_match_id": engine_match,
-                "decision_sequence": engine_sequence,
                 "composition_id": composition_id,
                 "composition_version": composition_version,
                 "timestamp": action_event.get("timestamp"),
@@ -443,9 +546,11 @@ def build_end_to_end_decision_trace(
                 "native_provenance": context_payload.get("native_provenance"),
                 "semantic_state_hashes": semantic.get("hashes"),
                 "context_record_status": (
-                    "matched" if len(context_rows) == 1
-                    else "ambiguous" if len(context_rows) > 1
-                    else "unmatched"
+                    context_instance_status or (
+                        "matched" if len(context_rows) == 1
+                        else "ambiguous" if len(context_rows) > 1
+                        else "unmatched"
+                    )
                 ),
             },
             "composition_evidence": composition_matches[0] if len(composition_matches) == 1 else None,
