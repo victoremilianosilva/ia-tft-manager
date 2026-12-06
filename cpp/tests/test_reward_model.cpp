@@ -123,8 +123,10 @@ int main() {
         1, 5, 5, 0.0, 0.0, 0.25, 0.75, 0.0, 1.0, 3, true);
     const auto urgent_stabilization = RewardManager::calculate_economic_reward(
         1, 5, 5, 0.0, 0.0, 0.25, 0.75, 0.0, 1.5, 3, true);
-    require(urgent_stabilization.shop_opportunity > routine_stabilization.shop_opportunity,
-            "urgent stabilization must increase the value of a real upgrade opportunity");
+    require_close(urgent_stabilization.shop_opportunity >
+                      routine_stabilization.shop_opportunity ? 1.0 : 0.0,
+                  1.0,
+                  "urgent stabilization must increase the value of a real upgrade opportunity");
 
     const auto invalid_economy = RewardManager::calculate_economic_reward(
         1, 0, 1, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1, false);
