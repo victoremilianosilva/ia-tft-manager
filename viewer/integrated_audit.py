@@ -1543,6 +1543,18 @@ def _action_decision_identity_key(
     )
 
 
+def _action_decision_base_identity_key(
+    match_id: Any, player_id: Any, round_number: Any, player_sequence: Any,
+) -> tuple | None:
+    """Identity shared by records that may need a mismatch explanation."""
+    if (
+        match_id is None or type(player_id) is not int or type(round_number) is not int
+        or type(player_sequence) is not int or player_sequence < 0
+    ):
+        return None
+    return (str(match_id), player_id, round_number, player_sequence)
+
+
 def build_action_evaluator_decision_audit(
     decision_context_records: list[dict],
     decision_timeline: list[dict],
@@ -1570,8 +1582,21 @@ def build_action_evaluator_decision_audit(
         "CREATE TABLE context_identity (identity_key TEXT PRIMARY KEY, "
         "match_count INTEGER NOT NULL) WITHOUT ROWID"
     )
+    reconciliation_db.execute(
+        "CREATE TABLE action_base_identity (base_key TEXT NOT NULL, "
+        "engine_match_id TEXT, decision_sequence TEXT)"
+    )
+    reconciliation_db.execute("CREATE INDEX action_base_identity_key ON action_base_identity(base_key)")
+    reconciliation_db.execute(
+        "CREATE TABLE context_base_identity (base_key TEXT NOT NULL, "
+        "engine_match_id TEXT, decision_sequence TEXT)"
+    )
+    reconciliation_db.execute("CREATE INDEX context_base_identity_key ON context_base_identity(base_key)")
 
     def encode_identity_key(key: tuple) -> str:
+        return json.dumps(list(key), ensure_ascii=False, separators=(",", ":"))
+
+    def encode_base_identity_key(key: tuple) -> str:
         return json.dumps(list(key), ensure_ascii=False, separators=(",", ":"))
 
     action_coverage_by_player: Counter[str] = Counter()
@@ -1604,6 +1629,14 @@ def build_action_evaluator_decision_audit(
         legal_source = event.get("legal_action_audit")
         legal_source = legal_source if isinstance(legal_source, dict) else {}
         action_coverage_by_source[str(legal_source.get("action_source") or "unavailable")] += 1
+        base_key = _action_decision_base_identity_key(event_match, pid, rnd, player_sequence)
+        if base_key is not None:
+            reconciliation_db.execute(
+                "INSERT INTO action_base_identity(base_key, engine_match_id, decision_sequence) VALUES (?, ?, ?)",
+                (encode_base_identity_key(base_key),
+                 str(event_engine_match_id) if event_engine_match_id is not None else None,
+                 str(event.get("decision_sequence")) if event.get("decision_sequence") is not None else None),
+            )
         key = _action_decision_identity_key(
             event_match, pid, rnd, player_sequence,
             event_engine_match_id, event.get("decision_sequence"),
@@ -1674,6 +1707,14 @@ def build_action_evaluator_decision_audit(
             context.get("engine_match_id")
             if context.get("engine_match_id") is not None else context.get("episode_id")
         )
+        base_key = _action_decision_base_identity_key(context_match, pid, rnd, player_sequence)
+        if base_key is not None:
+            reconciliation_db.execute(
+                "INSERT INTO context_base_identity(base_key, engine_match_id, decision_sequence) VALUES (?, ?, ?)",
+                (encode_base_identity_key(base_key),
+                 str(context_engine_match) if context_engine_match is not None else None,
+                 str(context.get("decision_sequence")) if context.get("decision_sequence") is not None else None),
+            )
         key = _action_decision_identity_key(
             context_match, pid, rnd, player_sequence,
             context_engine_match, context.get("decision_sequence"),
@@ -1686,6 +1727,37 @@ def build_action_evaluator_decision_audit(
                 (encoded_key,),
             )
     reconciliation_db.commit()
+
+    def classify_counterpart_identity(
+        table: str, base_key: tuple | None, engine_match_id: Any, decision_sequence: Any,
+    ) -> str:
+        if base_key is None:
+            return "base_identity_unavailable"
+        rows = reconciliation_db.execute(
+            f"SELECT engine_match_id, decision_sequence FROM {table} WHERE base_key=?",
+            (encode_base_identity_key(base_key),),
+        ).fetchall()
+        if not rows:
+            return "no_counterpart_for_player_sequence"
+        reasons = []
+        for counterpart_engine, counterpart_sequence in rows:
+            if (
+                engine_match_id is None or decision_sequence is None
+                or counterpart_engine is None or counterpart_sequence is None
+            ):
+                reasons.append("counterpart_identity_incomplete")
+                continue
+            mismatches = []
+            if str(engine_match_id) != str(counterpart_engine):
+                mismatches.append("engine_episode")
+            if str(decision_sequence) != str(counterpart_sequence):
+                mismatches.append("decision_sequence")
+            reasons.append(
+                "_and_".join(mismatches) + "_mismatch" if mismatches
+                else "exact_identity_not_indexed"
+            )
+        unique = set(reasons)
+        return next(iter(unique)) if len(unique) == 1 else "mixed_counterpart_identities"
 
     def has_context_identity(identity_key: tuple | None) -> bool:
         if identity_key is None:
@@ -1700,6 +1772,8 @@ def build_action_evaluator_decision_audit(
         "MOVE_BENCH": 5, "MOVE_BOARD": 5, "PASS": 6,
     }
     evaluator_input_delivery_counts: Counter[str] = Counter()
+    inference_without_action_reason_counts: Counter[str] = Counter()
+    action_without_context_reason_counts: Counter[str] = Counter()
     recommendation_output_leak_count = 0
     candidate_coverage_counts: Counter[str] = Counter()
     ppo_contextual_relation_counts: Counter[str] = Counter()
@@ -1854,8 +1928,15 @@ def build_action_evaluator_decision_audit(
             reconciliation["ambiguous_action_identity"] += 1
         elif action_candidate is None:
             reconciliation["inference_without_action"] += 1
+            base_key = _action_decision_base_identity_key(context_match, pid, rnd, player_sequence)
+            missing_action_reason = classify_counterpart_identity(
+                "action_base_identity", base_key, context_engine_match_id,
+                context.get("decision_sequence"),
+            )
+            inference_without_action_reason_counts[missing_action_reason] += 1
             if len(inference_without_action_samples) < 100:
                 inference_without_action_samples.append({
+                    "reason": missing_action_reason,
                     "identity_scope": key[0], "match_id": context_match,
                     "engine_match_id": context_engine_match_id,
                     "decision_sequence": context.get("decision_sequence"),
@@ -2039,8 +2120,20 @@ def build_action_evaluator_decision_audit(
             reconciliation["native_v2_identity_actions"] += 1
         if not has_context_identity(key):
             action_without_context_count += 1
+            base_key = _action_decision_base_identity_key(
+                event.get("match_id") or match_id,
+                _player_id(event.get("player_id", event.get("player"))),
+                _round(event.get("round")), event.get("player_decision_sequence"),
+            )
+            missing_context_reason = classify_counterpart_identity(
+                "context_base_identity", base_key,
+                (event.get("engine_match_id") if event.get("engine_match_id") is not None else event.get("episode_id")),
+                event.get("decision_sequence"),
+            )
+            action_without_context_reason_counts[missing_context_reason] += 1
             if len(action_without_context_samples) < 100:
                 action_without_context_samples.append({
+                    "reason": missing_context_reason,
                     "identity_scope": key[0], "match_id": event.get("match_id") or match_id,
                     "engine_match_id": (event.get("engine_match_id") if event.get("engine_match_id") is not None else event.get("episode_id")),
                     "decision_sequence": event.get("decision_sequence"),
@@ -2096,6 +2189,8 @@ def build_action_evaluator_decision_audit(
         "context_identity_unavailable_samples": context_identity_unavailable_samples,
         "inference_without_action_samples": inference_without_action_samples,
         "action_without_context_samples": action_without_context_samples,
+        "inference_without_action_reason_counts": dict(inference_without_action_reason_counts),
+        "action_without_context_reason_counts": dict(action_without_context_reason_counts),
         "ppo_candidate_coverage_counts": dict(candidate_coverage_counts),
         "ppo_contextual_relation_counts": dict(ppo_contextual_relation_counts),
         "evaluator_input_delivery_counts": dict(evaluator_input_delivery_counts),
