@@ -1808,6 +1808,8 @@ def build_action_evaluator_decision_audit(
     identity_mismatches = []
     identity_mismatch_total = 0
     context_identity_unavailable_samples = []
+    ambiguous_context_identity_samples = []
+    ambiguous_action_identity_samples = []
     inference_without_action_samples = []
     context_record_count = 0
     for context in decision_context_records or []:
@@ -1921,11 +1923,19 @@ def build_action_evaluator_decision_audit(
         action_match_status = "unavailable"
         if context_identity_count > 1:
             reconciliation["ambiguous_context_identity"] += 1
+            if len(ambiguous_context_identity_samples) < 100:
+                ambiguous_context_identity_samples.append({
+                    "identity": list(key), "match_count": context_identity_count,
+                })
             action_candidate = None
             action_match_status = "ambiguous_context"
         elif match_count > 1:
             action_match_status = "ambiguous"
             reconciliation["ambiguous_action_identity"] += 1
+            if len(ambiguous_action_identity_samples) < 100:
+                ambiguous_action_identity_samples.append({
+                    "identity": list(key), "match_count": match_count,
+                })
         elif action_candidate is None:
             reconciliation["inference_without_action"] += 1
             base_key = _action_decision_base_identity_key(context_match, pid, rnd, player_sequence)
@@ -2202,6 +2212,8 @@ def build_action_evaluator_decision_audit(
         "identity_mismatches": identity_mismatches,
         "action_identity_unavailable_samples": action_identity_unavailable_samples,
         "context_identity_unavailable_samples": context_identity_unavailable_samples,
+        "ambiguous_context_identity_samples": ambiguous_context_identity_samples,
+        "ambiguous_action_identity_samples": ambiguous_action_identity_samples,
         "inference_without_action_samples": inference_without_action_samples,
         "action_without_context_samples": action_without_context_samples,
         "inference_without_action_reason_counts": dict(inference_without_action_reason_counts),
