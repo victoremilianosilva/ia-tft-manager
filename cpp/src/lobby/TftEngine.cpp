@@ -1777,7 +1777,12 @@ struct TFTEngine::Impl {
         }
 
         strategy::StrategicBoardContext strategic_context;
-        strategic_context.level = player_envs[player_index].economy.level;
+        // Keep level out of the board-quality potential: XP/level decisions
+        // belong to the economic component (#662), not board quality (#661).
+        // A fixed mature reference prevents a level-up alone from changing the
+        // board score while stage weighting is handled by the reward contract.
+        strategic_context.level = include_strategy_context
+            ? player_envs[player_index].economy.level : 10;
         if (include_strategy_context)
             strategic_context.trait_milestones = trait_milestones;
         std::vector<int> main_carry_positions;
