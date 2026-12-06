@@ -6039,11 +6039,10 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
         }
 
         lobby.sync_player_economy(player_id);
-        // Reward Contract v1 deliberately does not turn read-only recommendation scores,
-        // legacy composition fit, heuristic board scores, or action costs into
-        // PPO targets. Until an outcome has a versioned causal definition and
-        // calibration evidence, action-level shaping is neutral. Combat and
-        // terminal placement remain the authoritative delayed outcomes.
+        // The action carrier is assembled after execution from independently
+        // versioned native board-quality and contextual economy evidence.
+        // Recommendation/Evaluator outputs remain excluded. Combat and terminal
+        // placement are separate delayed components.
         double action_reward = 0.0;
         bool success = false;
         if (type == 0) {
