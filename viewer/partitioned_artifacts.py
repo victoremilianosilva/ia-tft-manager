@@ -985,9 +985,13 @@ class PartitionedJsonlWriter:
         part["size_bytes"] += len(line)
         part["record_count"] += 1
         part["sha256"] = self._hasher.hexdigest()
-        sequence = record.get("player_decision_sequence")
+        # Part boundaries describe the global Engine stream when available;
+        # player-local counters are validated independently per player below.
+        sequence = record.get("decision_sequence")
         if sequence is None:
-            sequence = record.get("decision_sequence", record.get("sequence_id"))
+            sequence = record.get("player_decision_sequence")
+        if sequence is None:
+            sequence = record.get("sequence_id")
         if type(sequence) is int:
             if part["first_sequence"] is None:
                 part["first_sequence"] = sequence
