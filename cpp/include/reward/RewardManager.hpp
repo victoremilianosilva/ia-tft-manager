@@ -40,8 +40,8 @@ public:
             -1.0, 1.0);
     }
 
-    // Diagnostic-only mapping; callers must not add this to PPO reward
-    // until its scale is validated against controlled training runs.
+    // Bounded native board-quality delta routed as the effective PPO action reward.
+    // Callers must provide causally matched before/after board evidence.
     static double calculate_board_quality_shadow_reward(
         double score_before, double score_after,
         std::int32_t action_cost, std::int32_t stage
