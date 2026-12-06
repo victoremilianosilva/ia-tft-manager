@@ -1880,7 +1880,7 @@ struct TFTEngine::Impl {
     }
 
     // Native actionable shop opportunity: only affordable offers that advance
-    // an already-owned copy toward its next star count. No planner/Evaluator data.
+    // an already-owned copy toward its next star count. No strategic recommendation is consulted.
     double economic_shop_opportunity_score(std::size_t player_index) const {
         if (player_index >= player_envs.size() || !catalog) return 0.0;
         const auto& player = player_envs[player_index];
