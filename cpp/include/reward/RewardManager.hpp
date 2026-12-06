@@ -18,12 +18,91 @@ struct RewardManagerState {
     double round_reward{0.0};
 };
 
-// Behavioral port of ai/RewardManager.py. This class is deliberately
-// independent from lobby reward routing: env.step() currently returns
-// action reward plus lobby combat/placement rewards, not calculate_total_reward().
+// Native reward calculations shared by the Engine. The effective PPO carrier
+// is assembled by TFTEngine::step and then consumed by Trainer/RolloutBuffer.
+struct EconomicRewardBreakdown {
+    double interest{0.0};
+    double xp{0.0};
+    double shop_opportunity{0.0};
+    double total{0.0};
+};
+
 class RewardManager {
 public:
     void reset() noexcept { state_ = RewardManagerState{}; }
+
+    // Contextual economic shaping. It values only observable changes in
+    // realized interest thresholds, useful XP/level progress and actionable
+    // shop opportunities. Raw gold balance or spending is never rewarded.
+    // Action types: 0=buy, 1=reroll, 2=buy XP, 5=sell.
+    static EconomicRewardBreakdown calculate_economic_reward(
+        std::int32_t action_type,
+        std::int32_t interest_before,
+        std::int32_t interest_after,
+        double xp_progress_before,
+        double xp_progress_after,
+        double shop_opportunity_before,
+        double shop_opportunity_after,
+        double capacity_pressure,
+        double health_pressure,
+        std::int32_t stage,
+        bool evidence_available
+    ) noexcept {
+        EconomicRewardBreakdown result{};
+        if (!evidence_available || stage < 1 ||
+            interest_before < 0 || interest_after < 0 ||
+            !std::isfinite(xp_progress_before) ||
+            !std::isfinite(xp_progress_after) ||
+            !std::isfinite(shop_opportunity_before) ||
+            !std::isfinite(shop_opportunity_after) ||
+            !std::isfinite(capacity_pressure) ||
+            !std::isfinite(health_pressure) ||
+            shop_opportunity_before < 0.0 || shop_opportunity_before > 1.0 ||
+            shop_opportunity_after < 0.0 || shop_opportunity_after > 1.0 ||
+            capacity_pressure < 0.0 || capacity_pressure > 1.0 ||
+            health_pressure < 1.0 || health_pressure > 1.5) {
+            return result;
+        }
+
+        const double stage_factor = std::clamp(
+            0.90 + 0.04 * static_cast<double>(stage - 1), 0.90, 1.20);
+        const bool supported_action =
+            action_type == 0 || action_type == 1 ||
+            action_type == 2 || action_type == 5;
+        if (!supported_action) return result;
+
+        // A reroll with no actionable matching copy before or after is neutral:
+        // it must not be penalized merely for spending the reroll cost.
+        // XP spending is evaluated only when a full board has a native reserve
+        // waiting to use the additional capacity.
+        const bool interest_context =
+            action_type == 0 || action_type == 5 ||
+            (action_type == 1 &&
+                (shop_opportunity_before > 0.0 || shop_opportunity_after > 0.0)) ||
+            (action_type == 2 && capacity_pressure > 0.0);
+        if (interest_context) {
+            result.interest = std::clamp(
+                0.01 * static_cast<double>(interest_after - interest_before),
+                -0.025, 0.025);
+        }
+
+        if (action_type == 2 && capacity_pressure > 0.0) {
+            result.xp = 0.015 * std::tanh(
+                (xp_progress_after - xp_progress_before) *
+                capacity_pressure * health_pressure * stage_factor);
+        }
+        if (action_type == 1 &&
+            (shop_opportunity_before > 0.0 || shop_opportunity_after > 0.0)) {
+            result.shop_opportunity = 0.02 * std::tanh(
+                (shop_opportunity_after - shop_opportunity_before) *
+                health_pressure * stage_factor);
+        }
+
+        result.total = std::clamp(
+            result.interest + result.xp + result.shop_opportunity,
+            -0.05, 0.05);
+        return result;
+    }
 
     // Native board-quality potential used by the existing reward manager.
     // Inputs are factual board evaluation components, never Evaluator output.
