@@ -157,6 +157,8 @@ def _attach_economic_reward(values, *, action_type=1,
     event["normalized_action"] = action
     event["effective_action"] = action
     event["action_type"] = action_type
+    event["gold_before"] = interest_before * 10
+    event["gold_after"] = interest_after * 10
     event.update({
         "economic_reward_contract_id": "tft.ppo.economic-contextual",
         "economic_reward_contract_version": 1,
