@@ -147,8 +147,9 @@ int main(int argc, char** argv) {
                     std::abs(action_event.board_quality_score_after) <= 1.0 &&
                     std::abs(action_event.board_quality_shadow_reward) <= 0.10,
                     "Board-quality shadow evidence must be finite and bounded.");
-            require(semantic_only_step->action_rewards[player] == 0.0f,
-                    "Board-quality shadow evidence must not alter PPO action rewards.");
+            require(std::abs(semantic_only_step->action_rewards[player] -
+                                 action_event.board_quality_shadow_reward) <= 1e-6f,
+                    "Board-quality reward must reach the PPO action reward carrier.");
         }
         semantic_only_engine.close();
 
