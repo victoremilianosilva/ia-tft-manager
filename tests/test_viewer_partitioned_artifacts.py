@@ -1309,3 +1309,55 @@ def test_legacy_partition_manifest_remains_readable_after_sequence_schema_upgrad
     records = list(iter_partitioned_jsonl(manifest_path, verify=True))
     assert len(records) == 1
     assert records[0]["decision_sequence"] == 100
+
+
+def test_replayable_context_stream_recomputes_v2_sequence_integrity_for_legacy_manifest(tmp_path):
+    base = tmp_path / "decision_context.jsonl"
+    writer = PartitionedJsonlWriter(base, max_bytes=4096, max_records=10)
+    for player_id in (0, 1):
+        writer.append({
+            "record_type": "policy_decision_context",
+            "match_id": "session-a",
+            "engine_instance_id": "engine-a",
+            "engine_match_id": 41,
+            "episode_id": 41,
+            "player_id": player_id,
+            "player_decision_sequence": 1,
+            "decision_sequence": 100,
+        })
+    writer.close()
+
+    manifest_path = tmp_path / "decision_context.manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest.pop("sequence_validation_version", None)
+    manifest.pop("global_sequence_validation", None)
+    manifest["sequence_validation"] = {
+        "0": {
+            "sequence_count": 1, "duplicate_count": 0,
+            "out_of_order_count": 0, "gap_count": 0,
+        },
+        "1": {
+            "sequence_count": 1, "duplicate_count": 0,
+            "out_of_order_count": 0, "gap_count": 0,
+        },
+    }
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    stream = load_action_evaluator_context_records(tmp_path)
+    assert len(list(stream)) == 2
+    assert stream.sequence_validation == {
+        "engine=engine-a|episode=41|player=0": {
+            "sequence_count": 1, "duplicate_count": 0,
+            "out_of_order_count": 0, "gap_count": 0,
+        },
+        "engine=engine-a|episode=41|player=1": {
+            "sequence_count": 1, "duplicate_count": 0,
+            "out_of_order_count": 0, "gap_count": 0,
+        },
+    }
+    assert stream.global_sequence_validation == {
+        "engine=engine-a|episode=41": {
+            "sequence_count": 1, "duplicate_count": 0,
+            "out_of_order_count": 0, "gap_count": 0,
+        }
+    }
