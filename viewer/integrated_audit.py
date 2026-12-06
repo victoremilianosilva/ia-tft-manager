@@ -2568,6 +2568,27 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
     lines.extend(["", "## Reconciliação contextos × ações", "", "| Categoria | Registros |", "|---|---:|"])
     for category, count in sorted((audit.get("reconciliation") or {}).items()):
         lines.append(f"| {category} | {count} |")
+    coverage = audit.get("coverage") or {}
+    players = sorted(set(coverage.get("actions_by_player", {}))
+                     | set(coverage.get("contexts_by_player", {}))
+                     | set(coverage.get("matched_by_player", {})))
+    lines.extend(["", "## Cobertura por jogador", "", "| Player id | Contextos | Ações | Pares exatos |", "|---:|---:|---:|---:|"])
+    for player in players:
+        lines.append(
+            f"| {player} | {coverage.get('contexts_by_player', {}).get(player, 0)} "
+            f"| {coverage.get('actions_by_player', {}).get(player, 0)} "
+            f"| {coverage.get('matched_by_player', {}).get(player, 0)} |"
+        )
+    lines.extend(["", "## Cobertura por rodada", "", "| Round | Contextos | Ações |", "|---:|---:|---:|"])
+    rounds = sorted(set(coverage.get("actions_by_round", {})) | set(coverage.get("contexts_by_round", {})), key=lambda value: int(value))
+    for round_value in rounds:
+        lines.append(
+            f"| {round_value} | {coverage.get('contexts_by_round', {}).get(round_value, 0)} "
+            f"| {coverage.get('actions_by_round', {}).get(round_value, 0)} |"
+        )
+    lines.extend(["", "## Origem das ações", "", "| Fonte | Ações |", "|---|---:|"])
+    for source, count in sorted(coverage.get("actions_by_source", {}).items()):
+        lines.append(f"| {source} | {count} |")
     lines.extend(["", "## Amostras de ações sem contexto", ""])
     for item in audit.get("action_without_context_samples", []):
         lines.append(
