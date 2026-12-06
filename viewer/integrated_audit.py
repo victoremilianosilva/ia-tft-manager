@@ -1801,8 +1801,6 @@ def build_action_evaluator_decision_audit(
                 (context.get("composition_id"), action_candidate.get("composition_id")),
                 (context.get("composition_version"), action_candidate.get("composition_version")),
             )
-            if context.get("engine_instance_id") is not None or action_candidate.get("engine_instance_id") is not None:
-                action_identity_pairs += ((context.get("engine_instance_id"), action_candidate.get("engine_instance_id")),)
             if any(left is None or right is None for left, right in action_identity_pairs):
                 action_match_status = "identity_unavailable"
                 reconciliation["action_context_identity_unavailable"] += 1
