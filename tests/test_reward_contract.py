@@ -73,6 +73,26 @@ def test_active_engine_action_reward_routes_board_quality_to_ppo():
     assert "const double old_positioning_score = lobby.positioning_score(player_id);" not in source
 
 
+
+def test_economic_reward_uses_only_native_economy_and_shop_facts():
+    from pathlib import Path
+
+    source = (
+        Path(__file__).resolve().parents[1] / "cpp" / "src" / "lobby" / "TftEngine.cpp"
+    ).read_text(encoding="utf-8")
+    start = source.index("double economic_shop_opportunity_score(std::size_t player_index) const")
+    end = source.index("double economic_capacity_pressure(", start)
+    shop_potential = source[start:end]
+    assert "copies_toward_next_star" in shop_potential
+    assert "catalog->find_by_id" in shop_potential
+    assert "Evaluator" not in shop_potential
+    assert "strategic_fit" not in shop_potential
+    assert "composition_id" not in shop_potential
+    assert "get_interest(old_gold)" in source
+    assert "economic_xp_progress(economy)" in source
+    assert "economic_reward.total" in source
+
+
 def test_board_quality_shadow_is_independent_of_planner_and_evaluator_context():
     from pathlib import Path
 
