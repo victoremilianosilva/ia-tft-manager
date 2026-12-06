@@ -243,3 +243,19 @@ def test_trace_counts_duplicate_exact_action_references_as_ambiguous():
     trace = audit["records"][0]
     assert trace["status"]["action_context"] == "ambiguous_action_reference"
     assert trace["ppo"]["state_before"] is None
+
+
+def test_trace_normalizes_stage_round_without_weakening_episode_identity():
+    action = _action()
+    action["round"] = "1-3"
+    context = _context()
+    context["round"] = 3
+    context["player_round"] = 3
+    audit = build_end_to_end_decision_trace(
+        {"records": [_evaluator_record()]}, [action], [], [],
+        decision_context_records=[context], match_id="session-a",
+    )
+
+    trace = audit["records"][0]
+    assert trace["status"]["action_context"] == "matched"
+    assert trace["identity"]["round"] == 3
