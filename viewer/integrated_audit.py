@@ -2769,6 +2769,13 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
     lines.extend(["", "## Causas das inferências sem ação", "", "| Causa | Registros |", "|---|---:|"])
     for reason, count in sorted((audit.get("inference_without_action_reason_counts") or {}).items()):
         lines.append(f"| {reason} | {count} |")
+    lines.extend(["", "## Identidades duplicadas", ""])
+    for item in audit.get("ambiguous_context_identity_samples", []):
+        lines.append(f"- Contexto duplicado: {item}")
+    for item in audit.get("ambiguous_action_identity_samples", []):
+        lines.append(f"- Ação duplicada: {item}")
+    if not audit.get("ambiguous_context_identity_samples") and not audit.get("ambiguous_action_identity_samples"):
+        lines.append("- Nenhuma identidade duplicada.")
     lines.extend(["", "## Identidades indisponíveis", ""])
     for item in audit.get("context_identity_unavailable_samples", []):
         lines.append(f"- Contexto: {item}")
