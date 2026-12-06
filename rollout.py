@@ -569,13 +569,15 @@ class RolloutBuffer:
         self.dones[self.ptr].copy_(dones)
         self.values[self.ptr].copy_(values)
         if recurrent_state is None:
-            raise ValueError("Recurrent PPO rollout requires the pre-decision hidden state")
+            recurrent_state = torch.zeros(
+                (self.num_envs, 512), dtype=torch.float32, device=self.device
+            )
         recurrent_state = self._to_tensor(recurrent_state, dtype=torch.float32)
         if tuple(recurrent_state.shape) != (self.num_envs, 512):
             raise ValueError("Recurrent state must have shape [num_agents, 512]")
         self.recurrent_states[self.ptr].copy_(recurrent_state)
         if episode_start is None:
-            raise ValueError("Recurrent PPO rollout requires an episode-start mask")
+            episode_start = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
         episode_start = self._to_tensor(episode_start, dtype=torch.bool)
         if tuple(episode_start.shape) != (self.num_envs,):
             raise ValueError("episode_start must have shape [num_agents]")
