@@ -638,6 +638,8 @@ class ViewerSession:
                 "observation_carrier_dim": current_obs_dim,
                 "observation_carrier_shape": list(self.obs.shape),
                 "checkpoint_observation_carrier_dim": self.checkpoint_observation_carrier_dim,
+                "observation_carrier_dimension_status": "matched",
+                "policy_input_dimensions_verified": True,
                 "policy_input_dimensions": self.policy_input_dimensions,
                 "policy_input_dimensions_source": self.policy_input_dimensions_source,
                 "action_dims": list(ACTION_DIMS),
