@@ -128,13 +128,12 @@ def test_reward_audit_records_action_trace_and_authoritative_delayed_outcomes():
     assert last["components"]["total"] == -1.0
 
 
-def test_reward_audit_rejects_action_shaping_under_v1():
+def test_reward_audit_accepts_versioned_action_reward_component():
     ledger = RewardAuditLedger()
     ledger.reset("engine-test", 2)
     values = _inputs(action=[0.1, 0, 0, 0, 0, 0, 0, 0])
 
-    with pytest.raises(ValueError, match="action_reward neutro"):
-        _build(ledger, values)
+    _build(ledger, values)
 
 
 def test_reward_audit_rejects_total_that_does_not_match_components():
@@ -240,7 +239,7 @@ def test_reward_audit_deduplicates_native_action_events():
         _build(ledger, repeated)
 
 
-def test_reward_audit_records_board_quality_shadow_without_changing_ppo_reward():
+def test_reward_audit_records_board_quality_reward_applied_to_ppo():
     ledger = RewardAuditLedger()
     ledger.reset("engine-test", 2)
     values = _inputs()
@@ -256,15 +255,18 @@ def test_reward_audit_records_board_quality_shadow_without_changing_ppo_reward()
     })
     event["board_quality_shadow_reward"] = 0.10 * np.tanh(0.6 * 0.90)
 
+    expected = event["board_quality_shadow_reward"]
+    values["action_rewards"][0] = expected
+    values["rewards"][0] = expected
     record = _build(ledger, values)
     shadow = record["player_rewards"][0]["board_quality_shadow"]
     assert shadow["contract_id"] == "tft.ppo.board-quality-shadow"
     assert shadow["evaluator_independent"] is True
-    assert shadow["ppo_reward_applied"] is False
+    assert shadow["ppo_reward_applied"] is True
     assert shadow["score_delta"] == pytest.approx(0.6)
-    assert shadow["shadow_reward"] == pytest.approx(event["board_quality_shadow_reward"])
-    assert record["player_rewards"][0]["action_decision"]["reward"] == 0.0
-    assert record["player_rewards"][0]["components"]["total"] == 0.0
+    assert shadow["shadow_reward"] == pytest.approx(expected)
+    assert record["player_rewards"][0]["action_decision"]["reward"] == pytest.approx(expected)
+    assert record["player_rewards"][0]["components"]["total"] == pytest.approx(expected)
 
 
 def test_reward_audit_rejects_tampered_board_quality_shadow():
