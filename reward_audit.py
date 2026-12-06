@@ -243,6 +243,9 @@ class RewardAuditLedger:
                 or action_event.get("requested_action") != trace.get("requested_action")
                 or action_event.get("effective_action") != trace.get("effective_action")
                 or action_event.get("normalized_action") != action_event.get("requested_action")
+                or not isinstance(action_event.get("effective_action"), Sequence)
+                or len(action_event.get("effective_action", ())) != 6
+                or int(action_event.get("action_type", -1)) != int(action_event["effective_action"][0])
             ):
                 raise RuntimeError(f"ActionOutcomeEvent desalinhado ou incompleto para player_id={player_id}.")
             affected_entities = action_event.get("affected_unit_uuids")
