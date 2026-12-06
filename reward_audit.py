@@ -375,11 +375,6 @@ class RewardAuditLedger:
                     f"Economic reward evidence sem contrato para player_id={player_id}."
                 )
 
-            expected_action_reward = board_quality_value + economic_reward_value
-            if abs(float(action[player_id]) - expected_action_reward) > self._tolerance:
-                raise RuntimeError(
-                    f"Action PPO reward diverge da soma dos componentes nativos para player_id={player_id}."
-                )
             if (
                 abs(float(action[player_id])) > self._tolerance
                 and board_quality_shadow is None
@@ -387,6 +382,11 @@ class RewardAuditLedger:
             ):
                 raise RuntimeError(
                     f"Action reward sem componente nativo validado para player_id={player_id}."
+                )
+            expected_action_reward = board_quality_value + economic_reward_value
+            if abs(float(action[player_id]) - expected_action_reward) > self._tolerance:
+                raise RuntimeError(
+                    f"Action PPO reward diverge da soma dos componentes nativos para player_id={player_id}."
                 )
 
             event_id = str(action_event["event_id"])
