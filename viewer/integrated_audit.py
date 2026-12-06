@@ -1593,6 +1593,10 @@ def build_action_evaluator_decision_audit(
         rnd = _round(event.get("round"))
         player_sequence = event.get("player_decision_sequence")
         event_match = event.get("match_id") or match_id
+        event_engine_match_id = (
+            event.get("engine_match_id")
+            if event.get("engine_match_id") is not None else event.get("episode_id")
+        )
         if pid is not None:
             action_coverage_by_player[str(pid)] += 1
         if rnd is not None:
@@ -1602,7 +1606,7 @@ def build_action_evaluator_decision_audit(
         action_coverage_by_source[str(legal_source.get("action_source") or "unavailable")] += 1
         key = _action_decision_identity_key(
             event_match, pid, rnd, player_sequence,
-            event.get("engine_match_id"), event.get("decision_sequence"),
+            event_engine_match_id, event.get("decision_sequence"),
         )
         if key is None:
             unindexed_action_count += 1
@@ -1613,7 +1617,7 @@ def build_action_evaluator_decision_audit(
                 action_identity_unavailable_samples.append({
                     "match_id": event_match, "player_id": pid, "round": rnd,
                     "player_decision_sequence": player_sequence,
-                    "engine_match_id": event.get("engine_match_id"),
+                    "engine_match_id": event_engine_match_id,
                     "decision_sequence": event.get("decision_sequence"),
                     "step": event.get("step"), "action_name": event.get("action_name"),
                     "reason": (
@@ -1636,7 +1640,7 @@ def build_action_evaluator_decision_audit(
                 "step": event.get("step"),
                 "player_decision_sequence": event.get("player_decision_sequence"),
                 "decision_sequence": event.get("decision_sequence"),
-                "engine_match_id": event.get("engine_match_id"),
+                "engine_match_id": event_engine_match_id,
                 "engine_instance_id": event.get("engine_instance_id"),
                 "composition_id": event.get("composition_id"),
                 "composition_version": event.get("composition_version"),
@@ -2021,7 +2025,8 @@ def build_action_evaluator_decision_audit(
             _player_id(event.get("player_id", event.get("player"))),
             _round(event.get("round")),
             event.get("player_decision_sequence"),
-            event.get("engine_match_id"), event.get("decision_sequence"),
+            (event.get("engine_match_id") if event.get("engine_match_id") is not None else event.get("episode_id")),
+            event.get("decision_sequence"),
         )
         if key is None:
             continue
@@ -2034,7 +2039,7 @@ def build_action_evaluator_decision_audit(
             if len(action_without_context_samples) < 100:
                 action_without_context_samples.append({
                     "identity_scope": key[0], "match_id": event.get("match_id") or match_id,
-                    "engine_match_id": event.get("engine_match_id"),
+                    "engine_match_id": (event.get("engine_match_id") if event.get("engine_match_id") is not None else event.get("episode_id")),
                     "decision_sequence": event.get("decision_sequence"),
                     "player_id": _player_id(event.get("player_id", event.get("player"))),
                     "round": _round(event.get("round")),
@@ -2055,7 +2060,8 @@ def build_action_evaluator_decision_audit(
         event_match = event.get("match_id") or match_id
         key = _action_decision_identity_key(
             event_match, pid, rnd, player_sequence,
-            event.get("engine_match_id"), event.get("decision_sequence"),
+            (event.get("engine_match_id") if event.get("engine_match_id") is not None else event.get("episode_id")),
+            event.get("decision_sequence"),
         )
         legal = event.get("legal_action_audit") or {}
         source = legal.get("action_source") if isinstance(legal, dict) else None
