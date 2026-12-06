@@ -1411,6 +1411,8 @@ py::dict step_to_dict(
             item["economic_interest_after"] = event.economic_interest_after;
             item["economic_xp_progress_before"] = event.economic_xp_progress_before;
             item["economic_xp_progress_after"] = event.economic_xp_progress_after;
+            item["economic_xp_to_next_before"] = event.economic_xp_to_next_before;
+            item["economic_xp_to_next_after"] = event.economic_xp_to_next_after;
             item["economic_shop_opportunity_before"] = event.economic_shop_opportunity_before;
             item["economic_shop_opportunity_after"] = event.economic_shop_opportunity_after;
             item["economic_capacity_pressure"] = event.economic_capacity_pressure;
@@ -1823,6 +1825,8 @@ public:
             x["economic_interest_after"]=e.economic_interest_after;
             x["economic_xp_progress_before"]=e.economic_xp_progress_before;
             x["economic_xp_progress_after"]=e.economic_xp_progress_after;
+            x["economic_xp_to_next_before"]=e.economic_xp_to_next_before;
+            x["economic_xp_to_next_after"]=e.economic_xp_to_next_after;
             x["economic_shop_opportunity_before"]=e.economic_shop_opportunity_before;
             x["economic_shop_opportunity_after"]=e.economic_shop_opportunity_after;
             x["economic_capacity_pressure"]=e.economic_capacity_pressure;
