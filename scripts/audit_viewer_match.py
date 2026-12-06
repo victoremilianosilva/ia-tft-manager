@@ -2434,6 +2434,7 @@ def markdown_report(report: dict) -> str:
             numeric = semantic.get("numeric") or {}
             champions = semantic.get("champion_ids") or {}
             traits = semantic.get("trait_ids") or {}
+            item_blocks = semantic.get("item_blocks") or {}
             encoder = dimensions.get("policy_encoder") or {}
             lines += [
                 f"- Observation carrier: {carrier.get('shape', 'não registrado')} "
@@ -2444,6 +2445,7 @@ def markdown_report(report: dict) -> str:
                 f"- Semantic state: {semantic.get('contract_id', 'não registrado')} v{semantic.get('contract_version', '—')} | "
                 f"numeric {numeric.get('shape', 'não registrado')} | champion_ids {champions.get('shape', 'não registrado')} | "
                 f"trait_ids {traits.get('shape', 'não registrado')}",
+                f"- Semantic item blocks: {item_blocks or 'não registrados'}",
                 f"- Entrada do semantic encoder: {encoder.get('semantic_encoder_input_dim', 'não registrada')} | "
                 f"Dimensões verificadas: {metadata.get('policy_input_dimensions_verified', False)} | "
                 f"Origem da validação: {metadata.get('policy_input_dimensions_source', 'não registrada')}",
