@@ -248,6 +248,10 @@ class RewardAuditLedger:
                 raise RuntimeError(
                     f"Board quality evidence sem contrato para player_id={player_id}."
                 )
+            if abs(float(action[player_id])) > self._tolerance and board_quality_shadow is None:
+                raise RuntimeError(
+                    f"Action reward sem componente nativo validado para player_id={player_id}."
+                )
 
             event_id = str(action_event["event_id"])
             if event_id in self._seen_outcome_event_ids:
