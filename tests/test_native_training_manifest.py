@@ -67,6 +67,7 @@ def test_run_manifest_records_native_lineage_and_is_stable(tmp_path, monkeypatch
     assert first["contracts"]["training_resume"]["contract"]["contract_id"]
     assert first["policy"]["architecture_id"] == "tft.policy.native-semantic-ppo"
     assert first["policy"]["observation_carrier_dim"] == 1
+    assert first["policy"]["semantic_encoder_input_dim"] == 3304
     assert first["policy"]["input_dimensions"]["observation_carrier"]["shape"] == ["agent", 1]
     assert first["policy"]["input_dimensions"]["semantic_state"]["numeric"]["shape"] == ["agent", 4628]
     assert first["policy"]["input_dimensions"]["semantic_state"]["champion_ids"]["shape"] == ["agent", 42]
