@@ -1280,3 +1280,32 @@ def test_global_decision_sequence_validation_detects_reappearance_out_of_order(t
     assert validation["sequence_count"] == 3
     assert validation["duplicate_count"] == 0
     assert validation["out_of_order_count"] == 1
+
+
+def test_legacy_partition_manifest_remains_readable_after_sequence_schema_upgrade(tmp_path):
+    base = tmp_path / "decision_context.jsonl"
+    writer = PartitionedJsonlWriter(base, max_bytes=4096, max_records=10)
+    writer.append({
+        "engine_match_id": 41,
+        "player_id": 0,
+        "player_decision_sequence": 1,
+        "decision_sequence": 100,
+    })
+    writer.close()
+
+    manifest_path = tmp_path / "decision_context.manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest.pop("sequence_validation_version", None)
+    manifest.pop("global_sequence_validation", None)
+    # Simulate the legacy player-only scope emitted by schema v1.
+    manifest["sequence_validation"] = {
+        "0": {
+            "sequence_count": 1, "duplicate_count": 0,
+            "out_of_order_count": 0, "gap_count": 0,
+        }
+    }
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    records = list(iter_partitioned_jsonl(manifest_path, verify=True))
+    assert len(records) == 1
+    assert records[0]["decision_sequence"] == 100
