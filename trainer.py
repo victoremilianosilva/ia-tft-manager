@@ -795,6 +795,9 @@ class Trainer:
             (self.num_agents, self.policy.recurrent_hidden_size),
             dtype=torch.float32, device=self.device,
         )
+        memory_episode_start = torch.zeros(
+            self.num_agents, dtype=torch.bool, device=self.device
+        )
 
         # ============================================================
         # 📈 EPISODE RETURNS
@@ -984,7 +987,7 @@ class Trainer:
                         ) = self.policy.get_action_and_value_with_entropy_diagnostics(
                             native_input=ppo_input,
                             recurrent_state=recurrent_state,
-                            episode_start=dones.to(dtype=torch.bool),
+                            episode_start=memory_episode_start,
                             return_recurrent_state=True,
                         )
                     else:
@@ -995,7 +998,7 @@ class Trainer:
                             semantic_state=ppo_input.semantic_state,
                             compute_entropy=False,
                             recurrent_state=recurrent_state,
-                            episode_start=dones.to(dtype=torch.bool),
+                            episode_start=memory_episode_start,
                             return_recurrent_state=True,
                         )
 
@@ -1240,6 +1243,7 @@ class Trainer:
                     native_metadata=native_transition_metadata,
                     semantic_state_finite_validated=True,
                     recurrent_state=recurrent_state_before_action,
+                    episode_start=memory_episode_start,
                 )
 
                 # ====================================================
@@ -1252,6 +1256,7 @@ class Trainer:
                     dtype=torch.bool, device=self.device,
                 )
                 recurrent_state = recurrent_state.masked_fill(reset_memory.unsqueeze(-1), 0.0)
+                memory_episode_start = reset_memory
 
                 episode_returns += (
                     rewards_np
