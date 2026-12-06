@@ -1574,6 +1574,13 @@ def build_action_evaluator_decision_audit(
     def encode_identity_key(key: tuple) -> str:
         return json.dumps(list(key), ensure_ascii=False, separators=(",", ":"))
 
+    action_coverage_by_player: Counter[str] = Counter()
+    action_coverage_by_round: Counter[str] = Counter()
+    action_coverage_by_source: Counter[str] = Counter()
+    context_coverage_by_player: Counter[str] = Counter()
+    context_coverage_by_round: Counter[str] = Counter()
+    matched_coverage_by_player: Counter[str] = Counter()
+    identity_scope_counts: Counter[str] = Counter()
     unindexed_action_count = 0
     partial_native_action_count = 0
     action_identity_unavailable_samples = []
@@ -1586,6 +1593,13 @@ def build_action_evaluator_decision_audit(
         rnd = _round(event.get("round"))
         player_sequence = event.get("player_decision_sequence")
         event_match = event.get("match_id") or match_id
+        if pid is not None:
+            action_coverage_by_player[str(pid)] += 1
+        if rnd is not None:
+            action_coverage_by_round[str(rnd)] += 1
+        legal_source = event.get("legal_action_audit")
+        legal_source = legal_source if isinstance(legal_source, dict) else {}
+        action_coverage_by_source[str(legal_source.get("action_source") or "unavailable")] += 1
         key = _action_decision_identity_key(
             event_match, pid, rnd, player_sequence,
             event.get("engine_match_id"), event.get("decision_sequence"),
@@ -1609,6 +1623,7 @@ def build_action_evaluator_decision_audit(
                     ),
                 })
             continue
+        identity_scope_counts[key[0]] += 1
         encoded_key = encode_identity_key(key)
         previous = reconciliation_db.execute(
             "SELECT match_count FROM action_identity WHERE identity_key=?",
@@ -1729,6 +1744,10 @@ def build_action_evaluator_decision_audit(
             if context.get("player_round") is not None else context.get("round")
         )
         player_sequence = context.get("player_decision_sequence")
+        if pid is not None:
+            context_coverage_by_player[str(pid)] += 1
+        if rnd is not None:
+            context_coverage_by_round[str(rnd)] += 1
         context_engine_match_id = (
             context.get("engine_match_id")
             if context.get("engine_match_id") is not None else context.get("episode_id")
@@ -1768,6 +1787,7 @@ def build_action_evaluator_decision_audit(
             reconciliation["legacy_identity_contexts"] += 1
         else:
             reconciliation["native_v2_identity_contexts"] += 1
+        identity_scope_counts[key[0]] += 1
         encoded_key = encode_identity_key(key)
         context_row = reconciliation_db.execute(
             "SELECT match_count FROM context_identity WHERE identity_key=?",
@@ -1855,6 +1875,7 @@ def build_action_evaluator_decision_audit(
                 action = action_candidate
                 action_match_status = "matched"
                 matched_action_count += 1
+                matched_coverage_by_player[str(pid)] += 1
                 reconciliation["matched_context_action"] += 1
             else:
                 identity_mismatch_total += 1
@@ -2069,6 +2090,15 @@ def build_action_evaluator_decision_audit(
         "ppo_candidate_coverage_counts": dict(candidate_coverage_counts),
         "ppo_contextual_relation_counts": dict(ppo_contextual_relation_counts),
         "evaluator_input_delivery_counts": dict(evaluator_input_delivery_counts),
+        "coverage": {
+            "actions_by_player": dict(action_coverage_by_player),
+            "actions_by_round": dict(action_coverage_by_round),
+            "actions_by_source": dict(action_coverage_by_source),
+            "contexts_by_player": dict(context_coverage_by_player),
+            "contexts_by_round": dict(context_coverage_by_round),
+            "matched_by_player": dict(matched_coverage_by_player),
+            "identity_scope_counts": dict(identity_scope_counts),
+        },
         "recommendation_output_leak_count": recommendation_output_leak_count,
         "records": records,
         "limitations": [
