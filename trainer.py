@@ -1321,6 +1321,18 @@ class Trainer:
             # ========================================================
 
             with torch.no_grad():
+                if len(next_ppo_input.identities) != self.num_agents:
+                    raise RuntimeError("Next native PPO identities are not aligned with recurrent agents.")
+                for agent_index, identity in enumerate(next_ppo_input.identities):
+                    identity_key = (
+                        identity.get("engine_instance_id"),
+                        identity.get("episode_id"),
+                        identity.get("player_id"),
+                    )
+                    if memory_identity_by_agent[agent_index] != identity_key:
+                        recurrent_state[agent_index].zero_()
+                        memory_episode_start[agent_index] = True
+                        memory_identity_by_agent[agent_index] = identity_key
 
                 next_value = self.policy.get_value(
                     native_input=next_ppo_input,
