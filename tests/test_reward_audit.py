@@ -239,8 +239,8 @@ def test_reward_audit_validates_productive_xp_investment_with_capacity_pressure(
     values = _inputs()
     _attach_economic_reward(
         values, action_type=2, interest_before=2, interest_after=2,
-        xp_progress_before=0.2, xp_progress_after=0.6,
-        xp_before=1, xp_after=3, level_before=2, level_after=2,
+        xp_progress_before=0.8, xp_progress_after=1.2,
+        xp_before=4, xp_after=1, level_before=2, level_after=3,
         xp_to_next_before=5, xp_to_next_after=5,
         shop_before=0.0, shop_after=0.0,
         capacity_pressure=1.0, board_count_before=2, level_before=2,
