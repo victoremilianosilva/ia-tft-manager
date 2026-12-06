@@ -2174,9 +2174,24 @@ def build_action_evaluator_decision_audit(
             if not has_context_identity(key):
                 reconciliation["action_without_context_source_unknown"] += 1
     reconciliation_db.close()
+    context_stream_integrity = {}
+    context_manifest_path = getattr(decision_context_records, "manifest_path", None)
+    if context_manifest_path is not None:
+        try:
+            context_manifest = json.loads(Path(context_manifest_path).read_text(encoding="utf-8"))
+            context_stream_integrity = {
+                "manifest_record_count": context_manifest.get("record_count"),
+                "part_count": len(context_manifest.get("parts") or []),
+                "sequence_validation": context_manifest.get("sequence_validation") or {},
+                "global_sequence_validation": context_manifest.get("global_sequence_validation") or {},
+            }
+        except (OSError, ValueError, TypeError):
+            context_stream_integrity = {"manifest_metadata_status": "unavailable"}
+
     return {
         "schema_version": 2,
         "match_id": match_id,
+        "context_stream_integrity": context_stream_integrity,
         "decision_context_count": context_record_count,
         "ppo_action_count": action_count,
         "matched_action_count": matched_action_count,
