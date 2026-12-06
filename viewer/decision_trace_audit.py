@@ -519,8 +519,6 @@ def build_end_to_end_decision_trace(
                     or source.get("engine_instance_id")
                 ),
                 "step": action_event.get("step"),
-                "engine_match_id": engine_match,
-                "decision_sequence": engine_sequence,
                 "composition_id": composition_id,
                 "composition_version": composition_version,
                 "timestamp": action_event.get("timestamp"),
