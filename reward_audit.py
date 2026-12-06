@@ -29,6 +29,8 @@ def _economic_reward_components(
     shop_opportunity_before: float,
     shop_opportunity_after: float,
     capacity_pressure: float,
+    hp_before: float,
+    board_quality_score_before: float,
     health_pressure: float,
     stage: int,
 ) -> dict[str, float]:
@@ -43,9 +45,19 @@ def _economic_reward_components(
         or not 0.0 <= shop_opportunity_before <= 1.0
         or not 0.0 <= shop_opportunity_after <= 1.0
         or not 0.0 <= capacity_pressure <= 1.0
+        or not 0.0 <= hp_before <= 100.0
+        or not -1.0 <= board_quality_score_before <= 1.0
         or not 1.0 <= health_pressure <= 1.5
     ):
         raise ValueError("Economic reward evidence is outside its contract bounds.")
+
+    expected_health_pressure = min(
+        1.5,
+        max(1.0, 1.0 + (100.0 - hp_before) / 200.0
+            + max(0.0, -board_quality_score_before) * 0.10),
+    )
+    if abs(health_pressure - expected_health_pressure) > 1e-6:
+        raise ValueError("Economic stabilization pressure diverges from native HP/board evidence.")
 
     stage_factor = min(1.20, max(0.90, 0.90 + 0.04 * (stage - 1)))
     interest_context = (
@@ -337,6 +349,8 @@ class RewardAuditLedger:
                         "shop_opportunity_before": float(action_event.get("economic_shop_opportunity_before", float("nan"))),
                         "shop_opportunity_after": float(action_event.get("economic_shop_opportunity_after", float("nan"))),
                         "capacity_pressure": float(action_event.get("economic_capacity_pressure", float("nan"))),
+                        "hp_before": float(action_event.get("economic_hp_before", float("nan"))),
+                        "board_quality_score_before": float(action_event.get("board_quality_score_before", float("nan"))),
                         "health_pressure": float(action_event.get("economic_health_pressure", float("nan"))),
                         "stage": int(action_event.get("economic_stage", 0)),
                     }
