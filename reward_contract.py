@@ -1,9 +1,4 @@
-"""Versioned PPO reward contract.
-
-Reward v1 deliberately keeps action-level shaping neutral while the remaining
-legacy composition-dependent signals lack a causal, calibrated contract.
-Native PvP combat and one-time terminal placement remain the outcome rewards.
-"""
+"""Versioned PPO reward contract with native board-quality action shaping."""
 from __future__ import annotations
 
 import hashlib
@@ -12,16 +7,19 @@ import json
 import numpy as np
 from collections.abc import Mapping, Sequence
 
-REWARD_CONTRACT_ID = "tft.ppo.outcome-reward.v1"
-REWARD_CONTRACT_VERSION = 1
+REWARD_CONTRACT_ID = "tft.ppo.outcome-reward.v2"
+REWARD_CONTRACT_VERSION = 2
 
 _REWARD_CONTRACT_PAYLOAD = {
     "contract_id": REWARD_CONTRACT_ID,
     "version": REWARD_CONTRACT_VERSION,
     "action_reward": {
-        "mode": "neutral",
-        "value": 0.0,
-        "reason": "uncalibrated_action_shaping_disabled",
+        "mode": "native_board_quality_potential_delta",
+        "owner": "RewardManager",
+        "source": "native_board_evaluation_without_strategy_context",
+        "formula": "0.10*tanh((score_after-score_before)*stage_factor)/(1+action_cost/20)",
+        "bounds": [-0.10, 0.10],
+        "credit": "same_action_transition",
     },
     "combat_reward": {
         "owner": "TFTLobby::step",
@@ -101,11 +99,6 @@ def validate_reward_batch_components(
             raise ValueError(f"{name} deve permanecer contíguo.")
         if not np.isfinite(values).all():
             raise ValueError(f"{name} contém valor não finito.")
-    if np.any(np.abs(action_rewards) > tolerance):
-        raise ValueError(
-            "Reward Contract v1 exige action_rewards neutros; "
-            "shaping exige novo contrato versionado."
-        )
     components = action_rewards + combat_rewards + placement_rewards
     if not np.allclose(rewards, components, rtol=0.0, atol=tolerance):
         raise ValueError("Reward total diverge da soma action + combat + placement.")

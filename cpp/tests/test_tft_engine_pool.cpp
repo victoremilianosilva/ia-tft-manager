@@ -134,6 +134,23 @@ int main(int argc, char** argv) {
         require(semantic_only_step->native_decision_state->semantic_projection.snapshot_sequence ==
                     semantic_only_step->decision_sequence,
                 "Semantic-only step must retain the exact published decision sequence.");
+        for (std::size_t player = 0; player < tft::kPlayersPerLobby; ++player) {
+            const auto& action_event = semantic_only_step->action_outcome_events[player];
+            require(action_event.board_quality_contract_id == "tft.ppo.board-quality-shadow" &&
+                    action_event.board_quality_contract_version == 1 &&
+                    action_event.board_quality_evidence_available,
+                    "Native action event must carry versioned board-quality shadow evidence.");
+            require(std::isfinite(action_event.board_quality_score_before) &&
+                    std::isfinite(action_event.board_quality_score_after) &&
+                    std::isfinite(action_event.board_quality_shadow_reward) &&
+                    std::abs(action_event.board_quality_score_before) <= 1.0 &&
+                    std::abs(action_event.board_quality_score_after) <= 1.0 &&
+                    std::abs(action_event.board_quality_shadow_reward) <= 0.10,
+                    "Board-quality shadow evidence must be finite and bounded.");
+            require(std::abs(semantic_only_step->action_rewards[player] -
+                                 action_event.board_quality_shadow_reward) <= 1e-6f,
+                    "Board-quality reward must reach the PPO action reward carrier.");
+        }
         semantic_only_engine.close();
 
         // Physical UnitInstance UUIDs are unique across the whole Engine

@@ -11,8 +11,8 @@ from reward_contract import (
 
 def test_reward_checkpoint_contract_is_stable_and_versioned():
     contract = build_reward_checkpoint_contract()
-    assert contract["contract_id"] == "tft.ppo.outcome-reward.v1"
-    assert contract["version"] == 1
+    assert contract["contract_id"] == "tft.ppo.outcome-reward.v2"
+    assert contract["version"] == 2
     assert contract["sha256"] == REWARD_CONTRACT_HASH
     validate_reward_checkpoint_contract(contract)
 
@@ -20,7 +20,7 @@ def test_reward_checkpoint_contract_is_stable_and_versioned():
 def test_reward_checkpoint_contract_rejects_unknown_version_or_hash():
     contract = build_reward_checkpoint_contract()
     changed = copy.deepcopy(contract)
-    changed["version"] = 2
+    changed["version"] = 3
     with pytest.raises(ValueError, match="reward_contract incompatível"):
         validate_reward_checkpoint_contract(changed)
 
@@ -50,7 +50,7 @@ def test_trainer_requires_exact_versioned_reward_contract_without_legacy_opt_in(
 
 
 
-def test_active_engine_action_reward_does_not_consume_legacy_or_shadow_shaping():
+def test_active_engine_action_reward_routes_board_quality_to_ppo():
     from pathlib import Path
 
     source = (
@@ -58,15 +58,34 @@ def test_active_engine_action_reward_does_not_consume_legacy_or_shadow_shaping()
     ).read_text(encoding="utf-8")
     reward_start = source.index("double action_reward = 0.0;")
     reward_end = source.index("return PlayerTransition{", reward_start)
-    active_reward_path = source[reward_start:reward_end]
+    active_reward_path = source[reward_start:source.index("bool success = false;", reward_start)]
     assert "reward_model::" not in active_reward_path
     assert "strategy_action_reward" not in active_reward_path
     assert "shadow_score" not in active_reward_path.lower()
     assert "strategic_confidence" not in active_reward_path.lower()
+    # The native board-quality formula is consumed by the effective PPO reward.
+    assert "board_quality_shadow_reward" in source
+    assert "action_reward = board_quality_shadow;" in source
     # The retired broad state_reward helper is absent from the production Engine.
     assert source.count("state_reward(") == 0
     assert "const double old_synergy_score = lobby.synergy_score(player_id);" not in source
     assert "const double old_positioning_score = lobby.positioning_score(player_id);" not in source
+
+
+def test_board_quality_shadow_is_independent_of_planner_and_evaluator_context():
+    from pathlib import Path
+
+    source = (
+        Path(__file__).resolve().parents[1] / "cpp" / "src" / "lobby" / "TftEngine.cpp"
+    ).read_text(encoding="utf-8")
+    start = source.index("double board_quality_score(std::size_t player_index) const")
+    end = source.index("double positioning_score(std::size_t player_index) const", start)
+    board_quality = source[start:end]
+    assert "board_evaluation_impl(player_index, nullptr, false)" in board_quality
+    assert "synergy_score(player_index)" in board_quality
+    assert "Evaluator" not in board_quality
+    assert "composition_id" not in board_quality
+    assert "strategic_fit_score" not in board_quality
 
 
 def test_native_reward_batch_components_validate_production_carriers():
@@ -94,11 +113,10 @@ def test_native_reward_batch_components_validate_production_carriers():
 
     shaped_action = action.copy()
     shaped_action[0, 1] = 0.01
-    with pytest.raises(ValueError, match="action_rewards neutros"):
-        validate_reward_batch_components(
-            total + shaped_action, shaped_action, combat, placement,
-            expected_shape=(2, 8),
-        )
+    validate_reward_batch_components(
+        total + shaped_action, shaped_action, combat, placement,
+        expected_shape=(2, 8),
+    )
 
 
 def test_native_reward_batch_components_reject_invalid_native_carriers():

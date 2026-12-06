@@ -41,6 +41,7 @@
 #include "strategy/UnitCombatClassifier.hpp"
 #include "strategy/UnitCopyProgress.hpp"
 #include "reward/RewardModel.hpp"
+#include "reward/RewardManager.hpp"
 #include "strategy/NativeStrategicCompositionGenerator.hpp"
 #include "strategy/StrategicEvidenceContext.hpp"
 #include "strategy/StrategicPlanner.hpp"
@@ -270,6 +271,12 @@ struct TFTEngine::Impl {
         std::int32_t xp_before_action{0};
         std::int32_t xp_after_action{0};
         bool auto_merge{false};
+        bool board_quality_evidence_available{false};
+        double board_quality_score_before{0.0};
+        double board_quality_score_after{0.0};
+        double board_quality_shadow_reward{0.0};
+        std::int32_t board_quality_action_cost{0};
+        std::uint32_t board_quality_stage{0};
         std::vector<std::string> affected_unit_uuids;
         std::string status_reason;
     };
@@ -1722,8 +1729,11 @@ struct TFTEngine::Impl {
     }
 
     strategy::BoardEvaluationResult board_evaluation_impl(
-        std::size_t player_index, const std::string* excluded_uuid) const {
-        // Board evaluation consumes the same native composition version as
+        std::size_t player_index, const std::string* excluded_uuid,
+        bool include_strategy_context = true) const {
+        // Viewer diagnostics may include the native planner's strategic context.
+        // Board-quality reward deliberately disables it so this component cannot
+        // become a proxy for Evaluator/planner agreement or duplicate issue #663.
         const auto active_composition =
             composition_intelligence_players[player_index].active.current();
         const auto classify_unit = [&](const UnitInstance& unit, const ChampionDefinition& def) {
@@ -1768,11 +1778,17 @@ struct TFTEngine::Impl {
         }
 
         strategy::StrategicBoardContext strategic_context;
-        strategic_context.level = player_envs[player_index].economy.level;
-        strategic_context.trait_milestones = trait_milestones;
+        // Keep level out of the board-quality potential: XP/level decisions
+        // belong to the economic component (#662), not board quality (#661).
+        // A fixed mature reference prevents a level-up alone from changing the
+        // board score while stage weighting is handled by the reward contract.
+        strategic_context.level = include_strategy_context
+            ? player_envs[player_index].economy.level : 10;
+        if (include_strategy_context)
+            strategic_context.trait_milestones = trait_milestones;
         std::vector<int> main_carry_positions;
         std::int32_t native_main_carry_id = -1;
-        if (active_composition) {
+        if (include_strategy_context && active_composition) {
             const auto& candidate = active_composition->candidate;
             native_main_carry_id = candidate.main_carry_id;
             for (const auto& target : candidate.units) {
@@ -1793,7 +1809,7 @@ struct TFTEngine::Impl {
         }
         // Only the explicitly owned native main-carry identity is marked as
         // main carry. Do not guess a replacement from legacy fit heuristics.
-        if (native_main_carry_id >= 0) {
+        if (include_strategy_context && native_main_carry_id >= 0) {
             for (std::size_t slot = 0; slot < kBoardSlots; ++slot) {
                 const auto& unit = player_envs[player_index].board[slot];
                 if (unit && (!excluded_uuid || unit->uuid != *excluded_uuid) &&
@@ -1806,15 +1822,17 @@ struct TFTEngine::Impl {
         }
 
         std::vector<strategy::BenchUnitProfile> bench_profiles;
-        bench_profiles.reserve(kBenchSlots);
-        for (const auto& unit : player_envs[player_index].bench) {
-            if (!unit) continue;
-            const auto* def = catalog->find_by_id(unit->champion_internal_id);
-            if (!def) continue;
-            bench_profiles.push_back({
-                classify_unit(*unit, *def).positioning_role,
-                unit->star
-            });
+        if (include_strategy_context) {
+            bench_profiles.reserve(kBenchSlots);
+            for (const auto& unit : player_envs[player_index].bench) {
+                if (!unit) continue;
+                const auto* def = catalog->find_by_id(unit->champion_internal_id);
+                if (!def) continue;
+                bench_profiles.push_back({
+                    classify_unit(*unit, *def).positioning_role,
+                    unit->star
+                });
+            }
         }
 
         // Trait milestones contribute a bounded coherence diagnostic. The
@@ -1822,6 +1840,18 @@ struct TFTEngine::Impl {
         return strategy::BoardEvaluation::evaluate(
             board_roles, bench_profiles, 0.0, main_carry_positions,
             board_profiles, strategic_context);
+    }
+
+    // Reward potential built only from factual board composition, native
+    // unit profiles, board geometry and active trait milestones. Strategic
+    // planner fit/direction/core targets are intentionally excluded.
+    double board_quality_score(std::size_t player_index) const {
+        const auto evaluation = board_evaluation_impl(player_index, nullptr, false);
+        const double synergy = synergy_score(player_index);
+        return RewardManager::calculate_board_quality_score(
+            evaluation.positional_score,
+            evaluation.structural_score,
+            synergy);
     }
 
     double positioning_score(std::size_t player_index) const {
@@ -5520,6 +5550,9 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             return transition;
         }
 
+        const double board_quality_before = lobby.board_quality_score(player_id);
+        const std::uint32_t board_quality_stage = lobby.stage;
+
         if (type == 0) {
             // BUY
             const auto* offer = shop.get_unit(shop_slot);
@@ -5947,6 +5980,11 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
 
         // Refresh the native strategic owners independently from PPO action rewards.
         lobby.refresh_native_strategic_state(player_id);
+        // Shadow-only board potential deliberately excludes planner fit and all
+        // Evaluator outputs. It is recorded for calibration, not consumed by PPO.
+        const double board_quality_after = lobby.board_quality_score(player_id);
+        const bool board_quality_evidence_available =
+            std::isfinite(board_quality_before) && std::isfinite(board_quality_after);
         // Capture actual action economics before round income is resolved.
         // Net gold after TFTEngine::step may include income and cannot be used
         // to infer the action's true cost. This trace is audit-only and never
@@ -5955,6 +5993,14 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             ? 0 : std::max<std::int32_t>(0, old_gold - economy.gold);
         const auto actual_sale_proceeds = type == 5
             ? std::max<std::int32_t>(0, economy.gold - old_gold) : 0;
+        const auto board_quality_shadow = board_quality_evidence_available && success
+            ? RewardManager::calculate_board_quality_shadow_reward(
+                board_quality_before, board_quality_after,
+                actual_action_cost, static_cast<std::int32_t>(board_quality_stage))
+            : 0.0;
+        // The native board-quality component is an effective PPO action reward.
+        // Its exact inputs/value are also carried by ActionOutcomeEvent for audit.
+        action_reward = board_quality_shadow;
         std::string status_reason = "applied";
         if (!success) {
             if (board_capacity_violation) status_reason = "board_capacity_limit";
@@ -5983,6 +6029,12 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             old_xp,
             economy.xp,
             bought_upgrade,
+            board_quality_evidence_available,
+            board_quality_before,
+            board_quality_after,
+            board_quality_shadow,
+            actual_action_cost,
+            board_quality_stage,
             std::move(affected_unit_uuids),
             std::move(status_reason)
         };
@@ -6403,6 +6455,16 @@ StepResult TFTEngine::step(
         outcome.sale_proceeds = transition.sale_proceeds;
         outcome.auto_merge = transition.auto_merge;
         outcome.affected_unit_uuids = transition.affected_unit_uuids;
+        if (transition.board_quality_evidence_available) {
+            outcome.board_quality_contract_id = "tft.ppo.board-quality-shadow";
+            outcome.board_quality_contract_version = 1;
+            outcome.board_quality_evidence_available = true;
+            outcome.board_quality_score_before = transition.board_quality_score_before;
+            outcome.board_quality_score_after = transition.board_quality_score_after;
+            outcome.board_quality_shadow_reward = transition.board_quality_shadow_reward;
+            outcome.board_quality_action_cost = transition.board_quality_action_cost;
+            outcome.board_quality_stage = transition.board_quality_stage;
+        }
         outcome.execution_status = transition.action_succeeded
             ? "applied"
             : (!transition.affected_unit_uuids.empty()
