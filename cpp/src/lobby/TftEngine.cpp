@@ -6074,8 +6074,8 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
 
         // Refresh the native strategic owners independently from PPO action rewards.
         lobby.refresh_native_strategic_state(player_id);
-        // Shadow-only board potential deliberately excludes planner fit and all
-        // Evaluator outputs. It is recorded for calibration, not consumed by PPO.
+        // Native board potential deliberately excludes planner fit and all
+        // Evaluator outputs; it is one independently audited PPO reward component.
         const double board_quality_after = lobby.board_quality_score(player_id);
         const bool board_quality_evidence_available =
             std::isfinite(board_quality_before) && std::isfinite(board_quality_after);
