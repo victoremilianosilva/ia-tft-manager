@@ -43,12 +43,14 @@ def test_checkpoint_lineage_binds_all_component_contracts_and_policy_shape():
     validate_checkpoint_lineage_contract(manifest, *inputs)
 
 
-def test_checkpoint_lineage_v2_binds_transport_without_redefining_semantics():
+def test_checkpoint_lineage_v3_binds_recurrent_architecture_and_transport():
     inputs = _inputs()
     manifest = build_checkpoint_lineage_contract(*inputs)
 
-    assert manifest["manifest_version"] == 2
-    assert manifest["contract"]["version"] == 2
+    assert manifest["manifest_version"] == 3
+    assert manifest["contract"]["version"] == 3
+    assert manifest["contract"]["policy_architecture"]["recurrent"] == "gru-cell-v1"
+    assert manifest["contract"]["policy_architecture"]["sequence_replay"] == "detached-transition-state-v1"
     assert manifest["contract"]["components"]["native_ppo_input_contract"] == build_native_ppo_input_contract()
     validate_native_ppo_input_contract(manifest["contract"]["components"]["native_ppo_input_contract"])
     validate_checkpoint_lineage_contract(manifest, *inputs)
