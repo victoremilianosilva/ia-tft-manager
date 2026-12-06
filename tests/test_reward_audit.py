@@ -128,12 +128,13 @@ def test_reward_audit_records_action_trace_and_authoritative_delayed_outcomes():
     assert last["components"]["total"] == -1.0
 
 
-def test_reward_audit_accepts_versioned_action_reward_component():
+def test_reward_audit_rejects_action_reward_without_native_provenance():
     ledger = RewardAuditLedger()
     ledger.reset("engine-test", 2)
     values = _inputs(action=[0.1, 0, 0, 0, 0, 0, 0, 0])
 
-    _build(ledger, values)
+    with pytest.raises(RuntimeError, match="Action reward sem componente nativo validado"):
+        _build(ledger, values)
 
 
 def test_reward_audit_rejects_total_that_does_not_match_components():
