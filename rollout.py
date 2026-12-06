@@ -1083,7 +1083,9 @@ class RolloutBuffer:
                     "numeric": semantic_numeric,
                     "champion_ids": sequence_tensor(self.semantic_champion_ids),
                     "items": semantic_item_state_tensors(
-                        semantic_numeric,
+                        semantic_numeric.reshape(
+                            length * len(selected), self.semantic_numeric_dim
+                        ),
                         trait_ids=sequence_tensor(self.semantic_trait_ids).reshape(
                             length * len(selected), self.semantic_entity_slots, SEMANTIC_TRAIT_SLOTS
                         ),
