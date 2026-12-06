@@ -489,22 +489,22 @@ def build_end_to_end_decision_trace(
                 else context_delivery.get("recommendation_output_passed_to_policy")
             ),
         }
+        engine_match_id_output = action_event.get("engine_match_id")
+        if engine_match_id_output is None:
+            engine_match_id_output = context_payload.get("engine_match_id")
+        if engine_match_id_output is None:
+            engine_match_id_output = context_payload.get("episode_id")
+        if engine_match_id_output is None:
+            engine_match_id_output = identity[4]
+        if isinstance(engine_match_id_output, str) and engine_match_id_output.isdigit():
+            engine_match_id_output = int(engine_match_id_output)
+
         trace = {
             "trace_schema_version": TRACE_SCHEMA_VERSION,
             "identity": {
                 "match_id": identity[0], "player_id": identity[1],
                 "round": identity[2], "player_decision_sequence": identity[3],
-                "engine_match_id": (
-                    action_event.get("engine_match_id")
-                    if action_event.get("engine_match_id") is not None
-                    else (
-                        context_payload.get("engine_match_id")
-                        if context_payload.get("engine_match_id") is not None
-                        else context_payload.get("episode_id")
-                        if context_payload.get("episode_id") is not None
-                        else identity[4]
-                    )
-                ),
+                "engine_match_id": engine_match_id_output,
                 "decision_sequence": identity[5],
                 "engine_instance_id": (
                     context_payload.get("engine_instance_id")
