@@ -109,6 +109,23 @@ int main() {
     require_close(sale_interest.total, 0.01,
                   "sale reward reflects only realized interest threshold");
 
+    const auto purchase_without_interest_change = RewardManager::calculate_economic_reward(
+        0, 2, 2, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1, true);
+    require_close(purchase_without_interest_change.total, 0.0,
+                  "purchase alone without realized board or interest benefit is neutral");
+
+    const auto passive_gold_accumulation = RewardManager::calculate_economic_reward(
+        6, 0, 5, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1, true);
+    require_close(passive_gold_accumulation.total, 0.0,
+                  "passive gold accumulation is not an action reward");
+
+    const auto routine_stabilization = RewardManager::calculate_economic_reward(
+        1, 5, 5, 0.0, 0.0, 0.25, 0.75, 0.0, 1.0, 3, true);
+    const auto urgent_stabilization = RewardManager::calculate_economic_reward(
+        1, 5, 5, 0.0, 0.0, 0.25, 0.75, 0.0, 1.5, 3, true);
+    require(urgent_stabilization.shop_opportunity > routine_stabilization.shop_opportunity,
+            "urgent stabilization must increase the value of a real upgrade opportunity");
+
     const auto invalid_economy = RewardManager::calculate_economic_reward(
         1, 0, 1, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1, false);
     require_close(invalid_economy.total, 0.0,
