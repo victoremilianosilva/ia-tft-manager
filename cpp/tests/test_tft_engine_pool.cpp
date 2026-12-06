@@ -956,9 +956,37 @@ int main(int argc, char** argv) {
                     "Composicao ativa nativa nao possui identidade/versionamento.");
         }
 
-        // Reward Contract v1 keeps action-level rewards neutral. Replay the
-        // former buy/sell reversal cases to prove both actions remain executable
-        // and observable without maintaining a shaping-only purchase history.
+        // Replay buy/sell reversal cases under the composite reward contract.
+        // Validate native board/economy decomposition while preserving physical
+        // purchase/sale behavior; no shaping-only purchase history is introduced.
+        const auto verify_economic_action_reward = [](const tft::StepResult& result,
+                                                           const std::string& label) {
+            const auto& event = result.action_outcome_events[0];
+            require(event.economic_reward_contract_id == "tft.ppo.economic-contextual" &&
+                    event.economic_reward_contract_version == 1 &&
+                    event.economic_reward_evidence_available,
+                    (label + " deve carregar evidência econômica versionada.").c_str());
+            require(std::isfinite(event.economic_reward) &&
+                    std::isfinite(event.economic_interest_reward) &&
+                    std::isfinite(event.economic_xp_reward) &&
+                    std::isfinite(event.economic_shop_opportunity_reward) &&
+                    std::abs(event.economic_reward) <= 0.05,
+                    (label + " deve ter reward econômica finita e bounded.").c_str());
+            const double expected_interest = std::clamp(
+                0.01 * static_cast<double>(
+                    event.economic_interest_after - event.economic_interest_before),
+                -0.025, 0.025);
+            require(std::abs(event.economic_interest_reward - expected_interest) <= 1e-6,
+                    (label + " deve refletir a variação exata dos juros.").c_str());
+            require(std::abs(event.economic_reward -
+                    (event.economic_interest_reward + event.economic_xp_reward +
+                     event.economic_shop_opportunity_reward)) <= 1e-6,
+                    (label + " deve preservar a decomposição econômica.").c_str());
+            require(std::abs(result.action_rewards[0] -
+                    (event.board_quality_shadow_reward + event.economic_reward)) <= 1e-6f,
+                    (label + " deve chegar ao carrier PPO como board + economia.").c_str());
+        };
+
         for (const std::string target_name :
              {"Teemo", "Caitlyn", "Ezreal", "Akali"}) {
             tft::TFTEngine reversal_engine(24680, json_path);
@@ -1000,8 +1028,7 @@ int main(int argc, char** argv) {
                 action.values = {6, 0, 0, 0, 0, 0};
             reversal_actions[0].values = {0, 0, 0, 0, 0, 0};
             const auto buy_result = step_with_pending_anvils_on_heap(reversal_engine, reversal_actions);
-            require(std::abs(buy_result->action_rewards[0]) < 1e-6f,
-                    "Compra deve permanecer neutra no Reward Contract v1.");
+            verify_economic_action_reward(*buy_result, "Compra");
 
             const auto after_buy = audit_snapshot_on_heap(reversal_engine);
             require_unique_active_uuid_ownership(*after_buy);
@@ -1023,17 +1050,16 @@ int main(int argc, char** argv) {
                     ("Compra de " + target_name + " nao deixou a nova copia no banco.").c_str());
             reversal_actions[0].values = {5, 0, purchased_slot, 0, 0, 0};
             const auto sell_result = step_with_pending_anvils_on_heap(reversal_engine, reversal_actions);
-            require(std::abs(sell_result->action_rewards[0]) < 1e-6f,
-                    ("Venda imediata de " + target_name +
-                     " nao permaneceu neutra no Reward Contract v1.").c_str());
+            verify_economic_action_reward(
+                *sell_result, "Venda imediata de " + target_name);
             const auto after_sell = audit_snapshot_on_heap(reversal_engine);
             require_unique_active_uuid_ownership(*after_sell);
             require(!after_sell->players[0].bench[static_cast<std::size_t>(purchased_slot)].occupied,
                     ("Venda de " + target_name + " nao removeu a unidade comprada.").c_str());
         }
 
-        // Selling an isolated unit or one that protects a pair has the same
-        // neutral action reward; the physical sale still has to complete.
+        // Selling an isolated unit or one that protects a pair must preserve
+        // its distinct native economic/board evidence and physical ownership.
         {
             const auto& candidate = catalog.all().front();
             tft::TFTEngine isolated_sale_engine(13579, json_path);
@@ -1055,9 +1081,8 @@ int main(int argc, char** argv) {
             paired_actions[0].values = {5, 0, 0, 0, 0, 0};
             const auto isolated_sale = step_with_pending_anvils_on_heap(isolated_sale_engine, isolated_actions);
             const auto paired_sale = step_with_pending_anvils_on_heap(paired_sale_engine, paired_actions);
-            require(std::abs(isolated_sale->action_rewards[0]) < 1e-6f &&
-                    std::abs(paired_sale->action_rewards[0]) < 1e-6f,
-                    "Venda de unidade isolada ou de par deve ser neutra no Reward Contract v1.");
+            verify_economic_action_reward(*isolated_sale, "Venda isolada");
+            verify_economic_action_reward(*paired_sale, "Venda de unidade do par");
             const auto isolated_after = audit_snapshot_on_heap(isolated_sale_engine);
             const auto paired_after = audit_snapshot_on_heap(paired_sale_engine);
             require(!isolated_after->players[0].bench[0].occupied &&
