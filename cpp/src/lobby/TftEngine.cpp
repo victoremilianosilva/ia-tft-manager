@@ -5998,6 +5998,9 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                 board_quality_before, board_quality_after,
                 actual_action_cost, static_cast<std::int32_t>(board_quality_stage))
             : 0.0;
+        // The native board-quality component is an effective PPO action reward.
+        // Its exact inputs/value are also carried by ActionOutcomeEvent for audit.
+        action_reward = board_quality_shadow;
         std::string status_reason = "applied";
         if (!success) {
             if (board_capacity_violation) status_reason = "board_capacity_limit";
