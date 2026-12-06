@@ -1007,6 +1007,7 @@ class PartitionedJsonlWriter:
             "size_bytes": sum(part["size_bytes"] for part in self.parts),
             "metadata": self.metadata,
             "complete": self._closed,
+            "sequence_validation_version": 2,
             "sequence_validation": self._sequence_validator.result(),
             "global_sequence_validation": self._sequence_validator.global_result(),
             "parts": self.parts,
@@ -1101,11 +1102,12 @@ def iter_partitioned_jsonl(manifest_path: str | Path, *, verify: bool = False):
                 raise ValueError(f"Contagem de registros divergente na parte: {part['path']}")
         if verify and total != int(manifest.get("record_count", -1)):
             raise ValueError("Contagem de registros JSONL divergente.")
-        if verify and "sequence_validation" in manifest:
+        validation_version = int(manifest.get("sequence_validation_version", 1) or 1)
+        if verify and validation_version >= 2 and "sequence_validation" in manifest:
             actual_sequence_validation = sequence_validation.result()
             if actual_sequence_validation != manifest["sequence_validation"]:
                 raise ValueError("Validação de sequência divergente no manifesto JSONL.")
-        if verify and "global_sequence_validation" in manifest:
+        if verify and validation_version >= 2 and "global_sequence_validation" in manifest:
             actual_global_sequence_validation = sequence_validation.global_result()
             if actual_global_sequence_validation != manifest["global_sequence_validation"]:
                 raise ValueError("Validação da sequência global divergente no manifesto JSONL.")
@@ -1213,6 +1215,7 @@ def recover_partitioned_jsonl(manifest_path: str | Path) -> dict[str, Any]:
         expected_index += 1
 
     manifest["parts"] = parts
+    manifest["sequence_validation_version"] = 2
     def recovered_records_iter():
         for part in parts:
             for line in (manifest_file.parent / str(part["path"])).read_bytes().splitlines():
