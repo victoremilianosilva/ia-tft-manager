@@ -3950,6 +3950,7 @@ def _run_main() -> int:
         *player_input_paths,
         *(path for path in context_inputs if Path(path).is_file()),
     ]
+    evaluator_context_records = load_action_evaluator_context_records(session_root)
     with resource_monitor.measure(
         "action_evaluator_decisions", evaluator_checkpoint_inputs
     ) as evaluator_stage:
@@ -3959,7 +3960,6 @@ def _run_main() -> int:
             disk_backed_arrays={("records",): DiskBackedJsonEntries},
         )
         if evaluator_decision_audit is None:
-            evaluator_context_records = load_action_evaluator_context_records(session_root)
             evaluator_decision_audit = build_action_evaluator_decision_audit(
                 evaluator_context_records,
                 report.get("decision_timeline", []),
@@ -4032,7 +4032,7 @@ def _run_main() -> int:
                 report.get("decision_timeline", []),
                 composition_records,
                 report.get("round_outcome_timeline", []),
-                decision_context_records=load_action_evaluator_context_records(session_root),
+                decision_context_records=evaluator_context_records,
                 match_id=session_match_id,
             )
             checkpoint_store.save_json(
