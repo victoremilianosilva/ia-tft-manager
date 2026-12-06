@@ -1418,6 +1418,8 @@ class PlayerJsonLogWriter:
                 "decision_sequence": diagnostic.get("decision_sequence"),
                 "player_decision_sequence": diagnostic.get("player_decision_sequence"),
                 "engine_match_id": diagnostic.get("engine_match_id"),
+                "episode_id": diagnostic.get("episode_id"),
+                "engine_instance_id": diagnostic.get("engine_instance_id"),
                 "composition_id": diagnostic.get("composition_id"),
                 "composition_version": diagnostic.get("composition_version"),
                 "reward": reward,
