@@ -45,3 +45,40 @@ def test_failed_stage_makes_resource_metrics_incomplete(tmp_path):
     metrics = monitor.to_dict()
     assert metrics["stages"][0]["status"] == "failed"
     assert metrics["complete"] is False
+
+
+def test_checkpoint_fingerprints_are_cached_and_invalidated_when_file_changes(tmp_path):
+    from viewer.audit_runtime import AuditCheckpointStore
+
+    source = tmp_path / "large-input.jsonl"
+    source.write_text('{"value":"first"}\\n', encoding="utf-8")
+    store = AuditCheckpointStore(tmp_path / "checkpoints")
+
+    first = store._fingerprints([source])
+    initial_stats = store.fingerprint_stats()
+    assert initial_stats["cache_misses"] == 1
+    assert initial_stats["cache_hits"] == 0
+    assert initial_stats["bytes_hashed"] == source.stat().st_size
+
+    second = store._fingerprints([source])
+    cached_stats = store.fingerprint_stats()
+    assert second == first
+    assert cached_stats["cache_hits"] == 1
+    assert cached_stats["cache_misses"] == 1
+    assert cached_stats["bytes_hashed"] == source.stat().st_size
+
+    previous_mtime = source.stat().st_mtime_ns
+    source.write_text('{"value":"changed"}\\n', encoding="utf-8")
+    # Make invalidation deterministic even on filesystems with coarse clocks.
+    import os
+    os.utime(source, ns=(previous_mtime + 2_000_000_000, previous_mtime + 2_000_000_000))
+
+    changed = store._fingerprints([source])
+    changed_stats = store.fingerprint_stats()
+    assert changed[0]["sha256"] != first[0]["sha256"]
+    assert changed_stats["cache_misses"] == 2
+    assert changed_stats["cache_hits"] == 1
+    assert changed_stats["bytes_hashed"] == (
+        first[0]["size_bytes"] + changed[0]["size_bytes"]
+    )
+    assert changed_stats["cached_file_count"] == 1
