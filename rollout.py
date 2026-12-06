@@ -79,6 +79,7 @@ class RolloutBuffer:
         obs_dim,
         action_dim,
         device,
+        recurrent_hidden_size=512,
     ):
         self.device = device
 
@@ -107,6 +108,9 @@ class RolloutBuffer:
             raise ValueError("Native PPO RolloutBuffer observations must use the [batch, 1] carrier.")
         self.obs_dim = 1
         self.action_dim = int(action_dim)
+        self.recurrent_hidden_size = int(recurrent_hidden_size)
+        if self.recurrent_hidden_size <= 0:
+            raise ValueError("recurrent_hidden_size must be > 0")
         self.semantic_numeric_dim = SEMANTIC_NUMERIC_DIM
         self.semantic_entity_slots = SEMANTIC_ENTITY_SLOTS
 
@@ -195,7 +199,7 @@ class RolloutBuffer:
         )
         # Detached pre-decision state for exact recurrent PPO replay.
         self.recurrent_states = torch.zeros(
-            (self.num_steps, self.num_envs, 512), dtype=torch.float32, device=self.device
+            (self.num_steps, self.num_envs, self.recurrent_hidden_size), dtype=torch.float32, device=self.device
         )
         self.episode_starts = torch.zeros(
             (self.num_steps, self.num_envs), dtype=torch.bool, device=self.device
@@ -570,10 +574,10 @@ class RolloutBuffer:
         self.values[self.ptr].copy_(values)
         if recurrent_state is None:
             recurrent_state = torch.zeros(
-                (self.num_envs, 512), dtype=torch.float32, device=self.device
+                (self.num_envs, self.recurrent_hidden_size), dtype=torch.float32, device=self.device
             )
         recurrent_state = self._to_tensor(recurrent_state, dtype=torch.float32)
-        if tuple(recurrent_state.shape) != (self.num_envs, 512):
+        if tuple(recurrent_state.shape) != (self.num_envs, self.recurrent_hidden_size):
             raise ValueError("Recurrent state must have shape [num_agents, 512]")
         self.recurrent_states[self.ptr].copy_(recurrent_state)
         if episode_start is None:
@@ -1044,7 +1048,7 @@ class RolloutBuffer:
                 "returns": flat_returns[batch_idx],
                 "values": flat_values[batch_idx],
                 "recurrent_state": self.recurrent_states[:steps].reshape(
-                    total_transitions, 512
+                    total_transitions, self.recurrent_hidden_size
                 )[batch_idx],
                 "semantic_state": semantic_batch,
                 "masks": mask_batch,
