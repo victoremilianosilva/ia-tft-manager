@@ -2325,12 +2325,14 @@ def _resolve_policy_input_dimensions_from_checkpoint(metadata: dict) -> dict:
     """Recover legacy session dimensions only from the exact SHA-256-bound checkpoint."""
     if isinstance(metadata.get("policy_input_dimensions"), dict):
         return {}
-    checkpoint_path = Path(str(metadata.get("checkpoint_path") or "")).expanduser()
+    raw_checkpoint_path = str(metadata.get("checkpoint_path") or "").replace("\\\\", "/")
+    checkpoint_path = Path(raw_checkpoint_path).expanduser()
     expected_sha = metadata.get("checkpoint_sha256")
-    if not checkpoint_path.is_file() and checkpoint_path.name:
+    checkpoint_name = raw_checkpoint_path.rsplit("/", 1)[-1]
+    if not checkpoint_path.is_file() and checkpoint_name:
         # A cloned repository may move while the session keeps the old absolute path.
         # Resolve only by basename here; the exact SHA-256 below remains mandatory.
-        local_candidate = REPO_ROOT / checkpoint_path.name
+        local_candidate = REPO_ROOT / checkpoint_name
         if local_candidate.is_file():
             checkpoint_path = local_candidate
     if not checkpoint_path.is_file() or not isinstance(expected_sha, str) or len(expected_sha) != 64:
