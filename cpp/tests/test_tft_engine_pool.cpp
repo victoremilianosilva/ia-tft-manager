@@ -840,6 +840,21 @@ int main(int argc, char** argv) {
         const auto rerolled = step_with_pending_anvils_on_heap(engine, actions);
         require(rerolled->players[0].gold == gold_before_reroll - 2,
                 "REROLL não descontou exatamente 2 de ouro.");
+        const auto& reroll_reward_event = rerolled->action_outcome_events[0];
+        require(reroll_reward_event.economic_reward_contract_id ==
+                    "tft.ppo.economic-contextual" &&
+                reroll_reward_event.economic_reward_contract_version == 1 &&
+                reroll_reward_event.economic_reward_evidence_available,
+                "REROLL deve publicar evidência econômica contextual versionada.");
+        require(std::isfinite(reroll_reward_event.economic_reward) &&
+                std::isfinite(reroll_reward_event.economic_interest_reward) &&
+                std::isfinite(reroll_reward_event.economic_shop_opportunity_reward) &&
+                std::abs(reroll_reward_event.economic_reward) <= 0.05,
+                "Reward econômica do REROLL deve ser finita e bounded.");
+        require(std::abs(rerolled->action_rewards[0] -
+                    (reroll_reward_event.board_quality_shadow_reward +
+                     reroll_reward_event.economic_reward)) <= 1e-6f,
+                "Carrier PPO deve somar board quality e economia sem perder proveniência.");
         require(engine.round() == round_before_economic_actions,
                 "REROLL encerrou a rodada sem PASS.");
         actions[0].values = {6, 0, 0, 0, 0, 0};
@@ -868,6 +883,19 @@ int main(int argc, char** argv) {
                 "Progressão de XP passivo divergiu antes da compra de XP.");
         require(bought_xp->players[0].level == 4 && bought_xp->players[0].xp == 8,
                 "BUY_XP deveria adicionar exatamente 4 XP sem subir de nível neste estado.");
+        const auto& xp_reward_event = bought_xp->action_outcome_events[0];
+        require(xp_reward_event.economic_reward_evidence_available &&
+                xp_reward_event.economic_reward_contract_id ==
+                    "tft.ppo.economic-contextual",
+                "BUY_XP deve publicar evidência econômica versionada.");
+        if (xp_reward_event.economic_capacity_pressure == 0.0) {
+            require(xp_reward_event.economic_xp_reward == 0.0,
+                    "BUY_XP sem board cheio e reserva útil não pode ser premiado.");
+        }
+        require(std::abs(bought_xp->action_rewards[0] -
+                    (xp_reward_event.board_quality_shadow_reward +
+                     xp_reward_event.economic_reward)) <= 1e-6f,
+                "BUY_XP econômico deve chegar ao carrier efetivo do PPO.");
         require(engine.round() == round_before_economic_actions + 1,
                 "BUY_XP encerrou a rodada sem PASS.");
 
