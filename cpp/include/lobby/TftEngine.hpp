@@ -805,8 +805,8 @@ struct ActionExecutionTrace {
     std::string status_reason;
 };
 
-// One factual action result emitted by the native handler. This is an audit
-// event, not a reward/label and never influences PPO targets.
+// One factual action result emitted by the native handler. Its independently
+// versioned evidence validates the board/economy components consumed by PPO.
 struct ActionOutcomeEvent {
     std::string contract_id{"tft.engine.action-outcome-event"};
     std::uint32_t contract_version{1};
