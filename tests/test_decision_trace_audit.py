@@ -280,3 +280,19 @@ def test_trace_disambiguates_reused_episode_identity_by_engine_instance():
     assert trace["status"]["action_context"] == "matched"
     assert trace["ppo"]["state_before"] == {"gold": 20}
     assert trace["identity"]["engine_instance_id"] == "engine-a"
+
+
+def test_trace_never_treats_legacy_player_sequence_as_exact_identity():
+    legacy = _evaluator_record()
+    legacy["identity_scope"] = "legacy-v1"
+    legacy["evaluator_identity"] = {}
+    legacy.pop("engine_match_id", None)
+    legacy.pop("decision_sequence", None)
+    audit = build_end_to_end_decision_trace(
+        {"records": [legacy]}, [_action()], [], [],
+        decision_context_records=[_context()], match_id="session-a",
+    )
+
+    trace = audit["records"][0]
+    assert trace["status"]["action_context"] == "legacy_identity_unverified"
+    assert trace["ppo"]["state_before"] is None
