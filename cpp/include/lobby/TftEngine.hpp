@@ -858,6 +858,23 @@ struct ActionOutcomeEvent {
     double board_quality_shadow_reward{0.0};
     std::int32_t board_quality_action_cost{0};
     std::uint32_t board_quality_stage{0};
+    // Independently versioned contextual economy evidence consumed by PPO.
+    std::string economic_reward_contract_id;
+    std::uint32_t economic_reward_contract_version{0};
+    bool economic_reward_evidence_available{false};
+    double economic_reward{0.0};
+    double economic_interest_reward{0.0};
+    double economic_xp_reward{0.0};
+    double economic_shop_opportunity_reward{0.0};
+    std::int32_t economic_interest_before{0};
+    std::int32_t economic_interest_after{0};
+    double economic_xp_progress_before{0.0};
+    double economic_xp_progress_after{0.0};
+    double economic_shop_opportunity_before{0.0};
+    double economic_shop_opportunity_after{0.0};
+    double economic_capacity_pressure{0.0};
+    double economic_health_pressure{1.0};
+    std::uint32_t economic_stage{0};
 };
 
 struct StepResult {
