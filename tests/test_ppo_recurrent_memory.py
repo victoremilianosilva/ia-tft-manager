@@ -15,7 +15,7 @@ def test_policy_has_shared_gru_memory_for_actor_and_critic():
 
 def test_gru_backpropagates_credit_through_previous_decision():
     torch.manual_seed(19)
-    policy = TFTPolicy(obs_dim=1, action_dims=Trainer.ACTION_DIMS, hidden_size=32)
+    policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=32)
     first = torch.randn(3, 32, requires_grad=True)
     second = torch.randn(3, 32, requires_grad=True)
     initial = torch.zeros(3, 32)
@@ -58,7 +58,7 @@ def test_sequence_evaluation_matches_collection_and_backpropagates_through_time(
     from semantic_fixtures import semantic_policy_state
 
     torch.manual_seed(23)
-    policy = TFTPolicy(obs_dim=1, action_dims=Trainer.ACTION_DIMS, hidden_size=32)
+    policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=32)
     policy.eval()
     time_steps, agents = 3, 2
     observations = torch.zeros(time_steps, agents, 1)
