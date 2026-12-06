@@ -1415,6 +1415,8 @@ py::dict step_to_dict(
             item["economic_shop_opportunity_after"] = event.economic_shop_opportunity_after;
             item["economic_capacity_pressure"] = event.economic_capacity_pressure;
             item["economic_hp_before"] = event.economic_hp_before;
+            item["economic_win_streak_before"] = event.economic_win_streak_before;
+            item["economic_loss_streak_before"] = event.economic_loss_streak_before;
             item["economic_health_pressure"] = event.economic_health_pressure;
             item["economic_stage"] = event.economic_stage;
             action_outcome_events.append(std::move(item));
@@ -1822,6 +1824,8 @@ public:
             x["economic_shop_opportunity_after"]=e.economic_shop_opportunity_after;
             x["economic_capacity_pressure"]=e.economic_capacity_pressure;
             x["economic_hp_before"]=e.economic_hp_before;
+            x["economic_win_streak_before"]=e.economic_win_streak_before;
+            x["economic_loss_streak_before"]=e.economic_loss_streak_before;
             x["economic_health_pressure"]=e.economic_health_pressure;
             x["economic_stage"]=e.economic_stage;
             outcomes.append(std::move(x));}
