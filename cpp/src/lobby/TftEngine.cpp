@@ -1722,8 +1722,11 @@ struct TFTEngine::Impl {
     }
 
     strategy::BoardEvaluationResult board_evaluation_impl(
-        std::size_t player_index, const std::string* excluded_uuid) const {
-        // Board evaluation consumes the same native composition version as
+        std::size_t player_index, const std::string* excluded_uuid,
+        bool include_strategy_context = true) const {
+        // Viewer diagnostics may include the native planner's strategic context.
+        // Board-quality reward deliberately disables it so this component cannot
+        // become a proxy for Evaluator/planner agreement or duplicate issue #663.
         const auto active_composition =
             composition_intelligence_players[player_index].active.current();
         const auto classify_unit = [&](const UnitInstance& unit, const ChampionDefinition& def) {
@@ -1769,10 +1772,11 @@ struct TFTEngine::Impl {
 
         strategy::StrategicBoardContext strategic_context;
         strategic_context.level = player_envs[player_index].economy.level;
-        strategic_context.trait_milestones = trait_milestones;
+        if (include_strategy_context)
+            strategic_context.trait_milestones = trait_milestones;
         std::vector<int> main_carry_positions;
         std::int32_t native_main_carry_id = -1;
-        if (active_composition) {
+        if (include_strategy_context && active_composition) {
             const auto& candidate = active_composition->candidate;
             native_main_carry_id = candidate.main_carry_id;
             for (const auto& target : candidate.units) {
@@ -1793,7 +1797,7 @@ struct TFTEngine::Impl {
         }
         // Only the explicitly owned native main-carry identity is marked as
         // main carry. Do not guess a replacement from legacy fit heuristics.
-        if (native_main_carry_id >= 0) {
+        if (include_strategy_context && native_main_carry_id >= 0) {
             for (std::size_t slot = 0; slot < kBoardSlots; ++slot) {
                 const auto& unit = player_envs[player_index].board[slot];
                 if (unit && (!excluded_uuid || unit->uuid != *excluded_uuid) &&
@@ -1822,6 +1826,19 @@ struct TFTEngine::Impl {
         return strategy::BoardEvaluation::evaluate(
             board_roles, bench_profiles, 0.0, main_carry_positions,
             board_profiles, strategic_context);
+    }
+
+    // Reward potential built only from factual board composition, native
+    // unit profiles, board geometry and active trait milestones. Strategic
+    // planner fit/direction/core targets are intentionally excluded.
+    double board_quality_score(std::size_t player_index) const {
+        const auto evaluation = board_evaluation_impl(player_index, nullptr, false);
+        const double synergy = synergy_score(player_index);
+        const double score =
+            0.40 * std::tanh(evaluation.positional_score) +
+            0.40 * std::tanh(evaluation.structural_score) +
+            0.20 * std::tanh(synergy);
+        return std::clamp(score, -1.0, 1.0);
     }
 
     double positioning_score(std::size_t player_index) const {
