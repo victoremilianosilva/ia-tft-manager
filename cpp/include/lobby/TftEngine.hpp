@@ -848,6 +848,16 @@ struct ActionOutcomeEvent {
     std::int32_t action_cost{0};
     std::int32_t sale_proceeds{0};
     bool auto_merge{false};
+    // Optional, independently versioned board-quality shadow evidence. This is
+    // diagnostic-only and is not part of the scalar PPO reward under contract v1.
+    std::string board_quality_contract_id;
+    std::uint32_t board_quality_contract_version{0};
+    bool board_quality_evidence_available{false};
+    double board_quality_score_before{0.0};
+    double board_quality_score_after{0.0};
+    double board_quality_shadow_reward{0.0};
+    std::int32_t board_quality_action_cost{0};
+    std::uint32_t board_quality_stage{0};
 };
 
 struct StepResult {
