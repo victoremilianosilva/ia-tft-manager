@@ -994,7 +994,7 @@ class Trainer:
                         (
                             actions, logprobs, _, values, _, recurrent_state
                         ) = self.policy._get_action_and_value_impl(
-                            ppo_input.obs, masks=ppo_input.masks,
+                            ppo_input.observations, masks=ppo_input.masks,
                             semantic_state=ppo_input.semantic_state,
                             compute_entropy=False,
                             recurrent_state=recurrent_state,
