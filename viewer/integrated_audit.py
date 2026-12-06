@@ -2182,16 +2182,30 @@ def build_action_evaluator_decision_audit(
         source = legal.get("action_source") if isinstance(legal, dict) else None
         if source == "forced_or_fallback":
             reconciliation["forced_or_fallback_actions"] += 1
-            if not has_context_identity(key):
+            if key is None or not has_context_identity(key):
                 reconciliation["forced_or_fallback_without_context"] += 1
+                if key is None:
+                    action_without_context_count += 1
+                    action_without_context_reason_counts["action_identity_unavailable_forced_or_fallback"] += 1
+                    if len(action_without_context_samples) < 100:
+                        action_without_context_samples.append({
+                            "reason": "action_identity_unavailable_forced_or_fallback",
+                            "match_id": event_match, "player_id": pid, "round": rnd,
+                            "player_decision_sequence": player_sequence,
+                            "engine_match_id": event.get("engine_match_id") or event.get("episode_id"),
+                            "decision_sequence": event.get("decision_sequence"),
+                            "step": event.get("step"), "action_name": event.get("action_name"),
+                            "action_source": source,
+                        })
         elif source == "policy":
             reconciliation["policy_actions"] += 1
-            if not has_context_identity(key):
+            if key is not None and not has_context_identity(key):
                 reconciliation["policy_action_without_context"] += 1
         else:
             reconciliation["action_source_unavailable"] += 1
-            if not has_context_identity(key):
+            if key is not None and not has_context_identity(key):
                 reconciliation["action_without_context_source_unknown"] += 1
+    reconciliation["action_without_context"] = action_without_context_count
     reconciliation_db.close()
     context_stream_integrity = {}
     context_manifest_path = getattr(decision_context_records, "manifest_path", None)
