@@ -620,8 +620,16 @@ def test_action_evaluator_audit_rejects_action_with_mismatched_engine_sequence()
     audit = build_action_evaluator_decision_audit([context], [action], match_id="match-a")
 
     assert audit["matched_action_count"] == 0
-    assert audit["reconciliation"]["action_context_identity_mismatch"] == 1
-    assert audit["records"][0]["action_match_status"] == "identity_mismatch"
+    assert audit["reconciliation"]["action_context_identity_mismatch"] == 0
+    assert audit["reconciliation"]["inference_without_action"] == 1
+    assert audit["reconciliation"]["action_without_context"] == 1
+    assert audit["inference_without_action_reason_counts"] == {
+        "decision_sequence_mismatch": 1
+    }
+    assert audit["action_without_context_reason_counts"] == {
+        "decision_sequence_mismatch": 1
+    }
+    assert audit["records"][0]["action_match_status"] == "unavailable"
     markdown = format_action_evaluator_decision_audit(audit)
     assert "identity_mismatch" in markdown
 
