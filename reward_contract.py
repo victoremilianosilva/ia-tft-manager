@@ -1,4 +1,4 @@
-"""Versioned PPO reward contract with native board-quality action shaping."""
+"""Versioned PPO reward contract with native board-quality and economy shaping."""
 from __future__ import annotations
 
 import hashlib
