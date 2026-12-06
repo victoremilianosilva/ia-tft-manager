@@ -41,6 +41,7 @@
 #include "strategy/UnitCombatClassifier.hpp"
 #include "strategy/UnitCopyProgress.hpp"
 #include "reward/RewardModel.hpp"
+#include "reward/RewardManager.hpp"
 #include "strategy/NativeStrategicCompositionGenerator.hpp"
 #include "strategy/StrategicEvidenceContext.hpp"
 #include "strategy/StrategicPlanner.hpp"
@@ -1847,11 +1848,10 @@ struct TFTEngine::Impl {
     double board_quality_score(std::size_t player_index) const {
         const auto evaluation = board_evaluation_impl(player_index, nullptr, false);
         const double synergy = synergy_score(player_index);
-        const double score =
-            0.40 * std::tanh(evaluation.positional_score) +
-            0.40 * std::tanh(evaluation.structural_score) +
-            0.20 * std::tanh(synergy);
-        return std::clamp(score, -1.0, 1.0);
+        return RewardManager::calculate_board_quality_score(
+            evaluation.positional_score,
+            evaluation.structural_score,
+            synergy);
     }
 
     double positioning_score(std::size_t player_index) const {
@@ -5994,7 +5994,7 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
         const auto actual_sale_proceeds = type == 5
             ? std::max<std::int32_t>(0, economy.gold - old_gold) : 0;
         const auto board_quality_shadow = board_quality_evidence_available && success
-            ? reward_model::board_quality_shadow_reward(
+            ? RewardManager::calculate_board_quality_shadow_reward(
                 board_quality_before, board_quality_after,
                 actual_action_cost, static_cast<std::int32_t>(board_quality_stage))
             : 0.0;
