@@ -903,6 +903,17 @@ def _decision_sequence_validation(records: Iterable[dict[str, Any]]) -> dict[str
         validator.close()
 
 
+def _global_decision_sequence_validation(records: Iterable[dict[str, Any]]) -> dict[str, Any]:
+    """Validate Engine-global decision_sequence independently of player counters."""
+    validator = _DiskBackedDecisionSequenceValidation()
+    try:
+        for record in records:
+            validator.add(record)
+        return validator.global_result()
+    finally:
+        validator.close()
+
+
 class PartitionedJsonlWriter:
     """Append-only JSONL stream with bounded, atomically replaced parts."""
 
@@ -1202,12 +1213,14 @@ def recover_partitioned_jsonl(manifest_path: str | Path) -> dict[str, Any]:
         expected_index += 1
 
     manifest["parts"] = parts
-    manifest["sequence_validation"] = _decision_sequence_validation(
-        json.loads(line.decode("utf-8"))
-        for part in parts
-        for line in (manifest_file.parent / str(part["path"])).read_bytes().splitlines()
-        if line
-    )
+    def recovered_records_iter():
+        for part in parts:
+            for line in (manifest_file.parent / str(part["path"])).read_bytes().splitlines():
+                if line:
+                    yield json.loads(line.decode("utf-8"))
+
+    manifest["sequence_validation"] = _decision_sequence_validation(recovered_records_iter())
+    manifest["global_sequence_validation"] = _global_decision_sequence_validation(recovered_records_iter())
     manifest["record_count"] = sum(int(part["record_count"]) for part in parts)
     manifest["size_bytes"] = sum(int(part["size_bytes"]) for part in parts)
     manifest["complete"] = False
