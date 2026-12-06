@@ -1193,3 +1193,32 @@ def test_partitioned_jsonl_writer_supports_viewer_worker_thread(tmp_path):
     records = read_partitioned_jsonl(tmp_path / "decision_context.manifest.json")
     assert len(records) == 1
     assert records[0]["value"] == "written-from-worker"
+
+
+def test_sequence_validation_scopes_reused_player_counters_by_engine_episode(tmp_path):
+    base = tmp_path / "decision_context.jsonl"
+    writer = PartitionedJsonlWriter(base, max_bytes=4096, max_records=10)
+    for episode_id, sequence in ((41, 1), (41, 2), (42, 1)):
+        writer.append({
+            "engine_instance_id": "engine-a",
+            "engine_match_id": episode_id,
+            "episode_id": episode_id,
+            "player_id": 0,
+            "player_decision_sequence": sequence,
+        })
+    writer.close()
+
+    manifest = json.loads(
+        (tmp_path / "decision_context.manifest.json").read_text(encoding="utf-8")
+    )
+    validation = manifest["sequence_validation"]
+    assert validation == {
+        "engine=engine-a|episode=41|player=0": {
+            "sequence_count": 2, "duplicate_count": 0,
+            "out_of_order_count": 0, "gap_count": 0,
+        },
+        "engine=engine-a|episode=42|player=0": {
+            "sequence_count": 1, "duplicate_count": 0,
+            "out_of_order_count": 0, "gap_count": 0,
+        },
+    }
