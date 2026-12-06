@@ -139,32 +139,35 @@ def test_reward_audit_rejects_action_reward_without_native_provenance():
 
 
 
-def _attach_economic_reward(values, *, interest_before=5, interest_after=4,
+def _attach_economic_reward(values, *, action_type=1,
+                            interest_before=5, interest_after=4,
+                            xp_progress_before=0.0, xp_progress_after=0.0,
                             shop_before=0.25, shop_after=0.75,
+                            capacity_pressure=0.0,
                             board_count_before=0, level_before=2,
                             bench_reserve_available=False,
                             hp_before=50.0, board_quality_before=0.0,
                             win_streak=0, loss_streak=0,
                             health_pressure=1.25, stage=3, total=None):
     event = values["action_outcome_events"][0]
-    action = [1, 0, 0, 0, 0, 0]
+    action = [action_type, 0, 0, 0, 0, 0]
     values["action_traces"][0]["requested_action"] = action
     values["action_traces"][0]["effective_action"] = action
     event["requested_action"] = action
     event["normalized_action"] = action
     event["effective_action"] = action
-    event["action_type"] = 1
+    event["action_type"] = action_type
     event.update({
         "economic_reward_contract_id": "tft.ppo.economic-contextual",
         "economic_reward_contract_version": 1,
         "economic_reward_evidence_available": True,
         "economic_interest_before": interest_before,
         "economic_interest_after": interest_after,
-        "economic_xp_progress_before": 0.0,
-        "economic_xp_progress_after": 0.0,
+        "economic_xp_progress_before": xp_progress_before,
+        "economic_xp_progress_after": xp_progress_after,
         "economic_shop_opportunity_before": shop_before,
         "economic_shop_opportunity_after": shop_after,
-        "economic_capacity_pressure": 0.0,
+        "economic_capacity_pressure": capacity_pressure,
         "economic_board_count_before": board_count_before,
         "economic_level_before": level_before,
         "economic_bench_reserve_available": bench_reserve_available,
@@ -176,14 +179,26 @@ def _attach_economic_reward(values, *, interest_before=5, interest_after=4,
         "economic_stage": stage,
     })
     stage_factor = min(1.20, max(0.90, 0.90 + 0.04 * (stage - 1)))
-    interest_context = shop_before > 0.0 or shop_after > 0.0
+    interest_context = (
+        action_type in (0, 5)
+        or (action_type == 1 and (shop_before > 0.0 or shop_after > 0.0))
+        or (action_type == 2 and capacity_pressure > 0.0)
+    )
     interest = min(0.025, max(-0.025, 0.01 * (interest_after - interest_before))) if interest_context else 0.0
-    shop = 0.02 * np.tanh((shop_after - shop_before) * health_pressure * stage_factor) if interest_context else 0.0
-    computed = float(interest + shop)
+    xp = (
+        0.015 * np.tanh((xp_progress_after - xp_progress_before)
+                        * capacity_pressure * health_pressure * stage_factor)
+        if action_type == 2 and capacity_pressure > 0.0 else 0.0
+    )
+    shop = (
+        0.02 * np.tanh((shop_after - shop_before) * health_pressure * stage_factor)
+        if action_type == 1 and (shop_before > 0.0 or shop_after > 0.0) else 0.0
+    )
+    computed = float(interest + xp + shop)
     if total is not None:
         computed = total
     event["economic_interest_reward"] = float(interest)
-    event["economic_xp_reward"] = 0.0
+    event["economic_xp_reward"] = float(xp)
     event["economic_shop_opportunity_reward"] = float(shop)
     event["economic_reward"] = float(computed)
     values["action_rewards"][0] = computed
@@ -204,6 +219,26 @@ def test_reward_audit_validates_contextual_economic_reward_and_composite_action_
     assert economic["ppo_reward_applied"] is True
     assert economic["interest"] == pytest.approx(-0.01)
     assert economic["shop_opportunity"] > 0.0
+    assert economic["total"] == pytest.approx(values["action_rewards"][0])
+
+
+
+def test_reward_audit_validates_productive_xp_investment_with_capacity_pressure():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    values = _inputs()
+    _attach_economic_reward(
+        values, action_type=2, interest_before=2, interest_after=2,
+        xp_progress_before=0.2, xp_progress_after=0.6,
+        shop_before=0.0, shop_after=0.0,
+        capacity_pressure=1.0, board_count_before=2, level_before=2,
+        bench_reserve_available=True,
+    )
+
+    record = _build(ledger, values)
+    economic = record["player_rewards"][0]["economic_contextual_reward"]
+    assert economic["capacity_pressure"] == 1.0
+    assert economic["xp"] > 0.0
     assert economic["total"] == pytest.approx(values["action_rewards"][0])
 
 
