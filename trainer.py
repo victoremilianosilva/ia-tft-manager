@@ -763,6 +763,7 @@ class Trainer:
             self.obs_dim,
             self.ACTION_DIM,
             self.device,
+            recurrent_hidden_size=self.policy.recurrent_hidden_size,
         )
 
         # ============================================================
