@@ -161,6 +161,8 @@ def _attach_economic_reward(values, *, interest_before=5, interest_after=4,
         "economic_shop_opportunity_before": shop_before,
         "economic_shop_opportunity_after": shop_after,
         "economic_capacity_pressure": 0.0,
+        "economic_hp_before": 50.0,
+        "board_quality_score_before": 0.0,
         "economic_health_pressure": health_pressure,
         "economic_stage": stage,
     })
