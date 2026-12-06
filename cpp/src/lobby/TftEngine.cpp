@@ -286,6 +286,8 @@ struct TFTEngine::Impl {
         std::int32_t economic_interest_after{0};
         double economic_xp_progress_before{0.0};
         double economic_xp_progress_after{0.0};
+        std::int32_t economic_xp_to_next_before{0};
+        std::int32_t economic_xp_to_next_after{0};
         double economic_shop_opportunity_before{0.0};
         double economic_shop_opportunity_after{0.0};
         double economic_capacity_pressure{0.0};
@@ -5644,6 +5646,8 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
         const std::uint32_t board_quality_stage = lobby.stage;
         const double economic_xp_progress_before =
             lobby.economic_xp_progress(economy);
+        const std::int32_t economic_xp_to_next_before =
+            lobby.economy_engine.get_xp_to_next(economy);
         const std::int32_t economic_interest_before =
             lobby.economy_engine.get_interest(old_gold);
         const double economic_shop_opportunity_before =
@@ -6117,6 +6121,8 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             lobby.economy_engine.get_interest(economy.gold);
         const double economic_xp_progress_after =
             lobby.economic_xp_progress(economy);
+        const std::int32_t economic_xp_to_next_after =
+            lobby.economy_engine.get_xp_to_next(economy);
         const double economic_shop_opportunity_after = type == 1
             ? lobby.economic_shop_opportunity_score(player_id) : 0.0;
         const bool economic_action =
@@ -6187,6 +6193,8 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             economic_interest_after,
             economic_xp_progress_before,
             economic_xp_progress_after,
+            economic_xp_to_next_before,
+            economic_xp_to_next_after,
             economic_shop_opportunity_before,
             economic_shop_opportunity_after,
             economic_capacity_pressure,
@@ -6630,6 +6638,8 @@ StepResult TFTEngine::step(
             outcome.economic_interest_after = transition.economic_interest_after;
             outcome.economic_xp_progress_before = transition.economic_xp_progress_before;
             outcome.economic_xp_progress_after = transition.economic_xp_progress_after;
+            outcome.economic_xp_to_next_before = transition.economic_xp_to_next_before;
+            outcome.economic_xp_to_next_after = transition.economic_xp_to_next_after;
             outcome.economic_shop_opportunity_before = transition.economic_shop_opportunity_before;
             outcome.economic_shop_opportunity_after = transition.economic_shop_opportunity_after;
             outcome.economic_capacity_pressure = transition.economic_capacity_pressure;
