@@ -2524,6 +2524,8 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
         f"- Entrega de dados nativos ao PPO: {audit.get('evaluator_input_delivery_counts', {})}",
         f"- Recomendações do Evaluator detectadas na entrada da política: {audit.get('recommendation_output_leak_count', 0)}",
         f"- Pares context/action com identidade exata: {audit.get('matched_action_count', 0)}",
+        f"- Identidades native-v2: {((audit.get('reconciliation') or {}).get('native_v2_identity_contexts', 0))} contextos / {((audit.get('reconciliation') or {}).get('native_v2_identity_actions', 0))} ações",
+        f"- Identidades legadas isoladas: {((audit.get('reconciliation') or {}).get('legacy_identity_contexts', 0))} contextos / {((audit.get('reconciliation') or {}).get('legacy_identity_actions', 0))} ações",
         f"- Mismatches de identidade do evaluator: {audit.get('identity_mismatch_count', 0)}",
         "",
         "## Disponibilidade do evaluator",
@@ -2536,6 +2538,34 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
     lines.extend(["", "## Reconciliação contextos × ações", "", "| Categoria | Registros |", "|---|---:|"])
     for category, count in sorted((audit.get("reconciliation") or {}).items()):
         lines.append(f"| {category} | {count} |")
+    lines.extend(["", "## Amostras de ações sem contexto", ""])
+    for item in audit.get("action_without_context_samples", []):
+        lines.append(
+            f"- scope={item.get('identity_scope')} match={item.get('match_id')} "
+            f"engine={item.get('engine_match_id')} decision={item.get('decision_sequence')} "
+            f"player={item.get('player_id')} round={item.get('round')} "
+            f"player_seq={item.get('player_decision_sequence')} step={item.get('step')} "
+            f"action={item.get('action_name')} source={item.get('action_source')}"
+        )
+    if not audit.get("action_without_context_samples"):
+        lines.append("- Nenhuma amostra.")
+    lines.extend(["", "## Amostras de inferências sem ação", ""])
+    for item in audit.get("inference_without_action_samples", []):
+        lines.append(
+            f"- scope={item.get('identity_scope')} match={item.get('match_id')} "
+            f"engine={item.get('engine_match_id')} decision={item.get('decision_sequence')} "
+            f"player={item.get('player_id')} round={item.get('round')} "
+            f"player_seq={item.get('player_decision_sequence')} status={item.get('action_match_status')}"
+        )
+    if not audit.get("inference_without_action_samples"):
+        lines.append("- Nenhuma amostra.")
+    lines.extend(["", "## Identidades indisponíveis", ""])
+    for item in audit.get("context_identity_unavailable_samples", []):
+        lines.append(f"- Contexto: {item}")
+    for item in audit.get("action_identity_unavailable_samples", []):
+        lines.append(f"- Ação: {item}")
+    if not audit.get("context_identity_unavailable_samples") and not audit.get("action_identity_unavailable_samples"):
+        lines.append("- Nenhuma identidade indisponível.")
     lines.extend(["", "## Motivos de indisponibilidade", "", "| Motivo | Registros |", "|---|---:|"])
     for reason, count in sorted((audit.get("evaluator_reason_counts") or {}).items()):
         lines.append(f"| {reason} | {count} |")
