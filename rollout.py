@@ -81,7 +81,7 @@ class RolloutBuffer:
         device,
         recurrent_hidden_size=512,
     ):
-        self.device = device
+        self.device = torch.device(device)
 
         self.num_steps = int(num_steps)
 
