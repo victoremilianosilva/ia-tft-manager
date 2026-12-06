@@ -71,6 +71,7 @@ from semantic_observation import (
     SEMANTIC_ITEM_OFFSET,
     SEMANTIC_ENTITY_SLOTS,
     SEMANTIC_ENTITY_FEATURES,
+    SEMANTIC_NUMERIC_DIM,
     build_semantic_state_checkpoint_contract,
     catalog_identity,
     validate_semantic_state_checkpoint_contract,
