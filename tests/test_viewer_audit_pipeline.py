@@ -63,6 +63,14 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         return SimpleNamespace(returncode=0, stdout="done", stderr="")
 
     def test_generates_compact_local_bundle_without_json_or_content_hashes(self):
+        player_log = self.session / "player_1_log.json"
+        player_log.write_text('{"player":1,"events":[]}', encoding="utf-8")
+        legacy_cache = self.session / ".audit_internal"
+        legacy_cache.mkdir()
+        (legacy_cache / "audit_report.json").write_text('{"legacy":true}', encoding="utf-8")
+        legacy_diagnostics = self.session / "audit_generation_diagnostics" / "latest.json"
+        legacy_diagnostics.parent.mkdir()
+        legacy_diagnostics.write_text('{"legacy":true}', encoding="utf-8")
         with patch("viewer.audit_pipeline._run_audit_subprocess", side_effect=self._fake_auditor) as run:
             result = generate_complete_audit(self.session)
 
@@ -74,18 +82,30 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         self.assertFalse((audit_dir / "audit_report.json").exists())
         self.assertTrue((audit_dir / "audit_qualidade_partida.md").is_file())
         self.assertTrue((audit_dir / "audit_contexto_compacto_index.md").is_file())
-        self.assertTrue(Path(result["report_path"]).is_file())
-        self.assertEqual(Path(result["report_path"]).parent.name, ".audit_internal")
-        bundle = json.loads((audit_dir / "audit_bundle_manifest.json").read_text(encoding="utf-8"))
-        indexed = {item["path"]: item for item in bundle["files"]}
-        self.assertIn("audit_contexto_compacto_index.md", indexed)
-        self.assertIn("audit_economia.md", indexed)
-        self.assertNotIn("audit_report.json", indexed)
-        self.assertNotIn("audit_bundle_manifest.json", indexed)
-        self.assertTrue(all("sha256" not in item for item in bundle["files"]))
-        self.assertTrue(all("modified_ns" in item for item in bundle["files"]))
-        self.assertEqual(result["file_count"], len(bundle["files"]))
-        self.assertEqual(result["execution_status"]["status"], "completed")
+        self.assertIsNone(result["report_path"])
+        self.assertIsInstance(result["report"], dict)
+        self.assertEqual(result["report"]["execution_status"]["status"], "completed")
+        self.assertFalse((self.session / ".audit_internal").exists())
+        self.assertFalse(legacy_diagnostics.exists())
+        self.assertEqual(player_log.read_text(encoding="utf-8"), '{"player":1,"events":[]}')
+        remaining_json = {
+            path.relative_to(self.session).as_posix()
+            for path in self.session.rglob("*.json") if path.is_file()
+        }
+        self.assertEqual(remaining_json, {"metadata.json", "player_1_log.json"})
+        bundle_md = (audit_dir / "audit_bundle_manifest.md").read_text(encoding="utf-8")
+        self.assertIn("audit_contexto_compacto_index.md", bundle_md)
+        self.assertIn("audit_economia.md", bundle_md)
+        self.assertNotIn("sha256", bundle_md)
+        self.assertEqual(result["file_count"], len([
+            path for path in audit_dir.rglob("*") if path.is_file() and path.name != "audit_bundle_manifest.md"
+        ]))
+        self.assertTrue(all(path.suffix == ".md" for path in audit_dir.rglob("*") if path.is_file()))
+        diagnostics_root = self.session / "audit_generation_diagnostics"
+        self.assertTrue(all(
+            path.suffix in {".md", ".log"}
+            for path in diagnostics_root.rglob("*") if path.is_file()
+        ))
 
         # Re-exporting from the existing report must not run the 30-minute audit again.
         compact = export_existing_context_markdown(self.session)
@@ -93,11 +113,12 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         self.assertGreaterEqual(compact["file_count"], 1)
         self.assertTrue((audit_dir / "audit_contexto_compacto_index.md").is_file())
 
-        trace = json.loads(Path(result["diagnostics"]).read_text(encoding="utf-8"))
-        self.assertEqual(trace["status"], "completed")
-        self.assertEqual(trace["phase"], "atomic_publish_local")
+        trace = Path(result["diagnostics"]).read_text(encoding="utf-8")
+        self.assertIn("**completed**", trace)
+        self.assertIn("atomic_publish_local", trace)
+        self.assertTrue(Path(result["diagnostics"]).name.endswith(".md"))
 
-    def test_existing_legacy_report_exports_markdown_without_rerun_and_moves_large_files(self):
+    def test_existing_legacy_report_exports_markdown_without_rerun_and_removes_audit_json(self):
         audit_dir = self.session / "audit"
         audit_dir.mkdir()
         report = {
@@ -114,17 +135,13 @@ class CompleteAuditPipelineTests(unittest.TestCase):
             result = export_existing_context_markdown(self.session)
 
         run.assert_not_called()
-        self.assertTrue(Path(result["report_path"]).is_file())
+        self.assertIsNone(result["report_path"])
         self.assertFalse((audit_dir / "audit_report.json").exists())
         self.assertFalse((audit_dir / "legacy.html").exists())
-        self.assertTrue((self.session / ".audit_internal" / "audit_report.json").is_file())
-        self.assertTrue((self.session / ".audit_internal" / "legacy_artifacts" / "legacy.html").is_file())
+        self.assertFalse((self.session / ".audit_internal").exists())
         self.assertTrue((audit_dir / "audit_contexto_compacto_index.md").is_file())
         self.assertTrue((audit_dir / "existing.md").is_file())
-        self.assertTrue(all(
-            path.suffix == ".md" or path.name == "audit_bundle_manifest.json"
-            for path in audit_dir.iterdir()
-        ))
+        self.assertTrue(all(path.suffix == ".md" for path in audit_dir.rglob("*") if path.is_file()))
 
     def test_incomplete_report_preserves_reason_and_partial_evidence(self):
         def incomplete_auditor(command, **_kwargs):
@@ -167,22 +184,20 @@ class CompleteAuditPipelineTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Processo auditor terminou com código 1"):
                 generate_complete_audit(self.session)
 
-        latest = json.loads(
-            (self.session / "audit_generation_diagnostics" / "latest.json").read_text(encoding="utf-8")
-        )
-        trace_path = self.session / "audit_generation_diagnostics" / latest["trace"]
-        trace = json.loads(trace_path.read_text(encoding="utf-8"))
-        self.assertEqual(trace["status"], "failed")
-        self.assertEqual(trace["phase"], "validate_subprocess")
-        self.assertEqual(trace["evidence"]["partial_report"]["path"], "evidence/audit_report.partial.json")
-        self.assertEqual(trace["evidence"]["resource_metrics"]["path"], "evidence/audit_resource_metrics.json")
-        stderr_path = trace_path.parent / trace["evidence"]["stderr"]["path"]
+        latest = (self.session / "audit_generation_diagnostics" / "latest.md").read_text(encoding="utf-8")
+        self.assertIn("**failed**", latest)
+        self.assertIn("generation_trace.md", latest)
+        trace_path = next((self.session / "audit_generation_diagnostics").rglob("generation_trace.md"))
+        trace = trace_path.read_text(encoding="utf-8")
+        self.assertIn("validate_subprocess", trace)
+        self.assertIn("partial_report.md", trace)
+        self.assertIn("resource_metrics.md", trace)
+        stderr_path = trace_path.parent / "evidence" / "stderr.log"
         self.assertIn("ValueError: broken stage", stderr_path.read_text(encoding="utf-8"))
-        metrics = json.loads(
-            (trace_path.parent / "evidence" / "audit_resource_metrics.json").read_text(encoding="utf-8")
-        )
-        self.assertEqual(metrics["stages"][0]["progress_records"], 17)
-        self.assertFalse((self.session / "audit" / "audit_bundle_manifest.json").exists())
+        metrics = (trace_path.parent / "evidence" / "resource_metrics.md").read_text(encoding="utf-8")
+        self.assertIn("integrated_correlation", metrics)
+        self.assertIn("17", metrics)
+        self.assertFalse((self.session / "audit" / "audit_bundle_manifest.md").exists())
 
 
     def test_subprocess_reports_live_stage_progress_from_resource_telemetry(self):
@@ -229,12 +244,8 @@ class CompleteAuditPipelineTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0)
         self.assertTrue(any("integrated_correlation" in message for message in messages))
-        trace_data = json.loads((trace.root / "generation_trace.json").read_text(encoding="utf-8"))
-        self.assertTrue(any(
-            event["status"] == "progress"
-            and event.get("details", {}).get("current_stage") == "integrated_correlation"
-            for event in trace_data["events"]
-        ))
+        trace_data = (trace.root / "generation_trace.md").read_text(encoding="utf-8")
+        self.assertIn("Etapa de auditoria em execução: integrated_correlation", trace_data)
 
     def test_blocks_bundle_when_report_does_not_confirm_complete_audit(self):
         def incomplete_auditor(command, **_kwargs):
@@ -249,7 +260,7 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         with patch("viewer.audit_pipeline._run_audit_subprocess", side_effect=incomplete_auditor):
             with self.assertRaisesRegex(RuntimeError, "não confirmou conclusão integral"):
                 generate_complete_audit(self.session)
-        self.assertFalse((self.session / "audit" / "audit_bundle_manifest.json").exists())
+        self.assertFalse((self.session / "audit" / "audit_bundle_manifest.md").exists())
 
 
 if __name__ == "__main__":

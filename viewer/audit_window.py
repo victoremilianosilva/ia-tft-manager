@@ -199,11 +199,9 @@ class AuditWindow(QMainWindow):
         out_dir = folder / "audit"
         try:
             from viewer.audit_pipeline import generate_complete_audit
-            from viewer.audit_report_io import load_audit_report
 
             audit_result = generate_complete_audit(folder)
-            report_path = Path(audit_result.get("report_path") or out_dir / "audit_report.json")
-            self.report = load_audit_report(report_path, returncode=0)
+            self.report = audit_result["report"]
             md_path = out_dir / "audit_qualidade_partida.md"
             self.report_md = md_path.read_text(encoding="utf-8")
             self.session_dir = folder
