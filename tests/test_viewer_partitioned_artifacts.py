@@ -1256,6 +1256,9 @@ def test_global_decision_sequence_validation_collapses_per_player_snapshot_repea
             "out_of_order_count": 0, "gap_count": 0,
         },
     }
+    assert len(list(iter_partitioned_jsonl(
+        tmp_path / "decision_context.manifest.json", verify=True
+    ))) == len(records)
 
 
 def test_global_decision_sequence_validation_detects_reappearance_out_of_order(tmp_path):
