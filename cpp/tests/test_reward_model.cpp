@@ -1,4 +1,5 @@
 #include "reward/RewardModel.hpp"
+#include "reward/RewardManager.hpp"
 
 #include <cmath>
 #include <cstdlib>
@@ -18,6 +19,7 @@ void require_close(double actual, double expected, const std::string& name) {
 
 int main() {
     using namespace tft::reward_model;
+    using tft::RewardManager;
 
     require_close(combat(true, 3, 0, 0, 2),
                   2.0 + std::tanh(0.3) + 0.1, "combat win");
@@ -39,7 +41,7 @@ int main() {
     require_close(item_crafting_bonus(0.0), 0.0,
                   "non-positive crafting annotation");
 
-    require_close(board_quality_shadow_reward(0.2, 0.8, 0, 1),
+    require_close(RewardManager::calculate_board_quality_shadow_reward(0.2, 0.8, 0, 1),
                   0.10 * std::tanh(0.6 * 0.90),
                   "board quality improvement shadow reward");
     require_close(board_quality_shadow_reward(0.8, 0.2, 0, 1),
