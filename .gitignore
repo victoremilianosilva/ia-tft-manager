@@ -127,10 +127,10 @@ economy_finetuning/tensorboard/
 economy_finetuning/chain_state.json
 
 # ============================================================
-# Artefatos estruturados gerados pela auditoria do Viewer
+# Artefatos gerados pelo Viewer (sessões locais)
 # ============================================================
-# Mantém metadata.json e player_*_log.json do Viewer; ignora somente
-# JSON/JSONL dentro do pacote de auditoria e estado interno da auditoria.
-viewer/sessions/**/audit/**/*.json
-viewer/sessions/**/audit/**/*.jsonl
+# Sessões, logs estruturados, manifests e dados de auditoria são locais.
+# Os relatórios Markdown continuam versionáveis quando adicionados explicitamente.
+viewer/sessions/**/*.json
+viewer/sessions/**/*.jsonl
 viewer/sessions/**/.audit_internal/
