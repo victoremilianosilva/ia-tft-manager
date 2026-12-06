@@ -1414,6 +1414,9 @@ py::dict step_to_dict(
             item["economic_shop_opportunity_before"] = event.economic_shop_opportunity_before;
             item["economic_shop_opportunity_after"] = event.economic_shop_opportunity_after;
             item["economic_capacity_pressure"] = event.economic_capacity_pressure;
+            item["economic_board_count_before"] = event.economic_board_count_before;
+            item["economic_level_before"] = event.economic_level_before;
+            item["economic_bench_reserve_available"] = event.economic_bench_reserve_available;
             item["economic_hp_before"] = event.economic_hp_before;
             item["economic_win_streak_before"] = event.economic_win_streak_before;
             item["economic_loss_streak_before"] = event.economic_loss_streak_before;
@@ -1823,6 +1826,9 @@ public:
             x["economic_shop_opportunity_before"]=e.economic_shop_opportunity_before;
             x["economic_shop_opportunity_after"]=e.economic_shop_opportunity_after;
             x["economic_capacity_pressure"]=e.economic_capacity_pressure;
+            x["economic_board_count_before"]=e.economic_board_count_before;
+            x["economic_level_before"]=e.economic_level_before;
+            x["economic_bench_reserve_available"]=e.economic_bench_reserve_available;
             x["economic_hp_before"]=e.economic_hp_before;
             x["economic_win_streak_before"]=e.economic_win_streak_before;
             x["economic_loss_streak_before"]=e.economic_loss_streak_before;
