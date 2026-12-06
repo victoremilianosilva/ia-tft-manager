@@ -50,7 +50,7 @@ def test_checkpoint_lineage_v3_binds_recurrent_architecture_and_transport():
     assert manifest["manifest_version"] == 3
     assert manifest["contract"]["version"] == 3
     assert manifest["contract"]["policy_architecture"]["recurrent"] == "gru-cell-v1"
-    assert manifest["contract"]["policy_architecture"]["sequence_replay"] == "detached-transition-state-v1"
+    assert manifest["contract"]["policy_architecture"]["sequence_replay"] == "ordered-chunk-bptt-v1"
     assert manifest["contract"]["components"]["native_ppo_input_contract"] == build_native_ppo_input_contract()
     validate_native_ppo_input_contract(manifest["contract"]["components"]["native_ppo_input_contract"])
     validate_checkpoint_lineage_contract(manifest, *inputs)
