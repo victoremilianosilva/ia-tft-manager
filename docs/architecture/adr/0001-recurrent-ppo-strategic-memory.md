@@ -7,6 +7,8 @@
 
 ## Contexto
 
+A sessão mais recente confirma diretamente o sintoma operacional: em exemplos tardios, jogadores chegam a níveis 7–9 e mantêm 189–348 de ouro com apenas 1–2 unidades no board. O resumo das 725 ações registra 463 movimentos de board, 123 compras de XP e somente 3 compras. Isso confirma o comportamento, mas não a causa: BUY depende de oferta, espaço no banco e ouro. A Fase 1 deve começar auditando a disponibilidade da máscara e a distribuição PPO nos mesmos snapshots, antes de atribuir o problema à falta de memória.
+
 A policy atual é feed-forward. O Rollout calcula GAE por jogador, mas achata e embaralha transições individuais nos minibatches. O Engine mantém um `StrategicCommitment` determinístico por jogador, mas esse commitment não é uma memória aprendida do PPO. O reward v1 é baseado em resultados de combate/colocação, com action reward neutro.
 
 A sessão Viewer mais recente preserva 1.469 avaliações nativas do Planner, mas somente 406 correlações exatas com a trilha de decisão. A auditoria Planner/Controller por decisão não consegue casar os 688 contextos com registros de composição, e o índice integrado reporta incompatibilidade de schema. Portanto, a arquitetura deve evitar depender de recomendações do Planner/Evaluator e precisa de uma fronteira factual validada.
