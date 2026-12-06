@@ -3751,6 +3751,7 @@ def _run_main() -> int:
         player_stage["checkpoint_hit"] = player_checkpoint_hit
         player_stage["resumed_after_player"] = resume_after
         player_stage["records_processed"] = report.get("entries_read", 0)
+        player_stage["checkpoint_fingerprint_stats"] = checkpoint_store.fingerprint_stats()
     if not player_checkpoint_hit:
         checkpoint_report = dict(report)
         checkpoint_report["players_seen"] = sorted(report.get("players_seen", set()))
