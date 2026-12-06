@@ -578,7 +578,7 @@ class RolloutBuffer:
             )
         recurrent_state = self._to_tensor(recurrent_state, dtype=torch.float32)
         if tuple(recurrent_state.shape) != (self.num_envs, self.recurrent_hidden_size):
-            raise ValueError("Recurrent state must have shape [num_agents, 512]")
+            raise ValueError(f"Recurrent state must have shape [num_agents, {self.recurrent_hidden_size}]")
         self.recurrent_states[self.ptr].copy_(recurrent_state)
         if episode_start is None:
             episode_start = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
