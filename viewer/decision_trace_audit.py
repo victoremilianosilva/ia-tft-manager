@@ -273,6 +273,13 @@ def build_end_to_end_decision_trace(
         )
         key = tuple(str(value) if index == 0 else value for index, value in enumerate(identity)) if valid_identity else None
         action_status = source.get("action_match_status") or "unavailable"
+        identity_scope = source.get("identity_scope") or (
+            "native-v2" if valid_identity and identity[4] is not None else "legacy-v1"
+        )
+        if not valid_identity:
+            action_status = "identity_unavailable"
+        elif identity_scope != "native-v2":
+            action_status = "legacy_identity_unverified"
         action_rows = db.execute(
             "SELECT payload FROM action_refs WHERE k=?", (encode(key),)
         ).fetchall() if key and action_status == "matched" else []
