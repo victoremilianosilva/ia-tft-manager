@@ -14,8 +14,8 @@ import numpy as np
 import torch
 from collections.abc import Mapping
 
-CHECKPOINT_LINEAGE_ID = "tft.ppo-checkpoint-lineage.v2"
-CHECKPOINT_LINEAGE_VERSION = 2
+CHECKPOINT_LINEAGE_ID = "tft.ppo-checkpoint-lineage.v3"
+CHECKPOINT_LINEAGE_VERSION = 3
 NATIVE_PPO_INPUT_CONTRACT_ID = "tft.native-ppo-input"
 NATIVE_PPO_INPUT_CONTRACT_VERSION = 2
 
@@ -96,6 +96,13 @@ def build_checkpoint_lineage_contract(
     payload = {
         "contract_id": CHECKPOINT_LINEAGE_ID,
         "version": CHECKPOINT_LINEAGE_VERSION,
+        "policy_architecture": {
+            "recurrent": "gru-cell-v1",
+            "hidden_size": 512,
+            "state_scope": "engine-episode-player",
+            "sequence_replay": "detached-transition-state-v1",
+            "resume_policy": "cold-memory-at-update-boundary",
+        },
         "components": components,
         "policy_state_signature": _state_dict_signature(policy_state_dict),
         "compatibility": {
