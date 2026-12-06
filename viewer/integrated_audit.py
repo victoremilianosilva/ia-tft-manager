@@ -1575,6 +1575,7 @@ def build_action_evaluator_decision_audit(
         return json.dumps(list(key), ensure_ascii=False, separators=(",", ":"))
 
     unindexed_action_count = 0
+    action_identity_unavailable_samples = []
     action_count = 0
     for event in decision_timeline or []:
         if not isinstance(event, dict):
@@ -1590,6 +1591,22 @@ def build_action_evaluator_decision_audit(
         )
         if key is None:
             unindexed_action_count += 1
+            if (event.get("engine_match_id") is None) != (event.get("decision_sequence") is None):
+                # Do not downgrade a partially populated native identity to legacy.
+                pass
+            if len(action_identity_unavailable_samples) < 100:
+                action_identity_unavailable_samples.append({
+                    "match_id": event_match, "player_id": pid, "round": rnd,
+                    "player_decision_sequence": player_sequence,
+                    "engine_match_id": event.get("engine_match_id"),
+                    "decision_sequence": event.get("decision_sequence"),
+                    "step": event.get("step"), "action_name": event.get("action_name"),
+                    "reason": (
+                        "partial_native_identity"
+                        if (event.get("engine_match_id") is None) != (event.get("decision_sequence") is None)
+                        else "required_identity_field_missing_or_invalid"
+                    ),
+                })
             continue
         encoded_key = encode_identity_key(key)
         previous = reconciliation_db.execute(
@@ -1694,6 +1711,8 @@ def build_action_evaluator_decision_audit(
     })
     identity_mismatches = []
     identity_mismatch_total = 0
+    context_identity_unavailable_samples = []
+    inference_without_action_samples = []
     context_record_count = 0
     for context in decision_context_records or []:
         if isinstance(context, dict):
@@ -1724,6 +1743,24 @@ def build_action_evaluator_decision_audit(
                 reason_counts["partial_native_identity"] += 1
             else:
                 reason_counts["decision_identity_unavailable"] += 1
+            for field, value in (
+                ("match_id", context_match), ("player_id", pid),
+                ("round", rnd), ("player_decision_sequence", player_sequence),
+            ):
+                if value is None:
+                    reason_counts[f"context_missing_{field}"] += 1
+            if len(context_identity_unavailable_samples) < 100:
+                context_identity_unavailable_samples.append({
+                    "match_id": context_match, "player_id": pid, "round": rnd,
+                    "player_decision_sequence": player_sequence,
+                    "engine_match_id": context_engine_match_id,
+                    "decision_sequence": context.get("decision_sequence"),
+                    "reason": (
+                        "partial_native_identity"
+                        if (context_engine_match_id is None) != (context.get("decision_sequence") is None)
+                        else "required_identity_field_missing_or_invalid"
+                    ),
+                })
             status_counts["unavailable"] += 1
             continue
         if key[0] == "legacy-v1":
@@ -1790,6 +1827,15 @@ def build_action_evaluator_decision_audit(
             reconciliation["ambiguous_action_identity"] += 1
         elif action_candidate is None:
             reconciliation["inference_without_action"] += 1
+            if len(inference_without_action_samples) < 100:
+                inference_without_action_samples.append({
+                    "identity_scope": key[0], "match_id": context_match,
+                    "engine_match_id": context_engine_match_id,
+                    "decision_sequence": context.get("decision_sequence"),
+                    "player_id": pid, "round": rnd,
+                    "player_decision_sequence": player_sequence,
+                    "action_match_status": action_match_status,
+                })
         else:
             # The native engine identity is the episode_id in the
             # decision-context envelope. The Viewer session UUID is a separate
@@ -2014,6 +2060,9 @@ def build_action_evaluator_decision_audit(
         "reconciliation": dict(reconciliation),
         "identity_mismatch_count": identity_mismatch_total,
         "identity_mismatches": identity_mismatches,
+        "action_identity_unavailable_samples": action_identity_unavailable_samples,
+        "context_identity_unavailable_samples": context_identity_unavailable_samples,
+        "inference_without_action_samples": inference_without_action_samples,
         "action_without_context_samples": action_without_context_samples,
         "ppo_candidate_coverage_counts": dict(candidate_coverage_counts),
         "ppo_contextual_relation_counts": dict(ppo_contextual_relation_counts),
