@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <string>
 #include <unordered_map>
 
@@ -23,6 +24,39 @@ struct RewardManagerState {
 class RewardManager {
 public:
     void reset() noexcept { state_ = RewardManagerState{}; }
+
+    // Native board-quality potential used by the existing reward manager.
+    // Inputs are factual board evaluation components, never Evaluator output.
+    static double calculate_board_quality_score(
+        double positional_score, double structural_score, double active_synergy
+    ) noexcept {
+        if (!std::isfinite(positional_score) ||
+            !std::isfinite(structural_score) ||
+            !std::isfinite(active_synergy)) return 0.0;
+        return std::clamp(
+            0.40 * std::tanh(positional_score) +
+            0.40 * std::tanh(structural_score) +
+            0.20 * std::tanh(active_synergy),
+            -1.0, 1.0);
+    }
+
+    // Diagnostic-only mapping; callers must not add this to PPO reward
+    // until its scale is validated against controlled training runs.
+    static double calculate_board_quality_shadow_reward(
+        double score_before, double score_after,
+        std::int32_t action_cost, std::int32_t stage
+    ) noexcept {
+        if (!std::isfinite(score_before) || !std::isfinite(score_after) ||
+            action_cost < 0 || stage < 1) return 0.0;
+        const double delta = score_after - score_before;
+        const double stage_factor = std::clamp(
+            0.90 + 0.04 * static_cast<double>(stage - 1), 0.90, 1.20);
+        const double cost_factor = 1.0 / (
+            1.0 + static_cast<double>(action_cost) / 20.0);
+        return std::clamp(
+            0.10 * std::tanh(delta * stage_factor) * cost_factor,
+            -0.10, 0.10);
+    }
 
     double calculate_combat_reward(bool won, double damage_dealt=0.0,
         double damage_taken=0.0, int enemy_alive=0, int own_alive=0) noexcept {
