@@ -3252,18 +3252,31 @@ class _ReplayableEvaluatorContextRecords:
         return self.manifest_path.is_file()
 
     def __iter__(self):
-        from viewer.partitioned_artifacts import iter_partitioned_jsonl
+        from viewer.partitioned_artifacts import (
+            _DiskBackedDecisionSequenceValidation,
+            iter_partitioned_jsonl,
+        )
 
         count = 0
-        for record in iter_partitioned_jsonl(self.manifest_path, verify=not self._verified):
-            if (
-                isinstance(record, dict)
-                and record.get("record_type") == "policy_decision_context"
-            ):
-                count += 1
-                yield record
-        self._verified = True
-        self._count = count
+        validator = _DiskBackedDecisionSequenceValidation() if not self._verified else None
+        try:
+            for record in iter_partitioned_jsonl(self.manifest_path, verify=not self._verified):
+                if validator is not None:
+                    validator.add(record)
+                if (
+                    isinstance(record, dict)
+                    and record.get("record_type") == "policy_decision_context"
+                ):
+                    count += 1
+                    yield record
+            if validator is not None:
+                self.sequence_validation = validator.result()
+                self.global_sequence_validation = validator.global_result()
+            self._verified = True
+            self._count = count
+        finally:
+            if validator is not None:
+                validator.close()
 
     def __len__(self) -> int:
         if self._count is None:
