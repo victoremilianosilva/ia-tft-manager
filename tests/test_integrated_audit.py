@@ -1487,3 +1487,69 @@ def test_action_evaluator_partial_native_identity_never_falls_back_to_legacy_key
     assert audit["reconciliation"]["context_identity_unavailable"] == 1
     assert audit["reconciliation"]["partial_native_identity_contexts"] == 1
     assert audit["reconciliation"]["action_without_context"] == 1
+    assert audit["action_without_context_reason_counts"] == {
+        "counterpart_identity_incomplete": 1
+    }
+
+
+def test_action_evaluator_classifies_episode_mismatch_without_cross_joining():
+    context = {
+        "match_id": "viewer-session", "engine_match_id": 41,
+        "player_id": 0, "round": 3, "player_round": 3,
+        "player_decision_sequence": 8, "decision_sequence": 100,
+        "composition_id": "comp-a", "composition_version": 1,
+        "shadow_evaluator_at_decision": {"status": "unavailable", "reason": "offline"},
+    }
+    action = _decision()
+    action.update({
+        "match_id": "viewer-session", "player_id": 0, "round": 3,
+        "player_decision_sequence": 8, "decision_sequence": 100,
+        "engine_match_id": 42,
+        "composition_id": "comp-a", "composition_version": 1,
+        "legal_action_audit": {"action_source": "policy"},
+    })
+
+    audit = build_action_evaluator_decision_audit(
+        [context], [action], match_id="viewer-session"
+    )
+
+    assert audit["matched_action_count"] == 0
+    assert audit["reconciliation"]["inference_without_action"] == 1
+    assert audit["reconciliation"]["action_without_context"] == 1
+    assert audit["inference_without_action_reason_counts"] == {
+        "engine_episode_mismatch": 1
+    }
+    assert audit["action_without_context_reason_counts"] == {
+        "engine_episode_mismatch": 1
+    }
+    assert audit["records"][0]["action_match_status"] == "unavailable"
+
+
+def test_action_evaluator_classifies_global_sequence_mismatch_without_joining():
+    context = {
+        "match_id": "viewer-session", "engine_match_id": 41,
+        "player_id": 0, "round": 3, "player_round": 3,
+        "player_decision_sequence": 8, "decision_sequence": 100,
+        "composition_id": "comp-a", "composition_version": 1,
+        "shadow_evaluator_at_decision": {"status": "unavailable", "reason": "offline"},
+    }
+    action = _decision()
+    action.update({
+        "match_id": "viewer-session", "player_id": 0, "round": 3,
+        "player_decision_sequence": 8, "decision_sequence": 101,
+        "engine_match_id": 41,
+        "composition_id": "comp-a", "composition_version": 1,
+        "legal_action_audit": {"action_source": "policy"},
+    })
+
+    audit = build_action_evaluator_decision_audit(
+        [context], [action], match_id="viewer-session"
+    )
+
+    assert audit["matched_action_count"] == 0
+    assert audit["inference_without_action_reason_counts"] == {
+        "decision_sequence_mismatch": 1
+    }
+    assert audit["action_without_context_reason_counts"] == {
+        "decision_sequence_mismatch": 1
+    }
