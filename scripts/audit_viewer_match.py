@@ -19,6 +19,7 @@ import re
 import sqlite3
 import sys
 import tempfile
+import time
 from collections import Counter, defaultdict, deque
 from pathlib import Path
 from typing import Any
@@ -3079,6 +3080,12 @@ def audit_session_inputs(
             continue
         player_key = _player_log_key(text_path)
         sidecar = json_by_player.get(player_key)
+        profile_inputs = [text_path, *([sidecar] if sidecar is not None else [])]
+        profile_started = time.perf_counter()
+        profile_entries_before = int(report.get("entries_read", 0) or 0)
+        profile_bytes = sum(
+            path.stat().st_size for path in profile_inputs if path.is_file()
+        )
         text_doc = read_json(text_path) if _looks_like_json_document(text_path) else None
         if sidecar is not None:
             doc = read_json(sidecar)
@@ -3118,6 +3125,22 @@ def audit_session_inputs(
             report.setdefault("notes", []).append(
                 f"{text_path.name}: JSON estruturado duplicado; priorizado {sidecar.name}."
             )
+        profile_duration = time.perf_counter() - profile_started
+        profile_records = max(
+            0, int(report.get("entries_read", 0) or 0) - profile_entries_before
+        )
+        report.setdefault("player_log_profile", []).append({
+            "batch_index": player_index,
+            "player_key": str(player_key),
+            "input_files": [path.name for path in profile_inputs],
+            "input_bytes": profile_bytes,
+            "records_processed": profile_records,
+            "duration_seconds": round(profile_duration, 6),
+            "records_per_second": (
+                round(profile_records / profile_duration, 3)
+                if profile_duration > 0 else None
+            ),
+        })
         if callable(on_player_complete):
             on_player_complete(player_index)
 
@@ -3129,9 +3152,28 @@ def audit_session_inputs(
         player_index += 1
         if player_index <= start_after:
             continue
+        profile_started = time.perf_counter()
+        profile_entries_before = int(report.get("entries_read", 0) or 0)
+        profile_bytes = path.stat().st_size if path.is_file() else 0
         doc = read_json(path)
         if doc:
             audit_json(path, doc, report, loop_window, comp_window)
+        profile_duration = time.perf_counter() - profile_started
+        profile_records = max(
+            0, int(report.get("entries_read", 0) or 0) - profile_entries_before
+        )
+        report.setdefault("player_log_profile", []).append({
+            "batch_index": player_index,
+            "player_key": str(_player_log_key(path)),
+            "input_files": [path.name],
+            "input_bytes": profile_bytes,
+            "records_processed": profile_records,
+            "duration_seconds": round(profile_duration, 6),
+            "records_per_second": (
+                round(profile_records / profile_duration, 3)
+                if profile_duration > 0 else None
+            ),
+        })
         if callable(on_player_complete):
             on_player_complete(player_index)
     return player_index
@@ -3751,6 +3793,8 @@ def _run_main() -> int:
         player_stage["checkpoint_hit"] = player_checkpoint_hit
         player_stage["resumed_after_player"] = resume_after
         player_stage["records_processed"] = report.get("entries_read", 0)
+        player_stage["checkpoint_fingerprint_stats"] = checkpoint_store.fingerprint_stats()
+        player_stage["file_profiles"] = report.get("player_log_profile", [])
     if not player_checkpoint_hit:
         checkpoint_report = dict(report)
         checkpoint_report["players_seen"] = sorted(report.get("players_seen", set()))
@@ -4610,8 +4654,13 @@ def _run_main() -> int:
 
     resource_monitor.finish(markdown_stage, records_processed=len(markdown_documents))
 
-    report["resource_metrics"] = resource_monitor.to_dict()
+    markdown_persistence_stage = resource_monitor.start("markdown_persistence")
     written_reports = finalize_markdown_documents(markdown_dir, markdown_documents)
+    resource_monitor.finish(
+        markdown_persistence_stage,
+        records_processed=len(written_reports),
+    )
+    report["resource_metrics"] = resource_monitor.to_dict()
 
     exit_code = int(
         args.strict and any(
@@ -4639,9 +4688,12 @@ def _run_main() -> int:
     # The report is the final publication step. If any earlier stage fails,
     # main() leaves the incomplete stub in place instead of rewriting a huge
     # previous report in memory.
+    publication_stage = resource_monitor.start("report_publication")
     _write_json_report(json_path, dict(report))
+    resource_monitor.finish(publication_stage, records_processed=1)
 
     # Release temporary stores only after every output has been persisted.
+    cleanup_stage = resource_monitor.start("temporary_store_cleanup")
     report["decision_timeline"].close()
     report["round_outcome_timeline"].close()
     report["issues"].close()
@@ -4683,6 +4735,7 @@ def _run_main() -> int:
                 audit_records.close()
             except Exception:
                 pass
+    resource_monitor.finish(cleanup_stage, records_processed=1)
     return exit_code
 
 

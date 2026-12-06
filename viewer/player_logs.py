@@ -1704,10 +1704,12 @@ class PlayerJsonLogWriter:
     def flush(self, *, force: bool = False):
         if self._closed:
             return
-        selected = range(8) if force else sorted(self._dirty)
+        # force means flush every pending change now; it must not mean
+        # rewrite all eight historical logs. Rewriting clean player documents
+        # repeatedly serializes and re-hashes their complete history even when
+        # that player produced no new event in this Engine step.
+        selected = sorted(self._dirty)
         for player_id in selected:
-            if player_id not in self._dirty and not force:
-                continue
             path = self.paths[player_id]
             document = self.documents[player_id]
             write_partitioned_text(

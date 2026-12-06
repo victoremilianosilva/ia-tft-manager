@@ -394,16 +394,82 @@ class AuditCheckpointStore:
     def __init__(self, root: str | Path) -> None:
         self.root = Path(root)
         self.root.mkdir(parents=True, exist_ok=True)
+        # A single audit repeatedly fingerprints the same immutable session
+        # inputs while checkpointing each completed player. Cache only by a
+        # complete stat signature; any observed file replacement or mutation
+        # forces a fresh SHA-256 read before a checkpoint can be reused.
+        self._fingerprint_cache: dict[str, tuple[tuple[int, ...], str]] = {}
+        self._fingerprint_file_metrics: dict[str, dict[str, Any]] = {}
+        self._fingerprint_metrics = {
+            "cache_hits": 0,
+            "cache_misses": 0,
+            "bytes_hashed": 0,
+            "hash_duration_seconds": 0.0,
+        }
+
+    @staticmethod
+    def _fingerprint_signature(stat_result: os.stat_result) -> tuple[int, ...]:
+        return (
+            int(getattr(stat_result, "st_dev", 0)),
+            int(getattr(stat_result, "st_ino", 0)),
+            int(stat_result.st_size),
+            int(stat_result.st_mtime_ns),
+            int(getattr(stat_result, "st_ctime_ns", 0)),
+        )
+
+    def fingerprint_stats(self) -> dict[str, Any]:
+        """Return cumulative per-instance SHA-256 cache telemetry."""
+        return {
+            **self._fingerprint_metrics,
+            "cached_file_count": len(self._fingerprint_cache),
+            "files": {
+                path: dict(metrics)
+                for path, metrics in sorted(self._fingerprint_file_metrics.items())
+            },
+        }
 
     def _fingerprints(self, inputs: Iterable[str | Path]) -> list[dict[str, Any]]:
         result = []
         for item in sorted({Path(value) for value in inputs}, key=str):
+            try:
+                stat_result = item.stat()
+            except OSError as exc:
+                raise FileNotFoundError(item) from exc
             if not item.is_file():
                 raise FileNotFoundError(item)
+            resolved = str(item.resolve())
+            signature = self._fingerprint_signature(stat_result)
+            file_metrics = self._fingerprint_file_metrics.setdefault(
+                resolved,
+                {
+                    "size_bytes": int(stat_result.st_size),
+                    "cache_hits": 0,
+                    "cache_misses": 0,
+                    "bytes_hashed": 0,
+                    "hash_duration_seconds": 0.0,
+                },
+            )
+            file_metrics["size_bytes"] = int(stat_result.st_size)
+            cached = self._fingerprint_cache.get(resolved)
+            if cached is not None and cached[0] == signature:
+                digest = cached[1]
+                self._fingerprint_metrics["cache_hits"] += 1
+                file_metrics["cache_hits"] += 1
+            else:
+                started = time.perf_counter()
+                digest = _file_sha256(item)
+                hash_duration = time.perf_counter() - started
+                self._fingerprint_metrics["hash_duration_seconds"] += hash_duration
+                self._fingerprint_metrics["bytes_hashed"] += int(stat_result.st_size)
+                self._fingerprint_metrics["cache_misses"] += 1
+                file_metrics["hash_duration_seconds"] += hash_duration
+                file_metrics["bytes_hashed"] += int(stat_result.st_size)
+                file_metrics["cache_misses"] += 1
+                self._fingerprint_cache[resolved] = (signature, digest)
             result.append({
-                "path": str(item.resolve()),
-                "size_bytes": item.stat().st_size,
-                "sha256": _file_sha256(item),
+                "path": resolved,
+                "size_bytes": int(stat_result.st_size),
+                "sha256": digest,
             })
         return result
 
