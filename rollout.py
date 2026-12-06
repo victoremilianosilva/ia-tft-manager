@@ -191,12 +191,11 @@ class RolloutBuffer:
         )
 
         self.values = torch.zeros(
-            (
-                self.num_steps,
-                self.num_envs
-            ),
-            dtype=torch.float32,
-            device=self.device
+            (self.num_steps, self.num_envs), dtype=torch.float32, device=self.device
+        )
+        # Detached pre-decision state for exact recurrent PPO replay.
+        self.recurrent_states = torch.zeros(
+            (self.num_steps, self.num_envs, 512), dtype=torch.float32, device=self.device
         )
 
         self.semantic_numeric = torch.zeros(
@@ -294,7 +293,8 @@ class RolloutBuffer:
         optimization_valid=None,
         native_metadata=None,
         semantic_state_finite_validated=False,
-    ):
+        recurrent_state=None,
+    ): 
         """
         Adiciona uma transição de todos os agentes.
 
@@ -564,6 +564,12 @@ class RolloutBuffer:
         self.rewards[self.ptr].copy_(rewards)
         self.dones[self.ptr].copy_(dones)
         self.values[self.ptr].copy_(values)
+        if recurrent_state is None:
+            raise ValueError("Recurrent PPO rollout requires the pre-decision hidden state")
+        recurrent_state = self._to_tensor(recurrent_state, dtype=torch.float32)
+        if tuple(recurrent_state.shape) != (self.num_envs, 512):
+            raise ValueError("Recurrent state must have shape [num_agents, 512]")
+        self.recurrent_states[self.ptr].copy_(recurrent_state)
 
         # ============================================================
         # MÁSCARAS
@@ -1025,6 +1031,9 @@ class RolloutBuffer:
                 "advantages": batch_advantages,
                 "returns": flat_returns[batch_idx],
                 "values": flat_values[batch_idx],
+                "recurrent_state": self.recurrent_states[:steps].reshape(
+                    total_transitions, 512
+                )[batch_idx],
                 "semantic_state": semantic_batch,
                 "masks": mask_batch,
             }
