@@ -12,8 +12,19 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 
 
-REWARD_AUDIT_CONTRACT_ID = "tft.ppo.reward-audit.v1"
-REWARD_AUDIT_CONTRACT_VERSION = 1
+REWARD_AUDIT_CONTRACT_ID = "tft.ppo.reward-audit.v2"
+REWARD_AUDIT_CONTRACT_VERSION = 2
+BOARD_QUALITY_SHADOW_CONTRACT_ID = "tft.ppo.board-quality-shadow"
+BOARD_QUALITY_SHADOW_CONTRACT_VERSION = 1
+
+
+def _board_quality_shadow_reward(
+    score_before: float, score_after: float, action_cost: int, stage: int
+) -> float:
+    delta = score_after - score_before
+    stage_factor = min(1.20, max(0.90, 0.90 + 0.04 * (stage - 1)))
+    cost_factor = 1.0 / (1.0 + action_cost / 20.0)
+    return min(0.10, max(-0.10, 0.10 * math.tanh(delta * stage_factor) * cost_factor))
 _PLAYERS_PER_LOBBY = 8
 
 
@@ -191,6 +202,60 @@ class RewardAuditLedger:
             )
             if action_event["execution_status"] != expected_execution_status:
                 raise RuntimeError(f"Status de execução inconsistente para player_id={player_id}.")
+            board_quality_shadow = None
+            board_quality_contract = action_event.get("board_quality_contract_id", "")
+            if board_quality_contract:
+                if (
+                    board_quality_contract != BOARD_QUALITY_SHADOW_CONTRACT_ID
+                    or int(action_event.get("board_quality_contract_version", 0))
+                    != BOARD_QUALITY_SHADOW_CONTRACT_VERSION
+                    or action_event.get("board_quality_evidence_available") is not True
+                ):
+                    raise RuntimeError(
+                        f"Board quality shadow contract inválido para player_id={player_id}."
+                    )
+                score_before = float(action_event.get("board_quality_score_before", float("nan")))
+                score_after = float(action_event.get("board_quality_score_after", float("nan")))
+                shadow_value = float(action_event.get("board_quality_shadow_reward", float("nan")))
+                action_cost = int(action_event.get("board_quality_action_cost", -1))
+                stage = int(action_event.get("board_quality_stage", 0))
+                if (
+                    not math.isfinite(score_before) or not math.isfinite(score_after)
+                    or not math.isfinite(shadow_value)
+                    or not -1.0 <= score_before <= 1.0
+                    or not -1.0 <= score_after <= 1.0
+                    or action_cost < 0 or stage < 1
+                ):
+                    raise RuntimeError(
+                        f"Board quality shadow contém evidência inválida para player_id={player_id}."
+                    )
+                expected_shadow = (
+                    _board_quality_shadow_reward(score_before, score_after, action_cost, stage)
+                    if action_event["handler_applied"] else 0.0
+                )
+                if abs(shadow_value - expected_shadow) > 1e-6:
+                    raise RuntimeError(
+                        f"Board quality shadow diverge da fórmula versionada para player_id={player_id}."
+                    )
+                board_quality_shadow = {
+                    "contract_id": BOARD_QUALITY_SHADOW_CONTRACT_ID,
+                    "contract_version": BOARD_QUALITY_SHADOW_CONTRACT_VERSION,
+                    "source": "native_board_evaluation_without_strategy_context",
+                    "evaluator_independent": True,
+                    "ppo_reward_applied": False,
+                    "score_before": score_before,
+                    "score_after": score_after,
+                    "score_delta": score_after - score_before,
+                    "action_cost": action_cost,
+                    "stage": stage,
+                    "shadow_reward": shadow_value,
+                    "causal_action_event_id": action_event["event_id"],
+                }
+            elif action_event.get("board_quality_evidence_available", False):
+                raise RuntimeError(
+                    f"Board quality evidence sem contrato para player_id={player_id}."
+                )
+
             event_id = str(action_event["event_id"])
             if event_id in self._seen_outcome_event_ids:
                 raise RuntimeError("Reward audit detectou ActionOutcomeEvent repetido: " + event_id)
@@ -253,6 +318,7 @@ class RewardAuditLedger:
                 },
                 "combat_outcome": combat_event,
                 "terminal_placement": placement_event,
+                "board_quality_shadow": board_quality_shadow,
                 "components": {
                     "action": float(action[player_id]),
                     "combat": combat_value,
