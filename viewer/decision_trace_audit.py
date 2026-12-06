@@ -40,7 +40,14 @@ def _round(value: Any) -> int | None:
     try:
         return int(value)
     except (TypeError, ValueError):
-        return None
+        import re
+        match = re.fullmatch(r"\\s*(\\d+)\\s*-\\s*(\\d+)\\s*", str(value or ""))
+        if not match:
+            return None
+        stage, round_in_stage = (int(part) for part in match.groups())
+        if stage < 1 or round_in_stage < 1:
+            return None
+        return round_in_stage if stage == 1 else 5 + (stage - 2) * 7 + (round_in_stage - 1)
 
 
 def _identity(record: dict, default_match: Any = None) -> tuple | None:
@@ -207,6 +214,8 @@ def build_end_to_end_decision_trace(
         round_value = _round(outcome.get("round"))
         outcome_match = outcome.get("match_id") or match_id
         outcome_engine_match = outcome.get("engine_match_id")
+        if outcome_engine_match is None:
+            outcome_engine_match = outcome.get("episode_id")
         if player is None or round_value is None or outcome_match is None:
             continue
         try:
