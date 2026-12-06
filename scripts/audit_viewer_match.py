@@ -2352,7 +2352,8 @@ def markdown_report(report: dict) -> str:
                 f"- Observation carrier: {carrier.get('shape', 'não registrado')} "
                 f"(dimensão {carrier.get('dimension', 'não registrada')}; papel: {carrier.get('role', 'não identificado')})",
                 f"- Carrier no Engine: {metadata.get('observation_carrier_shape', 'não registrado')} | "
-                f"Carrier esperado pelo checkpoint: {metadata.get('checkpoint_observation_carrier_dim', 'não registrado')}",
+                f"Carrier esperado pelo checkpoint: {metadata.get('checkpoint_observation_carrier_dim', 'não registrado')} "
+                f"(validação: {metadata.get('observation_carrier_dimension_status', 'não registrada')})",
                 f"- Semantic state: {semantic.get('contract_id', 'não registrado')} v{semantic.get('contract_version', '—')} | "
                 f"numeric {numeric.get('shape', 'não registrado')} | champion_ids {champions.get('shape', 'não registrado')} | "
                 f"trait_ids {traits.get('shape', 'não registrado')}",
@@ -3539,7 +3540,8 @@ def _run_main() -> int:
                         "match_id", "seed", "engine", "deterministic", "created_at",
                         "checkpoint_sha256", "policy_class", "observation_dim",
                         "observation_carrier_dim", "observation_carrier_shape",
-                        "checkpoint_observation_carrier_dim", "policy_input_dimensions",
+                        "checkpoint_observation_carrier_dim", "observation_carrier_dimension_status",
+                        "policy_input_dimensions_verified", "policy_input_dimensions",
                         "policy_input_dimensions_source", "action_dims", "log_format", "termination_status",
                         "termination_reason", "termination_timestamp", "last_round",
                         "last_stage", "last_step", "alive_player_ids",
