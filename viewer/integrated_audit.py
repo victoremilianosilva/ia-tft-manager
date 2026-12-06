@@ -2801,6 +2801,25 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
             f"| {round_value} | {coverage.get('contexts_by_round', {}).get(round_value, 0)} "
             f"| {coverage.get('actions_by_round', {}).get(round_value, 0)} |"
         )
+    sequence_coverage = coverage.get("by_player_sequence") or {}
+    sequence_anomalies = [
+        (key, value) for key, value in sequence_coverage.items()
+        if value.get("actions", 0) != value.get("contexts", 0)
+        or value.get("matched", 0) < min(value.get("actions", 0), value.get("contexts", 0))
+    ]
+    lines.extend([
+        "", "## Cobertura por sequência do jogador", "",
+        f"- Sequências observadas: {len(sequence_coverage)}",
+        f"- Sequências com divergência/ambiguidade: {len(sequence_anomalies)}",
+        "", "| Player:sequence | Contextos | Ações | Pares exatos |", "|---|---:|---:|---:|",
+    ])
+    for key, value in sequence_anomalies[:100]:
+        lines.append(
+            f"| {key} | {value.get('contexts', 0)} | {value.get('actions', 0)} "
+            f"| {value.get('matched', 0)} |"
+        )
+    if not sequence_anomalies:
+        lines.append("| Todas | Cobertura consistente | | |")
     lines.extend(["", "## Origem das ações", "", "| Fonte | Ações |", "|---|---:|"])
     for source, count in sorted(coverage.get("actions_by_source", {}).items()):
         lines.append(f"| {source} | {count} |")
