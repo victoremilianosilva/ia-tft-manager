@@ -1428,3 +1428,62 @@ def test_integrated_reconciliation_rejects_duplicate_exact_decision_identities()
     assert index["recommendation_vs_ppo"]["baseline"]["unavailable_reasons"] == {
         "ambiguous_identity": 2
     }
+
+
+def test_action_evaluator_identity_scopes_reused_player_sequences_by_engine_episode():
+    contexts = []
+    actions = []
+    for episode_id, decision_sequence in ((41, 1001), (42, 1)):
+        contexts.append({
+            "match_id": "viewer-session", "engine_match_id": episode_id,
+            "episode_id": episode_id, "player_id": 0, "round": 3,
+            "player_round": 3, "player_decision_sequence": 1,
+            "decision_sequence": decision_sequence,
+            "composition_id": "comp-a", "composition_version": 1,
+            "shadow_evaluator_at_decision": {"status": "unavailable", "reason": "offline"},
+        })
+        action = _decision()
+        action.update({
+            "match_id": "viewer-session", "player_id": 0, "round": 3,
+            "player_decision_sequence": 1, "decision_sequence": decision_sequence,
+            "engine_match_id": episode_id,
+            "composition_id": "comp-a", "composition_version": 1,
+            "legal_action_audit": {"action_source": "policy"},
+        })
+        actions.append(action)
+
+    audit = build_action_evaluator_decision_audit(
+        contexts, actions, match_id="viewer-session"
+    )
+
+    assert audit["matched_action_count"] == 2
+    assert audit["reconciliation"]["inference_without_action"] == 0
+    assert audit["reconciliation"]["action_without_context"] == 0
+    assert audit["reconciliation"]["native_v2_identity_contexts"] == 2
+    assert audit["reconciliation"]["native_v2_identity_actions"] == 2
+    assert {record["engine_match_id"] for record in audit["records"]} == {41, 42}
+    assert all(record["identity_scope"] == "native-v2" for record in audit["records"])
+
+
+def test_action_evaluator_partial_native_identity_never_falls_back_to_legacy_key():
+    context = {
+        "match_id": "viewer-session", "engine_match_id": 41,
+        "player_id": 0, "round": 3, "player_round": 3,
+        "player_decision_sequence": 1,
+        "shadow_evaluator_at_decision": {"status": "unavailable", "reason": "offline"},
+    }
+    action = _decision()
+    action.update({
+        "match_id": "viewer-session", "player_id": 0, "round": 3,
+        "player_decision_sequence": 1,
+        "legal_action_audit": {"action_source": "policy"},
+    })
+
+    audit = build_action_evaluator_decision_audit(
+        [context], [action], match_id="viewer-session"
+    )
+
+    assert audit["matched_action_count"] == 0
+    assert audit["reconciliation"]["context_identity_unavailable"] == 1
+    assert audit["reconciliation"]["partial_native_identity_contexts"] == 1
+    assert audit["reconciliation"]["action_without_context"] == 1
