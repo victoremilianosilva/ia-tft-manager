@@ -1508,6 +1508,41 @@ def reconcile_integrated_evaluator_comparisons(index: dict, evaluator_audit: dic
 
 
 
+def _action_decision_identity_key(
+    match_id: Any, player_id: Any, round_number: Any,
+    player_sequence: Any, engine_match_id: Any, decision_sequence: Any,
+) -> tuple | None:
+    """Return a versioned exact key; never mix native and legacy identities.
+
+    New Viewer records include the Engine episode and global snapshot sequence.
+    Older records may use the historical session/player/round/player-sequence
+    tuple, but that namespace is explicitly isolated from native-v2 records.
+    A partially populated native identity is rejected rather than downgraded.
+    """
+    if (
+        match_id is None or type(player_id) is not int or type(round_number) is not int
+        or type(player_sequence) is not int or player_sequence < 0
+    ):
+        return None
+    has_engine = engine_match_id is not None
+    has_snapshot = decision_sequence is not None
+    if has_engine != has_snapshot:
+        return None
+    if not has_engine:
+        return ("legacy-v1", str(match_id), player_id, round_number, player_sequence)
+    if (
+        isinstance(engine_match_id, bool)
+        or not isinstance(engine_match_id, (int, str))
+        or (isinstance(engine_match_id, str) and not engine_match_id.strip())
+        or type(decision_sequence) is not int or decision_sequence < 0
+    ):
+        return None
+    return (
+        "native-v2", str(match_id), str(engine_match_id),
+        player_id, round_number, player_sequence, decision_sequence,
+    )
+
+
 def build_action_evaluator_decision_audit(
     decision_context_records: list[dict],
     decision_timeline: list[dict],
@@ -1549,10 +1584,13 @@ def build_action_evaluator_decision_audit(
         rnd = _round(event.get("round"))
         player_sequence = event.get("player_decision_sequence")
         event_match = event.get("match_id") or match_id
-        if pid is None or rnd is None or not isinstance(player_sequence, int) or event_match is None:
+        key = _action_decision_identity_key(
+            event_match, pid, rnd, player_sequence,
+            event.get("engine_match_id"), event.get("decision_sequence"),
+        )
+        if key is None:
             unindexed_action_count += 1
             continue
-        key = (event_match, pid, rnd, player_sequence)
         encoded_key = encode_identity_key(key)
         previous = reconciliation_db.execute(
             "SELECT match_count FROM action_identity WHERE identity_key=?",
@@ -1566,6 +1604,7 @@ def build_action_evaluator_decision_audit(
                 "player_decision_sequence": event.get("player_decision_sequence"),
                 "decision_sequence": event.get("decision_sequence"),
                 "engine_match_id": event.get("engine_match_id"),
+                "engine_instance_id": event.get("engine_instance_id"),
                 "composition_id": event.get("composition_id"),
                 "composition_version": event.get("composition_version"),
                 "action_name": event.get("action_name"),
@@ -1592,8 +1631,16 @@ def build_action_evaluator_decision_audit(
         rnd = _round(context.get("player_round") if context.get("player_round") is not None else context.get("round"))
         player_sequence = context.get("player_decision_sequence")
         context_match = context.get("match_id") or match_id
-        if context_match is not None and pid is not None and rnd is not None and isinstance(player_sequence, int):
-            encoded_key = encode_identity_key((context_match, pid, rnd, player_sequence))
+        context_engine_match = (
+            context.get("engine_match_id")
+            if context.get("engine_match_id") is not None else context.get("episode_id")
+        )
+        key = _action_decision_identity_key(
+            context_match, pid, rnd, player_sequence,
+            context_engine_match, context.get("decision_sequence"),
+        )
+        if key is not None:
+            encoded_key = encode_identity_key(key)
             reconciliation_db.execute(
                 "INSERT INTO context_identity(identity_key, match_count) VALUES (?, 1) "
                 "ON CONFLICT(identity_key) DO UPDATE SET match_count=match_count+1",
@@ -1638,6 +1685,12 @@ def build_action_evaluator_decision_audit(
         "policy_action_without_context": 0,
         "action_source_unavailable": 0,
         "action_without_context_source_unknown": 0,
+        "legacy_identity_contexts": 0,
+        "native_v2_identity_contexts": 0,
+        "partial_native_identity_contexts": 0,
+        "legacy_identity_actions": 0,
+        "native_v2_identity_actions": 0,
+        "partial_native_identity_actions": 0,
     })
     identity_mismatches = []
     identity_mismatch_total = 0
@@ -1656,12 +1709,27 @@ def build_action_evaluator_decision_audit(
             if context.get("player_round") is not None else context.get("round")
         )
         player_sequence = context.get("player_decision_sequence")
-        if context_match is None or pid is None or rnd is None or not isinstance(player_sequence, int):
+        context_engine_match_id = (
+            context.get("engine_match_id")
+            if context.get("engine_match_id") is not None else context.get("episode_id")
+        )
+        key = _action_decision_identity_key(
+            context_match, pid, rnd, player_sequence,
+            context_engine_match_id, context.get("decision_sequence"),
+        )
+        if key is None:
             reconciliation["context_identity_unavailable"] += 1
+            if (context_engine_match_id is None) != (context.get("decision_sequence") is None):
+                reconciliation["partial_native_identity_contexts"] += 1
+                reason_counts["partial_native_identity"] += 1
+            else:
+                reason_counts["decision_identity_unavailable"] += 1
             status_counts["unavailable"] += 1
-            reason_counts["decision_identity_unavailable"] += 1
             continue
-        key = (context_match, pid, rnd, player_sequence)
+        if key[0] == "legacy-v1":
+            reconciliation["legacy_identity_contexts"] += 1
+        else:
+            reconciliation["native_v2_identity_contexts"] += 1
         encoded_key = encode_identity_key(key)
         context_row = reconciliation_db.execute(
             "SELECT match_count FROM context_identity WHERE identity_key=?",
@@ -1726,11 +1794,6 @@ def build_action_evaluator_decision_audit(
             # The native engine identity is the episode_id in the
             # decision-context envelope. The Viewer session UUID is a separate
             # outer correlation key and must not replace the engine identity.
-            context_engine_match_id = (
-                context.get("engine_match_id")
-                if context.get("engine_match_id") is not None
-                else context.get("episode_id")
-            )
             action_identity_pairs = (
                 (context_engine_match_id, action_candidate.get("engine_match_id")),
                 (context.get("decision_sequence"), action_candidate.get("decision_sequence")),
@@ -1738,6 +1801,8 @@ def build_action_evaluator_decision_audit(
                 (context.get("composition_id"), action_candidate.get("composition_id")),
                 (context.get("composition_version"), action_candidate.get("composition_version")),
             )
+            if context.get("engine_instance_id") is not None or action_candidate.get("engine_instance_id") is not None:
+                action_identity_pairs += ((context.get("engine_instance_id"), action_candidate.get("engine_instance_id")),)
             if any(left is None or right is None for left, right in action_identity_pairs):
                 action_match_status = "identity_unavailable"
                 reconciliation["action_context_identity_unavailable"] += 1
@@ -1821,6 +1886,10 @@ def build_action_evaluator_decision_audit(
         ppo_contextual_relation_counts[ppo_contextual_relation] += 1
         records.append({
             "match_id": context_match,
+            "identity_scope": key[0],
+            "engine_match_id": context_engine_match_id,
+            "engine_instance_id": context.get("engine_instance_id"),
+            "decision_sequence": context.get("decision_sequence"),
             "player_id": pid,
             "round": rnd,
             "player_decision_sequence": player_sequence,
@@ -1869,23 +1938,46 @@ def build_action_evaluator_decision_audit(
             "strategic_positioning": evaluator.get("strategic_positioning"),
             "native_action_resolution": evaluator.get("native_action_resolution"),
             "shadow_auxiliary_supervision": context.get("shadow_auxiliary_supervision"),
-            "correlation_semantics": "exact_viewer_match_player_round_player_decision_sequence_engine_episode_composition_identity",
+            "correlation_semantics": (
+                "native_v2_viewer_match_engine_episode_player_round_global_sequence_player_sequence"
+                if key[0] == "native-v2"
+                else "legacy_v1_viewer_match_player_round_player_sequence"
+            ),
         })
 
-    reconciliation["action_without_context"] = sum(
-        1 for event in (decision_timeline or [])
-        if isinstance(event, dict) and (
-            (event.get("match_id") or match_id),
+    action_without_context_samples = []
+    action_without_context_count = 0
+    for event in (decision_timeline or []):
+        if not isinstance(event, dict):
+            continue
+        key = _action_decision_identity_key(
+            event.get("match_id") or match_id,
             _player_id(event.get("player_id", event.get("player"))),
             _round(event.get("round")),
             event.get("player_decision_sequence"),
-        ) and not has_context_identity((
-            (event.get("match_id") or match_id),
-            _player_id(event.get("player_id", event.get("player"))),
-            _round(event.get("round")),
-            event.get("player_decision_sequence"),
-        ))
-    )
+            event.get("engine_match_id"), event.get("decision_sequence"),
+        )
+        if key is None:
+            continue
+        if key[0] == "legacy-v1":
+            reconciliation["legacy_identity_actions"] += 1
+        else:
+            reconciliation["native_v2_identity_actions"] += 1
+        if not has_context_identity(key):
+            action_without_context_count += 1
+            if len(action_without_context_samples) < 100:
+                action_without_context_samples.append({
+                    "identity_scope": key[0], "match_id": event.get("match_id") or match_id,
+                    "engine_match_id": event.get("engine_match_id"),
+                    "decision_sequence": event.get("decision_sequence"),
+                    "player_id": _player_id(event.get("player_id", event.get("player"))),
+                    "round": _round(event.get("round")),
+                    "player_decision_sequence": event.get("player_decision_sequence"),
+                    "step": event.get("step"), "action_name": event.get("action_name"),
+                    "action_source": ((event.get("legal_action_audit") or {}).get("action_source")
+                                      if isinstance(event.get("legal_action_audit"), dict) else None),
+                })
+    reconciliation["action_without_context"] = action_without_context_count
     reconciliation["action_identity_unavailable"] = unindexed_action_count
     for event in (decision_timeline or []):
         if not isinstance(event, dict):
@@ -1894,11 +1986,9 @@ def build_action_evaluator_decision_audit(
         rnd = _round(event.get("round"))
         player_sequence = event.get("player_decision_sequence")
         event_match = event.get("match_id") or match_id
-        key = (
-            (event_match, pid, rnd, player_sequence)
-            if pid is not None and rnd is not None
-            and isinstance(player_sequence, int) and event_match is not None
-            else None
+        key = _action_decision_identity_key(
+            event_match, pid, rnd, player_sequence,
+            event.get("engine_match_id"), event.get("decision_sequence"),
         )
         legal = event.get("legal_action_audit") or {}
         source = legal.get("action_source") if isinstance(legal, dict) else None
@@ -1926,13 +2016,14 @@ def build_action_evaluator_decision_audit(
         "reconciliation": dict(reconciliation),
         "identity_mismatch_count": identity_mismatch_total,
         "identity_mismatches": identity_mismatches,
+        "action_without_context_samples": action_without_context_samples,
         "ppo_candidate_coverage_counts": dict(candidate_coverage_counts),
         "ppo_contextual_relation_counts": dict(ppo_contextual_relation_counts),
         "evaluator_input_delivery_counts": dict(evaluator_input_delivery_counts),
         "recommendation_output_leak_count": recommendation_output_leak_count,
         "records": records,
         "limitations": [
-            "A correlação só é aceita quando match/player/round/player_decision_sequence, engine decision_sequence e composição/version coincidem exatamente.",
+            "Identidade native-v2 usa Viewer match + Engine episode + jogador + rodada + sequência global + sequência do jogador; identidades legadas ficam em namespace separado.",
             "Contextos sem ação, ações sem contexto e identidades ambíguas permanecem separados.",
             "Recomendação Shadow é evidência diagnóstica, não ground truth nem substituto da ação PPO.",
         ],
