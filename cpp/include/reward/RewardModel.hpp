@@ -53,26 +53,6 @@ inline double item_immediate_strength(
     return std::clamp(1.0 - std::exp(-raw), 0.0, 1.0);
 }
 
-// Versioned shadow component for native board-quality improvement.
- // It is deliberately not routed into PPO until its scale is calibrated against
- // comparable training runs. The score inputs must come from factual native
- // board evaluation, never Evaluator recommendations or ranking outputs.
-inline double board_quality_shadow_reward(
-    double score_before, double score_after,
-    std::int32_t action_cost, std::int32_t stage
-) noexcept {
-    if (!std::isfinite(score_before) || !std::isfinite(score_after) ||
-        action_cost < 0 || stage < 1) return 0.0;
-    const double delta = score_after - score_before;
-    const double stage_factor = std::clamp(
-        0.90 + 0.04 * static_cast<double>(stage - 1), 0.90, 1.20);
-    const double cost_factor = 1.0 / (
-        1.0 + static_cast<double>(action_cost) / 20.0);
-    return std::clamp(
-        0.10 * std::tanh(delta * stage_factor) * cost_factor,
-        -0.10, 0.10);
-}
-
 // Audit-only item projection; it is not an action reward.
 inline double item_assignment_quality(
     double immediate_strength, double composition_fit,
