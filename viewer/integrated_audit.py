@@ -2684,6 +2684,28 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
     ]
     for status, count in sorted((audit.get("evaluator_status_counts") or {}).items()):
         lines.append(f"| {status} | {count} |")
+    stream_integrity = audit.get("context_stream_integrity") or {}
+    lines.extend([
+        "", "## Integridade das partições de contexto", "",
+        f"- Registros no manifesto: {stream_integrity.get('manifest_record_count', 'indisponível')}",
+        f"- Partições verificadas: {stream_integrity.get('part_count', 'indisponível')}",
+        "", "| Escopo de sequência do jogador | Registros | Duplicados | Fora de ordem | Lacunas |",
+        "|---|---:|---:|---:|---:|",
+    ])
+    for scope, metrics in sorted((stream_integrity.get("sequence_validation") or {}).items()):
+        lines.append(
+            f"| {scope} | {metrics.get('sequence_count', 0)} | {metrics.get('duplicate_count', 0)} "
+            f"| {metrics.get('out_of_order_count', 0)} | {metrics.get('gap_count', 0)} |"
+        )
+    lines.extend([
+        "", "| Escopo da sequência global do Engine | Snapshots | Repetições não adjacentes | Fora de ordem | Lacunas |",
+        "|---|---:|---:|---:|---:|",
+    ])
+    for scope, metrics in sorted((stream_integrity.get("global_sequence_validation") or {}).items()):
+        lines.append(
+            f"| {scope} | {metrics.get('sequence_count', 0)} | {metrics.get('duplicate_count', 0)} "
+            f"| {metrics.get('out_of_order_count', 0)} | {metrics.get('gap_count', 0)} |"
+        )
     lines.extend(["", "## Reconciliação contextos × ações", "", "| Categoria | Registros |", "|---|---:|"])
     for category, count in sorted((audit.get("reconciliation") or {}).items()):
         lines.append(f"| {category} | {count} |")
