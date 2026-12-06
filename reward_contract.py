@@ -7,18 +7,33 @@ import json
 import numpy as np
 from collections.abc import Mapping, Sequence
 
-REWARD_CONTRACT_ID = "tft.ppo.outcome-reward.v2"
-REWARD_CONTRACT_VERSION = 2
+REWARD_CONTRACT_ID = "tft.ppo.outcome-reward.v3"
+REWARD_CONTRACT_VERSION = 3
 
 _REWARD_CONTRACT_PAYLOAD = {
     "contract_id": REWARD_CONTRACT_ID,
     "version": REWARD_CONTRACT_VERSION,
     "action_reward": {
-        "mode": "native_board_quality_potential_delta",
+        "mode": "native_board_quality_plus_contextual_economy",
         "owner": "RewardManager",
-        "source": "native_board_evaluation_without_strategy_context",
-        "formula": "0.10*tanh((score_after-score_before)*stage_factor)/(1+action_cost/20)",
-        "bounds": [-0.10, 0.10],
+        "components": {
+            "board_quality": {
+                "source": "native_board_evaluation_without_strategy_context",
+                "formula": "0.10*tanh((score_after-score_before)*stage_factor)/(1+action_cost/20)",
+                "bounds": [-0.10, 0.10],
+            },
+            "economy": {
+                "contract_id": "tft.ppo.economic-contextual",
+                "contract_version": 1,
+                "source": "native_economy_engine_and_actionable_shop_state",
+                "components": ["realized_interest_threshold_delta", "productive_xp_level_progress", "actionable_shop_opportunity_delta"],
+                "formula": "clamp(interest_delta*0.01 + xp_delta*0.015*tanh(...) + shop_delta*0.02*tanh(...), -0.05, 0.05)",
+                "bounds": [-0.05, 0.05],
+                "credit": "same_action_transition",
+                "evaluator_independent": True,
+            },
+        },
+        "bounds": [-0.15, 0.15],
         "credit": "same_action_transition",
     },
     "combat_reward": {
