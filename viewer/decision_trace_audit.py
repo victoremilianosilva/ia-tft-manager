@@ -276,6 +276,26 @@ def build_end_to_end_decision_trace(
         action_rows = db.execute(
             "SELECT payload FROM action_refs WHERE k=?", (encode(key),)
         ).fetchall() if key and action_status == "matched" else []
+        source_engine_instance = source.get("engine_instance_id")
+        if action_status == "matched" and source_engine_instance is not None and action_rows:
+            decoded_rows = [(row, json.loads(row[0])) for row in action_rows]
+            matching_rows = [
+                row for row, payload in decoded_rows
+                if payload.get("engine_instance_id") == source_engine_instance
+            ]
+            if matching_rows:
+                action_rows = matching_rows
+            elif len(action_rows) == 1 and decoded_rows[0][1].get("engine_instance_id") is None:
+                # Legacy action logs lack this optional field; the Viewer
+                # session + episode + global sequence still scope the join.
+                pass
+            else:
+                action_rows = []
+                action_status = (
+                    "engine_instance_mismatch"
+                    if all(payload.get("engine_instance_id") is not None for _, payload in decoded_rows)
+                    else "ambiguous_action_reference"
+                )
         action_event = json.loads(action_rows[0][0]) if len(action_rows) == 1 else {}
         if action_status == "matched" and not action_rows:
             action_status = "action_reference_missing"
