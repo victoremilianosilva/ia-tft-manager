@@ -1256,6 +1256,8 @@ def test_global_decision_sequence_validation_collapses_per_player_snapshot_repea
             "out_of_order_count": 0, "gap_count": 0,
         },
     }
+    assert manifest["parts"][0]["first_sequence"] == 100
+    assert manifest["parts"][0]["last_sequence"] == 1
     assert len(list(iter_partitioned_jsonl(
         tmp_path / "decision_context.manifest.json", verify=True
     ))) == len(records)
