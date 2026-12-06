@@ -259,3 +259,24 @@ def test_trace_normalizes_stage_round_without_weakening_episode_identity():
     trace = audit["records"][0]
     assert trace["status"]["action_context"] == "matched"
     assert trace["identity"]["round"] == 3
+
+
+def test_trace_disambiguates_reused_episode_identity_by_engine_instance():
+    source = _evaluator_record()
+    source["engine_instance_id"] = "engine-a"
+    wrong_instance = _action()
+    wrong_instance["engine_instance_id"] = "engine-b"
+    wrong_instance["state_before"] = {"gold": 99}
+    right_instance = _action()
+    right_instance["engine_instance_id"] = "engine-a"
+    context = _context()
+    context["engine_instance_id"] = "engine-a"
+    audit = build_end_to_end_decision_trace(
+        {"records": [source]}, [wrong_instance, right_instance], [], [],
+        decision_context_records=[context], match_id="session-a",
+    )
+
+    trace = audit["records"][0]
+    assert trace["status"]["action_context"] == "matched"
+    assert trace["ppo"]["state_before"] == {"gold": 20}
+    assert trace["identity"]["engine_instance_id"] == "engine-a"
