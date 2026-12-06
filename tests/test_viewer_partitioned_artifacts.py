@@ -1222,3 +1222,58 @@ def test_sequence_validation_scopes_reused_player_counters_by_engine_episode(tmp
             "out_of_order_count": 0, "gap_count": 0,
         },
     }
+
+
+def test_global_decision_sequence_validation_collapses_per_player_snapshot_repeats(tmp_path):
+    base = tmp_path / "decision_context.jsonl"
+    writer = PartitionedJsonlWriter(base, max_bytes=4096, max_records=10)
+    records = [
+        (41, 0, 1, 100), (41, 1, 1, 100),
+        (41, 0, 2, 101), (41, 1, 2, 101),
+        (42, 0, 1, 1),
+    ]
+    for episode_id, player_id, player_sequence, global_sequence in records:
+        writer.append({
+            "engine_instance_id": "engine-a",
+            "engine_match_id": episode_id,
+            "episode_id": episode_id,
+            "player_id": player_id,
+            "player_decision_sequence": player_sequence,
+            "decision_sequence": global_sequence,
+        })
+    writer.close()
+
+    manifest = json.loads(
+        (tmp_path / "decision_context.manifest.json").read_text(encoding="utf-8")
+    )
+    assert manifest["global_sequence_validation"] == {
+        "engine=engine-a|episode=41": {
+            "sequence_count": 2, "duplicate_count": 0,
+            "out_of_order_count": 0, "gap_count": 0,
+        },
+        "engine=engine-a|episode=42": {
+            "sequence_count": 1, "duplicate_count": 0,
+            "out_of_order_count": 0, "gap_count": 0,
+        },
+    }
+
+
+def test_global_decision_sequence_validation_detects_reappearance_out_of_order(tmp_path):
+    base = tmp_path / "decision_context.jsonl"
+    writer = PartitionedJsonlWriter(base, max_bytes=4096, max_records=10)
+    for global_sequence in (100, 100, 101, 99):
+        writer.append({
+            "engine_match_id": 41,
+            "player_id": 0,
+            "player_decision_sequence": global_sequence,
+            "decision_sequence": global_sequence,
+        })
+    writer.close()
+
+    manifest = json.loads(
+        (tmp_path / "decision_context.manifest.json").read_text(encoding="utf-8")
+    )
+    validation = manifest["global_sequence_validation"]["engine=unknown|episode=41"]
+    assert validation["sequence_count"] == 3
+    assert validation["duplicate_count"] == 0
+    assert validation["out_of_order_count"] == 1
