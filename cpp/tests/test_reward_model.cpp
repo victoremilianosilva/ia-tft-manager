@@ -53,25 +53,25 @@ int main() {
                       std::numeric_limits<double>::quiet_NaN(), 0.0, 0.0),
                   0.0, "invalid board quality potential is neutral");
 
-    require_close(RewardManager::calculate_board_quality_shadow_reward(0.2, 0.8, 0, 1),
+    require_close(RewardManager::calculate_RewardManager::calculate_board_quality_shadow_reward(0.2, 0.8, 0, 1),
                   0.10 * std::tanh(0.6 * 0.90),
                   "board quality improvement shadow reward");
-    require_close(board_quality_shadow_reward(0.8, 0.2, 0, 1),
+    require_close(RewardManager::calculate_board_quality_shadow_reward(0.8, 0.2, 0, 1),
                   -0.10 * std::tanh(0.6 * 0.90),
                   "board quality regression shadow reward");
-    require_close(board_quality_shadow_reward(0.5, 0.5, 0, 3),
+    require_close(RewardManager::calculate_board_quality_shadow_reward(0.5, 0.5, 0, 3),
                   0.0, "neutral board quality transition");
-    require_close(board_quality_shadow_reward(0.2, 0.8, 20, 1),
-                  0.5 * board_quality_shadow_reward(0.2, 0.8, 0, 1),
+    require_close(RewardManager::calculate_board_quality_shadow_reward(0.2, 0.8, 20, 1),
+                  0.5 * RewardManager::calculate_board_quality_shadow_reward(0.2, 0.8, 0, 1),
                   "board quality reward accounts for action cost");
     require_close(
-        std::abs(board_quality_shadow_reward(-100.0, 100.0, 0, 100)) <= 0.10
+        std::abs(RewardManager::calculate_board_quality_shadow_reward(-100.0, 100.0, 0, 100)) <= 0.10
             ? 1.0 : 0.0,
         1.0, "board quality reward is bounded");
-    require_close(board_quality_shadow_reward(
+    require_close(RewardManager::calculate_board_quality_shadow_reward(
                       std::numeric_limits<double>::quiet_NaN(), 0.8, 0, 1),
                   0.0, "invalid board quality evidence is neutral");
-    require_close(board_quality_shadow_reward(0.2, 0.8, -1, 1),
+    require_close(RewardManager::calculate_board_quality_shadow_reward(0.2, 0.8, -1, 1),
                   0.0, "invalid action cost is neutral");
 
     std::cout << "[OK] Native reward helpers\n";
