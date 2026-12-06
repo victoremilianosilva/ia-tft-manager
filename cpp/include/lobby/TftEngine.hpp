@@ -873,6 +873,9 @@ struct ActionOutcomeEvent {
     double economic_shop_opportunity_before{0.0};
     double economic_shop_opportunity_after{0.0};
     double economic_capacity_pressure{0.0};
+    std::int32_t economic_board_count_before{0};
+    std::int32_t economic_level_before{2};
+    bool economic_bench_reserve_available{false};
     double economic_hp_before{100.0};
     std::int32_t economic_win_streak_before{0};
     std::int32_t economic_loss_streak_before{0};
