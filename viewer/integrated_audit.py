@@ -2052,7 +2052,7 @@ def build_action_evaluator_decision_audit(
                 reconciliation["action_without_context_source_unknown"] += 1
     reconciliation_db.close()
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "match_id": match_id,
         "decision_context_count": context_record_count,
         "ppo_action_count": action_count,
