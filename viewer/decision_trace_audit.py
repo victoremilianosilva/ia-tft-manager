@@ -305,6 +305,25 @@ def build_end_to_end_decision_trace(
         context_rows = db.execute(
             "SELECT payload FROM contexts WHERE k=?", (encode(key),)
         ).fetchall() if key else []
+        context_instance_status = None
+        if source_engine_instance is not None and context_rows:
+            decoded_context_rows = [(row, json.loads(row[0])) for row in context_rows]
+            matching_context_rows = [
+                row for row, payload in decoded_context_rows
+                if payload.get("engine_instance_id") == source_engine_instance
+            ]
+            if matching_context_rows:
+                context_rows = matching_context_rows
+            elif len(context_rows) == 1 and decoded_context_rows[0][1].get("engine_instance_id") is None:
+                # Legacy context schema did not carry this optional field.
+                pass
+            else:
+                context_rows = []
+                context_instance_status = (
+                    "engine_instance_mismatch"
+                    if all(payload.get("engine_instance_id") is not None for _, payload in decoded_context_rows)
+                    else "ambiguous"
+                )
         context_payload = json.loads(context_rows[0][0]) if len(context_rows) == 1 else {}
         context_delivery = context_payload.get("evaluator_input_delivery") or source.get("evaluator_input_delivery") or {}
         delivery = context_delivery.get("status") or "unavailable"
@@ -490,6 +509,7 @@ def build_end_to_end_decision_trace(
                 "engine_instance_id": (
                     context_payload.get("engine_instance_id")
                     or action_event.get("engine_instance_id")
+                    or source.get("engine_instance_id")
                 ),
                 "step": action_event.get("step"),
                 "engine_match_id": engine_match,
@@ -521,9 +541,11 @@ def build_end_to_end_decision_trace(
                 "native_provenance": context_payload.get("native_provenance"),
                 "semantic_state_hashes": semantic.get("hashes"),
                 "context_record_status": (
-                    "matched" if len(context_rows) == 1
-                    else "ambiguous" if len(context_rows) > 1
-                    else "unmatched"
+                    context_instance_status or (
+                        "matched" if len(context_rows) == 1
+                        else "ambiguous" if len(context_rows) > 1
+                        else "unmatched"
+                    )
                 ),
             },
             "composition_evidence": composition_matches[0] if len(composition_matches) == 1 else None,
