@@ -1140,6 +1140,45 @@ class TFTPolicy(nn.Module):
         compute_entropy=True, recurrent_state=None, episode_start=None,
         return_recurrent_state=False,
     ):
+        # Recurrent minibatches are [time, agents, ...]. Replay each
+        # contiguous step in order so gradients flow through the full chunk.
+        if obs.ndim == 3:
+            if recurrent_state is None or tuple(recurrent_state.shape) != (
+                obs.shape[1], self.recurrent_hidden_size
+            ):
+                raise ValueError("Sequence replay requires one initial hidden state per agent")
+            if episode_start is None or tuple(episode_start.shape) != tuple(obs.shape[:2]):
+                raise ValueError("Sequence replay requires a [time, agents] episode-start mask")
+            logprobs, entropies, values = [], [], []
+            hidden_state = recurrent_state
+            for time_index in range(obs.shape[0]):
+                semantic_step = {
+                    "contract_id": semantic_state["contract_id"],
+                    "numeric": semantic_state["numeric"][time_index],
+                    "champion_ids": semantic_state["champion_ids"][time_index],
+                    "items": {
+                        name: value[time_index]
+                        for name, value in semantic_state["items"].items()
+                        if isinstance(value, torch.Tensor) and value.ndim > 0
+                    },
+                }
+                masks_step = {name: value[time_index] for name, value in masks.items()}
+                lp, ent, val, hidden_state = self.evaluate_actions(
+                    obs[time_index], actions[time_index], masks_step,
+                    semantic_state=semantic_step,
+                    validate_semantic_finite=validate_semantic_finite,
+                    compute_entropy=compute_entropy,
+                    recurrent_state=hidden_state,
+                    episode_start=episode_start[time_index],
+                    return_recurrent_state=True,
+                )
+                logprobs.append(lp)
+                entropies.append(ent)
+                values.append(val)
+            result = (
+                torch.stack(logprobs), torch.stack(entropies), torch.stack(values)
+            )
+            return (*result, hidden_state) if return_recurrent_state else result
         masks = self._validate_mask_bundle(obs, masks)
         if not isinstance(actions, torch.Tensor) or tuple(actions.shape) != (obs.shape[0], 6):
             raise ValueError(
