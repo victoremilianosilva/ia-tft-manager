@@ -141,6 +141,8 @@ def test_reward_audit_rejects_action_reward_without_native_provenance():
 
 def _attach_economic_reward(values, *, interest_before=5, interest_after=4,
                             shop_before=0.25, shop_after=0.75,
+                            board_count_before=0, level_before=2,
+                            bench_reserve_available=False,
                             hp_before=50.0, board_quality_before=0.0,
                             win_streak=0, loss_streak=0,
                             health_pressure=1.25, stage=3, total=None):
@@ -163,6 +165,9 @@ def _attach_economic_reward(values, *, interest_before=5, interest_after=4,
         "economic_shop_opportunity_before": shop_before,
         "economic_shop_opportunity_after": shop_after,
         "economic_capacity_pressure": 0.0,
+        "economic_board_count_before": board_count_before,
+        "economic_level_before": level_before,
+        "economic_bench_reserve_available": bench_reserve_available,
         "economic_hp_before": hp_before,
         "board_quality_score_before": board_quality_before,
         "economic_win_streak_before": win_streak,
