@@ -317,14 +317,8 @@ def build_end_to_end_decision_trace(
                 "fields": found_fields,
             }
 
-        evaluator_identity = source.get("evaluator_identity") or {}
-        engine_match = (
-            evaluator_identity.get("match_id")
-            if isinstance(evaluator_identity, dict) else None
-        )
-        if engine_match is None:
-            engine_match = action_event.get("engine_match_id")
-        engine_sequence = action_event.get("decision_sequence")
+        engine_match = identity[4] if valid_identity else action_event.get("engine_match_id")
+        engine_sequence = identity[5] if valid_identity else action_event.get("decision_sequence")
         composition_id = action_event.get("composition_id")
         composition_version = action_event.get("composition_version")
         composition_matches = []
