@@ -1553,3 +1553,30 @@ def test_action_evaluator_classifies_global_sequence_mismatch_without_joining():
     assert audit["action_without_context_reason_counts"] == {
         "decision_sequence_mismatch": 1
     }
+
+
+def test_action_evaluator_rejects_engine_instance_mismatch_when_both_records_have_it():
+    context = {
+        "match_id": "viewer-session", "engine_match_id": 41,
+        "engine_instance_id": "engine-a",
+        "player_id": 0, "round": 3, "player_round": 3,
+        "player_decision_sequence": 8, "decision_sequence": 100,
+        "composition_id": "comp-a", "composition_version": 1,
+        "shadow_evaluator_at_decision": {"status": "unavailable", "reason": "offline"},
+    }
+    action = _decision()
+    action.update({
+        "match_id": "viewer-session", "player_id": 0, "round": 3,
+        "player_decision_sequence": 8, "decision_sequence": 100,
+        "engine_match_id": 41, "engine_instance_id": "engine-b",
+        "composition_id": "comp-a", "composition_version": 1,
+        "legal_action_audit": {"action_source": "policy"},
+    })
+
+    audit = build_action_evaluator_decision_audit(
+        [context], [action], match_id="viewer-session"
+    )
+
+    assert audit["matched_action_count"] == 0
+    assert audit["reconciliation"]["action_context_identity_mismatch"] == 1
+    assert audit["records"][0]["action_match_status"] == "identity_mismatch"
