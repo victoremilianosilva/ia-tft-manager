@@ -11,8 +11,8 @@ from reward_contract import (
 
 def test_reward_checkpoint_contract_is_stable_and_versioned():
     contract = build_reward_checkpoint_contract()
-    assert contract["contract_id"] == "tft.ppo.outcome-reward.v2"
-    assert contract["version"] == 2
+    assert contract["contract_id"] == "tft.ppo.outcome-reward.v3"
+    assert contract["version"] == 3
     assert contract["sha256"] == REWARD_CONTRACT_HASH
     validate_reward_checkpoint_contract(contract)
 
@@ -20,7 +20,7 @@ def test_reward_checkpoint_contract_is_stable_and_versioned():
 def test_reward_checkpoint_contract_rejects_unknown_version_or_hash():
     contract = build_reward_checkpoint_contract()
     changed = copy.deepcopy(contract)
-    changed["version"] = 3
+    changed["version"] = 4
     with pytest.raises(ValueError, match="reward_contract incompatível"):
         validate_reward_checkpoint_contract(changed)
 
@@ -65,7 +65,8 @@ def test_active_engine_action_reward_routes_board_quality_to_ppo():
     assert "strategic_confidence" not in active_reward_path.lower()
     # The native board-quality formula is consumed by the effective PPO reward.
     assert "board_quality_shadow_reward" in source
-    assert "action_reward = board_quality_shadow;" in source
+    assert "action_reward = board_quality_shadow + economic_reward.total;" in source
+    assert "RewardManager::calculate_economic_reward" in source
     # The retired broad state_reward helper is absent from the production Engine.
     assert source.count("state_reward(") == 0
     assert "const double old_synergy_score = lobby.synergy_score(player_id);" not in source
