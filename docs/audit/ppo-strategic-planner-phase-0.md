@@ -68,6 +68,25 @@ Isso é um indício de que propostas de direção estão sendo produzidas, mas n
 
 A auditoria atual também mostra muitos movimentos de board e compras de XP, mas não há evidência suficiente para concluir que uma ação isolada seja errada ou que o Planner devesse ser imitado.
 
+### 2.3 Evidência direta do sintoma de ouro/nível alto e board fraco
+
+O relatório comportamental da mesma sessão confirma que o padrão descrito na issue ocorreu de forma explícita. Exemplos representativos registrados pelo Viewer:
+
+| Jogador | Round/step | HP | Ouro | Nível | Unidades no board | Ações no match |
+|---|---|---:|---:|---:|---:|---|
+| 1 | 6-5 / 153 | 3 | 286 | 7 | 2 | 1 BUY, 9 BUY_XP, 66 MOVE_BOARD |
+| 2 | 5-1 / 122 | 4 | 226 | 7 | 1 | 0 BUY, 6 BUY_XP, 50 MOVE_BOARD |
+| 3 | 7-6 / 176 | 56 | 348 | 8 | 2 | 1 BUY, 21 BUY_XP, 70 MOVE_BOARD |
+| 4 | 6-6 / 156 | 10 | 230 | 8 | 1 | 0 BUY, 19 BUY_XP, 59 MOVE_BOARD |
+| 5 | 5-5 / 133 | 9 | 191 | 7 | 1 | 0 BUY, 14 BUY_XP, 51 MOVE_BOARD |
+| 6 | 5-2 / 125 | 7 | 189 | 7 | 1 | 0 BUY, 9 BUY_XP, 49 MOVE_BOARD |
+| 7 | 7-6 / 176 | 18 | 342 | 9 | 2 | 1 BUY, 28 BUY_XP, 65 MOVE_BOARD |
+| 8 | 6-2 / 145 | 13 | 219 | 8 | 1 | 0 BUY, 17 BUY_XP, 53 MOVE_BOARD |
+
+No conjunto de 725 ações, o resumo comportamental registra 463 `MOVE_BOARD`, 123 `BUY_XP` e apenas 3 `BUY`. Os oito jogadores aparecem com estratégia `UNKNOWN` em todas as decisões resumidas. O campo “recompensa média registrada” do relatório comportamental aparece como 0.0 por jogador; isso não deve ser confundido com reward total, pois os canais de combate e colocação são reportados separadamente.
+
+**Interpretação:** a ocorrência do sintoma está confirmada. Ainda não está confirmada a causa. O fato de o jogador ter 1–2 unidades no board não prova que a compra estava legalmente disponível: a loja pode estar vazia, o banco pode estar cheio ou não haver ouro suficiente para a oferta. Também não prova que a ação BUY selecionada teria sido executada com sucesso. Precisamos auditar a máscara e a transição no mesmo snapshot de cada exemplo antes de atribuir a falha ao planejador, à policy ou ao reward.
+
 ## 3. Fluxo atual de dados
 
 ```mermaid
@@ -138,6 +157,16 @@ Em `cpp/src/lobby/TftEngine.cpp` e `cpp/include/strategy`:
 
 **Conclusão:** manter essa fronteira é requisito arquitetural. A memória nova do PPO só poderá ser atualizada por fatos do Engine, histórico das próprias ações do PPO e consequências observadas. Não usar plano, ranking, score final ou ação recomendada do Evaluator como input, target, reward ou supervisão.
 
+### 4.7 Máscaras, execução e atualização PPO
+
+- `ActionMaskEngine::generate_masks` habilita BUY somente quando existe espaço no banco, uma oferta real na loja e ouro suficiente para aquela oferta.
+- BUY_XP é habilitado quando o jogador ainda não atingiu o nível máximo e pode pagar o custo de XP. A máscara não o bloqueia apenas porque o board está fraco.
+- `trainer._audit_selected_action_masks` verifica se a ação escolhida respeitou a máscara, mas os agregados atuais não medem, por jogador/decisão, quantas oportunidades de BUY estavam disponíveis nem a probabilidade atribuída à cabeça BUY.
+- O Engine produz `ActionOutcomeEvent` com `mask_permitted`, `preflight_accepted`, `handler_applied`, `execution_status`, deltas de ouro/XP/nível e UUIDs afetados. O wrapper valida identidade e sequência desses eventos.
+- O caminho de execução não transforma BUY em uma ação diferente silenciosamente: o preflight é validado e o evento registra se o handler aplicou ou não a compra. Ainda falta cruzar esses eventos com os exemplos tardios acima.
+- O PPO normaliza advantages globalmente sobre as transições elegíveis do rollout, usa policy/value clipping, entropy coefficient agendado, early-stop por target-KL e gradient clipping. Não há evidência estática suficiente de que esses mecanismos sejam a causa do sintoma; os valores reais de KL, entropy, clip fraction, optimizer steps e grad norm do update que gerou o checkpoint precisam ser correlacionados.
+- Como o action reward é neutro, a policy aprende a diferença entre BUY_XP e BUY principalmente por consequências posteriores de combate/colocação. Isso é um sinal de reward esparso, mas não justifica adicionar shaping antes de confirmar disponibilidade de BUY, estado do banco, execução e alinhamento temporal.
+
 ### 4.5 Rewards efetivamente consumidos
 
 `reward_contract.py` define o contrato atual v1:
@@ -168,6 +197,9 @@ O checkpoint já trata lineage, optimizer/scheduler e RNG, mas não possui contr
 | E5 | A auditoria de Planner/semantic delivery tem lacunas de join/schema | 1.469 avaliações nativas versus 688 contextos sem composition match; 1.469 schemas incompatíveis | Alta para a inconsistência; baixa para a causa | Reexecutar join por identidade completa e schema versionado |
 | E6 | Propostas de direção podem não estar virando composição ativa | `initial_direction_selected` recorrente com composition `@0`/versão indisponível | Média | Rastrear promoção no ActiveCompositionManager por jogador/round |
 | E7 | Retomada de checkpoint reinicia o Engine | Contrato de resume explicita fresh lobby e ausência de engine state | Alta | Teste de checkpoint/resume com identidade do episódio |
+| E8 | O sintoma de board fraco com ouro/nível alto ocorreu na sessão auditada | Exemplos dos oito jogadores com 1–2 unidades e 189–348 de ouro, níveis 7–9 e HP baixo | Alta para a ocorrência; baixa para a causa | Correlacionar máscaras, ofertas, banco, distribuição PPO e ActionOutcomeEvent no mesmo snapshot |
+| E9 | BUY pode estar indisponível mesmo com ouro alto | Máscara exige banco livre, oferta válida e ouro suficiente | Alta para a regra; desconhecida para cada exemplo | Reconstruir shop_mask/type_mask e bench occupancy nas decisões listadas |
+| E10 | A policy pode estar preferindo BUY_XP/MOVE_BOARD quando BUY está disponível | 123 BUY_XP, 463 MOVE_BOARD e 3 BUY no resumo de 725 ações | Alta para as contagens; média para interpretação | Comparar distribuição/probabilidade por cabeça com disponibilidade da máscara |
 
 ## 6. Arquitetura proposta para a Fase 1
 
@@ -188,6 +220,8 @@ A escolha por GRU é inicial e pragmática: adiciona memória temporal com menos
 
 ### Auditoria adicional obrigatória
 
+- Reconstruir a disponibilidade de BUY, bench occupancy, ofertas da loja e distribuição PPO para os oito exemplos da seção 2.3; distinguir máscara desabilitada de escolha da policy.
+- Correlacionar `ActionOutcomeEvent` e eventos de compra/XP por identidade de decisão para separar ação selecionada, preflight, execução e consequência.
 - Reconciliar os relatórios de Planner/Controller com os 688 contextos PPO usando identidade completa e versão de schema.
 - Explicar por que os registros nativos do Planner repetem `initial_direction_selected` sem composição ativa confirmada.
 - Medir quais features estratégicas realmente chegam ao semantic carrier em cada decisão, sem confundir disponibilidade no contrato com disponibilidade no dado.
