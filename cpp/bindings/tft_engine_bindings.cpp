@@ -1782,6 +1782,14 @@ public:
             x["gold_before"]=e.gold_before;x["gold_after"]=e.gold_after;x["gold_delta"]=e.gold_delta;
             x["xp_before"]=e.xp_before;x["xp_after"]=e.xp_after;x["level_before"]=e.level_before;x["level_after"]=e.level_after;
             x["action_cost"]=e.action_cost;x["sale_proceeds"]=e.sale_proceeds;x["auto_merge"]=e.auto_merge;
+            x["board_quality_contract_id"]=e.board_quality_contract_id;
+            x["board_quality_contract_version"]=e.board_quality_contract_version;
+            x["board_quality_evidence_available"]=e.board_quality_evidence_available;
+            x["board_quality_score_before"]=e.board_quality_score_before;
+            x["board_quality_score_after"]=e.board_quality_score_after;
+            x["board_quality_shadow_reward"]=e.board_quality_shadow_reward;
+            x["board_quality_action_cost"]=e.board_quality_action_cost;
+            x["board_quality_stage"]=e.board_quality_stage;
             outcomes.append(std::move(x));}
         d["action_outcome_events"]=std::move(outcomes);
         py::list temporal;
