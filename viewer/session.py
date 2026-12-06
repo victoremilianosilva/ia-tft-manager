@@ -37,6 +37,12 @@ from semantic_observation import (
     project_native_player_state,
     semantic_item_state_tensors,
     validate_semantic_state_checkpoint_contract,
+    build_policy_input_dimension_contract,
+    SEMANTIC_STATE_CONTRACT_ID,
+    SEMANTIC_STATE_CONTRACT_VERSION,
+    SEMANTIC_NUMERIC_DIM,
+    SEMANTIC_ENTITY_SLOTS,
+    SEMANTIC_TRAIT_SLOTS,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -244,6 +250,7 @@ def _validate_viewer_checkpoint_payload(
         "native_ppo_input_contract",
         "reward_contract",
         "checkpoint_contract",
+        "training_run_manifest",
     )
     missing = [field for field in required_fields if field not in payload]
     if missing:
@@ -267,6 +274,84 @@ def _validate_viewer_checkpoint_payload(
         payload["reward_contract"],
         payload["native_ppo_input_contract"],
     )
+
+
+def _validate_checkpoint_observation_dimensions(
+    payload: dict,
+    runtime_observation: np.ndarray,
+    runtime_policy: TFTPolicy,
+) -> tuple[dict, str, int]:
+    """Cross-check Engine carrier, checkpoint declaration and semantic policy shapes."""
+    if not isinstance(runtime_observation, np.ndarray) or runtime_observation.ndim != 2:
+        raise ValueError(
+            "Engine observation carrier must be a rank-2 [player, feature] array; "
+            f"received {getattr(runtime_observation, 'shape', None)}."
+        )
+    if runtime_observation.shape[0] != 8:
+        raise ValueError(
+            "Engine observation carrier must contain exactly eight player rows; "
+            f"received {runtime_observation.shape[0]}."
+        )
+    runtime_carrier_dim = int(runtime_observation.shape[-1])
+    if runtime_carrier_dim != 1:
+        raise ValueError(
+            "Engine observation carrier is incompatible with native PPO; "
+            f"expected one neutral scalar, received {runtime_carrier_dim}."
+        )
+
+    run_manifest = payload.get("training_run_manifest")
+    if not isinstance(run_manifest, Mapping):
+        raise ValueError("Checkpoint sem training_run_manifest; dimensão esperada não pode ser verificada.")
+    policy_identity = run_manifest.get("policy")
+    if not isinstance(policy_identity, Mapping):
+        raise ValueError("Checkpoint training_run_manifest sem policy identity.")
+    checkpoint_carrier_dim = policy_identity.get("observation_carrier_dim")
+    if type(checkpoint_carrier_dim) is not int:
+        raise ValueError(
+            "Checkpoint sem policy.observation_carrier_dim explícito; não será inferido nem assumido."
+        )
+    if checkpoint_carrier_dim != runtime_carrier_dim:
+        raise ValueError(
+            "Observation carrier incompatível entre checkpoint e Engine: "
+            f"checkpoint={checkpoint_carrier_dim}, engine={runtime_carrier_dim}."
+        )
+
+    policy_state = payload.get("policy")
+    semantic_encoder_weight = (
+        policy_state.get("semantic_encoder.0.weight")
+        if isinstance(policy_state, Mapping) else None
+    )
+    if not isinstance(semantic_encoder_weight, torch.Tensor) or semantic_encoder_weight.ndim != 2:
+        raise ValueError("Checkpoint sem semantic_encoder.0.weight válido para verificar o input semântico.")
+    checkpoint_semantic_encoder_dim = int(semantic_encoder_weight.shape[1])
+    runtime_semantic_encoder_dim = int(runtime_policy.semantic_encoder[0].in_features)
+    if checkpoint_semantic_encoder_dim != runtime_semantic_encoder_dim:
+        raise ValueError(
+            "Semantic encoder input incompatível entre checkpoint e runtime: "
+            f"checkpoint={checkpoint_semantic_encoder_dim}, runtime={runtime_semantic_encoder_dim}."
+        )
+    declared_encoder_dim = policy_identity.get("semantic_encoder_input_dim")
+    if declared_encoder_dim is not None and declared_encoder_dim != checkpoint_semantic_encoder_dim:
+        raise ValueError(
+            "training_run_manifest semantic_encoder_input_dim diverge dos pesos do checkpoint."
+        )
+
+    dimensions = build_policy_input_dimension_contract(
+        runtime_carrier_dim,
+        payload.get("semantic_state_contract"),
+        runtime_semantic_encoder_dim,
+    )
+    declared_dimensions = policy_identity.get("input_dimensions")
+    if declared_dimensions is not None and declared_dimensions != dimensions:
+        raise ValueError(
+            "Checkpoint policy input dimensions divergem do contrato semântico e da arquitetura carregada."
+        )
+    source = (
+        "checkpoint_training_run_manifest"
+        if declared_dimensions is not None
+        else "checkpoint_carrier_identity_plus_versioned_semantic_contract_and_policy_weights"
+    )
+    return dimensions, source, checkpoint_carrier_dim
 
 
 def _jsonable(value: Any):
@@ -461,12 +546,22 @@ class ViewerSession:
             build_semantic_state_checkpoint_contract(self.champion_id_map)
         )
         semantic_vocab_size = catalog_identity(self.champion_id_map)["vocab_size"]
+        if not isinstance(self.obs, np.ndarray) or self.obs.ndim != 2:
+            raise ValueError(
+                "CppTFTLobbyWrapper.reset must return a rank-2 [player, carrier] array; "
+                f"received {getattr(self.obs, 'shape', None)}."
+            )
         current_obs_dim = int(self.obs.shape[-1])
         self.policy = TFTPolicy(
             current_obs_dim,
             ACTION_DIMS,
             semantic_vocab_size=semantic_vocab_size,
         )
+        (
+            self.policy_input_dimensions,
+            self.policy_input_dimensions_source,
+            self.checkpoint_observation_carrier_dim,
+        ) = _validate_checkpoint_observation_dimensions(payload, self.obs, self.policy)
         _validate_viewer_checkpoint_payload(
             payload,
             state_dict,
@@ -537,6 +632,11 @@ class ViewerSession:
                 "last_state": self._snapshot_for_event(),
                 "policy_class": "TFTPolicy",
                 "observation_dim": current_obs_dim,
+                "observation_carrier_dim": current_obs_dim,
+                "observation_carrier_shape": list(self.obs.shape),
+                "checkpoint_observation_carrier_dim": self.checkpoint_observation_carrier_dim,
+                "policy_input_dimensions": self.policy_input_dimensions,
+                "policy_input_dimensions_source": self.policy_input_dimensions_source,
                 "action_dims": list(ACTION_DIMS),
                 "log_format": "structured JSON sidecar plus legacy UTF-8 TFT text log, one pair per player",
                 "composition_diagnostics": {
@@ -908,6 +1008,15 @@ class ViewerSession:
                 "checkpoint_sha256": self.checkpoint_sha256,
                 "policy_class": type(self.policy).__name__,
                 "policy_observation_dim": int(obs.shape[-1]),
+                "policy_observation_carrier_dim": int(obs.shape[-1]),
+                "policy_observation_carrier_shape": list(obs.shape),
+                "policy_semantic_numeric_shape": list(semantic_numeric.shape),
+                "policy_semantic_contract_id": SEMANTIC_STATE_CONTRACT_ID,
+                "policy_semantic_contract_version": SEMANTIC_STATE_CONTRACT_VERSION,
+                "policy_semantic_numeric_dim": SEMANTIC_NUMERIC_DIM,
+                "policy_semantic_entity_slots": SEMANTIC_ENTITY_SLOTS,
+                "policy_semantic_trait_slots": SEMANTIC_TRAIT_SLOTS,
+                "policy_semantic_encoder_input_dim": int(self.policy.semantic_encoder[0].in_features),
                 "policy_action_dims": list(ACTION_DIMS),
                 "deterministic": bool(self.config.deterministic),
                 "timestamp": datetime.now(timezone.utc).isoformat(),
