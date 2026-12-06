@@ -3798,6 +3798,7 @@ def _run_main() -> int:
         from integrated_audit import (
             _DiskBackedAuditGroups,
             build_integrated_audit_index,
+            reconcile_integrated_evaluator_comparisons,
             build_action_evaluator_decision_audit,
             format_integrated_audit_markdown,
             format_action_evaluator_decision_audit,
