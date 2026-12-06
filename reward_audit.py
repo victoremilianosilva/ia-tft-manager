@@ -38,7 +38,7 @@ def _economic_reward_components(
     shop_opportunity_after: float,
     capacity_pressure: float,
     board_count_before: int,
-    level_before: int,
+    board_level_before: int,
     bench_reserve_available: bool,
     hp_before: float,
     board_quality_score_before: float,
@@ -62,7 +62,8 @@ def _economic_reward_components(
         or not 0.0 <= shop_opportunity_before <= 1.0
         or not 0.0 <= shop_opportunity_after <= 1.0
         or not 0.0 <= capacity_pressure <= 1.0
-        or board_count_before < 0 or level_before < 1
+        or board_count_before < 0 or board_level_before < 2
+        or board_level_before != level_before
         or not isinstance(bench_reserve_available, bool)
         or not 0.0 <= hp_before <= 100.0
         or not -1.0 <= board_quality_score_before <= 1.0
@@ -98,7 +99,7 @@ def _economic_reward_components(
     expected_capacity_pressure = (
         1.0
         if action_type == 2
-        and board_count_before >= level_before
+        and board_count_before >= board_level_before
         and (bench_reserve_available or shop_opportunity_before > 0.0)
         else 0.0
     )
@@ -417,7 +418,7 @@ class RewardAuditLedger:
                         "shop_opportunity_after": float(action_event.get("economic_shop_opportunity_after", float("nan"))),
                         "capacity_pressure": float(action_event.get("economic_capacity_pressure", float("nan"))),
                         "board_count_before": int(action_event.get("economic_board_count_before", -1)),
-                        "level_before": int(action_event.get("economic_level_before", -1)),
+                        "board_level_before": int(action_event.get("economic_level_before", -1)),
                         "bench_reserve_available": action_event.get("economic_bench_reserve_available"),
                         "hp_before": float(action_event.get("economic_hp_before", float("nan"))),
                         "board_quality_score_before": float(action_event.get("board_quality_score_before", float("nan"))),
