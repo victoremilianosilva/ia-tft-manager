@@ -113,6 +113,12 @@ player_*_log.json
 !viewer/sessions/**/player_*_log.json
 !viewer/sessions/**/*.jsonl
 
+# Explicitly preserve local training/fine-tuning logs.
+!/artifacts/*.jsonl
+!/economy_finetuning/*.jsonl
+!/logs/*.json
+!/logs/*.jsonl
+
 # Execuções locais do fine-tuning e TensorBoard
 economy_finetuning/checkpoints/
 economy_finetuning/tensorboard/
