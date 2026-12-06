@@ -462,14 +462,27 @@ class TFTPolicy(nn.Module):
             raise TypeError("NativePPOInputBatch masks and semantic_state must be mappings.")
         return observations, native_masks, native_semantic_state
 
-    def get_value(self, obs=None, masks=None, semantic_state=None, native_input=None):
-        """Return value from a tensor bundle or the typed native PPO input contract."""
+    def get_value(
+        self, obs=None, masks=None, semantic_state=None, native_input=None,
+        recurrent_state=None, episode_start=None, return_recurrent_state=False,
+    ):
+        """Evaluate a state using the same per-player recurrent memory as action selection."""
         obs, masks, semantic_state = self._resolve_native_ppo_input(
             obs, masks, semantic_state, native_input
         )
         masks = self._validate_mask_bundle(obs, masks)
         self._validate_semantic_state_finite(semantic_state, obs)
-        return self._critic_value(self.encode(obs, semantic_state=semantic_state), masks)
+        encoded = self.encode(obs, semantic_state=semantic_state)
+        if recurrent_state is None:
+            recurrent_state = encoded.new_zeros((obs.shape[0], self.recurrent_hidden_size))
+        if tuple(recurrent_state.shape) != (obs.shape[0], self.recurrent_hidden_size):
+            raise ValueError("PPO recurrent state has an incompatible shape")
+        if episode_start is not None:
+            starts = torch.as_tensor(episode_start, dtype=torch.bool, device=obs.device).reshape(obs.shape[0])
+            recurrent_state = recurrent_state * (~starts).to(encoded.dtype).unsqueeze(-1)
+        next_state = self.recurrent_cell(encoded, recurrent_state)
+        value = self._critic_value(next_state, masks)
+        return (value, next_state) if return_recurrent_state else value
 
     def get_action(
         self, obs=None, masks=None, deterministic=False, semantic_state=None, native_input=None,
