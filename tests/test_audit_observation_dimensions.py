@@ -1,4 +1,12 @@
-from scripts.audit_viewer_match import markdown_report
+import hashlib
+
+import torch
+
+from scripts.audit_viewer_match import (
+    markdown_report,
+    _resolve_policy_input_dimensions_from_checkpoint,
+)
+from semantic_observation import build_policy_input_dimension_contract
 
 
 def _report(metadata):
@@ -57,3 +65,84 @@ def test_markdown_report_does_not_treat_legacy_observation_dim_as_total_input():
     assert "Dimensões PPO: não registradas no contrato explícito." in markdown
     assert "observation_dim=1" in markdown
     assert "não é interpretado como dimensão total de features" in markdown
+
+
+def test_legacy_session_dimensions_are_recovered_only_from_sha_verified_checkpoint(tmp_path):
+    policy_state = {
+        "semantic_encoder.0.weight": torch.zeros((256, 3304), dtype=torch.float32),
+    }
+    semantic_contract = {
+        "contract": {
+            "contract_id": "tft.ppo.semantic-native-state.v8",
+            "version": 8,
+        },
+        "sha256": "a" * 64,
+    }
+    dimensions = build_policy_input_dimension_contract(1, semantic_contract, 3304)
+    checkpoint = tmp_path / "checkpoint.pt"
+    torch.save({
+        "policy": policy_state,
+        "semantic_state_contract": semantic_contract,
+        "training_run_manifest": {
+            "policy": {
+                "observation_carrier_dim": 1,
+                "semantic_encoder_input_dim": 3304,
+                "input_dimensions": dimensions,
+            },
+        },
+    }, checkpoint)
+    digest = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+
+    resolved = _resolve_policy_input_dimensions_from_checkpoint({
+        "checkpoint_path": str(checkpoint),
+        "checkpoint_sha256": digest,
+        "observation_dim": 1,
+    })
+
+    assert resolved["policy_input_dimensions_verified"] is True
+    assert resolved["observation_carrier_dim"] == 1
+    assert resolved["checkpoint_observation_carrier_dim"] == 1
+    assert resolved["observation_carrier_dimension_status"] == "matched"
+    assert resolved["policy_input_dimensions"]["semantic_state"]["numeric"]["shape"] == ["agent", 4628]
+    assert resolved["policy_input_dimensions_source"] == "checkpoint_file_sha256_verified"
+
+
+def test_legacy_session_checkpoint_sha_mismatch_does_not_recover_dimensions(tmp_path):
+    checkpoint = tmp_path / "checkpoint.pt"
+    torch.save({"not": "a checkpoint"}, checkpoint)
+
+    resolved = _resolve_policy_input_dimensions_from_checkpoint({
+        "checkpoint_path": str(checkpoint),
+        "checkpoint_sha256": "0" * 64,
+        "observation_dim": 1,
+    })
+
+    assert resolved == {"policy_input_dimensions_error": "checkpoint_sha256_mismatch"}
+
+
+def test_legacy_session_without_observation_dimension_is_not_assumed(tmp_path):
+    policy_state = {
+        "semantic_encoder.0.weight": torch.zeros((256, 3304), dtype=torch.float32),
+    }
+    semantic_contract = {
+        "contract": {
+            "contract_id": "tft.ppo.semantic-native-state.v8",
+            "version": 8,
+        },
+        "sha256": "a" * 64,
+    }
+    checkpoint = tmp_path / "checkpoint.pt"
+    torch.save({
+        "policy": policy_state,
+        "semantic_state_contract": semantic_contract,
+        "training_run_manifest": {"policy": {"observation_carrier_dim": 1}},
+    }, checkpoint)
+
+    resolved = _resolve_policy_input_dimensions_from_checkpoint({
+        "checkpoint_path": str(checkpoint),
+        "checkpoint_sha256": hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
+    })
+
+    assert resolved == {
+        "policy_input_dimensions_error": "session_observation_dimension_missing"
+    }
