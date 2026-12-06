@@ -11,7 +11,7 @@ import json
 import sqlite3
 from datetime import datetime
 
-TRACE_SCHEMA_VERSION = 1
+TRACE_SCHEMA_VERSION = 2
 EVIDENCE_DOMAINS = (
     "economy_and_progression",
     "board_bench_shop_and_unit_identity",
