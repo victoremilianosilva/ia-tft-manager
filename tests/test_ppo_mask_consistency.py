@@ -569,6 +569,7 @@ def test_full_ppo_update_with_conditional_masks():
         obs_dim=1,
         action_dim=actions.shape[-1],
         device="cpu",
+        recurrent_hidden_size=policy.recurrent_hidden_size,
     )
 
     rewards = torch.arange(
