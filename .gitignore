@@ -97,7 +97,6 @@ Desktop.ini
 *.swo
 
 
-
 # ============================================================
 # Logs estruturados de partidas / auditoria (gerados localmente)
 # ============================================================
@@ -114,15 +113,18 @@ player_*_log.json
 !viewer/sessions/**/player_*_log.json
 !viewer/sessions/**/*.jsonl
 
-# Explicitly preserve local training/fine-tuning logs.
-/artifacts/*.jsonl
-/economy_finetuning/*.jsonl
-/logs/*.json
-/logs/*.jsonl
-
 # Execuções locais do fine-tuning e TensorBoard
 economy_finetuning/checkpoints/
 economy_finetuning/tensorboard/
 
 # Local approval/lineage state for sequential fine-tuning
 economy_finetuning/chain_state.json
+
+# ============================================================
+# Artefatos estruturados gerados pela auditoria do Viewer
+# ============================================================
+# Mantém metadata.json e player_*_log.json do Viewer; ignora somente
+# JSON/JSONL dentro do pacote de auditoria e estado interno da auditoria.
+viewer/sessions/**/audit/**/*.json
+viewer/sessions/**/audit/**/*.jsonl
+viewer/sessions/**/.audit_internal/
