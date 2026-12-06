@@ -873,6 +873,7 @@ struct ActionOutcomeEvent {
     double economic_shop_opportunity_before{0.0};
     double economic_shop_opportunity_after{0.0};
     double economic_capacity_pressure{0.0};
+    double economic_hp_before{100.0};
     double economic_health_pressure{1.0};
     std::uint32_t economic_stage{0};
 };
