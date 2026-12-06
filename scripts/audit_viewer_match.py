@@ -4009,9 +4009,11 @@ def _run_main() -> int:
             build_end_to_end_decision_trace,
             format_end_to_end_decision_trace,
         )
-    trace_checkpoint_stage = f"end_to_end_decision_trace_v1_{checkpoint_match_key}"
+    trace_checkpoint_stage = f"end_to_end_decision_trace_v2_{checkpoint_match_key}"
+    trace_code_input = repository_root / "viewer" / "decision_trace_audit.py"
     trace_checkpoint_inputs = [
         *evaluator_checkpoint_inputs,
+        *([trace_code_input] if trace_code_input.is_file() else []),
         *(path for path in composition_checkpoint_inputs if Path(path).is_file()),
     ]
     with resource_monitor.measure(
