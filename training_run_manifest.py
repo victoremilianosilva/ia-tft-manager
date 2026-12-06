@@ -135,6 +135,7 @@ def _policy_identity(policy: Any, semantic_state_contract: dict) -> dict[str, An
         "architecture_version": 1,
         "implementation": type(policy).__qualname__,
         "observation_carrier_dim": int(policy.obs_dim),
+        "semantic_encoder_input_dim": int(policy.semantic_encoder[0].in_features),
         "input_dimensions": build_policy_input_dimension_contract(
             int(policy.obs_dim),
             semantic_state_contract,
