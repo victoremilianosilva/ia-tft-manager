@@ -516,6 +516,7 @@ class RewardAuditLedger:
                 abs(float(action[player_id])) > self._tolerance
                 and board_quality_shadow is None
                 and economic_reward_record is None
+                and strategic_reward_record is None
             ):
                 raise RuntimeError(
                     f"Action reward sem componente nativo validado para player_id={player_id}."
