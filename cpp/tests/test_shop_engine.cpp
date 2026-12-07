@@ -35,6 +35,10 @@ int main(int argc,char** argv){
            "Mesmo snapshot de shop/pool/factory não reproduziu as ofertas.");
   }
   require(pool.validate(), "Pool inválido após restore conjunto de shop.");
+  // Restore the original decision boundary before continuing legacy tests.
+  require(pool.restore_snapshot(pool_snapshot), "Falha ao restaurar pool base.");
+  require(factory.restore_snapshot(factory_snapshot), "Falha ao restaurar factory base.");
+  require(shop.restore_snapshot(shop_snapshot), "Falha ao restaurar shop base.");
 
   auto invalid_shop_snapshot = shop_snapshot;
   invalid_shop_snapshot.version = 999;
