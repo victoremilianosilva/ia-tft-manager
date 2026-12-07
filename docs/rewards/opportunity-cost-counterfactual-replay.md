@@ -137,8 +137,11 @@ concrete action tuples only when the exact decision's type mask and conditional
 mask agree with occupied same-snapshot facts:
 
 - BUY: enabled BUY type, enabled shop slot, occupied offer, positive cost and
-  sufficient observed gold. The offer's direct gold cost is retained.
-- REROLL and BUY_XP: emitted only when their native action-type masks are enabled.
+  sufficient observed gold. The offer's direct gold cost and exact one-step lost interest (via
+  `EconomyEngine::get_interest`) are retained.
+- REROLL and BUY_XP: emitted only when their native action-type masks are enabled
+  and observed gold covers the engine-defined price; direct gold and lost
+  interest are computed from the same observed gold balance.
 - SELL: enabled SELL type, enabled bench-source mask, occupied bench unit and
   non-empty unit UUID.
 - MOVE_BENCH: enabled type plus the exact enabled
