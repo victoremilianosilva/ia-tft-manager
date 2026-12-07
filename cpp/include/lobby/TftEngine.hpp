@@ -890,6 +890,7 @@ struct ActionOutcomeEvent {
     std::vector<std::string> strategic_traits_after;
     bool strategic_board_changed{false};
     bool strategic_unproductive_pivot_confirmed{false};
+    bool strategic_nonviable_persistence_confirmed{false};
     double strategic_coherence_continuity{0.0};
     double strategic_coherence_justified_pivot{0.0};
     double strategic_coherence_unproductive_pivot{0.0};
