@@ -187,8 +187,13 @@ int main(int argc, char** argv) {
             }
             return true;
         };
-        require(reroll_branch->observations != xp_branch->observations,
-                "Distinct legal alternatives should produce distinct branch observations.");
+        require(reroll_branch->action_outcome_events[0].action_type !=
+                    xp_branch->action_outcome_events[0].action_type &&
+                reroll_branch->action_traces[0].effective_action !=
+                    xp_branch->action_traces[0].effective_action &&
+                reroll_branch->action_outcome_events[0].handler_applied &&
+                xp_branch->action_outcome_events[0].handler_applied,
+                "Distinct legal alternatives must be normalized and applied as different actions.");
 
         for (int replay = 0; replay < 2; ++replay) {
             require(checkpoint_engine.restore_counterfactual_snapshot(*lobby_checkpoint),
