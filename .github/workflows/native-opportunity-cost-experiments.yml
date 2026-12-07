@@ -26,7 +26,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: native-opportunity-cost-\${{ github.ref }}
+  group: native-opportunity-cost-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -37,7 +37,7 @@ jobs:
       - name: Checkout exact experiment revision
         uses: actions/checkout@v4
         with:
-          ref: \${{ github.sha }}
+          ref: ${{ github.sha }}
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -62,9 +62,9 @@ jobs:
 
       - name: Execute reproducible train/validation/test replay sets
         env:
-          BASE_SEED: \${{ inputs.base_seed || '20261207' }}
-          EPISODES_PER_SPLIT: \${{ inputs.episodes_per_split || 3 }}
-          REPLAY_HORIZON: \${{ inputs.horizon || 3 }}
+          BASE_SEED: ${{ inputs.base_seed || '20261207' }}
+          EPISODES_PER_SPLIT: ${{ inputs.episodes_per_split || 3 }}
+          REPLAY_HORIZON: ${{ inputs.horizon || 3 }}
         run: |
           mkdir -p artifacts/opportunity-cost
           ./build-counterfactual/bin/counterfactual_experiment_runner \
@@ -85,7 +85,7 @@ jobs:
       - name: Upload native replay dataset
         uses: actions/upload-artifact@v4
         with:
-          name: opportunity-cost-experiments-\${{ github.run_id }}
+          name: opportunity-cost-experiments-${{ github.run_id }}
           path: artifacts/opportunity-cost/
           if-no-files-found: error
           retention-days: 30
