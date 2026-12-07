@@ -183,6 +183,42 @@ int main() {
     assert(player_a.next_player_sequence() == 1);
     player_b.begin_cycle(77, 1, 13);
     assert(player_b.next_player_sequence() == 2);
+    CompositionIntelligencePlayerRuntime checkpoint_runtime;
+    checkpoint_runtime.begin_cycle(900, 0, 12, true, true);
+    CompositionCandidate checkpoint_composition;
+    checkpoint_composition.composition_id = "checkpoint-composition";
+    checkpoint_composition.source = CompositionSource::Native;
+    checkpoint_composition.set_id = "18";
+    checkpoint_composition.units = {{42, UnitRole::MainCarry, true, 90}};
+    checkpoint_composition.main_carry_id = 42;
+    checkpoint_composition.target_board_size = 1;
+    assert(checkpoint_runtime.active.publish(checkpoint_composition).status ==
+           PublishStatus::Published);
+    checkpoint_runtime.mark_stage("snapshot", "completed");
+    nlohmann::json checkpoint_json = {
+        {"composition_id", "checkpoint-composition"},
+        {"composition_version", 1},
+        {"sequence", 1}
+    };
+    assert(checkpoint_runtime.append_snapshot(checkpoint_json));
+    const auto runtime_checkpoint = checkpoint_runtime.capture_snapshot();
+    assert(checkpoint_runtime.validate_snapshot(runtime_checkpoint));
+
+    auto alternate_composition = checkpoint_composition;
+    alternate_composition.composition_id = "alternate-composition";
+    assert(checkpoint_runtime.active.publish(alternate_composition).status ==
+           PublishStatus::Published);
+    checkpoint_runtime.begin_cycle(900, 0, 13);
+    assert(checkpoint_runtime.restore_snapshot(runtime_checkpoint));
+    assert(checkpoint_runtime.active.current()->candidate.composition_id ==
+           "checkpoint-composition");
+    assert(checkpoint_runtime.active.current()->version == 1);
+    assert(checkpoint_runtime.snapshots.size() == 1);
+    assert(checkpoint_runtime.snapshots.front()["composition_id"] ==
+           "checkpoint-composition");
+    auto invalid_runtime_checkpoint = runtime_checkpoint;
+    invalid_runtime_checkpoint.version = 99;
+    assert(!checkpoint_runtime.restore_snapshot(invalid_runtime_checkpoint));
     std::cout << "Composition Intelligence runtime isolation tests passed\n";
     return 0;
 }
