@@ -42,6 +42,29 @@ UnitInstance UnitInstanceFactory::create(
     return unit;
 }
 
+UnitInstanceFactory::Snapshot UnitInstanceFactory::capture_snapshot() const {
+    Snapshot snapshot;
+    snapshot.rng = rng_;
+    snapshot.issued_uuids = issued_uuids_;
+    return snapshot;
+}
+
+bool UnitInstanceFactory::validate_snapshot(const Snapshot& snapshot) const noexcept {
+    if (snapshot.version != Snapshot::kVersion) return false;
+    for (const auto& uuid : snapshot.issued_uuids) {
+        if (uuid.empty()) return false;
+    }
+    return true;
+}
+
+bool UnitInstanceFactory::restore_snapshot(const Snapshot& snapshot) {
+    if (!validate_snapshot(snapshot)) return false;
+    auto candidate_uuids = snapshot.issued_uuids;
+    rng_ = snapshot.rng;
+    issued_uuids_.swap(candidate_uuids);
+    return true;
+}
+
 std::string UnitInstanceFactory::generate_uuid() {
     // Gera 128 bits usando o gerador inicializado pelo seed.
     std::array<std::uint8_t, 16> bytes{};
