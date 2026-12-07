@@ -139,6 +139,8 @@ def test_trainer_checkpoint_payload_uses_one_exact_contract_snapshot():
     trainer.config = SimpleNamespace(to_dict=lambda: {"seed": 123})
     trainer.semantic_state_contract = semantic_contract
     trainer.training_run_manifest = {"identity_sha256": "b" * 64}
+    from temporal_reward import TemporalAttributionLedger
+    trainer.temporal_attribution_ledger = TemporalAttributionLedger()
 
     payload = trainer._build_checkpoint_payload(41)
 
@@ -282,7 +284,8 @@ def test_optimizer_scheduler_restore_rejects_divergent_learning_rates():
 def test_training_resume_contract_declares_rng_and_environment_boundary_semantics():
     manifest = build_training_resume_contract({'seed': 42, 'gamma': 0.99})
     contract = manifest['contract']
-    assert contract['version'] == 2
+    assert contract['version'] == 3
     assert contract['rng_state']['contract_id'] == 'tft.ppo-rng-state'
     assert contract['environment_resume']['mode'] == 'fresh_native_lobby_reset_at_update_boundary'
     assert contract['environment_resume']['mid_episode_engine_state'] == 'not_serialized'
+    assert contract['temporal_attribution_ledger']['resume'] == 'discard_pending_sources_because_native_engine_state_is_not_serialized'
