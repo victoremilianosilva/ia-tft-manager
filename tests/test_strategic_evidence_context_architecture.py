@@ -122,6 +122,8 @@ assert "current_ppo_input = next_ppo_input" in trainer
 assert "native_metadata=native_transition_metadata" in trainer
 assert "semantic_state=semantic_state" in trainer
 assert "next_ppo_input = NativePPOInputBatch.from_" in trainer
-assert "get_value(native_input=next_ppo_input)" in trainer
+assert "self.policy.get_value(" in trainer
+assert "native_input=next_ppo_input" in trainer
+assert "recurrent_state=recurrent_state" in trainer
 
 print("native strategic evidence architecture checks passed")
