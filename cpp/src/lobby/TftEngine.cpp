@@ -6738,6 +6738,12 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
         };
 }
 
+// Immutable public handle; its payload is an owning snapshot of every
+// mutable lobby owner captured at one native decision boundary.
+struct TFTEngine::CounterfactualSnapshot {
+    std::shared_ptr<const Impl::Snapshot> state;
+};
+
 // ============================================================
 // CONSTRUTOR E DESTRUTOR
 // ============================================================
@@ -6753,6 +6759,21 @@ TFTEngine::TFTEngine(
 }
 
 TFTEngine::~TFTEngine() = default;
+
+std::shared_ptr<const TFTEngine::CounterfactualSnapshot>
+TFTEngine::capture_counterfactual_snapshot() const {
+    if (!impl_) return {};
+    auto snapshot = std::make_shared<CounterfactualSnapshot>();
+    snapshot->state = std::make_shared<const Impl::Snapshot>(impl_->capture_snapshot());
+    return snapshot;
+}
+
+bool TFTEngine::restore_counterfactual_snapshot(
+    const CounterfactualSnapshot& snapshot
+) {
+    if (!impl_ || !snapshot.state) return false;
+    return impl_->restore_snapshot(*snapshot.state);
+}
 
 TFTEngine::TFTEngine(TFTEngine&&) noexcept = default;
 
