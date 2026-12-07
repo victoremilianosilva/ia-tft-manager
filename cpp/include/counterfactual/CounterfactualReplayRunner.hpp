@@ -93,6 +93,8 @@ struct CounterfactualReplayReport final {
     std::int32_t player_id{-1};
     std::uint64_t source_player_decision_sequence{0};
     std::uint32_t horizon_decisions{0};
+    std::uint32_t source_round{0};
+    std::uint32_t source_stage{0};
     std::string source_audit_fingerprint;
     ReplayPlayerMetrics source_metrics;
     bool complete{false};
@@ -110,6 +112,8 @@ struct CounterfactualReplayReport final {
             {"player_id", player_id},
             {"source_player_decision_sequence", source_player_decision_sequence},
             {"horizon_decisions", horizon_decisions},
+            {"source_round", source_round},
+            {"source_stage", source_stage},
             {"source_audit_fingerprint", source_audit_fingerprint},
             {"source_metrics", {
                 {"gold", source_metrics.gold},
@@ -123,6 +127,8 @@ struct CounterfactualReplayReport final {
                 {"owned_copy_equivalent", source_metrics.owned_copy_equivalent},
                 {"copies_toward_next_star", source_metrics.copies_toward_next_star},
                 {"highest_star", source_metrics.highest_star},
+                {"board_unit_count", source_metrics.board_unit_count},
+                {"bench_unit_count", source_metrics.bench_unit_count},
                 {"concrete_legal_opportunity_count", source_metrics.concrete_legal_opportunity_count},
                 {"legal_opportunity_count_available", source_metrics.legal_opportunity_count_available}
             }},
@@ -169,6 +175,8 @@ struct CounterfactualReplayReport final {
                     {"owned_copy_equivalent", m.owned_copy_equivalent},
                     {"copies_toward_next_star", m.copies_toward_next_star},
                     {"highest_star", m.highest_star},
+                    {"board_unit_count", m.board_unit_count},
+                    {"bench_unit_count", m.bench_unit_count},
                     {"concrete_legal_opportunity_count", m.concrete_legal_opportunity_count},
                     {"legal_opportunity_count_available", m.legal_opportunity_count_available}
                 }},
@@ -240,6 +248,8 @@ public:
         report.source_player_decision_sequence =
             source.player_decision_sequences[static_cast<std::size_t>(player_id)];
         report.horizon_decisions = horizon_decisions;
+        report.source_round = source.round;
+        report.source_stage = source.stage;
         report.source_audit_fingerprint = fingerprint(source, player_id);
         report.source_metrics = metrics(source.players[static_cast<std::size_t>(player_id)]);
 
