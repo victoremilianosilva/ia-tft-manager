@@ -1424,6 +1424,18 @@ py::dict step_to_dict(
             item["economic_loss_streak_before"] = event.economic_loss_streak_before;
             item["economic_health_pressure"] = event.economic_health_pressure;
             item["economic_stage"] = event.economic_stage;
+            item["strategic_coherence_contract_id"] = event.strategic_coherence_contract_id;
+            item["strategic_coherence_contract_version"] = event.strategic_coherence_contract_version;
+            item["strategic_coherence_evidence_available"] = event.strategic_coherence_evidence_available;
+            item["strategic_traits_before"] = event.strategic_traits_before;
+            item["strategic_traits_after"] = event.strategic_traits_after;
+            item["strategic_board_changed"] = event.strategic_board_changed;
+            item["strategic_unproductive_pivot_confirmed"] = event.strategic_unproductive_pivot_confirmed;
+            item["strategic_coherence_continuity"] = event.strategic_coherence_continuity;
+            item["strategic_coherence_justified_pivot"] = event.strategic_coherence_justified_pivot;
+            item["strategic_coherence_unproductive_pivot"] = event.strategic_coherence_unproductive_pivot;
+            item["strategic_coherence_nonviable_persistence"] = event.strategic_coherence_nonviable_persistence;
+            item["strategic_coherence_reward"] = event.strategic_coherence_reward;
             action_outcome_events.append(std::move(item));
         }
         result["action_outcome_events"] = std::move(action_outcome_events);
@@ -1838,6 +1850,18 @@ public:
             x["economic_loss_streak_before"]=e.economic_loss_streak_before;
             x["economic_health_pressure"]=e.economic_health_pressure;
             x["economic_stage"]=e.economic_stage;
+            x["strategic_coherence_contract_id"]=e.strategic_coherence_contract_id;
+            x["strategic_coherence_contract_version"]=e.strategic_coherence_contract_version;
+            x["strategic_coherence_evidence_available"]=e.strategic_coherence_evidence_available;
+            x["strategic_traits_before"]=e.strategic_traits_before;
+            x["strategic_traits_after"]=e.strategic_traits_after;
+            x["strategic_board_changed"]=e.strategic_board_changed;
+            x["strategic_unproductive_pivot_confirmed"]=e.strategic_unproductive_pivot_confirmed;
+            x["strategic_coherence_continuity"]=e.strategic_coherence_continuity;
+            x["strategic_coherence_justified_pivot"]=e.strategic_coherence_justified_pivot;
+            x["strategic_coherence_unproductive_pivot"]=e.strategic_coherence_unproductive_pivot;
+            x["strategic_coherence_nonviable_persistence"]=e.strategic_coherence_nonviable_persistence;
+            x["strategic_coherence_reward"]=e.strategic_coherence_reward;
             outcomes.append(std::move(x));}
         d["action_outcome_events"]=std::move(outcomes);
         py::list temporal;
