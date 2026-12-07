@@ -7862,7 +7862,7 @@ StepResult TFTEngine::step(
     }
     for (const auto& event : impl_->last_pvp_result_credit_events) {
         append_delayed_fact("pvp_result_credit", event.winner_player_id, event.producer,
-            {}, {}, "gold", event.gold_before_credit, event.gold_after_credit);
+            {}, {}, "gold", event.gold_before_credit, event.gold_after_credit, true);
     }
     for (std::size_t player = 0; player < kPlayersPerLobby; ++player) {
         const auto hp_after = impl_->player_envs[player].info.hp;
