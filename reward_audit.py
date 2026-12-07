@@ -30,9 +30,11 @@ def _strategic_coherence_components(traits_before, traits_after, evidence_availa
     if before != sorted(set(before)) or after != sorted(set(after)):
         raise ValueError("Strategic coherence traits must be sorted and unique.")
     result = {"continuity": 0.0, "justified_pivot": 0.0, "unproductive_pivot": 0.0, "nonviable_persistence": 0.0, "total": 0.0}
+    if unproductive_pivot_confirmed and persistent_nonviable_confirmed:
+        raise ValueError("Unproductive pivot and persistent nonviability cannot be confirmed together.")
     if not evidence_available or not board_changed:
-        if unproductive_pivot_confirmed:
-            raise ValueError("Unproductive pivot requires changed-board evidence.")
+        if unproductive_pivot_confirmed or persistent_nonviable_confirmed:
+            raise ValueError("Strategic negative signal requires changed-board evidence.")
         return result
     gained, lost = len(set(after) - set(before)), len(set(before) - set(after))
     if persistent_nonviable_confirmed and not after:
