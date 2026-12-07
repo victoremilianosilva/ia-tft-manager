@@ -6,10 +6,14 @@ using namespace tft::reward;
 
 static TemporalAttributionEvidence valid_evidence() {
     TemporalAttributionEvidence evidence{};
-    evidence.engine_instance_id = "engine-1";
-    evidence.episode_id = 7;
-    evidence.player_id = 2;
+    evidence.source_engine_instance_id = "engine-1";
+    evidence.observed_engine_instance_id = "engine-1";
+    evidence.source_episode_id = 7;
+    evidence.observed_episode_id = 7;
+    evidence.source_player_id = 2;
+    evidence.observed_player_id = 2;
     evidence.source_event_id = "engine-1/episode/7/decision/10/player/2/action";
+    evidence.consequence_event_id = "engine-1/episode/7/temporal/44";
     evidence.source_decision_sequence = 10;
     evidence.source_round = 3;
     evidence.observed_decision_sequence = 11;
@@ -69,7 +73,7 @@ int main() {
     assert(decision.reason == TemporalAttributionReason::already_owned_by_other_reward);
 
     evidence = valid_evidence();
-    evidence.engine_instance_id = "";
+    evidence.source_engine_instance_id = "";
     decision = classify_temporal_attribution(evidence);
     assert(decision.status == TemporalAttributionStatus::inconclusive);
     assert(decision.reason == TemporalAttributionReason::invalid_identity);
