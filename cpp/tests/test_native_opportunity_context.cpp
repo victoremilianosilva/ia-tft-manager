@@ -73,6 +73,9 @@ int main() {
         assert(alternative.round == 8);
         assert(alternative.stage == 2);
         assert(!alternative.candidate_id.empty());
+        assert(alternative.source == "native_action_masks+semantic_projection.v1");
+        assert(alternative.action.values[0] !=
+            static_cast<int>(tft::decision::ActionType::PASS));
         const auto type = alternative.action.values[0];
         if (type == static_cast<int>(tft::decision::ActionType::BUY)) {
             found_buy = alternative.action.values[1] == 2;
