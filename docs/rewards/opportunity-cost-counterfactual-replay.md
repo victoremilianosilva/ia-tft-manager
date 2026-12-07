@@ -197,3 +197,20 @@ This is the architectural seam for A1/A2 and the later offline runner. Snapshot
 capture, restore, branch execution and replay remain unimplemented until their
 complete mutable-state and RNG coverage can be demonstrated. No target is
 added to the training loop, and no reward is activated by this change.
+
+## A1 — RNG serialization primitive
+
+Added a generic `mt19937_64`-compatible state codec for offline snapshot
+components. Restore parses into a temporary engine and commits only after the
+entire serialized state is valid, so malformed input cannot partially advance
+or corrupt a live random stream. Regression coverage compares 128 subsequent
+draws after restoration and verifies invalid/trailing input leaves the
+destination stream unchanged.
+
+This is a necessary primitive, not a claim that A1 is complete. The current
+Engine owns additional mutable state in the matchmaking stream, each player's
+shop and unit factory, shared champion-pool availability, player state,
+anti-loop history, item/PvE state, strategic runtimes, temporal ledgers and
+other transition data. Those owners still need explicit snapshot/restore
+contracts and an end-to-end coverage inventory before a full Engine snapshot
+can be published. No training target calls this codec.
