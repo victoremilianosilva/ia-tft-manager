@@ -87,6 +87,8 @@ def main() -> int:
                     raise ValueError(
                         f"Episode {episode} report/manifest identity mismatch: {report_key}."
                     )
+            if report.get("continuation_policy") != manifest.get("continuation_policy"):
+                raise ValueError(f"Episode {episode} continuation policy differs from the manifest.")
 
             metrics = report.get("source_metrics")
             if not isinstance(metrics, dict):
