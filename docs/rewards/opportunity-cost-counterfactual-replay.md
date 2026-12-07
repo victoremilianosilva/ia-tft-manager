@@ -168,3 +168,32 @@ RNG operation or state mutation. This establishes factual availability, not
 alternative value: candidates intentionally contain no invented board,
 upgrade, survival or future-flexibility score. Those values remain unavailable
 until an independently validated causal measurement exists.
+
+## Offline execution boundary (implemented foundation)
+
+The build now exposes an explicit `TFT_BUILD_COUNTERFACTUAL_TOOLS` option,
+defaulting to `OFF`. The opt-in `cpp/counterfactual` subdirectory builds
+`tft_counterfactual_contract` as a separate static library. The normal
+`tft_engine` target does not link this library, and the option does not change
+the PPO runtime or its per-decision work.
+
+The first offline-only contract is `ExperimentManifest`. It records the
+source revision, catalog/configuration fingerprints, seed, declared decision
+horizon, source snapshot fingerprints and episode-level dataset assignments.
+Its validator rejects missing provenance, duplicate source snapshots and an
+episode assigned to multiple dataset splits. The manifest is metadata only:
+it is explicitly not a restorable Engine snapshot and does not claim replay
+capability or statistical approval.
+
+The manifest contract test runs in regular CI. The optional static library is
+built only with:
+
+```sh
+cmake -S cpp -B build/counterfactual -DTFT_BUILD_COUNTERFACTUAL_TOOLS=ON
+cmake --build build/counterfactual --target tft_counterfactual_contract
+```
+
+This is the architectural seam for A1/A2 and the later offline runner. Snapshot
+capture, restore, branch execution and replay remain unimplemented until their
+complete mutable-state and RNG coverage can be demonstrated. No target is
+added to the training loop, and no reward is activated by this change.
