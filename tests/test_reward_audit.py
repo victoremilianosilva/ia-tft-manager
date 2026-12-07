@@ -514,6 +514,25 @@ def test_reward_audit_accepts_pivots_and_nonviable_persistence():
         assert record["player_rewards"][0]["strategic_coherence_reward"]["components"][field] == pytest.approx(expected)
 
 
+def test_reward_audit_rejects_negative_signal_without_actionable_alternative():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    values = _inputs()
+    event = values["action_outcome_events"][0]
+    event.update({
+        "strategic_coherence_evidence_available": True,
+        "strategic_traits_before": ["Bruiser"],
+        "strategic_traits_after": [],
+        "strategic_board_changed": True,
+        "strategic_unproductive_pivot_confirmed": True,
+        "strategic_coherence_unproductive_pivot": -0.006,
+        "strategic_coherence_reward": -0.006,
+    })
+    values["action_rewards"][0] = values["rewards"][0] = -0.006
+    with pytest.raises(RuntimeError, match="lacks an actionable native alternative"):
+        _build(ledger, values)
+
+
 def test_reward_audit_rejects_tampered_strategic_coherence():
     ledger = RewardAuditLedger()
     ledger.reset("engine-test", 2)
