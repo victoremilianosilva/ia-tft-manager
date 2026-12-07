@@ -7,6 +7,7 @@ from reward_signal_calibration import (
     extract_native_outcome_events,
     validate_calibration_manifest,
     analyze_counterfactual_valuation_reports,
+    summarize_native_opportunity_reward_scale,
 )
 
 
@@ -91,7 +92,8 @@ def test_calibration_manifest_rejects_missing_evidence_and_split_overlap():
 
 def test_extracts_native_outcomes_from_reward_audit_identity():
     audit = {
-        "contract_id": "tft.ppo.reward-audit.v1",
+        "contract_id": "tft.ppo.reward-audit.v5",
+        "contract_version": 5,
         "engine_instance_id": "engine",
         "episode_id": 1,
         "player_rewards": [
@@ -287,3 +289,47 @@ def test_counterfactual_valuation_rejects_incomplete_or_misattributed_evidence()
     reports["train"][0]["branches"][1]["horizon_reached"] = False
     with pytest.raises(ValueError, match="Branch incompleta"):
         analyze_counterfactual_valuation_reports(reports_by_split=reports)
+
+
+def test_opportunity_reward_scale_uses_native_audits_without_checkpoint_or_fitting():
+    rows = []
+    for player_id in range(8):
+        rows.append({
+            "player_id": player_id,
+            "opportunity_cost_reward": {
+                "contract_id": "tft.ppo.opportunity-cost-native",
+                "contract_version": 1,
+                "evidence_available": player_id == 0,
+                "total": 0.008 if player_id == 0 else 0.0,
+            },
+            "board_quality_shadow": {"shadow_reward": 0.02},
+            "economic_contextual_reward": {"total": -0.01},
+            "strategic_coherence_reward": {"components": {"total": 0.004}},
+        })
+    audit = {
+        "contract_id": "tft.ppo.reward-audit.v5",
+        "contract_version": 5,
+        "engine_instance_id": "engine-native",
+        "episode_id": 7,
+        "player_rewards": rows,
+    }
+    result = summarize_native_opportunity_reward_scale([audit])
+    assert result["ppo_checkpoint_required"] is False
+    assert result["coefficients_fitted"] is False
+    assert result["coefficients_approved"] is False
+    assert result["reward_activation_decision"] == "not_performed"
+    assert result["evidence_count"] == 1
+    assert result["evidence_coverage"] == 1 / 8
+    assert result["opportunity_reward"]["max_abs"] == pytest.approx(0.008)
+
+
+def test_opportunity_reward_scale_rejects_old_audit_contract():
+    audit = {
+        "contract_id": "tft.ppo.reward-audit.v4",
+        "contract_version": 4,
+        "engine_instance_id": "engine-native",
+        "episode_id": 7,
+        "player_rewards": [{} for _ in range(8)],
+    }
+    with pytest.raises(ValueError, match="contract v5"):
+        summarize_native_opportunity_reward_scale([audit])
