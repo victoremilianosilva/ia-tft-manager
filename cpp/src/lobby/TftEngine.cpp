@@ -360,6 +360,134 @@ struct TFTEngine::Impl {
         };
         ItemActionAudit last_item_action{};
 
+        // Full per-player mutable state at a decision boundary. Catalogs and
+        // shared lobby owners are deliberately captured by the lobby envelope.
+        struct Snapshot {
+            static constexpr std::uint32_t kVersion = 1;
+            std::uint32_t version{kVersion};
+            std::optional<ShopEngine::Snapshot> shop;
+            std::optional<items::ItemEngine::Snapshot> item_engine;
+            items::Set18ComponentPool::Snapshot pve_component_pool;
+            std::array<std::optional<UnitInstance>, kBenchSlots> bench{};
+            std::array<std::optional<UnitInstance>, kBoardSlots> board{};
+            std::array<std::uint32_t, kBoardSlots> board_move_age{};
+            std::uint32_t actions_taken_this_round{0};
+            decision::AntiLoopEngine::Snapshot anti_loop;
+            PlayerInfo info{};
+            PlayerActionMasks action_masks{};
+            std::uint64_t mask_generation{0};
+            MovePreflight move_preflight{};
+            AntiLoopMetrics anti_loop_metrics{};
+            PlayerEconomy economy{};
+            double previous_board_power{0.0};
+            double previous_synergy_score{0.0};
+            double previous_positioning_score{0.0};
+            std::vector<std::string> strategic_coherence_pending_traits;
+            std::uint32_t strategic_coherence_pending_failures{0};
+            std::uint64_t strategic_coherence_episode_id{0};
+            std::int32_t previous_reward_level{1};
+            double last_combat_reward{0.0};
+            double round_reward_total{0.0};
+            double total_reward{0.0};
+            bool placement_reward_given{false};
+            std::uint32_t movement_sequence_length{0};
+            std::uint32_t movement_sequence_round{0};
+            bool movement_sequence_round_initialized{false};
+            ItemActionAudit last_item_action{};
+        };
+
+        [[nodiscard]] Snapshot capture_snapshot() const {
+            Snapshot snapshot;
+            if (shop) snapshot.shop = shop->capture_snapshot();
+            if (item_engine) snapshot.item_engine = item_engine->capture_snapshot();
+            snapshot.pve_component_pool = pve_component_pool.capture_snapshot();
+            snapshot.bench = bench;
+            snapshot.board = board;
+            snapshot.board_move_age = board_move_age;
+            snapshot.actions_taken_this_round = actions_taken_this_round;
+            snapshot.anti_loop = anti_loop.capture_snapshot();
+            snapshot.info = info;
+            snapshot.action_masks = action_masks;
+            snapshot.mask_generation = mask_generation;
+            snapshot.move_preflight = move_preflight;
+            snapshot.anti_loop_metrics = anti_loop_metrics;
+            snapshot.economy = economy;
+            snapshot.previous_board_power = previous_board_power;
+            snapshot.previous_synergy_score = previous_synergy_score;
+            snapshot.previous_positioning_score = previous_positioning_score;
+            snapshot.strategic_coherence_pending_traits = strategic_coherence_pending_traits;
+            snapshot.strategic_coherence_pending_failures = strategic_coherence_pending_failures;
+            snapshot.strategic_coherence_episode_id = strategic_coherence_episode_id;
+            snapshot.previous_reward_level = previous_reward_level;
+            snapshot.last_combat_reward = last_combat_reward;
+            snapshot.round_reward_total = round_reward_total;
+            snapshot.total_reward = total_reward;
+            snapshot.placement_reward_given = placement_reward_given;
+            snapshot.movement_sequence_length = movement_sequence_length;
+            snapshot.movement_sequence_round = movement_sequence_round;
+            snapshot.movement_sequence_round_initialized = movement_sequence_round_initialized;
+            snapshot.last_item_action = last_item_action;
+            return snapshot;
+        }
+
+        [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const noexcept {
+            if (snapshot.version != Snapshot::kVersion ||
+                snapshot.shop.has_value() != static_cast<bool>(shop) ||
+                snapshot.item_engine.has_value() != static_cast<bool>(item_engine) ||
+                !items::Set18ComponentPool::validate_snapshot(snapshot.pve_component_pool) ||
+                !anti_loop.validate_snapshot(snapshot.anti_loop)) return false;
+            if (snapshot.shop && !shop->validate_snapshot(*snapshot.shop)) return false;
+            if (snapshot.item_engine &&
+                !item_engine->validate_snapshot(*snapshot.item_engine)) return false;
+            for (const auto& unit : snapshot.board)
+                if (unit && (!unit->is_valid() || !unit->has_valid_star())) return false;
+            for (const auto& unit : snapshot.bench)
+                if (unit && (!unit->is_valid() || !unit->has_valid_star())) return false;
+            return true;
+        }
+
+        bool restore_snapshot(const Snapshot& snapshot) {
+            if (!validate_snapshot(snapshot)) return false;
+
+            // Prepare all ordinary owning values before mutating the live player.
+            auto candidate_bench = snapshot.bench;
+            auto candidate_board = snapshot.board;
+            auto candidate_pending_traits = snapshot.strategic_coherence_pending_traits;
+            auto candidate_item_action = snapshot.last_item_action;
+            if (snapshot.shop && !shop->restore_snapshot(*snapshot.shop)) return false;
+            if (snapshot.item_engine &&
+                !item_engine->restore_snapshot(*snapshot.item_engine)) return false;
+            if (!pve_component_pool.restore_snapshot(snapshot.pve_component_pool) ||
+                !anti_loop.restore_snapshot(snapshot.anti_loop)) return false;
+
+            bench.swap(candidate_bench);
+            board.swap(candidate_board);
+            board_move_age = snapshot.board_move_age;
+            actions_taken_this_round = snapshot.actions_taken_this_round;
+            info = snapshot.info;
+            action_masks = snapshot.action_masks;
+            mask_generation = snapshot.mask_generation;
+            move_preflight = snapshot.move_preflight;
+            anti_loop_metrics = snapshot.anti_loop_metrics;
+            economy = snapshot.economy;
+            previous_board_power = snapshot.previous_board_power;
+            previous_synergy_score = snapshot.previous_synergy_score;
+            previous_positioning_score = snapshot.previous_positioning_score;
+            strategic_coherence_pending_traits.swap(candidate_pending_traits);
+            strategic_coherence_pending_failures = snapshot.strategic_coherence_pending_failures;
+            strategic_coherence_episode_id = snapshot.strategic_coherence_episode_id;
+            previous_reward_level = snapshot.previous_reward_level;
+            last_combat_reward = snapshot.last_combat_reward;
+            round_reward_total = snapshot.round_reward_total;
+            total_reward = snapshot.total_reward;
+            placement_reward_given = snapshot.placement_reward_given;
+            movement_sequence_length = snapshot.movement_sequence_length;
+            movement_sequence_round = snapshot.movement_sequence_round;
+            movement_sequence_round_initialized = snapshot.movement_sequence_round_initialized;
+            last_item_action = std::move(candidate_item_action);
+            return true;
+        }
+
         PlayerTransition step(
             TFTEngine::Impl& lobby,
             std::size_t player_id,
