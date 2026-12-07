@@ -17,7 +17,9 @@ def _write_dataset(root: Path, *, diverse: bool) -> None:
     episode_id = 1
     for split in split_reports:
         for index in range(6):
-            source_round = 3 + index if diverse else 3
+            # Both fixtures must satisfy the stratified-round contract; the
+            # negative fixture varies only non-temporal state dimensions.
+            source_round = 3 + index
             fingerprint = f"source-{episode_id}"
             assignment = {
                 "split": split,
