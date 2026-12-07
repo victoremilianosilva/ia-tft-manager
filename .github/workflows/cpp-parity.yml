@@ -252,20 +252,6 @@ jobs:
             --output "${artifact_dir}/comparison" \
             --max-regression-percent 10
 
-      - name: Upload final native PPO comparison
-        if: always() && github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
-        with:
-          name: native-ppo-final-benchmark-573-1-589-590
-          path: |
-            artifacts/native-ppo-final-benchmark/573-1/profile.json
-            artifacts/native-ppo-final-benchmark/589/profile.json
-            artifacts/native-ppo-final-benchmark/590/profile.json
-            artifacts/native-ppo-final-benchmark/comparison/summary.json
-            artifacts/native-ppo-final-benchmark/comparison/summary.md
-          if-no-files-found: warn
-          retention-days: 30
-
       - name: Collect deterministic strategic replay artifact
         if: always() && github.event_name != 'push'
         run: |
@@ -273,11 +259,3 @@ jobs:
             cp cpp/build/strategic_integrated_replay.jsonl artifacts/
           fi
 
-      - name: Publish native test reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: cpp-native-engine-report
-          path: artifacts/
-          if-no-files-found: warn
-          retention-days: 30
