@@ -484,7 +484,7 @@ def test_reward_audit_routes_native_strategic_coherence_into_action_reward():
 
 def test_reward_audit_accepts_pivots_and_nonviable_persistence():
     for before, after, unproductive, persistent, field, expected in (
-        (["Bruiser", "Invoker"], ["Bruiser", "Duelist"], False, "justified_pivot", 0.006),
+        (["Bruiser", "Invoker"], ["Bruiser", "Duelist"], False, False, "justified_pivot", 0.006),
         (["Bruiser", "Invoker"], [], True, False, "unproductive_pivot", -0.006),
         (["Bruiser"], [], False, True, "nonviable_persistence", -0.004),
     ):
