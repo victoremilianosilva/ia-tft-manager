@@ -1,5 +1,6 @@
 
 #include "lobby/TftEngine.hpp"
+#include "counterfactual/CounterfactualReplayRunner.hpp"
 #include "lobby/SemanticProjectionV8.hpp"
 #include "combat/CombatEvidence.hpp"
 #include "lobby/ChampionCatalog.hpp"
@@ -131,6 +132,7 @@ int main(int argc, char** argv) {
         const auto lobby_checkpoint = checkpoint_engine.capture_counterfactual_snapshot();
         require(static_cast<bool>(lobby_checkpoint),
                 "Whole-lobby checkpoint capture returned an empty handle.");
+        const auto source_audit = audit_snapshot_on_heap(checkpoint_engine);
 
         std::array<tft::PlayerAction, tft::kPlayersPerLobby> reroll_actions{};
         reroll_actions[0].values = {1, 0, 0, 0, 0, 0};
@@ -210,6 +212,31 @@ int main(int argc, char** argv) {
             require(same_transition(*xp_branch, *replay_xp),
                     "BUY_XP branch was not deterministic after checkpoint restore.");
         }
+
+        // The offline runner executes each branch from the same full-lobby
+        // checkpoint, then applies the same all-PASS continuation to the
+        // declared player-decision horizon. It emits raw deltas only.
+        const std::vector<tft::counterfactual::ReplayBranchAction> replay_actions{
+            {"observed-reroll", reroll_actions[0], true},
+            {"forgone-buy-xp", xp_actions[0], false}
+        };
+        const auto replay_report =
+            tft::counterfactual::CounterfactualReplayRunner{}.run(
+                checkpoint_engine, lobby_checkpoint, *source_audit, 0,
+                replay_actions, 3);
+        require(replay_report.complete && replay_report.branches.size() == 2,
+                "Offline counterfactual continuation did not complete every branch.");
+        require(replay_report.branches[0].source_audit_fingerprint ==
+                    replay_report.branches[1].source_audit_fingerprint &&
+                replay_report.branches[0].horizon_reached &&
+                replay_report.branches[1].horizon_reached,
+                "Counterfactual branches did not share source identity and horizon.");
+        require(!replay_report.evidence_deltas.empty(),
+                "Counterfactual runner did not emit raw attribution evidence.");
+        const auto replay_json = replay_report.to_json();
+        require(replay_json["reward_activation_allowed"] == false &&
+                replay_json["scalar_opportunity_cost"].is_null(),
+                "Offline replay must not activate or invent a scalar PPO reward.");
         require(semantic_only_reset->native_decision_state &&
                 !semantic_only_reset->native_decision_state->audit_snapshot,
                 "PPO reset capture must omit the full audit snapshot when requested.");
