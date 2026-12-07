@@ -132,8 +132,20 @@ def _policy_identity(policy: Any, semantic_state_contract: dict) -> dict[str, An
     ]
     return {
         "architecture_id": "tft.policy.native-semantic-ppo",
-        "architecture_version": 1,
+        "architecture_version": 2,
         "implementation": type(policy).__qualname__,
+        "recurrent_memory": {
+            "cell": "gru-cell-v1",
+            "hidden_size": int(policy.recurrent_hidden_size),
+            "state_scope": "engine-episode-player",
+            "sequence_length": 16,
+            "training": "ordered-chunk-truncated-bptt",
+            "reset_boundaries": [
+                "player_termination",
+                "lobby_auto_reset",
+                "native_identity_change",
+            ],
+        },
         "observation_carrier_dim": int(policy.obs_dim),
         "semantic_encoder_input_dim": int(policy.semantic_encoder[0].in_features),
         "input_dimensions": build_policy_input_dimension_contract(

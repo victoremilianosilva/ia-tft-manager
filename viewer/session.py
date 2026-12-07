@@ -403,6 +403,8 @@ class ViewerSession:
     def __init__(self):
         self.lobby: CppTFTLobbyWrapper | None = None
         self.policy: TFTPolicy | None = None
+        self.recurrent_states = torch.zeros((8, 512), dtype=torch.float32)
+        self.recurrent_identity_by_player: list[tuple | None] = [None] * 8
         self.champion_id_map: dict[str, int] = {}
         self.semantic_state_contract: dict | None = None
         self.obs: np.ndarray | None = None
@@ -580,6 +582,10 @@ class ViewerSession:
         self.policy.eval()
         for parameter in self.policy.parameters():
             parameter.requires_grad_(False)
+        self.recurrent_states = torch.zeros(
+            (8, self.policy.recurrent_hidden_size), dtype=torch.float32
+        )
+        self.recurrent_identity_by_player = [None] * 8
         self._rng.manual_seed(int(seed))
         torch.manual_seed(int(seed))
         self.config = ViewerConfig(path, int(seed), bool(deterministic))
@@ -951,12 +957,26 @@ class ViewerSession:
             "contract_id": self.semantic_state_contract["contract"]["contract_id"],
             "contract_hash": self.semantic_state_contract["sha256"],
         }
+        identity = (
+            snapshot.get("engine_instance_id"),
+            snapshot.get("episode_id"),
+            int(player_id),
+        )
+        memory_reset_reason = None
+        if self.recurrent_identity_by_player[player_id] != identity:
+            self.recurrent_states[player_id].zero_()
+            memory_reset_reason = "engine_or_episode_identity_changed"
+        initial_recurrent_state = self.recurrent_states[player_id:player_id + 1].to(obs.device)
         infer = self.policy.get_action_and_value_with_diagnostics
         with torch.inference_mode():
-            actions, logprob, entropy, value, diagnostics = infer(
+            actions, logprob, entropy, value, diagnostics, next_recurrent_state = infer(
                 obs, masks=tensor_masks, deterministic=self.config.deterministic,
                 semantic_state=semantic_state,
+                recurrent_state=initial_recurrent_state,
+                return_recurrent_state=True,
             )
+        self.recurrent_states[player_id].copy_(next_recurrent_state[0].detach().cpu())
+        self.recurrent_identity_by_player[player_id] = identity
         action = [int(x) for x in actions[0].detach().cpu().tolist()]
         diag = {
             "action_name": ACTION_NAMES.get(action[0], f"UNKNOWN_{action[0]}"),
@@ -970,6 +990,9 @@ class ViewerSession:
             "engine_match_id": snapshot.get("episode_id"),
             "episode_id": snapshot.get("episode_id"),
             "engine_instance_id": snapshot.get("engine_instance_id"),
+            "policy_memory_contract": "tft.ppo.gru-memory.v1",
+            "policy_memory_state_norm": float(next_recurrent_state[0].norm().item()),
+            "policy_memory_reset_reason": memory_reset_reason,
         }
         viewer_players = self.audit_snapshot.get("players", []) if isinstance(self.audit_snapshot, dict) else []
         viewer_only_player_context = next(
@@ -1023,6 +1046,14 @@ class ViewerSession:
                 "policy_semantic_trait_slots": SEMANTIC_TRAIT_SLOTS,
                 "policy_semantic_encoder_input_dim": int(self.policy.semantic_encoder[0].in_features),
                 "policy_action_dims": list(ACTION_DIMS),
+                "policy_memory": {
+                    "contract_id": "tft.ppo.gru-memory.v1",
+                    "version": 1,
+                    "hidden_size": int(self.policy.recurrent_hidden_size),
+                    "state_scope": "engine-episode-player",
+                    "state_norm": float(next_recurrent_state[0].norm().item()),
+                    "reset_reason": memory_reset_reason,
+                },
                 "deterministic": bool(self.config.deterministic),
                 "timestamp": datetime.now(timezone.utc).isoformat(),
                 "player_id": int(player_id),
@@ -1207,6 +1238,8 @@ class ViewerSession:
             player_state = self.public_state.get("players", [])
             player = next((p for p in player_state if int(p.get("player_id", -1)) == player_id), {})
             if not player.get("alive", True):
+                self.recurrent_states[player_id].zero_()
+                self.recurrent_identity_by_player[player_id] = None
                 actions.append([6, 0, 0, 0, 0, 0])
                 diagnostics.append({"action_name": "PASS", "action": [6, 0, 0, 0, 0, 0], "status": "eliminated_seat"})
             elif self.config.deterministic and self._non_improving_movement_streak[player_id] >= 2:

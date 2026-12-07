@@ -763,6 +763,7 @@ class Trainer:
             self.obs_dim,
             self.ACTION_DIM,
             self.device,
+            recurrent_hidden_size=self.policy.recurrent_hidden_size,
         )
 
         # ============================================================
@@ -791,6 +792,14 @@ class Trainer:
             dtype=torch.float32,
             device=self.device
         )
+        recurrent_state = torch.zeros(
+            (self.num_agents, self.policy.recurrent_hidden_size),
+            dtype=torch.float32, device=self.device,
+        )
+        memory_episode_start = torch.zeros(
+            self.num_agents, dtype=torch.bool, device=self.device
+        )
+        memory_identity_by_agent = [None] * self.num_agents
 
         # ============================================================
         # 📈 EPISODE RETURNS
@@ -971,21 +980,42 @@ class Trainer:
                 # ====================================================
 
                 head_entropy_diagnostics = None
+                # The native semantic identity is the final guard against
+                # carrying a player's memory across an Engine/episode switch.
+                if len(ppo_input.identities) != self.num_agents:
+                    raise RuntimeError("Native PPO identities are not aligned with recurrent agents.")
+                for agent_index, identity in enumerate(ppo_input.identities):
+                    identity_key = (
+                        identity.get("engine_instance_id"),
+                        identity.get("episode_id"),
+                        identity.get("player_id"),
+                    )
+                    if memory_identity_by_agent[agent_index] != identity_key:
+                        recurrent_state[agent_index].zero_()
+                        memory_episode_start[agent_index] = True
+                        memory_identity_by_agent[agent_index] = identity_key
+                recurrent_state_before_action = recurrent_state.detach().clone()
                 with torch.no_grad():
                     if step % 10 == 0:
                         (
-                            actions,
-                            logprobs,
-                            _,
-                            values,
-                            head_entropy_diagnostics,
+                            actions, logprobs, _, values,
+                            head_entropy_diagnostics, recurrent_state,
                         ) = self.policy.get_action_and_value_with_entropy_diagnostics(
-                            native_input=ppo_input
+                            native_input=ppo_input,
+                            recurrent_state=recurrent_state,
+                            episode_start=memory_episode_start,
+                            return_recurrent_state=True,
                         )
                     else:
-                        actions, logprobs, _, values = self.policy.get_action(
-                            native_input=ppo_input,
+                        (
+                            actions, logprobs, _, values, _, recurrent_state
+                        ) = self.policy._get_action_and_value_impl(
+                            ppo_input.observations, masks=ppo_input.masks,
+                            semantic_state=ppo_input.semantic_state,
                             compute_entropy=False,
+                            recurrent_state=recurrent_state,
+                            episode_start=memory_episode_start,
+                            return_recurrent_state=True,
                         )
 
                 # Sample entropy diagnostics every ten rollout steps to avoid
@@ -1228,6 +1258,8 @@ class Trainer:
                     semantic_state=semantic_state,
                     native_metadata=native_transition_metadata,
                     semantic_state_finite_validated=True,
+                    recurrent_state=recurrent_state_before_action,
+                    episode_start=memory_episode_start,
                 )
 
                 # ====================================================
@@ -1235,6 +1267,12 @@ class Trainer:
                 # ====================================================
 
                 dones = next_dones
+                reset_memory = torch.as_tensor(
+                    player_dones_np | np.repeat(lobby_done_flags, self.PLAYERS_PER_LOBBY),
+                    dtype=torch.bool, device=self.device,
+                )
+                recurrent_state = recurrent_state.masked_fill(reset_memory.unsqueeze(-1), 0.0)
+                memory_episode_start = reset_memory
 
                 episode_returns += (
                     rewards_np
@@ -1283,8 +1321,23 @@ class Trainer:
             # ========================================================
 
             with torch.no_grad():
+                if len(next_ppo_input.identities) != self.num_agents:
+                    raise RuntimeError("Next native PPO identities are not aligned with recurrent agents.")
+                for agent_index, identity in enumerate(next_ppo_input.identities):
+                    identity_key = (
+                        identity.get("engine_instance_id"),
+                        identity.get("episode_id"),
+                        identity.get("player_id"),
+                    )
+                    if memory_identity_by_agent[agent_index] != identity_key:
+                        recurrent_state[agent_index].zero_()
+                        memory_episode_start[agent_index] = True
+                        memory_identity_by_agent[agent_index] = identity_key
 
-                next_value = self.policy.get_value(native_input=next_ppo_input)
+                next_value = self.policy.get_value(
+                    native_input=next_ppo_input,
+                    recurrent_state=recurrent_state,
+                )
 
             rollout.compute_returns_and_advantages(
                 next_value,

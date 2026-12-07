@@ -15,6 +15,7 @@ class FakeNativeEngine:
 class FakePolicy:
     obs_dim = 1
     action_dims = [9, 5, 9, 28, 28, 28]
+    recurrent_hidden_size = 16
     fusion = [SimpleNamespace(out_features=16)]
     semantic_encoder = [SimpleNamespace(in_features=3304)]
 
@@ -68,6 +69,10 @@ def test_run_manifest_records_native_lineage_and_is_stable(tmp_path, monkeypatch
     assert first["contracts"]["checkpoint_lineage"]["contract"]["contract_id"]
     assert first["contracts"]["training_resume"]["contract"]["contract_id"]
     assert first["policy"]["architecture_id"] == "tft.policy.native-semantic-ppo"
+    assert first["policy"]["architecture_version"] == 2
+    assert first["policy"]["recurrent_memory"]["cell"] == "gru-cell-v1"
+    assert first["policy"]["recurrent_memory"]["hidden_size"] == 16
+    assert first["policy"]["recurrent_memory"]["training"] == "ordered-chunk-truncated-bptt"
     assert first["policy"]["observation_carrier_dim"] == 1
     assert first["policy"]["semantic_encoder_input_dim"] == 3304
     assert first["policy"]["input_dimensions"]["observation_carrier"]["shape"] == ["agent", 1]

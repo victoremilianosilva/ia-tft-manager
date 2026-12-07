@@ -196,6 +196,7 @@ def test_viewer_accepts_only_a_complete_native_checkpoint_lineage():
     }
 
     _validate_viewer_checkpoint_payload(payload, state, catalog, policy.state_dict())
+    assert payload["checkpoint_contract"]["contract"]["policy_architecture"]["hidden_size"] == 32
 
     incomplete = dict(payload)
     incomplete.pop("native_ppo_input_contract")
