@@ -376,15 +376,17 @@ class RewardOutcomeLedger:
         if native_identity and len(contexts) != self._lobby_count:
             raise ValueError("Reward outcome contexts must contain one row per lobby.")
         if native_identity:
-            # Validate completeness on each indexed row. Some native wrappers
-            # expose the packed carrier through __getitem__ without forwarding
-            # every scalar accessor on the outer batch object.
-            for lobby_index in range(self._lobby_count):
-                context_row = contexts[lobby_index]
-                if not isinstance(context_row, Mapping) or not isinstance(
-                    context_row.get("temporal_history_complete"), bool
-                ):
-                    raise ValueError("Native temporal history completeness must be boolean.")
+            # Native carriers own validation of their packed rows. Do not use
+            # __getitem__ here: it is the cold mapping materializer and would
+            # rebuild every lobby's event dictionaries on the PPO hot path.
+            native_validator = getattr(contexts, "validate_for_rollout", None)
+            if callable(native_validator):
+                native_validator()
+            completeness_accessor = getattr(contexts, "temporal_history_complete", None)
+            if callable(completeness_accessor):
+                for lobby_index in range(self._lobby_count):
+                    if not isinstance(completeness_accessor(lobby_index), bool):
+                        raise ValueError("Native temporal history completeness must be boolean.")
         for lobby_index in range(self._lobby_count):
             if native_identity:
                 engine_id = contexts.engine_instance_id(lobby_index)
