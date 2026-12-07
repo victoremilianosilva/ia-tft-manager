@@ -221,7 +221,7 @@ int main(int argc, char** argv) {
             "player=selected_max_legal_alternatives;"
             "observed_policy=seeded_native_legal_behavior_v1;"
             "warmup=three_exploratory_decisions_per_round_then_pass;"
-            "continuation=fixed_all_pass;horizon=" + std::to_string(horizon) +
+            "continuation=fixed_pass_forced_anvil;horizon=" + std::to_string(horizon) +
             ";branches=native_opportunity_enumerator;runner_contract=2";
         const auto configuration_fingerprint = std::to_string(fnv1a(config_identity));
 
@@ -247,7 +247,7 @@ int main(int argc, char** argv) {
             {"base_seed", base_seed},
             {"episodes_per_split", episodes_per_split},
             {"horizon_decisions", horizon},
-            {"continuation_policy", "fixed_all_pass"},
+            {"continuation_policy", "fixed_pass_forced_anvil"},
             {"observed_policy", "seeded_native_legal_behavior_v1"},
             {"warmup_policy", "three_exploratory_decisions_per_round_then_pass"},
             {"reward_activation_allowed", false},
