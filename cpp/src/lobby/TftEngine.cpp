@@ -6663,17 +6663,17 @@ StepResult TFTEngine::step(
             if (strategic_gained_traits > 0) {
                 player_env.strategic_coherence_pending_traits.clear();
                 player_env.strategic_coherence_pending_failures = 0;
+            } else if (player_env.strategic_coherence_pending_failures > 0 &&
+                       player_env.strategic_coherence_pending_traits == strategic_profile_after.active_traits) {
+                ++player_env.strategic_coherence_pending_failures;
             } else if (strategic_lost_traits > 0) {
-                if (player_env.strategic_coherence_pending_traits == strategic_profile_after.active_traits)
-                    ++player_env.strategic_coherence_pending_failures;
-                else {
-                    player_env.strategic_coherence_pending_traits = strategic_profile_after.active_traits;
-                    player_env.strategic_coherence_pending_failures = 1;
-                }
+                player_env.strategic_coherence_pending_traits = strategic_profile_after.active_traits;
+                player_env.strategic_coherence_pending_failures = 1;
             }
         }
         const bool strategic_unproductive_pivot_confirmed = strategic_evidence_available && strategic_board_changed &&
-            strategic_lost_traits > 0 && strategic_gained_traits == 0 && player_env.strategic_coherence_pending_failures >= 2;
+            strategic_gained_traits == 0 && player_env.strategic_coherence_pending_failures >= 2 &&
+            player_env.strategic_coherence_pending_traits == strategic_profile_after.active_traits;
         const auto strategic_coherence = RewardManager::calculate_native_strategic_coherence_reward(
             strategic_profile_before.active_traits, strategic_profile_after.active_traits,
             strategic_evidence_available, strategic_board_changed, strategic_unproductive_pivot_confirmed);
