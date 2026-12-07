@@ -43,15 +43,12 @@ int main(int argc, char** argv) {
     // Snapshot restores both the random stream and the lifetime UUID ledger.
     const auto factory_snapshot = factory.capture_snapshot();
     const auto expected_after_restore = factory.create(0);
-    require(factory.restore_snapshot(factory_snapshot),
-            "Factory failed to restore its versioned snapshot.");
+    assert(factory.restore_snapshot(factory_snapshot));
     const auto actual_after_restore = factory.create(0);
-    require(actual_after_restore.uuid == expected_after_restore.uuid,
-            "Factory restore did not reproduce the next UUID.");
+    assert(actual_after_restore.uuid == expected_after_restore.uuid);
     auto invalid_factory_snapshot = factory_snapshot;
     invalid_factory_snapshot.issued_uuids.insert("");
-    require(!factory.restore_snapshot(invalid_factory_snapshot),
-            "Factory accepted an empty UUID in its issuance ledger.");
+    assert(!factory.restore_snapshot(invalid_factory_snapshot));
 
     // UUID issuance remains unique for the full lifetime of this episode factory.
     std::unordered_set<std::string> issued{first.uuid, second.uuid};
