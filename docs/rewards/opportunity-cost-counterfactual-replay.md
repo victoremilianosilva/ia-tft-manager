@@ -316,3 +316,50 @@ or scalar reward is fitted. C1 remains open until actual multi-episode
 counterfactual datasets exist, independent validation confirms the direction
 and stability of each residual dimension, and statistical review accepts the
 limitations. No reward is activated by this analyzer.
+
+
+## Reproducible native dataset workflow
+
+The opt-in executable \`counterfactual_experiment_runner\` produces actual reports
+from \`TFTEngine\` and \`CounterfactualReplayRunner\`; it does not use synthetic
+fixtures or Viewer logs. Build it with:
+
+\`\`\`bash
+cmake -S cpp -B build-counterfactual -DCMAKE_BUILD_TYPE=Release \\
+  -DBUILD_TESTING=OFF -DTFT_BUILD_COUNTERFACTUAL_TOOLS=ON
+cmake --build build-counterfactual --target counterfactual_experiment_runner --parallel 2
+./build-counterfactual/bin/counterfactual_experiment_runner \\
+  data/units_gerado.json data/itens.json artifacts/opportunity-cost \\
+  20261207 3 3 "$(git rev-parse HEAD)"
+python scripts/analyze_counterfactual_valuation_reports.py \\
+  --input-dir artifacts/opportunity-cost
+\`\`\`
+
+The GitHub Actions workflow \`Native opportunity-cost experiments\` performs
+these steps and uploads \`opportunity-cost-experiments-<run_id>\` as a 30-day
+artifact. It is manually configurable for base seed, episodes per split and
+decision horizon; a push to the issue branch also runs the default configuration.
+The default is three independent episodes in each of train, validation and
+test. The same Engine instance is reused across resets so episode identities
+remain globally unique; seed ranges are disjoint (\`base\`, \`base + 1,000,000\`,
+\`base + 2,000,000\`). Each episode records one native decision boundary for
+player 0, the observed legal PASS/forced-anvil action and all alternatives
+enumerated from that boundary, followed by the declared fixed all-PASS horizon.
+
+Artifact contents:
+- \`train.json\`, \`validation.json\`, \`test.json\`: arrays of complete raw native
+  replay reports, one independent episode per report.
+- \`manifest.json\`: seed-to-episode assignments, code revision, catalog
+  fingerprints, configuration fingerprint and replay horizon.
+- \`valuation_summary.json\`: validated episode-clustered descriptive effects.
+  It explicitly leaves coefficients unfit/unapproved and reward activation off.
+
+Important scope boundary: these are **counterfactual replay data partitions**,
+not three PPO training arms. They do not yet constitute the requested baseline
+vs opportunity-reward vs ablation A/B/C training comparison, and the observed
+action in this first producer is a deterministic legal PASS/forced-anvil
+baseline, not a learned-policy action. The artifacts are suitable for
+validating the native replay/reporting pipeline and collecting initial
+conditional marginal evidence only. They must not be interpreted as approval
+for a coefficient or as evidence of policy-level training improvement.
+
