@@ -1,37 +1,45 @@
 # Temporal consequence attribution — issue #665
 
-## Current native foundation
+## Implemented native evidence transport
 
-The Engine already emits a bounded, episode-scoped temporal event stream. It includes action outcomes, unit/item/resource transitions, combat facts, economy resolution, composition changes, elimination and round boundaries. Events carry Engine/episode identity, global ordering, player ownership and optional references to the source action.
+The Engine emits a bounded, episode-scoped temporal event stream. The rollout sidecar now carries the sticky `temporal_history_complete` flag from the Engine, in addition to event identity, player ownership, ordering, source references and the incremental facts emitted by each step. A truncated native history is never treated as complete.
 
-The stream is retained in the native snapshot and copied incrementally into the rollout sidecar. It is not part of the policy observation and does not itself alter PPO rewards.
+The source `ActionOutcomeEvent` is joined to its matching native `action_outcome` TemporalEvent by `event_id`. The latter is the authoritative source of the original round; the ActionOutcomeEvent itself does not contain a round. This prevents round attribution from being guessed from the consequence event or the current snapshot.
+
+## Original PPO transition transport
+
+`RolloutBuffer` indexes each action event ID to its exact `(step_index, agent_index)` row. The Trainer registers source rows immediately after adding the transition, then processes delayed facts against that locator before PPO optimization.
+
+The temporal ledger is bounded and deduplicates consequence event IDs. It preserves source action evidence across rollout boundaries for audit, but it does not silently move delayed reward to the latest action. If the source transition belonged to a prior update, the PPO update has already optimized it and the event is marked `source_transition_already_optimized`; it cannot be retroactively injected into the current rollout without violating on-policy PPO alignment.
+
+## Persistence and resume semantics
+
+The ledger state, counters and processed event IDs are included in native checkpoints. The resume contract is version 3 and declares the exact boundary: Engine state is not serialized, so pending source actions are persisted for audit and then invalidated on resume. A fresh Engine instance/episode cannot inherit causal references from the old instance. This is intentional loss prevention, not an assumption that a resumed lobby continues the old match.
 
 ## Attribution classification
 
-The first implementation step is a pure native classification contract with three outcomes:
+The classifier returns:
 
-- `attributable`: complete identity/history, successful source action, within the caller-defined horizon, no intervening player action, no competing consequence, no duplicate credit, and no existing reward owner.
-- `shared`: a known intervening player action or competing consequence prevents exclusive attribution.
-- `inconclusive`: identity/history is incomplete, source action failed, horizon expired, credit was already applied, or the consequence belongs to an existing reward component.
+- `attributable`: complete history, matching Engine/episode/player identity, successful source action, valid source and observed sequences, source round joined from the matching `action_outcome` event, within the event-specific horizon, no intervening player action, no duplicate credit and no existing reward owner.
+- `shared`: a known intervening player action prevents exclusive attribution.
+- `inconclusive`: incomplete history, missing/mismatched source, failed action, invalid sequence/round, expired horizon, duplicate event, or an outcome already owned by another reward.
 
-The classifier intentionally accepts no reward magnitude. Causal validity must not be conflated with valuation.
+The Trainer records per-reason shadow diagnostics. It does not mutate the reward tensor from these diagnostics.
 
-## Reward ownership and current limitation
+## Independent consequence valuation and PPO boundary
 
-The currently observable delayed facts include combat damage/deaths, PvP result credit, economy resolution, level transitions, health changes, elimination and composition transitions.
+Current delayed facts are not an independent reward source:
 
-Several of these are already owned by combat, placement or contextual economy rewards. Crediting them again as a temporal component would double-count the same outcome. Other facts, such as a composition identity change, do not by themselves establish benefit or harm.
+- Combat damage, attacks, deaths and health transitions overlap the existing combat reward.
+- Elimination overlaps placement reward.
+- PvP result credit, economy resolution and level transitions overlap the economy reward.
+- A composition identity/version transition is categorical evidence of a change, not a measurement of benefit or harm. It has no validated independent scalar value.
 
-Therefore this foundation does not invent a scalar reward or enable a shadow-only component as a final state. A native consequence may enter the effective PPO reward only after a separate, non-overlapping value definition is supported by Engine evidence and its action linkage passes the attribution contract. Until then its contribution remains neutral.
+Therefore the temporal component remains neutral and is not added to `StepResult.rewards` or PPO returns/advantages. Adding a fabricated scalar, or reusing board/combat/economy values under a second name, would violate the no-double-counting and causal-value requirements. The RewardManager remains the only effective reward owner. A non-overlapping native value definition and a valid on-policy credit window are still required before effective PPO integration can be enabled.
 
-## PPO and rollout requirements for the next implementation step
+## Remaining acceptance gate
 
-1. Keep the source action identity stable across Engine instance, episode, player and player-decision sequence.
-2. Resolve delayed evidence to the originating transition only when the source transition is still available for valid credit assignment.
-3. Treat cross-rollout references explicitly; never silently attach them to the current action. Pending references must either be checkpointed/deduplicated or expire as inconclusive.
-4. Preserve the action/reward/next-state/terminated/truncated alignment. Delayed credit must not leak through invalid transitions or episode resets.
-5. Keep the existing RewardManager as the only owner of effective reward calculation.
-6. Version the reward/checkpoint contract when the effective objective changes.
+The infrastructure now transports, locates, audits, deduplicates and checkpoints temporal evidence safely. Issue #665 is **not complete** until a native consequence with independent value is established and can be delivered to its original transition before that transition is optimized, with positive, negative and neutral tests through the effective PPO reward path. Cross-update retroactive reward is explicitly rejected rather than misaligned.
 
 ## Non-goals
 
@@ -39,4 +47,4 @@ Therefore this foundation does not invent a scalar reward or enable a shadow-onl
 - No combat/placement/economy reward is duplicated.
 - No correlation-only attribution.
 - No fabricated counterfactual state or unobserved outcome.
-- No PPO checkpoint is required to validate the native attribution contract.
+- No full Engine snapshot is inferred from `AuditSnapshot`.
