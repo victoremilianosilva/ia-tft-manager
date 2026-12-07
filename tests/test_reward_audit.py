@@ -508,7 +508,7 @@ def test_reward_audit_rejects_tampered_opportunity_cost_formula():
         "opportunity_cost_margin": 2.0 / 3.0,
         "opportunity_cost_reward": reward + 0.001,
     })
-    with pytest.raises(RuntimeError, match="Opportunity-cost reward diverges"):
+    with pytest.raises(RuntimeError, match="Opportunity-cost evidence inválida"):
         _build(ledger, values)
 
 
