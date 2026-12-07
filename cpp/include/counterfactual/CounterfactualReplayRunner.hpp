@@ -122,7 +122,9 @@ struct CounterfactualReplayReport final {
                 {"board_quality", source_metrics.board_quality},
                 {"owned_copy_equivalent", source_metrics.owned_copy_equivalent},
                 {"copies_toward_next_star", source_metrics.copies_toward_next_star},
-                {"highest_star", source_metrics.highest_star}
+                {"highest_star", source_metrics.highest_star},
+                {"concrete_legal_opportunity_count", source_metrics.concrete_legal_opportunity_count},
+                {"legal_opportunity_count_available", source_metrics.legal_opportunity_count_available}
             }},
             {"complete", complete},
             {"status", status},
@@ -240,6 +242,27 @@ public:
         report.horizon_decisions = horizon_decisions;
         report.source_audit_fingerprint = fingerprint(source, player_id);
         report.source_metrics = metrics(source.players[static_cast<std::size_t>(player_id)]);
+
+        // Capture the baseline opportunity count from the same published native
+        // decision owner as the source audit. Without this baseline, reporting
+        // the branch's final count as a "delta" would silently compare a count
+        // to zero and inflate the residual evidence.
+        auto source_owner = std::make_shared<NativeDecisionState>();
+        source_owner->semantic_projection = engine.get_semantic_projection();
+        source_owner->action_masks = engine.get_action_masks();
+        source_owner->audit_snapshot = std::make_shared<AuditSnapshot>(source);
+        const NativeOpportunityContext source_context(source_owner, player_id);
+        if (source_context.engine_instance_id() != source.engine_instance_id ||
+            source_context.episode_id() != source.episode_id ||
+            source_context.snapshot_sequence() != source.snapshot_sequence ||
+            source_context.player_decision_sequence() !=
+                source.player_decision_sequences[static_cast<std::size_t>(player_id)]) {
+            throw std::invalid_argument("source native opportunity context does not match audit");
+        }
+        report.source_metrics.concrete_legal_opportunity_count =
+            static_cast<std::uint32_t>(
+                strategy::NativeOpportunityEnumerator{}.enumerate(source_context).size());
+        report.source_metrics.legal_opportunity_count_available = true;
 
         for (const auto& branch_action : branch_actions) {
             if (!engine.restore_counterfactual_snapshot(*checkpoint)) {
@@ -561,7 +584,8 @@ private:
             "unvalued_raw_delta_only");
         add("final_legal_opportunity_count", "opportunity_cost_residual",
             observed_metrics[6], alternative_metrics[6],
-            observed.final_metrics.legal_opportunity_count_available &&
+            report.source_metrics.legal_opportunity_count_available &&
+                observed.final_metrics.legal_opportunity_count_available &&
                 alternative.final_metrics.legal_opportunity_count_available,
             "unvalued_raw_delta_only");
         add("hp", "survival_placement_reward", observed_metrics[7],
@@ -582,8 +606,10 @@ private:
             m.board_power - source.board_power,
             static_cast<double>(m.owned_copy_equivalent - source.owned_copy_equivalent),
             static_cast<double>(m.copies_toward_next_star - source.copies_toward_next_star),
-            m.legal_opportunity_count_available
-                ? static_cast<double>(m.concrete_legal_opportunity_count) : 0.0,
+            m.legal_opportunity_count_available && source.legal_opportunity_count_available
+                ? static_cast<double>(m.concrete_legal_opportunity_count) -
+                    static_cast<double>(source.concrete_legal_opportunity_count)
+                : 0.0,
             m.hp - source.hp
         };
     }
