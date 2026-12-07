@@ -286,3 +286,33 @@ A1 remains isolated from PPO: the checkpoint API is an explicit offline capabili
 ### Deliberate boundary
 
 The checkpoint is an owning in-memory object and current branch isolation is sequential on one Engine instance: restore the same checkpoint before each alternative. It is not a portable serialized artifact and does not create parallel Engine clones. This is sufficient for isolated A1 branch execution; a multi-step fixed-continuation runner, horizon/expiry evidence reports, attribution, A/B/C training comparison and statistical calibration belong to later gates and remain pending.
+
+
+## C1 — episode-clustered marginal-effect evidence (instrumentation)
+
+The offline analysis module now exposes
+`analyze_counterfactual_valuation_reports`. It accepts complete native replay
+reports separated into train, validation and test episode sets, validates
+source/branch identity and horizon completion, rejects cross-split episode
+leakage, and summarizes only the residual opportunity dimensions:
+`owned_copy_equivalent`, `copies_toward_next_star` and
+`final_legal_opportunity_count`.
+
+Repeated source decisions and alternatives are first averaged within each
+episode and metric. The summary then reports episode count, comparison count,
+mean episode effect, sample deviation and an approximate 95% descriptive
+interval. This prevents episodes with many decisions from dominating the
+estimate. Economic, board-quality and survival-owned evidence is excluded and
+rejected if marked eligible for opportunity cost.
+
+The legal-opportunity comparison now captures its baseline count from the
+same immutable native decision context as the source audit; the branch metric
+is the final count minus that baseline. It no longer treats an absolute final
+count as a delta from zero.
+
+This is **measurement infrastructure**, not an approved valuation: the replay
+continuation is fixed all-PASS, intervals are descriptive, and no coefficient
+or scalar reward is fitted. C1 remains open until actual multi-episode
+counterfactual datasets exist, independent validation confirms the direction
+and stability of each residual dimension, and statistical review accepts the
+limitations. No reward is activated by this analyzer.
