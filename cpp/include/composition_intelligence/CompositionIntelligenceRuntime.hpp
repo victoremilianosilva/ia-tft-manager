@@ -13,6 +13,72 @@ namespace tft::composition_intelligence {
 // owned by each player; no mutable planner/recorder state is shared.
 class CompositionIntelligencePlayerRuntime {
 public:
+    struct Snapshot {
+        static constexpr std::uint32_t kVersion = 1;
+        std::uint32_t version{kVersion};
+        ActiveCompositionManager::Snapshot active;
+        TransitionManager::Snapshot transitions;
+        CompositionDiagnosticRecorder::Snapshot recorder;
+        std::vector<nlohmann::json> snapshots;
+        PlannerEvidenceSnapshot planner_evidence;
+        UnitPrioritySnapshot unit_priorities;
+        LineupPlan lineup;
+        bool planner_outputs_valid{false};
+        bool diagnostics_enabled{true};
+        bool debug_enabled{false};
+        std::uint64_t match_id{0};
+        std::int32_t player_id{-1};
+        std::uint32_t round{0};
+        std::uint64_t player_sequence{0};
+        std::uint64_t next_stage_sequence{0};
+        std::string last_snapshot_fingerprint;
+        std::vector<nlohmann::json> stage_trace;
+    };
+
+    [[nodiscard]] Snapshot capture_snapshot() const {
+        return Snapshot{Snapshot::kVersion, active.capture_snapshot(),
+            transitions.capture_snapshot(), recorder.capture_snapshot(), snapshots,
+            planner_evidence, unit_priorities, lineup, planner_outputs_valid,
+            diagnostics_enabled_, debug_enabled_, match_id_, player_id_, round_,
+            player_sequence_, next_stage_sequence_, last_snapshot_fingerprint_,
+            stage_trace_};
+    }
+
+    [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const noexcept {
+        return snapshot.version == Snapshot::kVersion &&
+            ActiveCompositionManager::validate_snapshot(snapshot.active) &&
+            TransitionManager::validate_snapshot(snapshot.transitions) &&
+            CompositionDiagnosticRecorder::validate_snapshot(snapshot.recorder) &&
+            snapshot.snapshots.size() <= kMaxDiagnosticSnapshots &&
+            snapshot.player_id >= -1 &&
+            ((!snapshot.last_snapshot_fingerprint.empty()) ||
+             (snapshot.player_sequence == 0 && snapshot.snapshots.empty()));
+    }
+
+    bool restore_snapshot(const Snapshot& snapshot) {
+        if (!validate_snapshot(snapshot)) return false;
+        auto diagnostic_snapshots = snapshot.snapshots;
+        auto stage_trace = snapshot.stage_trace;
+        if (!active.restore_snapshot(snapshot.active) ||
+            !transitions.restore_snapshot(snapshot.transitions) ||
+            !recorder.restore_snapshot(snapshot.recorder)) return false;
+        snapshots.swap(diagnostic_snapshots);
+        planner_evidence = snapshot.planner_evidence;
+        unit_priorities = snapshot.unit_priorities;
+        lineup = snapshot.lineup;
+        planner_outputs_valid = snapshot.planner_outputs_valid;
+        diagnostics_enabled_ = snapshot.diagnostics_enabled;
+        debug_enabled_ = snapshot.debug_enabled;
+        match_id_ = snapshot.match_id;
+        player_id_ = snapshot.player_id;
+        round_ = snapshot.round;
+        player_sequence_ = snapshot.player_sequence;
+        next_stage_sequence_ = snapshot.next_stage_sequence;
+        last_snapshot_fingerprint_ = snapshot.last_snapshot_fingerprint;
+        stage_trace_.swap(stage_trace);
+        return true;
+    }
+
     ActiveCompositionManager active;
     TransitionManager transitions;
     CompositionDiagnosticRecorder recorder;
