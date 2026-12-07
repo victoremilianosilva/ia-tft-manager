@@ -93,6 +93,7 @@ struct CounterfactualReplayReport final {
     std::int32_t player_id{-1};
     std::uint64_t source_player_decision_sequence{0};
     std::uint32_t horizon_decisions{0};
+    std::string continuation_policy{"fixed_pass_forced_anvil"};
     std::uint32_t source_round{0};
     std::uint32_t source_stage{0};
     std::string source_audit_fingerprint;
@@ -112,6 +113,7 @@ struct CounterfactualReplayReport final {
             {"player_id", player_id},
             {"source_player_decision_sequence", source_player_decision_sequence},
             {"horizon_decisions", horizon_decisions},
+            {"continuation_policy", continuation_policy},
             {"source_round", source_round},
             {"source_stage", source_stage},
             {"source_audit_fingerprint", source_audit_fingerprint},
