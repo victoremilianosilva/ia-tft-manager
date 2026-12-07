@@ -128,3 +128,40 @@ does not claim that a one-step projection reproduces future combat, RNG, shop
 draws or later rounds. Full deterministic multi-step counterfactual replay
 remains a separate offline/experimental capability and must not run on the
 normal PPO hot path.
+
+
+## Native factual alternative enumeration (Part A)
+
+`NativeOpportunityEnumerator` consumes `NativeOpportunityContext` and emits
+concrete action tuples only when the exact decision's type mask and conditional
+mask agree with occupied same-snapshot facts:
+
+- BUY: enabled BUY type, enabled shop slot, occupied offer, positive cost and
+  sufficient observed gold. The offer's direct gold cost is retained.
+- REROLL and BUY_XP: emitted only when their native action-type masks are enabled.
+- SELL: enabled SELL type, enabled bench-source mask, occupied bench unit and
+  non-empty unit UUID.
+- MOVE_BENCH: enabled type plus the exact enabled
+  [bench-source, board-target] matrix cell and identified source unit.
+- MOVE_BOARD: enabled type plus the exact enabled
+  [board-source, board-target] matrix cell and identified source unit.
+
+Fallback categorical mask entries are not treated as actions: each conditional
+candidate also requires its source offer/unit facts. PASS is deliberately not
+emitted as a forgone alternative; it is the neutral baseline. Item actions are
+not emitted by this first enumerator because their conditional target/recipe
+contracts require a separate fully typed action payload and must not be guessed.
+
+Each candidate carries engine/episode/player-decision identity, round/stage,
+source contract and a validity boundary equal to the originating player
+decision sequence. It expires as soon as the player advances to another
+decision; no candidate is carried across a reroll, shop refresh, round or
+subsequent action.
+
+Enumeration is on-demand and read-only. It scans fixed-size native masks and
+the already-published semantic projection, allocates only the returned
+candidate list, and performs no catalog lookup, evaluator call, Engine clone,
+RNG operation or state mutation. This establishes factual availability, not
+alternative value: candidates intentionally contain no invented board,
+upgrade, survival or future-flexibility score. Those values remain unavailable
+until an independently validated causal measurement exists.
