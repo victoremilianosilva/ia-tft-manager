@@ -709,6 +709,10 @@ struct NativeDecisionState final {
     // transition facts remain pinned for every published decision boundary.
     std::shared_ptr<const AuditSnapshot> audit_snapshot;
     SemanticProjectionCarrier semantic_projection{};
+    // Fixed-size masks are copied once at publication (about 10 KiB per lobby).
+    // Opportunity consumers read them through a shared immutable owner; they do
+    // not clone the Engine, catalog, pool, or audit history per candidate.
+    std::array<PlayerActionMasks, kPlayersPerLobby> action_masks{};
 };
 
 using NativeDecisionStateOwner = std::shared_ptr<const NativeDecisionState>;
