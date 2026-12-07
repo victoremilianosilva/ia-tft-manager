@@ -93,7 +93,7 @@ public:
             pivot_coordinator_.capture_snapshot(), commitment_};
     }
 
-    [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const noexcept {
+    [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const {
         return snapshot.version == Snapshot::kVersion &&
             pivot_coordinator_.validate_snapshot(snapshot.pivot);
     }
