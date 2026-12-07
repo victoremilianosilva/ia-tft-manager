@@ -14,6 +14,16 @@ namespace tft {
 // Não modifica o catálogo nem controla o estoque.
 class UnitInstanceFactory {
 public:
+    struct Snapshot {
+        static constexpr std::uint32_t kVersion = 1;
+        std::uint32_t version{kVersion};
+        std::mt19937_64 rng{};
+        std::unordered_set<std::string> issued_uuids;
+    };
+
+    [[nodiscard]] Snapshot capture_snapshot() const;
+    [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const noexcept;
+    [[nodiscard]] bool restore_snapshot(const Snapshot& snapshot) noexcept;
     explicit UnitInstanceFactory(
         const ChampionCatalog& catalog,
         std::uint64_t seed = 0
