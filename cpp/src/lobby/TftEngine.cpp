@@ -716,21 +716,24 @@ struct TFTEngine::Impl {
     }
 
     [[nodiscard]] bool validate_temporal_history_snapshot(
-        const TemporalHistorySnapshot& snapshot) const {
+        const TemporalHistorySnapshot& snapshot,
+        const std::string& expected_engine_id,
+        std::uint64_t expected_episode_id,
+        const std::array<std::uint64_t, kPlayersPerLobby>& expected_player_sequences) const {
         if (snapshot.version != TemporalHistorySnapshot::kVersion ||
             snapshot.events.size() > kTemporalHistoryCapacity) return false;
         std::uint64_t previous_sequence = 0;
         std::unordered_set<std::string> event_ids;
         for (const auto& event : snapshot.events) {
-            if (event.engine_instance_id != engine_instance_id ||
-                event.episode_id != episode_id || event.global_sequence == 0 ||
+            if (event.engine_instance_id != expected_engine_id ||
+                event.episode_id != expected_episode_id || event.global_sequence == 0 ||
                 event.global_sequence <= previous_sequence ||
                 event.global_sequence > snapshot.event_sequence ||
                 event.event_id.empty() || !event_ids.insert(event.event_id).second)
                 return false;
             if (event.player_id >= 0 &&
                 static_cast<std::size_t>(event.player_id) < kPlayersPerLobby &&
-                event.player_sequence > player_decision_sequences[
+                event.player_sequence > expected_player_sequences[
                     static_cast<std::size_t>(event.player_id)]) return false;
             previous_sequence = event.global_sequence;
         }
