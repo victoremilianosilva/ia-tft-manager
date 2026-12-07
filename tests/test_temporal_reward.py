@@ -12,6 +12,7 @@ def _source():
         "episode_id": 7,
         "player_id": 2,
         "source_player_decision_sequence": 10,
+        "outcome_player_decision_sequence": 11,
         "handler_applied": True,
         "decision_advanced": True,
     }
@@ -24,6 +25,8 @@ def _source_temporal():
         "engine_instance_id": "engine-1",
         "episode_id": 7,
         "player_id": 2,
+        "source_player_decision_sequence": 10,
+        "observed_player_decision_sequence": 11,
         "round": 3,
     }
 
