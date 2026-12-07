@@ -439,7 +439,7 @@ private:
             }
 
             const auto enabled_types = std::count(mask.type_mask.begin(), mask.type_mask.end(), 1);
-            const auto anvil_type = static_cast<std::size_t>(decision::ActionType::ITEM_SELECT);
+            const auto anvil_type = static_cast<std::size_t>(decision::ActionType::EQUIP_FROM_INVENTORY);
             if (anvil_type >= mask.type_mask.size() || mask.type_mask[anvil_type] != 1 ||
                 enabled_types != 1 || mask.item_target_mask[0] != 1) {
                 throw std::runtime_error(
@@ -453,7 +453,7 @@ private:
             const auto index = static_cast<std::int32_t>(
                 std::distance(mask.item_inventory_mask.begin(), option));
             actions[player].values = {
-                static_cast<std::int32_t>(decision::ActionType::ITEM_SELECT),
+                static_cast<std::int32_t>(decision::ActionType::EQUIP_FROM_INVENTORY),
                 index, 0, 0, 0, 0
             };
         }
