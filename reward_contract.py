@@ -26,7 +26,7 @@ _REWARD_CONTRACT_PAYLOAD = {
                 "contract_id": "tft.ppo.strategic-coherence",
                 "contract_version": 1,
                 "source": "native_deployed_board_catalog_traits",
-                "inputs": ["active_trait_identity_before", "active_trait_identity_after", "causally_matched_board_change"],
+                "inputs": ["active_trait_identity_before", "active_trait_identity_after", "units_and_upgrades", "equipped_items", "shop_and_bench_alternatives", "gold_and_level", "hp_and_stage", "causally_matched_board_change"],
                 "components": ["continuity", "justified_pivot", "confirmed_unproductive_pivot", "confirmed_nonviable_persistence"],
                 "bounds": [-0.01, 0.01],
                 "evaluator_independent": True,
