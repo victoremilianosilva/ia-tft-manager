@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace tft {
 
@@ -106,6 +107,33 @@ public:
             result.continuity + result.justified_pivot +
                 result.unproductive_pivot + result.nonviable_persistence,
             -0.02, 0.02);
+        return result;
+    }
+
+    // Factual strategic coherence from the player's own native board state.
+    // Trait signatures come from deployed units and catalog traits only.
+    static StrategicCoherenceRewardBreakdown calculate_native_strategic_coherence_reward(
+        const std::vector<std::string>& traits_before,
+        const std::vector<std::string>& traits_after,
+        bool evidence_available, bool board_changed,
+        bool unproductive_pivot_confirmed
+    ) noexcept {
+        StrategicCoherenceRewardBreakdown result{};
+        if (!evidence_available || !board_changed) return result;
+        result.evidence_accepted = true;
+        std::size_t gained = 0, lost = 0;
+        for (const auto& trait : traits_after)
+            if (std::find(traits_before.begin(), traits_before.end(), trait) == traits_before.end()) ++gained;
+        for (const auto& trait : traits_before)
+            if (std::find(traits_after.begin(), traits_after.end(), trait) == traits_after.end()) ++lost;
+        if (gained == 0 && lost == 0 && !traits_after.empty()) result.continuity = 0.002;
+        else if (gained > 0 && lost > 0 && traits_after.size() >= traits_before.size()) result.justified_pivot = 0.006;
+        else if (lost > 0 && gained == 0 && unproductive_pivot_confirmed) {
+            if (traits_after.empty()) result.nonviable_persistence = -0.004;
+            else result.unproductive_pivot = -0.006;
+        }
+        result.total = std::clamp(result.continuity + result.justified_pivot +
+            result.unproductive_pivot + result.nonviable_persistence, -0.01, 0.01);
         return result;
     }
 
