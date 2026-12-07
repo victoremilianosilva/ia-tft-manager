@@ -219,7 +219,7 @@ int main(int argc, char** argv) {
         const auto replay_report =
             tft::counterfactual::CounterfactualReplayRunner{}.run_from_native_decision(
                 checkpoint_engine, lobby_checkpoint, *source_audit, 0,
-                reroll_actions[0], 3);
+                reroll_actions, 3);
         require(replay_report.complete && replay_report.branches.size() >= 2,
                 "Offline counterfactual continuation did not complete native alternatives.");
         for (const auto& replay_branch : replay_report.branches) {
