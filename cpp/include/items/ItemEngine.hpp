@@ -143,13 +143,13 @@ public:
                 return definition && definition->unit_equipable;
             });
         };
-        const auto valid_anvils = [this, &valid_inventory](
+        const auto valid_anvils = [this](
             const std::vector<ItemAnvil>& anvils, std::uint64_t next_sequence) {
             std::unordered_set<std::uint64_t> sequences;
             for (const auto& anvil : anvils) {
                 if ((anvil.kind != ItemAnvilKind::COMPONENT &&
                      anvil.kind != ItemAnvilKind::COMPLETED_ITEM) ||
-                    anvil.sequence == 0 || anvil.sequence >= next_sequence ||
+                    anvil.sequence == 0 || anvil.sequence > next_sequence ||
                     !sequences.insert(anvil.sequence).second ||
                     anvil.options.empty() || anvil.options.size() > 9U) return false;
                 std::unordered_set<std::string> seen;
