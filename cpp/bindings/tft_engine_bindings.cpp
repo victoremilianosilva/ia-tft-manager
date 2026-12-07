@@ -1258,6 +1258,7 @@ py::dict action_context_from_step_result(const py::dict& step_result) {
     action_context["decision_sequence"] = step_result["decision_sequence"];
     action_context["player_decision_sequences"] = step_result["player_decision_sequences"];
     action_context["combat_reward_round"] = step_result["combat_reward_round"];
+    action_context["temporal_history_complete"] = step_result["temporal_history_complete"];
     action_context["action_mask_contract_id"] = step_result["action_mask_contract_id"];
     action_context["action_mask_contract_version"] = step_result["action_mask_contract_version"];
     action_context["action_mask_layout"] = step_result["action_mask_layout"];
@@ -1335,6 +1336,7 @@ py::dict step_to_dict(
     }
     result["round"] = step.round;
     result["combat_reward_round"] = step.combat_reward_round;
+    result["temporal_history_complete"] = step.temporal_history_complete;
     result["stage"] = step.stage;
     result["alive_players"] = step.alive_players;
     if (include_inspection_context)
