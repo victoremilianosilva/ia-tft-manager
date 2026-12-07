@@ -126,8 +126,12 @@ public:
             const double value = gross_value - alternative.direct_economy_cost -
                 alternative.interest_cost - alternative.prior_opportunity_cost;
             const double risk_adjusted_value = value * (1.0 - alternative.uncertainty);
-            if (!std::isfinite(gross_value) || !std::isfinite(value) ||
-                !std::isfinite(risk_adjusted_value) || value <= 0.0) continue;
+            // Finite inputs can still overflow while being aggregated. Reject
+            // the whole candidate rather than allowing an infinite gross value
+            // or an overflowed subtraction to influence the selected alternative.
+            if (!std::isfinite(gross_value) || gross_value < 0.0 ||
+                !std::isfinite(value) || !std::isfinite(risk_adjusted_value) ||
+                value <= 0.0) continue;
             if (best == nullptr || risk_adjusted_value > best_risk_adjusted_value) {
                 best = &alternative;
                 best_value = value;
