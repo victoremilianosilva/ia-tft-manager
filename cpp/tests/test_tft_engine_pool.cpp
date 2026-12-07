@@ -216,21 +216,18 @@ int main(int argc, char** argv) {
         // The offline runner executes each branch from the same full-lobby
         // checkpoint, then applies the same all-PASS continuation to the
         // declared player-decision horizon. It emits raw deltas only.
-        const std::vector<tft::counterfactual::ReplayBranchAction> replay_actions{
-            {"observed-reroll", reroll_actions[0], true},
-            {"forgone-buy-xp", xp_actions[0], false}
-        };
         const auto replay_report =
-            tft::counterfactual::CounterfactualReplayRunner{}.run(
+            tft::counterfactual::CounterfactualReplayRunner{}.run_from_native_decision(
                 checkpoint_engine, lobby_checkpoint, *source_audit, 0,
-                replay_actions, 3);
-        require(replay_report.complete && replay_report.branches.size() == 2,
-                "Offline counterfactual continuation did not complete every branch.");
-        require(replay_report.branches[0].source_audit_fingerprint ==
-                    replay_report.branches[1].source_audit_fingerprint &&
-                replay_report.branches[0].horizon_reached &&
-                replay_report.branches[1].horizon_reached,
-                "Counterfactual branches did not share source identity and horizon.");
+                reroll_actions[0], 3);
+        require(replay_report.complete && replay_report.branches.size() >= 2,
+                "Offline counterfactual continuation did not complete native alternatives.");
+        for (const auto& replay_branch : replay_report.branches) {
+            require(replay_branch.source_audit_fingerprint ==
+                        replay_report.source_audit_fingerprint &&
+                    replay_branch.horizon_reached,
+                    "Counterfactual branches did not share source identity and horizon.");
+        }
         require(!replay_report.evidence_deltas.empty(),
                 "Counterfactual runner did not emit raw attribution evidence.");
         const auto replay_json = replay_report.to_json();
