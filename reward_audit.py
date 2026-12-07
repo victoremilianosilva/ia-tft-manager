@@ -35,7 +35,10 @@ def _strategic_coherence_components(traits_before, traits_after, evidence_availa
             raise ValueError("Unproductive pivot requires changed-board evidence.")
         return result
     gained, lost = len(set(after) - set(before)), len(set(before) - set(after))
-    if gained == 0 and lost == 0 and after:
+    if unproductive_pivot_confirmed and gained == 0 and lost == 0:
+        if not after: result["nonviable_persistence"] = -0.004
+        else: result["unproductive_pivot"] = -0.006
+    elif gained == 0 and lost == 0 and after:
         result["continuity"] = 0.002
     elif gained > 0 and lost > 0 and len(after) >= len(before):
         result["justified_pivot"] = 0.006
