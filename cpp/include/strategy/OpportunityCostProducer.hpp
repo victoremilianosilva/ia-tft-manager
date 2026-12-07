@@ -56,6 +56,14 @@ struct OpportunityCostResult {
     double uncertainty{1.0};
     std::string reason{"no_competing_alternative"};
     OpportunitySnapshotIdentity identity;
+    // Explicit decomposition retained for audit; cost remains the unadjusted
+    // net value in value_basis units for backward-compatible Shadow consumers.
+    double gross_value{0.0};
+    double direct_economy_cost{0.0};
+    double interest_cost{0.0};
+    double prior_opportunity_cost{0.0};
+    double net_value{0.0};
+    double risk_adjusted_value{0.0};
 };
 
 // Computes the best *forgone* alternative, not a fixed cost by action family.
@@ -105,7 +113,9 @@ public:
                 !std::isfinite(alternative.uncertainty) ||
                 alternative.uncertainty < 0.0 || alternative.uncertainty >= 1.0 ||
                 !std::isfinite(alternative.direct_economy_cost) ||
+                alternative.direct_economy_cost < 0.0 ||
                 !std::isfinite(alternative.interest_cost) ||
+                alternative.interest_cost < 0.0 ||
                 !std::isfinite(alternative.prior_opportunity_cost) ||
                 alternative.prior_opportunity_cost < 0.0) {
                 continue;
@@ -137,6 +147,13 @@ public:
         out.uncertainty = best->uncertainty;
         out.reason = "best_valid_forgone_alternative";
         out.identity = selected_identity;
+        out.gross_value = best->marginal_strategic_value + best->progression_value +
+            best->unit_value + best->upgrade_value + best->liquidity_value;
+        out.direct_economy_cost = best->direct_economy_cost;
+        out.interest_cost = best->interest_cost;
+        out.prior_opportunity_cost = best->prior_opportunity_cost;
+        out.net_value = best_value;
+        out.risk_adjusted_value = best_risk_adjusted_value;
         return out;
     }
 };
