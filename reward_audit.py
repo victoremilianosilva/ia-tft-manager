@@ -20,6 +20,31 @@ def _board_quality_shadow_reward(
     stage_factor = min(1.20, max(0.90, 0.90 + 0.04 * (stage - 1)))
     cost_factor = 1.0 / (1.0 + action_cost / 20.0)
     return min(0.10, max(-0.10, 0.10 * math.tanh(delta * stage_factor) * cost_factor))
+
+def _strategic_coherence_components(traits_before, traits_after, evidence_available, board_changed, unproductive_pivot_confirmed):
+    if not all(isinstance(value, bool) for value in (evidence_available, board_changed, unproductive_pivot_confirmed)):
+        raise ValueError("Strategic coherence flags must be booleans.")
+    before, after = list(traits_before), list(traits_after)
+    if any(not isinstance(value, str) or not value for value in before + after):
+        raise ValueError("Strategic coherence trait identities must be non-empty strings.")
+    if before != sorted(set(before)) or after != sorted(set(after)):
+        raise ValueError("Strategic coherence traits must be sorted and unique.")
+    result = {"continuity": 0.0, "justified_pivot": 0.0, "unproductive_pivot": 0.0, "nonviable_persistence": 0.0, "total": 0.0}
+    if not evidence_available or not board_changed:
+        if unproductive_pivot_confirmed:
+            raise ValueError("Unproductive pivot requires changed-board evidence.")
+        return result
+    gained, lost = len(set(after) - set(before)), len(set(before) - set(after))
+    if gained == 0 and lost == 0 and after:
+        result["continuity"] = 0.002
+    elif gained > 0 and lost > 0 and len(after) >= len(before):
+        result["justified_pivot"] = 0.006
+    elif lost > 0 and gained == 0 and unproductive_pivot_confirmed:
+        if not after: result["nonviable_persistence"] = -0.004
+        else: result["unproductive_pivot"] = -0.006
+    result["total"] = min(0.01, max(-0.01, sum(result[k] for k in ("continuity", "justified_pivot", "unproductive_pivot", "nonviable_persistence"))))
+    return result
+
 def _economic_reward_components(
     action_type: int,
     interest_before: int,
@@ -388,6 +413,28 @@ class RewardAuditLedger:
 
             economic_reward_record = None
             economic_reward_value = 0.0
+            strategic_contract = action_event.get("strategic_coherence_contract_id")
+            if strategic_contract != "tft.ppo.strategic-coherence" or int(action_event.get("strategic_coherence_contract_version", 0)) != 1:
+                raise RuntimeError(f"Strategic coherence contract inválido para player_id={player_id}.")
+            strategic_components = _strategic_coherence_components(
+                action_event.get("strategic_traits_before", ()), action_event.get("strategic_traits_after", ()),
+                action_event.get("strategic_coherence_evidence_available"), action_event.get("strategic_board_changed"),
+                action_event.get("strategic_unproductive_pivot_confirmed"))
+            strategic_reward_value = float(action_event.get("strategic_coherence_reward", float("nan")))
+            if not math.isfinite(strategic_reward_value) or abs(strategic_reward_value - strategic_components["total"]) > 1e-6:
+                raise RuntimeError(f"Strategic coherence reward diverge das evidências nativas para player_id={player_id}.")
+            for key, field in (("continuity","strategic_coherence_continuity"),("justified_pivot","strategic_coherence_justified_pivot"),("unproductive_pivot","strategic_coherence_unproductive_pivot"),("nonviable_persistence","strategic_coherence_nonviable_persistence")):
+                if abs(float(action_event.get(field, float("nan"))) - strategic_components[key]) > 1e-6:
+                    raise RuntimeError(f"Decomposição de strategic coherence inválida para player_id={player_id}.")
+            strategic_reward_record = {
+                "contract_id": strategic_contract, "contract_version": 1,
+                "source": "native_deployed_board_catalog_traits", "evaluator_independent": True,
+                "ppo_reward_applied": True, "evidence_available": action_event["strategic_coherence_evidence_available"],
+                "traits_before": list(action_event["strategic_traits_before"]), "traits_after": list(action_event["strategic_traits_after"]),
+                "board_changed": action_event["strategic_board_changed"],
+                "unproductive_pivot_confirmed": action_event["strategic_unproductive_pivot_confirmed"],
+                "components": strategic_components, "causal_action_event_id": action_event["event_id"],
+            }
             economic_contract = action_event.get("economic_reward_contract_id", "")
             if economic_contract:
                 if (
@@ -470,7 +517,7 @@ class RewardAuditLedger:
                 raise RuntimeError(
                     f"Action reward sem componente nativo validado para player_id={player_id}."
                 )
-            expected_action_reward = board_quality_value + economic_reward_value
+            expected_action_reward = board_quality_value + economic_reward_value + strategic_reward_value
             if abs(float(action[player_id]) - expected_action_reward) > self._tolerance:
                 raise RuntimeError(
                     f"Action PPO reward diverge da soma dos componentes nativos para player_id={player_id}."
@@ -540,6 +587,7 @@ class RewardAuditLedger:
                 "terminal_placement": placement_event,
                 "board_quality_shadow": board_quality_shadow,
                 "economic_contextual_reward": economic_reward_record,
+                "strategic_coherence_reward": strategic_reward_record,
                 "components": {
                     "action": float(action[player_id]),
                     "combat": combat_value,
