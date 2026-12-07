@@ -13,7 +13,7 @@ public:
     struct Snapshot {
         static constexpr std::uint32_t kVersion = 1;
         std::uint32_t version{kVersion};
-        std::mt19937_64 rng{};
+        std::string rng_state;
         std::array<std::optional<UnitInstance>, kShopSlots> offers{};
         std::array<std::uint64_t, kShopSlots> offer_revisions{};
         bool locked{false};
@@ -21,7 +21,7 @@ public:
     };
 
     [[nodiscard]] Snapshot capture_snapshot() const;
-    [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const noexcept;
+    [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const;
     [[nodiscard]] bool restore_snapshot(const Snapshot& snapshot);
     explicit ShopEngine(UnitPool& pool, UnitInstanceFactory& factory, std::uint64_t seed = 0);
     void roll(std::int32_t level, bool force = false);
