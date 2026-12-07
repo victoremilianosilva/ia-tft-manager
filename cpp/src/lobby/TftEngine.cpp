@@ -6578,13 +6578,15 @@ StepResult TFTEngine::step(
                     traits.push_back(item.grants_trait);
             if (completes_trait(unit.champion_internal_id, traits)) ++profile.actionable_trait_alternatives;
         }
-        for (std::int32_t slot = 0; slot < static_cast<std::int32_t>(kShopSlots); ++slot) {
-            const auto* offer = player.shop->get_unit(slot);
-            if (!offer) continue;
-            const auto* definition = impl_->catalog->find_by_id(offer->champion_internal_id);
-            if (!definition) { profile.valid = false; continue; }
-            if (profile.gold >= definition->cost && completes_trait(offer->champion_internal_id, definition->traits))
-                ++profile.actionable_trait_alternatives;
+        if (player.shop) {
+            for (std::int32_t slot = 0; slot < static_cast<std::int32_t>(kShopSlots); ++slot) {
+                const auto* offer = player.shop->get_unit(slot);
+                if (!offer) continue;
+                const auto* definition = impl_->catalog->find_by_id(offer->champion_internal_id);
+                if (!definition) { profile.valid = false; continue; }
+                if (profile.gold >= definition->cost && completes_trait(offer->champion_internal_id, definition->traits))
+                    ++profile.actionable_trait_alternatives;
+            }
         }
         return profile;
     };
