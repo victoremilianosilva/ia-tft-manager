@@ -1,6 +1,6 @@
 # Opportunity-cost counterfactual replay
 
-Status: A1 native checkpoint capture/restore and deterministic sequential branch isolation are implemented. The multi-step experiment runner, statistical calibration and reward activation remain gated.
+Status: A1 native checkpoint capture/restore, deterministic branch isolation, offline replay, dataset generation and source-state diversity validation are implemented. PPO-policy collection, independent statistical calibration and reward activation remain gated.
 Reward activation remains disabled until every gate below is executable and tested.
 
 ## Why the current audit snapshot is not a replay snapshot
@@ -363,3 +363,24 @@ validating the native replay/reporting pipeline and collecting initial
 conditional marginal evidence only. They must not be interpreted as approval
 for a coefficient or as evidence of policy-level training improvement.
 
+
+
+## Latest dataset-quality correction — rollout sampling
+
+The initial workflow artifact exposed a sampling defect: every report was captured immediately after reset, so changing the seed changed the identity/RNG stream but not the meaningful starting-state profile. That dataset was useful as a pipeline smoke test, not as representative valuation evidence.
+
+The producer now performs a native warmup before sampling each episode:
+- runs up to three deterministic exploratory decision batches per preparation round;
+- chooses only concrete actions emitted by `NativeOpportunityEnumerator` for the exact native state;
+- resolves preparation through legal PASS/forced-anvil actions;
+- varies the target source round deterministically between rounds 3 and 8;
+- selects the player with the largest set of currently legal alternatives;
+- records the sampled player, warmup target/decision count, actual source round/stage and source identity in the manifest.
+
+The observed-action policy is explicitly named `seeded_native_legal_behavior_v1`. It is a reproducible legal exploratory behavior policy, **not PPO inference**. It exists to generate varied native states and validate the replay/measurement path without pretending that an unavailable or unverified checkpoint was used. A PPO-observed dataset still requires a pinned PPO checkpoint and a validated inference adapter with the exact policy/action-mask contract.
+
+The replay horizon default is now eight acting-player decisions. The same fixed all-PASS continuation is still used in every branch after the observed joint action; therefore the result remains conditional on that continuation policy, not on a learned closed-loop policy.
+
+The dataset manifest is version 2. The analyzer now cross-checks report identity against each manifest assignment and computes state profiles from round/stage, economy, level, HP, board/bench occupancy and unit-copy progression. Each split must contain at least two distinct source-state profiles or analysis fails closed. The summary reports per-split state coverage alongside the episode-clustered marginal effects.
+
+The workflow defaults to four episodes per split and an eight-decision horizon. These defaults improve diversity and pipeline coverage, but four episodes per split are still a small exploratory sample—not enough for final coefficient calibration or policy-level claims. Reward activation, coefficient fitting and coefficient approval remain disabled.
