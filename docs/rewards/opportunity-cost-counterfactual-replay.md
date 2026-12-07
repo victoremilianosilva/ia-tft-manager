@@ -214,3 +214,21 @@ anti-loop history, item/PvE state, strategic runtimes, temporal ledgers and
 other transition data. Those owners still need explicit snapshot/restore
 contracts and an end-to-end coverage inventory before a full Engine snapshot
 can be published. No training target calls this codec.
+
+## A1 — component snapshots: shared pool, shop and UUID factory
+
+The native component owners now expose versioned, owning in-memory snapshots:
+
+- `UnitPool::Snapshot`: captures the current count for every champion ID in stable sorted order. Validation requires exact catalog-key coverage, unique IDs and counts within the immutable initial-stock bounds. Restore builds a replacement map before swapping it into the live pool.
+- `ShopEngine::Snapshot`: captures the complete `std::mt19937_64` stream, all five optional offers (including physical unit identity/items), offer revisions, lock state and pending deterministic test fixture. Restore validates the version, offer identities/stars and duplicate UUIDs before replacing state.
+- `UnitInstanceFactory::Snapshot`: captures its RNG stream and full issued-UUID ledger. Restore validates the ledger and prepares its replacement before committing.
+
+Regression tests now restore the three owners together at a branch point, rerun the same shop roll and compare the resulting offer UUIDs. Additional tests reject invalid pool/shop/factory snapshots and verify that factory restore reproduces the next UUID.
+
+These snapshots are component-level in-memory contracts, not yet a serialized complete Engine snapshot. They must be captured/restored as one coordinated lobby boundary: restoring the shop without its shared pool and UUID factory is not a valid branch restore. Cross-owner invariants (every shop/board/bench UUID exists in the factory ledger; stock equals all owned unit instances; no duplicate physical UUID across owners) still need a lobby-level validator.
+
+### Remaining A1 inventory
+
+Still not covered: the full `PlayerEnv` transition state (economy, board/bench, anti-loop, move preflight, masks/generations, reward potentials and pending evidence), matchmaking RNG and previous matchups, player/lobby sequences and temporal history, item engine and PvE component pool, strategic runtimes/executors/commitments, combat-related mutable evidence, and atomic whole-lobby restore. Immutable catalog/config fingerprints also need to be checked by the future envelope before any owner is mutated.
+
+No component snapshot is captured by PPO training. A1 remains open until the full inventory is covered and one lobby-level capture/restore can prove cross-owner invariants.
