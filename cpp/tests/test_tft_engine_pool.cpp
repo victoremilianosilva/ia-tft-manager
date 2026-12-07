@@ -230,6 +230,25 @@ int main(int argc, char** argv) {
         }
         require(!replay_report.evidence_deltas.empty(),
                 "Counterfactual runner did not emit raw attribution evidence.");
+        for (std::size_t i = 0; i < replay_report.evidence_deltas.size(); ++i) {
+            const auto& evidence = replay_report.evidence_deltas[i];
+            require(!evidence.evidence_id.empty(),
+                    "Counterfactual evidence requires a stable identity.");
+            for (std::size_t j = i + 1; j < replay_report.evidence_deltas.size(); ++j) {
+                require(evidence.evidence_id != replay_report.evidence_deltas[j].evidence_id,
+                        "Counterfactual evidence identity was credited more than once.");
+            }
+            if (evidence.owner == "economic_reward" ||
+                evidence.owner == "board_quality_reward" ||
+                evidence.owner == "survival_placement_reward") {
+                require(!evidence.eligible_for_opportunity_cost,
+                        "Existing reward-owned evidence must not be counted as opportunity cost.");
+            }
+            if (evidence.owner == "opportunity_cost_residual") {
+                require(evidence.valuation_status == "unvalued_raw_delta_only",
+                        "Opportunity residual must remain raw until independently calibrated.");
+            }
+        }
         const auto replay_json = replay_report.to_json();
         require(replay_json["reward_activation_allowed"] == false &&
                 replay_json["scalar_opportunity_cost"].is_null(),
