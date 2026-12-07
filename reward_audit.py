@@ -424,6 +424,30 @@ class RewardAuditLedger:
                 action_event.get("strategic_coherence_evidence_available"), action_event.get("strategic_board_changed"),
                 action_event.get("strategic_unproductive_pivot_confirmed"),
                 action_event.get("strategic_nonviable_persistence_confirmed"))
+            strategic_context = {
+                "gold_before": int(action_event.get("strategic_gold_before", -1)),
+                "gold_after": int(action_event.get("strategic_gold_after", -1)),
+                "level_before": int(action_event.get("strategic_level_before", -1)),
+                "level_after": int(action_event.get("strategic_level_after", -1)),
+                "hp_before": float(action_event.get("strategic_hp_before", float("nan"))),
+                "hp_after": float(action_event.get("strategic_hp_after", float("nan"))),
+                "stage": int(action_event.get("strategic_stage", 0)),
+                "equipped_item_count": int(action_event.get("strategic_equipped_item_count", -1)),
+                "upgraded_unit_count": int(action_event.get("strategic_upgraded_unit_count", -1)),
+                "actionable_alternatives_before": int(action_event.get("strategic_actionable_trait_alternatives_before", -1)),
+                "actionable_alternatives_after": int(action_event.get("strategic_actionable_trait_alternatives_after", -1)),
+            }
+            if (strategic_context["gold_before"] < 0 or strategic_context["gold_after"] < 0
+                or strategic_context["level_before"] < 1 or strategic_context["level_after"] < 1
+                or not math.isfinite(strategic_context["hp_before"]) or not math.isfinite(strategic_context["hp_after"])
+                or not 0.0 <= strategic_context["hp_before"] <= 100.0 or not 0.0 <= strategic_context["hp_after"] <= 100.0
+                or strategic_context["stage"] < 1 or strategic_context["equipped_item_count"] < 0
+                or strategic_context["upgraded_unit_count"] < 0 or strategic_context["actionable_alternatives_before"] < 0
+                or strategic_context["actionable_alternatives_after"] < 0):
+                raise RuntimeError(f"Strategic coherence factual context inválido para player_id={player_id}.")
+            if ((action_event["strategic_unproductive_pivot_confirmed"] or action_event["strategic_nonviable_persistence_confirmed"])
+                and strategic_context["actionable_alternatives_after"] <= 0):
+                raise RuntimeError(f"Strategic negative signal lacks an actionable native alternative for player_id={player_id}.")
             strategic_reward_value = float(action_event.get("strategic_coherence_reward", float("nan")))
             if not math.isfinite(strategic_reward_value) or abs(strategic_reward_value - strategic_components["total"]) > 1e-6:
                 raise RuntimeError(f"Strategic coherence reward diverge das evidências nativas para player_id={player_id}.")
@@ -438,6 +462,7 @@ class RewardAuditLedger:
                 "board_changed": action_event["strategic_board_changed"],
                 "unproductive_pivot_confirmed": action_event["strategic_unproductive_pivot_confirmed"],
                 "nonviable_persistence_confirmed": action_event["strategic_nonviable_persistence_confirmed"],
+                **strategic_context,
                 "components": strategic_components, "causal_action_event_id": action_event["event_id"],
             }
             economic_contract = action_event.get("economic_reward_contract_id", "")
