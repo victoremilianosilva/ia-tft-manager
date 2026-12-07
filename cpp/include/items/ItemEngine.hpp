@@ -113,6 +113,87 @@ class ItemEngine {
 public:
     static constexpr std::size_t kMaxItemsPerUnit = 3;
 
+    struct Snapshot {
+        static constexpr std::uint32_t kVersion = 1;
+        std::uint32_t version{kVersion};
+        std::vector<std::string> components;
+        std::vector<std::string> inventory;
+        std::unordered_map<std::string, std::vector<std::string>> equipped;
+        ItemMetrics metrics{};
+        std::vector<ItemAnvil> anvils;
+        std::uint64_t next_anvil_sequence{0};
+        ItemRetirementSnapshot retirement{};
+    };
+
+    [[nodiscard]] Snapshot capture_snapshot() const {
+        return Snapshot{Snapshot::kVersion, components_, inventory_, equipped_,
+                        metrics_, anvils_, next_anvil_sequence_, retirement_};
+    }
+
+    [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const noexcept {
+        if (snapshot.version != Snapshot::kVersion) return false;
+        const auto valid_components = [this](const std::vector<std::string>& values) {
+            return std::all_of(values.begin(), values.end(), [this](const auto& id) {
+                return component_ids_.contains(id);
+            });
+        };
+        const auto valid_inventory = [this](const std::vector<std::string>& values) {
+            return std::all_of(values.begin(), values.end(), [this](const auto& id) {
+                const auto* definition = find(id);
+                return definition && definition->unit_equipable;
+            });
+        };
+        if (!valid_components(snapshot.components) ||
+            !valid_inventory(snapshot.inventory)) return false;
+        for (const auto& [uuid, item_ids] : snapshot.equipped) {
+            if (uuid.empty() || item_ids.size() > kMaxItemsPerUnit ||
+                !valid_inventory(item_ids)) return false;
+        }
+        for (const auto& anvil : snapshot.anvils) {
+            if (anvil.options.empty() || anvil.options.size() > 9U) return false;
+            std::unordered_set<std::string> seen;
+            for (const auto& option : anvil.options) {
+                const bool known = anvil.kind == ItemAnvilKind::COMPONENT
+                    ? component_ids_.contains(option)
+                    : (find(option) && find(option)->unit_equipable);
+                if (!known || !seen.insert(option).second) return false;
+            }
+        }
+        if (snapshot.retirement.retired) {
+            if (!snapshot.components.empty() || !snapshot.inventory.empty() ||
+                !snapshot.equipped.empty() || !snapshot.anvils.empty()) return false;
+            if (!valid_components(snapshot.retirement.components) ||
+                !valid_inventory(snapshot.retirement.inventory)) return false;
+            for (const auto& retired : snapshot.retirement.equipped) {
+                if (retired.unit_uuid.empty() || !find(retired.catalog_id) ||
+                    !find(retired.catalog_id)->unit_equipable) return false;
+            }
+        } else if (!snapshot.retirement.components.empty() ||
+                   !snapshot.retirement.inventory.empty() ||
+                   !snapshot.retirement.equipped.empty() ||
+                   !snapshot.retirement.pending_anvils.empty()) {
+            return false;
+        }
+        return true;
+    }
+
+    bool restore_snapshot(const Snapshot& snapshot) {
+        if (!validate_snapshot(snapshot)) return false;
+        auto components = snapshot.components;
+        auto inventory = snapshot.inventory;
+        auto equipped = snapshot.equipped;
+        auto anvils = snapshot.anvils;
+        auto retirement = snapshot.retirement;
+        components_.swap(components);
+        inventory_.swap(inventory);
+        equipped_.swap(equipped);
+        anvils_.swap(anvils);
+        metrics_ = snapshot.metrics;
+        next_anvil_sequence_ = snapshot.next_anvil_sequence;
+        retirement_ = std::move(retirement);
+        return true;
+    }
+
     explicit ItemEngine(std::vector<ItemDefinition> catalog,
                         std::vector<std::string> component_ids = {})
         : catalog_(std::move(catalog)) {
