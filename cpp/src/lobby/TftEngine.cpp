@@ -947,6 +947,8 @@ struct TFTEngine::Impl {
             snapshot.alive_players > static_cast<std::int32_t>(kPlayersPerLobby))
             return false;
 
+        if (!snapshot.pool || !snapshot.unit_factory) return false;
+
         std::unordered_set<std::string> active_uuids;
         std::unordered_map<std::int32_t, std::int32_t> owned_by_champion;
         const auto register_unit = [&](const std::optional<UnitInstance>& unit) {
@@ -959,8 +961,8 @@ struct TFTEngine::Impl {
         };
         for (std::size_t i = 0; i < kPlayersPerLobby; ++i) {
             if (!player_envs[i].validate_snapshot(snapshot.players[i]) ||
-                !CompositionIntelligencePlayerState::validate_snapshot(snapshot.composition_players[i]) ||
-                !StrategicActionExecutor::validate_snapshot(snapshot.strategic_action_executors[i]) ||
+                !composition_intelligence_players[i].validate_snapshot(snapshot.composition_players[i]) ||
+                !composition_intelligence::StrategicActionExecutor::validate_snapshot(snapshot.strategic_action_executors[i]) ||
                 snapshot.strategic_runtimes[i].has_value() != static_cast<bool>(strategic_runtimes[i]))
                 return false;
             if (snapshot.strategic_runtimes[i] &&
