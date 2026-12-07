@@ -668,6 +668,145 @@ struct TFTEngine::Impl {
     std::array<std::uint32_t, kPlayersPerLobby> round_actions{};
     std::array<bool, kPlayersPerLobby> round_finished{};
 
+    struct MatchmakingSnapshot {
+        static constexpr std::uint32_t kVersion = 1;
+        std::uint32_t version{kVersion};
+        std::mt19937_64 rng{};
+        std::set<std::uint64_t> previous_matchups;
+    };
+
+    [[nodiscard]] MatchmakingSnapshot capture_matchmaking_snapshot() const {
+        return MatchmakingSnapshot{MatchmakingSnapshot::kVersion,
+                                   matchmaking_rng, previous_matchups};
+    }
+
+    [[nodiscard]] static bool validate_matchmaking_snapshot(
+        const MatchmakingSnapshot& snapshot) noexcept {
+        return snapshot.version == MatchmakingSnapshot::kVersion;
+    }
+
+    bool restore_matchmaking_snapshot(const MatchmakingSnapshot& snapshot) {
+        if (!validate_matchmaking_snapshot(snapshot)) return false;
+        auto candidate_matchups = snapshot.previous_matchups;
+        matchmaking_rng = snapshot.rng;
+        previous_matchups.swap(candidate_matchups);
+        return true;
+    }
+
+    struct TemporalHistorySnapshot {
+        static constexpr std::uint32_t kVersion = 1;
+        std::uint32_t version{kVersion};
+        std::uint64_t event_sequence{0};
+        bool truncated{false};
+        std::vector<TemporalEvent> events;
+        std::array<std::string, kPlayersPerLobby> latest_board_event_ids{};
+        std::array<std::string, kPlayersPerLobby> latest_economic_event_ids{};
+        std::array<std::uint64_t, kPlayersPerLobby> latest_board_sequences{};
+        std::array<std::uint64_t, kPlayersPerLobby> latest_economic_sequences{};
+        std::array<std::uint32_t, kPlayersPerLobby> latest_board_rounds{};
+        std::array<std::uint32_t, kPlayersPerLobby> latest_economic_rounds{};
+    };
+
+    [[nodiscard]] TemporalHistorySnapshot capture_temporal_history_snapshot() const {
+        return TemporalHistorySnapshot{TemporalHistorySnapshot::kVersion,
+            temporal_event_sequence, temporal_history_truncated, temporal_history,
+            latest_board_action_event_ids, latest_economic_action_event_ids,
+            latest_board_action_sequences, latest_economic_action_sequences,
+            latest_board_action_rounds, latest_economic_action_rounds};
+    }
+
+    [[nodiscard]] bool validate_temporal_history_snapshot(
+        const TemporalHistorySnapshot& snapshot) const noexcept {
+        if (snapshot.version != TemporalHistorySnapshot::kVersion ||
+            snapshot.events.size() > kTemporalHistoryCapacity) return false;
+        std::uint64_t previous_sequence = 0;
+        std::unordered_set<std::string> event_ids;
+        for (const auto& event : snapshot.events) {
+            if (event.engine_instance_id != engine_instance_id ||
+                event.episode_id != episode_id || event.global_sequence == 0 ||
+                event.global_sequence <= previous_sequence ||
+                event.global_sequence > snapshot.event_sequence ||
+                event.event_id.empty() || !event_ids.insert(event.event_id).second)
+                return false;
+            if (event.player_id >= 0 &&
+                static_cast<std::size_t>(event.player_id) < kPlayersPerLobby &&
+                event.player_sequence > player_decision_sequences[
+                    static_cast<std::size_t>(event.player_id)]) return false;
+            previous_sequence = event.global_sequence;
+        }
+        return true;
+    }
+
+    bool restore_temporal_history_snapshot(const TemporalHistorySnapshot& snapshot) {
+        if (!validate_temporal_history_snapshot(snapshot)) return false;
+        auto candidate_events = snapshot.events;
+        temporal_history.swap(candidate_events);
+        temporal_event_sequence = snapshot.event_sequence;
+        temporal_history_truncated = snapshot.truncated;
+        latest_board_action_event_ids = snapshot.latest_board_event_ids;
+        latest_economic_action_event_ids = snapshot.latest_economic_event_ids;
+        latest_board_action_sequences = snapshot.latest_board_sequences;
+        latest_economic_action_sequences = snapshot.latest_economic_sequences;
+        latest_board_action_rounds = snapshot.latest_board_rounds;
+        latest_economic_action_rounds = snapshot.latest_economic_rounds;
+        return true;
+    }
+
+    struct CombatEvidenceSnapshot {
+        static constexpr std::uint32_t kVersion = 1;
+        std::uint32_t version{kVersion};
+        std::uint64_t combat_sequence{0};
+        std::vector<AuditCombatDamageEvent> damage;
+        bool damage_truncated{false};
+        std::vector<AuditCombatAttackEvent> attacks;
+        bool attacks_truncated{false};
+        std::vector<AuditCombatDeathEvent> deaths;
+        bool deaths_truncated{false};
+        std::vector<AuditEconomyResolutionEvent> economy_resolutions;
+        std::vector<AuditPvpResultCreditEvent> pvp_credits;
+    };
+
+    [[nodiscard]] CombatEvidenceSnapshot capture_combat_evidence_snapshot() const {
+        return CombatEvidenceSnapshot{CombatEvidenceSnapshot::kVersion, combat_sequence,
+            last_combat_damage_events, combat_damage_events_truncated,
+            last_combat_attack_events, combat_attack_events_truncated,
+            last_combat_death_events, combat_death_events_truncated,
+            last_economy_resolution_events, last_pvp_result_credit_events};
+    }
+
+    [[nodiscard]] static bool validate_combat_evidence_snapshot(
+        const CombatEvidenceSnapshot& snapshot) noexcept {
+        if (snapshot.version != CombatEvidenceSnapshot::kVersion) return false;
+        for (const auto& event : snapshot.damage)
+            if (event.combat_sequence > snapshot.combat_sequence) return false;
+        for (const auto& event : snapshot.attacks)
+            if (event.combat_sequence > snapshot.combat_sequence) return false;
+        for (const auto& event : snapshot.deaths)
+            if (event.combat_sequence > snapshot.combat_sequence) return false;
+        for (const auto& event : snapshot.pvp_credits)
+            if (event.combat_sequence > snapshot.combat_sequence) return false;
+        return true;
+    }
+
+    bool restore_combat_evidence_snapshot(const CombatEvidenceSnapshot& snapshot) {
+        if (!validate_combat_evidence_snapshot(snapshot)) return false;
+        auto damage = snapshot.damage;
+        auto attacks = snapshot.attacks;
+        auto deaths = snapshot.deaths;
+        auto economy = snapshot.economy_resolutions;
+        auto credits = snapshot.pvp_credits;
+        last_combat_damage_events.swap(damage);
+        last_combat_attack_events.swap(attacks);
+        last_combat_death_events.swap(deaths);
+        last_economy_resolution_events.swap(economy);
+        last_pvp_result_credit_events.swap(credits);
+        combat_sequence = snapshot.combat_sequence;
+        combat_damage_events_truncated = snapshot.damage_truncated;
+        combat_attack_events_truncated = snapshot.attacks_truncated;
+        combat_death_events_truncated = snapshot.deaths_truncated;
+        return true;
+    }
+
     std::unordered_map<std::string, std::vector<int>> trait_milestones;
     // Same insertion order as UnitManager.get_all_champions() -> traits.
     std::vector<std::string> observation_trait_names;
