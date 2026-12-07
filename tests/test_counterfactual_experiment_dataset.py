@@ -43,6 +43,7 @@ def _write_dataset(root: Path, *, diverse: bool) -> None:
                 "player_id": 0,
                 "source_player_decision_sequence": episode_id,
                 "horizon_decisions": 8,
+                "continuation_policy": "fixed_pass_forced_anvil",
                 "source_round": source_round,
                 "source_stage": 1,
                 "source_audit_fingerprint": fingerprint,
@@ -88,7 +89,7 @@ def _write_dataset(root: Path, *, diverse: bool) -> None:
         "configuration_fingerprint": "config",
         "horizon_decisions": 8,
         "observed_policy": "seeded_native_legal_behavior_v1",
-        "continuation_policy": "fixed_all_pass",
+        "continuation_policy": "fixed_pass_forced_anvil",
         "episode_assignments": assignments,
     }
     (root / "manifest.json").write_text(
