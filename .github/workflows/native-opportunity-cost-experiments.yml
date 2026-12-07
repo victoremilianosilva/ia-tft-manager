@@ -84,10 +84,3 @@ jobs:
           python scripts/analyze_counterfactual_valuation_reports.py \
             --input-dir artifacts/opportunity-cost
 
-      - name: Upload native replay dataset
-        uses: actions/upload-artifact@v4
-        with:
-          name: opportunity-cost-experiments-${{ github.run_id }}
-          path: artifacts/opportunity-cost/
-          if-no-files-found: error
-          retention-days: 30
