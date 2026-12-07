@@ -717,6 +717,51 @@ std::uint32_t AntiLoopEngine::get_state_visits(
     return visit.visits;
 }
 
+AntiLoopEngine::Snapshot AntiLoopEngine::capture_snapshot() const {
+    Snapshot snapshot;
+    snapshot.config = config_;
+    snapshot.history = history_;
+    return snapshot;
+}
+
+bool AntiLoopEngine::validate_snapshot(const Snapshot& snapshot) const noexcept {
+    if (snapshot.version != Snapshot::kVersion ||
+        snapshot.config.history_size == 0 ||
+        snapshot.config.blocked_move_size == 0 ||
+        snapshot.config.loop_threshold == 0 ||
+        snapshot.history.position_history.size() > snapshot.config.history_size ||
+        snapshot.history.move_history.size() > snapshot.config.history_size ||
+        snapshot.history.blocked_moves.size() > snapshot.config.blocked_move_size ||
+        snapshot.history.state_visit_index.size() != snapshot.history.state_visits.size()) {
+        return false;
+    }
+    for (const auto& [signature, index] : snapshot.history.state_visit_index) {
+        if (index >= snapshot.history.state_visits.size() ||
+            !(snapshot.history.state_visits[index].signature == signature)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool AntiLoopEngine::restore_snapshot(const Snapshot& snapshot) {
+    if (!validate_snapshot(snapshot)) return false;
+
+    // Rebuild the lookup index from authoritative ordered visit records.
+    auto candidate_history = snapshot.history;
+    candidate_history.state_visit_index.clear();
+    candidate_history.state_visit_index.reserve(candidate_history.state_visits.size());
+    for (std::size_t index = 0; index < candidate_history.state_visits.size(); ++index) {
+        const auto [_, inserted] = candidate_history.state_visit_index.emplace(
+            candidate_history.state_visits[index].signature, index);
+        if (!inserted) return false;
+    }
+
+    config_ = snapshot.config;
+    history_ = std::move(candidate_history);
+    return true;
+}
+
 AntiLoopStateSummary AntiLoopEngine::get_state() const {
     return AntiLoopStateSummary{
         history_.position_history.size(),
