@@ -126,7 +126,10 @@ public:
             if (std::find(traits_before.begin(), traits_before.end(), trait) == traits_before.end()) ++gained;
         for (const auto& trait : traits_before)
             if (std::find(traits_after.begin(), traits_after.end(), trait) == traits_after.end()) ++lost;
-        if (gained == 0 && lost == 0 && !traits_after.empty()) result.continuity = 0.002;
+        if (unproductive_pivot_confirmed && gained == 0 && lost == 0) {
+            if (traits_after.empty()) result.nonviable_persistence = -0.004;
+            else result.unproductive_pivot = -0.006;
+        } else if (gained == 0 && lost == 0 && !traits_after.empty()) result.continuity = 0.002;
         else if (gained > 0 && lost > 0 && traits_after.size() >= traits_before.size()) result.justified_pivot = 0.006;
         else if (lost > 0 && gained == 0 && unproductive_pivot_confirmed) {
             if (traits_after.empty()) result.nonviable_persistence = -0.004;
