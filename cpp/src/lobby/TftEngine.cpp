@@ -6500,7 +6500,7 @@ StepResult TFTEngine::step(
     const auto capture_native_strategic_profile = [&](std::size_t player_id) {
         NativeStrategicProfile profile{};
         if (player_id >= kPlayersPerLobby || !impl_->catalog) return profile;
-        std::unordered_map<std::string, std::size_t> trait_counts;
+        std::vector<strategy::ChampionTraitEntry> trait_entries;
         std::vector<std::string> board_units;
         const auto& player = impl_->player_envs[player_id];
         profile.valid = true;
@@ -6509,14 +6509,29 @@ StepResult TFTEngine::step(
             ++profile.board_count;
             const auto* definition = impl_->catalog->find_by_id(slot->champion_internal_id);
             if (!definition) { profile.valid = false; continue; }
-            board_units.push_back(std::to_string(slot->champion_internal_id) + ":" +
-                std::to_string(slot->star) + ":" + slot->uuid);
-            for (const auto& trait : definition->traits) if (!trait.empty()) ++trait_counts[trait];
+            std::string unit_identity = std::to_string(slot->champion_internal_id) + ":" +
+                std::to_string(slot->star) + ":" + slot->uuid;
+            auto traits = definition->traits;
+            for (const auto& item : slot->items) {
+                if (!item.grants_trait.empty() &&
+                    std::find(traits.begin(), traits.end(), item.grants_trait) == traits.end())
+                    traits.push_back(item.grants_trait);
+                unit_identity += ":" + item.api_name + ":" + item.grants_trait;
+            }
+            board_units.push_back(std::move(unit_identity));
+            trait_entries.emplace_back(slot->champion_internal_id, std::move(traits));
         }
         std::sort(board_units.begin(), board_units.end());
         for (const auto& unit : board_units) profile.board_fingerprint += unit + "|";
-        for (const auto& entry : trait_counts)
-            if (entry.second >= 2) profile.active_traits.push_back(entry.first);
+        // Match the Engine's canonical unique-champion semantics and actual trait milestones.
+        const auto trait_counts = strategy::count_unique_champion_traits(trait_entries);
+        for (const auto& entry : trait_counts) {
+            const auto milestones = impl_->trait_milestones.find(entry.first);
+            if (milestones == impl_->trait_milestones.end()) { profile.valid = false; continue; }
+            if (std::any_of(milestones->second.begin(), milestones->second.end(),
+                [&](int milestone) { return entry.second >= milestone; }))
+                profile.active_traits.push_back(entry.first);
+        }
         std::sort(profile.active_traits.begin(), profile.active_traits.end());
         return profile;
     };
