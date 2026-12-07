@@ -1732,6 +1732,7 @@ public:
     std::uint64_t episode_id(std::size_t i) const { return at(i).episode_id; }
     std::uint32_t round(std::size_t i) const { return at(i).round; }
     std::uint32_t combat_reward_round(std::size_t i) const { return at(i).combat_reward_round; }
+    bool temporal_history_complete(std::size_t i) const { return at(i).temporal_history_complete; }
     void validate_for_rollout() const {
         if (lobbies_.empty()) throw std::runtime_error("Native rollout event carrier cannot be empty.");
         std::size_t expected_trace_offset = 0;
@@ -3351,9 +3352,7 @@ PYBIND11_MODULE(tft_engine, module) {
         .def("episode_id", &NativeRolloutActionContextBatch::episode_id, py::arg("lobby_index"))
         .def("round", &NativeRolloutActionContextBatch::round, py::arg("lobby_index"))
         .def("combat_reward_round", &NativeRolloutActionContextBatch::combat_reward_round, py::arg("lobby_index"))
-        .def("temporal_history_complete", [](const NativeRolloutActionContextBatch& batch, std::size_t index) {
-            return batch.to_dict(index)["temporal_history_complete"].cast<bool>();
-        }, py::arg("lobby_index"))
+        .def("temporal_history_complete", &NativeRolloutActionContextBatch::temporal_history_complete, py::arg("lobby_index"))
         .def("__getitem__", &NativeRolloutActionContextBatch::to_dict, py::arg("lobby_index"));
 
     py::class_<NativeSemanticIdentityRows, std::shared_ptr<NativeSemanticIdentityRows>>(module, "NativeSemanticIdentityRows")
