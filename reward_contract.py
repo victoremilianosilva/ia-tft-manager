@@ -7,20 +7,32 @@ import json
 import numpy as np
 from collections.abc import Mapping, Sequence
 
-REWARD_CONTRACT_ID = "tft.ppo.outcome-reward.v4"
-REWARD_CONTRACT_VERSION = 4
+REWARD_CONTRACT_ID = "tft.ppo.outcome-reward.v5"
+REWARD_CONTRACT_VERSION = 5
 
 _REWARD_CONTRACT_PAYLOAD = {
     "contract_id": REWARD_CONTRACT_ID,
     "version": REWARD_CONTRACT_VERSION,
     "action_reward": {
-        "mode": "native_board_quality_plus_contextual_economy_plus_strategic_coherence",
+        "mode": "native_board_quality_plus_contextual_economy_plus_strategic_coherence_plus_opportunity_cost",
         "owner": "RewardManager",
         "components": {
             "board_quality": {
                 "source": "native_board_evaluation_without_strategy_context",
                 "formula": "0.10*tanh((score_after-score_before)*stage_factor)/(1+action_cost/20)",
                 "bounds": [-0.10, 0.10],
+            },
+            "opportunity_cost": {
+                "contract_id": "tft.ppo.opportunity-cost-native",
+                "contract_version": 1,
+                "source": "same_snapshot_legal_shop_offers_and_physical_copy_progress",
+                "formula": "0.01*tanh(2*(selected_copy_progress-best_forgone_copy_progress))",
+                "candidate_scope": "successful BUY only; selected legal shop offer versus best other legal BUY offer",
+                "copy_progress": "1/3 for first copy; 1/(3-owned_1star_copies) for 1-star progression; 1/(3*(3-owned_1star_copies)) when progressing toward another 2-star",
+                "bounds": [-0.01, 0.01],
+                "neutral_when": ["no competing legal BUY", "no measurable copy progression", "failed purchase", "invalid native evidence"],
+                "no_double_counting": ["direct gold/interest belongs to economy", "realized board quality belongs to board reward", "reroll shop opportunity remains owned by economy"],
+                "evaluator_independent": True,
             },
             "strategic_coherence": {
                 "contract_id": "tft.ppo.strategic-coherence",
@@ -53,7 +65,7 @@ _REWARD_CONTRACT_PAYLOAD = {
                 "evaluator_independent": True,
             },
         },
-        "bounds": [-0.15, 0.15],
+        "bounds": [-0.17, 0.17],
         "credit": "same_action_transition",
     },
     "combat_reward": {
