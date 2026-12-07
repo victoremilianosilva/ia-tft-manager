@@ -122,6 +122,8 @@ class RolloutBuffer:
         # Native transitions retain one lobby-level sidecar with pinned C++
         # owners; no per-player snapshot dictionaries or deepcopy are created.
         self._native_metadata_records = [None for _ in range(self.num_steps)]
+        # Source action event IDs map to the exact PPO row that produced them.
+        self._temporal_source_indices = {}
 
         # ============================================================
         # DADOS PRINCIPAIS
@@ -619,6 +621,24 @@ class RolloutBuffer:
         # ============================================================
 
         self.ptr += 1
+
+    def register_temporal_source(self, step_index, env_index, event_id):
+        """Bind a native action event to its original [rollout step, agent] row."""
+        if not 0 <= step_index < self.ptr:
+            raise IndexError("temporal source step is outside the populated rollout")
+        if not 0 <= env_index < self.num_envs:
+            raise IndexError("temporal source agent is outside the rollout")
+        if not isinstance(event_id, str) or not event_id.strip():
+            raise ValueError("temporal source event_id must be a non-empty string")
+        locator = (int(step_index), int(env_index))
+        previous = self._temporal_source_indices.get(event_id)
+        if previous is not None and previous != locator:
+            raise ValueError("native temporal source event is already bound to another PPO transition")
+        self._temporal_source_indices[event_id] = locator
+
+    def resolve_temporal_source(self, event_id):
+        """Return the original PPO row for a source event, or None if not retained."""
+        return self._temporal_source_indices.get(event_id)
 
     def get_transition_metadata(self, step_index, env_index):
         """Recover audit provenance without expanding native lobby rows per player."""
@@ -1161,6 +1181,7 @@ class RolloutBuffer:
 
         for index in range(self.ptr):
             self._native_metadata_records[index] = None
+        self._temporal_source_indices.clear()
         self.ptr = 0
 
         # ------------------------------------------------------------
