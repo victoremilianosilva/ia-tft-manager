@@ -672,24 +672,26 @@ struct TFTEngine::Impl {
     struct MatchmakingSnapshot {
         static constexpr std::uint32_t kVersion = 1;
         std::uint32_t version{kVersion};
-        std::mt19937_64 rng{};
+        std::string rng_state;
         std::set<std::uint64_t> previous_matchups;
     };
 
     [[nodiscard]] MatchmakingSnapshot capture_matchmaking_snapshot() const {
         return MatchmakingSnapshot{MatchmakingSnapshot::kVersion,
-                                   matchmaking_rng, previous_matchups};
+            counterfactual::capture_random_engine_state(matchmaking_rng), previous_matchups};
     }
 
     [[nodiscard]] static bool validate_matchmaking_snapshot(
-        const MatchmakingSnapshot& snapshot) noexcept {
-        return snapshot.version == MatchmakingSnapshot::kVersion;
+        const MatchmakingSnapshot& snapshot) {
+        if (snapshot.version != MatchmakingSnapshot::kVersion) return false;
+        std::mt19937_64 candidate_rng;
+        return counterfactual::restore_random_engine_state(candidate_rng, snapshot.rng_state);
     }
 
     bool restore_matchmaking_snapshot(const MatchmakingSnapshot& snapshot) {
         if (!validate_matchmaking_snapshot(snapshot)) return false;
         auto candidate_matchups = snapshot.previous_matchups;
-        matchmaking_rng = snapshot.rng;
+        if (!counterfactual::restore_random_engine_state(matchmaking_rng, snapshot.rng_state)) return false;
         previous_matchups.swap(candidate_matchups);
         return true;
     }
