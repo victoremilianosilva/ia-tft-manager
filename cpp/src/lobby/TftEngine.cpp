@@ -6803,7 +6803,8 @@ TFTEngine::~TFTEngine() = default;
 
 std::shared_ptr<const TFTEngine::CounterfactualSnapshot>
 TFTEngine::capture_counterfactual_snapshot() const {
-    if (!impl_) return {};
+    if (!impl_ || !impl_->pool || !impl_->unit_factory ||
+        impl_->decision_sequence == 0) return {};
     auto snapshot = std::make_shared<CounterfactualSnapshot>();
     snapshot->state = std::make_shared<const Impl::Snapshot>(impl_->capture_snapshot());
     return snapshot;
