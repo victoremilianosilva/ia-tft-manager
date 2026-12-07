@@ -11,8 +11,8 @@ from reward_contract import (
 
 def test_reward_checkpoint_contract_is_stable_and_versioned():
     contract = build_reward_checkpoint_contract()
-    assert contract["contract_id"] == "tft.ppo.outcome-reward.v4"
-    assert contract["version"] == 4
+    assert contract["contract_id"] == "tft.ppo.outcome-reward.v5"
+    assert contract["version"] == 5
     assert contract["sha256"] == REWARD_CONTRACT_HASH
     validate_reward_checkpoint_contract(contract)
 
@@ -20,7 +20,7 @@ def test_reward_checkpoint_contract_is_stable_and_versioned():
 def test_reward_checkpoint_contract_rejects_unknown_version_or_hash():
     contract = build_reward_checkpoint_contract()
     changed = copy.deepcopy(contract)
-    changed["version"] = 5
+    changed["version"] = 6
     with pytest.raises(ValueError, match="reward_contract incompatível"):
         validate_reward_checkpoint_contract(changed)
 
@@ -70,7 +70,11 @@ def test_active_engine_action_reward_routes_board_quality_to_ppo():
     assert "strategic_confidence" not in active_reward_path.lower()
     # The native board-quality formula is consumed by the effective PPO reward.
     assert "board_quality_shadow_reward" in source
-    assert "action_reward = board_quality_shadow + economic_reward.total;" in source
+    assert "action_reward = board_quality_shadow + economic_reward.total + opportunity_cost.total;" in source
+    assert "RewardManager::calculate_native_opportunity_cost_reward" in source
+    assert "marginal_one_star_copy_opportunity_value" in source
+    opportunity_path = source[source.index("const auto opportunity_cost ="):source.index("std::string status_reason =")]
+    assert "ContextualActionEvaluator" not in opportunity_path
     assert "RewardManager::calculate_economic_reward" in source
     # The retired broad state_reward helper is absent from the production Engine.
     assert source.count("state_reward(") == 0
