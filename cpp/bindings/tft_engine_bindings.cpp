@@ -1448,6 +1448,18 @@ py::dict step_to_dict(
             item["strategic_coherence_unproductive_pivot"] = event.strategic_coherence_unproductive_pivot;
             item["strategic_coherence_nonviable_persistence"] = event.strategic_coherence_nonviable_persistence;
             item["strategic_coherence_reward"] = event.strategic_coherence_reward;
+            item["opportunity_cost_contract_id"] = event.opportunity_cost_contract_id;
+            item["opportunity_cost_contract_version"] = event.opportunity_cost_contract_version;
+            item["opportunity_cost_evidence_available"] = event.opportunity_cost_evidence_available;
+            item["opportunity_cost_selected_champion_id"] = event.opportunity_cost_selected_champion_id;
+            item["opportunity_cost_selected_shop_slot"] = event.opportunity_cost_selected_shop_slot;
+            item["opportunity_cost_forgone_champion_id"] = event.opportunity_cost_forgone_champion_id;
+            item["opportunity_cost_forgone_shop_slot"] = event.opportunity_cost_forgone_shop_slot;
+            item["opportunity_cost_alternatives_considered"] = event.opportunity_cost_alternatives_considered;
+            item["opportunity_cost_selected_value"] = event.opportunity_cost_selected_value;
+            item["opportunity_cost_forgone_value"] = event.opportunity_cost_forgone_value;
+            item["opportunity_cost_margin"] = event.opportunity_cost_margin;
+            item["opportunity_cost_reward"] = event.opportunity_cost_reward;
             action_outcome_events.append(std::move(item));
         }
         result["action_outcome_events"] = std::move(action_outcome_events);
