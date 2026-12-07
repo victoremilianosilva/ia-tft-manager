@@ -65,6 +65,50 @@ class RewardManager {
 public:
     void reset() noexcept { state_ = RewardManagerState{}; }
 
+    // Temporal strategic coherence reward. The caller must supply the PPO's
+    // own latent/explicit direction identity and native, identity-matched
+    // evidence. Missing/ambiguous/stale evidence is strictly neutral.
+    // Small bounded values avoid competing with board/economic reward scales.
+    static StrategicCoherenceRewardBreakdown calculate_strategic_coherence_reward(
+        const StrategicCoherenceRewardInput& input
+    ) noexcept {
+        StrategicCoherenceRewardBreakdown result{};
+        if (!input.evidence_identity_valid || input.episode_id == 0 ||
+            input.player_id < 0 || input.decision_sequence == 0 ||
+            input.ppo_direction_identity.empty() ||
+            input.evidence == StrategicCoherenceEvidence::Missing ||
+            input.evidence == StrategicCoherenceEvidence::Ambiguous) {
+            return result;
+        }
+
+        result.evidence_accepted = true;
+        const bool changed_direction =
+            !input.previous_ppo_direction_identity.empty() &&
+            input.previous_ppo_direction_identity != input.ppo_direction_identity;
+
+        if (input.evidence == StrategicCoherenceEvidence::Viable &&
+            !changed_direction) {
+            result.continuity = 0.005;
+        }
+        if (input.evidence == StrategicCoherenceEvidence::Transition &&
+            changed_direction && input.justified_pivot_confirmed) {
+            result.justified_pivot = 0.010;
+        }
+        if (changed_direction && input.unproductive_pivot_confirmed &&
+            !input.justified_pivot_confirmed) {
+            result.unproductive_pivot = -0.010;
+        }
+        if (input.evidence == StrategicCoherenceEvidence::NonViable &&
+            input.persistent_nonviable_confirmed && !changed_direction) {
+            result.nonviable_persistence = -0.010;
+        }
+        result.total = std::clamp(
+            result.continuity + result.justified_pivot +
+                result.unproductive_pivot + result.nonviable_persistence,
+            -0.02, 0.02);
+        return result;
+    }
+
     // Contextual economic shaping. It values only observable changes in
     // realized interest thresholds, useful XP/level progress and actionable
     // shop opportunities. Raw gold balance or spending is never rewarded.
