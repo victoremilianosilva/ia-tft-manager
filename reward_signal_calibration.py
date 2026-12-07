@@ -1,8 +1,8 @@
-"""Offline, fail-closed attribution and calibration gates for action outcomes.
+"""Offline, fail-closed attribution and descriptive scale diagnostics.
 
-This module deliberately does not emit PPO rewards. It creates auditable
-attribution candidates from native events; coefficients can only be approved
-by a separate replay experiment with immutable train/validation/test manifests.
+This module does not emit PPO rewards, fit coefficients or approve activation.
+It can summarize native reward-audit distributions without requiring a trained
+PPO checkpoint; causal valuation and coefficient approval remain separate gates.
 """
 from __future__ import annotations
 
@@ -160,7 +160,7 @@ def extract_native_outcome_events(reward_audit: Mapping[str, Any]) -> list[dict[
     """Normalize native combat/placement audit records for attribution analysis."""
     if not isinstance(reward_audit, Mapping):
         raise TypeError("Reward audit deve ser um objeto.")
-    if reward_audit.get("contract_id") != "tft.ppo.reward-audit.v1":
+    if reward_audit.get("contract_id") != "tft.ppo.reward-audit.v5" or reward_audit.get("contract_version") != 5:
         raise ValueError("Reward audit contract não suportado.")
     engine = str(reward_audit.get("engine_instance_id", "")).strip()
     episode = reward_audit.get("episode_id")
@@ -226,6 +226,131 @@ def validate_calibration_manifest(manifest: Mapping[str, Any]) -> dict[str, Any]
         "missing": [],
     }
 
+
+
+def summarize_native_opportunity_reward_scale(
+    reward_audits: Sequence[Mapping[str, Any]],
+) -> dict[str, Any]:
+    """Describe the active native opportunity component using audit records only.
+
+    This is a scale diagnostic, not a coefficient fit or approval. It can be
+    populated by deterministic/native self-play and does not require a PPO
+    checkpoint or a functioning learned policy.
+    """
+    if (
+        not isinstance(reward_audits, Sequence)
+        or isinstance(reward_audits, (str, bytes))
+        or not reward_audits
+    ):
+        raise ValueError("Ao menos um reward audit nativo é obrigatório.")
+
+    opportunity_values: list[float] = []
+    reference_magnitudes: list[float] = []
+    decision_count = 0
+    evidence_count = 0
+    episode_ids: set[tuple[str, int]] = set()
+
+    for audit in reward_audits:
+        if not isinstance(audit, Mapping):
+            raise ValueError("Reward audit inválido.")
+        if (
+            audit.get("contract_id") != "tft.ppo.reward-audit.v5"
+            or audit.get("contract_version") != 5
+        ):
+            raise ValueError("Reward audit contract v5 é obrigatório para calibração.")
+        engine = str(audit.get("engine_instance_id", "")).strip()
+        episode = audit.get("episode_id")
+        rows = audit.get("player_rewards")
+        if (
+            not engine or isinstance(episode, bool) or not isinstance(episode, int)
+            or episode < 0 or not isinstance(rows, Sequence)
+            or isinstance(rows, (str, bytes)) or len(rows) != 8
+        ):
+            raise ValueError("Reward audit sem identidade ou oito jogadores.")
+        episode_ids.add((engine, episode))
+
+        for row in rows:
+            if not isinstance(row, Mapping):
+                raise ValueError("Player reward audit inválido.")
+            decision_count += 1
+            opportunity = row.get("opportunity_cost_reward")
+            if opportunity is None:
+                continue
+            if (
+                not isinstance(opportunity, Mapping)
+                or opportunity.get("contract_id") != "tft.ppo.opportunity-cost-native"
+                or opportunity.get("contract_version") != 1
+                or not isinstance(opportunity.get("evidence_available"), bool)
+            ):
+                raise ValueError("Opportunity-cost reward audit contract inválido.")
+            if not opportunity["evidence_available"]:
+                continue
+            value = opportunity.get("total")
+            if (
+                isinstance(value, bool) or not isinstance(value, (int, float))
+                or not math.isfinite(float(value)) or abs(float(value)) > 0.010001
+            ):
+                raise ValueError("Opportunity-cost reward audit value inválido.")
+            opportunity_values.append(float(value))
+            evidence_count += 1
+
+            board = row.get("board_quality_shadow")
+            if isinstance(board, Mapping):
+                candidate = board.get("shadow_reward")
+                if isinstance(candidate, (int, float)) and not isinstance(candidate, bool) and math.isfinite(float(candidate)):
+                    reference_magnitudes.append(abs(float(candidate)))
+            economy = row.get("economic_contextual_reward")
+            if isinstance(economy, Mapping):
+                candidate = economy.get("total")
+                if isinstance(candidate, (int, float)) and not isinstance(candidate, bool) and math.isfinite(float(candidate)):
+                    reference_magnitudes.append(abs(float(candidate)))
+            strategic = row.get("strategic_coherence_reward")
+            if isinstance(strategic, Mapping):
+                components = strategic.get("components")
+                candidate = components.get("total") if isinstance(components, Mapping) else None
+                if isinstance(candidate, (int, float)) and not isinstance(candidate, bool) and math.isfinite(float(candidate)):
+                    reference_magnitudes.append(abs(float(candidate)))
+
+    def distribution(values: list[float]) -> dict[str, Any]:
+        if not values:
+            return {"count": 0, "mean": None, "median": None, "p90": None, "max_abs": None}
+        ordered = sorted(values)
+        p90 = ordered[max(0, math.ceil(0.90 * len(ordered)) - 1)]
+        return {
+            "count": len(values),
+            "mean": sum(values) / len(values),
+            "median": ordered[len(ordered) // 2] if len(ordered) % 2 else
+                (ordered[len(ordered) // 2 - 1] + ordered[len(ordered) // 2]) / 2.0,
+            "p90": p90,
+            "max_abs": max(abs(value) for value in values),
+        }
+
+    opportunity_distribution = distribution(opportunity_values)
+    reference_distribution = distribution(reference_magnitudes)
+    reference_median = reference_distribution["median"]
+    opportunity_median_abs = (
+        distribution([abs(value) for value in opportunity_values])["median"]
+        if opportunity_values else None
+    )
+    return {
+        "contract_id": "tft.opportunity-cost-scale-diagnostics.v1",
+        "status": "descriptive_native_audit_only",
+        "engine_episode_count": len(episode_ids),
+        "decision_count": decision_count,
+        "evidence_count": evidence_count,
+        "evidence_coverage": evidence_count / decision_count if decision_count else 0.0,
+        "opportunity_reward": opportunity_distribution,
+        "existing_component_abs_magnitude": reference_distribution,
+        "median_abs_opportunity_to_reference_ratio": (
+            opportunity_median_abs / reference_median
+            if opportunity_median_abs is not None and reference_median is not None
+            and reference_median > 0.0 else None
+        ),
+        "ppo_checkpoint_required": False,
+        "coefficients_fitted": False,
+        "coefficients_approved": False,
+        "reward_activation_decision": "not_performed",
+    }
 
 
 def analyze_counterfactual_valuation_reports(*, reports_by_split):
