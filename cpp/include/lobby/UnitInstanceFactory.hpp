@@ -23,7 +23,7 @@ public:
 
     [[nodiscard]] Snapshot capture_snapshot() const;
     [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const noexcept;
-    [[nodiscard]] bool restore_snapshot(const Snapshot& snapshot) noexcept;
+    [[nodiscard]] bool restore_snapshot(const Snapshot& snapshot);
     explicit UnitInstanceFactory(
         const ChampionCatalog& catalog,
         std::uint64_t seed = 0
