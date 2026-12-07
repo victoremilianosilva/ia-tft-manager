@@ -234,6 +234,30 @@ int main(int argc, char** argv) {
                     replay_branch.horizon_reached,
                     "Counterfactual branches did not share source identity and horizon.");
         }
+        require(replay_report.source_metrics.legal_opportunity_count_available,
+                "Source legal-opportunity baseline must come from the native decision.");
+        const auto observed_replay = std::find_if(
+            replay_report.branches.begin(), replay_report.branches.end(),
+            [](const auto& branch) { return branch.observed; });
+        const auto alternative_replay = std::find_if(
+            replay_report.branches.begin(), replay_report.branches.end(),
+            [](const auto& branch) { return !branch.observed; });
+        require(observed_replay != replay_report.branches.end() &&
+                alternative_replay != replay_report.branches.end() &&
+                observed_replay->final_metrics.legal_opportunity_count_available &&
+                alternative_replay->final_metrics.legal_opportunity_count_available,
+                "Legal-opportunity comparison requires source and branch observations.");
+        const auto legal_opportunity_delta = std::find_if(
+            replay_report.evidence_deltas.begin(), replay_report.evidence_deltas.end(),
+            [](const auto& evidence) {
+                return evidence.metric == "final_legal_opportunity_count";
+            });
+        require(legal_opportunity_delta != replay_report.evidence_deltas.end() &&
+                legal_opportunity_delta->eligible_for_opportunity_cost &&
+                std::abs(legal_opportunity_delta->alternative_minus_observed -
+                    (static_cast<double>(alternative_replay->final_metrics.concrete_legal_opportunity_count) -
+                     static_cast<double>(observed_replay->final_metrics.concrete_legal_opportunity_count))) < 1e-9,
+                "Legal-opportunity evidence must compare branch deltas against the same source baseline.");
         require(!replay_report.evidence_deltas.empty(),
                 "Counterfactual runner did not emit raw attribution evidence.");
         for (std::size_t i = 0; i < replay_report.evidence_deltas.size(); ++i) {
