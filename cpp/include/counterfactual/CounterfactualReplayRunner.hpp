@@ -200,6 +200,7 @@ public:
         const std::shared_ptr<const TFTEngine::CounterfactualSnapshot>& checkpoint,
         const AuditSnapshot& source,
         std::int32_t player_id,
+        const std::array<PlayerAction, kPlayersPerLobby>& observed_joint_actions,
         const std::vector<ReplayBranchAction>& branch_actions,
         std::uint32_t horizon_decisions
     ) const {
@@ -261,7 +262,9 @@ public:
             branch.lost_interest_cost = branch_action.lost_interest_cost;
             branch.source_audit_fingerprint = report.source_audit_fingerprint;
 
-            auto actions = pass_actions();
+            // Preserve every other player's factual action from the observed
+            // joint transition; only the acting player's action is replaced.
+            auto actions = observed_joint_actions;
             actions[static_cast<std::size_t>(player_id)] = branch_action.action;
             const auto preflight = engine.validate_actions(actions);
             if (!preflight[static_cast<std::size_t>(player_id)].preflight_accepted) {
@@ -350,7 +353,7 @@ public:
         const std::shared_ptr<const TFTEngine::CounterfactualSnapshot>& checkpoint,
         const AuditSnapshot& source,
         std::int32_t player_id,
-        const PlayerAction& selected_action,
+        const std::array<PlayerAction, kPlayersPerLobby>& observed_joint_actions,
         std::uint32_t horizon_decisions
     ) const {
         if (player_id < 0 ||
@@ -371,6 +374,7 @@ public:
         }
 
         std::vector<ReplayBranchAction> branches;
+        const auto& selected_action = observed_joint_actions[static_cast<std::size_t>(player_id)];
         branches.push_back({"observed:selected-action", selected_action, true});
         const auto alternatives = strategy::NativeOpportunityEnumerator{}.enumerate(context);
         for (const auto& alternative : alternatives) {
@@ -378,7 +382,8 @@ public:
             branches.push_back({alternative.candidate_id, alternative.action, false,
                 alternative.direct_gold_cost, alternative.lost_interest_cost});
         }
-        return run(engine, checkpoint, source, player_id, branches, horizon_decisions);
+        return run(engine, checkpoint, source, player_id, observed_joint_actions,
+            branches, horizon_decisions);
     }
 
 private:
