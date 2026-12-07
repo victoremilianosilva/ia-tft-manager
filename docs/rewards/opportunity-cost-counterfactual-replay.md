@@ -97,7 +97,7 @@ For each source decision it:
    Engine, episode, snapshot, round/stage and player-sequence identity.
 4. Preserves the observed joint action batch for every other player and replaces
    only the acting player's action in the competing branch. After that first
-   joint transition, every branch follows the same fixed all-PASS continuation
+   joint transition, every branch follows the same fixed PASS-with-forced-anvil continuation
    until the acting player's decision-sequence horizon is reached (bounded to
    4096 decisions).
 5. Requires native preflight acceptance and handler application, and records
@@ -311,7 +311,7 @@ is the final count minus that baseline. It no longer treats an absolute final
 count as a delta from zero.
 
 This is **measurement infrastructure**, not an approved valuation: the replay
-continuation is fixed all-PASS, intervals are descriptive, and no coefficient
+continuation is fixed PASS-with-forced-anvil, intervals are descriptive, and no coefficient
 or scalar reward is fitted. C1 remains open until actual multi-episode
 counterfactual datasets exist, independent validation confirms the direction
 and stability of each residual dimension, and statistical review accepts the
@@ -344,7 +344,7 @@ test. The same Engine instance is reused across resets so episode identities
 remain globally unique; seed ranges are disjoint (\`base\`, \`base + 1,000,000\`,
 \`base + 2,000,000\`). Each episode records one native decision boundary for
 player 0, the observed legal PASS/forced-anvil action and all alternatives
-enumerated from that boundary, followed by the declared fixed all-PASS horizon.
+enumerated from that boundary, followed by the declared fixed PASS-with-forced-anvil horizon.
 
 Artifact contents:
 - \`train.json\`, \`validation.json\`, \`test.json\`: arrays of complete raw native
@@ -379,8 +379,8 @@ The producer now performs a native warmup before sampling each episode:
 
 The observed-action policy is explicitly named `seeded_native_legal_behavior_v1`. It is a reproducible legal exploratory behavior policy, **not PPO inference**. It exists to generate varied native states and validate the replay/measurement path without pretending that an unavailable or unverified checkpoint was used. A PPO-observed dataset still requires a pinned PPO checkpoint and a validated inference adapter with the exact policy/action-mask contract.
 
-The replay horizon default is now eight acting-player decisions. The same fixed all-PASS continuation is still used in every branch after the observed joint action; therefore the result remains conditional on that continuation policy, not on a learned closed-loop policy.
+The replay horizon default is now eight acting-player decisions. Every branch uses the same fixed PASS continuation, selecting a native forced-anvil option only when PASS is masked out; therefore the result remains conditional on that continuation policy, not on a learned closed-loop policy.
 
-The dataset manifest is version 2. The analyzer now cross-checks report identity against each manifest assignment and computes state profiles from round/stage, economy, level, HP, board/bench occupancy and unit-copy progression. Each split must contain at least two distinct source-state profiles or analysis fails closed. The summary reports per-split state coverage alongside the episode-clustered marginal effects.
+The dataset manifest is version 2. The analyzer now cross-checks report identity against each manifest assignment and computes state profiles from round/stage, economy, level, HP, board/bench occupancy and unit-copy progression. Each split must contain at least two distinct non-temporal source-state profiles (economy/level/HP/board/bench/copy progression); differences in round or stage alone do not satisfy the gate. The summary reports per-split state coverage alongside the episode-clustered marginal effects.
 
 The workflow defaults to four episodes per split and an eight-decision horizon. These defaults improve diversity and pipeline coverage, but four episodes per split are still a small exploratory sample—not enough for final coefficient calibration or policy-level claims. Reward activation, coefficient fitting and coefficient approval remain disabled.
