@@ -15,6 +15,11 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Counterfactual replay is an offline experiment capability. It is opt-in and
+# never linked into the normal tft_engine/PPO training module.
+option(TFT_BUILD_COUNTERFACTUAL_TOOLS
+    "Build offline counterfactual experiment infrastructure" OFF)
+
 # Composition-direction hysteresis is tunable without editing engine logic.
 set(TFT_COMP_DIRECTION_MIN_RELATIVE_ADVANTAGE "0.20" CACHE STRING
     "Minimum relative advantage required to change a locked composition")
@@ -296,7 +301,24 @@ endif()
 
 include(CTest)
 
+if(TFT_BUILD_COUNTERFACTUAL_TOOLS)
+    add_subdirectory(counterfactual)
+endif()
+
 if(BUILD_TESTING)
+    # Manifest contract is tested in the regular CI, but its production
+    # library is only built when the offline tools option is explicitly enabled.
+    add_executable(
+        test_counterfactual_experiment_manifest
+        tests/test_counterfactual_experiment_manifest.cpp
+        src/counterfactual/ExperimentManifest.cpp
+    )
+    configure_tft_module(test_counterfactual_experiment_manifest)
+    enable_tft_test_assertions(test_counterfactual_experiment_manifest)
+    add_test(
+        NAME counterfactual_experiment_manifest
+        COMMAND test_counterfactual_experiment_manifest
+    )
 
     add_executable(test_native_worker_pool tests/test_native_worker_pool.cpp)
     configure_tft_module(test_native_worker_pool)
