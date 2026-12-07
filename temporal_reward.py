@@ -97,6 +97,8 @@ def classify_native_temporal_event(
         or source_temporal_event.get("event_id") != source_id
         or any(source_temporal_event.get(key) != source_action.get(key)
                for key in ("engine_instance_id", "episode_id", "player_id"))
+        or source_temporal_event.get("source_player_decision_sequence") != source_action.get("source_player_decision_sequence")
+        or source_temporal_event.get("observed_player_decision_sequence") != source_action.get("outcome_player_decision_sequence")
     ):
         return TemporalAttribution(INCONCLUSIVE, "source_action_round_mismatch", source_id, event_id, horizon, reward_owner=owner)
     if any(event.get(key) != source_action.get(key)
