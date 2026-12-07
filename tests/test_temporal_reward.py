@@ -193,7 +193,7 @@ def test_ledger_refuses_retroactive_credit_after_source_rollout_was_optimized():
         rollout, step_index=0, update=2, action_contexts=[next_context]
     )
     assert results[0].status == INCONCLUSIVE
-    assert results[0].reason == "source_action_missing"
+    assert results[0].reason == "source_transition_already_optimized"
 
 
 def test_ledger_checkpoint_persists_deduplication_but_invalidates_engine_sources_on_resume():
