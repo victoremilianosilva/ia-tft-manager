@@ -101,3 +101,30 @@ episode assignments. Episode identities must be disjoint across splits.
 
 Until all gates pass, the opportunity component must remain neutral and
 audit-only. This document does not authorize reward activation.
+
+## Performance-oriented decision path (implemented foundation)
+
+The PPO decision path now pins the already-published semantic projection and
+legal action masks in the existing immutable `NativeDecisionState` owner.
+`NativeOpportunityContext` is a zero-copy per-player view over that owner.
+
+This deliberately avoids:
+
+- cloning `TFTEngine` per alternative or per PPO action;
+- copying the champion catalog or shared pool into each decision;
+- capturing `AuditSnapshot` when the PPO caller has audit capture disabled;
+- copying board, bench, shop and economy facts into another opportunity-only
+  object—the view references the existing semantic projection;
+- retaining temporal/combat audit histories for a one-decision consumer.
+
+The only added per-publication payload is the fixed-size action-mask array
+(8 players, approximately 10 KiB before alignment), copied once alongside the
+already-existing immutable decision owner. Per-player consumers then read
+state and masks by const reference while pinning the shared owner.
+
+This is a compact **decision-evidence view**, not a restorable simulation.
+It supports legal-alternative enumeration from the exact published state but
+does not claim that a one-step projection reproduces future combat, RNG, shop
+draws or later rounds. Full deterministic multi-step counterfactual replay
+remains a separate offline/experimental capability and must not run on the
+normal PPO hot path.
