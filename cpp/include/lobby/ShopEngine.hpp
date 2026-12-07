@@ -6,9 +6,23 @@
 #include <cstdint>
 #include <optional>
 #include <random>
+#include <string>
 namespace tft {
 class ShopEngine {
 public:
+    struct Snapshot {
+        static constexpr std::uint32_t kVersion = 1;
+        std::uint32_t version{kVersion};
+        std::mt19937_64 rng{};
+        std::array<std::optional<UnitInstance>, kShopSlots> offers{};
+        std::array<std::uint64_t, kShopSlots> offer_revisions{};
+        bool locked{false};
+        std::optional<std::vector<std::int32_t>> next_roll_for_testing;
+    };
+
+    [[nodiscard]] Snapshot capture_snapshot() const;
+    [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const noexcept;
+    [[nodiscard]] bool restore_snapshot(const Snapshot& snapshot) noexcept;
     explicit ShopEngine(UnitPool& pool, UnitInstanceFactory& factory, std::uint64_t seed = 0);
     void roll(std::int32_t level, bool force = false);
     void reroll(std::int32_t level);
