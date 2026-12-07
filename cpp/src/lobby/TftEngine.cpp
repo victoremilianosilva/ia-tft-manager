@@ -6,6 +6,7 @@
 #include <cmath>
 #include <chrono>
 #include <cstdint>
+#include <exception>
 #include <fstream>
 #include <filesystem>
 #include <functional>
@@ -1001,7 +1002,7 @@ struct TFTEngine::Impl {
         return true;
     }
 
-    bool restore_snapshot(const Snapshot& snapshot) {
+    bool apply_snapshot(const Snapshot& snapshot) {
         if (!validate_snapshot(snapshot)) return false;
 
         // All owner contracts are validated against the same immutable
@@ -1077,6 +1078,25 @@ struct TFTEngine::Impl {
         for (auto& cache : board_evaluation_cache) cache.invalidate();
         for (auto& cache : strategic_item_fit_caches) if (cache) cache->clear();
         return true;
+    }
+
+    bool restore_snapshot(const Snapshot& snapshot) {
+        if (!validate_snapshot(snapshot)) return false;
+
+        // Capture the current complete state before the first mutation. If any
+        // owner restore rejects or throws during allocation, restore the prior
+        // checkpoint before returning; if rollback itself cannot complete,
+        // terminate rather than leave a live Engine in a mixed state.
+        auto rollback = capture_snapshot();
+        try {
+            if (apply_snapshot(snapshot)) return true;
+        } catch (...) {
+        }
+        try {
+            if (apply_snapshot(rollback)) return false;
+        } catch (...) {
+        }
+        std::terminate();
     }
 
     static std::string build_catalog_fingerprint(const ChampionCatalog& source) {
