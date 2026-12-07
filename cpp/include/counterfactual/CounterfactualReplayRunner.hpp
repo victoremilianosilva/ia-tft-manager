@@ -86,6 +86,7 @@ struct CounterfactualReplayReport final {
     std::uint64_t source_player_decision_sequence{0};
     std::uint32_t horizon_decisions{0};
     std::string source_audit_fingerprint;
+    ReplayPlayerMetrics source_metrics;
     bool complete{false};
     std::string status{"invalid"};
     std::vector<ReplayBranchReport> branches;
@@ -102,6 +103,19 @@ struct CounterfactualReplayReport final {
             {"source_player_decision_sequence", source_player_decision_sequence},
             {"horizon_decisions", horizon_decisions},
             {"source_audit_fingerprint", source_audit_fingerprint},
+            {"source_metrics", {
+                {"gold", source_metrics.gold},
+                {"interest_if_resolved_now", source_metrics.interest_if_resolved_now},
+                {"level", source_metrics.level},
+                {"xp", source_metrics.xp},
+                {"hp", source_metrics.hp},
+                {"alive", source_metrics.alive},
+                {"board_power", source_metrics.board_power},
+                {"board_quality", source_metrics.board_quality},
+                {"owned_copy_equivalent", source_metrics.owned_copy_equivalent},
+                {"copies_toward_next_star", source_metrics.copies_toward_next_star},
+                {"highest_star", source_metrics.highest_star}
+            }},
             {"complete", complete},
             {"status", status},
             {"branches", nlohmann::json::array()},
@@ -210,6 +224,7 @@ public:
             source.player_decision_sequences[static_cast<std::size_t>(player_id)];
         report.horizon_decisions = horizon_decisions;
         report.source_audit_fingerprint = fingerprint(source, player_id);
+        report.source_metrics = metrics(source.players[static_cast<std::size_t>(player_id)]);
 
         for (const auto& branch_action : branch_actions) {
             if (!engine.restore_counterfactual_snapshot(*checkpoint)) {
@@ -429,8 +444,8 @@ private:
         const ReplayBranchReport& observed,
         const ReplayBranchReport& alternative
     ) {
-        const auto observed_metrics = metrics_delta(observed);
-        const auto alternative_metrics = metrics_delta(alternative);
+        const auto observed_metrics = metrics_delta(observed, report.source_metrics);
+        const auto alternative_metrics = metrics_delta(alternative, report.source_metrics);
         const auto add = [&](const std::string& metric, const std::string& owner,
                              double observed_delta, double alternative_delta,
                              bool eligible, const std::string& valuation) {
@@ -458,35 +473,38 @@ private:
             alternative_metrics[2], false, "already_owned_by_board_quality_reward");
         add("board_power", "board_quality_reward", observed_metrics[3],
             alternative_metrics[3], false, "already_owned_by_board_quality_reward");
-        add("unit_copy_progress", "opportunity_cost_residual",
+        add("owned_copy_equivalent", "opportunity_cost_residual",
             observed_metrics[4], alternative_metrics[4], true,
             "unvalued_raw_delta_only");
-        add("future_legal_opportunity_count", "opportunity_cost_residual",
-            observed_metrics[5], alternative_metrics[5],
+        add("copies_toward_next_star", "opportunity_cost_residual",
+            observed_metrics[5], alternative_metrics[5], true,
+            "unvalued_raw_delta_only");
+        add("final_legal_opportunity_count", "opportunity_cost_residual",
+            observed_metrics[6], alternative_metrics[6],
             observed.final_metrics.legal_opportunity_count_available &&
                 alternative.final_metrics.legal_opportunity_count_available,
             "unvalued_raw_delta_only");
-        add("hp", "survival_placement_reward", observed_metrics[6],
-            alternative_metrics[6], false, "already_owned_by_survival_placement_reward");
+        add("hp", "survival_placement_reward", observed_metrics[7],
+            alternative_metrics[7], false, "already_owned_by_survival_placement_reward");
     }
 
     // Raw branch deltas are measured from the common source state. No weights,
     // strategic score, reward coefficient or scalar opportunity cost is inferred.
-    static std::array<double, 7> metrics_delta(const ReplayBranchReport& branch) {
+    static std::array<double, 8> metrics_delta(
+        const ReplayBranchReport& branch,
+        const ReplayPlayerMetrics& source
+    ) {
         const auto& m = branch.final_metrics;
-        // The source baseline is the same for all branches; the report stores
-        // only final native facts. Pairwise final values remain comparable
-        // because every branch starts from the identical checkpoint.
         return {
-            static_cast<double>(m.gold),
-            static_cast<double>(m.interest_if_resolved_now),
-            m.board_quality,
-            m.board_power,
-            static_cast<double>(m.owned_copy_equivalent) +
-                static_cast<double>(m.copies_toward_next_star) / 1000.0,
+            static_cast<double>(m.gold - source.gold),
+            static_cast<double>(m.interest_if_resolved_now - source.interest_if_resolved_now),
+            m.board_quality - source.board_quality,
+            m.board_power - source.board_power,
+            static_cast<double>(m.owned_copy_equivalent - source.owned_copy_equivalent),
+            static_cast<double>(m.copies_toward_next_star - source.copies_toward_next_star),
             m.legal_opportunity_count_available
                 ? static_cast<double>(m.concrete_legal_opportunity_count) : 0.0,
-            m.hp
+            m.hp - source.hp
         };
     }
 };
