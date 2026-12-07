@@ -130,7 +130,7 @@ public:
                         metrics_, anvils_, next_anvil_sequence_, retirement_};
     }
 
-    [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const noexcept {
+    [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const {
         if (snapshot.version != Snapshot::kVersion) return false;
         const auto valid_components = [this](const std::vector<std::string>& values) {
             return std::all_of(values.begin(), values.end(), [this](const auto& id) {
