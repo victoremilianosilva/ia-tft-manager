@@ -219,16 +219,24 @@ class TemporalAttributionLedger:
                         event, source["action"], source["source_temporal_event"],
                         history_complete=history_complete,
                     )
-                    if result.status == ATTRIBUTABLE and (source["optimized"] or source["update"] != update):
+                    current_locator = rollout.resolve_temporal_source(source_id) if source["update"] == update else None
+                    source_row_is_retained = current_locator == (source["step_index"], source["agent_index"])
+                    if result.status == ATTRIBUTABLE and (
+                        source["optimized"] or source["update"] != update or not source_row_is_retained
+                    ):
+                        reason = "source_transition_already_optimized" if (
+                            source["optimized"] or source["update"] != update
+                        ) else "source_transition_not_in_rollout_buffer"
                         result = TemporalAttribution(
-                            INCONCLUSIVE, "source_transition_already_optimized", source_id, event_id,
+                            INCONCLUSIVE, reason, source_id, event_id,
                             result.horizon_rounds, result.intervening_actions, result.reward_owner,
                             False, source["update"], source["step_index"], source["agent_index"])
                     else:
                         result = TemporalAttribution(
                             result.status, result.reason, result.source_event_id, result.consequence_event_id,
                             result.horizon_rounds, result.intervening_actions, result.reward_owner,
-                            result.status == ATTRIBUTABLE, source["update"], source["step_index"], source["agent_index"])
+                            result.status == ATTRIBUTABLE and source_row_is_retained,
+                            source["update"], source["step_index"], source["agent_index"])
                 self._increment(result.reason)
                 results.append(result)
         while len(self._sources) > MAX_RETAINED_SOURCES:
