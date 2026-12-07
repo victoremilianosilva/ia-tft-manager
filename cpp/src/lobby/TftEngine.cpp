@@ -716,7 +716,7 @@ struct TFTEngine::Impl {
     }
 
     [[nodiscard]] bool validate_temporal_history_snapshot(
-        const TemporalHistorySnapshot& snapshot) const noexcept {
+        const TemporalHistorySnapshot& snapshot) const {
         if (snapshot.version != TemporalHistorySnapshot::kVersion ||
             snapshot.events.size() > kTemporalHistoryCapacity) return false;
         std::uint64_t previous_sequence = 0;
