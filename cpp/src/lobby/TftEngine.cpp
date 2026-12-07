@@ -6496,6 +6496,13 @@ StepResult TFTEngine::step(
         std::vector<std::string> active_traits;
         std::string board_fingerprint;
         std::size_t board_count{0};
+        std::size_t equipped_item_count{0};
+        std::size_t upgraded_unit_count{0};
+        std::size_t actionable_trait_alternatives{0};
+        std::int32_t gold{0};
+        std::int32_t level{0};
+        double hp{100.0};
+        std::uint32_t stage{1};
     };
     const auto capture_native_strategic_profile = [&](std::size_t player_id) {
         NativeStrategicProfile profile{};
@@ -6503,16 +6510,26 @@ StepResult TFTEngine::step(
         std::vector<strategy::ChampionTraitEntry> trait_entries;
         std::vector<std::string> board_units;
         const auto& player = impl_->player_envs[player_id];
-        profile.valid = true;
+        profile.gold = player.economy.gold;
+        profile.level = player.economy.level;
+        profile.hp = static_cast<double>(player.info.hp);
+        profile.stage = impl_->stage;
+        profile.valid = profile.gold >= 0 && profile.level >= 1 &&
+            std::isfinite(profile.hp) && profile.hp >= 0.0 && profile.hp <= 100.0 &&
+            profile.stage >= 1 && player.shop != nullptr;
+        std::unordered_set<std::int32_t> board_champions;
         for (const auto& slot : player.board) {
             if (!slot) continue;
             ++profile.board_count;
+            if (slot->star > 1) ++profile.upgraded_unit_count;
             const auto* definition = impl_->catalog->find_by_id(slot->champion_internal_id);
             if (!definition) { profile.valid = false; continue; }
+            board_champions.insert(slot->champion_internal_id);
             std::string unit_identity = std::to_string(slot->champion_internal_id) + ":" +
                 std::to_string(slot->star) + ":" + slot->uuid;
             auto traits = definition->traits;
             for (const auto& item : slot->items) {
+                ++profile.equipped_item_count;
                 if (!item.grants_trait.empty() &&
                     std::find(traits.begin(), traits.end(), item.grants_trait) == traits.end())
                     traits.push_back(item.grants_trait);
@@ -6533,6 +6550,42 @@ StepResult TFTEngine::step(
                 profile.active_traits.push_back(entry.first);
         }
         std::sort(profile.active_traits.begin(), profile.active_traits.end());
+        // Count affordable shop/bench alternatives that would actually complete a trait milestone.
+        const auto completes_trait = [&](std::int32_t champion_id, const std::vector<std::string>& candidate_traits) {
+            if (board_champions.count(champion_id) != 0) return false;
+            auto candidate_entries = trait_entries;
+            candidate_entries.emplace_back(champion_id, candidate_traits);
+            const auto candidate_counts = strategy::count_unique_champion_traits(candidate_entries);
+            for (const auto& candidate : candidate_counts) {
+                const auto milestones = impl_->trait_milestones.find(candidate.first);
+                if (milestones == impl_->trait_milestones.end()) continue;
+                const auto before = trait_counts.find(candidate.first);
+                const int previous_count = before == trait_counts.end() ? 0 : before->second;
+                if (std::any_of(milestones->second.begin(), milestones->second.end(),
+                    [&](int milestone) { return previous_count < milestone && candidate.second >= milestone; }))
+                    return true;
+            }
+            return false;
+        };
+        for (std::size_t slot = 0; slot < kBenchSlots; ++slot) {
+            if (!player.bench[slot]) continue;
+            const auto& unit = *player.bench[slot];
+            const auto* definition = impl_->catalog->find_by_id(unit.champion_internal_id);
+            if (!definition) { profile.valid = false; continue; }
+            auto traits = definition->traits;
+            for (const auto& item : unit.items)
+                if (!item.grants_trait.empty() && std::find(traits.begin(), traits.end(), item.grants_trait) == traits.end())
+                    traits.push_back(item.grants_trait);
+            if (completes_trait(unit.champion_internal_id, traits)) ++profile.actionable_trait_alternatives;
+        }
+        for (std::int32_t slot = 0; slot < static_cast<std::int32_t>(kShopSlots); ++slot) {
+            const auto* offer = player.shop->get_unit(slot);
+            if (!offer) continue;
+            const auto* definition = impl_->catalog->find_by_id(offer->champion_internal_id);
+            if (!definition) { profile.valid = false; continue; }
+            if (profile.gold >= definition->cost && completes_trait(offer->champion_internal_id, definition->traits))
+                ++profile.actionable_trait_alternatives;
+        }
         return profile;
     };
 
@@ -6687,9 +6740,11 @@ StepResult TFTEngine::step(
             }
         }
         const bool strategic_unproductive_pivot_confirmed = strategic_evidence_available && strategic_board_changed &&
-            strategic_profile_after.active_traits.empty() && player_env.strategic_coherence_pending_failures == 2;
+            strategic_profile_after.active_traits.empty() && strategic_profile_after.actionable_trait_alternatives > 0 &&
+            player_env.strategic_coherence_pending_failures == 2;
         const bool strategic_nonviable_persistence_confirmed = strategic_evidence_available && strategic_board_changed &&
-            strategic_profile_after.active_traits.empty() && player_env.strategic_coherence_pending_failures >= 3;
+            strategic_profile_after.active_traits.empty() && strategic_profile_after.actionable_trait_alternatives > 0 &&
+            player_env.strategic_coherence_pending_failures >= 3;
         const auto strategic_coherence = RewardManager::calculate_native_strategic_coherence_reward(
             strategic_profile_before.active_traits, strategic_profile_after.active_traits,
             strategic_evidence_available, strategic_board_changed,
@@ -6698,6 +6753,17 @@ StepResult TFTEngine::step(
         outcome.strategic_coherence_contract_id = "tft.ppo.strategic-coherence";
         outcome.strategic_coherence_contract_version = 1;
         outcome.strategic_coherence_evidence_available = strategic_evidence_available;
+        outcome.strategic_gold_before = strategic_profile_before.gold;
+        outcome.strategic_gold_after = strategic_profile_after.gold;
+        outcome.strategic_level_before = strategic_profile_before.level;
+        outcome.strategic_level_after = strategic_profile_after.level;
+        outcome.strategic_hp_before = strategic_profile_before.hp;
+        outcome.strategic_hp_after = strategic_profile_after.hp;
+        outcome.strategic_stage = strategic_profile_after.stage;
+        outcome.strategic_equipped_item_count = strategic_profile_after.equipped_item_count;
+        outcome.strategic_upgraded_unit_count = strategic_profile_after.upgraded_unit_count;
+        outcome.strategic_actionable_trait_alternatives_before = strategic_profile_before.actionable_trait_alternatives;
+        outcome.strategic_actionable_trait_alternatives_after = strategic_profile_after.actionable_trait_alternatives;
         outcome.strategic_traits_before = strategic_profile_before.active_traits;
         outcome.strategic_traits_after = strategic_profile_after.active_traits;
         outcome.strategic_board_changed = strategic_board_changed;
