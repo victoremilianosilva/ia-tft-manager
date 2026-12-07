@@ -262,11 +262,16 @@ int main(int argc, char** argv) {
                 advance_to_sample_round(engine, seed, target_round, decision_index);
 
                 const auto sampled_player = select_player_with_opportunities(engine, seed);
-                const auto checkpoint = engine.capture_counterfactual_snapshot();
-                if (!checkpoint) throw std::runtime_error("Native Engine returned an empty checkpoint.");
+
+                // Publish every read-derived source object before checkpointing.
+                // get_audit_snapshot() advances its generation and decision
+                // projection/mask reads may refresh cached native masks. The
+                // checkpoint must own that exact published source boundary.
                 auto source = std::make_unique<tft::AuditSnapshot>(engine.get_audit_snapshot());
                 const auto observed_actions = behavior_policy_actions(
                     engine, seed, decision_index, false);
+                const auto checkpoint = engine.capture_counterfactual_snapshot();
+                if (!checkpoint) throw std::runtime_error("Native Engine returned an empty checkpoint.");
 
                 auto report = runner.run_from_native_decision(
                     engine, checkpoint, *source, static_cast<std::int32_t>(sampled_player),
