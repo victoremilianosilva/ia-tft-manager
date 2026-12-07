@@ -11,12 +11,12 @@ on:
       episodes_per_split:
         description: "Independent episodes per split (minimum 2)"
         required: true
-        default: 3
+        default: 4
         type: number
       horizon:
         description: "Acting-player decision horizon (1-64)"
         required: true
-        default: 3
+        default: 8
         type: number
   push:
     branches:
@@ -63,8 +63,8 @@ jobs:
       - name: Execute reproducible train/validation/test replay sets
         env:
           BASE_SEED: ${{ inputs.base_seed || '20261207' }}
-          EPISODES_PER_SPLIT: ${{ inputs.episodes_per_split || 3 }}
-          REPLAY_HORIZON: ${{ inputs.horizon || 3 }}
+          EPISODES_PER_SPLIT: ${{ inputs.episodes_per_split || 4 }}
+          REPLAY_HORIZON: ${{ inputs.horizon || 8 }}
         run: |
           mkdir -p artifacts/opportunity-cost
           ./build-counterfactual/bin/counterfactual_experiment_runner \
@@ -79,6 +79,7 @@ jobs:
       - name: Validate provenance and summarize marginal effects
         run: |
           python -m py_compile scripts/analyze_counterfactual_valuation_reports.py reward_signal_calibration.py
+          python -m pytest -q tests/test_counterfactual_experiment_dataset.py
           python scripts/analyze_counterfactual_valuation_reports.py \
             --input-dir artifacts/opportunity-cost
 
