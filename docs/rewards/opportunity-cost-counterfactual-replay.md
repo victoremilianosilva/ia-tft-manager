@@ -1,0 +1,103 @@
+# Opportunity-cost counterfactual replay
+
+Status: design contract; native restore/replay is not implemented yet.
+Reward activation remains disabled until every gate below is executable and tested.
+
+## Why the current audit snapshot is not a replay snapshot
+
+`TFTEngine::get_audit_snapshot()` is a read-only projection. It contains useful
+decision facts (board, bench, shop, economy, unit identity, masks and decision
+sequences), but it does not own enough mutable state to restore an Engine and
+execute a competing action in isolation.
+
+The Engine currently owns additional mutable state that changes future outcomes:
+
+- lobby state: round/stage, player decision sequences, temporal event sequence,
+  matchup history, matchmaking RNG and winner/ranking state;
+- shared resources: champion pool and its availability, catalog identity and
+  unit factory state;
+- per-player state: shop offers and shop RNG/revisions, board and bench unit
+  instances, economy/streak state, item engine and PvE component pool;
+- decision state: action masks/generation, move preflight, anti-loop history,
+  movement sequence and board-move ages;
+- reward/strategic state: reward potentials and pending coherence evidence,
+  strategic runtimes/commitments/sequences, pending combat prediction evidence,
+  board-evaluation caches and composition outcome baselines;
+- combat state and any RNG/state owned by the combat simulator.
+
+Copying only `AuditSnapshot` and replaying an action would silently omit some
+of these inputs. Such a run would not be a valid same-state counterfactual.
+
+## Required native contract
+
+The implementation must add a versioned, owning `CounterfactualEngineSnapshot`
+with the following properties:
+
+1. Capture is performed by `TFTEngine` at a published decision boundary,
+   under the same synchronization boundary as observations and action masks.
+2. The snapshot records engine instance, episode, global snapshot sequence,
+   player decision sequences, round/stage, catalog fingerprints and contract
+   versions.
+3. It owns every mutable field listed above, including serialized RNG states.
+   Immutable catalogs may be referenced only by verified content fingerprint.
+4. Restore validates all identities/fingerprints before mutating the target
+   Engine. A mismatch rejects the restore; it must never partially restore.
+5. Restoring the same snapshot twice and applying the same legal action must
+   produce identical normalized action, state fingerprint, rewards, emitted
+   factual events and next decision masks.
+6. Counterfactual branches are isolated. Running branch B cannot mutate the
+   original Engine or branch A.
+7. The alternatives are enumerated from native action masks and factual shop,
+   board, bench, item and economy state. Evaluator recommendations/scores are
+   forbidden inputs.
+8. Each branch records its source snapshot fingerprint, action, legality proof,
+   resulting state fingerprint, horizon and expiry. Missing evidence is
+   unavailable, never a zero-valued opportunity.
+
+## Experiment protocol
+
+For each source decision snapshot:
+
+- preserve the actually selected legal action as the observed branch;
+- enumerate only legal competing actions supported by the snapshot;
+- restore an independent Engine clone from the exact same snapshot for each
+  alternative;
+- execute one action per branch, then follow a fixed continuation policy and
+  identical exogenous RNG streams for the declared horizon;
+- compare factual deltas for gold/interest, copy progression/upgrades,
+  immediate native board quality and future legal-action flexibility;
+- retain raw component deltas and provenance; do not collapse them into a
+  reward coefficient during data collection.
+
+The experiment must use immutable manifests with code/catalog/config hashes,
+seed, snapshot identities, branch actions, horizon, and train/validation/test
+episode assignments. Episode identities must be disjoint across splits.
+
+## No-double-counting boundary
+
+- Economic reward owns realized gold/interest and its existing actionable shop
+  opportunity component.
+- Board-quality reward owns realized native board-strength improvement.
+- Opportunity cost may contribute only a separately evidenced residual:
+  foregone progression, upgrade potential, or future flexibility not already
+  represented by those two components.
+- Each raw evidence item must have one owner. The attribution report must fail
+  if the same evidence identifier is credited to more than one reward component.
+
+## Acceptance gates
+
+- [ ] Full snapshot capture/restore includes all mutable Engine and RNG state.
+- [ ] Restore is atomic and rejects incompatible catalog/contract versions.
+- [ ] Deterministic replay test passes across repeated restores.
+- [ ] Branch isolation test proves no cross-branch mutation.
+- [ ] Alternative enumeration is based only on native legality and snapshot facts.
+- [ ] Replay outputs contain identity, provenance, horizon and expiry.
+- [ ] Economic/board/opportunity attribution is disjoint and tested.
+- [ ] A/B/C training comparison (baseline, opportunity, opportunity ablations)
+      uses reproducible seeds and disjoint episode splits.
+- [ ] Calibration and statistical review approve coefficients before activation.
+- [ ] Approved signal reaches PPO through the existing RewardManager and
+      StepResult → Trainer → RolloutBuffer → GAE/returns → PPO path.
+
+Until all gates pass, the opportunity component must remain neutral and
+audit-only. This document does not authorize reward activation.
