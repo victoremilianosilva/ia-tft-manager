@@ -370,7 +370,7 @@ for a coefficient or as evidence of policy-level training improvement.
 The initial workflow artifact exposed a sampling defect: every report was captured immediately after reset, so changing the seed changed the identity/RNG stream but not the meaningful starting-state profile. That dataset was useful as a pipeline smoke test, not as representative valuation evidence.
 
 The producer now performs a native warmup before sampling each episode:
-- runs nine deterministic exploratory decision batches per preparation round, matching the Engine's ten-action preparation limit before a final PASS/forced-anvil batch;
+- runs nine deterministic exploratory decision batches per preparation window, then resolves the window through the Engine's explicit timer-expiry contract (with a legal forced-anvil choice if required);
 - chooses only concrete actions emitted by `NativeOpportunityEnumerator` for the exact native state;
 - resolves preparation through legal PASS/forced-anvil actions;
 - varies the target source round deterministically between rounds 3 and 8;
