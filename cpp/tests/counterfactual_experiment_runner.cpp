@@ -268,7 +268,7 @@ int main(int argc, char** argv) {
                 (void)engine.reset(seed, false);
                 std::uint64_t decision_index = 0;
                 const auto target_round = static_cast<std::uint32_t>(
-                    3U + ((episode_index + split_index * episodes_per_split) % 6U));
+                    2U + ((episode_index + split_index * episodes_per_split) % 6U));
                 advance_to_sample_round(engine, seed, target_round, decision_index);
 
                 const auto sampled_player = select_player_with_opportunities(engine, seed);
@@ -303,7 +303,7 @@ int main(int argc, char** argv) {
                     {"source_player_decision_sequence", report.source_player_decision_sequence},
                     {"source_audit_fingerprint", report.source_audit_fingerprint},
                     {"sampled_player_id", sampled_player},
-                    {"warmup_target_round", target_round},
+                    {"warmup_target_round", target_round + 1U},
                     {"actual_source_round", report.source_round},
                     {"actual_source_stage", report.source_stage},
                     {"warmup_decisions", decision_index}
@@ -312,7 +312,7 @@ int main(int argc, char** argv) {
                 std::cout << "completed split=" << split
                           << " episode=" << report.episode_id
                           << " seed=" << seed
-                          << " sample_round=" << target_round
+                          << " sample_round=" << (target_round + 1U)
                           << " player=" << sampled_player
                           << " round=" << report.source_round
                           << " stage=" << report.source_stage
