@@ -6203,7 +6203,7 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                 const auto count_owned = [&](const auto& unit) {
                     if (!unit || unit->champion_internal_id != champion_id) return;
                     const auto star = static_cast<std::size_t>(
-                        std::clamp(unit->star, 1, 3));
+                        std::clamp(static_cast<std::int32_t>(unit->star), 1, 3));
                     ++owned_by_star[star];
                 };
                 for (const auto& unit : board) count_owned(unit);
