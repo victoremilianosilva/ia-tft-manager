@@ -6,6 +6,7 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <utility>
 #include <random>
 #include <string>
 #include <unordered_map>
@@ -15,6 +16,15 @@ namespace tft {
 
 class UnitPool {
 public:
+    struct Snapshot {
+        static constexpr std::uint32_t kVersion = 1;
+        std::uint32_t version{kVersion};
+        std::vector<std::pair<std::int32_t, std::int32_t>> available_by_champion;
+    };
+
+    [[nodiscard]] Snapshot capture_snapshot() const;
+    [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const noexcept;
+    [[nodiscard]] bool restore_snapshot(const Snapshot& snapshot) noexcept;
     explicit UnitPool(const ChampionCatalog& catalog);
 
     // Quantas cópias deste campeão ainda estão disponíveis?
