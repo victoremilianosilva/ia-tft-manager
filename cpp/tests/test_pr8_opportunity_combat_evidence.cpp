@@ -62,6 +62,31 @@ int main() {
     assert(risk_adjusted.sacrificed_candidate_id == "lower-uncertainty");
     assert(std::abs(risk_adjusted.cost - 1.0) < 1e-9);
 
+    // Each factual value dimension contributes to the same declared utility
+    // basis, while economic costs are subtracted exactly once.
+    const auto evaluate_dimension = [&](const std::string& candidate_id,
+        double progression, double unit, double upgrade, double liquidity,
+        double direct_cost, double interest_cost, double prior_cost) {
+        auto candidate = reroll;
+        candidate.candidate_id = candidate_id;
+        candidate.marginal_strategic_value = 0.0;
+        candidate.progression_value = progression;
+        candidate.unit_value = unit;
+        candidate.upgrade_value = upgrade;
+        candidate.liquidity_value = liquidity;
+        candidate.direct_economy_cost = direct_cost;
+        candidate.interest_cost = interest_cost;
+        candidate.prior_opportunity_cost = prior_cost;
+        candidate.uncertainty = 0.0;
+        return producer.evaluate("buy-xp", {candidate}, 2,
+            "shared_utility.v1", identity);
+    };
+    assert(std::abs(evaluate_dimension("progression", 2.0, 0, 0, 0, 0, 0, 0).cost - 2.0) < 1e-9);
+    assert(std::abs(evaluate_dimension("unit", 0, 2.0, 0, 0, 0, 0, 0).cost - 2.0) < 1e-9);
+    assert(std::abs(evaluate_dimension("upgrade", 0, 0, 2.0, 0, 0, 0, 0).cost - 2.0) < 1e-9);
+    assert(std::abs(evaluate_dimension("flexibility", 0, 0, 0, 2.0, 0, 0, 0).cost - 2.0) < 1e-9);
+    assert(std::abs(evaluate_dimension("net-costs", 5.0, 0, 0, 0, 1.0, 1.0, 1.0).cost - 2.0) < 1e-9);
+
     auto no_confidence = reroll;
     no_confidence.candidate_id = "no-confidence";
     no_confidence.uncertainty = 1.0;
