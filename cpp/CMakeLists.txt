@@ -802,6 +802,7 @@ if(BUILD_TESTING)
     add_executable(
         test_native_opportunity_context
         tests/test_native_opportunity_context.cpp
+        src/lobby/EconomyEngine.cpp
     )
     configure_tft_module(test_native_opportunity_context)
     add_test(
