@@ -267,8 +267,13 @@ public:
             auto actions = observed_joint_actions;
             actions[static_cast<std::size_t>(player_id)] = branch_action.action;
             const auto preflight = engine.validate_actions(actions);
-            if (!preflight[static_cast<std::size_t>(player_id)].preflight_accepted) {
-                branch.status = "selected_action_rejected_by_native_preflight";
+            const bool joint_batch_accepted = std::all_of(
+                preflight.begin(), preflight.end(),
+                [](const ActionOutcomeEvent& outcome) {
+                    return outcome.preflight_accepted;
+                });
+            if (!joint_batch_accepted) {
+                branch.status = "observed_joint_action_batch_rejected_by_native_preflight";
                 branch.final_player_decision_sequence =
                     report.source_player_decision_sequence;
                 report.branches.push_back(std::move(branch));
