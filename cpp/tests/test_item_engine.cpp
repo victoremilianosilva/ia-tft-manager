@@ -597,6 +597,16 @@ int main() {
         pool.add_stage_refresh(basic_components);
         require(pool.remaining() == 11,
                 "Set 18 must add one of each component before stages 2, 3 and 4");
+        const auto pve_snapshot = pool.capture_snapshot();
+        const auto next_draw = pool.draw(rng);
+        require(pool.restore_snapshot(pve_snapshot),
+                "PvE component pool should restore its exact remaining sequence");
+        require(pool.draw(rng) == next_draw,
+                "PvE component pool restore should reproduce the next selected component");
+        auto invalid_pve_snapshot = pve_snapshot;
+        invalid_pve_snapshot.version = 99;
+        require(!pool.restore_snapshot(invalid_pve_snapshot),
+                "PvE component pool must reject unsupported snapshot versions");
         for (unsigned stage = 1; stage <= 4; ++stage)
             require(!set18_pve_loot_table(stage).empty(),
                     "each Set 18 PvE stage must have a loot distribution table");
