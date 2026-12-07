@@ -234,6 +234,7 @@ def _native_action_context(engine_id):
         "action_traces": traces,
         "action_outcome_events": outcomes,
         "temporal_events": temporal,
+        "temporal_history_complete": True,
     }
 
 
@@ -308,6 +309,8 @@ def test_native_event_carrier_validation_and_reward_ledger_never_materialize_map
             return 6
         def combat_reward_round(self, _index):
             return 5
+        def temporal_history_complete(self, _index):
+            return True
         def __getitem__(self, _index):
             raise AssertionError("Native PPO provenance must not materialize Python mappings.")
 
