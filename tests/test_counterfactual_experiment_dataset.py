@@ -119,6 +119,7 @@ def test_dataset_analyzer_accepts_diverse_native_source_states(tmp_path: Path) -
     assert result.returncode == 0, result.stderr
     summary = json.loads((tmp_path / "valuation_summary.json").read_text(encoding="utf-8"))
     assert summary["state_coverage"]["train"]["unique_non_temporal_state_profiles"] == 2
+    assert summary["continuation_policy"] == "fixed_pass_forced_anvil"
     assert summary["dataset_manifest"]["policy_scope"] == (
         "seeded legal exploratory behavior; not PPO inference"
     )
