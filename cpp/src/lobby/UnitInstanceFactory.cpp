@@ -44,13 +44,15 @@ UnitInstance UnitInstanceFactory::create(
 
 UnitInstanceFactory::Snapshot UnitInstanceFactory::capture_snapshot() const {
     Snapshot snapshot;
-    snapshot.rng = rng_;
+    snapshot.rng_state = counterfactual::capture_random_engine_state(rng_);
     snapshot.issued_uuids = issued_uuids_;
     return snapshot;
 }
 
-bool UnitInstanceFactory::validate_snapshot(const Snapshot& snapshot) const noexcept {
+bool UnitInstanceFactory::validate_snapshot(const Snapshot& snapshot) const {
     if (snapshot.version != Snapshot::kVersion) return false;
+    std::mt19937_64 candidate_rng;
+    if (!counterfactual::restore_random_engine_state(candidate_rng, snapshot.rng_state)) return false;
     for (const auto& uuid : snapshot.issued_uuids) {
         if (uuid.empty()) return false;
     }
@@ -59,8 +61,10 @@ bool UnitInstanceFactory::validate_snapshot(const Snapshot& snapshot) const noex
 
 bool UnitInstanceFactory::restore_snapshot(const Snapshot& snapshot) {
     if (!validate_snapshot(snapshot)) return false;
+    std::mt19937_64 candidate_rng;
+    if (!counterfactual::restore_random_engine_state(candidate_rng, snapshot.rng_state)) return false;
     auto candidate_uuids = snapshot.issued_uuids;
-    rng_ = snapshot.rng;
+    rng_ = std::move(candidate_rng);
     issued_uuids_.swap(candidate_uuids);
     return true;
 }
