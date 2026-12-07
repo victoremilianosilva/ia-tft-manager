@@ -56,11 +56,13 @@ struct ReplayBranchReport final {
     bool horizon_reached{false};
     std::string status{"not_started"};
     std::string action_event_id;
+    std::array<std::int32_t, kActionComponents> action_values{};
     std::uint64_t source_player_decision_sequence{0};
+    std::uint64_t valid_through_player_decision_sequence{0};
     std::uint64_t final_player_decision_sequence{0};
     std::uint32_t decisions_elapsed{0};
     std::string source_audit_fingerprint;
-    std::string final_observation_fingerprint;
+    std::string final_audit_projection_fingerprint;
     ReplayPlayerMetrics final_metrics;
     std::vector<std::string> event_ids;
 };
@@ -132,11 +134,13 @@ struct CounterfactualReplayReport final {
                 {"horizon_reached", branch.horizon_reached},
                 {"status", branch.status},
                 {"action_event_id", branch.action_event_id},
+                {"action_values", branch.action_values},
                 {"source_player_decision_sequence", branch.source_player_decision_sequence},
+                {"valid_through_player_decision_sequence", branch.valid_through_player_decision_sequence},
                 {"final_player_decision_sequence", branch.final_player_decision_sequence},
                 {"decisions_elapsed", branch.decisions_elapsed},
                 {"source_audit_fingerprint", branch.source_audit_fingerprint},
-                {"final_observation_fingerprint", branch.final_observation_fingerprint},
+                {"final_audit_projection_fingerprint", branch.final_audit_projection_fingerprint},
                 {"metrics", {
                     {"gold", m.gold},
                     {"interest_if_resolved_now", m.interest_if_resolved_now},
@@ -191,7 +195,7 @@ public:
     ) const {
         if (!checkpoint || player_id < 0 ||
             player_id >= static_cast<std::int32_t>(kPlayersPerLobby) ||
-            horizon_decisions == 0 || branch_actions.empty()) {
+            horizon_decisions == 0 || horizon_decisions > 4096 || branch_actions.empty()) {
             throw std::invalid_argument("counterfactual replay input is incomplete");
         }
         if (source.engine_instance_id.empty() ||
@@ -240,6 +244,9 @@ public:
             branch.observed = branch_action.observed;
             branch.source_player_decision_sequence =
                 report.source_player_decision_sequence;
+            branch.valid_through_player_decision_sequence =
+                report.source_player_decision_sequence;
+            branch.action_values = branch_action.action.values;
             branch.source_audit_fingerprint = report.source_audit_fingerprint;
 
             auto actions = pass_actions();
@@ -399,7 +406,7 @@ private:
             branch.source_player_decision_sequence;
         branch.decisions_elapsed = static_cast<std::uint32_t>(
             std::min<std::uint64_t>(elapsed, UINT32_MAX));
-        branch.final_observation_fingerprint = fingerprint(final_state, player_id);
+        branch.final_audit_projection_fingerprint = fingerprint(final_state, player_id);
         branch.final_metrics = metrics(final_state.players[index]);
         if (last_transition.native_decision_state) {
             try {
