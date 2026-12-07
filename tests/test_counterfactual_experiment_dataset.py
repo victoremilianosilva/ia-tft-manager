@@ -117,7 +117,7 @@ def test_dataset_analyzer_accepts_diverse_native_source_states(tmp_path: Path) -
 
     assert result.returncode == 0, result.stderr
     summary = json.loads((tmp_path / "valuation_summary.json").read_text(encoding="utf-8"))
-    assert summary["state_coverage"]["train"]["unique_source_state_profiles"] == 2
+    assert summary["state_coverage"]["train"]["unique_non_temporal_state_profiles"] == 2
     assert summary["dataset_manifest"]["policy_scope"] == (
         "seeded legal exploratory behavior; not PPO inference"
     )
@@ -131,4 +131,4 @@ def test_dataset_analyzer_rejects_repeated_source_state_profiles(tmp_path: Path)
     result = _run_analyzer(tmp_path)
 
     assert result.returncode != 0
-    assert "fewer than two distinct source-state profiles" in result.stderr
+    assert "fewer than two distinct non-temporal source-state profiles" in result.stderr
