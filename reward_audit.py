@@ -21,8 +21,8 @@ def _board_quality_shadow_reward(
     cost_factor = 1.0 / (1.0 + action_cost / 20.0)
     return min(0.10, max(-0.10, 0.10 * math.tanh(delta * stage_factor) * cost_factor))
 
-def _strategic_coherence_components(traits_before, traits_after, evidence_available, board_changed, unproductive_pivot_confirmed):
-    if not all(isinstance(value, bool) for value in (evidence_available, board_changed, unproductive_pivot_confirmed)):
+def _strategic_coherence_components(traits_before, traits_after, evidence_available, board_changed, unproductive_pivot_confirmed, persistent_nonviable_confirmed):
+    if not all(isinstance(value, bool) for value in (evidence_available, board_changed, unproductive_pivot_confirmed, persistent_nonviable_confirmed)):
         raise ValueError("Strategic coherence flags must be booleans.")
     before, after = list(traits_before), list(traits_after)
     if any(not isinstance(value, str) or not value for value in before + after):
@@ -35,16 +35,14 @@ def _strategic_coherence_components(traits_before, traits_after, evidence_availa
             raise ValueError("Unproductive pivot requires changed-board evidence.")
         return result
     gained, lost = len(set(after) - set(before)), len(set(before) - set(after))
-    if unproductive_pivot_confirmed and gained == 0 and lost == 0:
-        if not after: result["nonviable_persistence"] = -0.004
-        else: result["unproductive_pivot"] = -0.006
+    if persistent_nonviable_confirmed and not after:
+        result["nonviable_persistence"] = -0.004
+    elif unproductive_pivot_confirmed and not after:
+        result["unproductive_pivot"] = -0.006
     elif gained == 0 and lost == 0 and after:
         result["continuity"] = 0.002
     elif gained > 0 and lost > 0 and len(after) >= len(before):
         result["justified_pivot"] = 0.006
-    elif lost > 0 and gained == 0 and unproductive_pivot_confirmed:
-        if not after: result["nonviable_persistence"] = -0.004
-        else: result["unproductive_pivot"] = -0.006
     result["total"] = min(0.01, max(-0.01, sum(result[k] for k in ("continuity", "justified_pivot", "unproductive_pivot", "nonviable_persistence"))))
     return result
 
@@ -422,7 +420,8 @@ class RewardAuditLedger:
             strategic_components = _strategic_coherence_components(
                 action_event.get("strategic_traits_before", ()), action_event.get("strategic_traits_after", ()),
                 action_event.get("strategic_coherence_evidence_available"), action_event.get("strategic_board_changed"),
-                action_event.get("strategic_unproductive_pivot_confirmed"))
+                action_event.get("strategic_unproductive_pivot_confirmed"),
+                action_event.get("strategic_nonviable_persistence_confirmed"))
             strategic_reward_value = float(action_event.get("strategic_coherence_reward", float("nan")))
             if not math.isfinite(strategic_reward_value) or abs(strategic_reward_value - strategic_components["total"]) > 1e-6:
                 raise RuntimeError(f"Strategic coherence reward diverge das evidências nativas para player_id={player_id}.")
@@ -436,6 +435,7 @@ class RewardAuditLedger:
                 "traits_before": list(action_event["strategic_traits_before"]), "traits_after": list(action_event["strategic_traits_after"]),
                 "board_changed": action_event["strategic_board_changed"],
                 "unproductive_pivot_confirmed": action_event["strategic_unproductive_pivot_confirmed"],
+                "nonviable_persistence_confirmed": action_event["strategic_nonviable_persistence_confirmed"],
                 "components": strategic_components, "causal_action_event_id": action_event["event_id"],
             }
             economic_contract = action_event.get("economic_reward_contract_id", "")
