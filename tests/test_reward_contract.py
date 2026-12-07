@@ -383,8 +383,10 @@ def test_native_strategic_component_reaches_effective_ppo_reward_and_checkpoint_
     wrapper = (root / "cpp_lobby_env.py").read_text(encoding="utf-8")
     assert 'rewards = np.asarray(result["rewards"], dtype=np.float32)' in wrapper
     trainer = (root / "trainer.py").read_text(encoding="utf-8")
-    assert "rollout_buffer.add(" in trainer
-    assert "rewards=rewards" in trainer or "rewards," in trainer
+    assert "rollout.add(" in trainer
+    assert "rewards," in trainer[trainer.index("rollout.add("):trainer.index("rollout.add(") + 500]
+    assert "rollout.compute_returns_and_advantages(" in trainer
+    assert "self.ppo.update(" in trainer
     contract = build_reward_checkpoint_contract()
     assert contract["version"] == 4
     assert contract["action_reward"]["components"]["strategic_coherence"]["contract_id"] == "tft.ppo.strategic-coherence"
