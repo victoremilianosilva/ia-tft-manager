@@ -1,8 +1,10 @@
 #pragma once
 
 #include "decision/DecisionTypes.hpp"
+#include "lobby/EconomyEngine.hpp"
 #include "lobby/NativeOpportunityContext.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -25,6 +27,7 @@ struct NativeLegalOpportunity final {
     std::uint32_t round{0};
     std::uint32_t stage{0};
     std::optional<std::int32_t> direct_gold_cost;
+    std::optional<std::int32_t> lost_interest_cost;
 };
 
 // Enumerates concrete legal action tuples from native masks and same-snapshot
@@ -59,6 +62,14 @@ public:
             candidate.round = context.round();
             candidate.stage = context.stage();
             candidate.direct_gold_cost = gold_cost;
+            if (gold_cost.has_value() && *gold_cost >= 0 &&
+                *gold_cost <= player.gold) {
+                const EconomyEngine economy;
+                const auto interest_before = economy.get_interest(player.gold);
+                const auto interest_after = economy.get_interest(player.gold - *gold_cost);
+                candidate.lost_interest_cost =
+                    std::max<std::int32_t>(0, interest_before - interest_after);
+            }
             candidate.candidate_id =
                 context.engine_instance_id() + ":" +
                 std::to_string(candidate.episode_id) + ":" +
@@ -82,11 +93,15 @@ public:
             }
         }
 
-        if (type_enabled(decision::ActionType::REROLL))
-            append(decision::ActionType::REROLL, 0, 0, 0, 0, 0);
+        if (type_enabled(decision::ActionType::REROLL) &&
+            player.gold >= EconomyEngine::REROLL_COST)
+            append(decision::ActionType::REROLL, 0, 0, 0, 0, 0,
+                EconomyEngine::REROLL_COST);
 
-        if (type_enabled(decision::ActionType::BUY_XP))
-            append(decision::ActionType::BUY_XP, 0, 0, 0, 0, 0);
+        if (type_enabled(decision::ActionType::BUY_XP) &&
+            player.gold >= EconomyEngine::BUY_XP_COST)
+            append(decision::ActionType::BUY_XP, 0, 0, 0, 0, 0,
+                EconomyEngine::BUY_XP_COST);
 
         // SELL uses the bench-source mask; empty/fallback slots are rejected
         // using the same immutable bench facts.
