@@ -971,6 +971,13 @@ struct PublicState {
 
 class TFTEngine {
 public:
+    // In-memory, versioned checkpoint for offline counterfactual experiments.
+    // It is not serialized and is never used by the PPO training hot path.
+    struct CounterfactualSnapshot;
+    [[nodiscard]] std::shared_ptr<const CounterfactualSnapshot>
+    capture_counterfactual_snapshot() const;
+    bool restore_counterfactual_snapshot(const CounterfactualSnapshot& snapshot);
+
     explicit TFTEngine(
         std::uint64_t seed = 0,
         std::string catalog_path = {},
