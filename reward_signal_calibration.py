@@ -249,6 +249,7 @@ def analyze_counterfactual_valuation_reports(*, reports_by_split):
     }
     split_episode_ids = {}
     normalized = {}
+    continuation_policies = set()
     for split in required_splits:
         reports = reports_by_split[split]
         if not isinstance(reports, Sequence) or isinstance(reports, (str, bytes)) or not reports:
@@ -262,6 +263,10 @@ def analyze_counterfactual_valuation_reports(*, reports_by_split):
                 raise ValueError("Somente replay completo e versão suportada pode ser analisado.")
             if report.get("reward_activation_allowed") is not False or report.get("scalar_opportunity_cost") is not None:
                 raise ValueError("Relatório não está em modo raw evidence-only.")
+            continuation_policy = report.get("continuation_policy", "fixed_all_pass")
+            if not isinstance(continuation_policy, str) or not continuation_policy.strip():
+                raise ValueError("Continuation policy ausente ou inválida.")
+            continuation_policies.add(continuation_policy)
             engine = str(report.get("engine_instance_id", "")).strip()
             episode = report.get("episode_id")
             player = report.get("player_id")
@@ -325,6 +330,8 @@ def analyze_counterfactual_valuation_reports(*, reports_by_split):
             split_episode_ids["train"] & split_episode_ids["test"] or
             split_episode_ids["validation"] & split_episode_ids["test"]):
         raise ValueError("Episodes de train/validation/test se sobrepõem.")
+    if len(continuation_policies) != 1:
+        raise ValueError("Todos os relatórios devem compartilhar a mesma continuation policy.")
 
     summaries = {}
     for split in required_splits:
@@ -364,7 +371,7 @@ def analyze_counterfactual_valuation_reports(*, reports_by_split):
         "contract_id": "tft.counterfactual-marginal-effects.v1",
         "status": "descriptive_marginal_effects_pending_independent_review",
         "valuation_method": "episode_clustered_paired_branch_delta",
-        "continuation_policy": "fixed_all_pass",
+        "continuation_policy": next(iter(continuation_policies)),
         "coefficients_fitted": False,
         "coefficients_approved": False,
         "reward_activation_allowed": False,
