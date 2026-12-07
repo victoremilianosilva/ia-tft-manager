@@ -1514,6 +1514,7 @@ py::dict step_to_dict(
         rollout_action_context["player_decision_sequences"] = result["player_decision_sequences"];
         rollout_action_context["round"] = result["round"];
         rollout_action_context["combat_reward_round"] = result["combat_reward_round"];
+        rollout_action_context["temporal_history_complete"] = result["temporal_history_complete"];
         rollout_action_context["action_mask_contract_id"] = result["action_mask_contract_id"];
         rollout_action_context["action_mask_contract_version"] = result["action_mask_contract_version"];
         rollout_action_context["action_mask_layout"] = result["action_mask_layout"];
@@ -2290,6 +2291,7 @@ public:
             for (const char* key : {
                 "contract_id", "contract_version", "engine_instance_id", "episode_id",
                 "decision_sequence", "player_decision_sequences", "round", "combat_reward_round", "stage",
+                "temporal_history_complete",
                 "action_mask_contract_id", "action_mask_contract_version", "action_mask_layout",
                 "action_traces", "action_outcome_events", "temporal_events"
             }) {
