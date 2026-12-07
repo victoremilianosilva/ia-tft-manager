@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace tft::strategy {
@@ -36,7 +37,6 @@ public:
         std::vector<NativeLegalOpportunity> out;
         const auto& masks = context.legal_actions();
         const auto& player = context.player();
-        const auto& projection = context.projection();
 
         const auto enabled = [](std::uint8_t value) noexcept { return value == 1; };
         const auto type_enabled = [&](decision::ActionType type) noexcept {
@@ -119,8 +119,7 @@ public:
         if (type_enabled(decision::ActionType::MOVE_BOARD)) {
             for (std::size_t source = 0; source < kBoardSlots; ++source) {
                 const auto& unit = player.board[source];
-                if (!unit.uuid.empty() && !unit.occupied) continue;
-                if (unit.uuid.empty() || !unit.occupied) continue;
+                if (!unit.occupied || unit.uuid.empty()) continue;
                 for (std::size_t target = 0; target < kBoardSlots; ++target) {
                     const auto index = source * kBoardSlots + target;
                     if (!enabled(masks.board_move_target_masks[index])) continue;
@@ -132,7 +131,6 @@ public:
         }
 
         // PASS is the neutral observed baseline, not a sacrificed alternative.
-        (void)projection;
         return out;
     }
 };
