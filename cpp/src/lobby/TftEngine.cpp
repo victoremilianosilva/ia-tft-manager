@@ -7974,6 +7974,7 @@ StepResult TFTEngine::step(
             this->capture_audit_snapshot(profile_batch_id));
     }
     result.native_decision_state = std::move(decision_state);
+    result.temporal_history_complete = !impl_->temporal_history_truncated;
     for (const auto& event : impl_->temporal_history) {
         if (event.global_sequence > temporal_sequence_before_step)
             result.temporal_events.push_back(event);
