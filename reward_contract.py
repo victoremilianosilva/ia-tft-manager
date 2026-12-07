@@ -236,6 +236,58 @@ def validate_native_action_event_contexts(contexts, *, expected_lobbies: int) ->
             )
             if event["execution_status"] != expected_status:
                 raise ValueError(f"Native ActionOutcomeEvent {lobby_index}/{player_id} has inconsistent execution status.")
+
+            opportunity_fields = (
+                "opportunity_cost_selected_value", "opportunity_cost_forgone_value",
+                "opportunity_cost_margin", "opportunity_cost_reward",
+            )
+            opportunity_values = [event.get(key) for key in opportunity_fields]
+            opportunity_contract_valid = (
+                event.get("opportunity_cost_contract_id") == "tft.ppo.opportunity-cost-native"
+                and event.get("opportunity_cost_contract_version") == 1
+                and isinstance(event.get("opportunity_cost_evidence_available"), bool)
+                and all(
+                    isinstance(value, (int, float)) and not isinstance(value, bool)
+                    and np.isfinite(float(value))
+                    for value in opportunity_values
+                )
+            )
+            if not opportunity_contract_valid:
+                raise ValueError(f"Native opportunity-cost contract {lobby_index}/{player_id} is invalid.")
+            selected_value, forgone_value, margin, opportunity_reward = map(float, opportunity_values)
+            if not event["opportunity_cost_evidence_available"]:
+                if (
+                    event.get("opportunity_cost_selected_champion_id") != -1
+                    or event.get("opportunity_cost_selected_shop_slot") != -1
+                    or event.get("opportunity_cost_forgone_champion_id") != -1
+                    or event.get("opportunity_cost_forgone_shop_slot") != -1
+                    or event.get("opportunity_cost_alternatives_considered") != 0
+                    or any(abs(value) > 1e-9 for value in opportunity_values)
+                ):
+                    raise ValueError(f"Unavailable opportunity-cost evidence {lobby_index}/{player_id} is not neutral.")
+            else:
+                selected_slot = event.get("opportunity_cost_selected_shop_slot")
+                forgone_slot = event.get("opportunity_cost_forgone_shop_slot")
+                alternatives = event.get("opportunity_cost_alternatives_considered")
+                expected_margin = selected_value - forgone_value
+                expected_reward = 0.01 * float(np.tanh(2.0 * expected_margin))
+                if (
+                    event.get("action_type") != 0 or not event["handler_applied"]
+                    or event.get("opportunity_cost_selected_champion_id", -1) < 0
+                    or event.get("opportunity_cost_forgone_champion_id", -1) < 0
+                    or isinstance(selected_slot, bool) or not isinstance(selected_slot, int)
+                    or not 0 <= selected_slot < 5
+                    or isinstance(forgone_slot, bool) or not isinstance(forgone_slot, int)
+                    or not 0 <= forgone_slot < 5 or selected_slot == forgone_slot
+                    or isinstance(alternatives, bool) or not isinstance(alternatives, int)
+                    or alternatives < 1
+                    or not 0.0 <= selected_value <= 1.0
+                    or not 0.0 <= forgone_value <= 1.0
+                    or (selected_value <= 0.0 and forgone_value <= 0.0)
+                    or abs(margin - expected_margin) > 1e-6
+                    or abs(opportunity_reward - expected_reward) > 1e-6
+                ):
+                    raise ValueError(f"Native opportunity-cost evidence {lobby_index}/{player_id} is inconsistent.")
             action_ids.add(event["event_id"])
 
         temporal_ids = set()
