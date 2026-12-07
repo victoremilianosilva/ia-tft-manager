@@ -9,9 +9,9 @@ on:
         default: "20261207"
         type: string
       episodes_per_split:
-        description: "Independent episodes per split (minimum 2)"
+        description: "Independent episodes per split (minimum 6; stratified across rounds 3-8)"
         required: true
-        default: 4
+        default: 12
         type: number
       horizon:
         description: "Acting-player decision horizon (1-64)"
@@ -63,7 +63,7 @@ jobs:
       - name: Execute reproducible train/validation/test replay sets
         env:
           BASE_SEED: ${{ inputs.base_seed || '20261207' }}
-          EPISODES_PER_SPLIT: ${{ inputs.episodes_per_split || 4 }}
+          EPISODES_PER_SPLIT: ${{ inputs.episodes_per_split || 12 }}
           REPLAY_HORIZON: ${{ inputs.horizon || 8 }}
         run: |
           mkdir -p artifacts/opportunity-cost
