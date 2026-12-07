@@ -598,9 +598,11 @@ int main() {
         require(pool.remaining() == 11,
                 "Set 18 must add one of each component before stages 2, 3 and 4");
         const auto pve_snapshot = pool.capture_snapshot();
+        const auto rng_snapshot = rng;
         const auto next_draw = pool.draw(rng);
         require(pool.restore_snapshot(pve_snapshot),
                 "PvE component pool should restore its exact remaining sequence");
+        rng = rng_snapshot;
         require(pool.draw(rng) == next_draw,
                 "PvE component pool restore should reproduce the next selected component");
         auto invalid_pve_snapshot = pve_snapshot;
