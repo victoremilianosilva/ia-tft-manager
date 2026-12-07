@@ -151,23 +151,16 @@ void advance_to_sample_round(
 ) {
     while (!engine.is_done() && engine.round() < target_round) {
         const auto round_before = engine.round();
-        // Up to three exploratory decision opportunities per preparation
-        // round, followed by a forced PASS boundary to resolve the round.
-        for (std::uint32_t slot = 0; slot < 4 && engine.round() == round_before &&
+        // The native training contract ends preparation after ten decision
+        // batches per living player; PASS counts as a decision but does not
+        // resolve the round early. Use nine exploratory legal batches and a
+        // final PASS/forced-anvil batch to reach the actual Engine boundary.
+        for (std::uint32_t slot = 0; slot < 10 && engine.round() == round_before &&
              !engine.is_done(); ++slot) {
-            const auto actions = slot < 3
+            const auto actions = slot < 9
                 ? behavior_policy_actions(engine, seed, decision_index, false)
                 : behavior_policy_actions(engine, seed, decision_index, true);
             const auto transition = engine.step(actions, false, false, false);
-            ++decision_index;
-            if (transition.lobby_done) break;
-        }
-        // Pending PvE anvils can require a legal selection before the all-PASS
-        // batch resolves the round. Resolve only through native legal choices.
-        for (std::uint32_t retry = 0; retry < 8 && engine.round() == round_before &&
-             !engine.is_done(); ++retry) {
-            const auto actions = behavior_policy_actions(engine, seed, decision_index, true);
-            const auto transition = engine.step(actions, false, false, true);
             ++decision_index;
             if (transition.lobby_done) break;
         }
@@ -220,7 +213,7 @@ int main(int argc, char** argv) {
         const std::string config_identity =
             "player=selected_max_legal_alternatives;"
             "observed_policy=seeded_native_legal_behavior_v1;"
-            "warmup=three_exploratory_decisions_per_round_then_pass;"
+            "warmup=nine_exploratory_decisions_per_round_then_pass;"
             "continuation=fixed_pass_forced_anvil;horizon=" + std::to_string(horizon) +
             ";branches=native_opportunity_enumerator;runner_contract=2";
         const auto configuration_fingerprint = std::to_string(fnv1a(config_identity));
@@ -249,7 +242,7 @@ int main(int argc, char** argv) {
             {"horizon_decisions", horizon},
             {"continuation_policy", "fixed_pass_forced_anvil"},
             {"observed_policy", "seeded_native_legal_behavior_v1"},
-            {"warmup_policy", "three_exploratory_decisions_per_round_then_pass"},
+            {"warmup_policy", "nine_exploratory_decisions_per_round_then_pass"},
             {"reward_activation_allowed", false},
             {"episode_assignments", json::array()}
         };
