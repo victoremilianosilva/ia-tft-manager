@@ -106,9 +106,11 @@ def main() -> int:
             # The profile intentionally excludes sequence/fingerprint identity:
             # identical game states must not count as diverse just because they
             # were captured at different timestamps.
+            # Temporal variety alone is not enough: require variation in
+            # the economic/board/unit state, not merely a later timestamp.
             profiles.add((
-                source_round, source_stage, level, gold, round(float(hp), 3),
-                board_count, bench_count, highest_star, owned_copies,
+                level, gold, round(float(hp), 3), board_count, bench_count,
+                highest_star, owned_copies,
             ))
             rounds.add(source_round)
             stages.add(source_stage)
@@ -119,12 +121,12 @@ def main() -> int:
 
         if len(profiles) < 2:
             raise ValueError(
-                f"Split {split} contains fewer than two distinct source-state profiles; "
+                f"Split {split} contains fewer than two distinct non-temporal source-state profiles; "
                 "increase episodes or vary native rollout seeds."
             )
         state_coverage[split] = {
             "episode_count": len(reports),
-            "unique_source_state_profiles": len(profiles),
+            "unique_non_temporal_state_profiles": len(profiles),
             "source_rounds": sorted(rounds),
             "source_stages": sorted(stages),
             "level_range": [min(levels), max(levels)],
