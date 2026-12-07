@@ -431,7 +431,7 @@ struct TFTEngine::Impl {
             return snapshot;
         }
 
-        [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const noexcept {
+        [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const {
             if (snapshot.version != Snapshot::kVersion ||
                 snapshot.shop.has_value() != static_cast<bool>(shop) ||
                 snapshot.item_engine.has_value() != static_cast<bool>(item_engine) ||
