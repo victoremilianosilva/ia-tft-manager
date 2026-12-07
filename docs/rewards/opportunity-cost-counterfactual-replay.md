@@ -95,10 +95,11 @@ For each source decision it:
    `NativeOpportunityEnumerator` (native masks and same-snapshot facts only).
 3. Restores the same full-lobby checkpoint before every branch and verifies
    Engine, episode, snapshot, round/stage and player-sequence identity.
-4. Applies the branch action only to the acting player; the remaining players
-   use PASS. After the first action, every branch follows the same fixed
-   all-PASS continuation until the acting player's decision-sequence horizon
-   is reached (bounded to 4096 decisions).
+4. Preserves the observed joint action batch for every other player and replaces
+   only the acting player's action in the competing branch. After that first
+   joint transition, every branch follows the same fixed all-PASS continuation
+   until the acting player's decision-sequence horizon is reached (bounded to
+   4096 decisions).
 5. Requires native preflight acceptance and handler application, and records
    the action event, temporal event IDs, source fingerprint, action payload,
    expiry sequence, elapsed horizon and final audit-projection fingerprint.
