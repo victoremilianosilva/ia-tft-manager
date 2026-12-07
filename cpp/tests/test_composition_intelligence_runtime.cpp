@@ -206,6 +206,7 @@ int main() {
 
     auto alternate_composition = checkpoint_composition;
     alternate_composition.composition_id = "alternate-composition";
+    checkpoint_runtime.active.reset();
     assert(checkpoint_runtime.active.publish(alternate_composition).status ==
            PublishStatus::Published);
     checkpoint_runtime.begin_cycle(900, 0, 13);
