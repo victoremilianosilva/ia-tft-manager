@@ -37,6 +37,8 @@ def _strategic_coherence_components(traits_before, traits_after, evidence_availa
             raise ValueError("Strategic negative signal requires changed-board evidence.")
         return result
     gained, lost = len(set(after) - set(before)), len(set(before) - set(after))
+    if (unproductive_pivot_confirmed or persistent_nonviable_confirmed) and after:
+        raise ValueError("Strategic negative signal requires no active trait milestone.")
     if persistent_nonviable_confirmed and not after:
         result["nonviable_persistence"] = -0.004
     elif unproductive_pivot_confirmed and not after:
