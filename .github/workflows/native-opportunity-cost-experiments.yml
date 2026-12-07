@@ -21,6 +21,7 @@ on:
   push:
     branches:
       - feature/664-opportunity-cost-reward
+      - feature/664-representative-dataset
 
 permissions:
   contents: read
