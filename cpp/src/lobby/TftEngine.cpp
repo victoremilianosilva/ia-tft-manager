@@ -1,5 +1,6 @@
 
 #include "lobby/TraitMilestones.hpp"
+#include "counterfactual/RandomEngineState.hpp"
 #include "lobby/TftEngine.hpp"
 
 #include <algorithm>
