@@ -78,7 +78,8 @@ std::shared_ptr<tft::NativeDecisionState> capture_decision_owner(
     auto owner = std::make_shared<tft::NativeDecisionState>();
     owner->semantic_projection = engine.get_semantic_projection();
     owner->action_masks = engine.get_action_masks();
-    owner->audit_snapshot = std::make_shared<tft::AuditSnapshot>(engine.get_audit_snapshot());
+    // The opportunity enumerator consumes only the compact semantic projection
+    // and masks; do not allocate a full audit snapshot during warmup.
     return owner;
 }
 
@@ -157,7 +158,7 @@ void advance_to_sample_round(
             const auto actions = slot < 3
                 ? behavior_policy_actions(engine, seed, decision_index, false)
                 : behavior_policy_actions(engine, seed, decision_index, true);
-            const auto transition = engine.step(actions, false, false, true);
+            const auto transition = engine.step(actions, false, false, false);
             ++decision_index;
             if (transition.lobby_done) break;
         }
@@ -260,7 +261,7 @@ int main(int argc, char** argv) {
             for (std::uint32_t episode_index = 0;
                  episode_index < episodes_per_split; ++episode_index) {
                 const auto seed = base_seed + split_offsets[split_index] + episode_index;
-                (void)engine.reset(seed, true);
+                (void)engine.reset(seed, false);
                 std::uint64_t decision_index = 0;
                 const auto target_round = static_cast<std::uint32_t>(3U + (seed % 6U));
                 advance_to_sample_round(engine, seed, target_round, decision_index);
