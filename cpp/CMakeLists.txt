@@ -1108,4 +1108,40 @@ if(BUILD_TESTING)
         )
     endif()
 
+
+
+# Offline native dataset producer. This executable is opt-in and never linked
+# into the PPO module or its training hot path.
+if(TFT_BUILD_COUNTERFACTUAL_TOOLS)
+    add_executable(
+        counterfactual_experiment_runner
+        tests/counterfactual_experiment_runner.cpp
+        src/lobby/TftEngine.cpp
+        src/lobby/ChampionCatalog.cpp
+        src/lobby/UnitInstanceFactory.cpp
+        src/lobby/UnitPool.cpp
+        src/lobby/ShopEngine.cpp
+        src/lobby/EconomyEngine.cpp
+        src/combat/CombatEngine.cpp
+        src/decision/AntiLoopEngine.cpp
+        src/decision/MoveValidator.cpp
+        src/decision/ActionMaskEngine.cpp
+    )
+    configure_tft_module(counterfactual_experiment_runner)
+    enable_tft_bigobj(counterfactual_experiment_runner)
+    target_include_directories(
+        counterfactual_experiment_runner
+        PRIVATE "\${TFT_COMBAT_INCLUDE_DIR}"
+    )
+    target_link_libraries(
+        counterfactual_experiment_runner
+        PRIVATE nlohmann_json::nlohmann_json Threads::Threads
+    )
+    target_compile_definitions(
+        counterfactual_experiment_runner
+        PRIVATE
+            TFT_DEFAULT_CATALOG_PATH="\${CMAKE_CURRENT_SOURCE_DIR}/../data/units_gerado.json"
+    )
+endif()
+
 endif()
