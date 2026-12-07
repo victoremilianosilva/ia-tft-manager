@@ -22,7 +22,7 @@ public:
 
     [[nodiscard]] Snapshot capture_snapshot() const;
     [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const noexcept;
-    [[nodiscard]] bool restore_snapshot(const Snapshot& snapshot) noexcept;
+    [[nodiscard]] bool restore_snapshot(const Snapshot& snapshot);
     explicit ShopEngine(UnitPool& pool, UnitInstanceFactory& factory, std::uint64_t seed = 0);
     void roll(std::int32_t level, bool force = false);
     void reroll(std::int32_t level);
