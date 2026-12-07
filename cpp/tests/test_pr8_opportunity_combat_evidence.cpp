@@ -34,6 +34,11 @@ int main() {
     assert(std::abs(opportunity.cost - 2.0) < 1e-9);
     assert(opportunity.sacrificed_candidate_id == "reroll");
     assert(opportunity.horizon_rounds == 2);
+    assert(std::abs(opportunity.gross_value - 5.0) < 1e-9);
+    assert(std::abs(opportunity.direct_economy_cost - 2.0) < 1e-9);
+    assert(std::abs(opportunity.interest_cost - 1.0) < 1e-9);
+    assert(std::abs(opportunity.net_value - 2.0) < 1e-9);
+    assert(std::abs(opportunity.risk_adjusted_value - 1.2) < 1e-9);
     assert(!producer.evaluate("buy-xp", {}, 2, "shared_utility.v1", identity).available);
     assert(!producer.evaluate("buy-xp", {reroll}, 3, "shared_utility.v1", identity).available);
     assert(!producer.evaluate("buy-xp", {reroll}, 2, "different_utility.v1", identity).available);
@@ -63,6 +68,22 @@ int main() {
 
     reroll.identity_valid = false;
     assert(!producer.evaluate("buy-xp", {reroll}, 2, "shared_utility.v1", identity).available);
+
+    auto negative_direct_cost = reroll;
+    negative_direct_cost.identity_valid = true;
+    negative_direct_cost.direct_economy_cost = -1.0;
+    assert(!producer.evaluate("buy-xp", {negative_direct_cost}, 2,
+        "shared_utility.v1", identity).available);
+    auto negative_interest_cost = reroll;
+    negative_interest_cost.identity_valid = true;
+    negative_interest_cost.interest_cost = -1.0;
+    assert(!producer.evaluate("buy-xp", {negative_interest_cost}, 2,
+        "shared_utility.v1", identity).available);
+    auto negative_prior_cost = reroll;
+    negative_prior_cost.identity_valid = true;
+    negative_prior_cost.prior_opportunity_cost = -1.0;
+    assert(!producer.evaluate("buy-xp", {negative_prior_cost}, 2,
+        "shared_utility.v1", identity).available);
 
     combat_evidence::CombatSnapshot snapshot;
     snapshot.match_id = 7; snapshot.player_id = 0; snapshot.opponent_id = 1;
