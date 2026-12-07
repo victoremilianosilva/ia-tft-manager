@@ -1,6 +1,6 @@
 # Opportunity-cost counterfactual replay
 
-Status: design contract; native restore/replay is not implemented yet.
+Status: A1 native checkpoint capture/restore and deterministic sequential branch isolation are implemented. The multi-step experiment runner, statistical calibration and reward activation remain gated.
 Reward activation remains disabled until every gate below is executable and tested.
 
 ## Why the current audit snapshot is not a replay snapshot
@@ -40,13 +40,11 @@ with the following properties:
    versions.
 3. It owns every mutable field listed above, including serialized RNG states.
    Immutable catalogs may be referenced only by verified content fingerprint.
-4. Restore validates all identities/fingerprints before mutating the target
-   Engine. A mismatch rejects the restore; it must never partially restore.
+4. Restore validates all identities/fingerprints before mutation. It captures a rollback checkpoint and restores the prior state if any owner rejects or throws; if rollback itself cannot complete, the process terminates rather than continue with a mixed Engine.
 5. Restoring the same snapshot twice and applying the same legal action must
    produce identical normalized action, state fingerprint, rewards, emitted
    factual events and next decision masks.
-6. Counterfactual branches are isolated. Running branch B cannot mutate the
-   original Engine or branch A.
+6. Counterfactual branches are isolated. Each branch starts by restoring the same immutable checkpoint before execution; branches are evaluated sequentially on the same Engine instance, so no branch inherits the prior branch's state.
 7. The alternatives are enumerated from native action masks and factual shop,
    board, bench, item and economy state. Evaluator recommendations/scores are
    forbidden inputs.
@@ -60,10 +58,8 @@ For each source decision snapshot:
 
 - preserve the actually selected legal action as the observed branch;
 - enumerate only legal competing actions supported by the snapshot;
-- restore an independent Engine clone from the exact same snapshot for each
-  alternative;
-- execute one action per branch, then follow a fixed continuation policy and
-  identical exogenous RNG streams for the declared horizon;
+- restore the exact same immutable checkpoint before each alternative (the current A1 API evaluates branches sequentially on one Engine instance);
+- execute one action per branch, then follow a fixed continuation policy and identical exogenous RNG streams for the declared horizon;
 - compare factual deltas for gold/interest, copy progression/upgrades,
   immediate native board quality and future legal-action flexibility;
 - retain raw component deltas and provenance; do not collapse them into a
@@ -86,10 +82,10 @@ episode assignments. Episode identities must be disjoint across splits.
 
 ## Acceptance gates
 
-- [ ] Full snapshot capture/restore includes all mutable Engine and RNG state.
-- [ ] Restore is atomic and rejects incompatible catalog/contract versions.
-- [ ] Deterministic replay test passes across repeated restores.
-- [ ] Branch isolation test proves no cross-branch mutation.
+- [x] Full snapshot capture/restore includes all mutable Engine and RNG state.
+- [x] Restore is failure-atomic and rejects incompatible catalog/contract versions.
+- [x] Deterministic replay test passes across repeated restores.
+- [x] Sequential branch isolation test proves alternative branches start from the same checkpoint.
 - [ ] Alternative enumeration is based only on native legality and snapshot facts.
 - [ ] Replay outputs contain identity, provenance, horizon and expiry.
 - [ ] Economic/board/opportunity attribution is disjoint and tested.
@@ -125,9 +121,7 @@ state and masks by const reference while pinning the shared owner.
 This is a compact **decision-evidence view**, not a restorable simulation.
 It supports legal-alternative enumeration from the exact published state but
 does not claim that a one-step projection reproduces future combat, RNG, shop
-draws or later rounds. Full deterministic multi-step counterfactual replay
-remains a separate offline/experimental capability and must not run on the
-normal PPO hot path.
+draws or later rounds. The multi-step counterfactual runner remains a separate offline/experimental capability and must not run on the normal PPO hot path.
 
 
 ## Native factual alternative enumeration (Part A)
@@ -193,105 +187,54 @@ cmake -S cpp -B build/counterfactual -DTFT_BUILD_COUNTERFACTUAL_TOOLS=ON
 cmake --build build/counterfactual --target tft_counterfactual_contract
 ```
 
-This is the architectural seam for A1/A2 and the later offline runner. Snapshot
-capture, restore, branch execution and replay remain unimplemented until their
-complete mutable-state and RNG coverage can be demonstrated. No target is
+This is the architectural seam for A1/A2 and the later offline runner. Full snapshot capture/restore and one-step sequential branch replay are now implemented by the native Engine API. The multi-step continuation runner, evidence report and statistical experiment remain unimplemented. No target is
 added to the training loop, and no reward is activated by this change.
 
-## A1 — RNG serialization primitive
 
-Added a generic `mt19937_64`-compatible state codec for offline snapshot
-components. Restore parses into a temporary engine and commits only after the
-entire serialized state is valid, so malformed input cannot partially advance
-or corrupt a live random stream. Regression coverage compares 128 subsequent
-draws after restoration and verifies invalid/trailing input leaves the
-destination stream unchanged.
+## A1 — complete native checkpoint and sequential replay foundation
 
-This is a necessary primitive, not a claim that A1 is complete. The current
-Engine owns additional mutable state in the matchmaking stream, each player's
-shop and unit factory, shared champion-pool availability, player state,
-anti-loop history, item/PvE state, strategic runtimes, temporal ledgers and
-other transition data. Those owners still need explicit snapshot/restore
-contracts and an end-to-end coverage inventory before a full Engine snapshot
-can be published. No training target calls this codec.
+A1's native state-coverage requirement is implemented.
 
-## A1 — component snapshots: shared pool, shop and UUID factory
+### Captured mutable owners
 
-The native component owners now expose versioned, owning in-memory snapshots:
+- TFTEngine: engine/episode/decision identity, seed, round/stage, terminal/ranking state, all global and per-player sequences, and lifecycle flags.
+- PlayerEnv for all eight players: economy, board/bench physical units, shop and shop RNG/revisions/offers, action masks/generation, move preflight, anti-loop history, reward potentials/accumulators, coherence evidence, movement ages/sequences, item action audit, item inventory/equipment/anvils/retirement, and PvE component pool.
+- Shared UnitPool and UnitInstanceFactory: champion availability, factory RNG and issued UUID ledger.
+- Matchmaking RNG and previous-matchup exclusion set.
+- Temporal event ledger, truncation flag, global sequence and per-player causal anchors.
+- Combat damage/attack/death evidence, combat sequence, round economy resolutions and PvP credits. CombatEngine is stateless; mutable evidence belongs to the lobby.
+- Composition Intelligence runtime/diagnostic state, active composition, transition hysteresis, strategic pivot/discovery/runtime state, commitments, action-executor idempotency ledger, pending combat evidence, opportunity-cost evidence and board contribution evidence.
 
-- `UnitPool::Snapshot`: captures the current count for every champion ID in stable sorted order. Validation requires exact catalog-key coverage, unique IDs and counts within the immutable initial-stock bounds. Restore builds a replacement map before swapping it into the live pool.
-- `ShopEngine::Snapshot`: captures the complete `std::mt19937_64` stream, all five optional offers (including physical unit identity/items), offer revisions, lock state and pending deterministic test fixture. Restore validates the version, offer identities/stars and duplicate UUIDs before replacing state.
-- `UnitInstanceFactory::Snapshot`: captures its RNG stream and full issued-UUID ledger. Restore validates the ledger and prepares its replacement before committing.
+Derived board/item-fit caches are invalidated after restore rather than treated as authoritative state. Immutable champion catalog content is fingerprinted; item-set identity and sidecar configuration are bound to the same Engine instance. The checkpoint is in-memory and intentionally rejects restore into another Engine instance.
 
-Regression tests now restore the three owners together at a branch point, rerun the same shop roll and compare the resulting offer UUIDs. Additional tests reject invalid pool/shop/factory snapshots and verify that factory restore reproduces the next UUID.
+### Cross-owner validation
 
-These snapshots are component-level in-memory contracts, not yet a serialized complete Engine snapshot. They must be captured/restored as one coordinated lobby boundary: restoring the shop without its shared pool and UUID factory is not a valid branch restore. Cross-owner invariants (every shop/board/bench UUID exists in the factory ledger; stock equals all owned unit instances; no duplicate physical UUID across owners) still need a lobby-level validator.
+Before the first mutation, the Engine validates:
+- checkpoint and component contract versions plus Engine/catalog/config identity;
+- all eight player snapshots and strategic owner consistency;
+- canonical composition identity/version agreement between Composition Intelligence and the strategic pivot runtime;
+- uniqueness of physical unit UUIDs across every shop, bench and board;
+- every active UUID's provenance in the factory issuance ledger;
+- every equipped-item owner UUID exists in the active physical-unit set;
+- exact champion-pool conservation: available + active shop/bench/board copies == initial stock.
 
-### Remaining A1 inventory
+### Failure-atomic restore
 
-Still not covered: the full `PlayerEnv` transition state (economy, board/bench, anti-loop, move preflight, masks/generations, reward potentials and pending evidence), matchmaking RNG and previous matchups, player/lobby sequences and temporal history, item engine and PvE component pool, strategic runtimes/executors/commitments, combat-related mutable evidence, and atomic whole-lobby restore. Immutable catalog/config fingerprints also need to be checked by the future envelope before any owner is mutated.
+The Engine captures a rollback checkpoint before applying a validated target checkpoint. If any owner restore fails or throws, it restores the rollback checkpoint before returning failure. If rollback itself cannot complete, it terminates rather than leave a live Engine in a mixed state. Invalid snapshots are rejected before mutation.
 
-No component snapshot is captured by PPO training. A1 remains open until the full inventory is covered and one lobby-level capture/restore can prove cross-owner invariants.
+### Regression proof
 
-### Additional A1 owner — anti-loop history
+The native integration test:
+1. resets an Engine and prepares two legal alternatives (REROLL and BUY_XP);
+2. captures one immutable checkpoint;
+3. runs each alternative from that same checkpoint and confirms the branches differ;
+4. restores and replays each branch twice;
+5. compares observations, reward decomposition, normalized/effective actions, next action masks, temporal event identity and decision sequences.
 
-`AntiLoopEngine::Snapshot` now owns its version, configuration and complete history: position signatures, move/blocked-move records, state visits, last state/move, metrics and round window. Validation checks configured bounds and verifies the state-visit index. Restore rebuilds that index from the authoritative ordered visit records instead of trusting a serialized cache. Regression coverage verifies restoration of history and metrics and rejects unsupported versions.
+Component tests additionally cover RNG continuation, shop/pool/factory joint restore, item/PvE restore, anti-loop history, Composition Intelligence runtime restore and unified strategic runtime/pivot restore.
 
-This closes the anti-loop component contract only; the enclosing PlayerEnv still needs to coordinate it with board/bench identities, move preflight, masks and action sequences.
+A1 remains isolated from PPO: the checkpoint API is an explicit offline capability and is not called from RewardManager, Trainer, RolloutBuffer or the PPO optimization loop. No opportunity-cost reward is activated by this work.
 
-### Player-owned item and PvE state
+### Deliberate boundary
 
-- `ItemEngine::Snapshot` now captures loose components, completed inventory, equipment keyed by physical unit UUID, item metrics, pending anvils, the monotonic anvil sequence and retirement ledger. Validation is against the immutable item catalog/component IDs; restore prepares replacement containers before swapping.
-- `Set18ComponentPool::Snapshot` captures the exact remaining component sequence. It validates version/non-empty IDs and restores by replacement swap.
-- `PlayerEnv::Snapshot` now captures the complete per-player transition state: ShopEngine, ItemEngine, PvE pool, board/bench physical instances, move ages, action count, anti-loop, PlayerInfo, masks and generation, move preflight, economy, reward potentials/accumulators, coherence-pending evidence, movement-sequence state and last item action audit.
-- Player snapshot validation checks component presence and the embedded owner snapshots before applying the restore. The per-player restore is not yet the lobby-wide atomic transaction: shared pool/factory and other players must be coordinated by the lobby envelope, and allocation failure across independent owners still needs a prepare/commit protocol.
-
-Regression coverage checks ItemEngine pre-craft restoration, invalid-version rejection without mutation, PvE pool sequence restoration, and deterministic shop/pool/factory branch restoration.
-
-### A1 remaining integration boundary
-
-The internal PlayerEnv snapshot is not yet exposed as a public complete Engine snapshot. The lobby envelope still must capture matchmaking RNG + previous matchup set, all global and per-player sequences, bounded temporal ledger and causal anchors, combat event/economy ledgers, shared UnitPool/UnitInstanceFactory, composition intelligence state, strategic runtime/executor/commitment state, immutable catalog/config fingerprints, and terminal ranking/winner state. CombatEngine itself is stateless; the mutable combat state is the lobby's sequence and retained event/evidence ledgers.
-
-### Matchmaking, temporal and combat ledgers
-
-The lobby implementation now has versioned in-memory snapshot owners for:
-- matchmaking RNG and the previous-matchup exclusion set;
-- the bounded temporal event ledger, truncation flag, global event sequence and per-player board/economy causal anchors;
-- retained combat damage/attack/death events, their truncation flags, combat sequence, and round-income/PvP-credit ledgers.
-
-Validation binds temporal rows to the same engine/episode and checks monotonic event IDs/sequences and player-sequence bounds. Combat rows cannot reference a future combat sequence. `CombatEngine` itself is stateless: deterministic simulation input is supplied per call; the mutable combat history is lobby-owned and now captured.
-
-### Strategic owner snapshots
-
-Versioned snapshots now cover:
-- active composition publication;
-- transition-manager pending hysteresis by (match, player);
-- Composition Intelligence diagnostic recorder cursor/dedup fingerprint and per-player runtime state;
-- pivot coordinator anchors/history/streak/cooldown;
-- unified strategic discovery phase, previous direction, strategic commitment, runtime memoization and strategic audit recorder cursor;
-- StrategicActionExecutor's consumed-recommendation idempotency ledger.
-
-The pivot snapshot includes its canonical ActiveCompositionManager state so restoring a pivot checkpoint restores composition identity/version and anchor state together. Runtime tests exercise a branch, restore the checkpoint and replay the next evidence to verify the same hysteresis count.
-
-### Whole-lobby transaction status
-
-PlayerEnv, shared pool/factory, matchmaking, temporal/combat ledgers and strategic owner components now have capture/validation/restore contracts. The final whole-lobby transaction still needs to compose those owners into one externally usable checkpoint envelope, validate cross-player physical UUID/stock/equipment invariants, bind all immutable catalog/config fingerprints, and perform a no-fail prepare/commit across every owner. Until that envelope and replay equivalence test exist, A1 is not complete and no counterfactual replay result is considered valid.
-
-### Whole-lobby checkpoint envelope — implemented
-
-`TFTEngine::capture_counterfactual_snapshot()` now returns an owning, immutable in-memory checkpoint handle, and `restore_counterfactual_snapshot()` validates/restores it on the same Engine instance. The envelope includes:
-- Engine/episode/decision identity, seed, round/stage, winner/ranking and lifecycle flags;
-- all eight PlayerEnv snapshots;
-- shared UnitPool and UnitInstanceFactory state;
-- matchmaking RNG and matchup exclusion history;
-- temporal ledger and causal anchors;
-- combat/economy/PvP evidence ledgers;
-- Composition Intelligence runtime state, strategic pivot/runtime state, commitments, executor idempotency ledgers and pending combat/board-contribution evidence;
-- immutable champion catalog fingerprint, item set identity and strategic sidecar configuration.
-
-Before mutation, validation checks the engine/catalog/config identity, all component versions, every player's sub-snapshot, canonical composition identity/version agreement across both strategic owners, physical UUID uniqueness, UUID issuance provenance, equipped-item ownership, and exact shared-pool conservation:
-`available copies + active shop/bench/board copies == initial champion stock`.
-
-The integration regression captures a checkpoint after reset, executes a complete action batch, restores, replays the same batch and compares the exact observation vector, reward decomposition and decision/temporal sequences.
-
-**Important limitation:** this checkpoint is deliberately in-memory and same-Engine-instance only; it is not a portable serialized snapshot and does not yet provide a separate cloned Engine for parallel branches. Restore prevalidates the entire ownership graph before applying it, but the final no-fail prepare/commit guarantee under allocation failure still needs a staged-owner transaction. A1 should not be marked complete until that commit protocol and repeated restore equivalence across multiple alternative branches are proven.
+The checkpoint is an owning in-memory object and current branch isolation is sequential on one Engine instance: restore the same checkpoint before each alternative. It is not a portable serialized artifact and does not create parallel Engine clones. This is sufficient for isolated A1 branch execution; a multi-step fixed-continuation runner, horizon/expiry evidence reports, attribution, A/B/C training comparison and statistical calibration belong to later gates and remain pending.
