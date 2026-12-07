@@ -70,6 +70,7 @@ def test_native_strategic_reward_uses_only_deployed_board_facts_and_enters_actio
     assert "transition.action_reward += static_cast<float>(strategic_coherence.total);" in step
     assert "outcome.strategic_coherence_contract_id = \"tft.ppo.strategic-coherence\";" in step
     assert "strategic_coherence_episode_id != impl_->episode_id" in step
+    assert "strategic_nonviable_persistence_confirmed" in step
     assert "action_rewards[i] = transition.action_reward;" in step
 
 
