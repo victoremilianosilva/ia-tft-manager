@@ -776,6 +776,17 @@ if(BUILD_TESTING)
         COMMAND test_action_mask_engine
     )
 
+    # Zero-copy immutable view over the compact native decision owner.
+    add_executable(
+        test_native_opportunity_context
+        tests/test_native_opportunity_context.cpp
+    )
+    configure_tft_module(test_native_opportunity_context)
+    add_test(
+        NAME native_opportunity_context
+        COMMAND test_native_opportunity_context
+    )
+
     # -----------------------------------------------------
     # Importação dos módulos Python
     # -----------------------------------------------------
