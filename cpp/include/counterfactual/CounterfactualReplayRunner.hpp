@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <iomanip>
 #include <memory>
+#include <optional>
 #include <limits>
 #include <sstream>
 #include <stdexcept>
@@ -28,6 +29,8 @@ struct ReplayBranchAction final {
     std::string candidate_id;
     PlayerAction action{};
     bool observed{false};
+    std::optional<std::int32_t> direct_gold_cost;
+    std::optional<std::int32_t> lost_interest_cost;
 };
 
 struct ReplayPlayerMetrics final {
@@ -58,6 +61,8 @@ struct ReplayBranchReport final {
     std::string status{"not_started"};
     std::string action_event_id;
     std::array<std::int32_t, kActionComponents> action_values{};
+    std::optional<std::int32_t> direct_gold_cost;
+    std::optional<std::int32_t> lost_interest_cost;
     std::uint64_t source_player_decision_sequence{0};
     std::uint64_t valid_through_player_decision_sequence{0};
     std::uint64_t final_player_decision_sequence{0};
@@ -136,6 +141,10 @@ struct CounterfactualReplayReport final {
                 {"status", branch.status},
                 {"action_event_id", branch.action_event_id},
                 {"action_values", branch.action_values},
+                {"direct_gold_cost", branch.direct_gold_cost.has_value()
+                    ? nlohmann::json(*branch.direct_gold_cost) : nlohmann::json(nullptr)},
+                {"lost_interest_cost", branch.lost_interest_cost.has_value()
+                    ? nlohmann::json(*branch.lost_interest_cost) : nlohmann::json(nullptr)},
                 {"source_player_decision_sequence", branch.source_player_decision_sequence},
                 {"valid_through_player_decision_sequence", branch.valid_through_player_decision_sequence},
                 {"final_player_decision_sequence", branch.final_player_decision_sequence},
@@ -248,6 +257,8 @@ public:
             branch.valid_through_player_decision_sequence =
                 report.source_player_decision_sequence;
             branch.action_values = branch_action.action.values;
+            branch.direct_gold_cost = branch_action.direct_gold_cost;
+            branch.lost_interest_cost = branch_action.lost_interest_cost;
             branch.source_audit_fingerprint = report.source_audit_fingerprint;
 
             auto actions = pass_actions();
@@ -266,6 +277,18 @@ public:
             const auto& initial_outcome = transition.action_outcome_events[player_index];
             branch.action_event_id = initial_outcome.event_id;
             branch.handler_applied = initial_outcome.handler_applied;
+            if (!branch.direct_gold_cost.has_value() && initial_outcome.action_cost > 0) {
+                branch.direct_gold_cost = initial_outcome.action_cost;
+            }
+            if (!branch.lost_interest_cost.has_value() && branch.direct_gold_cost.has_value()) {
+                const auto source_gold = source.players[player_index].gold;
+                if (*branch.direct_gold_cost >= 0 && *branch.direct_gold_cost <= source_gold) {
+                    const EconomyEngine economy;
+                    branch.lost_interest_cost = std::max<std::int32_t>(0,
+                        economy.get_interest(source_gold) -
+                        economy.get_interest(source_gold - *branch.direct_gold_cost));
+                }
+            }
             append_events(branch, transition);
             if (!branch.handler_applied) {
                 branch.status = "native_action_handler_not_applied";
@@ -352,7 +375,8 @@ public:
         const auto alternatives = strategy::NativeOpportunityEnumerator{}.enumerate(context);
         for (const auto& alternative : alternatives) {
             if (alternative.action.values == selected_action.values) continue;
-            branches.push_back({alternative.candidate_id, alternative.action, false});
+            branches.push_back({alternative.candidate_id, alternative.action, false,
+                alternative.direct_gold_cost, alternative.lost_interest_cost});
         }
         return run(engine, checkpoint, source, player_id, branches, horizon_decisions);
     }
