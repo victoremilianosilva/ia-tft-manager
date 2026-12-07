@@ -968,6 +968,16 @@ struct TFTEngine::Impl {
             if (snapshot.strategic_runtimes[i] &&
                 !strategic_runtimes[i]->validate_snapshot(*snapshot.strategic_runtimes[i]))
                 return false;
+            if (snapshot.strategic_runtimes[i]) {
+                const auto& composition_active = snapshot.composition_players[i].active.active;
+                const auto& pivot_active =
+                    snapshot.strategic_runtimes[i]->machine.pivot.composition.active;
+                if (composition_active.has_value() != pivot_active.has_value()) return false;
+                if (composition_active &&
+                    (composition_active->version != pivot_active->version ||
+                     composition_active->candidate.composition_id !=
+                        pivot_active->candidate.composition_id)) return false;
+            }
             for (const auto& unit : snapshot.players[i].board)
                 if (!register_unit(unit)) return false;
             for (const auto& unit : snapshot.players[i].bench)
