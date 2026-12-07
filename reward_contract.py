@@ -188,10 +188,12 @@ def validate_native_action_event_contexts(contexts, *, expected_lobbies: int) ->
         traces = context.get("action_traces")
         outcomes = context.get("action_outcome_events")
         temporal_events = context.get("temporal_events")
+        temporal_history_complete = context.get("temporal_history_complete")
         if (
             not isinstance(traces, Sequence) or isinstance(traces, (str, bytes)) or len(traces) != 8
             or not isinstance(outcomes, Sequence) or isinstance(outcomes, (str, bytes)) or len(outcomes) != 8
             or not isinstance(temporal_events, Sequence) or isinstance(temporal_events, (str, bytes))
+            or not isinstance(temporal_history_complete, bool)
         ):
             raise ValueError(f"Native action context {lobby_index} has incomplete event rows.")
 
@@ -373,6 +375,13 @@ class RewardOutcomeLedger:
         )
         if native_identity and len(contexts) != self._lobby_count:
             raise ValueError("Reward outcome contexts must contain one row per lobby.")
+        if native_identity:
+            history_accessor = getattr(contexts, "temporal_history_complete", None)
+            if not callable(history_accessor):
+                raise ValueError("Native temporal history completeness is required for delayed attribution.")
+            for lobby_index in range(self._lobby_count):
+                if not isinstance(history_accessor(lobby_index), bool):
+                    raise ValueError("Native temporal history completeness must be boolean.")
         for lobby_index in range(self._lobby_count):
             if native_identity:
                 engine_id = contexts.engine_instance_id(lobby_index)
