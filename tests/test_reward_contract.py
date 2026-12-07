@@ -200,6 +200,18 @@ def _native_action_context(engine_id):
             "normalized_action": actions,
             "effective_action": actions,
             "affected_unit_uuids": [],
+            "opportunity_cost_contract_id": "tft.ppo.opportunity-cost-native",
+            "opportunity_cost_contract_version": 1,
+            "opportunity_cost_evidence_available": False,
+            "opportunity_cost_selected_champion_id": -1,
+            "opportunity_cost_selected_shop_slot": -1,
+            "opportunity_cost_forgone_champion_id": -1,
+            "opportunity_cost_forgone_shop_slot": -1,
+            "opportunity_cost_alternatives_considered": 0,
+            "opportunity_cost_selected_value": 0.0,
+            "opportunity_cost_forgone_value": 0.0,
+            "opportunity_cost_margin": 0.0,
+            "opportunity_cost_reward": 0.0,
         })
         temporal.append({
             "contract_id": "tft.engine.temporal-event",
