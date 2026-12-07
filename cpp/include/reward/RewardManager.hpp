@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace tft {
 
@@ -27,9 +28,51 @@ struct EconomicRewardBreakdown {
     double total{0.0};
 };
 
+struct StrategicCoherenceRewardBreakdown {
+    static constexpr std::uint32_t kVersion = 1;
+    std::uint32_t version{kVersion};
+    double continuity{0.0};
+    double justified_pivot{0.0};
+    double unproductive_pivot{0.0};
+    double nonviable_persistence{0.0};
+    double total{0.0};
+    bool evidence_accepted{false};
+};
+
 class RewardManager {
 public:
     void reset() noexcept { state_ = RewardManagerState{}; }
+
+    // Factual strategic coherence from the player's own native board state.
+    // Trait signatures come from deployed units and catalog traits only.
+    static StrategicCoherenceRewardBreakdown calculate_native_strategic_coherence_reward(
+        const std::vector<std::string>& traits_before,
+        const std::vector<std::string>& traits_after,
+        bool evidence_available, bool board_changed,
+        bool unproductive_pivot_confirmed,
+        bool persistent_nonviable_confirmed
+    ) noexcept {
+        StrategicCoherenceRewardBreakdown result{};
+        if (!evidence_available || !board_changed) return result;
+        result.evidence_accepted = true;
+        std::size_t gained = 0, lost = 0;
+        for (const auto& trait : traits_after)
+            if (std::find(traits_before.begin(), traits_before.end(), trait) == traits_before.end()) ++gained;
+        for (const auto& trait : traits_before)
+            if (std::find(traits_after.begin(), traits_after.end(), trait) == traits_after.end()) ++lost;
+        if (persistent_nonviable_confirmed && traits_after.empty()) {
+            result.nonviable_persistence = -0.004;
+        } else if (unproductive_pivot_confirmed && traits_after.empty()) {
+            result.unproductive_pivot = -0.006;
+        } else if (gained == 0 && lost == 0 && !traits_after.empty()) {
+            result.continuity = 0.002;
+        } else if (gained > 0 && lost > 0 && traits_after.size() >= traits_before.size()) {
+            result.justified_pivot = 0.006;
+        }
+        result.total = std::clamp(result.continuity + result.justified_pivot +
+            result.unproductive_pivot + result.nonviable_persistence, -0.01, 0.01);
+        return result;
+    }
 
     // Contextual economic shaping. It values only observable changes in
     // realized interest thresholds, useful XP/level progress and actionable

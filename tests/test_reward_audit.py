@@ -41,6 +41,22 @@ def _inputs(*, action=None, combat=None, placement=None, combat_sequence=4,
             "execution_status": "applied",
             "affected_unit_uuids": [],
             "status_reason": "applied",
+            "strategic_coherence_contract_id": "tft.ppo.strategic-coherence",
+            "strategic_coherence_contract_version": 1,
+            "strategic_coherence_evidence_available": False,
+            "strategic_traits_before": [], "strategic_traits_after": [],
+            "strategic_board_changed": False, "strategic_unproductive_pivot_confirmed": False,
+            "strategic_nonviable_persistence_confirmed": False,
+            "strategic_gold_before": 10, "strategic_gold_after": 10,
+            "strategic_level_before": 2, "strategic_level_after": 2,
+            "strategic_hp_before": 100.0, "strategic_hp_after": 100.0,
+            "strategic_stage": 1, "strategic_equipped_item_count": 0,
+            "strategic_upgraded_unit_count": 0,
+            "strategic_actionable_trait_alternatives_before": 0,
+            "strategic_actionable_trait_alternatives_after": 0,
+            "strategic_coherence_continuity": 0.0, "strategic_coherence_justified_pivot": 0.0,
+            "strategic_coherence_unproductive_pivot": 0.0, "strategic_coherence_nonviable_persistence": 0.0,
+            "strategic_coherence_reward": 0.0,
         }
         for player_id in range(8)
     ]
@@ -449,6 +465,90 @@ def test_reward_audit_records_board_quality_reward_applied_to_ppo():
     assert shadow["shadow_reward"] == pytest.approx(expected)
     assert record["player_rewards"][0]["action_decision"]["reward"] == pytest.approx(expected)
     assert record["player_rewards"][0]["components"]["total"] == pytest.approx(expected)
+
+
+def test_reward_audit_routes_native_strategic_coherence_into_action_reward():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    values = _inputs()
+    event = values["action_outcome_events"][0]
+    event.update({
+        "strategic_coherence_evidence_available": True,
+        "strategic_traits_before": ["Bruiser", "Invoker"],
+        "strategic_traits_after": ["Bruiser", "Invoker"],
+        "strategic_board_changed": True,
+        "strategic_coherence_continuity": 0.002,
+        "strategic_coherence_reward": 0.002,
+    })
+    values["action_rewards"][0] = values["rewards"][0] = 0.002
+    record = _build(ledger, values)
+    component = record["player_rewards"][0]["strategic_coherence_reward"]
+    assert component["source"] == "native_deployed_board_catalog_traits"
+    assert component["evaluator_independent"] is True
+    assert component["ppo_reward_applied"] is True
+    assert component["components"]["continuity"] == pytest.approx(0.002)
+
+
+def test_reward_audit_accepts_pivots_and_nonviable_persistence():
+    for before, after, unproductive, persistent, field, expected in (
+        (["Bruiser", "Invoker"], ["Bruiser", "Duelist"], False, False, "justified_pivot", 0.006),
+        (["Bruiser", "Invoker"], [], True, False, "unproductive_pivot", -0.006),
+        (["Bruiser"], [], False, True, "nonviable_persistence", -0.004),
+    ):
+        ledger = RewardAuditLedger()
+        ledger.reset("engine-test", 2)
+        values = _inputs()
+        event = values["action_outcome_events"][0]
+        event.update({
+            "strategic_coherence_evidence_available": True,
+            "strategic_traits_before": before, "strategic_traits_after": after,
+            "strategic_board_changed": True,
+            "strategic_unproductive_pivot_confirmed": unproductive,
+            "strategic_nonviable_persistence_confirmed": persistent,
+            "strategic_actionable_trait_alternatives_after": 1 if (unproductive or persistent) else 0,
+            f"strategic_coherence_{field}": expected,
+            "strategic_coherence_reward": expected,
+        })
+        values["action_rewards"][0] = values["rewards"][0] = expected
+        record = _build(ledger, values)
+        assert record["player_rewards"][0]["strategic_coherence_reward"]["components"][field] == pytest.approx(expected)
+
+
+def test_reward_audit_rejects_negative_signal_without_actionable_alternative():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    values = _inputs()
+    event = values["action_outcome_events"][0]
+    event.update({
+        "strategic_coherence_evidence_available": True,
+        "strategic_traits_before": ["Bruiser"],
+        "strategic_traits_after": [],
+        "strategic_board_changed": True,
+        "strategic_unproductive_pivot_confirmed": True,
+        "strategic_coherence_unproductive_pivot": -0.006,
+        "strategic_coherence_reward": -0.006,
+    })
+    values["action_rewards"][0] = values["rewards"][0] = -0.006
+    with pytest.raises(RuntimeError, match="lacks an actionable native alternative"):
+        _build(ledger, values)
+
+
+def test_reward_audit_rejects_tampered_strategic_coherence():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    values = _inputs()
+    event = values["action_outcome_events"][0]
+    event.update({
+        "strategic_coherence_evidence_available": True,
+        "strategic_traits_before": ["Bruiser", "Invoker"],
+        "strategic_traits_after": ["Bruiser", "Invoker"],
+        "strategic_board_changed": True,
+        "strategic_coherence_continuity": 0.01,
+        "strategic_coherence_reward": 0.01,
+    })
+    values["action_rewards"][0] = values["rewards"][0] = 0.01
+    with pytest.raises(RuntimeError, match="Strategic coherence reward diverge"):
+        _build(ledger, values)
 
 
 def test_reward_audit_rejects_tampered_board_quality_shadow():

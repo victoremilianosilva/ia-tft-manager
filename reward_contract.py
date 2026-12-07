@@ -1,4 +1,4 @@
-"""Versioned PPO reward contract with native board-quality and economy shaping."""
+"""Versioned PPO reward contract with native board, economy and strategic-coherence shaping."""
 from __future__ import annotations
 
 import hashlib
@@ -7,20 +7,29 @@ import json
 import numpy as np
 from collections.abc import Mapping, Sequence
 
-REWARD_CONTRACT_ID = "tft.ppo.outcome-reward.v3"
-REWARD_CONTRACT_VERSION = 3
+REWARD_CONTRACT_ID = "tft.ppo.outcome-reward.v4"
+REWARD_CONTRACT_VERSION = 4
 
 _REWARD_CONTRACT_PAYLOAD = {
     "contract_id": REWARD_CONTRACT_ID,
     "version": REWARD_CONTRACT_VERSION,
     "action_reward": {
-        "mode": "native_board_quality_plus_contextual_economy",
+        "mode": "native_board_quality_plus_contextual_economy_plus_strategic_coherence",
         "owner": "RewardManager",
         "components": {
             "board_quality": {
                 "source": "native_board_evaluation_without_strategy_context",
                 "formula": "0.10*tanh((score_after-score_before)*stage_factor)/(1+action_cost/20)",
                 "bounds": [-0.10, 0.10],
+            },
+            "strategic_coherence": {
+                "contract_id": "tft.ppo.strategic-coherence",
+                "contract_version": 1,
+                "source": "native_deployed_board_catalog_traits",
+                "inputs": ["active_trait_identity_before", "active_trait_identity_after", "units_and_upgrades", "equipped_items", "shop_and_bench_alternatives", "gold_and_level", "hp_and_stage", "causally_matched_board_change"],
+                "components": ["continuity", "justified_pivot", "confirmed_unproductive_pivot", "confirmed_nonviable_persistence"],
+                "bounds": [-0.01, 0.01],
+                "evaluator_independent": True,
             },
             "economy": {
                 "contract_id": "tft.ppo.economic-contextual",

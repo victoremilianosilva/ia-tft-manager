@@ -11,8 +11,8 @@ from reward_contract import (
 
 def test_reward_checkpoint_contract_is_stable_and_versioned():
     contract = build_reward_checkpoint_contract()
-    assert contract["contract_id"] == "tft.ppo.outcome-reward.v3"
-    assert contract["version"] == 3
+    assert contract["contract_id"] == "tft.ppo.outcome-reward.v4"
+    assert contract["version"] == 4
     assert contract["sha256"] == REWARD_CONTRACT_HASH
     validate_reward_checkpoint_contract(contract)
 
@@ -20,7 +20,7 @@ def test_reward_checkpoint_contract_is_stable_and_versioned():
 def test_reward_checkpoint_contract_rejects_unknown_version_or_hash():
     contract = build_reward_checkpoint_contract()
     changed = copy.deepcopy(contract)
-    changed["version"] = 4
+    changed["version"] = 5
     with pytest.raises(ValueError, match="reward_contract incompatível"):
         validate_reward_checkpoint_contract(changed)
 
@@ -367,6 +367,30 @@ def test_engine_step_removes_retired_action_shaping_and_uses_shared_placement_fo
         assert symbol not in production_step
     assert "double action_reward = 0.0;" in production_step
     assert "reward_model::placement(placement, static_cast<int>(kPlayersPerLobby))" in source
+
+
+def test_native_strategic_component_reaches_effective_ppo_reward_and_checkpoint_contract():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    engine = (root / "cpp" / "src" / "lobby" / "TftEngine.cpp").read_text(encoding="utf-8")
+    step = engine[engine.index("StepResult TFTEngine::step("):]
+    assert "transition.action_reward += static_cast<float>(strategic_coherence.total);" in step
+    assert "action_rewards[i] = transition.action_reward;" in step
+    assert "result.action_rewards = action_rewards;" in step
+    assert "result.rewards = round_rewards;" in step
+
+    wrapper = (root / "cpp_lobby_env.py").read_text(encoding="utf-8")
+    assert 'rewards = np.asarray(result["rewards"], dtype=np.float32)' in wrapper
+    trainer = (root / "trainer.py").read_text(encoding="utf-8")
+    assert "rollout.add(" in trainer
+    assert "rewards," in trainer[trainer.index("rollout.add("):trainer.index("rollout.add(") + 500]
+    assert "rollout.compute_returns_and_advantages(" in trainer
+    assert "self.ppo.update(" in trainer
+    contract = build_reward_checkpoint_contract()
+    assert contract["version"] == 4
+    assert contract["action_reward"]["components"]["strategic_coherence"]["contract_id"] == "tft.ppo.strategic-coherence"
+
 
 def test_reward_model_contains_only_active_engine_helpers():
     from pathlib import Path

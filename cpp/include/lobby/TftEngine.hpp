@@ -883,6 +883,30 @@ struct ActionOutcomeEvent {
     std::int32_t economic_loss_streak_before{0};
     double economic_health_pressure{1.0};
     std::uint32_t economic_stage{0};
+    std::string strategic_coherence_contract_id;
+    std::uint32_t strategic_coherence_contract_version{0};
+    bool strategic_coherence_evidence_available{false};
+    std::vector<std::string> strategic_traits_before;
+    std::vector<std::string> strategic_traits_after;
+    bool strategic_board_changed{false};
+    bool strategic_unproductive_pivot_confirmed{false};
+    bool strategic_nonviable_persistence_confirmed{false};
+    std::int32_t strategic_gold_before{0};
+    std::int32_t strategic_gold_after{0};
+    std::int32_t strategic_level_before{0};
+    std::int32_t strategic_level_after{0};
+    double strategic_hp_before{100.0};
+    double strategic_hp_after{100.0};
+    std::uint32_t strategic_stage{0};
+    std::uint32_t strategic_equipped_item_count{0};
+    std::uint32_t strategic_upgraded_unit_count{0};
+    std::uint32_t strategic_actionable_trait_alternatives_before{0};
+    std::uint32_t strategic_actionable_trait_alternatives_after{0};
+    double strategic_coherence_continuity{0.0};
+    double strategic_coherence_justified_pivot{0.0};
+    double strategic_coherence_unproductive_pivot{0.0};
+    double strategic_coherence_nonviable_persistence{0.0};
+    double strategic_coherence_reward{0.0};
 };
 
 struct StepResult {

@@ -332,6 +332,9 @@ struct TFTEngine::Impl {
         double previous_board_power{0.0};
         double previous_synergy_score{0.0};
         double previous_positioning_score{0.0};
+        std::vector<std::string> strategic_coherence_pending_traits;
+        std::uint32_t strategic_coherence_pending_failures{0};
+        std::uint64_t strategic_coherence_episode_id{0};
         std::int32_t previous_reward_level{1};
         double last_combat_reward{0.0};
         double round_reward_total{0.0};
@@ -6322,6 +6325,11 @@ ResetResult TFTEngine::reset(
     for (auto& player_env : impl_->player_envs) player_env.previous_board_power = 0.0;
     for (auto& player_env : impl_->player_envs) player_env.previous_synergy_score = 0.0;
     for (auto& player_env : impl_->player_envs) player_env.previous_positioning_score = 0.0;
+    for (auto& player_env : impl_->player_envs) {
+        player_env.strategic_coherence_pending_traits.clear();
+        player_env.strategic_coherence_pending_failures = 0;
+        player_env.strategic_coherence_episode_id = impl_->episode_id;
+    }
     for (auto& player_env : impl_->player_envs) player_env.previous_reward_level = 1;
     for (auto& player_env : impl_->player_envs) player_env.last_combat_reward = 0.0;
     for (auto& player_env : impl_->player_envs) player_env.round_reward_total = 0.0;
@@ -6483,6 +6491,106 @@ StepResult TFTEngine::step(
     // AÇÕES DE LOJA, ECONOMIA E MOVIMENTAÇÃO
     // ========================================================
 
+    struct NativeStrategicProfile {
+        bool valid{false};
+        std::vector<std::string> active_traits;
+        std::string board_fingerprint;
+        std::size_t board_count{0};
+        std::size_t equipped_item_count{0};
+        std::size_t upgraded_unit_count{0};
+        std::size_t actionable_trait_alternatives{0};
+        std::int32_t gold{0};
+        std::int32_t level{0};
+        double hp{100.0};
+        std::uint32_t stage{1};
+    };
+    const auto capture_native_strategic_profile = [&](std::size_t player_id) {
+        NativeStrategicProfile profile{};
+        if (player_id >= kPlayersPerLobby || !impl_->catalog) return profile;
+        std::vector<strategy::ChampionTraitEntry> trait_entries;
+        std::vector<std::string> board_units;
+        const auto& player = impl_->player_envs[player_id];
+        profile.gold = player.economy.gold;
+        profile.level = player.economy.level;
+        profile.hp = static_cast<double>(player.info.hp);
+        profile.stage = impl_->stage;
+        profile.valid = profile.gold >= 0 && profile.level >= 1 &&
+            std::isfinite(profile.hp) && profile.hp >= 0.0 && profile.hp <= 100.0 &&
+            profile.stage >= 1 && player.shop != nullptr;
+        std::unordered_set<std::int32_t> board_champions;
+        for (const auto& slot : player.board) {
+            if (!slot) continue;
+            ++profile.board_count;
+            if (slot->star > 1) ++profile.upgraded_unit_count;
+            const auto* definition = impl_->catalog->find_by_id(slot->champion_internal_id);
+            if (!definition) { profile.valid = false; continue; }
+            board_champions.insert(slot->champion_internal_id);
+            std::string unit_identity = std::to_string(slot->champion_internal_id) + ":" +
+                std::to_string(slot->star) + ":" + slot->uuid;
+            auto traits = definition->traits;
+            for (const auto& item : slot->items) {
+                ++profile.equipped_item_count;
+                if (!item.grants_trait.empty() &&
+                    std::find(traits.begin(), traits.end(), item.grants_trait) == traits.end())
+                    traits.push_back(item.grants_trait);
+                unit_identity += ":" + item.api_name + ":" + item.grants_trait;
+            }
+            board_units.push_back(std::move(unit_identity));
+            trait_entries.emplace_back(slot->champion_internal_id, std::move(traits));
+        }
+        std::sort(board_units.begin(), board_units.end());
+        for (const auto& unit : board_units) profile.board_fingerprint += unit + "|";
+        // Match the Engine's canonical unique-champion semantics and actual trait milestones.
+        const auto trait_counts = strategy::count_unique_champion_traits(trait_entries);
+        for (const auto& entry : trait_counts) {
+            const auto milestones = impl_->trait_milestones.find(entry.first);
+            if (milestones == impl_->trait_milestones.end()) { profile.valid = false; continue; }
+            if (std::any_of(milestones->second.begin(), milestones->second.end(),
+                [&](int milestone) { return entry.second >= milestone; }))
+                profile.active_traits.push_back(entry.first);
+        }
+        std::sort(profile.active_traits.begin(), profile.active_traits.end());
+        // Count affordable shop/bench alternatives that would actually complete a trait milestone.
+        const auto completes_trait = [&](std::int32_t champion_id, const std::vector<std::string>& candidate_traits) {
+            if (board_champions.count(champion_id) != 0) return false;
+            auto candidate_entries = trait_entries;
+            candidate_entries.emplace_back(champion_id, candidate_traits);
+            const auto candidate_counts = strategy::count_unique_champion_traits(candidate_entries);
+            for (const auto& candidate : candidate_counts) {
+                const auto milestones = impl_->trait_milestones.find(candidate.first);
+                if (milestones == impl_->trait_milestones.end()) continue;
+                const auto before = trait_counts.find(candidate.first);
+                const int previous_count = before == trait_counts.end() ? 0 : before->second;
+                if (std::any_of(milestones->second.begin(), milestones->second.end(),
+                    [&](int milestone) { return previous_count < milestone && candidate.second >= milestone; }))
+                    return true;
+            }
+            return false;
+        };
+        for (std::size_t slot = 0; slot < kBenchSlots; ++slot) {
+            if (!player.bench[slot]) continue;
+            const auto& unit = *player.bench[slot];
+            const auto* definition = impl_->catalog->find_by_id(unit.champion_internal_id);
+            if (!definition) { profile.valid = false; continue; }
+            auto traits = definition->traits;
+            for (const auto& item : unit.items)
+                if (!item.grants_trait.empty() && std::find(traits.begin(), traits.end(), item.grants_trait) == traits.end())
+                    traits.push_back(item.grants_trait);
+            if (completes_trait(unit.champion_internal_id, traits)) ++profile.actionable_trait_alternatives;
+        }
+        if (player.shop) {
+            for (std::int32_t slot = 0; slot < static_cast<std::int32_t>(kShopSlots); ++slot) {
+                const auto* offer = player.shop->get_unit(slot);
+                if (!offer) continue;
+                const auto* definition = impl_->catalog->find_by_id(offer->champion_internal_id);
+                if (!definition) { profile.valid = false; continue; }
+                if (profile.gold >= definition->cost && completes_trait(offer->champion_internal_id, definition->traits))
+                    ++profile.actionable_trait_alternatives;
+            }
+        }
+        return profile;
+    };
+
     std::array<float, kPlayersPerLobby> round_rewards{};
     std::array<float, kPlayersPerLobby> action_rewards{};
     std::array<float, kPlayersPerLobby> combat_rewards{};
@@ -6604,7 +6712,70 @@ StepResult TFTEngine::step(
             }
             default: outcome.action_family = "unknown"; break;
         }
-        const auto transition = player_env.step(*impl_, i, effective_actions[i]);
+        const auto strategic_profile_before = capture_native_strategic_profile(i);
+        auto transition = player_env.step(*impl_, i, effective_actions[i]);
+        const auto strategic_profile_after = capture_native_strategic_profile(i);
+        if (player_env.strategic_coherence_episode_id != impl_->episode_id) {
+            player_env.strategic_coherence_pending_traits.clear();
+            player_env.strategic_coherence_pending_failures = 0;
+            player_env.strategic_coherence_episode_id = impl_->episode_id;
+        }
+        const bool strategic_board_changed = strategic_profile_before.board_fingerprint != strategic_profile_after.board_fingerprint;
+        const bool strategic_evidence_available = transition.action_succeeded &&
+            strategic_profile_before.valid && strategic_profile_after.valid &&
+            strategic_profile_before.board_count >= 2 && strategic_profile_after.board_count >= 2;
+        std::size_t strategic_gained_traits = 0, strategic_lost_traits = 0;
+        for (const auto& trait : strategic_profile_after.active_traits)
+            if (std::find(strategic_profile_before.active_traits.begin(), strategic_profile_before.active_traits.end(), trait) == strategic_profile_before.active_traits.end()) ++strategic_gained_traits;
+        for (const auto& trait : strategic_profile_before.active_traits)
+            if (std::find(strategic_profile_after.active_traits.begin(), strategic_profile_after.active_traits.end(), trait) == strategic_profile_after.active_traits.end()) ++strategic_lost_traits;
+        if (strategic_evidence_available && strategic_board_changed) {
+            if (strategic_gained_traits > 0 || !strategic_profile_after.active_traits.empty()) {
+                player_env.strategic_coherence_pending_traits.clear();
+                player_env.strategic_coherence_pending_failures = 0;
+            } else if (player_env.strategic_coherence_pending_failures > 0 &&
+                       player_env.strategic_coherence_pending_traits.empty()) {
+                ++player_env.strategic_coherence_pending_failures;
+            } else if (strategic_lost_traits > 0 && strategic_profile_after.active_traits.empty()) {
+                player_env.strategic_coherence_pending_traits.clear();
+                player_env.strategic_coherence_pending_failures = 1;
+            }
+        }
+        const bool strategic_unproductive_pivot_confirmed = strategic_evidence_available && strategic_board_changed &&
+            strategic_profile_after.active_traits.empty() && strategic_profile_after.actionable_trait_alternatives > 0 &&
+            player_env.strategic_coherence_pending_failures == 2;
+        const bool strategic_nonviable_persistence_confirmed = strategic_evidence_available && strategic_board_changed &&
+            strategic_profile_after.active_traits.empty() && strategic_profile_after.actionable_trait_alternatives > 0 &&
+            player_env.strategic_coherence_pending_failures >= 3;
+        const auto strategic_coherence = RewardManager::calculate_native_strategic_coherence_reward(
+            strategic_profile_before.active_traits, strategic_profile_after.active_traits,
+            strategic_evidence_available, strategic_board_changed,
+            strategic_unproductive_pivot_confirmed, strategic_nonviable_persistence_confirmed);
+        transition.action_reward += static_cast<float>(strategic_coherence.total);
+        outcome.strategic_coherence_contract_id = "tft.ppo.strategic-coherence";
+        outcome.strategic_coherence_contract_version = 1;
+        outcome.strategic_coherence_evidence_available = strategic_evidence_available;
+        outcome.strategic_gold_before = strategic_profile_before.gold;
+        outcome.strategic_gold_after = strategic_profile_after.gold;
+        outcome.strategic_level_before = strategic_profile_before.level;
+        outcome.strategic_level_after = strategic_profile_after.level;
+        outcome.strategic_hp_before = strategic_profile_before.hp;
+        outcome.strategic_hp_after = strategic_profile_after.hp;
+        outcome.strategic_stage = strategic_profile_after.stage;
+        outcome.strategic_equipped_item_count = strategic_profile_after.equipped_item_count;
+        outcome.strategic_upgraded_unit_count = strategic_profile_after.upgraded_unit_count;
+        outcome.strategic_actionable_trait_alternatives_before = strategic_profile_before.actionable_trait_alternatives;
+        outcome.strategic_actionable_trait_alternatives_after = strategic_profile_after.actionable_trait_alternatives;
+        outcome.strategic_traits_before = strategic_profile_before.active_traits;
+        outcome.strategic_traits_after = strategic_profile_after.active_traits;
+        outcome.strategic_board_changed = strategic_board_changed;
+        outcome.strategic_unproductive_pivot_confirmed = strategic_unproductive_pivot_confirmed;
+        outcome.strategic_nonviable_persistence_confirmed = strategic_nonviable_persistence_confirmed;
+        outcome.strategic_coherence_continuity = strategic_coherence.continuity;
+        outcome.strategic_coherence_justified_pivot = strategic_coherence.justified_pivot;
+        outcome.strategic_coherence_unproductive_pivot = strategic_coherence.unproductive_pivot;
+        outcome.strategic_coherence_nonviable_persistence = strategic_coherence.nonviable_persistence;
+        outcome.strategic_coherence_reward = strategic_coherence.total;
         trace.handler_applied = transition.action_succeeded;
         trace.status_reason = !transition.acted
             ? (transition.status_reason.empty() ? "not_processed" : transition.status_reason)

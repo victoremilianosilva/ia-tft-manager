@@ -139,6 +139,26 @@ int main() {
             ? 1.0 : 0.0,
         1.0, "economic reward is bounded");
 
+
+    const auto native_stable = RewardManager::calculate_native_strategic_coherence_reward(
+        {"Bruiser", "Invoker"}, {"Bruiser", "Invoker"}, true, true, false, false);
+    require_close(native_stable.continuity, 0.002, "native stable trait direction receives continuity reward");
+    const auto native_pivot = RewardManager::calculate_native_strategic_coherence_reward(
+        {"Bruiser", "Invoker"}, {"Bruiser", "Duelist"}, true, true, false, false);
+    require_close(native_pivot.justified_pivot, 0.006, "native pivot with replacement active trait is rewarded");
+    const auto native_unproductive = RewardManager::calculate_native_strategic_coherence_reward(
+        {"Bruiser", "Invoker"}, {}, true, true, true, false);
+    require_close(native_unproductive.unproductive_pivot, -0.006, "repeated native pivot without replacement trait is penalized");
+    const auto native_nonviable = RewardManager::calculate_native_strategic_coherence_reward(
+        {"Bruiser"}, {}, true, true, false, true);
+    require_close(native_nonviable.nonviable_persistence, -0.004, "confirmed persistence without active trait direction is penalized");
+    require_close(RewardManager::calculate_native_strategic_coherence_reward(
+        {"Bruiser"}, {}, true, true, false, false).total, 0.0, "single ambiguous pivot remains neutral");
+    require_close(RewardManager::calculate_native_strategic_coherence_reward(
+        {"Bruiser"}, {"Bruiser"}, false, true, false, false).total, 0.0, "missing native strategic evidence remains neutral");
+    require_close(RewardManager::calculate_native_strategic_coherence_reward(
+        {"Bruiser"}, {"Bruiser"}, true, false, false, false).total, 0.0, "unchanged board does not farm continuity reward");
+
     std::cout << "[OK] Native reward helpers\n";
     return EXIT_SUCCESS;
 }
