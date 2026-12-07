@@ -1030,8 +1030,7 @@ struct TFTEngine::Impl {
         stage = snapshot.stage;
         winner_id = snapshot.winner_id;
         ranking = snapshot.ranking;
-        matchmaking_rng = snapshot.matchmaking.rng;
-        previous_matchups = snapshot.matchmaking.previous_matchups;
+        if (!restore_matchmaking_snapshot(snapshot.matchmaking)) return false;
         temporal_history = snapshot.temporal.events;
         temporal_event_sequence = snapshot.temporal.event_sequence;
         temporal_history_truncated = snapshot.temporal.truncated;
