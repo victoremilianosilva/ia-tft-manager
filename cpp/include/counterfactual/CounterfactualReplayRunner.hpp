@@ -1,0 +1,494 @@
+#pragma once
+
+#include "decision/DecisionTypes.hpp"
+#include "lobby/NativeOpportunityContext.hpp"
+#include "lobby/TftEngine.hpp"
+#include "strategy/NativeOpportunityEnumerator.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <iomanip>
+#include <memory>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+
+namespace tft::counterfactual {
+
+// One branch is either the action actually selected by the policy/log or a
+// factual competing action enumerated from the source decision snapshot.
+struct ReplayBranchAction final {
+    std::string candidate_id;
+    PlayerAction action{};
+    bool observed{false};
+};
+
+struct ReplayPlayerMetrics final {
+    std::int32_t gold{0};
+    std::int32_t interest_if_resolved_now{0};
+    std::int32_t level{0};
+    std::int32_t xp{0};
+    double hp{0.0};
+    bool alive{false};
+    double board_power{0.0};
+    double board_quality{0.0};
+    double synergy_score{0.0};
+    double positioning_score{0.0};
+    std::uint32_t board_unit_count{0};
+    std::uint32_t bench_unit_count{0};
+    std::int64_t owned_copy_equivalent{0};
+    std::int64_t copies_toward_next_star{0};
+    std::int32_t highest_star{0};
+    std::uint32_t concrete_legal_opportunity_count{0};
+    bool legal_opportunity_count_available{false};
+};
+
+struct ReplayBranchReport final {
+    std::string candidate_id;
+    bool observed{false};
+    bool handler_applied{false};
+    bool horizon_reached{false};
+    std::string status{"not_started"};
+    std::string action_event_id;
+    std::uint64_t source_player_decision_sequence{0};
+    std::uint64_t final_player_decision_sequence{0};
+    std::uint32_t decisions_elapsed{0};
+    std::string source_audit_fingerprint;
+    std::string final_observation_fingerprint;
+    ReplayPlayerMetrics final_metrics;
+    std::vector<std::string> event_ids;
+};
+
+struct ReplayEvidenceDelta final {
+    std::string evidence_id;
+    std::string metric;
+    std::string owner;
+    double observed_delta{0.0};
+    double alternative_delta{0.0};
+    double alternative_minus_observed{0.0};
+    bool eligible_for_opportunity_cost{false};
+    std::string valuation_status;
+};
+
+struct CounterfactualReplayReport final {
+    std::string contract_id{"tft.counterfactual-replay-report"};
+    std::uint32_t contract_version{1};
+    std::string engine_instance_id;
+    std::uint64_t episode_id{0};
+    std::uint64_t source_snapshot_sequence{0};
+    std::int32_t player_id{-1};
+    std::uint64_t source_player_decision_sequence{0};
+    std::uint32_t horizon_decisions{0};
+    std::string source_audit_fingerprint;
+    bool complete{false};
+    std::string status{"invalid"};
+    std::vector<ReplayBranchReport> branches;
+    std::vector<ReplayEvidenceDelta> evidence_deltas;
+
+    [[nodiscard]] nlohmann::json to_json() const {
+        nlohmann::json output{
+            {"contract_id", contract_id},
+            {"contract_version", contract_version},
+            {"engine_instance_id", engine_instance_id},
+            {"episode_id", episode_id},
+            {"source_snapshot_sequence", source_snapshot_sequence},
+            {"player_id", player_id},
+            {"source_player_decision_sequence", source_player_decision_sequence},
+            {"horizon_decisions", horizon_decisions},
+            {"source_audit_fingerprint", source_audit_fingerprint},
+            {"complete", complete},
+            {"status", status},
+            {"branches", nlohmann::json::array()},
+            {"evidence_deltas", nlohmann::json::array()},
+            {"reward_activation_allowed", false},
+            {"scalar_opportunity_cost", nullptr}
+        };
+        for (const auto& branch : branches) {
+            const auto& m = branch.final_metrics;
+            output["branches"].push_back({
+                {"candidate_id", branch.candidate_id},
+                {"observed", branch.observed},
+                {"handler_applied", branch.handler_applied},
+                {"horizon_reached", branch.horizon_reached},
+                {"status", branch.status},
+                {"action_event_id", branch.action_event_id},
+                {"source_player_decision_sequence", branch.source_player_decision_sequence},
+                {"final_player_decision_sequence", branch.final_player_decision_sequence},
+                {"decisions_elapsed", branch.decisions_elapsed},
+                {"source_audit_fingerprint", branch.source_audit_fingerprint},
+                {"final_observation_fingerprint", branch.final_observation_fingerprint},
+                {"metrics", {
+                    {"gold", m.gold},
+                    {"interest_if_resolved_now", m.interest_if_resolved_now},
+                    {"level", m.level},
+                    {"xp", m.xp},
+                    {"hp", m.hp},
+                    {"alive", m.alive},
+                    {"board_power", m.board_power},
+                    {"board_quality", m.board_quality},
+                    {"synergy_score", m.synergy_score},
+                    {"positioning_score", m.positioning_score},
+                    {"board_unit_count", m.board_unit_count},
+                    {"bench_unit_count", m.bench_unit_count},
+                    {"owned_copy_equivalent", m.owned_copy_equivalent},
+                    {"copies_toward_next_star", m.copies_toward_next_star},
+                    {"highest_star", m.highest_star},
+                    {"concrete_legal_opportunity_count", m.concrete_legal_opportunity_count},
+                    {"legal_opportunity_count_available", m.legal_opportunity_count_available}
+                }},
+                {"event_ids", branch.event_ids}
+            });
+        }
+        for (const auto& delta : evidence_deltas) {
+            output["evidence_deltas"].push_back({
+                {"evidence_id", delta.evidence_id},
+                {"metric", delta.metric},
+                {"owner", delta.owner},
+                {"observed_delta", delta.observed_delta},
+                {"alternative_delta", delta.alternative_delta},
+                {"alternative_minus_observed", delta.alternative_minus_observed},
+                {"eligible_for_opportunity_cost", delta.eligible_for_opportunity_cost},
+                {"valuation_status", delta.valuation_status}
+            });
+        }
+        return output;
+    }
+};
+
+// Offline-only, sequential counterfactual execution. Every branch restores the
+// same owning checkpoint before applying its first action. Continuation is a
+// fixed all-PASS policy, so no Evaluator/PPO recommendation or branch-specific
+// policy decision contaminates the comparison.
+class CounterfactualReplayRunner final {
+public:
+    [[nodiscard]] CounterfactualReplayReport run(
+        TFTEngine& engine,
+        const std::shared_ptr<const TFTEngine::CounterfactualSnapshot>& checkpoint,
+        const AuditSnapshot& source,
+        std::int32_t player_id,
+        const std::vector<ReplayBranchAction>& branch_actions,
+        std::uint32_t horizon_decisions
+    ) const {
+        if (!checkpoint || player_id < 0 ||
+            player_id >= static_cast<std::int32_t>(kPlayersPerLobby) ||
+            horizon_decisions == 0 || branch_actions.empty()) {
+            throw std::invalid_argument("counterfactual replay input is incomplete");
+        }
+        if (source.engine_instance_id.empty() ||
+            source.engine_instance_id != engine.engine_instance_id() ||
+            source.episode_id != engine.episode_id() ||
+            source.players[static_cast<std::size_t>(player_id)].player_id != player_id ||
+            source.player_decision_sequences[static_cast<std::size_t>(player_id)] == 0) {
+            throw std::invalid_argument("source audit identity does not match the live Engine");
+        }
+
+        std::unordered_set<std::string> candidate_ids;
+        std::size_t observed_count = 0;
+        for (const auto& branch : branch_actions) {
+            if (branch.candidate_id.empty() ||
+                !candidate_ids.insert(branch.candidate_id).second) {
+                throw std::invalid_argument("branch candidate ids must be non-empty and unique");
+            }
+            observed_count += branch.observed ? 1U : 0U;
+        }
+        if (observed_count != 1) {
+            throw std::invalid_argument("exactly one branch must represent the observed action");
+        }
+
+        CounterfactualReplayReport report;
+        report.engine_instance_id = source.engine_instance_id;
+        report.episode_id = source.episode_id;
+        report.source_snapshot_sequence = source.snapshot_sequence;
+        report.player_id = player_id;
+        report.source_player_decision_sequence =
+            source.player_decision_sequences[static_cast<std::size_t>(player_id)];
+        report.horizon_decisions = horizon_decisions;
+        report.source_audit_fingerprint = fingerprint(source, player_id);
+
+        for (const auto& branch_action : branch_actions) {
+            if (!engine.restore_counterfactual_snapshot(*checkpoint)) {
+                throw std::runtime_error("failed to restore source checkpoint before branch");
+            }
+            const auto restored_source = engine.get_audit_snapshot();
+            if (!same_source_identity(source, restored_source, player_id)) {
+                throw std::runtime_error("restored checkpoint does not match source decision identity");
+            }
+
+            ReplayBranchReport branch;
+            branch.candidate_id = branch_action.candidate_id;
+            branch.observed = branch_action.observed;
+            branch.source_player_decision_sequence =
+                report.source_player_decision_sequence;
+            branch.source_audit_fingerprint = report.source_audit_fingerprint;
+
+            auto actions = pass_actions();
+            actions[static_cast<std::size_t>(player_id)] = branch_action.action;
+            const auto preflight = engine.validate_actions(actions);
+            if (!preflight[static_cast<std::size_t>(player_id)].preflight_accepted) {
+                branch.status = "selected_action_rejected_by_native_preflight";
+                branch.final_player_decision_sequence =
+                    report.source_player_decision_sequence;
+                report.branches.push_back(std::move(branch));
+                continue;
+            }
+
+            auto transition = engine.step(actions, false, false, true);
+            const auto player_index = static_cast<std::size_t>(player_id);
+            const auto& initial_outcome = transition.action_outcome_events[player_index];
+            branch.action_event_id = initial_outcome.event_id;
+            branch.handler_applied = initial_outcome.handler_applied;
+            append_events(branch, transition);
+            if (!branch.handler_applied) {
+                branch.status = "native_action_handler_not_applied";
+                const auto final_state = engine.get_audit_snapshot();
+                finish_branch(branch, final_state, transition, player_id);
+                report.branches.push_back(std::move(branch));
+                continue;
+            }
+
+            auto final_state = engine.get_audit_snapshot();
+            std::uint32_t steps = 1;
+            const std::uint32_t max_steps = horizon_decisions + 8U;
+            while (!transition.lobby_done &&
+                   final_state.player_decision_sequences[player_index] -
+                       report.source_player_decision_sequence < horizon_decisions &&
+                   steps < max_steps) {
+                transition = engine.step(pass_actions(), false, false, true);
+                append_events(branch, transition);
+                final_state = engine.get_audit_snapshot();
+                ++steps;
+            }
+            finish_branch(branch, final_state, transition, player_id);
+            branch.horizon_reached =
+                branch.decisions_elapsed >= horizon_decisions;
+            branch.status = branch.horizon_reached
+                ? "completed"
+                : (transition.lobby_done ? "lobby_ended_before_horizon"
+                                         : "continuation_did_not_reach_horizon");
+            report.branches.push_back(std::move(branch));
+        }
+
+        const auto observed = std::find_if(
+            report.branches.begin(), report.branches.end(),
+            [](const ReplayBranchReport& branch) { return branch.observed; });
+        const bool all_complete = observed != report.branches.end() &&
+            observed->status == "completed" &&
+            std::all_of(report.branches.begin(), report.branches.end(),
+                [](const ReplayBranchReport& branch) {
+                    return branch.status == "completed" && branch.handler_applied;
+                });
+        if (all_complete) {
+            for (const auto& alternative : report.branches) {
+                if (alternative.observed) continue;
+                append_deltas(report, *observed, alternative);
+            }
+        }
+        report.complete = all_complete;
+        report.status = all_complete
+            ? "complete_raw_evidence_only"
+            : "incomplete_or_unavailable_branch";
+        return report;
+    }
+
+private:
+    static std::array<PlayerAction, kPlayersPerLobby> pass_actions() {
+        std::array<PlayerAction, kPlayersPerLobby> actions{};
+        for (auto& action : actions) {
+            action.values = {
+                static_cast<std::int32_t>(decision::ActionType::PASS), 0, 0, 0, 0, 0
+            };
+        }
+        return actions;
+    }
+
+    static bool same_source_identity(
+        const AuditSnapshot& expected,
+        const AuditSnapshot& actual,
+        std::int32_t player_id
+    ) {
+        const auto index = static_cast<std::size_t>(player_id);
+        return expected.engine_instance_id == actual.engine_instance_id &&
+            expected.episode_id == actual.episode_id &&
+            expected.snapshot_sequence == actual.snapshot_sequence &&
+            expected.player_decision_sequences == actual.player_decision_sequences &&
+            expected.round == actual.round && expected.stage == actual.stage &&
+            actual.players[index].player_id == player_id;
+    }
+
+    static void append_events(ReplayBranchReport& branch, const StepResult& transition) {
+        const auto add = [&](const std::string& id) {
+            if (!id.empty() &&
+                std::find(branch.event_ids.begin(), branch.event_ids.end(), id) ==
+                    branch.event_ids.end()) {
+                branch.event_ids.push_back(id);
+            }
+        };
+        for (const auto& event : transition.temporal_events) add(event.event_id);
+        for (const auto& event : transition.action_outcome_events) add(event.event_id);
+    }
+
+    static void finish_branch(
+        ReplayBranchReport& branch,
+        const AuditSnapshot& final_state,
+        const StepResult& last_transition,
+        std::int32_t player_id
+    ) {
+        const auto index = static_cast<std::size_t>(player_id);
+        branch.final_player_decision_sequence =
+            final_state.player_decision_sequences[index];
+        const auto elapsed = branch.final_player_decision_sequence -
+            branch.source_player_decision_sequence;
+        branch.decisions_elapsed = static_cast<std::uint32_t>(
+            std::min<std::uint64_t>(elapsed, UINT32_MAX));
+        branch.final_observation_fingerprint = fingerprint(final_state, player_id);
+        branch.final_metrics = metrics(final_state.players[index]);
+        if (last_transition.native_decision_state) {
+            try {
+                const NativeOpportunityContext context(
+                    last_transition.native_decision_state, player_id);
+                branch.final_metrics.concrete_legal_opportunity_count =
+                    static_cast<std::uint32_t>(
+                        strategy::NativeOpportunityEnumerator{}.enumerate(context).size());
+                branch.final_metrics.legal_opportunity_count_available = true;
+            } catch (const std::exception&) {
+                branch.final_metrics.legal_opportunity_count_available = false;
+            }
+        }
+    }
+
+    static ReplayPlayerMetrics metrics(const AuditPlayerSnapshot& player) {
+        ReplayPlayerMetrics result;
+        result.gold = player.gold;
+        result.interest_if_resolved_now = player.interest_if_resolved_now;
+        result.level = player.level;
+        result.xp = player.xp;
+        result.hp = player.hp;
+        result.alive = player.alive;
+        result.board_power = player.board_power;
+        result.board_quality = player.board_quality_score;
+        result.synergy_score = player.synergy_score;
+        result.positioning_score = player.positioning_score;
+        for (const auto& unit : player.board) {
+            result.board_unit_count += unit.occupied ? 1U : 0U;
+        }
+        for (const auto& unit : player.bench) {
+            result.bench_unit_count += unit.occupied ? 1U : 0U;
+        }
+        for (const auto& progress : player.strategic_state.unit_copy_progress) {
+            result.owned_copy_equivalent += progress.owned_copy_equivalent;
+            result.copies_toward_next_star += progress.copies_toward_next_star;
+            result.highest_star = std::max(result.highest_star, progress.highest_star);
+        }
+        return result;
+    }
+
+    static std::string fingerprint(const AuditSnapshot& snapshot, std::int32_t player_id) {
+        const auto& player = snapshot.players[static_cast<std::size_t>(player_id)];
+        std::ostringstream canonical;
+        canonical << snapshot.engine_instance_id << '|'
+                  << snapshot.episode_id << '|'
+                  << snapshot.snapshot_sequence << '|'
+                  << snapshot.player_decision_sequences[static_cast<std::size_t>(player_id)]
+                  << '|' << snapshot.round << '|' << snapshot.stage << '|'
+                  << player.gold << '|' << player.level << '|' << player.xp << '|'
+                  << std::setprecision(17) << player.hp << '|'
+                  << player.board_power << '|' << player.board_quality_score << '|'
+                  << player.synergy_score << '|' << player.positioning_score;
+        for (const auto& unit : player.board) {
+            canonical << "|b:" << unit.occupied << ':' << unit.uuid << ':'
+                      << unit.champion_internal_id << ':' << unit.star;
+        }
+        for (const auto& unit : player.bench) {
+            canonical << "|n:" << unit.occupied << ':' << unit.uuid << ':'
+                      << unit.champion_internal_id << ':' << unit.star;
+        }
+        for (const auto& progress : player.strategic_state.unit_copy_progress) {
+            canonical << "|u:" << progress.champion_internal_id << ':'
+                      << progress.owned_copy_equivalent << ':'
+                      << progress.copies_toward_next_star << ':'
+                      << progress.highest_star;
+        }
+        std::uint64_t hash = 14695981039346656037ULL;
+        for (const unsigned char value : canonical.str()) {
+            hash ^= value;
+            hash *= 1099511628211ULL;
+        }
+        std::ostringstream output;
+        output << std::hex << std::setw(16) << std::setfill('0') << hash;
+        return output.str();
+    }
+
+    static void append_deltas(
+        CounterfactualReplayReport& report,
+        const ReplayBranchReport& observed,
+        const ReplayBranchReport& alternative
+    ) {
+        const auto observed_metrics = metrics_delta(observed);
+        const auto alternative_metrics = metrics_delta(alternative);
+        const auto add = [&](const std::string& metric, const std::string& owner,
+                             double observed_delta, double alternative_delta,
+                             bool eligible, const std::string& valuation) {
+            ReplayEvidenceDelta item;
+            item.evidence_id = report.source_audit_fingerprint + ":" +
+                alternative.candidate_id + ":" + metric;
+            item.metric = metric;
+            item.owner = owner;
+            item.observed_delta = observed_delta;
+            item.alternative_delta = alternative_delta;
+            item.alternative_minus_observed = alternative_delta - observed_delta;
+            item.eligible_for_opportunity_cost = eligible;
+            item.valuation_status = valuation;
+            report.evidence_deltas.push_back(std::move(item));
+        };
+
+        // Gold, interest and realized board quality already belong to their
+        // existing reward owners. They are reported for attribution, never
+        // credited again as opportunity cost.
+        add("gold", "economic_reward", observed_metrics[0], alternative_metrics[0],
+            false, "already_owned_by_economic_reward");
+        add("interest_if_resolved_now", "economic_reward", observed_metrics[1],
+            alternative_metrics[1], false, "diagnostic_only_not_realized_interest");
+        add("board_quality", "board_quality_reward", observed_metrics[2],
+            alternative_metrics[2], false, "already_owned_by_board_quality_reward");
+        add("board_power", "board_quality_reward", observed_metrics[3],
+            alternative_metrics[3], false, "already_owned_by_board_quality_reward");
+        add("unit_copy_progress", "opportunity_cost_residual",
+            observed_metrics[4], alternative_metrics[4], true,
+            "unvalued_raw_delta_only");
+        add("future_legal_opportunity_count", "opportunity_cost_residual",
+            observed_metrics[5], alternative_metrics[5],
+            observed.final_metrics.legal_opportunity_count_available &&
+                alternative.final_metrics.legal_opportunity_count_available,
+            "unvalued_raw_delta_only");
+        add("hp", "survival_placement_reward", observed_metrics[6],
+            alternative_metrics[6], false, "already_owned_by_survival_placement_reward");
+    }
+
+    // Raw branch deltas are measured from the common source state. No weights,
+    // strategic score, reward coefficient or scalar opportunity cost is inferred.
+    static std::array<double, 7> metrics_delta(const ReplayBranchReport& branch) {
+        const auto& m = branch.final_metrics;
+        // The source baseline is the same for all branches; the report stores
+        // only final native facts. Pairwise final values remain comparable
+        // because every branch starts from the identical checkpoint.
+        return {
+            static_cast<double>(m.gold),
+            static_cast<double>(m.interest_if_resolved_now),
+            m.board_quality,
+            m.board_power,
+            static_cast<double>(m.owned_copy_equivalent) +
+                static_cast<double>(m.copies_toward_next_star) / 1000.0,
+            m.legal_opportunity_count_available
+                ? static_cast<double>(m.concrete_legal_opportunity_count) : 0.0,
+            m.hp
+        };
+    }
+};
+
+} // namespace tft::counterfactual
