@@ -234,8 +234,8 @@ int main(int argc, char** argv) {
             0ULL, 1000000ULL, 2000000ULL
         };
         json manifest{
-            {"contract_id", "tft.counterfactual-experiment-dataset.v1"},
-            {"contract_version", 1},
+            {"contract_id", "tft.counterfactual-experiment-dataset.v2"},
+            {"contract_version", 2},
             {"source_revision", source_revision},
             {"champion_catalog_path", champion_catalog.filename().string()},
             {"champion_catalog_fingerprint", champion_fingerprint},
