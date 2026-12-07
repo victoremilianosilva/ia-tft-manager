@@ -251,3 +251,28 @@ Regression coverage checks ItemEngine pre-craft restoration, invalid-version rej
 ### A1 remaining integration boundary
 
 The internal PlayerEnv snapshot is not yet exposed as a public complete Engine snapshot. The lobby envelope still must capture matchmaking RNG + previous matchup set, all global and per-player sequences, bounded temporal ledger and causal anchors, combat event/economy ledgers, shared UnitPool/UnitInstanceFactory, composition intelligence state, strategic runtime/executor/commitment state, immutable catalog/config fingerprints, and terminal ranking/winner state. CombatEngine itself is stateless; the mutable combat state is the lobby's sequence and retained event/evidence ledgers.
+
+### Matchmaking, temporal and combat ledgers
+
+The lobby implementation now has versioned in-memory snapshot owners for:
+- matchmaking RNG and the previous-matchup exclusion set;
+- the bounded temporal event ledger, truncation flag, global event sequence and per-player board/economy causal anchors;
+- retained combat damage/attack/death events, their truncation flags, combat sequence, and round-income/PvP-credit ledgers.
+
+Validation binds temporal rows to the same engine/episode and checks monotonic event IDs/sequences and player-sequence bounds. Combat rows cannot reference a future combat sequence. `CombatEngine` itself is stateless: deterministic simulation input is supplied per call; the mutable combat history is lobby-owned and now captured.
+
+### Strategic owner snapshots
+
+Versioned snapshots now cover:
+- active composition publication;
+- transition-manager pending hysteresis by (match, player);
+- Composition Intelligence diagnostic recorder cursor/dedup fingerprint and per-player runtime state;
+- pivot coordinator anchors/history/streak/cooldown;
+- unified strategic discovery phase, previous direction, strategic commitment, runtime memoization and strategic audit recorder cursor;
+- StrategicActionExecutor's consumed-recommendation idempotency ledger.
+
+The pivot snapshot includes its canonical ActiveCompositionManager state so restoring a pivot checkpoint restores composition identity/version and anchor state together. Runtime tests exercise a branch, restore the checkpoint and replay the next evidence to verify the same hysteresis count.
+
+### Whole-lobby transaction status
+
+PlayerEnv, shared pool/factory, matchmaking, temporal/combat ledgers and strategic owner components now have capture/validation/restore contracts. The final whole-lobby transaction still needs to compose those owners into one externally usable checkpoint envelope, validate cross-player physical UUID/stock/equipment invariants, bind all immutable catalog/config fingerprints, and perform a no-fail prepare/commit across every owner. Until that envelope and replay equivalence test exist, A1 is not complete and no counterfactual replay result is considered valid.
