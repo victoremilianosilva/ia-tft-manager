@@ -883,6 +883,18 @@ struct ActionOutcomeEvent {
     std::int32_t economic_loss_streak_before{0};
     double economic_health_pressure{1.0};
     std::uint32_t economic_stage{0};
+    std::string strategic_coherence_contract_id;
+    std::uint32_t strategic_coherence_contract_version{0};
+    bool strategic_coherence_evidence_available{false};
+    std::vector<std::string> strategic_traits_before;
+    std::vector<std::string> strategic_traits_after;
+    bool strategic_board_changed{false};
+    bool strategic_unproductive_pivot_confirmed{false};
+    double strategic_coherence_continuity{0.0};
+    double strategic_coherence_justified_pivot{0.0};
+    double strategic_coherence_unproductive_pivot{0.0};
+    double strategic_coherence_nonviable_persistence{0.0};
+    double strategic_coherence_reward{0.0};
 };
 
 struct StepResult {
