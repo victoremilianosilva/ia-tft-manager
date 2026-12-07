@@ -100,6 +100,16 @@ int main() {
     assert(!producer.evaluate("buy-xp", {non_finite_value}, 2,
         "shared_utility.v1", identity).available);
 
+    // Finite components whose sum overflows must also be rejected.
+    auto overflowed_value = reroll;
+    overflowed_value.identity_valid = true;
+    overflowed_value.marginal_strategic_value =
+        std::numeric_limits<double>::max();
+    overflowed_value.progression_value =
+        std::numeric_limits<double>::max();
+    assert(!producer.evaluate("buy-xp", {overflowed_value}, 2,
+        "shared_utility.v1", identity).available);
+
     // Fully consumed or negative net alternatives are neutral.
     auto fully_consumed = reroll;
     fully_consumed.identity_valid = true;
