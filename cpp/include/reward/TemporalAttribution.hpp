@@ -27,10 +27,14 @@ enum class TemporalAttributionReason : std::uint8_t {
 // attributed to one PPO action. This type deliberately carries no reward
 // magnitude: attribution validity and reward valuation are separate concerns.
 struct TemporalAttributionEvidence {
-    std::string_view engine_instance_id;
-    std::uint64_t episode_id{0};
-    std::int32_t player_id{-1};
+    std::string_view source_engine_instance_id;
+    std::string_view observed_engine_instance_id;
+    std::uint64_t source_episode_id{0};
+    std::uint64_t observed_episode_id{0};
+    std::int32_t source_player_id{-1};
+    std::int32_t observed_player_id{-1};
     std::string_view source_event_id;
+    std::string_view consequence_event_id;
     std::uint64_t source_decision_sequence{0};
     std::uint32_t source_round{0};
     std::uint64_t observed_decision_sequence{0};
@@ -60,9 +64,16 @@ struct TemporalAttributionDecision {
 [[nodiscard]] inline TemporalAttributionDecision classify_temporal_attribution(
     const TemporalAttributionEvidence& evidence
 ) noexcept {
-    if (evidence.engine_instance_id.empty() ||
+    if (evidence.source_engine_instance_id.empty() ||
+        evidence.observed_engine_instance_id.empty() ||
+        evidence.source_engine_instance_id != evidence.observed_engine_instance_id ||
+        evidence.source_episode_id == 0 ||
+        evidence.source_episode_id != evidence.observed_episode_id ||
+        evidence.source_player_id < 0 ||
+        evidence.source_player_id != evidence.observed_player_id ||
         evidence.source_event_id.empty() ||
-        evidence.player_id < 0 ||
+        evidence.consequence_event_id.empty() ||
+        evidence.source_event_id == evidence.consequence_event_id ||
         evidence.source_decision_sequence == 0 ||
         evidence.observed_decision_sequence <= evidence.source_decision_sequence ||
         evidence.source_round == 0 ||
