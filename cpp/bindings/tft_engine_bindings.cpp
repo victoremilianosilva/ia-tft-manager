@@ -1431,6 +1431,7 @@ py::dict step_to_dict(
             item["strategic_traits_after"] = event.strategic_traits_after;
             item["strategic_board_changed"] = event.strategic_board_changed;
             item["strategic_unproductive_pivot_confirmed"] = event.strategic_unproductive_pivot_confirmed;
+            item["strategic_nonviable_persistence_confirmed"] = event.strategic_nonviable_persistence_confirmed;
             item["strategic_coherence_continuity"] = event.strategic_coherence_continuity;
             item["strategic_coherence_justified_pivot"] = event.strategic_coherence_justified_pivot;
             item["strategic_coherence_unproductive_pivot"] = event.strategic_coherence_unproductive_pivot;
@@ -1857,6 +1858,7 @@ public:
             x["strategic_traits_after"]=e.strategic_traits_after;
             x["strategic_board_changed"]=e.strategic_board_changed;
             x["strategic_unproductive_pivot_confirmed"]=e.strategic_unproductive_pivot_confirmed;
+            x["strategic_nonviable_persistence_confirmed"]=e.strategic_nonviable_persistence_confirmed;
             x["strategic_coherence_continuity"]=e.strategic_coherence_continuity;
             x["strategic_coherence_justified_pivot"]=e.strategic_coherence_justified_pivot;
             x["strategic_coherence_unproductive_pivot"]=e.strategic_coherence_unproductive_pivot;
