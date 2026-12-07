@@ -141,10 +141,10 @@ int main() {
 
 
     const auto native_stable = RewardManager::calculate_native_strategic_coherence_reward(
-        {"Bruiser", "Invoker"}, {"Bruiser", "Invoker"}, true, true, false);
+        {"Bruiser", "Invoker"}, {"Bruiser", "Invoker"}, true, true, false, false);
     require_close(native_stable.continuity, 0.002, "native stable trait direction receives continuity reward");
     const auto native_pivot = RewardManager::calculate_native_strategic_coherence_reward(
-        {"Bruiser", "Invoker"}, {"Bruiser", "Duelist"}, true, true, false);
+        {"Bruiser", "Invoker"}, {"Bruiser", "Duelist"}, true, true, false, false);
     require_close(native_pivot.justified_pivot, 0.006, "native pivot with replacement active trait is rewarded");
     const auto native_unproductive = RewardManager::calculate_native_strategic_coherence_reward(
         {"Bruiser", "Invoker"}, {}, true, true, true, false);
