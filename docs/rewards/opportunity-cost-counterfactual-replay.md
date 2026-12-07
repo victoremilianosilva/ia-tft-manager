@@ -80,15 +80,62 @@ episode assignments. Episode identities must be disjoint across splits.
 - Each raw evidence item must have one owner. The attribution report must fail
   if the same evidence identifier is credited to more than one reward component.
 
+## B — offline multi-step replay and raw attribution evidence
+
+The first executable replay runner is now implemented as
+`counterfactual::CounterfactualReplayRunner` in
+`cpp/include/counterfactual/CounterfactualReplayRunner.hpp`. It is an offline
+API; it is not linked into `tft_engine` or called by PPO.
+
+For each source decision it:
+
+1. Pins the source audit identity and captures the common source metrics.
+2. Builds the observed branch from the action supplied by the caller and derives
+   competing branches through `NativeOpportunityContext` plus
+   `NativeOpportunityEnumerator` (native masks and same-snapshot facts only).
+3. Restores the same full-lobby checkpoint before every branch and verifies
+   Engine, episode, snapshot, round/stage and player-sequence identity.
+4. Applies the branch action only to the acting player; the remaining players
+   use PASS. After the first action, every branch follows the same fixed
+   all-PASS continuation until the acting player's decision-sequence horizon
+   is reached (bounded to 4096 decisions).
+5. Requires native preflight acceptance and handler application, and records
+   the action event, temporal event IDs, source fingerprint, action payload,
+   expiry sequence, elapsed horizon and final audit-projection fingerprint.
+6. Emits raw deltas from the common source state for economy, board quality,
+   unit-copy progression and survival, plus the final concrete legal-opportunity
+   count. No coefficient, weighted score or scalar opportunity cost is inferred.
+
+Attribution is explicit and fail-closed: realized gold/interest remain owned by
+the economic reward; realized board quality/power remain owned by the board
+quality reward; HP remains owned by survival/placement. Only copy progression
+and future legal-opportunity count are marked as possible opportunity residuals,
+and both remain `unvalued_raw_delta_only`. Evidence IDs are unique per source,
+branch and metric. Missing native opportunity evidence remains unavailable,
+not a zero-valued opportunity. The JSON report always declares
+`reward_activation_allowed=false` and `scalar_opportunity_cost=null`.
+
+The native integration regression exercises the runner with a selected REROLL
+and the factual alternatives available at the same prepared decision, verifies
+that all branches reach the same declared horizon from the same source identity,
+and checks evidence ownership/identity separation. The fingerprint is
+intentionally named an audit-projection fingerprint: it is not advertised as a
+hash of every byte of the complete Engine snapshot.
+
+This completes the replay-execution and raw-attribution portion of B. It does
+**not** complete the later A/B/C training comparison, statistical calibration,
+coefficient approval, or PPO reward activation. Those remain blocked until
+independent valuation and comparable multi-episode evidence exist.
+
 ## Acceptance gates
 
 - [x] Full snapshot capture/restore includes all mutable Engine and RNG state.
 - [x] Restore is failure-atomic and rejects incompatible catalog/contract versions.
 - [x] Deterministic replay test passes across repeated restores.
 - [x] Sequential branch isolation test proves alternative branches start from the same checkpoint.
-- [ ] Alternative enumeration is based only on native legality and snapshot facts.
-- [ ] Replay outputs contain identity, provenance, horizon and expiry.
-- [ ] Economic/board/opportunity attribution is disjoint and tested.
+- [x] Alternative enumeration is based only on native legality and snapshot facts.
+- [x] Replay outputs contain identity, provenance, horizon and expiry.
+- [x] Economic/board/opportunity attribution is disjoint and tested.
 - [ ] A/B/C training comparison (baseline, opportunity, opportunity ablations)
       uses reproducible seeds and disjoint episode splits.
 - [ ] Calibration and statistical review approve coefficients before activation.
