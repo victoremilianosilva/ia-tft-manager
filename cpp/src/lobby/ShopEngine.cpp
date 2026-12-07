@@ -143,7 +143,7 @@ bool ShopEngine::set_next_roll_for_testing(
 
 ShopEngine::Snapshot ShopEngine::capture_snapshot() const {
     Snapshot snapshot;
-    snapshot.rng = rng_;
+    snapshot.rng_state = counterfactual::capture_random_engine_state(rng_);
     snapshot.offers = offers_;
     snapshot.offer_revisions = offer_revisions_;
     snapshot.locked = locked_;
@@ -151,8 +151,10 @@ ShopEngine::Snapshot ShopEngine::capture_snapshot() const {
     return snapshot;
 }
 
-bool ShopEngine::validate_snapshot(const Snapshot& snapshot) const noexcept {
+bool ShopEngine::validate_snapshot(const Snapshot& snapshot) const {
     if (snapshot.version != Snapshot::kVersion) return false;
+    std::mt19937_64 candidate_rng;
+    if (!counterfactual::restore_random_engine_state(candidate_rng, snapshot.rng_state)) return false;
     if (snapshot.next_roll_for_testing) {
         if (snapshot.next_roll_for_testing->size() != kShopSlots) return false;
         for (const auto id : *snapshot.next_roll_for_testing) {
@@ -179,10 +181,12 @@ bool ShopEngine::restore_snapshot(const Snapshot& snapshot) {
     if (!validate_snapshot(snapshot)) return false;
 
     // Allocate/copy all potentially throwing values before mutating this shop.
+    std::mt19937_64 candidate_rng;
+    if (!counterfactual::restore_random_engine_state(candidate_rng, snapshot.rng_state)) return false;
     auto candidate_offers = snapshot.offers;
     auto candidate_fixture = snapshot.next_roll_for_testing;
 
-    rng_ = snapshot.rng;
+    rng_ = std::move(candidate_rng);
     offers_.swap(candidate_offers);
     offer_revisions_ = snapshot.offer_revisions;
     locked_ = snapshot.locked;
