@@ -379,9 +379,9 @@ class RewardOutcomeLedger:
             # Native carriers own validation of their packed rows. Do not use
             # __getitem__ here: it is the cold mapping materializer and would
             # rebuild every lobby's event dictionaries on the PPO hot path.
-            native_validator = getattr(contexts, "validate_for_rollout", None)
-            if callable(native_validator):
-                native_validator()
+            # The Trainer validates the carrier once at the native PPO input
+            # boundary. Revalidating here would duplicate a full native scan
+            # for every reward-ledger update on the hot path.
             completeness_accessor = getattr(contexts, "temporal_history_complete", None)
             if callable(completeness_accessor):
                 for lobby_index in range(self._lobby_count):
