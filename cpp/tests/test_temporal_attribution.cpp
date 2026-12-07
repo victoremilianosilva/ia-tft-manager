@@ -78,5 +78,24 @@ int main() {
     assert(decision.status == TemporalAttributionStatus::inconclusive);
     assert(decision.reason == TemporalAttributionReason::invalid_identity);
 
+
+    evidence = valid_evidence();
+    evidence.observed_episode_id = 8;
+    decision = classify_temporal_attribution(evidence);
+    assert(decision.status == TemporalAttributionStatus::inconclusive);
+    assert(decision.reason == TemporalAttributionReason::invalid_identity);
+
+    evidence = valid_evidence();
+    evidence.observed_player_id = 3;
+    decision = classify_temporal_attribution(evidence);
+    assert(decision.status == TemporalAttributionStatus::inconclusive);
+    assert(decision.reason == TemporalAttributionReason::invalid_identity);
+
+    evidence = valid_evidence();
+    evidence.consequence_event_id = evidence.source_event_id;
+    decision = classify_temporal_attribution(evidence);
+    assert(decision.status == TemporalAttributionStatus::inconclusive);
+    assert(decision.reason == TemporalAttributionReason::invalid_identity);
+
     return 0;
 }
