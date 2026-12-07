@@ -155,7 +155,7 @@ int main() {
     require_close(RewardManager::calculate_native_strategic_coherence_reward(
         {"Bruiser"}, {}, true, true, false, false).total, 0.0, "single ambiguous pivot remains neutral");
     require_close(RewardManager::calculate_native_strategic_coherence_reward(
-        {"Bruiser"}, {"Bruiser"}, false, true, false).total, 0.0, "missing native strategic evidence remains neutral");
+        {"Bruiser"}, {"Bruiser"}, false, true, false, false).total, 0.0, "missing native strategic evidence remains neutral");
     require_close(RewardManager::calculate_native_strategic_coherence_reward(
         {"Bruiser"}, {"Bruiser"}, true, false, false, false).total, 0.0, "unchanged board does not farm continuity reward");
 
