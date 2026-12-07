@@ -311,6 +311,44 @@ public:
         return report;
     }
 
+    // Convenience entry point: derive every competing branch from the exact
+    // currently published semantic facts and native masks. The caller must
+    // keep the Engine at this decision boundary until this method returns.
+    [[nodiscard]] CounterfactualReplayReport run_from_native_decision(
+        TFTEngine& engine,
+        const std::shared_ptr<const TFTEngine::CounterfactualSnapshot>& checkpoint,
+        const AuditSnapshot& source,
+        std::int32_t player_id,
+        const PlayerAction& selected_action,
+        std::uint32_t horizon_decisions
+    ) const {
+        if (player_id < 0 ||
+            player_id >= static_cast<std::int32_t>(kPlayersPerLobby)) {
+            throw std::invalid_argument("player_id is outside the lobby");
+        }
+        auto owner = std::make_shared<NativeDecisionState>();
+        owner->semantic_projection = engine.get_semantic_projection();
+        owner->action_masks = engine.get_action_masks();
+        owner->audit_snapshot = std::make_shared<AuditSnapshot>(source);
+        const NativeOpportunityContext context(owner, player_id);
+        if (context.engine_instance_id() != source.engine_instance_id ||
+            context.episode_id() != source.episode_id ||
+            context.snapshot_sequence() != source.snapshot_sequence ||
+            context.player_decision_sequence() !=
+                source.player_decision_sequences[static_cast<std::size_t>(player_id)]) {
+            throw std::invalid_argument("native decision context does not match source audit");
+        }
+
+        std::vector<ReplayBranchAction> branches;
+        branches.push_back({"observed:selected-action", selected_action, true});
+        const auto alternatives = strategy::NativeOpportunityEnumerator{}.enumerate(context);
+        for (const auto& alternative : alternatives) {
+            if (alternative.action.values == selected_action.values) continue;
+            branches.push_back({alternative.candidate_id, alternative.action, false});
+        }
+        return run(engine, checkpoint, source, player_id, branches, horizon_decisions);
+    }
+
 private:
     static std::array<PlayerAction, kPlayersPerLobby> pass_actions() {
         std::array<PlayerAction, kPlayersPerLobby> actions{};
