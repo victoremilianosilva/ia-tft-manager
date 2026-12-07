@@ -49,7 +49,8 @@ public:
         const std::vector<std::string>& traits_before,
         const std::vector<std::string>& traits_after,
         bool evidence_available, bool board_changed,
-        bool unproductive_pivot_confirmed
+        bool unproductive_pivot_confirmed,
+        bool persistent_nonviable_confirmed
     ) noexcept {
         StrategicCoherenceRewardBreakdown result{};
         if (!evidence_available || !board_changed) return result;
@@ -59,14 +60,14 @@ public:
             if (std::find(traits_before.begin(), traits_before.end(), trait) == traits_before.end()) ++gained;
         for (const auto& trait : traits_before)
             if (std::find(traits_after.begin(), traits_after.end(), trait) == traits_after.end()) ++lost;
-        if (unproductive_pivot_confirmed && gained == 0 && lost == 0) {
-            if (traits_after.empty()) result.nonviable_persistence = -0.004;
-            else result.unproductive_pivot = -0.006;
-        } else if (gained == 0 && lost == 0 && !traits_after.empty()) result.continuity = 0.002;
-        else if (gained > 0 && lost > 0 && traits_after.size() >= traits_before.size()) result.justified_pivot = 0.006;
-        else if (lost > 0 && gained == 0 && unproductive_pivot_confirmed) {
-            if (traits_after.empty()) result.nonviable_persistence = -0.004;
-            else result.unproductive_pivot = -0.006;
+        if (persistent_nonviable_confirmed && traits_after.empty()) {
+            result.nonviable_persistence = -0.004;
+        } else if (unproductive_pivot_confirmed && traits_after.empty()) {
+            result.unproductive_pivot = -0.006;
+        } else if (gained == 0 && lost == 0 && !traits_after.empty()) {
+            result.continuity = 0.002;
+        } else if (gained > 0 && lost > 0 && traits_after.size() >= traits_before.size()) {
+            result.justified_pivot = 0.006;
         }
         result.total = std::clamp(result.continuity + result.justified_pivot +
             result.unproductive_pivot + result.nonviable_persistence, -0.01, 0.01);
