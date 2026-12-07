@@ -970,6 +970,16 @@ struct TFTEngine::Impl {
             if (snapshot.strategic_runtimes[i] &&
                 !strategic_runtimes[i]->validate_snapshot(*snapshot.strategic_runtimes[i]))
                 return false;
+            if (!snapshot.players[i].pve_component_pool.components.empty()) {
+                if (!item_catalog) return false;
+                for (const auto& component_id :
+                     snapshot.players[i].pve_component_pool.components) {
+                    const auto known = std::find_if(item_catalog->pve_loot_components.begin(),
+                        item_catalog->pve_loot_components.end(),
+                        [&](const auto& id) { return id == component_id; });
+                    if (known == item_catalog->pve_loot_components.end()) return false;
+                }
+            }
             if (snapshot.strategic_runtimes[i]) {
                 const auto& composition_active = snapshot.composition_players[i].active.active;
                 const auto& pivot_active =
