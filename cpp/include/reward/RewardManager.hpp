@@ -27,6 +27,40 @@ struct EconomicRewardBreakdown {
     double total{0.0};
 };
 
+// Strategy coherence is intentionally driven by a PPO-owned direction identity
+// and delayed native evidence. Planner/Evaluator labels and scores are not accepted.
+enum class StrategicCoherenceEvidence : std::uint8_t {
+    Missing = 0,
+    Ambiguous = 1,
+    Viable = 2,
+    Transition = 3,
+    NonViable = 4
+};
+
+struct StrategicCoherenceRewardInput {
+    std::uint64_t episode_id{0};
+    std::int32_t player_id{-1};
+    std::uint64_t decision_sequence{0};
+    std::string ppo_direction_identity;
+    std::string previous_ppo_direction_identity;
+    StrategicCoherenceEvidence evidence{StrategicCoherenceEvidence::Missing};
+    bool evidence_identity_valid{false};
+    bool justified_pivot_confirmed{false};
+    bool unproductive_pivot_confirmed{false};
+    bool persistent_nonviable_confirmed{false};
+};
+
+struct StrategicCoherenceRewardBreakdown {
+    static constexpr std::uint32_t kVersion = 1;
+    std::uint32_t version{kVersion};
+    double continuity{0.0};
+    double justified_pivot{0.0};
+    double unproductive_pivot{0.0};
+    double nonviable_persistence{0.0};
+    double total{0.0};
+    bool evidence_accepted{false};
+};
+
 class RewardManager {
 public:
     void reset() noexcept { state_ = RewardManagerState{}; }
