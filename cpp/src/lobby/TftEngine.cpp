@@ -961,7 +961,11 @@ struct TFTEngine::Impl {
                 pool->initial_count(unit->champion_internal_id) <= 0 ||
                 !snapshot.unit_factory->issued_uuids.contains(unit->uuid) ||
                 !active_uuids.insert(unit->uuid).second) return false;
-            ++owned_by_champion[unit->champion_internal_id];
+            // UnitPool tracks physical copies, while the board/bench stores
+            // one UnitInstance per merged star tier (3 copies at 2-star,
+            // 9 at 3-star). Count the underlying copies, not UUID objects,
+            // or any legitimate upgraded roster invalidates its checkpoint.
+            owned_by_champion[unit->champion_internal_id] += star_copies(unit->star);
             return true;
         };
         for (std::size_t i = 0; i < kPlayersPerLobby; ++i) {
