@@ -143,27 +143,39 @@ public:
                 return definition && definition->unit_equipable;
             });
         };
+        const auto valid_anvils = [this, &valid_inventory](
+            const std::vector<ItemAnvil>& anvils, std::uint64_t next_sequence) {
+            std::unordered_set<std::uint64_t> sequences;
+            for (const auto& anvil : anvils) {
+                if ((anvil.kind != ItemAnvilKind::COMPONENT &&
+                     anvil.kind != ItemAnvilKind::COMPLETED_ITEM) ||
+                    anvil.sequence == 0 || anvil.sequence >= next_sequence ||
+                    !sequences.insert(anvil.sequence).second ||
+                    anvil.options.empty() || anvil.options.size() > 9U) return false;
+                std::unordered_set<std::string> seen;
+                for (const auto& option : anvil.options) {
+                    const bool known = anvil.kind == ItemAnvilKind::COMPONENT
+                        ? component_ids_.contains(option)
+                        : (find(option) && find(option)->unit_equipable);
+                    if (!known || !seen.insert(option).second) return false;
+                }
+            }
+            return true;
+        };
         if (!valid_components(snapshot.components) ||
-            !valid_inventory(snapshot.inventory)) return false;
+            !valid_inventory(snapshot.inventory) ||
+            !valid_anvils(snapshot.anvils, snapshot.next_anvil_sequence)) return false;
         for (const auto& [uuid, item_ids] : snapshot.equipped) {
             if (uuid.empty() || item_ids.size() > kMaxItemsPerUnit ||
                 !valid_inventory(item_ids)) return false;
-        }
-        for (const auto& anvil : snapshot.anvils) {
-            if (anvil.options.empty() || anvil.options.size() > 9U) return false;
-            std::unordered_set<std::string> seen;
-            for (const auto& option : anvil.options) {
-                const bool known = anvil.kind == ItemAnvilKind::COMPONENT
-                    ? component_ids_.contains(option)
-                    : (find(option) && find(option)->unit_equipable);
-                if (!known || !seen.insert(option).second) return false;
-            }
         }
         if (snapshot.retirement.retired) {
             if (!snapshot.components.empty() || !snapshot.inventory.empty() ||
                 !snapshot.equipped.empty() || !snapshot.anvils.empty()) return false;
             if (!valid_components(snapshot.retirement.components) ||
-                !valid_inventory(snapshot.retirement.inventory)) return false;
+                !valid_inventory(snapshot.retirement.inventory) ||
+                !valid_anvils(snapshot.retirement.pending_anvils,
+                              snapshot.next_anvil_sequence)) return false;
             for (const auto& retired : snapshot.retirement.equipped) {
                 if (retired.unit_uuid.empty() || !find(retired.catalog_id) ||
                     !find(retired.catalog_id)->unit_equipable) return false;
