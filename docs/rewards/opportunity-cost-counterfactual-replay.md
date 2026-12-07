@@ -276,3 +276,22 @@ The pivot snapshot includes its canonical ActiveCompositionManager state so rest
 ### Whole-lobby transaction status
 
 PlayerEnv, shared pool/factory, matchmaking, temporal/combat ledgers and strategic owner components now have capture/validation/restore contracts. The final whole-lobby transaction still needs to compose those owners into one externally usable checkpoint envelope, validate cross-player physical UUID/stock/equipment invariants, bind all immutable catalog/config fingerprints, and perform a no-fail prepare/commit across every owner. Until that envelope and replay equivalence test exist, A1 is not complete and no counterfactual replay result is considered valid.
+
+### Whole-lobby checkpoint envelope — implemented
+
+`TFTEngine::capture_counterfactual_snapshot()` now returns an owning, immutable in-memory checkpoint handle, and `restore_counterfactual_snapshot()` validates/restores it on the same Engine instance. The envelope includes:
+- Engine/episode/decision identity, seed, round/stage, winner/ranking and lifecycle flags;
+- all eight PlayerEnv snapshots;
+- shared UnitPool and UnitInstanceFactory state;
+- matchmaking RNG and matchup exclusion history;
+- temporal ledger and causal anchors;
+- combat/economy/PvP evidence ledgers;
+- Composition Intelligence runtime state, strategic pivot/runtime state, commitments, executor idempotency ledgers and pending combat/board-contribution evidence;
+- immutable champion catalog fingerprint, item set identity and strategic sidecar configuration.
+
+Before mutation, validation checks the engine/catalog/config identity, all component versions, every player's sub-snapshot, canonical composition identity/version agreement across both strategic owners, physical UUID uniqueness, UUID issuance provenance, equipped-item ownership, and exact shared-pool conservation:
+`available copies + active shop/bench/board copies == initial champion stock`.
+
+The integration regression captures a checkpoint after reset, executes a complete action batch, restores, replays the same batch and compares the exact observation vector, reward decomposition and decision/temporal sequences.
+
+**Important limitation:** this checkpoint is deliberately in-memory and same-Engine-instance only; it is not a portable serialized snapshot and does not yet provide a separate cloned Engine for parallel branches. Restore prevalidates the entire ownership graph before applying it, but the final no-fail prepare/commit guarantee under allocation failure still needs a staged-owner transaction. A1 should not be marked complete until that commit protocol and repeated restore equivalence across multiple alternative branches are proven.
