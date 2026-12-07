@@ -61,6 +61,9 @@ def test_native_strategic_reward_uses_only_deployed_board_facts_and_enters_actio
     profile = step[profile_start:profile_end]
     assert "impl_->catalog->find_by_id" in profile
     assert "definition->traits" in profile
+    assert "strategy::count_unique_champion_traits" in profile
+    assert "impl_->trait_milestones" in profile
+    assert "item.grants_trait" in profile
     assert "composition_intelligence" not in profile
     assert "Evaluator" not in profile
     assert "StrategicCommitment" not in profile
