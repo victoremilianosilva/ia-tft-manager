@@ -46,6 +46,7 @@ def _inputs(*, action=None, combat=None, placement=None, combat_sequence=4,
             "strategic_coherence_evidence_available": False,
             "strategic_traits_before": [], "strategic_traits_after": [],
             "strategic_board_changed": False, "strategic_unproductive_pivot_confirmed": False,
+            "strategic_nonviable_persistence_confirmed": False,
             "strategic_coherence_continuity": 0.0, "strategic_coherence_justified_pivot": 0.0,
             "strategic_coherence_unproductive_pivot": 0.0, "strategic_coherence_nonviable_persistence": 0.0,
             "strategic_coherence_reward": 0.0,
@@ -482,11 +483,10 @@ def test_reward_audit_routes_native_strategic_coherence_into_action_reward():
 
 
 def test_reward_audit_accepts_pivots_and_nonviable_persistence():
-    for before, after, confirmed, field, expected in (
+    for before, after, unproductive, persistent, field, expected in (
         (["Bruiser", "Invoker"], ["Bruiser", "Duelist"], False, "justified_pivot", 0.006),
-        (["Bruiser", "Invoker"], ["Bruiser"], True, "unproductive_pivot", -0.006),
-        (["Bruiser"], [], True, "nonviable_persistence", -0.004),
-        (["Bruiser"], ["Bruiser"], True, "unproductive_pivot", -0.006),
+        (["Bruiser", "Invoker"], [], True, False, "unproductive_pivot", -0.006),
+        (["Bruiser"], [], False, True, "nonviable_persistence", -0.004),
     ):
         ledger = RewardAuditLedger()
         ledger.reset("engine-test", 2)
@@ -496,7 +496,8 @@ def test_reward_audit_accepts_pivots_and_nonviable_persistence():
             "strategic_coherence_evidence_available": True,
             "strategic_traits_before": before, "strategic_traits_after": after,
             "strategic_board_changed": True,
-            "strategic_unproductive_pivot_confirmed": confirmed,
+            "strategic_unproductive_pivot_confirmed": unproductive,
+            "strategic_nonviable_persistence_confirmed": persistent,
             f"strategic_coherence_{field}": expected,
             "strategic_coherence_reward": expected,
         })
