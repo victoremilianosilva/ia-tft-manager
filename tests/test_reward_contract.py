@@ -368,6 +368,28 @@ def test_engine_step_removes_retired_action_shaping_and_uses_shared_placement_fo
     assert "double action_reward = 0.0;" in production_step
     assert "reward_model::placement(placement, static_cast<int>(kPlayersPerLobby))" in source
 
+
+def test_native_strategic_component_reaches_effective_ppo_reward_and_checkpoint_contract():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    engine = (root / "cpp" / "src" / "lobby" / "TftEngine.cpp").read_text(encoding="utf-8")
+    step = engine[engine.index("StepResult TFTEngine::step("):]
+    assert "transition.action_reward += static_cast<float>(strategic_coherence.total);" in step
+    assert "action_rewards[i] = transition.action_reward;" in step
+    assert "result.action_rewards = action_rewards;" in step
+    assert "result.rewards = round_rewards;" in step
+
+    wrapper = (root / "cpp_lobby_env.py").read_text(encoding="utf-8")
+    assert 'rewards = np.asarray(result["rewards"], dtype=np.float32)' in wrapper
+    trainer = (root / "trainer.py").read_text(encoding="utf-8")
+    assert "rollout_buffer.add(" in trainer
+    assert "rewards=rewards" in trainer or "rewards," in trainer
+    contract = build_reward_checkpoint_contract()
+    assert contract["version"] == 4
+    assert contract["action_reward"]["components"]["strategic_coherence"]["contract_id"] == "tft.ppo.strategic-coherence"
+
+
 def test_reward_model_contains_only_active_engine_helpers():
     from pathlib import Path
 
