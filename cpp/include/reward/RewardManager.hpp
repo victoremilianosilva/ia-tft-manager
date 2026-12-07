@@ -28,6 +28,16 @@ struct EconomicRewardBreakdown {
     double total{0.0};
 };
 
+struct OpportunityCostRewardBreakdown {
+    static constexpr std::uint32_t kVersion = 1;
+    std::uint32_t version{kVersion};
+    double selected_value{0.0};
+    double best_forgone_value{0.0};
+    double margin{0.0};
+    double total{0.0};
+    bool evidence_accepted{false};
+};
+
 struct StrategicCoherenceRewardBreakdown {
     static constexpr std::uint32_t kVersion = 1;
     std::uint32_t version{kVersion};
@@ -144,6 +154,39 @@ public:
         result.total = std::clamp(
             result.interest + result.xp + result.shop_opportunity,
             -0.05, 0.05);
+        return result;
+    }
+
+    // Relative value of the selected legal BUY versus the best other legal
+    // shop BUY from the same native decision snapshot. Direct gold/interest
+    // remains owned by the economic reward; realized board changes remain
+    // owned by board quality. No Evaluator or planner score is consulted.
+    static OpportunityCostRewardBreakdown calculate_native_opportunity_cost_reward(
+        std::int32_t action_type,
+        double selected_value,
+        double best_forgone_value,
+        std::int32_t alternatives_considered,
+        bool selected_candidate_available,
+        bool evidence_available,
+        bool action_succeeded
+    ) noexcept {
+        OpportunityCostRewardBreakdown result{};
+        if (action_type != 0 || !action_succeeded || !evidence_available ||
+            !selected_candidate_available || alternatives_considered < 1 ||
+            !std::isfinite(selected_value) || !std::isfinite(best_forgone_value) ||
+            selected_value < 0.0 || selected_value > 1.0 ||
+            best_forgone_value < 0.0 || best_forgone_value > 1.0 ||
+            (selected_value <= 0.0 && best_forgone_value <= 0.0)) {
+            return result;
+        }
+        result.evidence_accepted = true;
+        result.selected_value = selected_value;
+        result.best_forgone_value = best_forgone_value;
+        result.margin = selected_value - best_forgone_value;
+        // The component is deliberately small relative to the existing board
+        // and economy terms. Its scale can be calibrated from native reward
+        // distributions without requiring a trained PPO checkpoint.
+        result.total = std::clamp(0.01 * std::tanh(2.0 * result.margin), -0.01, 0.01);
         return result;
     }
 
