@@ -1063,7 +1063,7 @@ struct TFTEngine::Impl {
         round_actions = snapshot.round_actions;
         round_finished = snapshot.round_finished;
 
-        for (auto& cache : board_evaluation_cache) cache.clear();
+        for (auto& cache : board_evaluation_cache) cache.invalidate();
         for (auto& cache : strategic_item_fit_caches) if (cache) cache->clear();
         return true;
     }
