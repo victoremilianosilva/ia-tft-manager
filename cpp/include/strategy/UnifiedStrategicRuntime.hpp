@@ -28,7 +28,7 @@ public:
             last_input_fingerprint_, last_result_};
     }
 
-    [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const noexcept {
+    [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const {
         return snapshot.version == Snapshot::kVersion &&
             machine_.validate_snapshot(snapshot.machine) &&
             StrategicDirectionPivotAuditRecorder::validate_snapshot(snapshot.recorder) &&
