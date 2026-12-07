@@ -44,7 +44,7 @@ public:
             stage_trace_};
     }
 
-    [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const noexcept {
+    [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const {
         return snapshot.version == Snapshot::kVersion &&
             ActiveCompositionManager::validate_snapshot(snapshot.active) &&
             TransitionManager::validate_snapshot(snapshot.transitions) &&
