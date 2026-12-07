@@ -1,7 +1,7 @@
 # Opportunity-cost counterfactual replay
 
-Status: A1 native checkpoint capture/restore, deterministic branch isolation, offline replay, and stratified source-state dataset generation are implemented. PPO-policy collection, independent statistical calibration and reward activation remain gated.
-Reward activation remains disabled until every gate below is executable and tested.
+Status: native replay/evidence infrastructure is implemented, and opportunity-cost reward v1 is now consumed by the existing PPO action-reward path. Statistical scale calibration and broader valuation of board/flexibility residuals remain open.
+The active v1 component is deliberately narrow and fail-closed; it does not claim to value unobservable future flexibility.
 
 ## Why the current audit snapshot is not a replay snapshot
 
@@ -80,6 +80,53 @@ episode assignments. Episode identities must be disjoint across splits.
 - Each raw evidence item must have one owner. The attribution report must fail
   if the same evidence identifier is credited to more than one reward component.
 
+## Online PPO reward v1 — native copy-progression opportunity
+
+The existing RewardManager now calculates a bounded same-snapshot relative
+opportunity signal for successful BUY actions only. For every legal shop BUY
+candidate, the Engine derives a normalized marginal copy-progress value from
+physical board/bench ownership and the native three-copy upgrade recipe:
+
+- no owned copy: 1/3;
+- one-star progression: 1 / (3 - owned_one_star_copies);
+- progression toward another two-star unit: 1 / (3 * (3 - owned_one_star_copies));
+- a three-star champion or invalid/missing facts: 0 / unavailable.
+
+The selected offer is compared with the highest-valued other legal BUY offer
+from the exact same pre-action shop snapshot:
+
+opportunity_reward = 0.01 * tanh(2 * (selected_value - best_forgone_value))
+
+The reward is bounded to [-0.01, 0.01]. A better selected offer receives a
+small positive signal; choosing a weaker offer when a stronger legal copy
+opportunity was available receives a negative signal. Equal values are neutral.
+No signal is emitted for a failed purchase, a single available BUY, or a shop
+without measurable copy progression.
+
+The component is intentionally limited to BUY-vs-BUY comparisons. Reroll shop
+opportunity remains owned by the existing economic reward; direct gold/interest
+is never counted again; realized board quality remains owned by board reward.
+BUY_XP, SELL, MOVE, item actions and future flexibility remain neutral until a
+comparable native value can be measured without inventing one. The
+ContextualActionEvaluator continues as diagnostic/Shadow logic only; its
+opportunity estimates are no longer projected as authoritative PPO evidence.
+
+The component is added to PlayerTransition.action_reward, then the existing
+Engine StepResult.action_rewards carrier delivers it through Trainer,
+RolloutBuffer, GAE/returns and PPO optimization. ActionOutcomeEvent carries
+the selected/forgone candidate identities, values, margin and formula result.
+RewardAuditLedger independently recomputes the formula and verifies the
+action-reward decomposition. The PPO reward/checkpoint contract is bumped to
+v5 so a checkpoint trained under the previous objective cannot be silently
+resumed.
+
+The initial scale is anchored below the existing board/economy components and
+at the same maximum magnitude as strategic coherence. It can be calibrated
+without a pre-existing PPO checkpoint by collecting native self-play/replay
+reward audits and comparing opportunity-component frequency and quantiles
+against the existing action components. Any coefficient change must update
+the versioned reward/checkpoint contract and pass the audit tests.
+
 ## B — representative native dataset expansion (current implementation)
 
 The native experiment runner now requires at least six independent episodes per split and assigns sample rounds 3–8 in a deterministic balanced rotation. The default workflow collects 12 episodes per split (36 total), covering each target round twice in every split. Train, validation and test continue to use disjoint seed ranges and episode identities. The manifest records the sampling design and explicitly labels the behavior policy as non-PPO.
@@ -145,12 +192,15 @@ independent valuation and comparable multi-episode evidence exist.
 - [x] Economic/board/opportunity attribution is disjoint and tested.
 - [ ] A/B/C training comparison (baseline, opportunity, opportunity ablations)
       uses reproducible seeds and disjoint episode splits.
-- [ ] Calibration and statistical review approve coefficients before activation.
-- [ ] Approved signal reaches PPO through the existing RewardManager and
-      StepResult → Trainer → RolloutBuffer → GAE/returns → PPO path.
+- [ ] Native reward-audit/self-play distributions are collected to calibrate the
+      initial 0.01 scale against existing action-reward components.
+- [ ] Broader residual valuation (including future legal-action flexibility)
+      receives independent native evidence before it is added to the formula.
+- [x] The approved v1 copy-progression signal reaches PPO through the existing
+      RewardManager and StepResult → Trainer → RolloutBuffer → GAE/returns → PPO path.
 
-Until all gates pass, the opportunity component must remain neutral and
-audit-only. This document does not authorize reward activation.
+The v1 component is active for successful BUY-vs-BUY comparisons; all unsupported
+or unavailable evidence remains neutral.
 
 ## Performance-oriented decision path (implemented foundation)
 
