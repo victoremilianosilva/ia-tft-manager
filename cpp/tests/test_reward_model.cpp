@@ -139,6 +139,63 @@ int main() {
             ? 1.0 : 0.0,
         1.0, "economic reward is bounded");
 
+
+    // Strategic coherence is PPO-intent-only and neutral without aligned facts.
+    using CoherenceInput = tft::StrategicCoherenceRewardInput;
+    using CoherenceEvidence = tft::StrategicCoherenceEvidence;
+    const auto stable_direction = RewardManager::calculate_strategic_coherence_reward(
+        CoherenceInput{7, 2, 12, "ppo:frontline-carry", "ppo:frontline-carry",
+                      CoherenceEvidence::Viable, true, false, false, false});
+    require_close(stable_direction.continuity, 0.005,
+                  "viable PPO direction receives bounded continuity reward");
+    require_close(stable_direction.total, 0.005,
+                  "strategic continuity is explicitly decomposed");
+
+    const auto justified_pivot = RewardManager::calculate_strategic_coherence_reward(
+        CoherenceInput{7, 2, 13, "ppo:backline-carry", "ppo:frontline-carry",
+                      CoherenceEvidence::Transition, true, true, false, false});
+    require_close(justified_pivot.justified_pivot, 0.010,
+                  "factually confirmed PPO pivot is rewarded");
+
+    const auto unproductive_pivot = RewardManager::calculate_strategic_coherence_reward(
+        CoherenceInput{7, 2, 14, "ppo:third-direction", "ppo:backline-carry",
+                      CoherenceEvidence::Transition, true, false, true, false});
+    require_close(unproductive_pivot.unproductive_pivot, -0.010,
+                  "confirmed unproductive pivot is penalized");
+
+    const auto nonviable_persistence = RewardManager::calculate_strategic_coherence_reward(
+        CoherenceInput{7, 2, 15, "ppo:third-direction", "ppo:third-direction",
+                      CoherenceEvidence::NonViable, true, false, false, true});
+    require_close(nonviable_persistence.nonviable_persistence, -0.010,
+                  "confirmed persistence in nonviable direction is penalized");
+
+    const auto ambiguous_direction = RewardManager::calculate_strategic_coherence_reward(
+        CoherenceInput{7, 2, 16, "ppo:third-direction", "ppo:third-direction",
+                      CoherenceEvidence::Ambiguous, true, false, false, false});
+    require_close(ambiguous_direction.total, 0.0,
+                  "ambiguous strategic evidence remains neutral");
+    const auto missing_identity = RewardManager::calculate_strategic_coherence_reward(
+        CoherenceInput{7, 2, 17, "ppo:third-direction", "ppo:third-direction",
+                      CoherenceEvidence::Viable, false, false, false, false});
+    require_close(missing_identity.total, 0.0,
+                  "unmatched native evidence remains neutral");
+    const auto missing_ppo_intent = RewardManager::calculate_strategic_coherence_reward(
+        CoherenceInput{7, 2, 18, "", "", CoherenceEvidence::Viable,
+                      true, false, false, false});
+    require_close(missing_ppo_intent.total, 0.0,
+                  "missing PPO-owned direction remains neutral");
+    const auto evaluator_cannot_be_used = RewardManager::calculate_strategic_coherence_reward(
+        CoherenceInput{7, 2, 19, "ppo:own-direction", "ppo:own-direction",
+                      CoherenceEvidence::Missing, true, false, false, false});
+    require_close(evaluator_cannot_be_used.total, 0.0,
+                  "absence of PPO-owned evidence cannot be replaced by evaluator output");
+    require_close(
+        std::abs(RewardManager::calculate_strategic_coherence_reward(
+            CoherenceInput{7, 2, 20, "ppo:new", "ppo:old",
+                          CoherenceEvidence::Transition, true, true, true, true}).total) <= 0.02
+            ? 1.0 : 0.0,
+        1.0, "strategic coherence reward is bounded");
+
     std::cout << "[OK] Native reward helpers\n";
     return EXIT_SUCCESS;
 }
