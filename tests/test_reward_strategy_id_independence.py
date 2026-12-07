@@ -69,6 +69,7 @@ def test_native_strategic_reward_uses_only_deployed_board_facts_and_enters_actio
     assert "player.info.hp" in profile
     assert "impl_->stage" in profile
     assert "strategic_actionable_trait_alternatives_after" in step
+    assert "strategy::count_unique_champion_traits" in profile
     assert "composition_intelligence" not in profile
     assert "Evaluator" not in profile
     assert "StrategicCommitment" not in profile
