@@ -1,5 +1,6 @@
 
 #include "lobby/TftEngine.hpp"
+#include "counterfactual/CounterfactualReplayRunner.hpp"
 #include "lobby/SemanticProjectionV8.hpp"
 #include "combat/CombatEvidence.hpp"
 #include "lobby/ChampionCatalog.hpp"
@@ -118,12 +119,207 @@ int main(int argc, char** argv) {
         // the expensive full audit projection on both reset and step boundaries.
         tft::TFTEngine semantic_only_engine(54321, json_path, item_catalog_path);
         const auto semantic_only_reset = reset_on_heap(semantic_only_engine, 54321, false);
+
+        // Full in-memory lobby checkpoint: evaluate two different legal
+        // alternatives from the same boundary, then restore/replay each branch.
+        tft::TFTEngine checkpoint_engine(654321, json_path, item_catalog_path);
+        (void)reset_on_heap(checkpoint_engine, 654321, false);
+        require(checkpoint_engine.set_player_economy_for_testing(0, 100, 8, 0),
+                "Could not prepare gold for deterministic alternative branches.");
+        const auto branch_masks = checkpoint_engine.get_action_masks();
+        require(branch_masks[0].type_mask[1] == 1 && branch_masks[0].type_mask[2] == 1,
+                "REROLL and BUY_XP must both be legal at the checkpoint boundary.");
+        const auto lobby_checkpoint = checkpoint_engine.capture_counterfactual_snapshot();
+        require(static_cast<bool>(lobby_checkpoint),
+                "Whole-lobby checkpoint capture returned an empty handle.");
+        const auto source_audit = audit_snapshot_on_heap(checkpoint_engine);
+
+        std::array<tft::PlayerAction, tft::kPlayersPerLobby> reroll_actions{};
+        reroll_actions[0].values = {1, 0, 0, 0, 0, 0};
+        std::array<tft::PlayerAction, tft::kPlayersPerLobby> xp_actions{};
+        xp_actions[0].values = {2, 0, 0, 0, 0, 0};
+
+        const auto reroll_branch = step_on_heap(
+            checkpoint_engine, reroll_actions, false, false, false);
+        require(checkpoint_engine.restore_counterfactual_snapshot(*lobby_checkpoint),
+                "Could not restore checkpoint before the BUY_XP branch.");
+        const auto xp_branch = step_on_heap(
+            checkpoint_engine, xp_actions, false, false, false);
+        const auto same_masks = [](const tft::PlayerActionMasks& lhs,
+                                   const tft::PlayerActionMasks& rhs) {
+            return lhs.type_mask == rhs.type_mask &&
+                lhs.shop_mask == rhs.shop_mask &&
+                lhs.bench_source_mask == rhs.bench_source_mask &&
+                lhs.board_target_mask == rhs.board_target_mask &&
+                lhs.board_source_mask == rhs.board_source_mask &&
+                lhs.board_move_target_masks == rhs.board_move_target_masks &&
+                lhs.bench_move_source_mask == rhs.bench_move_source_mask &&
+                lhs.bench_to_board_target_masks == rhs.bench_to_board_target_masks &&
+                lhs.item_inventory_mask == rhs.item_inventory_mask &&
+                lhs.item_component_first_mask == rhs.item_component_first_mask &&
+                lhs.item_component_pair_masks == rhs.item_component_pair_masks &&
+                lhs.item_target_mask == rhs.item_target_mask;
+        };
+        const auto same_transition = [&](const tft::StepResult& lhs,
+                                         const tft::StepResult& rhs) {
+            if (lhs.observations != rhs.observations || lhs.rewards != rhs.rewards ||
+                lhs.action_rewards != rhs.action_rewards ||
+                lhs.combat_rewards != rhs.combat_rewards ||
+                lhs.placement_rewards != rhs.placement_rewards ||
+                lhs.decision_sequence != rhs.decision_sequence ||
+                lhs.player_decision_sequences != rhs.player_decision_sequences ||
+                lhs.temporal_events.size() != rhs.temporal_events.size()) return false;
+            for (std::size_t player = 0; player < tft::kPlayersPerLobby; ++player) {
+                if (!same_masks(lhs.action_masks[player], rhs.action_masks[player]) ||
+                    lhs.action_traces[player].requested_action !=
+                        rhs.action_traces[player].requested_action ||
+                    lhs.action_traces[player].effective_action !=
+                        rhs.action_traces[player].effective_action ||
+                    lhs.action_traces[player].handler_applied !=
+                        rhs.action_traces[player].handler_applied ||
+                    lhs.action_outcome_events[player].normalized_action !=
+                        rhs.action_outcome_events[player].normalized_action ||
+                    lhs.action_outcome_events[player].event_id !=
+                        rhs.action_outcome_events[player].event_id) return false;
+            }
+            for (std::size_t event = 0; event < lhs.temporal_events.size(); ++event) {
+                if (lhs.temporal_events[event].event_id != rhs.temporal_events[event].event_id ||
+                    lhs.temporal_events[event].global_sequence !=
+                        rhs.temporal_events[event].global_sequence) return false;
+            }
+            return true;
+        };
+        require(reroll_branch->action_outcome_events[0].action_type !=
+                    xp_branch->action_outcome_events[0].action_type &&
+                reroll_branch->action_traces[0].effective_action !=
+                    xp_branch->action_traces[0].effective_action &&
+                reroll_branch->action_outcome_events[0].handler_applied &&
+                xp_branch->action_outcome_events[0].handler_applied,
+                "Distinct legal alternatives must be normalized and applied as different actions.");
+
+        for (int replay = 0; replay < 2; ++replay) {
+            require(checkpoint_engine.restore_counterfactual_snapshot(*lobby_checkpoint),
+                    "Whole-lobby checkpoint failed validation or restore.");
+            const auto replay_reroll = step_on_heap(
+                checkpoint_engine, reroll_actions, false, false, false);
+            require(same_transition(*reroll_branch, *replay_reroll),
+                    "REROLL branch was not deterministic after checkpoint restore.");
+
+            require(checkpoint_engine.restore_counterfactual_snapshot(*lobby_checkpoint),
+                    "Whole-lobby checkpoint failed before replaying BUY_XP.");
+            const auto replay_xp = step_on_heap(
+                checkpoint_engine, xp_actions, false, false, false);
+            require(same_transition(*xp_branch, *replay_xp),
+                    "BUY_XP branch was not deterministic after checkpoint restore.");
+        }
+
+        // The replay loop above leaves the live Engine at the final branch.
+        // Rewind to the exact source decision before deriving native masks and
+        // semantic facts; otherwise the context cannot match source_audit.
+        require(checkpoint_engine.restore_counterfactual_snapshot(*lobby_checkpoint),
+                "Whole-lobby checkpoint failed before native opportunity enumeration.");
+
+        // The offline runner executes each branch from the same full-lobby
+        // checkpoint, then applies the same all-PASS continuation to the
+        // declared player-decision horizon. It emits raw deltas only.
+        const auto replay_report =
+            tft::counterfactual::CounterfactualReplayRunner{}.run_from_native_decision(
+                checkpoint_engine, lobby_checkpoint, *source_audit, 0,
+                reroll_actions, 3);
+        require(replay_report.complete && replay_report.branches.size() >= 2,
+                "Offline counterfactual continuation did not complete native alternatives.");
+        for (const auto& replay_branch : replay_report.branches) {
+            require(replay_branch.source_audit_fingerprint ==
+                        replay_report.source_audit_fingerprint &&
+                    replay_branch.horizon_reached,
+                    "Counterfactual branches did not share source identity and horizon.");
+        }
+        require(replay_report.source_metrics.legal_opportunity_count_available,
+                "Source legal-opportunity baseline must come from the native decision.");
+        const auto observed_replay = std::find_if(
+            replay_report.branches.begin(), replay_report.branches.end(),
+            [](const auto& branch) { return branch.observed; });
+        const auto alternative_replay = std::find_if(
+            replay_report.branches.begin(), replay_report.branches.end(),
+            [](const auto& branch) { return !branch.observed; });
+        require(observed_replay != replay_report.branches.end() &&
+                alternative_replay != replay_report.branches.end() &&
+                observed_replay->final_metrics.legal_opportunity_count_available &&
+                alternative_replay->final_metrics.legal_opportunity_count_available,
+                "Legal-opportunity comparison requires source and branch observations.");
+        const auto legal_opportunity_delta = std::find_if(
+            replay_report.evidence_deltas.begin(), replay_report.evidence_deltas.end(),
+            [](const auto& evidence) {
+                return evidence.metric == "final_legal_opportunity_count";
+            });
+        require(legal_opportunity_delta != replay_report.evidence_deltas.end() &&
+                legal_opportunity_delta->eligible_for_opportunity_cost &&
+                std::abs(legal_opportunity_delta->alternative_minus_observed -
+                    (static_cast<double>(alternative_replay->final_metrics.concrete_legal_opportunity_count) -
+                     static_cast<double>(observed_replay->final_metrics.concrete_legal_opportunity_count))) < 1e-9,
+                "Legal-opportunity evidence must compare branch deltas against the same source baseline.");
+        require(!replay_report.evidence_deltas.empty(),
+                "Counterfactual runner did not emit raw attribution evidence.");
+        for (std::size_t i = 0; i < replay_report.evidence_deltas.size(); ++i) {
+            const auto& evidence = replay_report.evidence_deltas[i];
+            require(!evidence.evidence_id.empty(),
+                    "Counterfactual evidence requires a stable identity.");
+            for (std::size_t j = i + 1; j < replay_report.evidence_deltas.size(); ++j) {
+                require(evidence.evidence_id != replay_report.evidence_deltas[j].evidence_id,
+                        "Counterfactual evidence identity was credited more than once.");
+            }
+            if (evidence.owner == "economic_reward" ||
+                evidence.owner == "board_quality_reward" ||
+                evidence.owner == "survival_placement_reward") {
+                require(!evidence.eligible_for_opportunity_cost,
+                        "Existing reward-owned evidence must not be counted as opportunity cost.");
+            }
+            if (evidence.owner == "opportunity_cost_residual") {
+                require(evidence.valuation_status == "unvalued_raw_delta_only",
+                        "Opportunity residual must remain raw until independently calibrated.");
+            }
+        }
+        const auto replay_json = replay_report.to_json();
+        require(replay_json["reward_activation_allowed"] == false &&
+                replay_json["scalar_opportunity_cost"].is_null(),
+                "Offline replay must not activate or invent a scalar PPO reward.");
         require(semantic_only_reset->native_decision_state &&
                 !semantic_only_reset->native_decision_state->audit_snapshot,
                 "PPO reset capture must omit the full audit snapshot when requested.");
         require(semantic_only_reset->native_decision_state->semantic_projection.engine_instance_id ==
                     semantic_only_reset->engine_instance_id,
                 "Semantic-only reset must retain exact decision identity.");
+        // Pool conservation is measured in physical champion copies, not
+        // UnitInstance UUID count: three merged 1-star copies become one 2-star
+        // UnitInstance but still consume three entries from UnitPool.
+        tft::TFTEngine upgraded_checkpoint_engine(7654321, json_path, item_catalog_path);
+        (void)reset_on_heap(upgraded_checkpoint_engine, 7654321, false);
+        require(upgraded_checkpoint_engine.set_player_economy_for_testing(0, 100, 8, 0),
+                "Could not prepare gold for upgraded-unit checkpoint fixture.");
+        const auto& upgraded_fixture_champion = catalog.all().front().api_name;
+        for (std::int32_t slot = 0; slot < 3; ++slot) {
+            require(upgraded_checkpoint_engine.set_shop_offer_for_testing(
+                        0, slot, upgraded_fixture_champion),
+                    "Could not seed repeated champion offers for merge fixture.");
+        }
+        for (std::int32_t slot = 0; slot < 3; ++slot) {
+            std::array<tft::PlayerAction, tft::kPlayersPerLobby> buy_actions{};
+            for (auto& action : buy_actions) action.values = {6, 0, 0, 0, 0, 0};
+            buy_actions[0].values = {0, slot, 0, 0, 0, 0};
+            const auto masks = upgraded_checkpoint_engine.get_action_masks();
+            require(masks[0].type_mask[0] == 1 &&
+                    masks[0].shop_mask[static_cast<std::size_t>(slot)] == 1,
+                    "Repeated champion offer must remain legally purchasable.");
+            (void)step_on_heap(upgraded_checkpoint_engine, buy_actions, false, false, false);
+        }
+        (void)audit_snapshot_on_heap(upgraded_checkpoint_engine);
+        const auto upgraded_checkpoint =
+            upgraded_checkpoint_engine.capture_counterfactual_snapshot();
+        require(static_cast<bool>(upgraded_checkpoint),
+                "Upgraded-unit lobby checkpoint capture returned an empty handle.");
+        require(upgraded_checkpoint_engine.restore_counterfactual_snapshot(*upgraded_checkpoint),
+                "Checkpoint with a merged 2-star unit must preserve physical pool-copy accounting.");
+
         std::array<tft::PlayerAction, tft::kPlayersPerLobby> semantic_only_actions{};
         for (auto& action : semantic_only_actions) action.values = {6, 0, 0, 0, 0, 0};
         const auto semantic_only_step = step_on_heap(

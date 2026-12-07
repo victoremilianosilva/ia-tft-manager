@@ -110,6 +110,30 @@ struct StrategicActionResolution {
 // It never applies an action to TFTEngine and has no route to mutate game state.
 class StrategicActionExecutor {
 public:
+    struct Snapshot {
+        static constexpr std::uint32_t kVersion = 1;
+        std::uint32_t version{kVersion};
+        std::unordered_set<std::string> consumed_recommendations;
+    };
+
+    [[nodiscard]] Snapshot capture_snapshot() const {
+        return Snapshot{Snapshot::kVersion, consumed_recommendations_};
+    }
+
+    [[nodiscard]] static bool validate_snapshot(const Snapshot& snapshot) noexcept {
+        if (snapshot.version != Snapshot::kVersion) return false;
+        return std::all_of(snapshot.consumed_recommendations.begin(),
+            snapshot.consumed_recommendations.end(),
+            [](const std::string& key) { return !key.empty(); });
+    }
+
+    bool restore_snapshot(const Snapshot& snapshot) {
+        if (!validate_snapshot(snapshot)) return false;
+        auto candidate = snapshot.consumed_recommendations;
+        consumed_recommendations_.swap(candidate);
+        return true;
+    }
+
     StrategicActionResolution resolve(const StrategicActionResolutionRequest& request) {
         StrategicActionResolution out;
         out.recommendation_id = request.recommendation_id;

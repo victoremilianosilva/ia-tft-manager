@@ -62,6 +62,51 @@ struct CompositionDiagnosticSnapshot {
 
 class CompositionDiagnosticRecorder {
 public:
+    struct Snapshot {
+        static constexpr std::uint32_t kVersion = 1;
+        std::uint32_t version{kVersion};
+        bool has_last_capture{false};
+        std::uint32_t last_capture_round{0};
+        std::uint64_t last_capture_sequence{0};
+        std::string last_capture_composition_id;
+        std::uint64_t last_capture_composition_version{0};
+        std::uint64_t last_capture_match_id{0};
+        std::int32_t last_capture_player_id{-1};
+        std::uint64_t next_sequence{1};
+    };
+
+    [[nodiscard]] Snapshot capture_snapshot() const {
+        return Snapshot{Snapshot::kVersion, has_last_capture_, last_capture_round_,
+            last_capture_sequence_, last_capture_composition_id_,
+            last_capture_composition_version_, last_capture_match_id_,
+            last_capture_player_id_, next_sequence_};
+    }
+
+    [[nodiscard]] static bool validate_snapshot(const Snapshot& snapshot) noexcept {
+        if (snapshot.version != Snapshot::kVersion || snapshot.next_sequence == 0)
+            return false;
+        if (snapshot.has_last_capture &&
+            (snapshot.last_capture_sequence == 0 || snapshot.last_capture_player_id < 0 ||
+             snapshot.last_capture_match_id == 0 ||
+             snapshot.last_capture_composition_id.empty() ||
+             snapshot.last_capture_composition_version == 0 ||
+             snapshot.next_sequence <= snapshot.last_capture_sequence)) return false;
+        return true;
+    }
+
+    bool restore_snapshot(const Snapshot& snapshot) {
+        if (!validate_snapshot(snapshot)) return false;
+        has_last_capture_ = snapshot.has_last_capture;
+        last_capture_round_ = snapshot.last_capture_round;
+        last_capture_sequence_ = snapshot.last_capture_sequence;
+        last_capture_composition_id_ = snapshot.last_capture_composition_id;
+        last_capture_composition_version_ = snapshot.last_capture_composition_version;
+        last_capture_match_id_ = snapshot.last_capture_match_id;
+        last_capture_player_id_ = snapshot.last_capture_player_id;
+        next_sequence_ = snapshot.next_sequence;
+        return true;
+    }
+
     CompositionDiagnosticSnapshot capture(
         std::uint32_t round,
         const std::optional<ActiveComposition>& active,

@@ -1,11 +1,13 @@
 
 #include "lobby/TraitMilestones.hpp"
+#include "counterfactual/RandomEngineState.hpp"
 #include "lobby/TftEngine.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <chrono>
 #include <cstdint>
+#include <exception>
 #include <fstream>
 #include <filesystem>
 #include <functional>
@@ -360,6 +362,134 @@ struct TFTEngine::Impl {
         };
         ItemActionAudit last_item_action{};
 
+        // Full per-player mutable state at a decision boundary. Catalogs and
+        // shared lobby owners are deliberately captured by the lobby envelope.
+        struct Snapshot {
+            static constexpr std::uint32_t kVersion = 1;
+            std::uint32_t version{kVersion};
+            std::optional<ShopEngine::Snapshot> shop;
+            std::optional<items::ItemEngine::Snapshot> item_engine;
+            items::Set18ComponentPool::Snapshot pve_component_pool;
+            std::array<std::optional<UnitInstance>, kBenchSlots> bench{};
+            std::array<std::optional<UnitInstance>, kBoardSlots> board{};
+            std::array<std::uint32_t, kBoardSlots> board_move_age{};
+            std::uint32_t actions_taken_this_round{0};
+            decision::AntiLoopEngine::Snapshot anti_loop;
+            PlayerInfo info{};
+            PlayerActionMasks action_masks{};
+            std::uint64_t mask_generation{0};
+            MovePreflight move_preflight{};
+            AntiLoopMetrics anti_loop_metrics{};
+            PlayerEconomy economy{};
+            double previous_board_power{0.0};
+            double previous_synergy_score{0.0};
+            double previous_positioning_score{0.0};
+            std::vector<std::string> strategic_coherence_pending_traits;
+            std::uint32_t strategic_coherence_pending_failures{0};
+            std::uint64_t strategic_coherence_episode_id{0};
+            std::int32_t previous_reward_level{1};
+            double last_combat_reward{0.0};
+            double round_reward_total{0.0};
+            double total_reward{0.0};
+            bool placement_reward_given{false};
+            std::uint32_t movement_sequence_length{0};
+            std::uint32_t movement_sequence_round{0};
+            bool movement_sequence_round_initialized{false};
+            ItemActionAudit last_item_action{};
+        };
+
+        [[nodiscard]] Snapshot capture_snapshot() const {
+            Snapshot snapshot;
+            if (shop) snapshot.shop = shop->capture_snapshot();
+            if (item_engine) snapshot.item_engine = item_engine->capture_snapshot();
+            snapshot.pve_component_pool = pve_component_pool.capture_snapshot();
+            snapshot.bench = bench;
+            snapshot.board = board;
+            snapshot.board_move_age = board_move_age;
+            snapshot.actions_taken_this_round = actions_taken_this_round;
+            snapshot.anti_loop = anti_loop.capture_snapshot();
+            snapshot.info = info;
+            snapshot.action_masks = action_masks;
+            snapshot.mask_generation = mask_generation;
+            snapshot.move_preflight = move_preflight;
+            snapshot.anti_loop_metrics = anti_loop_metrics;
+            snapshot.economy = economy;
+            snapshot.previous_board_power = previous_board_power;
+            snapshot.previous_synergy_score = previous_synergy_score;
+            snapshot.previous_positioning_score = previous_positioning_score;
+            snapshot.strategic_coherence_pending_traits = strategic_coherence_pending_traits;
+            snapshot.strategic_coherence_pending_failures = strategic_coherence_pending_failures;
+            snapshot.strategic_coherence_episode_id = strategic_coherence_episode_id;
+            snapshot.previous_reward_level = previous_reward_level;
+            snapshot.last_combat_reward = last_combat_reward;
+            snapshot.round_reward_total = round_reward_total;
+            snapshot.total_reward = total_reward;
+            snapshot.placement_reward_given = placement_reward_given;
+            snapshot.movement_sequence_length = movement_sequence_length;
+            snapshot.movement_sequence_round = movement_sequence_round;
+            snapshot.movement_sequence_round_initialized = movement_sequence_round_initialized;
+            snapshot.last_item_action = last_item_action;
+            return snapshot;
+        }
+
+        [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const {
+            if (snapshot.version != Snapshot::kVersion ||
+                snapshot.shop.has_value() != static_cast<bool>(shop) ||
+                snapshot.item_engine.has_value() != static_cast<bool>(item_engine) ||
+                !items::Set18ComponentPool::validate_snapshot(snapshot.pve_component_pool) ||
+                !anti_loop.validate_snapshot(snapshot.anti_loop)) return false;
+            if (snapshot.shop && !shop->validate_snapshot(*snapshot.shop)) return false;
+            if (snapshot.item_engine &&
+                !item_engine->validate_snapshot(*snapshot.item_engine)) return false;
+            for (const auto& unit : snapshot.board)
+                if (unit && (!unit->is_valid() || !unit->has_valid_star())) return false;
+            for (const auto& unit : snapshot.bench)
+                if (unit && (!unit->is_valid() || !unit->has_valid_star())) return false;
+            return true;
+        }
+
+        bool restore_snapshot(const Snapshot& snapshot) {
+            if (!validate_snapshot(snapshot)) return false;
+
+            // Prepare all ordinary owning values before mutating the live player.
+            auto candidate_bench = snapshot.bench;
+            auto candidate_board = snapshot.board;
+            auto candidate_pending_traits = snapshot.strategic_coherence_pending_traits;
+            auto candidate_item_action = snapshot.last_item_action;
+            if (snapshot.shop && !shop->restore_snapshot(*snapshot.shop)) return false;
+            if (snapshot.item_engine &&
+                !item_engine->restore_snapshot(*snapshot.item_engine)) return false;
+            if (!pve_component_pool.restore_snapshot(snapshot.pve_component_pool) ||
+                !anti_loop.restore_snapshot(snapshot.anti_loop)) return false;
+
+            bench.swap(candidate_bench);
+            board.swap(candidate_board);
+            board_move_age = snapshot.board_move_age;
+            actions_taken_this_round = snapshot.actions_taken_this_round;
+            info = snapshot.info;
+            action_masks = snapshot.action_masks;
+            mask_generation = snapshot.mask_generation;
+            move_preflight = snapshot.move_preflight;
+            anti_loop_metrics = snapshot.anti_loop_metrics;
+            economy = snapshot.economy;
+            previous_board_power = snapshot.previous_board_power;
+            previous_synergy_score = snapshot.previous_synergy_score;
+            previous_positioning_score = snapshot.previous_positioning_score;
+            strategic_coherence_pending_traits.swap(candidate_pending_traits);
+            strategic_coherence_pending_failures = snapshot.strategic_coherence_pending_failures;
+            strategic_coherence_episode_id = snapshot.strategic_coherence_episode_id;
+            previous_reward_level = snapshot.previous_reward_level;
+            last_combat_reward = snapshot.last_combat_reward;
+            round_reward_total = snapshot.round_reward_total;
+            total_reward = snapshot.total_reward;
+            placement_reward_given = snapshot.placement_reward_given;
+            movement_sequence_length = snapshot.movement_sequence_length;
+            movement_sequence_round = snapshot.movement_sequence_round;
+            movement_sequence_round_initialized = snapshot.movement_sequence_round_initialized;
+            last_item_action = std::move(candidate_item_action);
+            return true;
+        }
+
         PlayerTransition step(
             TFTEngine::Impl& lobby,
             std::size_t player_id,
@@ -540,9 +670,450 @@ struct TFTEngine::Impl {
     std::array<std::uint32_t, kPlayersPerLobby> round_actions{};
     std::array<bool, kPlayersPerLobby> round_finished{};
 
+    struct MatchmakingSnapshot {
+        static constexpr std::uint32_t kVersion = 1;
+        std::uint32_t version{kVersion};
+        std::string rng_state;
+        std::set<std::uint64_t> previous_matchups;
+    };
+
+    [[nodiscard]] MatchmakingSnapshot capture_matchmaking_snapshot() const {
+        return MatchmakingSnapshot{MatchmakingSnapshot::kVersion,
+            counterfactual::capture_random_engine_state(matchmaking_rng), previous_matchups};
+    }
+
+    [[nodiscard]] static bool validate_matchmaking_snapshot(
+        const MatchmakingSnapshot& snapshot) {
+        if (snapshot.version != MatchmakingSnapshot::kVersion) return false;
+        std::mt19937_64 candidate_rng;
+        return counterfactual::restore_random_engine_state(candidate_rng, snapshot.rng_state);
+    }
+
+    bool restore_matchmaking_snapshot(const MatchmakingSnapshot& snapshot) {
+        if (!validate_matchmaking_snapshot(snapshot)) return false;
+        auto candidate_matchups = snapshot.previous_matchups;
+        if (!counterfactual::restore_random_engine_state(matchmaking_rng, snapshot.rng_state)) return false;
+        previous_matchups.swap(candidate_matchups);
+        return true;
+    }
+
+    struct TemporalHistorySnapshot {
+        static constexpr std::uint32_t kVersion = 1;
+        std::uint32_t version{kVersion};
+        std::uint64_t event_sequence{0};
+        bool truncated{false};
+        std::vector<TemporalEvent> events;
+        std::array<std::string, kPlayersPerLobby> latest_board_event_ids{};
+        std::array<std::string, kPlayersPerLobby> latest_economic_event_ids{};
+        std::array<std::uint64_t, kPlayersPerLobby> latest_board_sequences{};
+        std::array<std::uint64_t, kPlayersPerLobby> latest_economic_sequences{};
+        std::array<std::uint32_t, kPlayersPerLobby> latest_board_rounds{};
+        std::array<std::uint32_t, kPlayersPerLobby> latest_economic_rounds{};
+    };
+
+    [[nodiscard]] TemporalHistorySnapshot capture_temporal_history_snapshot() const {
+        return TemporalHistorySnapshot{TemporalHistorySnapshot::kVersion,
+            temporal_event_sequence, temporal_history_truncated, temporal_history,
+            latest_board_action_event_ids, latest_economic_action_event_ids,
+            latest_board_action_sequences, latest_economic_action_sequences,
+            latest_board_action_rounds, latest_economic_action_rounds};
+    }
+
+    [[nodiscard]] bool validate_temporal_history_snapshot(
+        const TemporalHistorySnapshot& snapshot,
+        const std::string& expected_engine_id,
+        std::uint64_t expected_episode_id,
+        const std::array<std::uint64_t, kPlayersPerLobby>& expected_player_sequences) const {
+        if (snapshot.version != TemporalHistorySnapshot::kVersion ||
+            snapshot.events.size() > kTemporalHistoryCapacity) return false;
+        std::uint64_t previous_sequence = 0;
+        std::unordered_set<std::string> event_ids;
+        for (const auto& event : snapshot.events) {
+            if (event.engine_instance_id != expected_engine_id ||
+                event.episode_id != expected_episode_id || event.global_sequence == 0 ||
+                event.global_sequence <= previous_sequence ||
+                event.global_sequence > snapshot.event_sequence ||
+                event.event_id.empty() || !event_ids.insert(event.event_id).second)
+                return false;
+            if (event.player_id >= 0 &&
+                static_cast<std::size_t>(event.player_id) < kPlayersPerLobby &&
+                event.player_sequence > expected_player_sequences[
+                    static_cast<std::size_t>(event.player_id)]) return false;
+            previous_sequence = event.global_sequence;
+        }
+        return true;
+    }
+
+    bool restore_temporal_history_snapshot(const TemporalHistorySnapshot& snapshot) {
+        if (!validate_temporal_history_snapshot(snapshot, engine_instance_id, episode_id, player_decision_sequences)) return false;
+        auto candidate_events = snapshot.events;
+        temporal_history.swap(candidate_events);
+        temporal_event_sequence = snapshot.event_sequence;
+        temporal_history_truncated = snapshot.truncated;
+        latest_board_action_event_ids = snapshot.latest_board_event_ids;
+        latest_economic_action_event_ids = snapshot.latest_economic_event_ids;
+        latest_board_action_sequences = snapshot.latest_board_sequences;
+        latest_economic_action_sequences = snapshot.latest_economic_sequences;
+        latest_board_action_rounds = snapshot.latest_board_rounds;
+        latest_economic_action_rounds = snapshot.latest_economic_rounds;
+        return true;
+    }
+
+    struct CombatEvidenceSnapshot {
+        static constexpr std::uint32_t kVersion = 1;
+        std::uint32_t version{kVersion};
+        std::uint64_t combat_sequence{0};
+        std::vector<AuditCombatDamageEvent> damage;
+        bool damage_truncated{false};
+        std::vector<AuditCombatAttackEvent> attacks;
+        bool attacks_truncated{false};
+        std::vector<AuditCombatDeathEvent> deaths;
+        bool deaths_truncated{false};
+        std::vector<AuditEconomyResolutionEvent> economy_resolutions;
+        std::vector<AuditPvpResultCreditEvent> pvp_credits;
+    };
+
+    [[nodiscard]] CombatEvidenceSnapshot capture_combat_evidence_snapshot() const {
+        return CombatEvidenceSnapshot{CombatEvidenceSnapshot::kVersion, combat_sequence,
+            last_combat_damage_events, combat_damage_events_truncated,
+            last_combat_attack_events, combat_attack_events_truncated,
+            last_combat_death_events, combat_death_events_truncated,
+            last_economy_resolution_events, last_pvp_result_credit_events};
+    }
+
+    [[nodiscard]] static bool validate_combat_evidence_snapshot(
+        const CombatEvidenceSnapshot& snapshot) noexcept {
+        if (snapshot.version != CombatEvidenceSnapshot::kVersion) return false;
+        for (const auto& event : snapshot.damage)
+            if (event.combat_sequence > snapshot.combat_sequence) return false;
+        for (const auto& event : snapshot.attacks)
+            if (event.combat_sequence > snapshot.combat_sequence) return false;
+        for (const auto& event : snapshot.deaths)
+            if (event.combat_sequence > snapshot.combat_sequence) return false;
+        for (const auto& event : snapshot.pvp_credits)
+            if (event.combat_sequence > snapshot.combat_sequence) return false;
+        return true;
+    }
+
+    bool restore_combat_evidence_snapshot(const CombatEvidenceSnapshot& snapshot) {
+        if (!validate_combat_evidence_snapshot(snapshot)) return false;
+        auto damage = snapshot.damage;
+        auto attacks = snapshot.attacks;
+        auto deaths = snapshot.deaths;
+        auto economy = snapshot.economy_resolutions;
+        auto credits = snapshot.pvp_credits;
+        last_combat_damage_events.swap(damage);
+        last_combat_attack_events.swap(attacks);
+        last_combat_death_events.swap(deaths);
+        last_economy_resolution_events.swap(economy);
+        last_pvp_result_credit_events.swap(credits);
+        combat_sequence = snapshot.combat_sequence;
+        combat_damage_events_truncated = snapshot.damage_truncated;
+        combat_attack_events_truncated = snapshot.attacks_truncated;
+        combat_death_events_truncated = snapshot.deaths_truncated;
+        return true;
+    }
+
     std::unordered_map<std::string, std::vector<int>> trait_milestones;
     // Same insertion order as UnitManager.get_all_champions() -> traits.
     std::vector<std::string> observation_trait_names;
+
+    struct Snapshot {
+        static constexpr std::uint32_t kVersion = 1;
+        std::uint32_t version{kVersion};
+        std::string engine_instance_id;
+        std::string champion_catalog_fingerprint;
+        std::string item_catalog_set_id;
+        std::string strategic_audit_path;
+        std::uint64_t seed{0};
+        std::uint64_t episode_id{0};
+        std::uint64_t decision_sequence{0};
+        std::uint64_t audit_snapshot_generation{0};
+        std::array<std::uint64_t, kPlayersPerLobby> player_decision_sequences{};
+        MatchmakingSnapshot matchmaking;
+        TemporalHistorySnapshot temporal;
+        CombatEvidenceSnapshot combat;
+        std::uint32_t round{0};
+        std::uint32_t stage{1};
+        std::optional<std::int32_t> winner_id;
+        std::vector<std::int32_t> ranking;
+        std::optional<UnitPool::Snapshot> pool;
+        std::optional<UnitInstanceFactory::Snapshot> unit_factory;
+        std::array<PlayerEnv::Snapshot, kPlayersPerLobby> players{};
+        std::array<CompositionIntelligencePlayerState::Snapshot, kPlayersPerLobby>
+            composition_players{};
+        std::array<CompositionOutcomeBaseline, kPlayersPerLobby> composition_outcome_baselines{};
+        std::vector<composition_intelligence::CompositionCandidate> composition_candidates;
+        std::array<std::vector<composition_intelligence::CompositionCandidate>, kPlayersPerLobby>
+            native_composition_candidates{};
+        std::array<std::vector<std::string>, kPlayersPerLobby> native_composition_diagnostics{};
+        std::vector<std::string> composition_catalog_diagnostics;
+        std::uint64_t composition_sequence{0};
+        bool composition_enabled{false};
+        bool composition_diagnostics_enabled{false};
+        bool composition_diagnostics_debug{false};
+        std::string composition_diagnostics_mode;
+        std::array<std::optional<strategy::UnifiedStrategicRuntime::Snapshot>, kPlayersPerLobby>
+            strategic_runtimes{};
+        std::array<composition_intelligence::StrategicActionExecutor::Snapshot, kPlayersPerLobby>
+            strategic_action_executors{};
+        std::array<strategy::StrategicCommitment, kPlayersPerLobby> strategic_commitments{};
+        std::array<std::uint64_t, kPlayersPerLobby> strategic_context_sequences{};
+        std::array<std::optional<combat_evidence::SurvivalRiskEvidence>, kPlayersPerLobby>
+            pending_combat_prediction_evidence{};
+        std::vector<std::string> pending_combat_prediction_events;
+        std::array<std::string, kPlayersPerLobby> strategic_external_active_identity{};
+        std::array<std::uint64_t, kPlayersPerLobby> strategic_external_active_version{};
+        std::array<std::string, kPlayersPerLobby> strategic_refresh_failure_reasons{};
+        std::array<std::string, kPlayersPerLobby> strategic_pivot_generation_diagnostics{};
+        std::array<std::vector<AuditUnitOpportunityCostSnapshot>, kPlayersPerLobby>
+            strategic_opportunity_costs{};
+        std::array<std::unordered_map<std::int32_t, UnitBoardContributionEvidence>,
+            kPlayersPerLobby> strategic_board_contribution_evidence{};
+        std::int32_t alive_players{static_cast<std::int32_t>(kPlayersPerLobby)};
+        bool done{false};
+        bool closed{false};
+        std::array<std::uint32_t, kPlayersPerLobby> round_actions{};
+        std::array<bool, kPlayersPerLobby> round_finished{};
+    };
+
+    [[nodiscard]] Snapshot capture_snapshot() const {
+        Snapshot snapshot;
+        snapshot.engine_instance_id = engine_instance_id;
+        snapshot.champion_catalog_fingerprint = champion_catalog_fingerprint;
+        snapshot.item_catalog_set_id = item_catalog ? item_catalog->set_id : std::string{};
+        snapshot.strategic_audit_path = strategic_audit_path;
+        snapshot.seed = seed;
+        snapshot.episode_id = episode_id;
+        snapshot.decision_sequence = decision_sequence;
+        snapshot.audit_snapshot_generation = audit_snapshot_generation;
+        snapshot.player_decision_sequences = player_decision_sequences;
+        snapshot.matchmaking = capture_matchmaking_snapshot();
+        snapshot.temporal = capture_temporal_history_snapshot();
+        snapshot.combat = capture_combat_evidence_snapshot();
+        snapshot.round = round;
+        snapshot.stage = stage;
+        snapshot.winner_id = winner_id;
+        snapshot.ranking = ranking;
+        if (pool) snapshot.pool = pool->capture_snapshot();
+        if (unit_factory) snapshot.unit_factory = unit_factory->capture_snapshot();
+        for (std::size_t i = 0; i < kPlayersPerLobby; ++i) {
+            snapshot.players[i] = player_envs[i].capture_snapshot();
+            snapshot.composition_players[i] = composition_intelligence_players[i].capture_snapshot();
+            if (strategic_runtimes[i])
+                snapshot.strategic_runtimes[i] = strategic_runtimes[i]->capture_snapshot();
+            snapshot.strategic_action_executors[i] =
+                strategic_action_executors[i].capture_snapshot();
+        }
+        snapshot.composition_outcome_baselines = composition_outcome_baselines;
+        snapshot.composition_candidates = composition_intelligence_candidates;
+        snapshot.native_composition_candidates = composition_intelligence_native_candidates;
+        snapshot.native_composition_diagnostics = composition_intelligence_native_diagnostics;
+        snapshot.composition_catalog_diagnostics = composition_intelligence_catalog_diagnostics;
+        snapshot.composition_sequence = composition_intelligence_sequence;
+        snapshot.composition_enabled = composition_intelligence_enabled;
+        snapshot.composition_diagnostics_enabled = composition_diagnostics_enabled;
+        snapshot.composition_diagnostics_debug = composition_diagnostics_debug;
+        snapshot.composition_diagnostics_mode = composition_diagnostics_mode;
+        snapshot.strategic_commitments = strategic_planner_commitments;
+        snapshot.strategic_context_sequences = strategic_context_sequences;
+        snapshot.pending_combat_prediction_evidence = pending_combat_prediction_evidence;
+        snapshot.pending_combat_prediction_events = pending_combat_prediction_events;
+        snapshot.strategic_external_active_identity = strategic_external_active_identity;
+        snapshot.strategic_external_active_version = strategic_external_active_version;
+        snapshot.strategic_refresh_failure_reasons = strategic_refresh_failure_reasons;
+        snapshot.strategic_pivot_generation_diagnostics = strategic_pivot_generation_diagnostics;
+        snapshot.strategic_opportunity_costs = strategic_opportunity_costs;
+        snapshot.strategic_board_contribution_evidence = strategic_board_contribution_evidence;
+        snapshot.alive_players = alive_players;
+        snapshot.done = done;
+        snapshot.closed = closed;
+        snapshot.round_actions = round_actions;
+        snapshot.round_finished = round_finished;
+        return snapshot;
+    }
+
+    [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const {
+        if (snapshot.version != Snapshot::kVersion ||
+            snapshot.engine_instance_id != engine_instance_id ||
+            snapshot.champion_catalog_fingerprint != champion_catalog_fingerprint ||
+            snapshot.item_catalog_set_id != (item_catalog ? item_catalog->set_id : std::string{}) ||
+            snapshot.strategic_audit_path != strategic_audit_path ||
+            snapshot.pool.has_value() != static_cast<bool>(pool) ||
+            snapshot.unit_factory.has_value() != static_cast<bool>(unit_factory) ||
+            !validate_matchmaking_snapshot(snapshot.matchmaking) ||
+            !validate_temporal_history_snapshot(snapshot.temporal, snapshot.engine_instance_id,
+                snapshot.episode_id, snapshot.player_decision_sequences) ||
+            !validate_combat_evidence_snapshot(snapshot.combat) ||
+            (snapshot.pool && !pool->validate_snapshot(*snapshot.pool)) ||
+            (snapshot.unit_factory && !unit_factory->validate_snapshot(*snapshot.unit_factory)) ||
+            snapshot.alive_players < 0 ||
+            snapshot.alive_players > static_cast<std::int32_t>(kPlayersPerLobby))
+            return false;
+
+        if (!snapshot.pool || !snapshot.unit_factory) return false;
+
+        std::unordered_set<std::string> active_uuids;
+        std::unordered_map<std::int32_t, std::int32_t> owned_by_champion;
+        const auto register_unit = [&](const std::optional<UnitInstance>& unit) {
+            if (!unit) return true;
+            if (!unit->is_valid() || !unit->has_valid_star() ||
+                pool->initial_count(unit->champion_internal_id) <= 0 ||
+                !snapshot.unit_factory->issued_uuids.contains(unit->uuid) ||
+                !active_uuids.insert(unit->uuid).second) return false;
+            // UnitPool tracks physical copies, while the board/bench stores
+            // one UnitInstance per merged star tier (3 copies at 2-star,
+            // 9 at 3-star). Count the underlying copies, not UUID objects,
+            // or any legitimate upgraded roster invalidates its checkpoint.
+            owned_by_champion[unit->champion_internal_id] += star_copies(unit->star);
+            return true;
+        };
+        for (std::size_t i = 0; i < kPlayersPerLobby; ++i) {
+            if (!player_envs[i].validate_snapshot(snapshot.players[i]) ||
+                !composition_intelligence_players[i].validate_snapshot(snapshot.composition_players[i]) ||
+                !composition_intelligence::StrategicActionExecutor::validate_snapshot(snapshot.strategic_action_executors[i]) ||
+                snapshot.strategic_runtimes[i].has_value() != static_cast<bool>(strategic_runtimes[i]))
+                return false;
+            if (snapshot.strategic_runtimes[i] &&
+                !strategic_runtimes[i]->validate_snapshot(*snapshot.strategic_runtimes[i]))
+                return false;
+            if (!snapshot.players[i].pve_component_pool.components.empty()) {
+                if (!item_catalog) return false;
+                for (const auto& component_id :
+                     snapshot.players[i].pve_component_pool.components) {
+                    const auto known = std::find_if(item_catalog->pve_loot_components.begin(),
+                        item_catalog->pve_loot_components.end(),
+                        [&](const auto& id) { return id == component_id; });
+                    if (known == item_catalog->pve_loot_components.end()) return false;
+                }
+            }
+            if (snapshot.strategic_runtimes[i]) {
+                const auto& composition_active = snapshot.composition_players[i].active.active;
+                const auto& pivot_active =
+                    snapshot.strategic_runtimes[i]->machine.pivot.composition.active;
+                if (composition_active.has_value() != pivot_active.has_value()) return false;
+                if (composition_active &&
+                    (composition_active->version != pivot_active->version ||
+                     composition_active->candidate.composition_id !=
+                        pivot_active->candidate.composition_id)) return false;
+            }
+            for (const auto& unit : snapshot.players[i].board)
+                if (!register_unit(unit)) return false;
+            for (const auto& unit : snapshot.players[i].bench)
+                if (!register_unit(unit)) return false;
+            if (snapshot.players[i].shop) {
+                for (const auto& offer : snapshot.players[i].shop->offers)
+                    if (!register_unit(offer)) return false;
+            }
+        }
+        for (const auto& player : snapshot.players) {
+            if (!player.item_engine) continue;
+            for (const auto& [unit_uuid, _] : player.item_engine->equipped)
+                if (!active_uuids.contains(unit_uuid)) return false;
+        }
+        if (!snapshot.pool || !snapshot.unit_factory) return false;
+        for (const auto& [champion_id, available] : snapshot.pool->available_by_champion) {
+            if (pool->initial_count(champion_id) != available + owned_by_champion[champion_id])
+                return false;
+        }
+        return true;
+    }
+
+    bool apply_snapshot(const Snapshot& snapshot) {
+        if (!validate_snapshot(snapshot)) return false;
+
+        // All owner contracts are validated against the same immutable
+        // identity/fingerprint envelope before the first mutation.
+        if (!pool->restore_snapshot(*snapshot.pool) ||
+            !unit_factory->restore_snapshot(*snapshot.unit_factory)) return false;
+        seed = snapshot.seed;
+        episode_id = snapshot.episode_id;
+        decision_sequence = snapshot.decision_sequence;
+        audit_snapshot_generation = snapshot.audit_snapshot_generation;
+        player_decision_sequences = snapshot.player_decision_sequences;
+        round = snapshot.round;
+        stage = snapshot.stage;
+        winner_id = snapshot.winner_id;
+        ranking = snapshot.ranking;
+        if (!restore_matchmaking_snapshot(snapshot.matchmaking)) return false;
+        temporal_history = snapshot.temporal.events;
+        temporal_event_sequence = snapshot.temporal.event_sequence;
+        temporal_history_truncated = snapshot.temporal.truncated;
+        latest_board_action_event_ids = snapshot.temporal.latest_board_event_ids;
+        latest_economic_action_event_ids = snapshot.temporal.latest_economic_event_ids;
+        latest_board_action_sequences = snapshot.temporal.latest_board_sequences;
+        latest_economic_action_sequences = snapshot.temporal.latest_economic_sequences;
+        latest_board_action_rounds = snapshot.temporal.latest_board_rounds;
+        latest_economic_action_rounds = snapshot.temporal.latest_economic_rounds;
+        combat_sequence = snapshot.combat.combat_sequence;
+        last_combat_damage_events = snapshot.combat.damage;
+        combat_damage_events_truncated = snapshot.combat.damage_truncated;
+        last_combat_attack_events = snapshot.combat.attacks;
+        combat_attack_events_truncated = snapshot.combat.attacks_truncated;
+        last_combat_death_events = snapshot.combat.deaths;
+        combat_death_events_truncated = snapshot.combat.deaths_truncated;
+        last_economy_resolution_events = snapshot.combat.economy_resolutions;
+        last_pvp_result_credit_events = snapshot.combat.pvp_credits;
+
+        for (std::size_t i = 0; i < kPlayersPerLobby; ++i) {
+            if (!player_envs[i].restore_snapshot(snapshot.players[i]) ||
+                !composition_intelligence_players[i].restore_snapshot(snapshot.composition_players[i]))
+                return false;
+            if (snapshot.strategic_runtimes[i] &&
+                !strategic_runtimes[i]->restore_snapshot(*snapshot.strategic_runtimes[i]))
+                return false;
+            if (!strategic_action_executors[i].restore_snapshot(snapshot.strategic_action_executors[i]))
+                return false;
+        }
+        composition_outcome_baselines = snapshot.composition_outcome_baselines;
+        composition_intelligence_candidates = snapshot.composition_candidates;
+        composition_intelligence_native_candidates = snapshot.native_composition_candidates;
+        composition_intelligence_native_diagnostics = snapshot.native_composition_diagnostics;
+        composition_intelligence_catalog_diagnostics = snapshot.composition_catalog_diagnostics;
+        composition_intelligence_sequence = snapshot.composition_sequence;
+        composition_intelligence_enabled = snapshot.composition_enabled;
+        composition_diagnostics_enabled = snapshot.composition_diagnostics_enabled;
+        composition_diagnostics_debug = snapshot.composition_diagnostics_debug;
+        composition_diagnostics_mode = snapshot.composition_diagnostics_mode;
+        strategic_planner_commitments = snapshot.strategic_commitments;
+        strategic_context_sequences = snapshot.strategic_context_sequences;
+        pending_combat_prediction_evidence = snapshot.pending_combat_prediction_evidence;
+        pending_combat_prediction_events = snapshot.pending_combat_prediction_events;
+        strategic_external_active_identity = snapshot.strategic_external_active_identity;
+        strategic_external_active_version = snapshot.strategic_external_active_version;
+        strategic_refresh_failure_reasons = snapshot.strategic_refresh_failure_reasons;
+        strategic_pivot_generation_diagnostics = snapshot.strategic_pivot_generation_diagnostics;
+        strategic_opportunity_costs = snapshot.strategic_opportunity_costs;
+        strategic_board_contribution_evidence = snapshot.strategic_board_contribution_evidence;
+        alive_players = snapshot.alive_players;
+        done = snapshot.done;
+        closed = snapshot.closed;
+        round_actions = snapshot.round_actions;
+        round_finished = snapshot.round_finished;
+
+        for (auto& cache : board_evaluation_cache) cache.invalidate();
+        for (auto& cache : strategic_item_fit_caches) if (cache) cache->clear();
+        return true;
+    }
+
+    bool restore_snapshot(const Snapshot& snapshot) {
+        if (!validate_snapshot(snapshot)) return false;
+
+        // Capture the current complete state before the first mutation. If any
+        // owner restore rejects or throws during allocation, restore the prior
+        // checkpoint before returning; if rollback itself cannot complete,
+        // terminate rather than leave a live Engine in a mixed state.
+        auto rollback = capture_snapshot();
+        try {
+            if (apply_snapshot(snapshot)) return true;
+        } catch (...) {
+        }
+        try {
+            if (apply_snapshot(rollback)) return false;
+        } catch (...) {
+        }
+        std::terminate();
+    }
 
     static std::string build_catalog_fingerprint(const ChampionCatalog& source) {
         nlohmann::json identity = nlohmann::json::array();
@@ -6214,6 +6785,12 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
         };
 }
 
+// Immutable public handle; its payload is an owning snapshot of every
+// mutable lobby owner captured at one native decision boundary.
+struct TFTEngine::CounterfactualSnapshot {
+    std::shared_ptr<const Impl::Snapshot> state;
+};
+
 // ============================================================
 // CONSTRUTOR E DESTRUTOR
 // ============================================================
@@ -6229,6 +6806,22 @@ TFTEngine::TFTEngine(
 }
 
 TFTEngine::~TFTEngine() = default;
+
+std::shared_ptr<const TFTEngine::CounterfactualSnapshot>
+TFTEngine::capture_counterfactual_snapshot() const {
+    if (!impl_ || !impl_->pool || !impl_->unit_factory ||
+        impl_->decision_sequence == 0) return {};
+    auto snapshot = std::make_shared<CounterfactualSnapshot>();
+    snapshot->state = std::make_shared<const Impl::Snapshot>(impl_->capture_snapshot());
+    return snapshot;
+}
+
+bool TFTEngine::restore_counterfactual_snapshot(
+    const CounterfactualSnapshot& snapshot
+) {
+    if (!impl_ || !snapshot.state) return false;
+    return impl_->restore_snapshot(*snapshot.state);
+}
 
 TFTEngine::TFTEngine(TFTEngine&&) noexcept = default;
 
@@ -6358,6 +6951,7 @@ ResetResult TFTEngine::reset(
     const auto profile_batch_id = ++impl_->audit_snapshot_generation;
     auto decision_state = std::make_shared<NativeDecisionState>();
     decision_state->semantic_projection = capture_semantic_projection(profile_batch_id);
+    decision_state->action_masks = result.action_masks;
     if (capture_audit_snapshot) {
         decision_state->audit_snapshot = std::make_shared<AuditSnapshot>(
             this->capture_audit_snapshot(profile_batch_id));
@@ -7318,6 +7912,7 @@ StepResult TFTEngine::step(
     const auto profile_batch_id = ++impl_->audit_snapshot_generation;
     auto decision_state = std::make_shared<NativeDecisionState>();
     decision_state->semantic_projection = capture_semantic_projection(profile_batch_id);
+    decision_state->action_masks = result.action_masks;
     if (capture_audit_snapshot) {
         decision_state->audit_snapshot = std::make_shared<AuditSnapshot>(
             this->capture_audit_snapshot(profile_batch_id));

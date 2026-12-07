@@ -139,10 +139,56 @@ void runtime_advances_confirmation_only_for_new_evidence_sequences() {
     assert(transition.new_composition_identity == "composition-next");
 }
 
+
+void strategic_runtime_snapshot_restores_composition_pivot_and_idempotency() {
+    ActiveCompositionManager active;
+    StrategicCommitment commitment;
+    commitment.composition_direction = "Bruiser";
+    UnifiedStrategicRuntime runtime(active, commitment, {}, {3, 60.0, 5});
+    const StrategicCycleAuditContext context{20261120, 0, 12};
+
+    auto result = runtime.refresh(context, initial_input());
+    assert(result.phase == StrategicCyclePhase::CompositionActive);
+    auto input = pivot_input();
+    input.evaluation_sequence = 1;
+    result = runtime.refresh(context, input);
+    assert(result.phase == StrategicCyclePhase::PivotEvaluation);
+    assert(result.diagnostics.pivot_confirmation->consecutive_viable_evaluations == 1);
+
+    const auto checkpoint = runtime.capture_snapshot();
+    assert(runtime.validate_snapshot(checkpoint));
+
+    input.pivot_feasibility->gold_available = 39;
+    input.evaluation_sequence = 2;
+    result = runtime.refresh(context, input);
+    assert(result.diagnostics.pivot_confirmation->consecutive_viable_evaluations == 2);
+    assert(runtime.machine().active_composition()->version == 1);
+
+    assert(runtime.restore_snapshot(checkpoint));
+    assert(runtime.machine().active_composition()->candidate.composition_id ==
+           "composition-current");
+    assert(runtime.machine().active_composition()->version == 1);
+    assert(runtime.machine().transition_history().empty());
+    assert(commitment.composition_direction == "Bruiser");
+
+    // Replaying the same next evidence after restore advances the same streak,
+    // rather than inheriting the abandoned branch's second observation.
+    result = runtime.refresh(context, input);
+    assert(result.diagnostics.pivot_confirmation->consecutive_viable_evaluations == 2);
+    assert(result.phase == StrategicCyclePhase::PivotEvaluation);
+
+    auto invalid = checkpoint;
+    invalid.version = 99;
+    assert(!runtime.restore_snapshot(invalid));
+    assert(runtime.machine().active_composition()->candidate.composition_id ==
+           "composition-current");
+}
+
 } // namespace
 
 int main() {
     runtime_advances_confirmation_only_for_new_evidence_sequences();
+    strategic_runtime_snapshot_restores_composition_pivot_and_idempotency();
     std::cout << "Native strategic runtime pivot lifecycle passed\\n";
     return 0;
 }

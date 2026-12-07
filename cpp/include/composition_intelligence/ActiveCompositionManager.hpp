@@ -16,6 +16,29 @@ namespace tft::composition_intelligence {
 // It has no dependency on the legacy composition-direction/focus systems.
 class ActiveCompositionManager {
 public:
+    struct Snapshot {
+        static constexpr std::uint32_t kVersion = 1;
+        std::uint32_t version{kVersion};
+        std::optional<ActiveComposition> active;
+    };
+
+    [[nodiscard]] Snapshot capture_snapshot() const {
+        return Snapshot{Snapshot::kVersion, active_};
+    }
+
+    [[nodiscard]] static bool validate_snapshot(const Snapshot& snapshot) {
+        return snapshot.version == Snapshot::kVersion &&
+            (!snapshot.active || (snapshot.active->version > 0 &&
+                validate(snapshot.active->candidate).empty()));
+    }
+
+    bool restore_snapshot(const Snapshot& snapshot) {
+        if (!validate_snapshot(snapshot)) return false;
+        auto candidate = snapshot.active;
+        active_.swap(candidate);
+        return true;
+    }
+
     PublishResult publish(
         const CompositionCandidate& candidate,
         CompositionTransitionReason reason = CompositionTransitionReason::StrategicPivot

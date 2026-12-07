@@ -25,6 +25,40 @@ struct StrategicCycleAuditContext {
 
 class StrategicDirectionPivotAuditRecorder {
 public:
+    struct Snapshot {
+        static constexpr std::uint32_t kVersion = 1;
+        std::uint32_t version{kVersion};
+        std::map<std::int32_t, std::uint64_t> sequences;
+        std::map<std::int32_t, std::string> last_fingerprints;
+    };
+
+    [[nodiscard]] Snapshot capture_snapshot() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return Snapshot{Snapshot::kVersion, sequences_, last_fingerprints_};
+    }
+
+    [[nodiscard]] static bool validate_snapshot(const Snapshot& snapshot) noexcept {
+        if (snapshot.version != Snapshot::kVersion ||
+            snapshot.sequences.size() != snapshot.last_fingerprints.size()) return false;
+        for (const auto& [player_id, sequence] : snapshot.sequences) {
+            const auto fingerprint = snapshot.last_fingerprints.find(player_id);
+            if (player_id < 0 || sequence == 0 ||
+                fingerprint == snapshot.last_fingerprints.end() ||
+                fingerprint->second.empty()) return false;
+        }
+        return true;
+    }
+
+    bool restore_snapshot(const Snapshot& snapshot) {
+        if (!validate_snapshot(snapshot)) return false;
+        auto sequences = snapshot.sequences;
+        auto fingerprints = snapshot.last_fingerprints;
+        std::lock_guard<std::mutex> lock(mutex_);
+        sequences_.swap(sequences);
+        last_fingerprints_.swap(fingerprints);
+        return true;
+    }
+
     explicit StrategicDirectionPivotAuditRecorder(std::filesystem::path output)
         : output_(std::move(output)) {}
 
@@ -339,7 +373,7 @@ private:
     }
 
     std::filesystem::path output_;
-    std::mutex mutex_;
+    mutable std::mutex mutex_;
     std::map<std::int32_t, std::uint64_t> sequences_;
     std::map<std::int32_t, std::string> last_fingerprints_;
 };

@@ -156,6 +156,46 @@ std::int64_t UnitPool::total_available() const {
     return total;
 }
 
+UnitPool::Snapshot UnitPool::capture_snapshot() const {
+    Snapshot snapshot;
+    snapshot.available_by_champion.reserve(available_.size());
+    for (const auto& [champion_id, count] : available_) {
+        snapshot.available_by_champion.emplace_back(champion_id, count);
+    }
+    std::sort(snapshot.available_by_champion.begin(),
+              snapshot.available_by_champion.end());
+    return snapshot;
+}
+
+bool UnitPool::validate_snapshot(const Snapshot& snapshot) const noexcept {
+    if (snapshot.version != Snapshot::kVersion ||
+        snapshot.available_by_champion.size() != initial_counts_.size()) {
+        return false;
+    }
+    for (std::size_t i = 0; i < snapshot.available_by_champion.size(); ++i) {
+        const auto [champion_id, count] = snapshot.available_by_champion[i];
+        const auto initial = initial_counts_.find(champion_id);
+        if (initial == initial_counts_.end() || count < 0 || count > initial->second) {
+            return false;
+        }
+        if (i > 0 && snapshot.available_by_champion[i - 1].first == champion_id) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool UnitPool::restore_snapshot(const Snapshot& snapshot) {
+    if (!validate_snapshot(snapshot)) return false;
+    std::unordered_map<std::int32_t, std::int32_t> candidate;
+    candidate.reserve(snapshot.available_by_champion.size());
+    for (const auto& [champion_id, count] : snapshot.available_by_champion) {
+        candidate.emplace(champion_id, count);
+    }
+    available_.swap(candidate);
+    return true;
+}
+
 bool UnitPool::validate() const {
     // Os mapas devem representar exatamente os mesmos campeões.
     if (available_.size() != initial_counts_.size()) {

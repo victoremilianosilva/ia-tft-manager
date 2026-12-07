@@ -41,6 +41,17 @@ struct AntiLoopStateSummary {
 
 class AntiLoopEngine {
 public:
+    struct Snapshot {
+        static constexpr std::uint32_t kVersion = 1;
+        std::uint32_t version{kVersion};
+        AntiLoopConfig config{};
+        AntiLoopHistory history{};
+    };
+
+    [[nodiscard]] Snapshot capture_snapshot() const;
+    [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const noexcept;
+    [[nodiscard]] bool restore_snapshot(const Snapshot& snapshot);
+
     AntiLoopEngine();
     explicit AntiLoopEngine(AntiLoopConfig config);
     

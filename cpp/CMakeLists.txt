@@ -15,6 +15,11 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Counterfactual replay is an offline experiment capability. It is opt-in and
+# never linked into the normal tft_engine/PPO training module.
+option(TFT_BUILD_COUNTERFACTUAL_TOOLS
+    "Build offline counterfactual experiment infrastructure" OFF)
+
 # Composition-direction hysteresis is tunable without editing engine logic.
 set(TFT_COMP_DIRECTION_MIN_RELATIVE_ADVANTAGE "0.20" CACHE STRING
     "Minimum relative advantage required to change a locked composition")
@@ -296,7 +301,24 @@ endif()
 
 include(CTest)
 
+if(TFT_BUILD_COUNTERFACTUAL_TOOLS)
+    add_subdirectory(counterfactual)
+endif()
+
 if(BUILD_TESTING)
+    # Manifest contract is tested in the regular CI, but its production
+    # library is only built when the offline tools option is explicitly enabled.
+    add_executable(
+        test_counterfactual_experiment_manifest
+        tests/test_counterfactual_experiment_manifest.cpp
+        src/counterfactual/ExperimentManifest.cpp
+    )
+    configure_tft_module(test_counterfactual_experiment_manifest)
+    enable_tft_test_assertions(test_counterfactual_experiment_manifest)
+    add_test(
+        NAME counterfactual_experiment_manifest
+        COMMAND test_counterfactual_experiment_manifest
+    )
 
     add_executable(test_native_worker_pool tests/test_native_worker_pool.cpp)
     configure_tft_module(test_native_worker_pool)
@@ -776,6 +798,18 @@ if(BUILD_TESTING)
         COMMAND test_action_mask_engine
     )
 
+    # Zero-copy immutable view over the compact native decision owner.
+    add_executable(
+        test_native_opportunity_context
+        tests/test_native_opportunity_context.cpp
+        src/lobby/EconomyEngine.cpp
+    )
+    configure_tft_module(test_native_opportunity_context)
+    add_test(
+        NAME native_opportunity_context
+        COMMAND test_native_opportunity_context
+    )
+
     # -----------------------------------------------------
     # Importação dos módulos Python
     # -----------------------------------------------------
@@ -1074,4 +1108,41 @@ if(BUILD_TESTING)
         )
     endif()
 
+
+
+
+endif()
+
+# Offline native dataset producer. This executable is opt-in and never linked
+# into the PPO module or its training hot path.
+if(TFT_BUILD_COUNTERFACTUAL_TOOLS)
+    add_executable(
+        counterfactual_experiment_runner
+        tests/counterfactual_experiment_runner.cpp
+        src/lobby/TftEngine.cpp
+        src/lobby/ChampionCatalog.cpp
+        src/lobby/UnitInstanceFactory.cpp
+        src/lobby/UnitPool.cpp
+        src/lobby/ShopEngine.cpp
+        src/lobby/EconomyEngine.cpp
+        src/combat/CombatEngine.cpp
+        src/decision/AntiLoopEngine.cpp
+        src/decision/MoveValidator.cpp
+        src/decision/ActionMaskEngine.cpp
+    )
+    configure_tft_module(counterfactual_experiment_runner)
+    enable_tft_bigobj(counterfactual_experiment_runner)
+    target_include_directories(
+        counterfactual_experiment_runner
+        PRIVATE "${TFT_COMBAT_INCLUDE_DIR}"
+    )
+    target_link_libraries(
+        counterfactual_experiment_runner
+        PRIVATE nlohmann_json::nlohmann_json Threads::Threads
+    )
+    target_compile_definitions(
+        counterfactual_experiment_runner
+        PRIVATE
+            TFT_DEFAULT_CATALOG_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../data/units_gerado.json"
+    )
 endif()

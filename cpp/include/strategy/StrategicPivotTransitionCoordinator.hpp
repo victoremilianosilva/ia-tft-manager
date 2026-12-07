@@ -57,6 +57,77 @@ struct PivotConfirmationResult {
 // atomic native transaction. Evaluation alone never publishes a transition.
 class StrategicPivotTransitionCoordinator {
 public:
+    struct Snapshot {
+        static constexpr std::uint32_t kVersion = 1;
+        std::uint32_t version{kVersion};
+        PivotConfirmationPolicy policy{};
+        composition_intelligence::ActiveCompositionManager::Snapshot composition;
+        StrategicAnchorState anchors{};
+        std::vector<StrategicPivotTransitionRecord> history;
+        std::uint64_t last_evaluation_sequence{0};
+        std::uint64_t last_confirmed_sequence{0};
+        std::uint32_t viable_streak{0};
+        std::string streak_candidate_identity;
+    };
+
+    [[nodiscard]] Snapshot capture_snapshot() const {
+        return Snapshot{Snapshot::kVersion, policy_, composition_manager_.capture_snapshot(), anchors_, history_,
+            last_evaluation_sequence_, last_confirmed_sequence_,
+            viable_streak_, streak_candidate_identity_};
+    }
+
+    [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const {
+        if (snapshot.version != Snapshot::kVersion ||
+            !composition_intelligence::ActiveCompositionManager::validate_snapshot(snapshot.composition) ||
+            snapshot.policy.required_consecutive_viable_evaluations == 0 ||
+            !std::isfinite(snapshot.policy.minimum_viable_score) ||
+            snapshot.policy.minimum_viable_score < 0.0 ||
+            snapshot.policy.minimum_viable_score > 100.0 ||
+            snapshot.last_confirmed_sequence > snapshot.last_evaluation_sequence ||
+            (snapshot.viable_streak == 0) != snapshot.streak_candidate_identity.empty())
+            return false;
+        const auto& active = snapshot.composition.active;
+        if (active) {
+            if (snapshot.anchors.direction_anchor.identity.empty() ||
+                !snapshot.anchors.direction_anchor.is_valid() ||
+                snapshot.anchors.direction_anchor.composition_identity != active->candidate.composition_id ||
+                snapshot.anchors.direction_anchor.composition_version != active->version)
+                return false;
+        } else if (!snapshot.anchors.direction_anchor.identity.empty()) {
+            return false;
+        }
+        std::uint64_t previous = 0;
+        for (const auto& record : snapshot.history) {
+            if (record.evaluation_sequence == 0 ||
+                record.evaluation_sequence > snapshot.last_evaluation_sequence ||
+                record.evaluation_sequence < previous ||
+                record.pivot_identity.empty() || record.new_composition_identity.empty())
+                return false;
+            previous = record.evaluation_sequence;
+        }
+        if (!snapshot.anchors.pivot_candidate.identity.empty() && active &&
+            (snapshot.anchors.pivot_candidate.source_direction_anchor_identity !=
+                snapshot.anchors.direction_anchor.identity ||
+             snapshot.anchors.pivot_candidate.source_composition_version != active->version))
+            return false;
+        return true;
+    }
+
+    bool restore_snapshot(const Snapshot& snapshot) {
+        if (!validate_snapshot(snapshot)) return false;
+        auto candidate_history = snapshot.history;
+        auto candidate_anchors = snapshot.anchors;
+        if (!composition_manager_.restore_snapshot(snapshot.composition)) return false;
+        history_.swap(candidate_history);
+        anchors_ = std::move(candidate_anchors);
+        policy_ = snapshot.policy;
+        last_evaluation_sequence_ = snapshot.last_evaluation_sequence;
+        last_confirmed_sequence_ = snapshot.last_confirmed_sequence;
+        viable_streak_ = snapshot.viable_streak;
+        streak_candidate_identity_ = snapshot.streak_candidate_identity;
+        return true;
+    }
+
     explicit StrategicPivotTransitionCoordinator(
         composition_intelligence::ActiveCompositionManager& composition_manager,
         PivotConfirmationPolicy policy = {}

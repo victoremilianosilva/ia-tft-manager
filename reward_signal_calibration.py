@@ -227,6 +227,165 @@ def validate_calibration_manifest(manifest: Mapping[str, Any]) -> dict[str, Any]
     }
 
 
+
+def analyze_counterfactual_valuation_reports(*, reports_by_split):
+    """Summarize paired native residual effects by episode, without fitting reward weights.
+
+    This is descriptive marginal-effect evidence under the replay runner's fixed
+    continuation policy. It is not a causal proof, coefficient fit, or PPO reward.
+    Repeated decisions/branches are clustered to one mean per episode and metric
+    so long episodes cannot dominate the estimate.
+    """
+    if not isinstance(reports_by_split, Mapping):
+        raise TypeError("reports_by_split deve ser um objeto.")
+    required_splits = ("train", "validation", "test")
+    if set(reports_by_split) != set(required_splits):
+        raise ValueError("São obrigatórios os splits train, validation e test.")
+
+    eligible_metrics = {
+        "owned_copy_equivalent",
+        "copies_toward_next_star",
+        "final_legal_opportunity_count",
+    }
+    split_episode_ids = {}
+    normalized = {}
+    continuation_policies = set()
+    for split in required_splits:
+        reports = reports_by_split[split]
+        if not isinstance(reports, Sequence) or isinstance(reports, (str, bytes)) or not reports:
+            raise ValueError(f"Split {split} deve conter relatórios.")
+        episodes, source_ids, evidence_ids = set(), set(), set()
+        rows = []
+        for report in reports:
+            if not isinstance(report, Mapping) or report.get("contract_id") != "tft.counterfactual-replay-report":
+                raise ValueError("Relatório counterfactual com contrato inválido.")
+            if report.get("contract_version") != 1 or report.get("complete") is not True:
+                raise ValueError("Somente replay completo e versão suportada pode ser analisado.")
+            if report.get("reward_activation_allowed") is not False or report.get("scalar_opportunity_cost") is not None:
+                raise ValueError("Relatório não está em modo raw evidence-only.")
+            continuation_policy = report.get("continuation_policy", "fixed_all_pass")
+            if not isinstance(continuation_policy, str) or not continuation_policy.strip():
+                raise ValueError("Continuation policy ausente ou inválida.")
+            continuation_policies.add(continuation_policy)
+            engine = str(report.get("engine_instance_id", "")).strip()
+            episode = report.get("episode_id")
+            player = report.get("player_id")
+            sequence = report.get("source_player_decision_sequence")
+            fingerprint = str(report.get("source_audit_fingerprint", "")).strip()
+            horizon = report.get("horizon_decisions")
+            if (not engine or not fingerprint or isinstance(episode, bool) or
+                    not isinstance(episode, int) or episode < 0 or
+                    isinstance(player, bool) or not isinstance(player, int) or not 0 <= player < 8 or
+                    isinstance(sequence, bool) or not isinstance(sequence, int) or sequence < 1 or
+                    isinstance(horizon, bool) or not isinstance(horizon, int) or horizon < 1):
+                raise ValueError("Identidade/horizonte do relatório inválido.")
+            source_key = (engine, episode, player, sequence, fingerprint)
+            if source_key in source_ids:
+                raise ValueError("Snapshot de origem duplicado no mesmo split.")
+            source_ids.add(source_key)
+            episodes.add(episode)
+
+            branches = report.get("branches")
+            if not isinstance(branches, Sequence) or isinstance(branches, (str, bytes)):
+                raise ValueError("Branches do relatório inválidos.")
+            observed = [b for b in branches if isinstance(b, Mapping) and b.get("observed") is True]
+            alternatives = [b for b in branches if isinstance(b, Mapping) and b.get("observed") is False]
+            if len(observed) != 1 or not alternatives:
+                raise ValueError("Replay precisa de uma branch observada e ao menos uma alternativa.")
+            for branch in branches:
+                if (not isinstance(branch, Mapping) or branch.get("status") != "completed" or
+                        branch.get("handler_applied") is not True or branch.get("horizon_reached") is not True or
+                        branch.get("source_audit_fingerprint") != fingerprint):
+                    raise ValueError("Branch incompleta ou sem identidade/horizonte comum.")
+
+            deltas = report.get("evidence_deltas")
+            if not isinstance(deltas, Sequence) or isinstance(deltas, (str, bytes)):
+                raise ValueError("evidence_deltas inválido.")
+            for delta in deltas:
+                if not isinstance(delta, Mapping):
+                    raise ValueError("Evidence delta inválido.")
+                evidence_id = str(delta.get("evidence_id", "")).strip()
+                if not evidence_id or evidence_id in evidence_ids:
+                    raise ValueError("Evidence ID ausente ou duplicado no split.")
+                evidence_ids.add(evidence_id)
+                metric = delta.get("metric")
+                if delta.get("owner") != "opportunity_cost_residual":
+                    if delta.get("eligible_for_opportunity_cost") is True:
+                        raise ValueError("Evidence de outro reward não pode ser elegível.")
+                    continue
+                if delta.get("eligible_for_opportunity_cost") is not True:
+                    continue
+                if metric not in eligible_metrics or delta.get("valuation_status") != "unvalued_raw_delta_only":
+                    raise ValueError("Métrica residual não suportada ou já valorada.")
+                value = delta.get("alternative_minus_observed")
+                if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
+                    raise ValueError("Marginal effect residual não finito.")
+                rows.append((episode, metric, float(value)))
+        if not episodes:
+            raise ValueError(f"Split {split} sem episódios.")
+        split_episode_ids[split] = episodes
+        normalized[split] = rows
+
+    if (split_episode_ids["train"] & split_episode_ids["validation"] or
+            split_episode_ids["train"] & split_episode_ids["test"] or
+            split_episode_ids["validation"] & split_episode_ids["test"]):
+        raise ValueError("Episodes de train/validation/test se sobrepõem.")
+    if len(continuation_policies) != 1:
+        raise ValueError("Todos os relatórios devem compartilhar a mesma continuation policy.")
+
+    summaries = {}
+    for split in required_splits:
+        by_metric_episode = {}
+        for episode, metric, value in normalized[split]:
+            by_metric_episode.setdefault((metric, episode), []).append(value)
+        metric_summaries = {}
+        for metric in sorted(eligible_metrics):
+            episode_values = [
+                math.fsum(values) / len(values)
+                for (candidate_metric, _episode), values in by_metric_episode.items()
+                if candidate_metric == metric
+            ]
+            n = len(episode_values)
+            mean = math.fsum(episode_values) / n if n else None
+            if n >= 2:
+                variance = math.fsum((value - mean) ** 2 for value in episode_values) / (n - 1)
+                standard_deviation = math.sqrt(variance)
+                margin = 1.96 * standard_deviation / math.sqrt(n)
+                interval = [mean - margin, mean + margin]
+            else:
+                standard_deviation, interval = None, None
+            metric_summaries[metric] = {
+                "episode_count": n,
+                "comparison_count": sum(
+                    len(values) for (candidate_metric, _episode), values in by_metric_episode.items()
+                    if candidate_metric == metric
+                ),
+                "mean_episode_effect": mean,
+                "sample_standard_deviation": standard_deviation,
+                "approx_95_percent_interval": interval,
+                "status": "descriptive_only" if n >= 2 else "insufficient_independent_episodes",
+            }
+        summaries[split] = metric_summaries
+
+    return {
+        "contract_id": "tft.counterfactual-marginal-effects.v1",
+        "status": "descriptive_marginal_effects_pending_independent_review",
+        "valuation_method": "episode_clustered_paired_branch_delta",
+        "continuation_policy": next(iter(continuation_policies)),
+        "coefficients_fitted": False,
+        "coefficients_approved": False,
+        "reward_activation_allowed": False,
+        "scalar_opportunity_cost": None,
+        "episode_counts": {split: len(ids) for split, ids in split_episode_ids.items()},
+        "splits": summaries,
+        "limitations": [
+            "Effects are conditional on the replay runner's fixed continuation policy.",
+            "Episode-clustered descriptive intervals are not a substitute for preregistered causal review.",
+            "Economic, board-quality and survival evidence remains owned by existing reward components.",
+            "No scalar value or PPO reward is produced.",
+        ],
+    }
+
 def analyze_action_lifecycles(*, action_events, outcome_events=(), pivot_lookahead=3):
     """Audit delayed outcomes, purchase reversals and pivot evidence without reward shaping."""
     if isinstance(pivot_lookahead, bool) or not isinstance(pivot_lookahead, int) or pivot_lookahead < 1:
