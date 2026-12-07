@@ -694,6 +694,18 @@ if(BUILD_TESTING)
     enable_tft_test_assertions(test_action_evaluator)
     add_test(NAME test_action_evaluator COMMAND test_action_evaluator)
 
+    # Conservative temporal consequence attribution contract (no reward magnitude).
+    add_executable(
+        test_temporal_attribution
+        tests/test_temporal_attribution.cpp
+    )
+    configure_tft_module(test_temporal_attribution)
+    enable_tft_test_assertions(test_temporal_attribution)
+    add_test(
+        NAME temporal_attribution
+        COMMAND test_temporal_attribution
+    )
+
     add_executable(test_reward_model tests/test_reward_model.cpp)
     target_include_directories(test_reward_model PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
     add_test(NAME test_reward_model COMMAND test_reward_model)
