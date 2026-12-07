@@ -299,6 +299,43 @@ private:
 
 class TransitionManager {
 public:
+    struct PendingTransitionState {
+        std::string candidate_id;
+        std::uint32_t evidence_streak{0};
+        std::uint32_t last_evidence_round{0};
+    };
+
+    struct Snapshot {
+        static constexpr std::uint32_t kVersion = 1;
+        std::uint32_t version{kVersion};
+        CompositionEvaluationConfig config{};
+        std::map<std::pair<std::uint64_t, std::int32_t>, PendingTransitionState> pending;
+    };
+
+    [[nodiscard]] Snapshot capture_snapshot() const {
+        return Snapshot{Snapshot::kVersion, config_, pending_transitions_};
+    }
+
+    [[nodiscard]] static bool validate_snapshot(const Snapshot& snapshot) noexcept {
+        if (snapshot.version != Snapshot::kVersion ||
+            snapshot.config.required_consecutive_rounds == 0 ||
+            !std::isfinite(snapshot.config.maximum_transition_cost)) return false;
+        for (const auto& [scope, pending] : snapshot.pending) {
+            if (scope.first == 0 || scope.second < 0 ||
+                pending.candidate_id.empty() || pending.evidence_streak == 0) return false;
+        }
+        return true;
+    }
+
+    bool restore_snapshot(const Snapshot& snapshot) {
+        if (!validate_snapshot(snapshot)) return false;
+        auto pending = snapshot.pending;
+        config_ = snapshot.config;
+        evaluator_ = CompositionEvaluator(config_);
+        pending_transitions_.swap(pending);
+        return true;
+    }
+
     explicit TransitionManager(CompositionEvaluationConfig config = {})
         : config_(config), evaluator_(config) {}
 
@@ -451,12 +488,6 @@ private:
             0.5 * owned_replacements + 0.75 * item_risk;
         plan.transition_cost += 0.25 * (1.0 - plan.overlap_ratio) * target_size;
     }
-
-    struct PendingTransitionState {
-        std::string candidate_id;
-        std::uint32_t evidence_streak{0};
-        std::uint32_t last_evidence_round{0};
-    };
 
     CompositionEvaluationConfig config_;
     CompositionEvaluator evaluator_;
