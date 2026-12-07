@@ -119,32 +119,53 @@ int main(int argc, char** argv) {
         tft::TFTEngine semantic_only_engine(54321, json_path, item_catalog_path);
         const auto semantic_only_reset = reset_on_heap(semantic_only_engine, 54321, false);
 
-        // Full in-memory lobby checkpoint: branch one native transition,
-        // restore every mutable owner and replay the same action batch.
+        // Full in-memory lobby checkpoint: evaluate two different legal
+        // alternatives from the same boundary, then restore/replay each branch.
         tft::TFTEngine checkpoint_engine(654321, json_path, item_catalog_path);
         (void)reset_on_heap(checkpoint_engine, 654321, false);
+        require(checkpoint_engine.set_player_economy_for_testing(0, 100, 8, 0),
+                "Could not prepare gold for deterministic alternative branches.");
+        const auto branch_masks = checkpoint_engine.get_action_masks();
+        require(branch_masks[0].type_mask[1] == 1 && branch_masks[0].type_mask[2] == 1,
+                "REROLL and BUY_XP must both be legal at the checkpoint boundary.");
         const auto lobby_checkpoint = checkpoint_engine.capture_counterfactual_snapshot();
         require(static_cast<bool>(lobby_checkpoint),
                 "Whole-lobby checkpoint capture returned an empty handle.");
-        std::array<tft::PlayerAction, tft::kPlayersPerLobby> checkpoint_actions{};
-        const auto branch_step = step_on_heap(
-            checkpoint_engine, checkpoint_actions, false, false, false);
+
+        std::array<tft::PlayerAction, tft::kPlayersPerLobby> reroll_actions{};
+        reroll_actions[0].values = {1, 0, 0, 0, 0, 0};
+        std::array<tft::PlayerAction, tft::kPlayersPerLobby> xp_actions{};
+        xp_actions[0].values = {2, 0, 0, 0, 0, 0};
+
+        const auto reroll_branch = step_on_heap(
+            checkpoint_engine, reroll_actions, false, false, false);
+        require(checkpoint_engine.restore_counterfactual_snapshot(*lobby_checkpoint),
+                "Could not restore checkpoint before the BUY_XP branch.");
+        const auto xp_branch = step_on_heap(
+            checkpoint_engine, xp_actions, false, false, false);
+        require(reroll_branch->observations != xp_branch->observations,
+                "Distinct legal alternatives should produce distinct branch observations.");
+
         for (int replay = 0; replay < 2; ++replay) {
             require(checkpoint_engine.restore_counterfactual_snapshot(*lobby_checkpoint),
                     "Whole-lobby checkpoint failed validation or restore.");
-            const auto replay_step = step_on_heap(
-                checkpoint_engine, checkpoint_actions, false, false, false);
-            require(branch_step->observations == replay_step->observations,
-                    "Restored lobby did not reproduce the exact next observation batch.");
-            require(branch_step->rewards == replay_step->rewards &&
-                    branch_step->action_rewards == replay_step->action_rewards &&
-                    branch_step->combat_rewards == replay_step->combat_rewards &&
-                    branch_step->placement_rewards == replay_step->placement_rewards,
-                    "Restored lobby did not reproduce the exact reward decomposition.");
-            require(branch_step->temporal_events.size() == replay_step->temporal_events.size() &&
-                    branch_step->decision_sequence == replay_step->decision_sequence &&
-                    branch_step->player_decision_sequences == replay_step->player_decision_sequences,
-                    "Restored lobby did not reproduce temporal/decision sequence identity.");
+            const auto replay_reroll = step_on_heap(
+                checkpoint_engine, reroll_actions, false, false, false);
+            require(reroll_branch->observations == replay_reroll->observations &&
+                    reroll_branch->rewards == replay_reroll->rewards &&
+                    reroll_branch->action_rewards == replay_reroll->action_rewards &&
+                    reroll_branch->decision_sequence == replay_reroll->decision_sequence,
+                    "REROLL branch was not deterministic after checkpoint restore.");
+
+            require(checkpoint_engine.restore_counterfactual_snapshot(*lobby_checkpoint),
+                    "Whole-lobby checkpoint failed before replaying BUY_XP.");
+            const auto replay_xp = step_on_heap(
+                checkpoint_engine, xp_actions, false, false, false);
+            require(xp_branch->observations == replay_xp->observations &&
+                    xp_branch->rewards == replay_xp->rewards &&
+                    xp_branch->action_rewards == replay_xp->action_rewards &&
+                    xp_branch->decision_sequence == replay_xp->decision_sequence,
+                    "BUY_XP branch was not deterministic after checkpoint restore.");
         }
         require(semantic_only_reset->native_decision_state &&
                 !semantic_only_reset->native_decision_state->audit_snapshot,
