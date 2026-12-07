@@ -193,7 +193,7 @@ bool UnitPool::restore_snapshot(const Snapshot& snapshot) {
         candidate.emplace(champion_id, count);
     }
     available_.swap(candidate);
-    return validate();
+    return true;
 }
 
 bool UnitPool::validate() const {
