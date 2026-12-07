@@ -238,3 +238,16 @@ No component snapshot is captured by PPO training. A1 remains open until the ful
 `AntiLoopEngine::Snapshot` now owns its version, configuration and complete history: position signatures, move/blocked-move records, state visits, last state/move, metrics and round window. Validation checks configured bounds and verifies the state-visit index. Restore rebuilds that index from the authoritative ordered visit records instead of trusting a serialized cache. Regression coverage verifies restoration of history and metrics and rejects unsupported versions.
 
 This closes the anti-loop component contract only; the enclosing PlayerEnv still needs to coordinate it with board/bench identities, move preflight, masks and action sequences.
+
+### Player-owned item and PvE state
+
+- `ItemEngine::Snapshot` now captures loose components, completed inventory, equipment keyed by physical unit UUID, item metrics, pending anvils, the monotonic anvil sequence and retirement ledger. Validation is against the immutable item catalog/component IDs; restore prepares replacement containers before swapping.
+- `Set18ComponentPool::Snapshot` captures the exact remaining component sequence. It validates version/non-empty IDs and restores by replacement swap.
+- `PlayerEnv::Snapshot` now captures the complete per-player transition state: ShopEngine, ItemEngine, PvE pool, board/bench physical instances, move ages, action count, anti-loop, PlayerInfo, masks and generation, move preflight, economy, reward potentials/accumulators, coherence-pending evidence, movement-sequence state and last item action audit.
+- Player snapshot validation checks component presence and the embedded owner snapshots before applying the restore. The per-player restore is not yet the lobby-wide atomic transaction: shared pool/factory and other players must be coordinated by the lobby envelope, and allocation failure across independent owners still needs a prepare/commit protocol.
+
+Regression coverage checks ItemEngine pre-craft restoration, invalid-version rejection without mutation, PvE pool sequence restoration, and deterministic shop/pool/factory branch restoration.
+
+### A1 remaining integration boundary
+
+The internal PlayerEnv snapshot is not yet exposed as a public complete Engine snapshot. The lobby envelope still must capture matchmaking RNG + previous matchup set, all global and per-player sequences, bounded temporal ledger and causal anchors, combat event/economy ledgers, shared UnitPool/UnitInstanceFactory, composition intelligence state, strategic runtime/executor/commitment state, immutable catalog/config fingerprints, and terminal ranking/winner state. CombatEngine itself is stateless; the mutable combat state is the lobby's sequence and retained event/evidence ledgers.
