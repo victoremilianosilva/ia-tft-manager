@@ -318,10 +318,9 @@ public:
 
     [[nodiscard]] static bool validate_snapshot(const Snapshot& snapshot) noexcept {
         if (snapshot.version != Snapshot::kVersion ||
-            snapshot.config.required_consecutive_rounds == 0 ||
             !std::isfinite(snapshot.config.maximum_transition_cost)) return false;
         for (const auto& [scope, pending] : snapshot.pending) {
-            if (scope.first == 0 || scope.second < 0 ||
+            if (scope.second < 0 ||
                 pending.candidate_id.empty() || pending.evidence_streak == 0) return false;
         }
         return true;
