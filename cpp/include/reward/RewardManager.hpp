@@ -28,29 +28,6 @@ struct EconomicRewardBreakdown {
     double total{0.0};
 };
 
-// Strategy coherence is intentionally driven by a PPO-owned direction identity
-// and delayed native evidence. Planner/Evaluator labels and scores are not accepted.
-enum class StrategicCoherenceEvidence : std::uint8_t {
-    Missing = 0,
-    Ambiguous = 1,
-    Viable = 2,
-    Transition = 3,
-    NonViable = 4
-};
-
-struct StrategicCoherenceRewardInput {
-    std::uint64_t episode_id{0};
-    std::int32_t player_id{-1};
-    std::uint64_t decision_sequence{0};
-    std::string ppo_direction_identity;
-    std::string previous_ppo_direction_identity;
-    StrategicCoherenceEvidence evidence{StrategicCoherenceEvidence::Missing};
-    bool evidence_identity_valid{false};
-    bool justified_pivot_confirmed{false};
-    bool unproductive_pivot_confirmed{false};
-    bool persistent_nonviable_confirmed{false};
-};
-
 struct StrategicCoherenceRewardBreakdown {
     static constexpr std::uint32_t kVersion = 1;
     std::uint32_t version{kVersion};
@@ -65,50 +42,6 @@ struct StrategicCoherenceRewardBreakdown {
 class RewardManager {
 public:
     void reset() noexcept { state_ = RewardManagerState{}; }
-
-    // Temporal strategic coherence reward. The caller must supply the PPO's
-    // own latent/explicit direction identity and native, identity-matched
-    // evidence. Missing/ambiguous/stale evidence is strictly neutral.
-    // Small bounded values avoid competing with board/economic reward scales.
-    static StrategicCoherenceRewardBreakdown calculate_strategic_coherence_reward(
-        const StrategicCoherenceRewardInput& input
-    ) noexcept {
-        StrategicCoherenceRewardBreakdown result{};
-        if (!input.evidence_identity_valid || input.episode_id == 0 ||
-            input.player_id < 0 || input.decision_sequence == 0 ||
-            input.ppo_direction_identity.empty() ||
-            input.evidence == StrategicCoherenceEvidence::Missing ||
-            input.evidence == StrategicCoherenceEvidence::Ambiguous) {
-            return result;
-        }
-
-        result.evidence_accepted = true;
-        const bool changed_direction =
-            !input.previous_ppo_direction_identity.empty() &&
-            input.previous_ppo_direction_identity != input.ppo_direction_identity;
-
-        if (input.evidence == StrategicCoherenceEvidence::Viable &&
-            !changed_direction) {
-            result.continuity = 0.005;
-        }
-        if (input.evidence == StrategicCoherenceEvidence::Transition &&
-            changed_direction && input.justified_pivot_confirmed) {
-            result.justified_pivot = 0.010;
-        }
-        if (changed_direction && input.unproductive_pivot_confirmed &&
-            !input.justified_pivot_confirmed) {
-            result.unproductive_pivot = -0.010;
-        }
-        if (input.evidence == StrategicCoherenceEvidence::NonViable &&
-            input.persistent_nonviable_confirmed && !changed_direction) {
-            result.nonviable_persistence = -0.010;
-        }
-        result.total = std::clamp(
-            result.continuity + result.justified_pivot +
-                result.unproductive_pivot + result.nonviable_persistence,
-            -0.02, 0.02);
-        return result;
-    }
 
     // Factual strategic coherence from the player's own native board state.
     // Trait signatures come from deployed units and catalog traits only.
