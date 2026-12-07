@@ -954,6 +954,7 @@ struct TFTEngine::Impl {
         const auto register_unit = [&](const std::optional<UnitInstance>& unit) {
             if (!unit) return true;
             if (!unit->is_valid() || !unit->has_valid_star() ||
+                pool->initial_count(unit->champion_internal_id) <= 0 ||
                 !snapshot.unit_factory->issued_uuids.contains(unit->uuid) ||
                 !active_uuids.insert(unit->uuid).second) return false;
             ++owned_by_champion[unit->champion_internal_id];
