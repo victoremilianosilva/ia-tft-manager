@@ -741,7 +741,7 @@ struct TFTEngine::Impl {
     }
 
     bool restore_temporal_history_snapshot(const TemporalHistorySnapshot& snapshot) {
-        if (!validate_temporal_history_snapshot(snapshot)) return false;
+        if (!validate_temporal_history_snapshot(snapshot, engine_instance_id, episode_id, player_decision_sequences)) return false;
         auto candidate_events = snapshot.events;
         temporal_history.swap(candidate_events);
         temporal_event_sequence = snapshot.event_sequence;
