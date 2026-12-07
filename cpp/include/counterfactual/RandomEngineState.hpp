@@ -1,6 +1,8 @@
 #pragma once
 
 #include <sstream>
+#include <stdexcept>
+#include <utility>
 #include <string>
 #include <type_traits>
 
