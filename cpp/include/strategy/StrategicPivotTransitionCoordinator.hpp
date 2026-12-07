@@ -76,7 +76,7 @@ public:
             viable_streak_, streak_candidate_identity_};
     }
 
-    [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const noexcept {
+    [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const {
         if (snapshot.version != Snapshot::kVersion ||
             !composition_intelligence::ActiveCompositionManager::validate_snapshot(snapshot.composition) ||
             snapshot.policy.required_consecutive_viable_evaluations == 0 ||
