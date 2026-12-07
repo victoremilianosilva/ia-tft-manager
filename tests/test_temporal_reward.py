@@ -84,11 +84,13 @@ def test_intervening_action_makes_attribution_shared():
 def test_source_identity_mismatch_is_inconclusive():
     source = _source()
     source["episode_id"] = 8
+    source_temporal = _source_temporal()
+    source_temporal["episode_id"] = 8
     result = classify_native_temporal_event(
-        _event(), source, _source_temporal(), history_complete=True
+        _event(), source, source_temporal, history_complete=True
     )
     assert result.status == INCONCLUSIVE
-    assert result.reason == "source_action_round_mismatch"
+    assert result.reason == "identity_mismatch"
 
 
 def test_failed_source_action_is_inconclusive():
