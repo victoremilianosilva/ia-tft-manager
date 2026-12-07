@@ -1,4 +1,5 @@
 #pragma once
+#include "counterfactual/RandomEngineState.hpp"
 #include "lobby/TftEngine.hpp"
 #include "lobby/UnitInstanceFactory.hpp"
 #include "lobby/UnitPool.hpp"
