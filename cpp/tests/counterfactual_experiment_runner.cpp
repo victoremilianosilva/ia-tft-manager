@@ -1,5 +1,7 @@
 #include "counterfactual/CounterfactualReplayRunner.hpp"
+#include "lobby/NativeOpportunityContext.hpp"
 #include "lobby/TftEngine.hpp"
+#include "strategy/NativeOpportunityEnumerator.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -13,6 +15,7 @@
 #include <iterator>
 #include <memory>
 #include <stdexcept>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -62,6 +65,121 @@ std::array<tft::PlayerAction, tft::kPlayersPerLobby> observed_pass_actions(
     return actions;
 }
 
+std::uint64_t mix_seed(std::uint64_t value) {
+    value += 0x9e3779b97f4a7c15ULL;
+    value = (value ^ (value >> 30U)) * 0xbf58476d1ce4e5b9ULL;
+    value = (value ^ (value >> 27U)) * 0x94d049bb133111ebULL;
+    return value ^ (value >> 31U);
+}
+
+std::shared_ptr<tft::NativeDecisionState> capture_decision_owner(
+    tft::TFTEngine& engine
+) {
+    auto owner = std::make_shared<tft::NativeDecisionState>();
+    owner->semantic_projection = engine.get_semantic_projection();
+    owner->action_masks = engine.get_action_masks();
+    owner->audit_snapshot = std::make_shared<tft::AuditSnapshot>(engine.get_audit_snapshot());
+    return owner;
+}
+
+std::array<tft::PlayerAction, tft::kPlayersPerLobby> behavior_policy_actions(
+    tft::TFTEngine& engine,
+    std::uint64_t seed,
+    std::uint64_t decision_index,
+    bool force_pass = false
+) {
+    auto actions = observed_pass_actions(engine);
+    if (force_pass) return actions;
+
+    const auto owner = capture_decision_owner(engine);
+    const tft::strategy::NativeOpportunityEnumerator enumerator;
+    const auto masks = engine.get_action_masks();
+    for (std::size_t player = 0; player < actions.size(); ++player) {
+        const auto& mask = masks[player];
+        const auto enabled_types = std::count(mask.type_mask.begin(), mask.type_mask.end(), 1);
+        const bool forced_anvil = mask.type_mask[6] == 0 && mask.type_mask[7] == 1 &&
+            enabled_types == 1 && mask.item_target_mask[0] == 1;
+        if (forced_anvil) continue; // observed_pass_actions already selected the legal anvil option.
+
+        const tft::NativeOpportunityContext context(owner, player);
+        const auto opportunities = enumerator.enumerate(context);
+        if (opportunities.empty()) continue;
+
+        // A reproducible exploratory behavior policy, deliberately distinct
+        // from PPO. It selects only concrete tuples proven legal by this exact
+        // native decision snapshot and otherwise emits PASS.
+        const auto random_value = mix_seed(seed ^
+            (decision_index * 0x9e3779b97f4a7c15ULL) ^
+            (static_cast<std::uint64_t>(player) * 0xbf58476d1ce4e5b9ULL));
+        if (random_value % 100U < 72U) {
+            actions[player] = opportunities[
+                static_cast<std::size_t>((random_value >> 8U) % opportunities.size())].action;
+        }
+    }
+    return actions;
+}
+
+std::size_t select_player_with_opportunities(tft::TFTEngine& engine, std::uint64_t seed) {
+    const auto owner = capture_decision_owner(engine);
+    const tft::strategy::NativeOpportunityEnumerator enumerator;
+    std::size_t selected_player = 0;
+    std::size_t maximum = 0;
+    for (std::size_t player = 0; player < tft::kPlayersPerLobby; ++player) {
+        const auto opportunities = enumerator.enumerate(
+            tft::NativeOpportunityContext(owner, player));
+        const auto count = opportunities.size();
+        if (count > maximum ||
+            (count == maximum && count > 0 &&
+             (mix_seed(seed + player) % 2U == 0U))) {
+            maximum = count;
+            selected_player = player;
+        }
+    }
+    if (maximum < 2) {
+        throw std::runtime_error(
+            "Warmup produced no player with at least two concrete native alternatives.");
+    }
+    return selected_player;
+}
+
+void advance_to_sample_round(
+    tft::TFTEngine& engine,
+    std::uint64_t seed,
+    std::uint32_t target_round,
+    std::uint64_t& decision_index
+) {
+    while (!engine.is_done() && engine.round() < target_round) {
+        const auto round_before = engine.round();
+        // Up to three exploratory decision opportunities per preparation
+        // round, followed by a forced PASS boundary to resolve the round.
+        for (std::uint32_t slot = 0; slot < 4 && engine.round() == round_before &&
+             !engine.is_done(); ++slot) {
+            const auto actions = slot < 3
+                ? behavior_policy_actions(engine, seed, decision_index, false)
+                : behavior_policy_actions(engine, seed, decision_index, true);
+            const auto transition = engine.step(actions, false, false, true);
+            ++decision_index;
+            if (transition.lobby_done) break;
+        }
+        // Pending PvE anvils can require a legal selection before the all-PASS
+        // batch resolves the round. Resolve only through native legal choices.
+        for (std::uint32_t retry = 0; retry < 8 && engine.round() == round_before &&
+             !engine.is_done(); ++retry) {
+            const auto actions = behavior_policy_actions(engine, seed, decision_index, true);
+            const auto transition = engine.step(actions, false, false, true);
+            ++decision_index;
+            if (transition.lobby_done) break;
+        }
+        if (engine.round() == round_before && !engine.is_done()) {
+            throw std::runtime_error(
+                "Native warmup could not advance the lobby to the requested sample round.");
+        }
+    }
+    if (engine.is_done()) {
+        throw std::runtime_error("Lobby ended before the requested counterfactual sample boundary.");
+    }
+}
+
 void write_json(const fs::path& path, const json& value) {
     std::ofstream output(path, std::ios::binary | std::ios::trunc);
     if (!output) throw std::runtime_error("Cannot write experiment output: " + path.string());
@@ -99,9 +217,11 @@ int main(int argc, char** argv) {
         const auto champion_fingerprint = hash_file(champion_catalog);
         const auto item_fingerprint = hash_file(item_catalog);
         const std::string config_identity =
-            "player=0;observed_policy=legal_pass_or_forced_anvil;"
+            "player=selected_max_legal_alternatives;"
+            "observed_policy=seeded_native_legal_behavior_v1;"
+            "warmup=three_exploratory_decisions_per_round_then_pass;"
             "continuation=fixed_all_pass;horizon=" + std::to_string(horizon) +
-            ";branches=native_opportunity_enumerator;runner_contract=1";
+            ";branches=native_opportunity_enumerator;runner_contract=2";
         const auto configuration_fingerprint = std::to_string(fnv1a(config_identity));
 
         // One Engine instance spans all splits so episode_id remains globally
@@ -127,6 +247,8 @@ int main(int argc, char** argv) {
             {"episodes_per_split", episodes_per_split},
             {"horizon_decisions", horizon},
             {"continuation_policy", "fixed_all_pass"},
+            {"observed_policy", "seeded_native_legal_behavior_v1"},
+            {"warmup_policy", "three_exploratory_decisions_per_round_then_pass"},
             {"reward_activation_allowed", false},
             {"episode_assignments", json::array()}
         };
@@ -139,14 +261,20 @@ int main(int argc, char** argv) {
                  episode_index < episodes_per_split; ++episode_index) {
                 const auto seed = base_seed + split_offsets[split_index] + episode_index;
                 (void)engine.reset(seed, true);
+                std::uint64_t decision_index = 0;
+                const auto target_round = static_cast<std::uint32_t>(3U + (seed % 6U));
+                advance_to_sample_round(engine, seed, target_round, decision_index);
 
+                const auto sampled_player = select_player_with_opportunities(engine, seed);
                 const auto checkpoint = engine.capture_counterfactual_snapshot();
                 if (!checkpoint) throw std::runtime_error("Native Engine returned an empty checkpoint.");
                 auto source = std::make_unique<tft::AuditSnapshot>(engine.get_audit_snapshot());
-                const auto observed_actions = observed_pass_actions(engine);
+                const auto observed_actions = behavior_policy_actions(
+                    engine, seed, decision_index, false);
 
                 auto report = runner.run_from_native_decision(
-                    engine, checkpoint, *source, 0, observed_actions, horizon);
+                    engine, checkpoint, *source, static_cast<std::int32_t>(sampled_player),
+                    observed_actions, horizon);
                 if (!report.complete || report.branches.size() < 2 ||
                     report.evidence_deltas.empty()) {
                     throw std::runtime_error(
@@ -162,12 +290,20 @@ int main(int argc, char** argv) {
                     {"engine_instance_id", report.engine_instance_id},
                     {"source_snapshot_sequence", report.source_snapshot_sequence},
                     {"source_player_decision_sequence", report.source_player_decision_sequence},
-                    {"source_audit_fingerprint", report.source_audit_fingerprint}
+                    {"source_audit_fingerprint", report.source_audit_fingerprint},
+                    {"sampled_player_id", sampled_player},
+                    {"warmup_target_round", target_round},
+                    {"actual_source_round", report.source_round},
+                    {"actual_source_stage", report.source_stage},
+                    {"warmup_decisions", decision_index}
                 });
                 reports.push_back(report.to_json());
                 std::cout << "completed split=" << split
                           << " episode=" << report.episode_id
                           << " seed=" << seed
+                          << " player=" << sampled_player
+                          << " round=" << report.source_round
+                          << " stage=" << report.source_stage
                           << " branches=" << report.branches.size()
                           << " horizon=" << horizon << '\n';
             }
