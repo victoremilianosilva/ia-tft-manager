@@ -201,8 +201,8 @@ int main(int argc, char** argv) {
         const std::uint32_t horizon = static_cast<std::uint32_t>(std::stoul(argv[6]));
         const std::string source_revision = argv[7];
 
-        if (episodes_per_split < 2 || episodes_per_split > 100) {
-            throw std::invalid_argument("episodes_per_split must be in [2, 100].");
+        if (episodes_per_split < 6 || episodes_per_split > 100) {
+            throw std::invalid_argument("episodes_per_split must be in [6, 100] to cover every sampled round in each split.");
         }
         if (horizon == 0 || horizon > 64) {
             throw std::invalid_argument("horizon must be in [1, 64].");
@@ -214,6 +214,7 @@ int main(int argc, char** argv) {
         const auto item_fingerprint = hash_file(item_catalog);
         const std::string config_identity =
             "player=selected_max_legal_alternatives;"
+            "sampling=stratified_rounds_3_to_8_per_split;"
             "observed_policy=seeded_native_legal_behavior_v1;"
             "warmup=nine_exploratory_decisions_then_timer_expiry;"
             "continuation=fixed_pass_forced_anvil;horizon=" + std::to_string(horizon) +
@@ -231,7 +232,7 @@ int main(int argc, char** argv) {
         };
         json manifest{
             {"contract_id", "tft.counterfactual-experiment-dataset.v2"},
-            {"contract_version", 2},
+            {"contract_version", 3},
             {"source_revision", source_revision},
             {"champion_catalog_path", champion_catalog.filename().string()},
             {"champion_catalog_fingerprint", champion_fingerprint},
@@ -245,6 +246,14 @@ int main(int argc, char** argv) {
             {"continuation_policy", "fixed_pass_forced_anvil"},
             {"observed_policy", "seeded_native_legal_behavior_v1"},
             {"warmup_policy", "nine_exploratory_decisions_then_timer_expiry"},
+            {"sampling_design", {
+                {"kind", "stratified_target_round"},
+                {"target_round_min", 3},
+                {"target_round_max", 8},
+                {"episodes_per_split_minimum", 6},
+                {"round_assignment", "round=3+((episode_index+split_index*episodes_per_split)%6)"},
+                {"policy_scope", "seeded_native_legal_behavior_not_ppo"}
+            }},
             {"reward_activation_allowed", false},
             {"episode_assignments", json::array()}
         };
@@ -258,7 +267,8 @@ int main(int argc, char** argv) {
                 const auto seed = base_seed + split_offsets[split_index] + episode_index;
                 (void)engine.reset(seed, false);
                 std::uint64_t decision_index = 0;
-                const auto target_round = static_cast<std::uint32_t>(3U + (seed % 6U));
+                const auto target_round = static_cast<std::uint32_t>(
+                    2U + ((episode_index + split_index * episodes_per_split) % 6U));
                 advance_to_sample_round(engine, seed, target_round, decision_index);
 
                 const auto sampled_player = select_player_with_opportunities(engine, seed);
@@ -293,7 +303,7 @@ int main(int argc, char** argv) {
                     {"source_player_decision_sequence", report.source_player_decision_sequence},
                     {"source_audit_fingerprint", report.source_audit_fingerprint},
                     {"sampled_player_id", sampled_player},
-                    {"warmup_target_round", target_round},
+                    {"warmup_target_round", target_round + 1U},
                     {"actual_source_round", report.source_round},
                     {"actual_source_stage", report.source_stage},
                     {"warmup_decisions", decision_index}
@@ -302,6 +312,7 @@ int main(int argc, char** argv) {
                 std::cout << "completed split=" << split
                           << " episode=" << report.episode_id
                           << " seed=" << seed
+                          << " sample_round=" << (target_round + 1U)
                           << " player=" << sampled_player
                           << " round=" << report.source_round
                           << " stage=" << report.source_stage

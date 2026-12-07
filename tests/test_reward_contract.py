@@ -11,8 +11,8 @@ from reward_contract import (
 
 def test_reward_checkpoint_contract_is_stable_and_versioned():
     contract = build_reward_checkpoint_contract()
-    assert contract["contract_id"] == "tft.ppo.outcome-reward.v4"
-    assert contract["version"] == 4
+    assert contract["contract_id"] == "tft.ppo.outcome-reward.v5"
+    assert contract["version"] == 5
     assert contract["sha256"] == REWARD_CONTRACT_HASH
     validate_reward_checkpoint_contract(contract)
 
@@ -20,7 +20,7 @@ def test_reward_checkpoint_contract_is_stable_and_versioned():
 def test_reward_checkpoint_contract_rejects_unknown_version_or_hash():
     contract = build_reward_checkpoint_contract()
     changed = copy.deepcopy(contract)
-    changed["version"] = 5
+    changed["version"] = 6
     with pytest.raises(ValueError, match="reward_contract incompatível"):
         validate_reward_checkpoint_contract(changed)
 
@@ -70,7 +70,11 @@ def test_active_engine_action_reward_routes_board_quality_to_ppo():
     assert "strategic_confidence" not in active_reward_path.lower()
     # The native board-quality formula is consumed by the effective PPO reward.
     assert "board_quality_shadow_reward" in source
-    assert "action_reward = board_quality_shadow + economic_reward.total;" in source
+    assert "action_reward = board_quality_shadow + economic_reward.total + opportunity_cost.total;" in source
+    assert "RewardManager::calculate_native_opportunity_cost_reward" in source
+    assert "marginal_one_star_copy_opportunity_value" in source
+    opportunity_path = source[source.index("const auto opportunity_cost ="):source.index("std::string status_reason =")]
+    assert "ContextualActionEvaluator" not in opportunity_path
     assert "RewardManager::calculate_economic_reward" in source
     # The retired broad state_reward helper is absent from the production Engine.
     assert source.count("state_reward(") == 0
@@ -196,6 +200,18 @@ def _native_action_context(engine_id):
             "normalized_action": actions,
             "effective_action": actions,
             "affected_unit_uuids": [],
+            "opportunity_cost_contract_id": "tft.ppo.opportunity-cost-native",
+            "opportunity_cost_contract_version": 1,
+            "opportunity_cost_evidence_available": False,
+            "opportunity_cost_selected_champion_id": -1,
+            "opportunity_cost_selected_shop_slot": -1,
+            "opportunity_cost_forgone_champion_id": -1,
+            "opportunity_cost_forgone_shop_slot": -1,
+            "opportunity_cost_alternatives_considered": 0,
+            "opportunity_cost_selected_value": 0.0,
+            "opportunity_cost_forgone_value": 0.0,
+            "opportunity_cost_margin": 0.0,
+            "opportunity_cost_reward": 0.0,
         })
         temporal.append({
             "contract_id": "tft.engine.temporal-event",
@@ -238,6 +254,37 @@ def test_native_action_event_audit_rejects_missing_temporal_outcome():
     context = _native_action_context("engine-a")
     context["temporal_events"].pop()
     with pytest.raises(ValueError, match="omits ActionOutcomeEvents"):
+        validate_native_action_event_contexts([context], expected_lobbies=1)
+
+
+def test_native_action_context_validates_opportunity_formula_and_evidence():
+    import numpy as np
+    from reward_contract import validate_native_action_event_contexts
+
+    context = _native_action_context("engine-a")
+    event = context["action_outcome_events"][0]
+    action = [0, 0, 0, 0, 0, 0]
+    context["action_traces"][0]["requested_action"] = action
+    context["action_traces"][0]["effective_action"] = action
+    event["requested_action"] = action
+    event["normalized_action"] = action
+    event["effective_action"] = action
+    event["action_type"] = 0
+    event["opportunity_cost_evidence_available"] = True
+    event["opportunity_cost_selected_champion_id"] = 101
+    event["opportunity_cost_selected_shop_slot"] = 0
+    event["opportunity_cost_forgone_champion_id"] = 202
+    event["opportunity_cost_forgone_shop_slot"] = 1
+    event["opportunity_cost_alternatives_considered"] = 1
+    event["opportunity_cost_selected_value"] = 1.0
+    event["opportunity_cost_forgone_value"] = 1.0 / 3.0
+    event["opportunity_cost_margin"] = 2.0 / 3.0
+    event["opportunity_cost_reward"] = 0.01 * float(np.tanh(2.0 * (2.0 / 3.0)))
+
+    validate_native_action_event_contexts([context], expected_lobbies=1)
+
+    event["opportunity_cost_reward"] += 0.001
+    with pytest.raises(ValueError, match="opportunity-cost evidence"):
         validate_native_action_event_contexts([context], expected_lobbies=1)
 
 

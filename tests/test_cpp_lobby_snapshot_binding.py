@@ -512,10 +512,14 @@ def test_step_masks_are_taken_from_same_native_snapshot(monkeypatch):
         assert info["action_outcome_events"][0]["source_player_decision_sequence"] == 1
         assert info["action_outcome_events"][0]["outcome_player_decision_sequence"] == 2
         assert info["reward_audit"]["player_rewards"][0]["action_decision"]["event"] == info["action_outcome_events"][0]
-        assert info["reward_audit"]["contract_id"] == "tft.ppo.reward-audit.v4"
+        assert info["reward_audit"]["contract_id"] == "tft.ppo.reward-audit.v5"
         assert info["reward_audit"]["decision_sequence"] == 2
         assert info["reward_audit"]["player_rewards"][0]["components"] == {
-            "action": 0.0, "combat": 0.0, "placement": 0.0, "total": 0.0,
+            "action": 0.0,
+            "combat": 0.0,
+            "opportunity_cost": 0.0,
+            "placement": 0.0,
+            "total": 0.0,
         }
         assert info["reward_audit"]["player_rewards"][0]["action_decision"]["trace"] == {
             "player_id": 0,

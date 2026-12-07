@@ -1,5 +1,6 @@
 #include "reward/RewardModel.hpp"
 #include "reward/RewardManager.hpp"
+#include "strategy/UnitCopyProgress.hpp"
 
 #include <cmath>
 #include <cstdlib>
@@ -139,6 +140,46 @@ int main() {
             ? 1.0 : 0.0,
         1.0, "economic reward is bounded");
 
+
+    const auto opportunity_preferred = RewardManager::calculate_native_opportunity_cost_reward(
+        0, 1.0, 1.0 / 3.0, 2, true, true, true);
+    require_close(opportunity_preferred.evidence_accepted ? 1.0 : 0.0, 1.0,
+                  "opportunity cost accepts same-snapshot legal BUY alternatives");
+    require_close(opportunity_preferred.total,
+                  0.01 * std::tanh(2.0 * (2.0 / 3.0)),
+                  "opportunity reward compares selected and best forgone copy progress");
+    const auto opportunity_worse = RewardManager::calculate_native_opportunity_cost_reward(
+        0, 1.0 / 3.0, 1.0, 1, true, true, true);
+    require_close(opportunity_worse.total,
+                  -0.01 * std::tanh(2.0 * (2.0 / 3.0)),
+                  "choosing a lower-value legal copy opportunity is penalized");
+    require_close(RewardManager::calculate_native_opportunity_cost_reward(
+        0, 0.5, 0.5, 1, true, true, true).total,
+        0.0, "equal alternatives are neutral");
+    require_close(RewardManager::calculate_native_opportunity_cost_reward(
+        0, 1.0, 0.0, 0, true, true, true).total,
+        0.0, "single available BUY has no forgone alternative");
+    require_close(RewardManager::calculate_native_opportunity_cost_reward(
+        1, 0.0, 1.0, 1, false, true, true).total,
+        0.0, "reroll is not compared against a non-comparable BUY score");
+    require_close(RewardManager::calculate_native_opportunity_cost_reward(
+        0, 1.0, 0.0, 1, true, true, false).total,
+        0.0, "failed purchase cannot receive opportunity reward");
+    require_close(RewardManager::calculate_native_opportunity_cost_reward(
+        0, std::numeric_limits<double>::quiet_NaN(), 0.0, 1, true, true, true).total,
+        0.0, "non-finite opportunity evidence remains neutral");
+    require_close(RewardManager::calculate_native_opportunity_cost_reward(
+        0, 1.0, 0.0, 1, true, true, true).total <= 0.01 ? 1.0 : 0.0,
+        1.0, "opportunity reward is bounded");
+
+    const auto copy_value_no_owned = tft::strategy::marginal_one_star_copy_opportunity_value(
+        {0, 0, 0, 0}, 0);
+    const auto copy_value_near_upgrade = tft::strategy::marginal_one_star_copy_opportunity_value(
+        {0, 2, 0, 0}, 1);
+    require_close(copy_value_no_owned, 1.0 / 3.0,
+                  "first copy contributes one third of a 2-star recipe");
+    require_close(copy_value_near_upgrade, 1.0,
+                  "third matching 1-star copy completes the upgrade recipe");
 
     const auto native_stable = RewardManager::calculate_native_strategic_coherence_reward(
         {"Bruiser", "Invoker"}, {"Bruiser", "Invoker"}, true, true, false, false);

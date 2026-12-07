@@ -57,6 +57,18 @@ def _inputs(*, action=None, combat=None, placement=None, combat_sequence=4,
             "strategic_coherence_continuity": 0.0, "strategic_coherence_justified_pivot": 0.0,
             "strategic_coherence_unproductive_pivot": 0.0, "strategic_coherence_nonviable_persistence": 0.0,
             "strategic_coherence_reward": 0.0,
+            "opportunity_cost_contract_id": "tft.ppo.opportunity-cost-native",
+            "opportunity_cost_contract_version": 1,
+            "opportunity_cost_evidence_available": False,
+            "opportunity_cost_selected_champion_id": -1,
+            "opportunity_cost_selected_shop_slot": -1,
+            "opportunity_cost_forgone_champion_id": -1,
+            "opportunity_cost_forgone_shop_slot": -1,
+            "opportunity_cost_alternatives_considered": 0,
+            "opportunity_cost_selected_value": 0.0,
+            "opportunity_cost_forgone_value": 0.0,
+            "opportunity_cost_margin": 0.0,
+            "opportunity_cost_reward": 0.0,
         }
         for player_id in range(8)
     ]
@@ -126,7 +138,7 @@ def test_reward_audit_records_action_trace_and_authoritative_delayed_outcomes():
 
     record = _build(ledger, values)
 
-    assert record["contract_id"] == "tft.ppo.reward-audit.v4"
+    assert record["contract_id"] == "tft.ppo.reward-audit.v5"
     assert record["temporal_credit_owner"] == "per_player_gae"
     assert record["source_decision_sequence"] == 9
     first = record["player_rewards"][0]
@@ -435,6 +447,69 @@ def test_reward_audit_deduplicates_native_action_events():
 
     with pytest.raises(RuntimeError, match="ActionOutcomeEvent repetido"):
         _build(ledger, repeated)
+
+
+def test_reward_audit_records_native_opportunity_cost_reward_applied_to_ppo():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    reward = 0.01 * np.tanh(2.0 * (1.0 - 1.0 / 3.0))
+    values = _inputs(action=[reward, 0, 0, 0, 0, 0, 0, 0])
+    event = values["action_outcome_events"][0]
+    action = [0, 0, 0, 0, 0, 0]
+    values["action_traces"][0]["requested_action"] = action
+    values["action_traces"][0]["effective_action"] = action
+    event.update({
+        "requested_action": action,
+        "normalized_action": action,
+        "effective_action": action,
+        "action_type": 0,
+        "opportunity_cost_evidence_available": True,
+        "opportunity_cost_selected_champion_id": 101,
+        "opportunity_cost_selected_shop_slot": 0,
+        "opportunity_cost_forgone_champion_id": 202,
+        "opportunity_cost_forgone_shop_slot": 1,
+        "opportunity_cost_alternatives_considered": 1,
+        "opportunity_cost_selected_value": 1.0,
+        "opportunity_cost_forgone_value": 1.0 / 3.0,
+        "opportunity_cost_margin": 2.0 / 3.0,
+        "opportunity_cost_reward": reward,
+    })
+    record = _build(ledger, values)
+    opportunity = record["player_rewards"][0]["opportunity_cost_reward"]
+    assert opportunity["ppo_reward_applied"] is True
+    assert opportunity["evaluator_independent"] is True
+    assert opportunity["selected_value"] == 1.0
+    assert opportunity["forgone_value"] == pytest.approx(1.0 / 3.0)
+    assert record["player_rewards"][0]["components"]["opportunity_cost"] == pytest.approx(reward)
+
+
+def test_reward_audit_rejects_tampered_opportunity_cost_formula():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    reward = 0.01 * np.tanh(2.0 * (1.0 - 1.0 / 3.0))
+    values = _inputs(action=[reward, 0, 0, 0, 0, 0, 0, 0])
+    event = values["action_outcome_events"][0]
+    action = [0, 0, 0, 0, 0, 0]
+    values["action_traces"][0]["requested_action"] = action
+    values["action_traces"][0]["effective_action"] = action
+    event.update({
+        "requested_action": action,
+        "normalized_action": action,
+        "effective_action": action,
+        "action_type": 0,
+        "opportunity_cost_evidence_available": True,
+        "opportunity_cost_selected_champion_id": 101,
+        "opportunity_cost_selected_shop_slot": 0,
+        "opportunity_cost_forgone_champion_id": 202,
+        "opportunity_cost_forgone_shop_slot": 1,
+        "opportunity_cost_alternatives_considered": 1,
+        "opportunity_cost_selected_value": 1.0,
+        "opportunity_cost_forgone_value": 1.0 / 3.0,
+        "opportunity_cost_margin": 2.0 / 3.0,
+        "opportunity_cost_reward": reward + 0.001,
+    })
+    with pytest.raises(RuntimeError, match="Opportunity-cost evidence inválida"):
+        _build(ledger, values)
 
 
 def test_reward_audit_records_board_quality_reward_applied_to_ppo():

@@ -7,20 +7,32 @@ import json
 import numpy as np
 from collections.abc import Mapping, Sequence
 
-REWARD_CONTRACT_ID = "tft.ppo.outcome-reward.v4"
-REWARD_CONTRACT_VERSION = 4
+REWARD_CONTRACT_ID = "tft.ppo.outcome-reward.v5"
+REWARD_CONTRACT_VERSION = 5
 
 _REWARD_CONTRACT_PAYLOAD = {
     "contract_id": REWARD_CONTRACT_ID,
     "version": REWARD_CONTRACT_VERSION,
     "action_reward": {
-        "mode": "native_board_quality_plus_contextual_economy_plus_strategic_coherence",
+        "mode": "native_board_quality_plus_contextual_economy_plus_strategic_coherence_plus_opportunity_cost",
         "owner": "RewardManager",
         "components": {
             "board_quality": {
                 "source": "native_board_evaluation_without_strategy_context",
                 "formula": "0.10*tanh((score_after-score_before)*stage_factor)/(1+action_cost/20)",
                 "bounds": [-0.10, 0.10],
+            },
+            "opportunity_cost": {
+                "contract_id": "tft.ppo.opportunity-cost-native",
+                "contract_version": 1,
+                "source": "same_snapshot_legal_shop_offers_and_physical_copy_progress",
+                "formula": "0.01*tanh(2*(selected_copy_progress-best_forgone_copy_progress))",
+                "candidate_scope": "successful BUY only; selected legal shop offer versus best other legal BUY offer",
+                "copy_progress": "1/3 for first copy; 1/(3-owned_1star_copies) for 1-star progression; 1/(3*(3-owned_1star_copies)) when progressing toward another 2-star",
+                "bounds": [-0.01, 0.01],
+                "neutral_when": ["no competing legal BUY", "no measurable copy progression", "failed purchase", "invalid native evidence"],
+                "no_double_counting": ["direct gold/interest belongs to economy", "realized board quality belongs to board reward", "reroll shop opportunity remains owned by economy"],
+                "evaluator_independent": True,
             },
             "strategic_coherence": {
                 "contract_id": "tft.ppo.strategic-coherence",
@@ -53,7 +65,7 @@ _REWARD_CONTRACT_PAYLOAD = {
                 "evaluator_independent": True,
             },
         },
-        "bounds": [-0.15, 0.15],
+        "bounds": [-0.17, 0.17],
         "credit": "same_action_transition",
     },
     "combat_reward": {
@@ -224,6 +236,58 @@ def validate_native_action_event_contexts(contexts, *, expected_lobbies: int) ->
             )
             if event["execution_status"] != expected_status:
                 raise ValueError(f"Native ActionOutcomeEvent {lobby_index}/{player_id} has inconsistent execution status.")
+
+            opportunity_fields = (
+                "opportunity_cost_selected_value", "opportunity_cost_forgone_value",
+                "opportunity_cost_margin", "opportunity_cost_reward",
+            )
+            opportunity_values = [event.get(key) for key in opportunity_fields]
+            opportunity_contract_valid = (
+                event.get("opportunity_cost_contract_id") == "tft.ppo.opportunity-cost-native"
+                and event.get("opportunity_cost_contract_version") == 1
+                and isinstance(event.get("opportunity_cost_evidence_available"), bool)
+                and all(
+                    isinstance(value, (int, float)) and not isinstance(value, bool)
+                    and np.isfinite(float(value))
+                    for value in opportunity_values
+                )
+            )
+            if not opportunity_contract_valid:
+                raise ValueError(f"Native opportunity-cost contract {lobby_index}/{player_id} is invalid.")
+            selected_value, forgone_value, margin, opportunity_reward = map(float, opportunity_values)
+            if not event["opportunity_cost_evidence_available"]:
+                if (
+                    event.get("opportunity_cost_selected_champion_id") != -1
+                    or event.get("opportunity_cost_selected_shop_slot") != -1
+                    or event.get("opportunity_cost_forgone_champion_id") != -1
+                    or event.get("opportunity_cost_forgone_shop_slot") != -1
+                    or event.get("opportunity_cost_alternatives_considered") != 0
+                    or any(abs(value) > 1e-9 for value in opportunity_values)
+                ):
+                    raise ValueError(f"Unavailable opportunity-cost evidence {lobby_index}/{player_id} is not neutral.")
+            else:
+                selected_slot = event.get("opportunity_cost_selected_shop_slot")
+                forgone_slot = event.get("opportunity_cost_forgone_shop_slot")
+                alternatives = event.get("opportunity_cost_alternatives_considered")
+                expected_margin = selected_value - forgone_value
+                expected_reward = 0.01 * float(np.tanh(2.0 * expected_margin))
+                if (
+                    event.get("action_type") != 0 or not event["handler_applied"]
+                    or event.get("opportunity_cost_selected_champion_id", -1) < 0
+                    or event.get("opportunity_cost_forgone_champion_id", -1) < 0
+                    or isinstance(selected_slot, bool) or not isinstance(selected_slot, int)
+                    or not 0 <= selected_slot < 5
+                    or isinstance(forgone_slot, bool) or not isinstance(forgone_slot, int)
+                    or not 0 <= forgone_slot < 5 or selected_slot == forgone_slot
+                    or isinstance(alternatives, bool) or not isinstance(alternatives, int)
+                    or alternatives < 1
+                    or not 0.0 <= selected_value <= 1.0
+                    or not 0.0 <= forgone_value <= 1.0
+                    or (selected_value <= 0.0 and forgone_value <= 0.0)
+                    or abs(margin - expected_margin) > 1e-6
+                    or abs(opportunity_reward - expected_reward) > 1e-6
+                ):
+                    raise ValueError(f"Native opportunity-cost evidence {lobby_index}/{player_id} is inconsistent.")
             action_ids.add(event["event_id"])
 
         temporal_ids = set()

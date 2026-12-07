@@ -303,6 +303,16 @@ struct TFTEngine::Impl {
         std::uint32_t economic_stage{0};
         std::vector<std::string> affected_unit_uuids;
         std::string status_reason;
+        bool opportunity_cost_evidence_available{false};
+        std::int32_t opportunity_selected_champion_id{-1};
+        std::int32_t opportunity_selected_shop_slot{-1};
+        std::int32_t opportunity_forgone_champion_id{-1};
+        std::int32_t opportunity_forgone_shop_slot{-1};
+        std::int32_t opportunity_alternatives_considered{0};
+        double opportunity_selected_value{0.0};
+        double opportunity_forgone_value{0.0};
+        double opportunity_margin{0.0};
+        double opportunity_cost_reward{0.0};
     };
 
     struct PlayerEnv {
@@ -4139,51 +4149,11 @@ struct TFTEngine::Impl {
                     contextual_actions.stale ? "unavailable" : "completed",
                     contextual_actions.stale ? contextual_actions.stale_reason :
                         "independent contextual evaluator completed in Shadow mode", active);
+                // The ContextualActionEvaluator remains diagnostic-only.
+                // Its opportunity estimates are intentionally not projected as
+                // native reward evidence; the PPO component is built at the
+                // action boundary from legal shop offers and physical copy state.
                 strategic_opportunity_costs[i].clear();
-                if (!contextual_actions.stale) {
-                    for (const auto& candidate : contextual_actions.candidates) {
-                        if (!candidate.opportunity_cost_available ||
-                            candidate.champion_id < 0 ||
-                            !std::isfinite(candidate.opportunity_cost) ||
-                            candidate.opportunity_cost < 0.0 ||
-                            !std::isfinite(candidate.opportunity_cost_uncertainty) ||
-                            candidate.opportunity_cost_uncertainty < 0.0 ||
-                            candidate.opportunity_cost_uncertainty >= 1.0 ||
-                            candidate.opportunity_cost_horizon_rounds == 0 ||
-                            candidate.opportunity_cost_source !=
-                                "same_snapshot_competing_alternative.v1" ||
-                            candidate.opportunity_cost_forgone_candidate_id.empty()) {
-                            continue;
-                        }
-                        const auto existing = std::find_if(
-                            strategic_opportunity_costs[i].begin(),
-                            strategic_opportunity_costs[i].end(),
-                            [&](const auto& row) {
-                                return row.champion_internal_id == candidate.champion_id;
-                            });
-                        if (existing == strategic_opportunity_costs[i].end()) {
-                            strategic_opportunity_costs[i].push_back({
-                                candidate.champion_id, candidate.opportunity_cost,
-                                candidate.opportunity_cost_uncertainty,
-                                candidate.opportunity_cost_horizon_rounds,
-                                candidate.opportunity_cost_source,
-                                candidate.opportunity_cost_forgone_candidate_id,
-                                candidate.opportunity_cost_value_basis
-                            });
-                        } else if (candidate.opportunity_cost *
-                                       (1.0 - candidate.opportunity_cost_uncertainty) >
-                                   existing->value * (1.0 - existing->uncertainty)) {
-                            *existing = {
-                                candidate.champion_id, candidate.opportunity_cost,
-                                candidate.opportunity_cost_uncertainty,
-                                candidate.opportunity_cost_horizon_rounds,
-                                candidate.opportunity_cost_source,
-                                candidate.opportunity_cost_forgone_candidate_id,
-                                candidate.opportunity_cost_value_basis
-                            };
-                        }
-                    }
-                }
 
                 if (composition_diagnostics_enabled) {
                 // Resolve the independent recommendation against the exact current
@@ -6216,6 +6186,59 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             return transition;
         }
 
+        // Compare only legal BUY candidates from this exact pre-action shop.
+        // The candidate value is derived from physical owned copies and the
+        // native 3-copy upgrade recipe; no Evaluator/planner score is read.
+        bool opportunity_selected_candidate_available = false;
+        std::int32_t opportunity_selected_champion_id = -1;
+        std::int32_t opportunity_selected_shop_slot = -1;
+        std::int32_t opportunity_forgone_champion_id = -1;
+        std::int32_t opportunity_forgone_shop_slot = -1;
+        std::int32_t opportunity_alternatives_considered = 0;
+        double opportunity_selected_value = 0.0;
+        double opportunity_forgone_value = 0.0;
+        if (type == 0 && action_masks.type_mask[0] == 1) {
+            const auto marginal_copy_value = [&](std::int32_t champion_id) {
+                std::array<std::int32_t, 4> owned_by_star{};
+                const auto count_owned = [&](const auto& unit) {
+                    if (!unit || unit->champion_internal_id != champion_id) return;
+                    const auto star = static_cast<std::size_t>(
+                        std::clamp(static_cast<std::int32_t>(unit->star), 1, 3));
+                    ++owned_by_star[star];
+                };
+                for (const auto& unit : board) count_owned(unit);
+                for (const auto& unit : bench) count_owned(unit);
+                std::int32_t highest_star = 0;
+                for (std::int32_t star = 3; star >= 1; --star) {
+                    if (owned_by_star[static_cast<std::size_t>(star)] > 0) {
+                        highest_star = star;
+                        break;
+                    }
+                }
+                return strategy::marginal_one_star_copy_opportunity_value(
+                    owned_by_star, highest_star);
+            };
+            for (std::size_t slot = 0; slot < kShopSlots; ++slot) {
+                if (action_masks.shop_mask[slot] != 1) continue;
+                const auto* offer = shop.get_unit(static_cast<std::int32_t>(slot));
+                if (offer == nullptr || offer->star != 1) continue;
+                const auto value = marginal_copy_value(offer->champion_internal_id);
+                if (static_cast<std::int32_t>(slot) == shop_slot) {
+                    opportunity_selected_candidate_available = true;
+                    opportunity_selected_champion_id = offer->champion_internal_id;
+                    opportunity_selected_shop_slot = static_cast<std::int32_t>(slot);
+                    opportunity_selected_value = value;
+                } else {
+                    ++opportunity_alternatives_considered;
+                    if (opportunity_forgone_shop_slot < 0 || value > opportunity_forgone_value) {
+                        opportunity_forgone_champion_id = offer->champion_internal_id;
+                        opportunity_forgone_shop_slot = static_cast<std::int32_t>(slot);
+                        opportunity_forgone_value = value;
+                    }
+                }
+            }
+        }
+
         const double board_quality_before = lobby.board_quality_score(player_id);
         const std::uint32_t board_quality_stage = lobby.stage;
         const double economic_xp_progress_before =
@@ -6721,9 +6744,20 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             economic_capacity_pressure, economic_health_pressure,
             static_cast<std::int32_t>(lobby.stage),
             economic_reward_evidence_available);
-        // The action carrier is the sum of independently evidenced board and
-        // economy components. No recommendation/Evaluator output is consulted.
-        action_reward = board_quality_shadow + economic_reward.total;
+        const auto opportunity_cost = RewardManager::calculate_native_opportunity_cost_reward(
+            static_cast<std::int32_t>(type),
+            opportunity_selected_value,
+            opportunity_forgone_value,
+            opportunity_alternatives_considered,
+            opportunity_selected_candidate_available,
+            opportunity_selected_candidate_available &&
+                opportunity_alternatives_considered > 0 &&
+                (opportunity_selected_value > 0.0 || opportunity_forgone_value > 0.0),
+            success);
+        // The action carrier is decomposed into independently evidenced board,
+        // economy and residual copy-opportunity components. Direct gold/interest
+        // and realized board quality are not counted a second time.
+        action_reward = board_quality_shadow + economic_reward.total + opportunity_cost.total;
         std::string status_reason = "applied";
         if (!success) {
             if (board_capacity_violation) status_reason = "board_capacity_limit";
@@ -6781,7 +6815,17 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             economic_health_pressure,
             lobby.stage,
             std::move(affected_unit_uuids),
-            std::move(status_reason)
+            std::move(status_reason),
+            opportunity_cost.evidence_accepted,
+            opportunity_cost.evidence_accepted ? opportunity_selected_champion_id : -1,
+            opportunity_cost.evidence_accepted ? opportunity_selected_shop_slot : -1,
+            opportunity_cost.evidence_accepted ? opportunity_forgone_champion_id : -1,
+            opportunity_cost.evidence_accepted ? opportunity_forgone_shop_slot : -1,
+            opportunity_cost.evidence_accepted ? opportunity_alternatives_considered : 0,
+            opportunity_cost.selected_value,
+            opportunity_cost.best_forgone_value,
+            opportunity_cost.margin,
+            opportunity_cost.total
         };
 }
 
@@ -7370,6 +7414,18 @@ StepResult TFTEngine::step(
         outcome.strategic_coherence_unproductive_pivot = strategic_coherence.unproductive_pivot;
         outcome.strategic_coherence_nonviable_persistence = strategic_coherence.nonviable_persistence;
         outcome.strategic_coherence_reward = strategic_coherence.total;
+        outcome.opportunity_cost_contract_id = "tft.ppo.opportunity-cost-native";
+        outcome.opportunity_cost_contract_version = 1;
+        outcome.opportunity_cost_evidence_available = transition.opportunity_cost_evidence_available;
+        outcome.opportunity_cost_selected_champion_id = transition.opportunity_selected_champion_id;
+        outcome.opportunity_cost_selected_shop_slot = transition.opportunity_selected_shop_slot;
+        outcome.opportunity_cost_forgone_champion_id = transition.opportunity_forgone_champion_id;
+        outcome.opportunity_cost_forgone_shop_slot = transition.opportunity_forgone_shop_slot;
+        outcome.opportunity_cost_alternatives_considered = transition.opportunity_alternatives_considered;
+        outcome.opportunity_cost_selected_value = transition.opportunity_selected_value;
+        outcome.opportunity_cost_forgone_value = transition.opportunity_forgone_value;
+        outcome.opportunity_cost_margin = transition.opportunity_margin;
+        outcome.opportunity_cost_reward = transition.opportunity_cost_reward;
         trace.handler_applied = transition.action_succeeded;
         trace.status_reason = !transition.acted
             ? (transition.status_reason.empty() ? "not_processed" : transition.status_reason)

@@ -911,6 +911,18 @@ struct ActionOutcomeEvent {
     double strategic_coherence_unproductive_pivot{0.0};
     double strategic_coherence_nonviable_persistence{0.0};
     double strategic_coherence_reward{0.0};
+    std::string opportunity_cost_contract_id{"tft.ppo.opportunity-cost-native"};
+    std::uint32_t opportunity_cost_contract_version{1};
+    bool opportunity_cost_evidence_available{false};
+    std::int32_t opportunity_cost_selected_champion_id{-1};
+    std::int32_t opportunity_cost_selected_shop_slot{-1};
+    std::int32_t opportunity_cost_forgone_champion_id{-1};
+    std::int32_t opportunity_cost_forgone_shop_slot{-1};
+    std::int32_t opportunity_cost_alternatives_considered{0};
+    double opportunity_cost_selected_value{0.0};
+    double opportunity_cost_forgone_value{0.0};
+    double opportunity_cost_margin{0.0};
+    double opportunity_cost_reward{0.0};
 };
 
 struct StepResult {

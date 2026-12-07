@@ -16,8 +16,10 @@ def _write_dataset(root: Path, *, diverse: bool) -> None:
     split_reports = {"train": [], "validation": [], "test": []}
     episode_id = 1
     for split in split_reports:
-        for index in range(2):
-            source_round = 3 + index if diverse else 3
+        for index in range(6):
+            # Both fixtures must satisfy the stratified-round contract; the
+            # negative fixture varies only non-temporal state dimensions.
+            source_round = 3 + index
             fingerprint = f"source-{episode_id}"
             assignment = {
                 "split": split,
@@ -82,7 +84,14 @@ def _write_dataset(root: Path, *, diverse: bool) -> None:
 
     manifest = {
         "contract_id": "tft.counterfactual-experiment-dataset.v2",
-        "contract_version": 2,
+        "contract_version": 3,
+        "sampling_design": {
+            "kind": "stratified_target_round",
+            "target_round_min": 3,
+            "target_round_max": 8,
+            "episodes_per_split_minimum": 6,
+            "policy_scope": "seeded_native_legal_behavior_not_ppo",
+        },
         "source_revision": "test-revision",
         "champion_catalog_fingerprint": "champions",
         "item_catalog_fingerprint": "items",
@@ -118,7 +127,7 @@ def test_dataset_analyzer_accepts_diverse_native_source_states(tmp_path: Path) -
 
     assert result.returncode == 0, result.stderr
     summary = json.loads((tmp_path / "valuation_summary.json").read_text(encoding="utf-8"))
-    assert summary["state_coverage"]["train"]["unique_non_temporal_state_profiles"] == 2
+    assert summary["state_coverage"]["train"]["unique_non_temporal_state_profiles"] == 6
     assert summary["continuation_policy"] == "fixed_pass_forced_anvil"
     assert summary["dataset_manifest"]["policy_scope"] == (
         "seeded legal exploratory behavior; not PPO inference"

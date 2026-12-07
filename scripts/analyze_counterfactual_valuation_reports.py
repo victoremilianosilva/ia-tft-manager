@@ -32,10 +32,16 @@ def main() -> int:
     root = args.input_dir
     manifest = load_json(root / "manifest.json")
     if (manifest.get("contract_id") != "tft.counterfactual-experiment-dataset.v2" or
-            manifest.get("contract_version") != 2):
+            manifest.get("contract_version") != 3):
         raise ValueError("Unsupported experiment dataset manifest.")
     if manifest.get("observed_policy") != "seeded_native_legal_behavior_v1":
         raise ValueError("Dataset must declare its exact observed behavior policy.")
+    sampling = manifest.get("sampling_design")
+    if (not isinstance(sampling, dict) or sampling.get("kind") != "stratified_target_round"
+            or sampling.get("target_round_min") != 3 or sampling.get("target_round_max") != 8
+            or sampling.get("episodes_per_split_minimum") != 6
+            or sampling.get("policy_scope") != "seeded_native_legal_behavior_not_ppo"):
+        raise ValueError("Dataset sampling design is missing or unsupported.")
     assignments = manifest.get("episode_assignments")
     if not isinstance(assignments, list) or not assignments:
         raise ValueError("Experiment manifest has no episode assignments.")
@@ -62,7 +68,7 @@ def main() -> int:
     state_coverage = {}
     for split in ("train", "validation", "test"):
         reports = load_json(root / f"{split}.json")
-        if not isinstance(reports, list) or not reports:
+        if not isinstance(reports, list) or len(reports) < 6:
             raise ValueError(f"Split {split} has no replay reports.")
 
         profiles = set()
@@ -121,6 +127,8 @@ def main() -> int:
             board_counts.append(board_count)
             bench_counts.append(bench_count)
 
+        if not set(range(3, 9)).issubset(rounds):
+            raise ValueError(f"Split {split} does not cover every stratified target round 3-8.")
         if len(profiles) < 2:
             raise ValueError(
                 f"Split {split} contains fewer than two distinct non-temporal source-state profiles; "
@@ -156,6 +164,7 @@ def main() -> int:
         "episode_assignments": len(assignments),
         "unique_seeds": len(seeds),
         "policy_scope": "seeded legal exploratory behavior; not PPO inference",
+        "sampling_design": sampling,
     }
     # This dataset is evidence collection only. Neither the analyzer nor this
     # manifest can approve coefficients or activate the PPO reward.

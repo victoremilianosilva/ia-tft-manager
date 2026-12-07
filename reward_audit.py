@@ -7,10 +7,12 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 
 
-REWARD_AUDIT_CONTRACT_ID = "tft.ppo.reward-audit.v4"
-REWARD_AUDIT_CONTRACT_VERSION = 4
+REWARD_AUDIT_CONTRACT_ID = "tft.ppo.reward-audit.v5"
+REWARD_AUDIT_CONTRACT_VERSION = 5
 BOARD_QUALITY_SHADOW_CONTRACT_ID = "tft.ppo.board-quality-shadow"
 BOARD_QUALITY_SHADOW_CONTRACT_VERSION = 1
+OPPORTUNITY_COST_CONTRACT_ID = "tft.ppo.opportunity-cost-native"
+OPPORTUNITY_COST_CONTRACT_VERSION = 1
 
 
 def _board_quality_shadow_reward(
@@ -20,6 +22,55 @@ def _board_quality_shadow_reward(
     stage_factor = min(1.20, max(0.90, 0.90 + 0.04 * (stage - 1)))
     cost_factor = 1.0 / (1.0 + action_cost / 20.0)
     return min(0.10, max(-0.10, 0.10 * math.tanh(delta * stage_factor) * cost_factor))
+
+def _native_opportunity_cost_components(
+    *, action_type: int, evidence_available: bool, handler_applied: bool,
+    selected_champion_id: int, selected_shop_slot: int,
+    forgone_champion_id: int, forgone_shop_slot: int,
+    alternatives_considered: int, selected_value: float,
+    forgone_value: float, margin: float, reward: float,
+) -> dict[str, float]:
+    if not isinstance(evidence_available, bool) or not isinstance(handler_applied, bool):
+        raise ValueError("Opportunity-cost evidence flags must be booleans.")
+    numeric = (selected_value, forgone_value, margin, reward)
+    if not all(math.isfinite(float(value)) for value in numeric):
+        raise ValueError("Opportunity-cost values must be finite.")
+    if (
+        selected_value < 0.0 or selected_value > 1.0
+        or forgone_value < 0.0 or forgone_value > 1.0
+        or alternatives_considered < 0
+    ):
+        raise ValueError("Opportunity-cost values/count are outside contract bounds.")
+    if not evidence_available:
+        if (
+            selected_champion_id != -1 or selected_shop_slot != -1
+            or forgone_champion_id != -1 or forgone_shop_slot != -1
+            or alternatives_considered != 0
+            or any(abs(float(value)) > 1e-9 for value in numeric)
+        ):
+            raise ValueError("Unavailable opportunity-cost evidence must be completely neutral.")
+        return {"selected_value": 0.0, "forgone_value": 0.0, "margin": 0.0, "total": 0.0}
+    if (
+        action_type != 0 or not handler_applied or alternatives_considered < 1
+        or selected_champion_id < 0 or not 0 <= selected_shop_slot < 5
+        or forgone_champion_id < 0 or not 0 <= forgone_shop_slot < 5
+        or selected_shop_slot == forgone_shop_slot
+        or (selected_value <= 0.0 and forgone_value <= 0.0)
+    ):
+        raise ValueError("Opportunity-cost evidence lacks a comparable legal BUY alternative.")
+    expected_margin = selected_value - forgone_value
+    expected_reward = 0.01 * math.tanh(2.0 * expected_margin)
+    if abs(float(margin) - expected_margin) > 1e-6:
+        raise ValueError("Opportunity-cost margin diverges from selected/forgone values.")
+    if abs(float(reward) - expected_reward) > 1e-6:
+        raise ValueError("Opportunity-cost reward diverges from the versioned formula.")
+    return {
+        "selected_value": float(selected_value),
+        "forgone_value": float(forgone_value),
+        "margin": expected_margin,
+        "total": expected_reward,
+    }
+
 
 def _strategic_coherence_components(traits_before, traits_after, evidence_available, board_changed, unproductive_pivot_confirmed, persistent_nonviable_confirmed):
     if not all(isinstance(value, bool) for value in (evidence_available, board_changed, unproductive_pivot_confirmed, persistent_nonviable_confirmed)):
@@ -472,6 +523,58 @@ class RewardAuditLedger:
                 **strategic_context,
                 "components": strategic_components, "causal_action_event_id": action_event["event_id"],
             }
+            opportunity_contract = action_event.get("opportunity_cost_contract_id", "")
+            opportunity_reward_record = None
+            opportunity_reward_value = 0.0
+            if opportunity_contract:
+                if (
+                    opportunity_contract != OPPORTUNITY_COST_CONTRACT_ID
+                    or int(action_event.get("opportunity_cost_contract_version", 0))
+                    != OPPORTUNITY_COST_CONTRACT_VERSION
+                ):
+                    raise RuntimeError(
+                        f"Opportunity-cost contract inválido para player_id={player_id}."
+                    )
+                try:
+                    opportunity_components = _native_opportunity_cost_components(
+                        action_type=int(action_event.get("action_type", -1)),
+                        evidence_available=action_event.get("opportunity_cost_evidence_available"),
+                        handler_applied=action_event.get("handler_applied"),
+                        selected_champion_id=int(action_event.get("opportunity_cost_selected_champion_id", -1)),
+                        selected_shop_slot=int(action_event.get("opportunity_cost_selected_shop_slot", -1)),
+                        forgone_champion_id=int(action_event.get("opportunity_cost_forgone_champion_id", -1)),
+                        forgone_shop_slot=int(action_event.get("opportunity_cost_forgone_shop_slot", -1)),
+                        alternatives_considered=int(action_event.get("opportunity_cost_alternatives_considered", -1)),
+                        selected_value=float(action_event.get("opportunity_cost_selected_value", float("nan"))),
+                        forgone_value=float(action_event.get("opportunity_cost_forgone_value", float("nan"))),
+                        margin=float(action_event.get("opportunity_cost_margin", float("nan"))),
+                        reward=float(action_event.get("opportunity_cost_reward", float("nan"))),
+                    )
+                except (TypeError, ValueError, OverflowError) as exc:
+                    raise RuntimeError(
+                        f"Opportunity-cost evidence inválida para player_id={player_id}."
+                    ) from exc
+                opportunity_reward_value = opportunity_components["total"]
+                opportunity_reward_record = {
+                    "contract_id": opportunity_contract,
+                    "contract_version": OPPORTUNITY_COST_CONTRACT_VERSION,
+                    "source": "same_snapshot_legal_shop_offers_and_physical_copy_progress",
+                    "evaluator_independent": True,
+                    "ppo_reward_applied": True,
+                    "evidence_available": action_event["opportunity_cost_evidence_available"],
+                    **opportunity_components,
+                    "selected_champion_id": int(action_event.get("opportunity_cost_selected_champion_id", -1)),
+                    "selected_shop_slot": int(action_event.get("opportunity_cost_selected_shop_slot", -1)),
+                    "forgone_champion_id": int(action_event.get("opportunity_cost_forgone_champion_id", -1)),
+                    "forgone_shop_slot": int(action_event.get("opportunity_cost_forgone_shop_slot", -1)),
+                    "alternatives_considered": int(action_event.get("opportunity_cost_alternatives_considered", 0)),
+                    "causal_action_event_id": action_event["event_id"],
+                }
+            elif abs(float(action_event.get("opportunity_cost_reward", 0.0))) > self._tolerance:
+                raise RuntimeError(
+                    f"Opportunity-cost reward sem contrato para player_id={player_id}."
+                )
+
             economic_contract = action_event.get("economic_reward_contract_id", "")
             if economic_contract:
                 if (
@@ -551,11 +654,15 @@ class RewardAuditLedger:
                 and abs(board_quality_value) <= self._tolerance
                 and abs(economic_reward_value) <= self._tolerance
                 and abs(strategic_reward_value) <= self._tolerance
+                and abs(opportunity_reward_value) <= self._tolerance
             ):
                 raise RuntimeError(
                     f"Action reward sem componente nativo validado para player_id={player_id}."
                 )
-            expected_action_reward = board_quality_value + economic_reward_value + strategic_reward_value
+            expected_action_reward = (
+                board_quality_value + economic_reward_value
+                + strategic_reward_value + opportunity_reward_value
+            )
             if abs(float(action[player_id]) - expected_action_reward) > self._tolerance:
                 raise RuntimeError(
                     f"Action PPO reward diverge da soma dos componentes nativos para player_id={player_id}."
@@ -626,10 +733,12 @@ class RewardAuditLedger:
                 "board_quality_shadow": board_quality_shadow,
                 "economic_contextual_reward": economic_reward_record,
                 "strategic_coherence_reward": strategic_reward_record,
+                "opportunity_cost_reward": opportunity_reward_record,
                 "components": {
                     "action": float(action[player_id]),
                     "combat": combat_value,
                     "placement": placement_value,
+                    "opportunity_cost": opportunity_reward_value,
                     "total": float(total[player_id]),
                 },
             })
