@@ -373,7 +373,7 @@ private:
     }
 
     std::filesystem::path output_;
-    std::mutex mutex_;
+    mutable std::mutex mutex_;
     std::map<std::int32_t, std::uint64_t> sequences_;
     std::map<std::int32_t, std::string> last_fingerprints_;
 };
