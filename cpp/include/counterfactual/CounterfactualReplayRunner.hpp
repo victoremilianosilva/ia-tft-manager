@@ -200,9 +200,10 @@ struct CounterfactualReplayReport final {
 };
 
 // Offline-only, sequential counterfactual execution. Every branch restores the
-// same owning checkpoint before applying its first action. Continuation is a
-// fixed all-PASS policy, so no Evaluator/PPO recommendation or branch-specific
-// policy decision contaminates the comparison.
+// same owning checkpoint before applying its first action. Continuation uses
+// PASS for every player except a native forced-anvil choice that makes PASS
+// illegal; no Evaluator/PPO recommendation or branch-specific policy decision
+// contaminates the comparison.
 class CounterfactualReplayRunner final {
 public:
     [[nodiscard]] CounterfactualReplayReport run(
@@ -346,7 +347,7 @@ public:
                    final_state.player_decision_sequences[player_index] -
                        report.source_player_decision_sequence < horizon_decisions &&
                    steps < max_steps) {
-                transition = engine.step(pass_actions(), false, false, true);
+                transition = engine.step(pass_actions(engine), false, false, true);
                 append_events(branch, transition);
                 final_state = engine.get_audit_snapshot();
                 ++steps;
@@ -425,11 +426,35 @@ public:
     }
 
 private:
-    static std::array<PlayerAction, kPlayersPerLobby> pass_actions() {
+    static std::array<PlayerAction, kPlayersPerLobby> pass_actions(TFTEngine& engine) {
         std::array<PlayerAction, kPlayersPerLobby> actions{};
-        for (auto& action : actions) {
-            action.values = {
+        const auto masks = engine.get_action_masks();
+        for (std::size_t player = 0; player < actions.size(); ++player) {
+            actions[player].values = {
                 static_cast<std::int32_t>(decision::ActionType::PASS), 0, 0, 0, 0, 0
+            };
+            const auto& mask = masks[player];
+            if (mask.type_mask[static_cast<std::size_t>(decision::ActionType::PASS)] == 1) {
+                continue;
+            }
+
+            const auto enabled_types = std::count(mask.type_mask.begin(), mask.type_mask.end(), 1);
+            const auto anvil_type = static_cast<std::size_t>(decision::ActionType::ITEM_SELECT);
+            if (anvil_type >= mask.type_mask.size() || mask.type_mask[anvil_type] != 1 ||
+                enabled_types != 1 || mask.item_target_mask[0] != 1) {
+                throw std::runtime_error(
+                    "Fixed continuation cannot PASS and no exclusive native forced-anvil action applies.");
+            }
+            const auto option = std::find(mask.item_inventory_mask.begin(),
+                mask.item_inventory_mask.end(), 1);
+            if (option == mask.item_inventory_mask.end()) {
+                throw std::runtime_error("Forced anvil continuation has no legal inventory option.");
+            }
+            const auto index = static_cast<std::int32_t>(
+                std::distance(mask.item_inventory_mask.begin(), option));
+            actions[player].values = {
+                static_cast<std::int32_t>(decision::ActionType::ITEM_SELECT),
+                index, 0, 0, 0, 0
             };
         }
         return actions;
