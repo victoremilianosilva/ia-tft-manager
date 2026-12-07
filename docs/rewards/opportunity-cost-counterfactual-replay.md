@@ -232,3 +232,9 @@ These snapshots are component-level in-memory contracts, not yet a serialized co
 Still not covered: the full `PlayerEnv` transition state (economy, board/bench, anti-loop, move preflight, masks/generations, reward potentials and pending evidence), matchmaking RNG and previous matchups, player/lobby sequences and temporal history, item engine and PvE component pool, strategic runtimes/executors/commitments, combat-related mutable evidence, and atomic whole-lobby restore. Immutable catalog/config fingerprints also need to be checked by the future envelope before any owner is mutated.
 
 No component snapshot is captured by PPO training. A1 remains open until the full inventory is covered and one lobby-level capture/restore can prove cross-owner invariants.
+
+### Additional A1 owner — anti-loop history
+
+`AntiLoopEngine::Snapshot` now owns its version, configuration and complete history: position signatures, move/blocked-move records, state visits, last state/move, metrics and round window. Validation checks configured bounds and verifies the state-visit index. Restore rebuilds that index from the authoritative ordered visit records instead of trusting a serialized cache. Regression coverage verifies restoration of history and metrics and rejects unsupported versions.
+
+This closes the anti-loop component contract only; the enclosing PlayerEnv still needs to coordinate it with board/bench identities, move preflight, masks and action sequences.
