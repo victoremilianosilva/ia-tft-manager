@@ -62,6 +62,8 @@ int main() {
         tft::strategy::NativeOpportunityEnumerator{}.enumerate(context);
     assert(alternatives.size() == 6);
     bool found_buy = false;
+    bool found_reroll = false;
+    bool found_xp = false;
     bool found_sell = false;
     bool found_bench_move = false;
     bool found_board_move = false;
@@ -80,6 +82,15 @@ int main() {
         if (type == static_cast<int>(tft::decision::ActionType::BUY)) {
             found_buy = alternative.action.values[1] == 2;
             assert(alternative.direct_gold_cost == 3);
+            assert(alternative.lost_interest_cost == 1);
+        } else if (type == static_cast<int>(tft::decision::ActionType::REROLL)) {
+            found_reroll = true;
+            assert(alternative.direct_gold_cost == 2);
+            assert(alternative.lost_interest_cost == 0);
+        } else if (type == static_cast<int>(tft::decision::ActionType::BUY_XP)) {
+            found_xp = true;
+            assert(alternative.direct_gold_cost == 4);
+            assert(alternative.lost_interest_cost == 1);
         } else if (type == static_cast<int>(tft::decision::ActionType::SELL)) {
             found_sell = alternative.action.values[2] == 1;
         } else if (type == static_cast<int>(tft::decision::ActionType::MOVE_BENCH)) {
@@ -90,7 +101,8 @@ int main() {
                 alternative.action.values[5] == 3;
         }
     }
-    assert(found_buy && found_sell && found_bench_move && found_board_move);
+    assert(found_buy && found_reroll && found_xp && found_sell &&
+        found_bench_move && found_board_move);
 
     bool rejected_player = false;
     try {
