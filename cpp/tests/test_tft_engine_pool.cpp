@@ -213,6 +213,12 @@ int main(int argc, char** argv) {
                     "BUY_XP branch was not deterministic after checkpoint restore.");
         }
 
+        // The replay loop above leaves the live Engine at the final branch.
+        // Rewind to the exact source decision before deriving native masks and
+        // semantic facts; otherwise the context cannot match source_audit.
+        require(checkpoint_engine.restore_counterfactual_snapshot(*lobby_checkpoint),
+                "Whole-lobby checkpoint failed before native opportunity enumeration.");
+
         // The offline runner executes each branch from the same full-lobby
         // checkpoint, then applies the same all-PASS continuation to the
         // declared player-decision horizon. It emits raw deltas only.
