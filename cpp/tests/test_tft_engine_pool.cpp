@@ -143,6 +143,50 @@ int main(int argc, char** argv) {
                 "Could not restore checkpoint before the BUY_XP branch.");
         const auto xp_branch = step_on_heap(
             checkpoint_engine, xp_actions, false, false, false);
+        const auto same_masks = [](const tft::PlayerActionMasks& lhs,
+                                   const tft::PlayerActionMasks& rhs) {
+            return lhs.type_mask == rhs.type_mask &&
+                lhs.shop_mask == rhs.shop_mask &&
+                lhs.bench_source_mask == rhs.bench_source_mask &&
+                lhs.board_target_mask == rhs.board_target_mask &&
+                lhs.board_source_mask == rhs.board_source_mask &&
+                lhs.board_move_target_masks == rhs.board_move_target_masks &&
+                lhs.bench_move_source_mask == rhs.bench_move_source_mask &&
+                lhs.bench_to_board_target_masks == rhs.bench_to_board_target_masks &&
+                lhs.item_inventory_mask == rhs.item_inventory_mask &&
+                lhs.item_component_first_mask == rhs.item_component_first_mask &&
+                lhs.item_component_pair_masks == rhs.item_component_pair_masks &&
+                lhs.item_target_mask == rhs.item_target_mask;
+        };
+        const auto same_transition = [&](const tft::StepResult& lhs,
+                                         const tft::StepResult& rhs) {
+            if (lhs.observations != rhs.observations || lhs.rewards != rhs.rewards ||
+                lhs.action_rewards != rhs.action_rewards ||
+                lhs.combat_rewards != rhs.combat_rewards ||
+                lhs.placement_rewards != rhs.placement_rewards ||
+                lhs.decision_sequence != rhs.decision_sequence ||
+                lhs.player_decision_sequences != rhs.player_decision_sequences ||
+                lhs.temporal_events.size() != rhs.temporal_events.size()) return false;
+            for (std::size_t player = 0; player < tft::kPlayersPerLobby; ++player) {
+                if (!same_masks(lhs.action_masks[player], rhs.action_masks[player]) ||
+                    lhs.action_traces[player].requested_action !=
+                        rhs.action_traces[player].requested_action ||
+                    lhs.action_traces[player].effective_action !=
+                        rhs.action_traces[player].effective_action ||
+                    lhs.action_traces[player].handler_applied !=
+                        rhs.action_traces[player].handler_applied ||
+                    lhs.action_outcome_events[player].normalized_action !=
+                        rhs.action_outcome_events[player].normalized_action ||
+                    lhs.action_outcome_events[player].event_id !=
+                        rhs.action_outcome_events[player].event_id) return false;
+            }
+            for (std::size_t event = 0; event < lhs.temporal_events.size(); ++event) {
+                if (lhs.temporal_events[event].event_id != rhs.temporal_events[event].event_id ||
+                    lhs.temporal_events[event].global_sequence !=
+                        rhs.temporal_events[event].global_sequence) return false;
+            }
+            return true;
+        };
         require(reroll_branch->observations != xp_branch->observations,
                 "Distinct legal alternatives should produce distinct branch observations.");
 
@@ -151,20 +195,14 @@ int main(int argc, char** argv) {
                     "Whole-lobby checkpoint failed validation or restore.");
             const auto replay_reroll = step_on_heap(
                 checkpoint_engine, reroll_actions, false, false, false);
-            require(reroll_branch->observations == replay_reroll->observations &&
-                    reroll_branch->rewards == replay_reroll->rewards &&
-                    reroll_branch->action_rewards == replay_reroll->action_rewards &&
-                    reroll_branch->decision_sequence == replay_reroll->decision_sequence,
+            require(same_transition(*reroll_branch, *replay_reroll),
                     "REROLL branch was not deterministic after checkpoint restore.");
 
             require(checkpoint_engine.restore_counterfactual_snapshot(*lobby_checkpoint),
                     "Whole-lobby checkpoint failed before replaying BUY_XP.");
             const auto replay_xp = step_on_heap(
                 checkpoint_engine, xp_actions, false, false, false);
-            require(xp_branch->observations == replay_xp->observations &&
-                    xp_branch->rewards == replay_xp->rewards &&
-                    xp_branch->action_rewards == replay_xp->action_rewards &&
-                    xp_branch->decision_sequence == replay_xp->decision_sequence,
+            require(same_transition(*xp_branch, *replay_xp),
                     "BUY_XP branch was not deterministic after checkpoint restore.");
         }
         require(semantic_only_reset->native_decision_state &&
