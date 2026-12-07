@@ -129,21 +129,23 @@ int main(int argc, char** argv) {
         std::array<tft::PlayerAction, tft::kPlayersPerLobby> checkpoint_actions{};
         const auto branch_step = step_on_heap(
             checkpoint_engine, checkpoint_actions, false, false, false);
-        require(checkpoint_engine.restore_counterfactual_snapshot(*lobby_checkpoint),
-                "Whole-lobby checkpoint failed validation or restore.");
-        const auto replay_step = step_on_heap(
-            checkpoint_engine, checkpoint_actions, false, false, false);
-        require(branch_step->observations == replay_step->observations,
-                "Restored lobby did not reproduce the exact next observation batch.");
-        require(branch_step->rewards == replay_step->rewards &&
-                branch_step->action_rewards == replay_step->action_rewards &&
-                branch_step->combat_rewards == replay_step->combat_rewards &&
-                branch_step->placement_rewards == replay_step->placement_rewards,
-                "Restored lobby did not reproduce the exact reward decomposition.");
-        require(branch_step->temporal_events.size() == replay_step->temporal_events.size() &&
-                branch_step->decision_sequence == replay_step->decision_sequence &&
-                branch_step->player_decision_sequences == replay_step->player_decision_sequences,
-                "Restored lobby did not reproduce temporal/decision sequence identity.");
+        for (int replay = 0; replay < 2; ++replay) {
+            require(checkpoint_engine.restore_counterfactual_snapshot(*lobby_checkpoint),
+                    "Whole-lobby checkpoint failed validation or restore.");
+            const auto replay_step = step_on_heap(
+                checkpoint_engine, checkpoint_actions, false, false, false);
+            require(branch_step->observations == replay_step->observations,
+                    "Restored lobby did not reproduce the exact next observation batch.");
+            require(branch_step->rewards == replay_step->rewards &&
+                    branch_step->action_rewards == replay_step->action_rewards &&
+                    branch_step->combat_rewards == replay_step->combat_rewards &&
+                    branch_step->placement_rewards == replay_step->placement_rewards,
+                    "Restored lobby did not reproduce the exact reward decomposition.");
+            require(branch_step->temporal_events.size() == replay_step->temporal_events.size() &&
+                    branch_step->decision_sequence == replay_step->decision_sequence &&
+                    branch_step->player_decision_sequences == replay_step->player_decision_sequences,
+                    "Restored lobby did not reproduce temporal/decision sequence identity.");
+        }
         require(semantic_only_reset->native_decision_state &&
                 !semantic_only_reset->native_decision_state->audit_snapshot,
                 "PPO reset capture must omit the full audit snapshot when requested.");
