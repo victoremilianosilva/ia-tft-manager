@@ -205,7 +205,7 @@ A1's native state-coverage requirement is implemented.
 - Combat damage/attack/death evidence, combat sequence, round economy resolutions and PvP credits. CombatEngine is stateless; mutable evidence belongs to the lobby.
 - Composition Intelligence runtime/diagnostic state, active composition, transition hysteresis, strategic pivot/discovery/runtime state, commitments, action-executor idempotency ledger, pending combat evidence, opportunity-cost evidence and board contribution evidence.
 
-Derived board/item-fit caches are invalidated after restore rather than treated as authoritative state. Immutable champion catalog content is fingerprinted; item-set identity and sidecar configuration are bound to the same Engine instance. The checkpoint is in-memory and intentionally rejects restore into another Engine instance.
+Derived board/item-fit caches are invalidated after restore rather than treated as authoritative state. The matchmaking, per-player shop and unit-factory RNG streams are stored using the mt19937_64 state codec. Each restore parses into a temporary engine and commits only after the complete stream is valid; the text format is tied to the same standard-library/runtime build and is not advertised as cross-toolchain persistence. Immutable champion catalog content is fingerprinted; item-set identity and sidecar configuration are bound to the same Engine instance. The checkpoint is in-memory and intentionally rejects restore into another Engine instance.
 
 ### Cross-owner validation
 
