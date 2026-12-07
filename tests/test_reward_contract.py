@@ -257,6 +257,37 @@ def test_native_action_event_audit_rejects_missing_temporal_outcome():
         validate_native_action_event_contexts([context], expected_lobbies=1)
 
 
+def test_native_action_context_validates_opportunity_formula_and_evidence():
+    import numpy as np
+    from reward_contract import validate_native_action_event_contexts
+
+    context = _native_action_context("engine-a")
+    event = context["action_outcome_events"][0]
+    action = [0, 0, 0, 0, 0, 0]
+    context["action_traces"][0]["requested_action"] = action
+    context["action_traces"][0]["effective_action"] = action
+    event["requested_action"] = action
+    event["normalized_action"] = action
+    event["effective_action"] = action
+    event["action_type"] = 0
+    event["opportunity_cost_evidence_available"] = True
+    event["opportunity_cost_selected_champion_id"] = 101
+    event["opportunity_cost_selected_shop_slot"] = 0
+    event["opportunity_cost_forgone_champion_id"] = 202
+    event["opportunity_cost_forgone_shop_slot"] = 1
+    event["opportunity_cost_alternatives_considered"] = 1
+    event["opportunity_cost_selected_value"] = 1.0
+    event["opportunity_cost_forgone_value"] = 1.0 / 3.0
+    event["opportunity_cost_margin"] = 2.0 / 3.0
+    event["opportunity_cost_reward"] = 0.01 * float(np.tanh(2.0 * (2.0 / 3.0)))
+
+    validate_native_action_event_contexts([context], expected_lobbies=1)
+
+    event["opportunity_cost_reward"] += 0.001
+    with pytest.raises(ValueError, match="opportunity-cost evidence"):
+        validate_native_action_event_contexts([context], expected_lobbies=1)
+
+
 def test_native_event_carrier_validation_and_reward_ledger_never_materialize_mappings():
     import numpy as np
     from reward_contract import (
