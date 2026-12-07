@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <iomanip>
 #include <memory>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -405,7 +406,7 @@ private:
         const auto elapsed = branch.final_player_decision_sequence -
             branch.source_player_decision_sequence;
         branch.decisions_elapsed = static_cast<std::uint32_t>(
-            std::min<std::uint64_t>(elapsed, UINT32_MAX));
+            std::min<std::uint64_t>(elapsed, std::numeric_limits<std::uint32_t>::max()));
         branch.final_audit_projection_fingerprint = fingerprint(final_state, player_id);
         branch.final_metrics = metrics(final_state.players[index]);
         if (last_transition.native_decision_state) {
