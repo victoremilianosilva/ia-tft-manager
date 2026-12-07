@@ -289,6 +289,37 @@ int main(int argc, char** argv) {
         require(semantic_only_reset->native_decision_state->semantic_projection.engine_instance_id ==
                     semantic_only_reset->engine_instance_id,
                 "Semantic-only reset must retain exact decision identity.");
+        // Pool conservation is measured in physical champion copies, not
+        // UnitInstance UUID count: three merged 1-star copies become one 2-star
+        // UnitInstance but still consume three entries from UnitPool.
+        tft::TFTEngine upgraded_checkpoint_engine(7654321, json_path, item_catalog_path);
+        (void)reset_on_heap(upgraded_checkpoint_engine, 7654321, false);
+        require(upgraded_checkpoint_engine.set_player_economy_for_testing(0, 100, 8, 0),
+                "Could not prepare gold for upgraded-unit checkpoint fixture.");
+        const auto& upgraded_fixture_champion = catalog.all().front().api_name;
+        for (std::int32_t slot = 0; slot < 3; ++slot) {
+            require(upgraded_checkpoint_engine.set_shop_offer_for_testing(
+                        0, slot, upgraded_fixture_champion),
+                    "Could not seed repeated champion offers for merge fixture.");
+        }
+        for (std::int32_t slot = 0; slot < 3; ++slot) {
+            std::array<tft::PlayerAction, tft::kPlayersPerLobby> buy_actions{};
+            for (auto& action : buy_actions) action.values = {6, 0, 0, 0, 0, 0};
+            buy_actions[0].values = {0, slot, 0, 0, 0, 0};
+            const auto masks = upgraded_checkpoint_engine.get_action_masks();
+            require(masks[0].type_mask[0] == 1 &&
+                    masks[0].shop_mask[static_cast<std::size_t>(slot)] == 1,
+                    "Repeated champion offer must remain legally purchasable.");
+            (void)step_on_heap(upgraded_checkpoint_engine, buy_actions, false, false, false);
+        }
+        (void)audit_snapshot_on_heap(upgraded_checkpoint_engine);
+        const auto upgraded_checkpoint =
+            upgraded_checkpoint_engine.capture_counterfactual_snapshot();
+        require(static_cast<bool>(upgraded_checkpoint),
+                "Upgraded-unit lobby checkpoint capture returned an empty handle.");
+        require(upgraded_checkpoint_engine.restore_counterfactual_snapshot(*upgraded_checkpoint),
+                "Checkpoint with a merged 2-star unit must preserve physical pool-copy accounting.");
+
         std::array<tft::PlayerAction, tft::kPlayersPerLobby> semantic_only_actions{};
         for (auto& action : semantic_only_actions) action.values = {6, 0, 0, 0, 0, 0};
         const auto semantic_only_step = step_on_heap(
