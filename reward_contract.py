@@ -376,11 +376,14 @@ class RewardOutcomeLedger:
         if native_identity and len(contexts) != self._lobby_count:
             raise ValueError("Reward outcome contexts must contain one row per lobby.")
         if native_identity:
-            history_accessor = getattr(contexts, "temporal_history_complete", None)
-            if not callable(history_accessor):
-                raise ValueError("Native temporal history completeness is required for delayed attribution.")
+            # Validate completeness on each indexed row. Some native wrappers
+            # expose the packed carrier through __getitem__ without forwarding
+            # every scalar accessor on the outer batch object.
             for lobby_index in range(self._lobby_count):
-                if not isinstance(history_accessor(lobby_index), bool):
+                context_row = contexts[lobby_index]
+                if not isinstance(context_row, Mapping) or not isinstance(
+                    context_row.get("temporal_history_complete"), bool
+                ):
                     raise ValueError("Native temporal history completeness must be boolean.")
         for lobby_index in range(self._lobby_count):
             if native_identity:
