@@ -65,6 +65,7 @@ from reward_contract import (
     validate_native_action_event_contexts,
     RewardOutcomeLedger,
 )
+from temporal_reward import TemporalAttributionLedger
 from ppo import PPOTrainer, exponential_schedule_value
 from semantic_observation import (
     SEMANTIC_GLOBAL_FEATURES,
@@ -212,6 +213,7 @@ class Trainer:
             * self.PLAYERS_PER_LOBBY
         )
         self.reward_outcome_ledger = RewardOutcomeLedger(self.num_envs)
+        self.temporal_attribution_ledger = TemporalAttributionLedger()
 
         print(
             f"🏟️ Lobbies: {self.num_envs}"
@@ -347,6 +349,7 @@ class Trainer:
                 "critic_mask_input_contract",
                 "semantic_state_contract",
                 "reward_contract",
+                "temporal_attribution_ledger",
                 "training_resume_contract",
                 "checkpoint_contract",
                 "training_run_manifest",
@@ -363,6 +366,16 @@ class Trainer:
             validate_action_mask_checkpoint_contract(checkpoint["action_mask_contract"])
             validate_critic_mask_input_checkpoint_contract(checkpoint["critic_mask_input_contract"])
             validate_reward_checkpoint_contract(checkpoint["reward_contract"])
+            discarded_temporal_sources = self.temporal_attribution_ledger.load_state_dict(
+                checkpoint["temporal_attribution_ledger"],
+                discard_pending_sources=True,
+            )
+            if discarded_temporal_sources:
+                self.writer.add_scalar(
+                    "temporal_attribution/pending_sources_discarded_on_resume",
+                    discarded_temporal_sources,
+                    int(checkpoint["update"]),
+                )
             validate_semantic_state_checkpoint_contract(
                 checkpoint["semantic_state_contract"], self.champion_id_map
             )
@@ -684,6 +697,7 @@ class Trainer:
             "semantic_state_contract": self.semantic_state_contract,
             "native_ppo_input_contract": native_input_contract,
             "reward_contract": reward_contract,
+            "temporal_attribution_ledger": self.temporal_attribution_ledger.state_dict(),
             "training_resume_contract": build_training_resume_contract(
                 self.config.to_dict()
             ),
@@ -1261,6 +1275,20 @@ class Trainer:
                     recurrent_state=recurrent_state_before_action,
                     episode_start=memory_episode_start,
                 )
+                # Preserve source event -> exact PPO transition identity and
+                # classify delayed native facts before this rollout is optimized.
+                temporal_results = self.temporal_attribution_ledger.observe_rollout_transition(
+                    rollout,
+                    step_index=rollout.ptr - 1,
+                    update=update,
+                    action_contexts=native_transition_metadata["action_contexts"],
+                )
+                for temporal_result in temporal_results:
+                    self.writer.add_scalar(
+                        f"temporal_attribution/{temporal_result.reason}",
+                        1.0,
+                        update * rollout_steps + step,
+                    )
 
                 # ====================================================
                 # 🔄 UPDATE STATE
@@ -1377,6 +1405,9 @@ class Trainer:
                 batch_size=self.config.batch_size,
                 epochs=self.config.ppo_epochs,
             ) or {}
+            temporal_counts = self.temporal_attribution_ledger.mark_rollout_optimized(update)
+            for reason, count in temporal_counts.items():
+                self.writer.add_scalar(f"temporal_attribution/count/{reason}", count, update)
             self.writer.add_scalar("training/optimizer_steps", ppo_metrics.get("optimizer_steps", 0), update)
             self.writer.add_scalar("training/grad_norm_mean", ppo_metrics.get("grad_norm_mean", 0.0), update)
             self.writer.add_scalar("training/grad_norm_max", ppo_metrics.get("grad_norm_max", 0.0), update)
