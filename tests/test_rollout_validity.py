@@ -177,3 +177,14 @@ def test_optimization_indices_are_flat_and_stable_for_an_update():
     # get_batches independently reshuffles it for each epoch.
     assert buffer.optimization_indices().tolist() == indices.tolist()
 
+
+
+def test_rollout_temporal_source_index_is_exact_and_cleared_on_reset():
+    buffer = RolloutBuffer(num_steps=2, num_envs=8, obs_dim=1, action_dim=1, device="cpu")
+    buffer.ptr = 1
+    buffer.register_temporal_source(0, 3, "engine/episode/1/action/3")
+    assert buffer.resolve_temporal_source("engine/episode/1/action/3") == (0, 3)
+    with pytest.raises(ValueError, match="another PPO transition"):
+        buffer.register_temporal_source(0, 4, "engine/episode/1/action/3")
+    buffer.reset()
+    assert buffer.resolve_temporal_source("engine/episode/1/action/3") is None
