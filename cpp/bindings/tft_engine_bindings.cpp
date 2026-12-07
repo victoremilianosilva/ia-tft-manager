@@ -1898,6 +1898,18 @@ public:
             x["strategic_coherence_unproductive_pivot"]=e.strategic_coherence_unproductive_pivot;
             x["strategic_coherence_nonviable_persistence"]=e.strategic_coherence_nonviable_persistence;
             x["strategic_coherence_reward"]=e.strategic_coherence_reward;
+            x["opportunity_cost_contract_id"]=e.opportunity_cost_contract_id;
+            x["opportunity_cost_contract_version"]=e.opportunity_cost_contract_version;
+            x["opportunity_cost_evidence_available"]=e.opportunity_cost_evidence_available;
+            x["opportunity_cost_selected_champion_id"]=e.opportunity_cost_selected_champion_id;
+            x["opportunity_cost_selected_shop_slot"]=e.opportunity_cost_selected_shop_slot;
+            x["opportunity_cost_forgone_champion_id"]=e.opportunity_cost_forgone_champion_id;
+            x["opportunity_cost_forgone_shop_slot"]=e.opportunity_cost_forgone_shop_slot;
+            x["opportunity_cost_alternatives_considered"]=e.opportunity_cost_alternatives_considered;
+            x["opportunity_cost_selected_value"]=e.opportunity_cost_selected_value;
+            x["opportunity_cost_forgone_value"]=e.opportunity_cost_forgone_value;
+            x["opportunity_cost_margin"]=e.opportunity_cost_margin;
+            x["opportunity_cost_reward"]=e.opportunity_cost_reward;
             outcomes.append(std::move(x));}
         d["action_outcome_events"]=std::move(outcomes);
         py::list temporal;
