@@ -24,7 +24,7 @@ public:
 
     [[nodiscard]] Snapshot capture_snapshot() const;
     [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const noexcept;
-    [[nodiscard]] bool restore_snapshot(const Snapshot& snapshot) noexcept;
+    [[nodiscard]] bool restore_snapshot(const Snapshot& snapshot);
     explicit UnitPool(const ChampionCatalog& catalog);
 
     // Quantas cópias deste campeão ainda estão disponíveis?
