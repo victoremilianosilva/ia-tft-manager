@@ -37,7 +37,7 @@ def _manifest(*, architecture_version, input_dim, revision, reward_id="reward-v1
         "seed": 123,
         "source": {
             "revision": revision,
-            **({"tree_sha256": tree_sha} if architecture_version >= 3 else {}),
+            **({"tree_oid": tree_sha} if architecture_version >= 3 else {}),
             "working_tree_dirty": dirty,
             "tracked_diff_sha256": "dirty-diff" if dirty else "clean-diff",
         },
