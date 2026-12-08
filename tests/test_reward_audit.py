@@ -69,6 +69,14 @@ def _inputs(*, action=None, combat=None, placement=None, combat_sequence=4,
             "opportunity_cost_forgone_value": 0.0,
             "opportunity_cost_margin": 0.0,
             "opportunity_cost_reward": 0.0,
+            "item_assignment_contract_id": "tft.ppo.item-assignment",
+            "item_assignment_contract_version": 1,
+            "item_assignment_evidence_available": False,
+            "item_assignment_reward": 0.0,
+            "item_assignment_immediate_strength": 0.0,
+            "item_assignment_composition_fit": 0.0,
+            "item_assignment_role_alignment": 0.0,
+            "item_assignment_stage": 1,
         }
         for player_id in range(8)
     ]
