@@ -48,6 +48,9 @@ class TemporalAttribution:
     source_transition_step: int | None = None
     source_transition_agent: int | None = None
     competing_consequences: int = 0
+    temporal_reward: float = 0.0
+    credit_applied: bool = False
+    fallback_restored: bool = False
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -62,6 +65,9 @@ class TemporalAttribution:
             "source_transition_step": self.source_transition_step,
             "source_transition_agent": self.source_transition_agent,
             "competing_consequences": self.competing_consequences,
+            "temporal_reward": self.temporal_reward,
+            "credit_applied": self.credit_applied,
+            "fallback_restored": self.fallback_restored,
         }
 
 
@@ -199,11 +205,36 @@ class TemporalAttributionLedger:
                     continue
                 agent_index = lobby_index * 8 + player_id
                 rollout.register_temporal_source(step_index, agent_index, event_id)
+                coherence_value = action.get("strategic_coherence_reward", 0.0)
+                coherence_evidence = action.get("strategic_coherence_evidence_available") is True
+                coherence_is_valid = (
+                    not isinstance(coherence_value, bool)
+                    and isinstance(coherence_value, (int, float))
+                    and __import__("math").isfinite(float(coherence_value))
+                    and abs(float(coherence_value)) <= 0.010001
+                )
+                deferred_coherence = (
+                    float(coherence_value)
+                    if coherence_evidence and coherence_is_valid
+                    and action.get("handler_applied") is True
+                    and action.get("decision_advanced") is True
+                    else 0.0
+                )
+                if deferred_coherence:
+                    # Temporarily remove the existing native coherence value.
+                    # It is re-credited only after an exclusive causal match,
+                    # or restored unchanged before GAE if no such event arrives.
+                    rollout.adjust_reward(step_index, agent_index, -deferred_coherence)
+                elif coherence_evidence and not coherence_is_valid:
+                    self._increment("invalid_strategic_coherence_value")
                 self._sources[event_id] = {
                     "action": dict(action), "source_temporal_event": dict(source_temporal),
                     "engine_instance_id": engine_id, "episode_id": episode_id,
                     "player_id": player_id, "update": update, "step_index": step_index,
                     "agent_index": agent_index, "optimized": False,
+                    "deferred_coherence_reward": deferred_coherence,
+                    "temporal_reward_credited": False,
+                    "fallback_restored": False,
                 }
                 self._sources.move_to_end(event_id)
 
@@ -265,16 +296,53 @@ class TemporalAttributionLedger:
                             result.horizon_rounds, result.intervening_actions, result.reward_owner,
                             False, source["update"], source["step_index"], source["agent_index"])
                     else:
+                        temporal_value = 0.0
+                        credit_applied = False
+                        if result.status == ATTRIBUTABLE and source_row_is_retained:
+                            temporal_value = float(source.get("deferred_coherence_reward", 0.0))
+                            if temporal_value and not source.get("temporal_reward_credited", False):
+                                rollout.adjust_reward(source["step_index"], source["agent_index"], temporal_value)
+                                source["temporal_reward_credited"] = True
+                                credit_applied = True
                         result = TemporalAttribution(
                             result.status, result.reason, result.source_event_id, result.consequence_event_id,
                             result.horizon_rounds, result.intervening_actions, result.reward_owner,
                             result.status == ATTRIBUTABLE and source_row_is_retained,
-                            source["update"], source["step_index"], source["agent_index"])
+                            source["update"], source["step_index"], source["agent_index"],
+                            result.competing_consequences, temporal_value, credit_applied, False)
                 self._increment(result.reason)
                 results.append(result)
         while len(self._sources) > MAX_RETAINED_SOURCES:
             self._sources.popitem(last=False)
         return results
+
+    def finalize_rollout(self, rollout, update: int) -> dict[str, float | int]:
+        """Restore unconfirmed coherence values before GAE so no reward is lost."""
+        if isinstance(update, bool) or not isinstance(update, int) or update < 0:
+            raise ValueError("update must be a non-negative integer.")
+        restored = 0
+        restored_total = 0.0
+        for source_id, source in self._sources.items():
+            if source.get("update") != update or source.get("optimized"):
+                continue
+            if source.get("temporal_reward_credited") or source.get("fallback_restored"):
+                continue
+            amount = float(source.get("deferred_coherence_reward", 0.0))
+            if amount:
+                locator = rollout.resolve_temporal_source(source_id)
+                expected = (source["step_index"], source["agent_index"])
+                if locator != expected:
+                    raise RuntimeError("deferred temporal reward lost its original PPO transition")
+                rollout.adjust_reward(expected[0], expected[1], amount)
+                restored += 1
+                restored_total += amount
+            source["fallback_restored"] = True
+        if restored:
+            self._increment("fallback_restored_before_gae")
+        return {
+            "fallback_restored_count": restored,
+            "fallback_restored_total": restored_total,
+        }
 
     def mark_rollout_optimized(self, update: int) -> dict[str, int]:
         if isinstance(update, bool) or not isinstance(update, int) or update < 0:
