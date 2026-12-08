@@ -15,6 +15,7 @@ def _event(player=0, sequence=1, **overrides):
         "effective_action": [3, 0, 0, 4, 0, 0],
         "mask_permitted": True,
         "preflight_accepted": True,
+        "decision_advanced": True,
         "handler_applied": False,
         "execution_status": "no_effect",
         "status_reason": "deployment_not_applied",
