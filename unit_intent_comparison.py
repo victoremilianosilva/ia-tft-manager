@@ -35,6 +35,7 @@ _SELL = int(ActionType.SELL)
 _PASS = int(ActionType.PASS)
 _EQUIP_FROM_INVENTORY = int(ActionType.EQUIP_FROM_INVENTORY)
 _CRAFT_AND_EQUIP = int(ActionType.CRAFT_AND_EQUIP)
+_INTENT_NAMES = ("keep", "seek", "upgrade", "replace", "hold", "sell_candidate", "unknown")
 
 
 def compare_ppo_action_intents(actions, semantic_state):
@@ -217,11 +218,36 @@ def compare_ppo_action_intents(actions, semantic_state):
     flat_pairs = evaluator[comparison_mask] * 6 + predicted[comparison_mask]
     confusion = torch.bincount(flat_pairs, minlength=36).reshape(6, 6)
     predicted_counts = torch.bincount(predicted[occupied], minlength=7)
+    compared_indices = torch.nonzero(comparison_mask, as_tuple=False)
+    comparison_rows = []
+    if compared_indices.numel():
+        batch_indices = compared_indices[:, 0]
+        entity_slots = compared_indices[:, 1]
+        row_values = torch.stack((
+            batch_indices,
+            entity_slots,
+            champion_ids[batch_indices, entity_slots],
+            predicted[batch_indices, entity_slots],
+            evaluator[batch_indices, entity_slots],
+            (predicted[batch_indices, entity_slots] == evaluator[batch_indices, entity_slots]).long(),
+        ), dim=1).detach().cpu().tolist()
+        for batch_index, entity_slot, champion_id, ppo_code, evaluator_code, matched in row_values:
+            area = "board" if entity_slot < 28 else "bench" if entity_slot < 37 else "shop"
+            comparison_rows.append({
+                "batch_index": batch_index,
+                "entity_slot": entity_slot,
+                "entity_area": area,
+                "champion_id": champion_id,
+                "ppo_intent": _INTENT_NAMES[ppo_code],
+                "evaluator_intent": _INTENT_NAMES[evaluator_code],
+                "match": bool(matched),
+            })
     return {
         "predicted_intents": predicted,
         "evaluator_intents": evaluator,
         "comparison_mask": comparison_mask,
         "predicted_intent_counts": predicted_counts,
+        "comparison_rows": comparison_rows,
         "evaluator_labeled_count": evaluator_valid.sum(),
         "compared_count": compared,
         "match_count": matches,
