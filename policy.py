@@ -27,12 +27,58 @@ from semantic_observation import (
 )
 
 
-def migrate_policy_state_dict(saved_state: Mapping, current_state: Mapping) -> dict:
-    """Warm-start the v8 scalar-intent encoder with appended categorical features.
+def _migrate_scalar_intent_encoder_tensor(saved_tensor, current_shape, device=None, moment_power=1):
+    """Project the old normalized scalar intent columns into categorical one-hot columns."""
+    old_numeric_dim = SEMANTIC_ITEM_OFFSET
+    new_numeric_dim = old_numeric_dim - SEMANTIC_ENTITY_SLOTS
+    embedding_dim = (
+        SEMANTIC_ENTITY_SLOTS * SEMANTIC_ID_EMBED_DIM
+        + SEMANTIC_ENTITY_SLOTS * SEMANTIC_TRAIT_EMBED_DIM
+    )
+    old_input_dim = old_numeric_dim + embedding_dim
+    new_input_dim = new_numeric_dim + embedding_dim + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
+    if (
+        saved_tensor.ndim != 2
+        or tuple(saved_tensor.shape)[1] != old_input_dim
+        or tuple(current_shape)[1] != new_input_dim
+        or tuple(saved_tensor.shape)[0] != tuple(current_shape)[0]
+    ):
+        raise ValueError(
+            f"scalar-intent encoder tensor has incompatible shapes: "
+            f"saved={tuple(saved_tensor.shape)}, current={tuple(current_shape)}"
+        )
+    target_device = saved_tensor.device if device is None else device
+    migrated = torch.zeros(tuple(current_shape), dtype=saved_tensor.dtype, device=target_device)
+    source = saved_tensor.to(device=target_device)
+    intent_indices = tuple(
+        SEMANTIC_GLOBAL_FEATURES
+        + slot * SEMANTIC_ENTITY_FEATURES
+        + SEMANTIC_INTENT_FEATURE_INDEX
+        for slot in range(SEMANTIC_ENTITY_SLOTS)
+    )
+    intent_index_set = set(intent_indices)
+    retained_numeric_indices = [
+        index for index in range(old_numeric_dim) if index not in intent_index_set
+    ]
+    migrated[:, :new_numeric_dim] = source[:, retained_numeric_indices]
+    migrated[:, new_numeric_dim:new_numeric_dim + embedding_dim] = source[:, old_numeric_dim:]
+    categorical_offset = new_numeric_dim + embedding_dim
+    for slot, old_index in enumerate(intent_indices):
+        scalar_moment = source[:, old_index]
+        for intent_code in range(SEMANTIC_INTENT_CLASSES):
+            scale = (intent_code / 6.0) ** moment_power
+            migrated[:, categorical_offset + slot * SEMANTIC_INTENT_CLASSES + intent_code] = (
+                scalar_moment * scale
+            )
+    return migrated
 
-    The old semantic encoder columns are copied byte-for-byte. New one-hot intent
-    columns start at zero, so the migrated policy initially computes the same
-    function as the checkpoint while learning the categorical representation.
+
+def migrate_policy_state_dict(saved_state: Mapping, current_state: Mapping) -> dict:
+    """Migrate semantic v8 scalar intents to one-hot without resetting policy behavior.
+
+    Existing numeric and embedding columns are preserved. Each old scalar intent
+    weight is projected to seven class-specific columns using code/6, which exactly
+    preserves its contribution for every old intent code at migration time.
     """
     if not isinstance(saved_state, Mapping) or not isinstance(current_state, Mapping):
         raise TypeError("policy checkpoint migration requires state-dict mappings")
@@ -44,7 +90,6 @@ def migrate_policy_state_dict(saved_state: Mapping, current_state: Mapping) -> d
         )
     migrated = {}
     expanded_key = "semantic_encoder.0.weight"
-    extra_columns = SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
     for name, current_value in current_state.items():
         saved_value = saved_state[name]
         if not isinstance(saved_value, torch.Tensor) or not isinstance(current_value, torch.Tensor):
@@ -52,16 +97,10 @@ def migrate_policy_state_dict(saved_state: Mapping, current_state: Mapping) -> d
         if tuple(saved_value.shape) == tuple(current_value.shape):
             migrated[name] = saved_value
             continue
-        if (
-            name == expanded_key
-            and saved_value.ndim == 2
-            and current_value.ndim == 2
-            and saved_value.shape[0] == current_value.shape[0]
-            and current_value.shape[1] == saved_value.shape[1] + extra_columns
-        ):
-            expanded = torch.zeros_like(current_value)
-            expanded[:, :saved_value.shape[1]].copy_(saved_value)
-            migrated[name] = expanded
+        if name == expanded_key:
+            migrated[name] = _migrate_scalar_intent_encoder_tensor(
+                saved_value, current_value.shape, device=current_value.device
+            )
             continue
         raise ValueError(
             f"policy checkpoint tensor {name} has incompatible shape "
@@ -71,7 +110,7 @@ def migrate_policy_state_dict(saved_state: Mapping, current_state: Mapping) -> d
 
 
 def migrate_optimizer_state_dict(saved_state: Mapping, policy: nn.Module) -> dict:
-    """Expand Adam moments for the categorical input columns without resetting them."""
+    """Project Adam moments into categorical columns while preserving optimizer history."""
     if not isinstance(saved_state, Mapping) or not isinstance(policy, nn.Module):
         raise TypeError("optimizer checkpoint migration requires a mapping and policy module")
     migrated = copy.deepcopy(saved_state)
@@ -83,7 +122,6 @@ def migrate_optimizer_state_dict(saved_state: Mapping, policy: nn.Module) -> dic
     named_parameters = list(policy.named_parameters())
     if len(parameter_ids) != len(named_parameters):
         raise ValueError("optimizer parameter ordering does not match the migrated policy")
-    extra_columns = SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
     expanded_name = "semantic_encoder.0.weight"
     for identifier, (name, parameter) in zip(parameter_ids, named_parameters):
         if name != expanded_name or identifier not in state:
@@ -96,19 +134,10 @@ def migrate_optimizer_state_dict(saved_state: Mapping, policy: nn.Module) -> dic
                 continue
             if tuple(value.shape) == tuple(parameter.shape):
                 continue
-            if (
-                value.ndim == 2
-                and parameter.ndim == 2
-                and value.shape[0] == parameter.shape[0]
-                and parameter.shape[1] == value.shape[1] + extra_columns
-            ):
-                expanded = torch.zeros_like(parameter, dtype=value.dtype, device=value.device)
-                expanded[:, :value.shape[1]].copy_(value)
-                parameter_state[state_name] = expanded
-            else:
-                raise ValueError(
-                    f"Adam state {state_name} for {name} has incompatible shape {tuple(value.shape)}"
-                )
+            moment_power = 2 if state_name in {"exp_avg_sq", "max_exp_avg_sq"} else 1
+            parameter_state[state_name] = _migrate_scalar_intent_encoder_tensor(
+                value, parameter.shape, device=parameter.device, moment_power=moment_power
+            )
     return migrated
 
 
