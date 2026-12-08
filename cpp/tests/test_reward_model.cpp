@@ -52,6 +52,10 @@ int main() {
         strong_item_assignment.total,
         "craft-and-equip receives no duplicate crafting bonus");
     require_close(RewardManager::calculate_item_assignment_reward(
+        7, 1.0, 1.0, 2.0, 1, true, true).total,
+        strong_item_assignment.total,
+        "item role weights are safely clamped to the normalized range");
+    require_close(RewardManager::calculate_item_assignment_reward(
         7, 1.0, 1.0, 1.0, 1, false, true).total,
         0.0, "missing item evidence is neutral");
     require_close(RewardManager::calculate_item_assignment_reward(
