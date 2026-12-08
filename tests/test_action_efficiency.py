@@ -107,17 +107,23 @@ def test_misaligned_identity_is_inconclusive():
 
 
 
-def test_opaque_native_carrier_is_validated_but_never_fabricated_into_events():
+def test_compact_native_rows_are_classified_without_full_snapshot_materialization():
     class NativeCarrier:
-        def __len__(self):
-            return 2
+        def __init__(self):
+            self.validated = False
 
-        def validate_for_rollout(self):
+        def action_efficiency_rows(self):
             self.validated = True
+            rows = []
+            for player in range(8):
+                rows.append((player, 1, f"engine-a/episode/3/decision/1/player/{player}/action",
+                    "no_effect" if player == 0 else "applied", "deployment_not_applied" if player == 0 else "applied",
+                    True, True, player != 0, True, (3, 0, 0, 4, 0, 0), -1, "", "", "", "",
+                    10, 10, 0, 0, 4, 4, False, False))
+            return [("engine-a", 3, rows)]
 
     carrier = NativeCarrier()
     result = ActionEfficiencyAuditor().observe(carrier)
     assert carrier.validated is True
-    assert result["native_carrier_uninspected"] == 16
-    assert result["no_effect"] == 0
-    assert result["repeated_no_op"] == 0
+    assert result["no_effect"] == 1
+    assert result["native_carrier_uninspected"] == 0
