@@ -263,3 +263,95 @@ def test_ledger_detects_intervening_native_event_from_global_sequence():
     assert results[0].status == SHARED
     assert results[0].reason == "competing_temporal_event"
     assert results[0].competing_consequences == 1
+
+
+
+class _RewardRollout(_Rollout):
+    def __init__(self):
+        self.sources = {}
+        self.ptr = 1
+        self.rewards = [[0.02] * 8]
+
+    def adjust_reward(self, step, agent, delta):
+        self.rewards[step][agent] += float(delta)
+
+    def resolve_temporal_source(self, event_id):
+        return self.sources.get(event_id)
+
+
+def _coherent_context():
+    context = _context()
+    action = context["action_outcome_events"][0]
+    action["strategic_coherence_evidence_available"] = True
+    action["strategic_coherence_reward"] = 0.006
+    return context
+
+
+def test_temporal_coherence_transfer_credits_original_row_exactly_once():
+    ledger = TemporalAttributionLedger()
+    rollout = _RewardRollout()
+    before = rollout.rewards[0][2]
+    results = ledger.observe_rollout_transition(
+        rollout, step_index=0, update=3, action_contexts=[_coherent_context()]
+    )
+    assert rollout.rewards[0][2] == before - 0.006
+    assert len(results) == 1
+    assert results[0].status == ATTRIBUTABLE
+    assert results[0].credit_applied is True
+    assert results[0].temporal_reward == 0.006
+    assert rollout.rewards[0][2] == before
+    assert ledger.finalize_rollout(rollout, 3)["fallback_restored_count"] == 0
+
+
+def test_temporal_coherence_without_consequence_falls_back_before_gae():
+    ledger = TemporalAttributionLedger()
+    rollout = _RewardRollout()
+    before = rollout.rewards[0][2]
+    context = _coherent_context()
+    context["temporal_events"] = [_source_temporal()]
+    ledger.observe_rollout_transition(rollout, step_index=0, update=4, action_contexts=[context])
+    assert rollout.rewards[0][2] == before - 0.006
+    finalized = ledger.finalize_rollout(rollout, 4)
+    assert finalized["fallback_restored_count"] == 1
+    assert finalized["fallback_restored_total"] == 0.006
+    assert rollout.rewards[0][2] == before
+
+
+def test_shared_temporal_consequence_restores_immediate_reward():
+    ledger = TemporalAttributionLedger()
+    rollout = _RewardRollout()
+    before = rollout.rewards[0][2]
+    context = _coherent_context()
+    context["temporal_events"][0]["global_sequence"] = 1
+    context["temporal_events"][1]["global_sequence"] = 3
+    context["temporal_events"].insert(1, {
+        "event_id": "intervening-action",
+        "event_type": "action_outcome",
+        "engine_instance_id": "engine-1",
+        "episode_id": 7,
+        "player_id": 2,
+        "global_sequence": 2,
+    })
+    context["temporal_events"][-1]["observed_player_decision_sequence"] = 12
+    results = ledger.observe_rollout_transition(rollout, step_index=0, update=5, action_contexts=[context])
+    assert results[0].status == SHARED
+    assert results[0].credit_applied is False
+    ledger.finalize_rollout(rollout, 5)
+    assert rollout.rewards[0][2] == before
+
+
+def test_temporal_consequence_after_optimization_never_changes_current_reward_row():
+    ledger = TemporalAttributionLedger()
+    rollout = _RewardRollout()
+    context = _coherent_context()
+    context["temporal_events"] = [_source_temporal()]
+    ledger.observe_rollout_transition(rollout, step_index=0, update=6, action_contexts=[context])
+    ledger.finalize_rollout(rollout, 6)
+    original = rollout.rewards[0][2]
+    ledger.mark_rollout_optimized(6)
+    next_context = _context()
+    next_context["action_outcome_events"] = []
+    results = ledger.observe_rollout_transition(rollout, step_index=0, update=7, action_contexts=[next_context])
+    assert results[0].status == INCONCLUSIVE
+    assert results[0].reason == "source_transition_already_optimized"
+    assert rollout.rewards[0][2] == original
