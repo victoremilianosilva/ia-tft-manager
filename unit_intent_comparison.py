@@ -140,13 +140,20 @@ def compare_ppo_action_intents(actions, semantic_state):
         )
 
     # Item assignment is a keep/equip intent for the addressed owned unit.
-    item_rows = torch.where(
-        (actions[:, 0] == _EQUIP_FROM_INVENTORY) | (actions[:, 0] == _CRAFT_AND_EQUIP)
-    )[0]
-    if item_rows.numel():
-        target_slots = actions[item_rows, 5]
-        target_valid = (target_slots < 37) & occupied[item_rows, target_slots]
-        predicted[item_rows, target_slots] = torch.where(
+    equip_rows = torch.where(actions[:, 0] == _EQUIP_FROM_INVENTORY)[0]
+    if equip_rows.numel():
+        target_slots = actions[equip_rows, 2]  # EQUIP_FROM_INVENTORY stores item_target in bench_slot.
+        target_valid = (target_slots < 37) & occupied[equip_rows, target_slots]
+        predicted[equip_rows, target_slots] = torch.where(
+            target_valid,
+            torch.full_like(target_slots, KEEP),
+            torch.full_like(target_slots, UNKNOWN),
+        )
+    craft_rows = torch.where(actions[:, 0] == _CRAFT_AND_EQUIP)[0]
+    if craft_rows.numel():
+        target_slots = actions[craft_rows, 3]  # CRAFT_AND_EQUIP stores item_target in board_target.
+        target_valid = (target_slots < 37) & occupied[craft_rows, target_slots]
+        predicted[craft_rows, target_slots] = torch.where(
             target_valid,
             torch.full_like(target_slots, KEEP),
             torch.full_like(target_slots, UNKNOWN),
