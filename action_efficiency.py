@@ -17,7 +17,7 @@ _COUNTERS = (
 )
 _BLOCK_REASONS = {
     "anti_loop_blocked", "board_capacity_limit", "action_mask_blocked",
-    "preflight_rejected", "invalid_action", "player_eliminated",
+    "preflight_rejected", "invalid_action",
 }
 
 
@@ -101,6 +101,7 @@ class ActionEfficiencyAuditor:
                     or isinstance(action, (str, bytes)) or len(action) != 6
                     or not isinstance(event.get("execution_status"), str)
                     or not isinstance(event.get("handler_applied"), bool)
+                    or event.get("decision_advanced") is not True
                 ):
                     counts["inconclusive"] += 1
                     continue
