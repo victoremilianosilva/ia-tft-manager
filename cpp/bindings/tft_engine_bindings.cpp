@@ -1836,10 +1836,14 @@ public:
                 py::tuple affected(e.affected_unit_uuids.size());
                 for (std::size_t j = 0; j < e.affected_unit_uuids.size(); ++j)
                     affected[j] = py::str(e.affected_unit_uuids[j]);
-                py::tuple shop_before(tft::kShopSlots), shop_after(tft::kShopSlots);
-                for (std::size_t j = 0; j < tft::kShopSlots; ++j) {
-                    shop_before[j] = py::str(e.shop_offer_uuids_before[j]);
-                    shop_after[j] = py::str(e.shop_offer_uuids_after[j]);
+                py::tuple shop_before(0), shop_after(0);
+                if (e.action_type == 1) {
+                    shop_before = py::tuple(tft::kShopSlots);
+                    shop_after = py::tuple(tft::kShopSlots);
+                    for (std::size_t j = 0; j < tft::kShopSlots; ++j) {
+                        shop_before[j] = py::str(e.shop_offer_uuids_before[j]);
+                        shop_after[j] = py::str(e.shop_offer_uuids_after[j]);
+                    }
                 }
                 py::tuple row(37);
                 row[0] = py::int_(e.player_id);
@@ -1875,10 +1879,17 @@ public:
                 row[30] = std::move(shop_after);
                 row[31] = py::int_(e.positioning_source_slot);
                 row[32] = py::int_(e.positioning_target_slot);
-                row[33] = py::str(e.positioning_source_uuid_before);
-                row[34] = py::str(e.positioning_target_uuid_before);
-                row[35] = py::str(e.positioning_source_uuid_after);
-                row[36] = py::str(e.positioning_target_uuid_after);
+                if (e.action_type == 4) {
+                    row[33] = py::str(e.positioning_source_uuid_before);
+                    row[34] = py::str(e.positioning_target_uuid_before);
+                    row[35] = py::str(e.positioning_source_uuid_after);
+                    row[36] = py::str(e.positioning_target_uuid_after);
+                } else {
+                    row[33] = py::none();
+                    row[34] = py::none();
+                    row[35] = py::none();
+                    row[36] = py::none();
+                }
                 rows.append(std::move(row));
             }
             py::list delayed;
