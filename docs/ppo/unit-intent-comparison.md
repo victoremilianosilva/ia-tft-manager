@@ -14,7 +14,7 @@ A unit without a planner row, or without a native champion identity, is encoded 
 
 The policy encoder input removes one scalar intent column per entity and adds seven one-hot columns per entity. For a v8 checkpoint, the old numeric and embedding weights are copied to their corresponding new positions. Each removed scalar weight is projected into the seven categorical weights using `intent_code / 6`; this preserves the old scalar contribution exactly for all seven codes at migration time.
 
-Adam's first and second moments are projected with the same column mapping; second moments use the squared class scale. Existing moments and optimizer step are retained. Other optimizer state, scheduler state, training update, and RNG state continue through the existing resume path. The migration rejects unexpected key or shape changes rather than silently dropping weights.
+Adam's first and second moments are projected with the same column mapping; second moments use the squared class scale. Existing moments and optimizer step are retained. The run manifest receives a narrow migration record from policy architecture v2 to v3. That migration is accepted only when Engine artifact, catalogs, runtime, training configuration, semantic/action/reward contracts, and all non-intent policy dimensions still match. Other optimizer state, scheduler state, training update, and RNG state continue through the existing resume path. Unexpected key or shape changes are rejected rather than silently dropping weights.
 
 ## PPO-owned action intent
 
