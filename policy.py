@@ -165,6 +165,20 @@ class TFTPolicy(nn.Module):
         self.item_component_feature_dim = 10
         self.item_semantic_feature_dim = 17
         self.item_target_feature_dim = 17
+        intent_scalar_indices = {
+            SEMANTIC_GLOBAL_FEATURES
+            + slot * SEMANTIC_ENTITY_FEATURES
+            + SEMANTIC_INTENT_FEATURE_INDEX
+            for slot in range(SEMANTIC_ENTITY_SLOTS)
+        }
+        self.register_buffer(
+            "_semantic_numeric_keep_indices",
+            torch.tensor(
+                [index for index in range(SEMANTIC_ITEM_OFFSET) if index not in intent_scalar_indices],
+                dtype=torch.long,
+            ),
+            persistent=False,
+        )
 
         # Encoder Convolucional (Percepção Espacial Geométrica)
         self.board_cnn = nn.Sequential(
@@ -281,7 +295,7 @@ class TFTPolicy(nn.Module):
             SEMANTIC_TRAIT_VOCAB_SIZE + 1, SEMANTIC_TRAIT_EMBED_DIM, padding_idx=0
         )
         semantic_input_dim = (
-            SEMANTIC_ITEM_OFFSET
+            SEMANTIC_ITEM_OFFSET - SEMANTIC_ENTITY_SLOTS
             + SEMANTIC_ENTITY_SLOTS * SEMANTIC_ID_EMBED_DIM
             + SEMANTIC_ENTITY_SLOTS * SEMANTIC_TRAIT_EMBED_DIM
             + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
@@ -293,8 +307,8 @@ class TFTPolicy(nn.Module):
         )
         nn.init.zeros_(self.semantic_encoder[-1].weight)
         nn.init.zeros_(self.semantic_encoder[-1].bias)
-        # Preserve the old v8 scalar-input function on checkpoint migration;
-        # categorical intent columns become active through subsequent PPO updates.
+        # New policies start with neutral categorical-intent influence. Legacy
+        # checkpoints project their scalar weights into these columns on warm start.
         nn.init.zeros_(self.semantic_encoder[0].weight[:, -SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES:])
 
     def encode(self, obs, semantic_state=None, semantic_entities=None):
@@ -323,7 +337,9 @@ class TFTPolicy(nn.Module):
         cnn_features = self.board_cnn(board_2d)
 
         numeric = semantic_state["numeric"]
-        global_numeric = numeric[:, :SEMANTIC_ITEM_OFFSET]
+        global_numeric = numeric[:, :SEMANTIC_ITEM_OFFSET].index_select(
+            1, self._semantic_numeric_keep_indices
+        )
         champion_ids = semantic_state.get("champion_ids")
         if (
             not isinstance(champion_ids, torch.Tensor)
