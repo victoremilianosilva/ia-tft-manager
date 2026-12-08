@@ -35,11 +35,11 @@ Current delayed facts are not an independent reward source:
 - PvP result credit, economy resolution and level transitions overlap the economy reward.
 - A composition identity/version transition is categorical evidence of a change, not a measurement of benefit or harm. It has no validated independent scalar value.
 
-Therefore the temporal component remains neutral and is not added to `StepResult.rewards` or PPO returns/advantages. Adding a fabricated scalar, or reusing board/combat/economy values under a second name, would violate the no-double-counting and causal-value requirements. The RewardManager remains the only effective reward owner. A non-overlapping native value definition and a valid on-policy credit window are still required before effective PPO integration can be enabled.
+Therefore no independent scalar is added to `StepResult`. The already-computed native strategic-coherence value is transferred through the Trainer only when a composition transition is exclusively attributable and the original source row is still in the current rollout. That exact value reaches the original RolloutBuffer row before GAE; otherwise the original immediate value is restored before GAE. The RewardManager remains the sole value authority. This avoids inventing a second value or double-counting board/combat/economy outcomes.
 
 ## Remaining acceptance gate
 
-The infrastructure now transports, locates, audits, deduplicates and checkpoints temporal evidence safely. Issue #665 is **not complete** until a native consequence with independent value is established and can be delivered to its original transition before that transition is optimized, with positive, negative and neutral tests through the effective PPO reward path. Cross-update retroactive reward is explicitly rejected rather than misaligned.
+The infrastructure now transports, locates, audits, deduplicates and checkpoints temporal evidence safely. The existing native strategic-coherence value now has an exactly-once temporal transfer path to its original transition before GAE/PPO, with fallback preserving the immediate value when attribution is not exclusive or timely. No separate consequence scalar is inferred from composition identity. Remaining acceptance gates are CI validation and quantitative calibration in #681; cross-update retroactive reward remains explicitly rejected.
 
 ## Non-goals
 
