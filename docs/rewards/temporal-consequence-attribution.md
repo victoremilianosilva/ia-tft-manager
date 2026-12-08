@@ -65,3 +65,15 @@ The initial engineering scale reuses the existing native strategic-coherence mag
 The aggregate bound is `[-0.01, +0.01]` per source transition. These are initial hypotheses, not calibrated results. Calibration is tracked in issue #681 and must compare per-component frequency, distribution, variance, cumulative contribution, round/stage strata and seed stability against the existing board, economy, opportunity-cost, combat and placement components.
 
 **Exactly-once constraint:** the native Engine currently adds the strategic-coherence value directly to the immediate action reward. A temporal implementation using the same coherence evidence must transfer/replace that immediate contribution before applying it through the temporal source locator. It must not add the same value again. A `composition_transition` event by itself is not enough to select a positive or negative value; the corresponding native confirmation must be present. Until the transfer is implemented and tested through the original RolloutBuffer row, this scale is documented but not active as an additional PPO reward.
+
+
+
+## Effective PPO transfer of the existing strategic-coherence value
+
+The temporal path transfers the already-existing native strategic-coherence reward rather than creating a second scalar from the same evidence. When a source action has valid native strategic-coherence evidence, the Trainer temporarily removes that contribution from the immediate reward row and retains its value with the source event. If an exclusively attributable native composition transition arrives while the source row is still in the current unoptimized rollout, the exact same value is applied to that original (step_index, agent_index) row. This occurs before GAE and PPO optimization.
+
+If no exclusive consequence arrives before the rollout closes, or the event is shared, ambiguous, expired, or otherwise inconclusive, the original value is restored to its original row before GAE. Therefore the effective objective is preserved, no source reward is lost, and no event can credit a later action. Events arriving after the source update remain audit-only because the source transition has already been optimized.
+
+This is an exactly-once transfer of an existing reward, not an additional reward component. The provisional magnitudes remain the native coherence values (+0.002, +0.006, -0.006, -0.004) and are still subject to calibration in #681. The reward contract is bumped to v6 so checkpoints trained with the previous reward semantics are not silently resumed.
+
+The transfer is deliberately conservative: if the temporal evidence cannot establish exclusive attribution in time, the original immediate reward is preserved. It does not invent a consequence value from composition identity or reuse combat/economy/placement outcomes.
