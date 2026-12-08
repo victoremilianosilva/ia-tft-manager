@@ -862,6 +862,7 @@ struct ActionOutcomeEvent {
     double item_assignment_immediate_strength{0.0};
     double item_assignment_composition_fit{0.0};
     double item_assignment_role_alignment{0.0};
+    std::uint32_t item_assignment_stage{0};
     double item_assignment_reward{0.0};
     std::string first_component_id;
     std::string second_component_id;
