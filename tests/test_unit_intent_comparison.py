@@ -290,3 +290,32 @@ def test_policy_appends_zero_initialized_categorical_intent_inputs():
     assert torch.count_nonzero(
         policy.semantic_encoder[0].weight[:, old_input_dim:]
     ).item() == 0
+
+
+def test_buying_duplicate_of_max_star_unit_is_not_mislabeled_as_upgrade():
+    state, entities, ids = _state()
+    _set_unit(entities, ids, 0, 17, KEEP)
+    _set_unit(entities, ids, 37, 17, KEEP)
+    entities[0, 0, 1] = 1.0  # 3-star: no further upgrade is possible.
+    actions = torch.tensor([[0, 0, 0, 0, 0, 0]], dtype=torch.long)
+
+    result = compare_ppo_action_intents(actions, state)
+
+    assert result["predicted_intents"][0, 0].item() == UNKNOWN
+    assert result["predicted_intents"][0, 37].item() == UNKNOWN
+    assert result["compared_count"].item() == 0
+
+
+def test_moving_duplicate_onto_same_champion_is_upgrade_not_replacement():
+    state, entities, ids = _state()
+    _set_unit(entities, ids, 28, 71, UPGRADE)
+    _set_unit(entities, ids, 3, 71, UPGRADE)
+    entities[0, 28, 1] = 1.0 / 3.0
+    entities[0, 3, 1] = 2.0 / 3.0
+    actions = torch.tensor([[3, 0, 0, 3, 0, 0]], dtype=torch.long)
+
+    result = compare_ppo_action_intents(actions, state)
+
+    assert result["predicted_intents"][0, 28].item() == UPGRADE
+    assert result["predicted_intents"][0, 3].item() == UPGRADE
+    assert result["match_count"].item() == 2
