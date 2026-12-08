@@ -1059,6 +1059,19 @@ class Trainer:
                     self.writer.add_scalar(
                         "unit_intent/compared_units", compared_units, intent_step
                     )
+                    ppo_intent_counts = (
+                        intent_comparison["predicted_intent_counts"].detach().cpu().tolist()
+                    )
+                    intent_names = (
+                        "keep", "seek", "upgrade", "replace", "hold",
+                        "sell_candidate", "unknown",
+                    )
+                    for intent_name, count in zip(intent_names, ppo_intent_counts):
+                        self.writer.add_scalar(
+                            f"unit_intent/ppo_action_labels/{intent_name}",
+                            count,
+                            intent_step,
+                        )
                     if compared_units > 0:
                         self.writer.add_scalar(
                             "unit_intent/action_agreement",
@@ -1067,9 +1080,6 @@ class Trainer:
                         )
                         confusion_rows = (
                             intent_comparison["confusion_matrix"].detach().cpu().tolist()
-                        )
-                        intent_names = (
-                            "keep", "seek", "upgrade", "replace", "hold", "sell_candidate"
                         )
                         for evaluator_index, row in enumerate(confusion_rows):
                             for ppo_index, count in enumerate(row):
