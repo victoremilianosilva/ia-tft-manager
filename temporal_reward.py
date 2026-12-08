@@ -47,6 +47,7 @@ class TemporalAttribution:
     source_transition_update: int | None = None
     source_transition_step: int | None = None
     source_transition_agent: int | None = None
+    competing_consequences: int = 0
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -60,6 +61,7 @@ class TemporalAttribution:
             "source_transition_update": self.source_transition_update,
             "source_transition_step": self.source_transition_step,
             "source_transition_agent": self.source_transition_agent,
+            "competing_consequences": self.competing_consequences,
         }
 
 
@@ -70,10 +72,15 @@ def classify_native_temporal_event(
     *,
     history_complete: bool,
     already_credited: bool = False,
+    competing_consequences: int = 0,
 ) -> TemporalAttribution:
     """Classify a delayed fact using the native action_outcome event for source round."""
     if not isinstance(event, Mapping):
         return TemporalAttribution(INCONCLUSIVE, "invalid_event")
+    if (isinstance(competing_consequences, bool)
+            or not isinstance(competing_consequences, int)
+            or competing_consequences < 0):
+        return TemporalAttribution(INCONCLUSIVE, "invalid_competing_consequence_count")
     event_type = event.get("event_type")
     horizon = TEMPORAL_HORIZON_ROUNDS.get(event_type)
     event_id, source_id = event.get("event_id", ""), event.get("causal_event_id", "")
@@ -130,7 +137,11 @@ def classify_native_temporal_event(
     if owner is not None:
         return TemporalAttribution(INCONCLUSIVE, "owned_by_existing_reward", source_id, event_id, horizon, intervening, owner)
     if intervening > 0:
-        return TemporalAttribution(SHARED, "intervening_player_action", source_id, event_id, horizon, intervening, owner)
+        return TemporalAttribution(SHARED, "intervening_player_action", source_id, event_id, horizon, intervening, owner,
+            competing_consequences=competing_consequences)
+    if competing_consequences > 0:
+        return TemporalAttribution(SHARED, "competing_temporal_event", source_id, event_id, horizon, intervening, owner,
+            competing_consequences=competing_consequences)
     return TemporalAttribution(ATTRIBUTABLE, "causal_link_valid", source_id, event_id, horizon, intervening, owner)
 
 
@@ -217,9 +228,29 @@ class TemporalAttributionLedger:
                     result = TemporalAttribution(INCONCLUSIVE, "source_action_missing", source_id, event_id,
                         TEMPORAL_HORIZON_ROUNDS.get(event.get("event_type"), 0))
                 else:
+                    source_sequence = source["source_temporal_event"].get("global_sequence")
+                    consequence_sequence = event.get("global_sequence")
+                    competing_consequences = 0
+                    if (
+                        isinstance(source_sequence, int) and not isinstance(source_sequence, bool)
+                        and isinstance(consequence_sequence, int) and not isinstance(consequence_sequence, bool)
+                        and consequence_sequence > source_sequence
+                    ):
+                        competing_consequences = sum(
+                            1 for candidate in temporal_events
+                            if isinstance(candidate, Mapping)
+                            and candidate.get("event_id") not in (source_id, event_id)
+                            and candidate.get("engine_instance_id") == engine_id
+                            and candidate.get("episode_id") == episode_id
+                            and candidate.get("player_id") == source["player_id"]
+                            and isinstance(candidate.get("global_sequence"), int)
+                            and not isinstance(candidate.get("global_sequence"), bool)
+                            and source_sequence < candidate["global_sequence"] < consequence_sequence
+                        )
                     result = classify_native_temporal_event(
                         event, source["action"], source["source_temporal_event"],
                         history_complete=history_complete,
+                        competing_consequences=competing_consequences,
                     )
                     current_locator = rollout.resolve_temporal_source(source_id) if source["update"] == update else None
                     source_row_is_retained = current_locator == (source["step_index"], source["agent_index"])
