@@ -147,6 +147,8 @@ class _Rollout:
         self.sources = {}
     def register_temporal_source(self, step, agent, event_id):
         self.sources[event_id] = (step, agent)
+    def resolve_temporal_source(self, event_id):
+        return self.sources.get(event_id)
 
 
 def _context():
