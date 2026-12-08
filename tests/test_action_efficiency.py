@@ -104,3 +104,20 @@ def test_misaligned_identity_is_inconclusive():
     bad = _event(event_id="wrong")
     result = summarize_action_efficiency([_context(bad)])
     assert result["inconclusive"] == 1
+
+
+
+def test_opaque_native_carrier_is_validated_but_never_fabricated_into_events():
+    class NativeCarrier:
+        def __len__(self):
+            return 2
+
+        def validate_for_rollout(self):
+            self.validated = True
+
+    carrier = NativeCarrier()
+    result = ActionEfficiencyAuditor().observe(carrier)
+    assert carrier.validated is True
+    assert result["native_carrier_uninspected"] == 16
+    assert result["no_effect"] == 0
+    assert result["repeated_no_op"] == 0
