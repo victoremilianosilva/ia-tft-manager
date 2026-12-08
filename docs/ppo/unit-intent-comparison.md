@@ -32,7 +32,7 @@ PPO intent labels are derived from the sampled action and factual pre-action uni
 
 Only action-affected units with a valid evaluator label are included in the agreement and confusion-matrix metrics. Unaffected units remain `UNKNOWN` and are excluded; this avoids pretending that a single sampled action reveals the strategic intention for every unit.
 
-The comparison is diagnostic-only, sampled every ten rollout steps. It does not add an imitation loss, reward term, or evaluator-to-PPO label target. The PPO policy is free to disagree with the evaluator.
+The comparison is diagnostic-only, sampled every ten rollout steps. TensorBoard stores aggregate class counts, coverage, agreement/confusion metrics, and compact per-unit records (batch slot, entity slot/area, champion ID, both labels, and match result). It does not add an imitation loss, reward term, or evaluator-to-PPO label target. The PPO policy is free to disagree with the evaluator.
 
 ## Interpretation
 
