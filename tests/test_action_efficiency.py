@@ -7,6 +7,11 @@ def _event(player=0, sequence=1, **overrides):
     event = {
         "contract_id": "tft.engine.action-outcome-event",
         "contract_version": 1,
+        "action_efficiency_contract_id": "tft.ppo.action-efficiency",
+        "action_efficiency_contract_version": 1,
+        "action_efficiency_evidence_available": False,
+        "action_efficiency_prior_repeats": 0,
+        "action_efficiency_reward": 0.0,
         "engine_instance_id": engine,
         "episode_id": episode,
         "player_id": player,
