@@ -72,6 +72,15 @@ def _source_identity() -> dict[str, Any]:
             )
         revision = result.stdout.strip()
 
+    tree_result = subprocess.run(
+        ["git", "rev-parse", "HEAD^{tree}"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    tree_sha256 = tree_result.stdout.strip() if tree_result.returncode == 0 else None
+
     diff = subprocess.run(
         ["git", "diff", "--binary", "HEAD"],
         cwd=root,
@@ -81,6 +90,7 @@ def _source_identity() -> dict[str, Any]:
     diff_bytes = diff.stdout if diff.returncode == 0 else b""
     return {
         "revision": revision,
+        "tree_sha256": tree_sha256,
         "working_tree_dirty": bool(diff_bytes),
         "tracked_diff_sha256": hashlib.sha256(diff_bytes).hexdigest(),
     }
