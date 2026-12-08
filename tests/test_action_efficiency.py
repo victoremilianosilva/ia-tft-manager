@@ -12,6 +12,7 @@ def _event(player=0, sequence=1, **overrides):
         "player_id": player,
         "source_player_decision_sequence": sequence,
         "event_id": f"{engine}/episode/{episode}/decision/{sequence}/player/{player}/action",
+        "action_family": "deploy",
         "effective_action": [3, 0, 0, 4, 0, 0],
         "mask_permitted": True,
         "preflight_accepted": True,
@@ -26,6 +27,7 @@ def _event(player=0, sequence=1, **overrides):
         "level_before": 4,
         "level_after": 4,
         "affected_unit_uuids": [],
+        "candidate_unit_uuids": [],
         "item_action_kind": "",
         "catalog_champion_id": -1,
         "item_id": "",
@@ -37,7 +39,7 @@ def _event(player=0, sequence=1, **overrides):
     return event
 
 
-def _context(first=None, *, sequence=1):
+def _context(first=None, *, sequence=1, delayed=()):
     rows = [_event(player=i, sequence=sequence) for i in range(8)]
     if first is not None:
         rows[0] = first
@@ -45,7 +47,28 @@ def _context(first=None, *, sequence=1):
         "engine_instance_id": "engine-a",
         "episode_id": 3,
         "action_outcome_events": rows,
+        "delayed_consequences": list(delayed),
     }
+
+
+def _native_row(player, sequence, *, family="deploy", action_type=3, status="applied",
+                handler=True, action=(3, 0, 0, 4, 0, 0), candidates=(), affected=(),
+                shop_before=("", "", "", "", ""), shop_after=("", "", "", "", ""),
+                source_slot=-1, target_slot=-1, source_before="", target_before="",
+                source_after="", target_after="", auto_merge=False, item_kind=""):
+    return (
+        player, sequence,
+        f"engine-a/episode/3/decision/{sequence}/player/{player}/action",
+        family, action_type, status, "applied" if handler else "deployment_not_applied",
+        True, True, handler, True, action, -1, candidates, affected,
+        item_kind, "", "", "", 10, 10, 0, 0, 4, 4, 0, 0, auto_merge,
+        False, shop_before, shop_after, source_slot, target_slot,
+        source_before, target_before, source_after, target_after,
+    )
+
+
+def _native_batch(rows, delayed=()):
+    return [("engine-a", 3, rows, list(delayed))]
 
 
 def test_no_effect_is_diagnostic_and_repeated_exact_action_is_counted_across_steps():
@@ -106,7 +129,6 @@ def test_misaligned_identity_is_inconclusive():
     assert result["inconclusive"] == 1
 
 
-
 def test_compact_native_rows_are_classified_without_full_snapshot_materialization():
     class NativeCarrier:
         def __init__(self):
@@ -114,16 +136,67 @@ def test_compact_native_rows_are_classified_without_full_snapshot_materializatio
 
         def action_efficiency_rows(self):
             self.validated = True
-            rows = []
-            for player in range(8):
-                rows.append((player, 1, f"engine-a/episode/3/decision/1/player/{player}/action",
-                    "no_effect" if player == 0 else "applied", "deployment_not_applied" if player == 0 else "applied",
-                    True, True, player != 0, True, (3, 0, 0, 4, 0, 0), -1, "", "", "", "",
-                    10, 10, 0, 0, 4, 4, False, False))
-            return [("engine-a", 3, rows)]
+            rows = [
+                _native_row(player, 1, status="no_effect" if player == 0 else "applied",
+                            handler=player != 0)
+                for player in range(8)
+            ]
+            return _native_batch(rows)
 
     carrier = NativeCarrier()
     result = ActionEfficiencyAuditor().observe(carrier)
     assert carrier.validated is True
     assert result["no_effect"] == 1
     assert result["native_carrier_uninspected"] == 0
+
+
+def test_shop_identity_and_purchase_target_are_diagnostics_not_reward_labels():
+    rows = [_native_row(player, 1) for player in range(8)]
+    rows[0] = _native_row(
+        0, 1, family="purchase", action_type=0, action=(0, 2, 0, 0, 0, 0),
+        candidates=("offer-a",), affected=("offer-a",),
+    )
+    rows[1] = _native_row(
+        1, 1, family="reroll", action_type=1, action=(1, 0, 0, 0, 0, 0),
+        shop_before=("a", "b", "c", "d", "e"),
+        shop_after=("f", "g", "h", "i", "j"),
+    )
+    result = ActionEfficiencyAuditor().observe(_native_batch(rows))
+    assert result["purchase_target_observed"] == 1
+    assert result["reroll_shop_changed"] == 1
+
+
+def test_positioning_reversal_requires_same_unit_and_exact_inverse_slots():
+    auditor = ActionEfficiencyAuditor()
+    first = [_native_row(player, 1) for player in range(8)]
+    first[0] = _native_row(
+        0, 1, family="positioning", action_type=4, action=(4, 0, 0, 0, 0, 1),
+        source_slot=0, target_slot=1, source_before="unit-a", source_after="",
+        target_before="", target_after="unit-a",
+    )
+    second = [_native_row(player, 2) for player in range(8)]
+    second[0] = _native_row(
+        0, 2, family="positioning", action_type=4, action=(4, 0, 0, 0, 1, 0),
+        source_slot=1, target_slot=0, source_before="unit-a", source_after="",
+        target_before="", target_after="unit-a",
+    )
+    assert auditor.observe(_native_batch(first))["movement_reversal_observed"] == 0
+    assert auditor.observe(_native_batch(second))["movement_reversal_observed"] == 1
+
+
+def test_delayed_consequence_requires_matching_causal_identity_and_is_deduplicated():
+    auditor = ActionEfficiencyAuditor()
+    action_id = "engine-a/episode/3/decision/1/player/0/action"
+    consequence = {
+        "event_id": "engine-a/episode/3/temporal/90",
+        "causal_event_id": action_id,
+        "event_type": "combat_damage",
+        "player_id": 0,
+        "source_player_decision_sequence": 1,
+        "observed_player_decision_sequence": 2,
+    }
+    rows = [_native_row(player, 1) for player in range(8)]
+    first = auditor.observe(_native_batch(rows, [consequence]))
+    second = auditor.observe(_native_batch(rows, [consequence]))
+    assert first["delayed_consequence_linked"] == 1
+    assert second["delayed_consequence_linked"] == 0
