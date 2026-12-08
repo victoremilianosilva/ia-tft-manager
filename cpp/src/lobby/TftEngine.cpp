@@ -378,6 +378,7 @@ struct TFTEngine::Impl {
             double composition_fit{0.0};
             double role_alignment{0.0};
             double assignment_reward{0.0};
+            bool assignment_evidence_available{false};
         };
         ItemActionAudit last_item_action{};
 
@@ -6613,6 +6614,7 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                         last_item_action.composition_fit = target_profile->composition_fit;
                         last_item_action.role_alignment = role_alignment;
                         last_item_action.assignment_reward = item_assignment_reward;
+                        last_item_action.assignment_evidence_available = item_assignment.evidence_accepted;
                     }
                 }
                 lobby.sync_unit_items_from_engine(player_id, target_unit->uuid);
@@ -7544,9 +7546,7 @@ StepResult TFTEngine::step(
         outcome.item_action_kind = player_env.last_item_action.kind;
         outcome.item_id = player_env.last_item_action.item_id;
         outcome.item_assignment_evidence_available =
-            (outcome.action_type == 7 || outcome.action_type == 8) &&
-            transition.action_succeeded &&
-            !player_env.last_item_action.item_id.empty();
+            player_env.last_item_action.assignment_evidence_available;
         outcome.item_assignment_immediate_strength = player_env.last_item_action.immediate_strength;
         outcome.item_assignment_composition_fit = player_env.last_item_action.composition_fit;
         outcome.item_assignment_role_alignment = player_env.last_item_action.role_alignment;
