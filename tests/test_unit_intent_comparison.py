@@ -13,6 +13,7 @@ from unit_intent_comparison import (
     UPGRADE,
     REPLACE,
     SELL_CANDIDATE,
+    HOLD,
     UNKNOWN,
     compare_ppo_action_intents,
 )
@@ -113,3 +114,74 @@ def test_comparison_rejects_misaligned_action_batch():
     state, _, _ = _state()
     with pytest.raises(ValueError, match="actions must be a \[batch, 6\]"):
         compare_ppo_action_intents(torch.zeros((1, 5), dtype=torch.long), state)
+
+
+def test_pass_labels_owned_units_as_hold():
+    state, entities, ids = _state()
+    _set_unit(entities, ids, 0, 61, HOLD)
+    _set_unit(entities, ids, 28, 62, HOLD)
+    actions = torch.tensor([[6, 0, 0, 0, 0, 0]], dtype=torch.long)
+
+    result = compare_ppo_action_intents(actions, state)
+
+    assert result["predicted_intents"][0, 0].item() == HOLD
+    assert result["predicted_intents"][0, 28].item() == HOLD
+    assert result["match_count"].item() == 2
+
+
+def test_policy_warm_start_preserves_old_weights_and_zero_initializes_intent_columns():
+    from policy import migrate_policy_state_dict
+    from semantic_observation import SEMANTIC_ENTITY_SLOTS, SEMANTIC_INTENT_CLASSES
+
+    old_weight = torch.arange(24, dtype=torch.float32).reshape(3, 8)
+    saved = {
+        "semantic_encoder.0.weight": old_weight,
+        "semantic_encoder.0.bias": torch.ones(3),
+    }
+    current = {
+        "semantic_encoder.0.weight": torch.full(
+            (3, 8 + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES), 9.0
+        ),
+        "semantic_encoder.0.bias": torch.zeros(3),
+    }
+
+    migrated = migrate_policy_state_dict(saved, current)
+
+    assert torch.equal(migrated["semantic_encoder.0.weight"][:, :8], old_weight)
+    assert torch.count_nonzero(migrated["semantic_encoder.0.weight"][:, 8:]) == 0
+    assert torch.equal(migrated["semantic_encoder.0.bias"], saved["semantic_encoder.0.bias"])
+
+
+def test_adam_moments_are_expanded_without_resetting_existing_history():
+    from torch import nn
+    from policy import migrate_optimizer_state_dict
+    from semantic_observation import SEMANTIC_ENTITY_SLOTS, SEMANTIC_INTENT_CLASSES
+
+    class _Policy(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.semantic_encoder = nn.Sequential(
+                nn.Linear(8 + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES, 3)
+            )
+
+    policy = _Policy()
+    old_moment = torch.full((3, 8), 0.25)
+    optimizer_state = {
+        "state": {
+            0: {
+                "step": torch.tensor(7.0),
+                "exp_avg": old_moment.clone(),
+                "exp_avg_sq": old_moment.clone(),
+            },
+            1: {"step": torch.tensor(7.0)},
+        },
+        "param_groups": [{"params": [0, 1], "lr": 0.0001}],
+    }
+
+    migrated = migrate_optimizer_state_dict(optimizer_state, policy)
+    expanded = migrated["state"][0]["exp_avg"]
+
+    assert tuple(expanded.shape) == tuple(policy.semantic_encoder[0].weight.shape)
+    assert torch.equal(expanded[:, :8], old_moment)
+    assert torch.count_nonzero(expanded[:, 8:]) == 0
+    assert migrated["state"][0]["step"].item() == 7.0
