@@ -47,6 +47,7 @@ def _signature(event: Mapping) -> tuple:
         event.get("catalog_champion_id", -1), event.get("item_action_kind", ""),
         event.get("item_id", ""), event.get("first_component_id", ""),
         event.get("second_component_id", ""),
+        tuple(event.get("candidate_unit_uuids", ())),
     )
 
 
