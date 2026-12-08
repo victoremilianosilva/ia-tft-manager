@@ -14,7 +14,7 @@ _REWARD_CONTRACT_PAYLOAD = {
     "contract_id": REWARD_CONTRACT_ID,
     "version": REWARD_CONTRACT_VERSION,
     "action_reward": {
-        "mode": "native_board_quality_plus_contextual_economy_plus_strategic_coherence_plus_opportunity_cost",
+        "mode": "native_board_quality_plus_contextual_economy_plus_strategic_coherence_plus_opportunity_cost_plus_action_efficiency",
         "owner": "RewardManager",
         "components": {
             "board_quality": {
