@@ -67,8 +67,8 @@ def _native_row(player, sequence, *, family="deploy", action_type=3, status="app
     )
 
 
-def _native_batch(rows, delayed=()):
-    return [("engine-a", 3, rows, list(delayed))]
+def _native_batch(rows, delayed=(), *, history_complete=True):
+    return [("engine-a", 3, rows, list(delayed), history_complete)]
 
 
 def test_no_effect_is_diagnostic_and_repeated_exact_action_is_counted_across_steps():
