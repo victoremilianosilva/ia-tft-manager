@@ -132,7 +132,7 @@ def compare_ppo_action_intents(actions, semantic_state):
         target_labels = torch.where(
             can_upgrade,
             torch.full_like(target_slots, UPGRADE),
-            torch.where(same_champion, torch.full_like(target_slots, UNKNOWN), torch.full_like(target_slots, REPLACE)),
+            torch.where(same_champion, torch.full_like(target_slots, UNKNOWN), torch.full_like(target_slots, KEEP)),
         )
         predicted[move_bench_rows, source_slots] = torch.where(
             source_valid, source_labels, torch.full_like(source_slots, UNKNOWN)
@@ -141,7 +141,7 @@ def compare_ppo_action_intents(actions, semantic_state):
             target_valid, target_labels, torch.full_like(target_slots, UNKNOWN)
         )
 
-    # MOVE_BOARD: source is retained/repositioned; an occupied destination is replaced.
+    # MOVE_BOARD: both units stay on board during a positional swap; same-champion merges upgrade.
     move_board_rows = torch.where(actions[:, 0] == _MOVE_BOARD)[0]
     if move_board_rows.numel():
         source_slots = actions[move_board_rows, 4]
