@@ -79,7 +79,7 @@ def _source_identity() -> dict[str, Any]:
         text=True,
         check=False,
     )
-    tree_sha256 = tree_result.stdout.strip() if tree_result.returncode == 0 else None
+    tree_oid = tree_result.stdout.strip() if tree_result.returncode == 0 else None
 
     diff = subprocess.run(
         ["git", "diff", "--binary", "HEAD"],
@@ -90,7 +90,7 @@ def _source_identity() -> dict[str, Any]:
     diff_bytes = diff.stdout if diff.returncode == 0 else b""
     return {
         "revision": revision,
-        "tree_sha256": tree_sha256,
+        "tree_oid": tree_oid,
         "working_tree_dirty": bool(diff_bytes),
         "tracked_diff_sha256": hashlib.sha256(diff_bytes).hexdigest(),
     }
@@ -396,7 +396,7 @@ def migrate_training_run_manifest(
     if saved_architecture_version == 2 and current_architecture_version == 3:
         # The old v2 manifest predates source tree hashes; the approved policy
         # migration is the only case allowed to introduce this new source field.
-        current_source.pop("tree_sha256", None)
+        current_source.pop("tree_oid", None)
         if saved_source != current_source:
             raise ValueError("Source working-tree state changed; checkpoint resume is unsafe")
         for contract_name in set(saved_contracts) - {"checkpoint_lineage"}:
@@ -410,8 +410,8 @@ def migrate_training_run_manifest(
         # A PR merge may change the commit SHA while leaving the exact source tree
         # unchanged. Permit that identity refresh, but never a changed source tree.
         if (
-            not saved_source.get("tree_sha256")
-            or saved_source.get("tree_sha256") != current_source.get("tree_sha256")
+            not saved_source.get("tree_oid")
+            or saved_source.get("tree_sha256") != current_source.get("tree_oid")
             or saved_source != current_source
         ):
             raise ValueError("Source tree changed; checkpoint resume is unsafe")
