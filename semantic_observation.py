@@ -220,6 +220,18 @@ def _finite_number(value, field: str) -> float:
     return result
 
 
+UNIT_INTENT_UNKNOWN = 6
+
+
+def _unit_priority_features(priority_by_id: Mapping, native_id):
+    """Return planner features without converting missing evidence into KEEP."""
+    if native_id is None:
+        return (0, UNIT_INTENT_UNKNOWN, 0.0, 0, False)
+    return priority_by_id.get(
+        native_id, (0, UNIT_INTENT_UNKNOWN, 0.0, 0, False)
+    )
+
+
 def _non_negative_int(value, field: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         raise ValueError(f"native semantic field {field} must be a non-negative integer")
@@ -1027,7 +1039,7 @@ def project_native_player_state(
                 trait_ids.append(trait_id)
             numeric.extend(float(trait_id / SEMANTIC_TRAIT_VOCAB_SIZE) for trait_id in trait_ids)
             numeric.extend([0.0] * (SEMANTIC_TRAIT_SLOTS - len(trait_ids)))
-            priority = priority_by_id.get(native_id, (0, 0, 0.0, 0, False)) if native_id is not None else (0, 0, 0.0, 0, False)
+            priority = _unit_priority_features(priority_by_id, native_id)
             opportunity = opportunity_by_id.get(native_id) if native_id is not None else None
             numeric.extend([
                 min(priority[0], 100) / 100.0,
