@@ -200,6 +200,26 @@ int main() {
     require_close(RewardManager::calculate_native_strategic_coherence_reward(
         {"Bruiser"}, {"Bruiser"}, true, false, false, false).total, 0.0, "unchanged board does not farm continuity reward");
 
+    const auto first_no_effect = RewardManager::calculate_action_efficiency_reward(0, true);
+    require_close(first_no_effect.total, 0.0,
+                  "first native no-effect action is neutral");
+    const auto second_no_effect = RewardManager::calculate_action_efficiency_reward(1, true);
+    require_close(second_no_effect.total, 0.0,
+                  "second exact native no-effect action is neutral");
+    const auto third_no_effect = RewardManager::calculate_action_efficiency_reward(2, true);
+    require_close(third_no_effect.evidence_accepted ? 1.0 : 0.0, 1.0,
+                  "third exact native no-effect action accepts evidence");
+    require_close(third_no_effect.total, -0.002,
+                  "third exact native no-effect action receives initial bounded penalty");
+    require_close(RewardManager::calculate_action_efficiency_reward(3, true).total, -0.004,
+                  "fourth exact native no-effect action increases penalty conservatively");
+    require_close(RewardManager::calculate_action_efficiency_reward(4, true).total, -0.006,
+                  "fifth exact native no-effect action reaches penalty cap");
+    require_close(RewardManager::calculate_action_efficiency_reward(100, true).total, -0.006,
+                  "action-efficiency penalty remains bounded");
+    require_close(RewardManager::calculate_action_efficiency_reward(8, false).total, 0.0,
+                  "blocked or otherwise ineligible action remains neutral");
+
     std::cout << "[OK] Native reward helpers\n";
     return EXIT_SUCCESS;
 }
