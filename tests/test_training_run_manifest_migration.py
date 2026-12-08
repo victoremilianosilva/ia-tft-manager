@@ -8,7 +8,7 @@ from training_run_manifest import (
 )
 
 
-def _manifest(*, architecture_version, input_dim, revision, reward_id="reward-v1", dirty=False):
+def _manifest(*, architecture_version, input_dim, revision, reward_id="reward-v1", dirty=False, tree_sha="tree-sha"):
     old_schema = [
         {"name": "semantic_encoder.0.bias", "shape": [2], "dtype": "torch.float32"},
         {"name": "semantic_encoder.0.weight", "shape": [2, input_dim], "dtype": "torch.float32"},
@@ -37,6 +37,7 @@ def _manifest(*, architecture_version, input_dim, revision, reward_id="reward-v1
         "seed": 123,
         "source": {
             "revision": revision,
+            **({"tree_sha256": tree_sha} if architecture_version >= 3 else {}),
             "working_tree_dirty": dirty,
             "tracked_diff_sha256": "dirty-diff" if dirty else "clean-diff",
         },
@@ -197,3 +198,28 @@ def test_training_manifest_allows_only_checkpoint_path_and_total_update_changes(
     assert migrated["training_config"]["checkpoint_path"] == "resumed.pt"
     assert migrated["training_config"]["total_updates"] == 500
 
+
+
+def test_training_manifest_allows_revision_change_only_for_identical_source_tree():
+    saved = _manifest(architecture_version=3, input_dim=352, revision="pull-request-head")
+    current = _manifest(architecture_version=3, input_dim=352, revision="merge-commit")
+
+    migrated, did_migrate = migrate_training_run_manifest(saved, current)
+
+    assert did_migrate is True
+    assert migrated["checkpoint_migration"]["migration_id"] == "tft.training-run.same-source-tree-revision.v1"
+    assert migrated["checkpoint_migration"]["from_source_revision"] == "pull-request-head"
+    assert migrated["checkpoint_migration"]["to_source_revision"] == "merge-commit"
+
+
+def test_training_manifest_rejects_source_revision_with_different_tree():
+    saved = _manifest(architecture_version=3, input_dim=352, revision="pull-request-head")
+    current = _manifest(
+        architecture_version=3,
+        input_dim=352,
+        revision="merge-commit",
+        tree_sha="different-tree",
+    )
+
+    with pytest.raises(ValueError, match="Source tree changed"):
+        migrate_training_run_manifest(saved, current)
