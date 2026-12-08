@@ -74,7 +74,7 @@ def test_run_manifest_records_native_lineage_and_is_stable(tmp_path, monkeypatch
     assert first["policy"]["recurrent_memory"]["hidden_size"] == 16
     assert first["policy"]["recurrent_memory"]["training"] == "ordered-chunk-truncated-bptt"
     assert first["policy"]["observation_carrier_dim"] == 1
-    assert first["policy"]["semantic_encoder_input_dim"] == 3304
+    assert first["policy"]["semantic_encoder_input_dim"] == 3556
     assert first["policy"]["input_dimensions"]["observation_carrier"]["shape"] == ["agent", 1]
     assert first["policy"]["input_dimensions"]["semantic_state"]["numeric"]["shape"] == ["agent", SEMANTIC_NUMERIC_DIM]
     assert first["policy"]["input_dimensions"]["semantic_state"]["champion_ids"]["shape"] == ["agent", 42]
