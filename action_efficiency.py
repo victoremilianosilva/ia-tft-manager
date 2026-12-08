@@ -49,7 +49,6 @@ def _signature(event: Mapping) -> tuple:
         event.get("second_component_id", ""),
         tuple(event.get("candidate_unit_uuids", ())),
         event.get("gold_before"), event.get("xp_before"), event.get("level_before"),
-        event.get("status_reason", ""),
     )
 
 
