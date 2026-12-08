@@ -1827,8 +1827,8 @@ public:
             py::list rows;
             for (std::size_t i = 0; i < lobby.outcome_count; ++i) {
                 const auto& e = outcomes_[lobby.outcome_offset + i];
-                py::tuple action(kActionComponents);
-                for (std::size_t j = 0; j < kActionComponents; ++j)
+                py::tuple action(tft::kActionComponents);
+                for (std::size_t j = 0; j < tft::kActionComponents; ++j)
                     action[j] = py::int_(e.effective_action[j]);
                 py::tuple row(23);
                 row[0] = py::int_(e.player_id);
