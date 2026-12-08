@@ -44,7 +44,7 @@ def _manifest(*, architecture_version, input_dim, revision, reward_id="reward-v1
         "catalogs": [{"catalog_id": "item_catalog", "sha256": "catalog-sha"}],
         "runtime_features": {"legacy_strategy_projection_disabled": True},
         "runtime": {"python": "3.12", "torch": "2.6", "numpy": "2.2"},
-        "training_config": {"seed": 123, "learning_rate": 0.0003},
+        "training_config": {"seed": 123, "learning_rate": 0.0003, "checkpoint_path": "first.pt", "total_updates": 200},
         "policy": policy,
         "contracts": {
             "semantic_state": {"contract_id": "semantic-v8"},
@@ -62,6 +62,19 @@ def _manifest(*, architecture_version, input_dim, revision, reward_id="reward-v1
         "initial_policy_state_sha256": "initial-policy-sha",
     }
     manifest["manifest_sha256"] = _canonical_hash(manifest)
+    return manifest
+
+
+def _rehash(manifest):
+    identity = {
+        key: value
+        for key, value in manifest.items()
+        if key not in {"created_at", "identity_sha256", "initial_policy_state_sha256", "manifest_sha256", "checkpoint_migration"}
+    }
+    manifest["identity_sha256"] = _canonical_hash(identity)
+    manifest["manifest_sha256"] = _canonical_hash(
+        {key: value for key, value in manifest.items() if key != "manifest_sha256"}
+    )
     return manifest
 
 
@@ -164,3 +177,17 @@ def test_training_manifest_integrity_is_checked_before_migration():
 
     with pytest.raises(ValueError, match="identity hash is invalid"):
         migrate_training_run_manifest(tampered, new)
+
+
+def test_training_manifest_allows_only_checkpoint_path_and_total_update_changes():
+    old, new = _compatible_pair()
+    new["training_config"]["checkpoint_path"] = "resumed.pt"
+    new["training_config"]["total_updates"] = 500
+    _rehash(new)
+
+    migrated, did_migrate = migrate_training_run_manifest(old, new)
+
+    assert did_migrate is True
+    assert migrated["training_config"]["checkpoint_path"] == "resumed.pt"
+    assert migrated["training_config"]["total_updates"] == 500
+
