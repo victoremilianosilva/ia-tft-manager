@@ -57,6 +57,25 @@ def test_action_efficiency_reward_contract_rejects_penalty_without_no_effect():
         validate_native_action_event_contexts([context], expected_lobbies=1)
 
 
+def test_action_efficiency_reward_is_in_the_effective_step_and_ppo_path():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    engine = (root / "cpp" / "src" / "lobby" / "TftEngine.cpp").read_text(encoding="utf-8")
+    trainer = (root / "trainer.py").read_text(encoding="utf-8")
+    rollout = (root / "rollout.py").read_text(encoding="utf-8")
+    ppo = (root / "ppo.py").read_text(encoding="utf-8")
+
+    assert "transition.action_reward += static_cast<float>(action_efficiency.total);" in engine
+    assert "action_rewards[i] = transition.action_reward;" in engine
+    assert "round_rewards[i] += transition.action_reward;" in engine
+    assert "result.rewards = round_rewards;" in engine
+    assert "rewards_raw" in trainer and "rollout.add(" in trainer
+    assert "self.rewards[self.ptr].copy_(rewards)" in rollout
+    assert "self.rewards[t]" in rollout
+    assert 'batch["advantages"]' in ppo
+
+
 def test_reward_checkpoint_contract_rejects_unknown_version_or_hash():
     contract = build_reward_checkpoint_contract()
     changed = copy.deepcopy(contract)
