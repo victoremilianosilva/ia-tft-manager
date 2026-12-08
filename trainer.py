@@ -85,7 +85,11 @@ from semantic_observation import (
 )
 
 from engine_contracts import ActionType, PLAYERS_PER_LOBBY
-from training_run_manifest import build_training_run_manifest, write_training_run_manifest
+from training_run_manifest import (
+    build_training_run_manifest,
+    migrate_training_run_manifest,
+    write_training_run_manifest,
+)
 
 def refresh_opgg_meta_catalog() -> None:
     """Refresh at the training entrypoint, never when Trainer is imported or constructed in tests."""
@@ -470,27 +474,43 @@ class Trainer:
         )
         manifest_path = Path(self.config.run_manifest_path)
         saved_run_manifest = None
+        manifest_migrated = False
         if checkpoint is not None:
             saved_run_manifest = checkpoint.get("training_run_manifest")
-            if (
-                not isinstance(saved_run_manifest, dict)
-                or saved_run_manifest.get("identity_sha256")
-                != self.training_run_manifest.get("identity_sha256")
-            ):
-                raise RuntimeError(
-                    "Checkpoint sem manifesto de execução nativo compatível. "
-                    "Checkpoints históricos não podem ser retomados nesta linhagem."
+            try:
+                self.training_run_manifest, manifest_migrated = migrate_training_run_manifest(
+                    saved_run_manifest, self.training_run_manifest
                 )
-            self.training_run_manifest = saved_run_manifest
+            except (TypeError, ValueError) as exc:
+                raise RuntimeError(
+                    "Checkpoint sem manifesto de execução compatível com a migração "
+                    "específica de intenção por unidade."
+                ) from exc
         if manifest_path.exists():
             import json as _json
             with manifest_path.open("r", encoding="utf-8") as source:
                 existing_manifest = _json.load(source)
+            if manifest_migrated:
+                is_original_manifest = (
+                    existing_manifest.get("identity_sha256") == saved_run_manifest.get("identity_sha256")
+                    and existing_manifest.get("manifest_sha256") == saved_run_manifest.get("manifest_sha256")
+                )
+                is_already_migrated = (
+                    existing_manifest.get("identity_sha256") == self.training_run_manifest.get("identity_sha256")
+                    and existing_manifest.get("manifest_sha256") == self.training_run_manifest.get("manifest_sha256")
+                )
+                if is_original_manifest:
+                    write_training_run_manifest(manifest_path, self.training_run_manifest)
+                    existing_manifest = self.training_run_manifest
+                elif not is_already_migrated:
+                    raise RuntimeError(
+                        "O manifesto em disco não corresponde ao checkpoint nem à migração validada."
+                    )
             if (
                 existing_manifest.get("identity_sha256") != self.training_run_manifest.get("identity_sha256")
                 or (
                     saved_run_manifest is not None
-                    and existing_manifest.get("manifest_sha256") != saved_run_manifest.get("manifest_sha256")
+                    and existing_manifest.get("manifest_sha256") != self.training_run_manifest.get("manifest_sha256")
                 )
             ):
                 raise RuntimeError(
