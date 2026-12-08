@@ -3121,7 +3121,12 @@ PYBIND11_MODULE(tft_engine, module) {
                     item["decision_advanced"] = event.decision_advanced;
         item["execution_status"] = event.execution_status;
                     item["status_reason"] = event.status_reason;
-        item["status_detail"] = event.status_detail;
+                    item["status_detail"] = event.status_detail;
+                    item["action_efficiency_contract_id"] = event.action_efficiency_contract_id;
+                    item["action_efficiency_contract_version"] = event.action_efficiency_contract_version;
+                    item["action_efficiency_evidence_available"] = event.action_efficiency_evidence_available;
+                    item["action_efficiency_prior_repeats"] = event.action_efficiency_prior_repeats;
+                    item["action_efficiency_reward"] = event.action_efficiency_reward;
                     result.append(std::move(item));
                 }
                 return result;
