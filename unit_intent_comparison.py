@@ -183,10 +183,12 @@ def compare_ppo_action_intents(actions, semantic_state):
     matches = ((predicted == evaluator) & comparison_mask).sum()
     flat_pairs = evaluator[comparison_mask] * 6 + predicted[comparison_mask]
     confusion = torch.bincount(flat_pairs, minlength=36).reshape(6, 6)
+    predicted_counts = torch.bincount(predicted[occupied], minlength=7)
     return {
         "predicted_intents": predicted,
         "evaluator_intents": evaluator,
         "comparison_mask": comparison_mask,
+        "predicted_intent_counts": predicted_counts,
         "compared_count": compared,
         "match_count": matches,
         "confusion_matrix": confusion,
