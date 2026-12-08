@@ -1818,6 +1818,48 @@ public:
             || expected_temporal_offset != temporal_events_.size())
             throw std::runtime_error("Native rollout event carrier contains unowned trailing records.");
     }
+    // Export only the fixed-size action facts needed by the shadow auditor.
+    // This deliberately avoids materializing traces, temporal events or reward evidence.
+    py::list action_efficiency_rows() const {
+        validate_for_rollout();
+        py::list batches;
+        for (const auto& lobby : lobbies_) {
+            py::list rows;
+            for (std::size_t i = 0; i < lobby.outcome_count; ++i) {
+                const auto& e = outcomes_[lobby.outcome_offset + i];
+                py::tuple action(kActionComponents);
+                for (std::size_t j = 0; j < kActionComponents; ++j)
+                    action[j] = py::int_(e.effective_action[j]);
+                py::tuple row(23);
+                row[0] = py::int_(e.player_id);
+                row[1] = py::int_(e.source_player_decision_sequence);
+                row[2] = py::str(e.event_id);
+                row[3] = py::str(e.execution_status);
+                row[4] = py::str(e.status_reason);
+                row[5] = py::bool_(e.mask_permitted);
+                row[6] = py::bool_(e.preflight_accepted);
+                row[7] = py::bool_(e.handler_applied);
+                row[8] = py::bool_(e.decision_advanced);
+                row[9] = std::move(action);
+                row[10] = py::int_(e.catalog_champion_id);
+                row[11] = py::str(e.item_action_kind);
+                row[12] = py::str(e.item_id);
+                row[13] = py::str(e.first_component_id);
+                row[14] = py::str(e.second_component_id);
+                row[15] = py::int_(e.gold_before);
+                row[16] = py::int_(e.gold_after);
+                row[17] = py::int_(e.xp_before);
+                row[18] = py::int_(e.xp_after);
+                row[19] = py::int_(e.level_before);
+                row[20] = py::int_(e.level_after);
+                row[21] = py::bool_(!e.affected_unit_uuids.empty());
+                row[22] = py::bool_(e.strategic_board_changed);
+                rows.append(std::move(row));
+            }
+            batches.append(py::make_tuple(lobby.engine_instance_id, lobby.episode_id, std::move(rows)));
+        }
+        return batches;
+    }
     py::dict to_dict(std::size_t lobby) const {
         const auto& r=at(lobby); py::dict d;
         d["contract_id"]="tft.engine.action-context"; d["contract_version"]=1;
@@ -3349,6 +3391,7 @@ PYBIND11_MODULE(tft_engine, module) {
         module, "NativeRolloutActionContextBatch")
         .def("__len__", &NativeRolloutActionContextBatch::size)
         .def("validate_for_rollout", &NativeRolloutActionContextBatch::validate_for_rollout)
+        .def("action_efficiency_rows", &NativeRolloutActionContextBatch::action_efficiency_rows)
         .def("trace_count", &NativeRolloutActionContextBatch::trace_count, py::arg("lobby_index"))
         .def("outcome_count", &NativeRolloutActionContextBatch::outcome_count, py::arg("lobby_index"))
         .def("temporal_count", &NativeRolloutActionContextBatch::temporal_count, py::arg("lobby_index"))
