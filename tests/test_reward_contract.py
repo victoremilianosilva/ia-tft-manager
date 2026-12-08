@@ -20,10 +20,14 @@ def test_reward_checkpoint_contract_is_stable_and_versioned():
 def test_action_efficiency_reward_contract_accepts_only_exact_bounded_repetition():
     from reward_contract import validate_native_action_event_contexts
 
-    context = _native_action_context()
+    context = _native_action_context("engine-a")
     event = context["action_outcome_events"][0]
+    action = [3, 0, 0, 4, 0, 0]
     event.update({
         "action_type": 3,
+        "requested_action": action,
+        "normalized_action": action,
+        "effective_action": action,
         "execution_status": "no_effect",
         "handler_applied": False,
         "status_reason": "deployment_not_applied",
@@ -32,6 +36,8 @@ def test_action_efficiency_reward_contract_accepts_only_exact_bounded_repetition
         "action_efficiency_reward": -0.002,
     })
     trace = context["action_traces"][0]
+    trace["requested_action"] = action
+    trace["effective_action"] = action
     trace["handler_applied"] = False
     validate_native_action_event_contexts([context], expected_lobbies=1)
 
@@ -39,7 +45,7 @@ def test_action_efficiency_reward_contract_accepts_only_exact_bounded_repetition
 def test_action_efficiency_reward_contract_rejects_penalty_without_no_effect():
     from reward_contract import validate_native_action_event_contexts
 
-    context = _native_action_context()
+    context = _native_action_context("engine-a")
     event = context["action_outcome_events"][0]
     event.update({
         "action_type": 3,
