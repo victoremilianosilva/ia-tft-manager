@@ -285,6 +285,10 @@ def validate_native_action_event_contexts(contexts, *, expected_lobbies: int) ->
                     or event.get("action_type") == 6
                     or not event["mask_permitted"]
                     or not event["preflight_accepted"]
+                    or event.get("status_reason") in {
+                        "anti_loop_blocked", "board_capacity_limit", "action_mask_blocked",
+                        "preflight_rejected", "invalid_action", "player_eliminated",
+                    }
                     or efficiency_repeats < 2
                     or abs(float(efficiency_reward) - expected_efficiency_reward) > 1e-9
                 ):
