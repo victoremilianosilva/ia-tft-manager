@@ -1285,9 +1285,9 @@ class Trainer:
                     update=update,
                     action_contexts=native_transition_metadata["action_contexts"],
                 )
-                # Conservative efficiency diagnostics: these counters are audit-only
-                # until native evidence can distinguish a genuinely wasteful action
-                # from blocked execution, strategic waiting, or delayed benefit.
+                # The Python auditor remains diagnostic-only. The native RewardManager
+                # has already applied any eligible exact repeated-no-effect penalty;
+                # these counters monitor its evidence and preserve neutral classifications.
                 efficiency_counts = self.action_efficiency_auditor.observe(
                     native_transition_metadata["action_contexts"]
                 )
