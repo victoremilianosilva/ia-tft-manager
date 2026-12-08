@@ -7568,8 +7568,6 @@ StepResult TFTEngine::step(
             append_efficiency_token(outcome.first_component_id);
             append_efficiency_token(outcome.second_component_id);
         }
-        append_efficiency_token(transition.status_reason);
-
         const bool efficiency_no_effect_evidence =
             outcome.execution_status == "no_effect" &&
             transition.acted && !transition.action_succeeded &&
