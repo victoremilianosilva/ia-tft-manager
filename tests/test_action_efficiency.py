@@ -230,3 +230,12 @@ def test_item_target_evidence_is_observational_only():
     result = ActionEfficiencyAuditor().observe(_native_batch(rows))
     assert result["item_target_observed"] == 1
     assert result["no_effect"] == 0
+
+
+
+def test_repeated_no_op_signature_distinguishes_different_candidate_units():
+    auditor = ActionEfficiencyAuditor()
+    first = _event(sequence=1, candidate_unit_uuids=["offer-a"])
+    second = _event(sequence=2, candidate_unit_uuids=["offer-b"])
+    assert auditor.observe([_context(first)])["repeated_no_op"] == 0
+    assert auditor.observe([_context(second)])["repeated_no_op"] == 0
