@@ -355,3 +355,29 @@ def test_temporal_consequence_after_optimization_never_changes_current_reward_ro
     assert results[0].status == INCONCLUSIVE
     assert results[0].reason == "source_transition_already_optimized"
     assert rollout.rewards[0][2] == original
+
+
+
+def test_source_action_effect_events_do_not_count_as_competing_consequences():
+    context = _context()
+    source = context["temporal_events"][0]
+    consequence = context["temporal_events"][1]
+    source["global_sequence"] = 10
+    consequence["global_sequence"] = 12
+    direct_effect = {
+        "event_id": "unit-effect-11",
+        "event_type": "unit_transition",
+        "engine_instance_id": "engine-1",
+        "episode_id": 7,
+        "player_id": 2,
+        "causal_event_id": "action-10",
+        "global_sequence": 11,
+    }
+    context["temporal_events"] = [source, direct_effect, consequence]
+    ledger = TemporalAttributionLedger()
+    results = ledger.observe_rollout_transition(
+        _Rollout(), step_index=0, update=8, action_contexts=[context]
+    )
+    assert len(results) == 1
+    assert results[0].status == ATTRIBUTABLE
+    assert results[0].competing_consequences == 0
