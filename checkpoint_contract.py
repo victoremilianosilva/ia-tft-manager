@@ -198,7 +198,7 @@ def build_training_resume_contract(training_config: Mapping) -> dict:
         "environment_resume": {"mode": "fresh_native_lobby_reset_at_update_boundary", "seed_source": "training_config.seed", "mid_episode_engine_state": "not_serialized", "pending_temporal_sources": "persisted_for_audit_then_invalidated_on_resume"},
         "temporal_attribution_ledger": {
             "contract_id": "tft.ppo.temporal-attribution-ledger",
-            "version": 1,
+            "version": 2,
             "resume": "discard_pending_sources_because_native_engine_state_is_not_serialized",
             "credit_boundary": "source_transition_must_be_in_current_unoptimized_rollout",
         },
