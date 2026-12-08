@@ -476,7 +476,7 @@ class RewardAuditLedger:
             item_strength = float(action_event.get("item_assignment_immediate_strength", float("nan")))
             item_fit = float(action_event.get("item_assignment_composition_fit", float("nan")))
             item_role = float(action_event.get("item_assignment_role_alignment", float("nan")))
-            item_stage = int(action_event.get("economic_stage", native.get("stage", 0)))
+            item_stage = int(action_event.get("item_assignment_stage", 0))
             if (
                 not isinstance(item_evidence, bool)
                 or not all(math.isfinite(value) for value in (item_reward, item_strength, item_fit, item_role))
