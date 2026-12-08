@@ -1,7 +1,8 @@
-"""Conservative native action-efficiency diagnostics for PPO rollouts.
+"""Conservative action-efficiency diagnostics for PPO rollouts.
 
-The auditor is diagnostic-only. Delayed events are linked by Engine provenance,
-not treated as reward labels. Missing or ambiguous effects never become penalties.
+The Python auditor is diagnostic-only; the bounded scalar is owned by the native
+RewardManager. Delayed events are provenance links, not independent reward labels.
+Missing or ambiguous effects never become penalties.
 """
 from __future__ import annotations
 
