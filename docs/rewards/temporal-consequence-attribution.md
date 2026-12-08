@@ -74,6 +74,6 @@ The temporal path transfers the already-existing native strategic-coherence rewa
 
 If no exclusive consequence arrives before the rollout closes, or the event is shared, ambiguous, expired, or otherwise inconclusive, the original value is restored to its original row before GAE. Therefore the effective objective is preserved, no source reward is lost, and no event can credit a later action. Events arriving after the source update remain audit-only because the source transition has already been optimized.
 
-This is an exactly-once transfer of an existing reward, not an additional reward component. The provisional magnitudes remain the native coherence values (+0.002, +0.006, -0.006, -0.004) and are still subject to calibration in #681. The reward contract is bumped to v6 so checkpoints trained with the previous reward semantics are not silently resumed.
+This is an exactly-once transfer of an existing reward, not an additional reward component. The provisional magnitudes remain the native coherence values (+0.002, +0.006, -0.006, -0.004) and are still subject to calibration in #681. That temporal-reward change originally bumped the contract to v6; issue #666 subsequently adds the native action-efficiency component and advances the current contract to v7.
 
 The transfer is deliberately conservative: if the temporal evidence cannot establish exclusive attribution in time, the original immediate reward is preserved. It does not invent a consequence value from composition identity or reuse combat/economy/placement outcomes.
