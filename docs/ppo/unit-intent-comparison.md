@@ -23,12 +23,12 @@ PPO intent labels are derived from the sampled action and factual pre-action uni
 | PPO action evidence | PPO action-intent label |
 | --- | --- |
 | Buy a champion not currently owned | `SEEK` |
-| Buy another copy of an owned champion | `UPGRADE` |
+| Buy another copy of an owned champion that is below 3 stars | `UPGRADE` |
 | Sell a selected bench unit | `SELL_CANDIDATE` |
-| Deploy/reposition a unit from bench or board | `KEEP` |
-| Move onto an occupied board slot | `REPLACE` for the displaced unit |
+| Deploy/reposition a unit from bench or board | `KEEP` |\n| Combine two copies of the same champion below 3 stars | `UPGRADE` |
+| Move onto an occupied slot with a different champion | `REPLACE` for the displaced unit |
 | Explicit `PASS` | `HOLD` for owned units |
-| No unit-specific evidence in the sampled action | `UNKNOWN` |
+| No unit-specific evidence, or no possible star upgrade for a max-star duplicate | `UNKNOWN` |
 
 Only action-affected units with a valid evaluator label are included in the agreement and confusion-matrix metrics. Unaffected units remain `UNKNOWN` and are excluded; this avoids pretending that a single sampled action reveals the strategic intention for every unit.
 
