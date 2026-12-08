@@ -184,11 +184,23 @@ class ActionEfficiencyAuditor:
                     counts["inconclusive"] += 1
                     continue
                 identity = (engine_id, episode_id, player_id)
+                reason, status = event.get("status_reason", ""), event["execution_status"]
                 efficiency_reward = event.get("action_efficiency_reward", 0.0)
-                if event.get("action_efficiency_evidence_available") is True and efficiency_reward < 0.0:
+                efficiency_repeats = event.get("action_efficiency_prior_repeats", 0)
+                if (
+                    event.get("action_efficiency_evidence_available") is True
+                    and status == "no_effect" and not event["handler_applied"]
+                    and event.get("mask_permitted") is True
+                    and event.get("preflight_accepted") is True
+                    and reason not in _BLOCK_REASONS
+                    and reason != "player_eliminated"
+                    and int(action[0]) != 6
+                    and isinstance(efficiency_repeats, int) and not isinstance(efficiency_repeats, bool)
+                    and efficiency_repeats >= 2
+                    and abs(efficiency_reward + 0.002 * min(efficiency_repeats - 1, 3)) <= 1e-9
+                ):
                     counts["active_penalty_count"] += 1
                     counts["active_penalty_micros"] += int(round(abs(efficiency_reward) * 1_000_000))
-                reason, status = event.get("status_reason", ""), event["execution_status"]
                 if event.get("mask_permitted") is False or event.get("preflight_accepted") is not True or reason in _BLOCK_REASONS:
                     counts["blocked"] += 1
                 elif status == "not_processed" or reason == "player_eliminated":
