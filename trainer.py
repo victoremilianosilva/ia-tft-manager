@@ -394,7 +394,7 @@ class Trainer:
             validate_native_ppo_input_contract(native_ppo_input_contract)
             validate_checkpoint_lineage_contract(
                 checkpoint["checkpoint_contract"],
-                self.policy.state_dict(),
+                checkpoint["policy"],
                 checkpoint["action_mask_contract"],
                 checkpoint["critic_mask_input_contract"],
                 checkpoint["semantic_state_contract"],
