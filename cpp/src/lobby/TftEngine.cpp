@@ -7550,7 +7550,7 @@ StepResult TFTEngine::step(
         outcome.item_assignment_immediate_strength = player_env.last_item_action.immediate_strength;
         outcome.item_assignment_composition_fit = player_env.last_item_action.composition_fit;
         outcome.item_assignment_role_alignment = player_env.last_item_action.role_alignment;
-        outcome.item_assignment_stage = static_cast<std::uint32_t>(lobby.stage);
+        outcome.item_assignment_stage = static_cast<std::uint32_t>(impl_->stage);
         outcome.item_assignment_reward = player_env.last_item_action.assignment_reward;
         outcome.first_component_id = player_env.last_item_action.first_component;
         outcome.second_component_id = player_env.last_item_action.second_component;
