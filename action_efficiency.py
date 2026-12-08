@@ -13,7 +13,7 @@ from collections.abc import Mapping, Sequence
 _COUNTERS = (
     "applied", "applied_without_observable_progress", "no_effect", "blocked",
     "partial", "not_processed", "neutral_pass", "inconclusive",
-    "repeated_no_op", "observable_progress",
+    "repeated_no_op", "observable_progress", "native_carrier_uninspected",
 )
 _BLOCK_REASONS = {
     "anti_loop_blocked", "board_capacity_limit", "action_mask_blocked",
@@ -62,9 +62,16 @@ class ActionEfficiencyAuditor:
         self._recent_no_ops = OrderedDict()
 
     def observe(self, action_contexts) -> dict[str, int]:
+        counts = {name: 0 for name in _COUNTERS}
+        native_validator = getattr(action_contexts, "validate_for_rollout", None)
+        if callable(native_validator):
+            # Native carrier validates without materializing Python mappings.
+            # Preserve that boundary and report unavailable inspection explicitly.
+            native_validator()
+            counts["native_carrier_uninspected"] = len(action_contexts) * 8
+            return counts
         if not isinstance(action_contexts, Sequence) or isinstance(action_contexts, (str, bytes)):
             raise TypeError("action_contexts must be a sequence")
-        counts = {name: 0 for name in _COUNTERS}
         for context in action_contexts:
             if not isinstance(context, Mapping):
                 counts["inconclusive"] += 8
