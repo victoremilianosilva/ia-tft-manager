@@ -177,7 +177,9 @@ def test_trainer_persists_lineage_for_periodic_and_final_checkpoints():
     ) == 1
     assert source.count('"training_run_manifest": self.training_run_manifest') == 1
     assert "TFT_ALLOW_UNVERSIONED_CHECKPOINT_LINEAGE" not in source
-    assert 'self.policy.load_state_dict(checkpoint["policy"], strict=True)' in source
+    assert 'migrate_policy_state_dict(checkpoint["policy"], self.policy.state_dict())' in source
+    assert 'migrate_optimizer_state_dict(checkpoint["optimizer"], self.policy)' in source
+    assert "migrate_training_run_manifest(" in source
     assert "self.start_update = 1" in source
     assert "validate_checkpoint_lineage_contract(" in source
     assert '"native_ppo_input_contract": native_input_contract' in source
@@ -230,7 +232,7 @@ def test_semantic_contract_change_rejects_legacy_checkpoint_without_warm_start()
     assert "TFT_WARM_START_OUTPUT_CHECKPOINT" not in source
     assert "validate_semantic_state_checkpoint_contract(" in source
     assert '"semantic_state_contract"' in source
-    assert 'self.policy.load_state_dict(checkpoint["policy"], strict=True)' in source
+    assert 'migrate_policy_state_dict(checkpoint["policy"], self.policy.state_dict())' in source
     assert "Checkpoint não pertence à linhagem PPO nativa" in source
 
 
