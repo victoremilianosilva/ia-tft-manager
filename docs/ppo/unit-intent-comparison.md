@@ -1,0 +1,39 @@
+# PPO unit-intent input and comparison
+
+## Scope
+
+The retired global strategy labels `ECON`, `STABILIZE`, `FAST8`, `SLOWROLL`, `ALL_IN`, and `WINSTREAK` are not part of the active native PPO observation, policy, trainer, or engine projection path. A regression test keeps them out of those runtime files. Historical references outside the runtime path are not treated as active features.
+
+## Evaluator intent as policy context
+
+The per-unit `UnitIntent` values already arrive in semantic-state v8. The policy now consumes both the original scalar carrier and a categorical one-hot representation for each of the 42 board/bench/shop slots. The seven codes are the six planner classes plus code 6 for `UNKNOWN`.
+
+A unit without a planner row, or without a native champion identity, is encoded as `UNKNOWN`; it is never silently converted to `KEEP`. Semantic-state v8 remains unchanged, so this does not require a semantic contract version bump.
+
+## Checkpoint compatibility
+
+The categorical features are appended to the policy encoder input. For a v8 checkpoint, the existing encoder weights are copied unchanged and the new input columns are initialized to zero. This preserves the old policy function at migration time.
+
+Adam's first and second moments for the expanded encoder weight are padded with zeros while preserving the existing moments and optimizer step. Other optimizer state, scheduler state, training update, and RNG state continue through the existing resume path. The migration rejects unexpected key or shape changes rather than silently dropping weights.
+
+## PPO-owned action intent
+
+PPO intent labels are derived from the sampled action and factual pre-action unit identities, not from the evaluator label:
+
+| PPO action evidence | PPO action-intent label |
+| --- | --- |
+| Buy a champion not currently owned | `SEEK` |
+| Buy another copy of an owned champion | `UPGRADE` |
+| Sell a selected bench unit | `SELL_CANDIDATE` |
+| Deploy/reposition a unit from bench or board | `KEEP` |
+| Move onto an occupied board slot | `REPLACE` for the displaced unit |
+| Explicit `PASS` | `HOLD` for owned units |
+| No unit-specific evidence in the sampled action | `UNKNOWN` |
+
+Only action-affected units with a valid evaluator label are included in the agreement and confusion-matrix metrics. Unaffected units remain `UNKNOWN` and are excluded; this avoids pretending that a single sampled action reveals the strategic intention for every unit.
+
+The comparison is diagnostic-only, sampled every ten rollout steps. It does not add an imitation loss, reward term, or evaluator-to-PPO label target. The PPO policy is free to disagree with the evaluator.
+
+## Interpretation
+
+This is an action-grounded, one-decision-horizon comparison. It is not claimed to be a second strategic planner or a learned six-class classifier. The labels answer: *what did PPO's selected action imply for the units it actually touched?* Strategic labels for untouched units require evidence over a longer horizon and must not be fabricated from a single action.
