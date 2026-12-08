@@ -837,6 +837,16 @@ struct ActionOutcomeEvent {
     std::string status_detail;
     std::vector<std::string> candidate_unit_uuids;
     std::vector<std::string> affected_unit_uuids;
+    // Exact shop identity around the action; fixed-size to avoid dynamic history growth.
+    std::array<std::string, kShopSlots> shop_offer_uuids_before{};
+    std::array<std::string, kShopSlots> shop_offer_uuids_after{};
+    // Board movement provenance for exact reversal diagnostics (not a reward label).
+    std::int32_t positioning_source_slot{-1};
+    std::int32_t positioning_target_slot{-1};
+    std::string positioning_source_uuid_before;
+    std::string positioning_target_uuid_before;
+    std::string positioning_source_uuid_after;
+    std::string positioning_target_uuid_after;
     std::int32_t catalog_champion_id{-1};
     std::string item_action_kind;
     std::string item_id;
