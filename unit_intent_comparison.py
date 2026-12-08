@@ -222,6 +222,7 @@ def compare_ppo_action_intents(actions, semantic_state):
         "evaluator_intents": evaluator,
         "comparison_mask": comparison_mask,
         "predicted_intent_counts": predicted_counts,
+        "evaluator_labeled_count": evaluator_valid.sum(),
         "compared_count": compared,
         "match_count": matches,
         "confusion_matrix": confusion,
