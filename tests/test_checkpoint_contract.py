@@ -179,6 +179,7 @@ def test_trainer_persists_lineage_for_periodic_and_final_checkpoints():
     assert "TFT_ALLOW_UNVERSIONED_CHECKPOINT_LINEAGE" not in source
     assert 'migrate_policy_state_dict(checkpoint["policy"], self.policy.state_dict())' in source
     assert 'migrate_optimizer_state_dict(checkpoint["optimizer"], self.policy)' in source
+    assert "migrate_training_run_manifest(" in source
     assert "self.start_update = 1" in source
     assert "validate_checkpoint_lineage_contract(" in source
     assert '"native_ppo_input_contract": native_input_contract' in source
