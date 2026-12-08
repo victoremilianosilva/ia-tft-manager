@@ -96,6 +96,7 @@ def test_unaffected_units_are_unknown_and_excluded_from_comparison():
     assert result["predicted_intents"][0, 0].item() == UNKNOWN
     assert result["compared_count"].item() == 0
     assert result["confusion_matrix"].sum().item() == 0
+    assert result["predicted_intent_counts"][UNKNOWN].item() == 1
 
 
 def test_invalid_planner_snapshot_is_not_compared():
