@@ -175,6 +175,14 @@ class ActionEfficiencyAuditor:
                 ):
                     counts["inconclusive"] += 1
                     continue
+                expected_status = (
+                    "applied" if event["handler_applied"] else
+                    ("not_processed" if event.get("status_reason") == "player_eliminated" else
+                     ("partial" if event.get("affected_unit_uuids") else "no_effect"))
+                )
+                if event.get("execution_status") != expected_status:
+                    counts["inconclusive"] += 1
+                    continue
                 identity = (engine_id, episode_id, player_id)
                 efficiency_reward = event.get("action_efficiency_reward", 0.0)
                 if event.get("action_efficiency_evidence_available") is True and efficiency_reward < 0.0:
