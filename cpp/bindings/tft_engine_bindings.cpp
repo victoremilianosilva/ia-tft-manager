@@ -1830,33 +1830,89 @@ public:
                 py::tuple action(tft::kActionComponents);
                 for (std::size_t j = 0; j < tft::kActionComponents; ++j)
                     action[j] = py::int_(e.effective_action[j]);
-                py::tuple row(23);
+                py::tuple candidates(e.candidate_unit_uuids.size());
+                for (std::size_t j = 0; j < e.candidate_unit_uuids.size(); ++j)
+                    candidates[j] = py::str(e.candidate_unit_uuids[j]);
+                py::tuple affected(e.affected_unit_uuids.size());
+                for (std::size_t j = 0; j < e.affected_unit_uuids.size(); ++j)
+                    affected[j] = py::str(e.affected_unit_uuids[j]);
+                py::tuple shop_before(tft::kShopSlots), shop_after(tft::kShopSlots);
+                for (std::size_t j = 0; j < tft::kShopSlots; ++j) {
+                    shop_before[j] = py::str(e.shop_offer_uuids_before[j]);
+                    shop_after[j] = py::str(e.shop_offer_uuids_after[j]);
+                }
+                py::tuple row(37);
                 row[0] = py::int_(e.player_id);
                 row[1] = py::int_(e.source_player_decision_sequence);
                 row[2] = py::str(e.event_id);
-                row[3] = py::str(e.execution_status);
-                row[4] = py::str(e.status_reason);
-                row[5] = py::bool_(e.mask_permitted);
-                row[6] = py::bool_(e.preflight_accepted);
-                row[7] = py::bool_(e.handler_applied);
-                row[8] = py::bool_(e.decision_advanced);
-                row[9] = std::move(action);
-                row[10] = py::int_(e.catalog_champion_id);
-                row[11] = py::str(e.item_action_kind);
-                row[12] = py::str(e.item_id);
-                row[13] = py::str(e.first_component_id);
-                row[14] = py::str(e.second_component_id);
-                row[15] = py::int_(e.gold_before);
-                row[16] = py::int_(e.gold_after);
-                row[17] = py::int_(e.xp_before);
-                row[18] = py::int_(e.xp_after);
-                row[19] = py::int_(e.level_before);
-                row[20] = py::int_(e.level_after);
-                row[21] = py::bool_(!e.affected_unit_uuids.empty());
-                row[22] = py::bool_(e.strategic_board_changed);
+                row[3] = py::str(e.action_family);
+                row[4] = py::int_(e.action_type);
+                row[5] = py::str(e.execution_status);
+                row[6] = py::str(e.status_reason);
+                row[7] = py::bool_(e.mask_permitted);
+                row[8] = py::bool_(e.preflight_accepted);
+                row[9] = py::bool_(e.handler_applied);
+                row[10] = py::bool_(e.decision_advanced);
+                row[11] = std::move(action);
+                row[12] = py::int_(e.catalog_champion_id);
+                row[13] = std::move(candidates);
+                row[14] = std::move(affected);
+                row[15] = py::str(e.item_action_kind);
+                row[16] = py::str(e.item_id);
+                row[17] = py::str(e.first_component_id);
+                row[18] = py::str(e.second_component_id);
+                row[19] = py::int_(e.gold_before);
+                row[20] = py::int_(e.gold_after);
+                row[21] = py::int_(e.xp_before);
+                row[22] = py::int_(e.xp_after);
+                row[23] = py::int_(e.level_before);
+                row[24] = py::int_(e.level_after);
+                row[25] = py::int_(e.action_cost);
+                row[26] = py::int_(e.sale_proceeds);
+                row[27] = py::bool_(e.auto_merge);
+                row[28] = py::bool_(e.strategic_board_changed);
+                row[29] = std::move(shop_before);
+                row[30] = std::move(shop_after);
+                row[31] = py::int_(e.positioning_source_slot);
+                row[32] = py::int_(e.positioning_target_slot);
+                row[33] = py::str(e.positioning_source_uuid_before);
+                row[34] = py::str(e.positioning_target_uuid_before);
+                row[35] = py::str(e.positioning_source_uuid_after);
+                row[36] = py::str(e.positioning_target_uuid_after);
                 rows.append(std::move(row));
             }
-            batches.append(py::make_tuple(lobby.engine_instance_id, lobby.episode_id, std::move(rows)));
+            py::list delayed;
+            for (std::size_t i = 0; i < lobby.temporal_count; ++i) {
+                const auto& e = temporal_events_[lobby.temporal_offset + i];
+                if (!e.delayed || e.causal_event_id.empty()) continue;
+                const bool relevant =
+                    e.event_type == "combat_damage" || e.event_type == "combat_attack" ||
+                    e.event_type == "combat_death" || e.event_type == "economy_resolution" ||
+                    e.event_type == "level_transition" || e.event_type == "pvp_result_credit" ||
+                    e.event_type == "player_health_transition" || e.event_type == "player_elimination" ||
+                    e.event_type == "composition_transition";
+                if (!relevant) continue;
+                py::tuple row(16);
+                row[0] = py::str(e.event_id);
+                row[1] = py::str(e.causal_event_id);
+                row[2] = py::str(e.event_type);
+                row[3] = py::int_(e.player_id);
+                row[4] = py::int_(e.source_player_decision_sequence);
+                row[5] = py::int_(e.observed_player_decision_sequence);
+                row[6] = py::int_(e.round);
+                row[7] = py::str(e.fact_source);
+                row[8] = py::str(e.transition_kind);
+                row[9] = py::str(e.unit_uuid);
+                row[10] = py::str(e.related_unit_uuid);
+                row[11] = py::str(e.resource);
+                row[12] = py::int_(e.delta);
+                row[13] = py::str(e.identity_before);
+                row[14] = py::str(e.identity_after);
+                row[15] = py::bool_(e.delayed);
+                delayed.append(std::move(row));
+            }
+            batches.append(py::make_tuple(lobby.engine_instance_id, lobby.episode_id,
+                                          std::move(rows), std::move(delayed)));
         }
         return batches;
     }
