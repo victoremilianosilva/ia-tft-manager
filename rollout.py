@@ -640,6 +640,21 @@ class RolloutBuffer:
         """Return the original PPO row for a source event, or None if not retained."""
         return self._temporal_source_indices.get(event_id)
 
+    def adjust_reward(self, step_index, env_index, delta):
+        """Adjust one populated PPO reward row before GAE/optimization."""
+        import math
+
+        if isinstance(step_index, bool) or not isinstance(step_index, int) or not 0 <= step_index < self.ptr:
+            raise IndexError("reward adjustment step is outside the populated rollout")
+        if isinstance(env_index, bool) or not isinstance(env_index, int) or not 0 <= env_index < self.num_envs:
+            raise IndexError("reward adjustment agent is outside the rollout")
+        if isinstance(delta, bool) or not isinstance(delta, (int, float)) or not math.isfinite(float(delta)):
+            raise ValueError("reward adjustment delta must be finite")
+        updated = self.rewards[step_index, env_index] + float(delta)
+        if not bool(torch.isfinite(updated)):
+            raise ValueError("reward adjustment would produce a non-finite PPO reward")
+        self.rewards[step_index, env_index] = updated
+
     def get_transition_metadata(self, step_index, env_index):
         """Recover audit provenance without expanding native lobby rows per player."""
         if not 0 <= step_index < self.ptr:
