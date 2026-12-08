@@ -213,23 +213,20 @@ public:
             !evidence_available || !action_succeeded || stage < 1 ||
             !std::isfinite(immediate_strength) ||
             !std::isfinite(composition_fit) ||
-            !std::isfinite(role_alignment) ||
-            immediate_strength < 0.0 || immediate_strength > 1.0 ||
-            composition_fit < 0.0 || composition_fit > 1.0 ||
-            role_alignment < 0.0 || role_alignment > 1.0) {
+            !std::isfinite(role_alignment)) {
             return result;
         }
 
         result.evidence_accepted = true;
-        result.immediate_strength = immediate_strength;
-        result.composition_fit = composition_fit;
-        result.role_alignment = role_alignment;
+        result.immediate_strength = std::clamp(immediate_strength, 0.0, 1.0);
+        result.composition_fit = std::clamp(composition_fit, 0.0, 1.0);
+        result.role_alignment = std::clamp(role_alignment, 0.0, 1.0);
         const double stage_factor = std::clamp(
             0.90 + 0.04 * static_cast<double>(stage - 1), 0.90, 1.20);
         const double assignment_quality =
-            0.45 * immediate_strength +
-            0.35 * composition_fit +
-            0.20 * role_alignment;
+            0.45 * result.immediate_strength +
+            0.35 * result.composition_fit +
+            0.20 * result.role_alignment;
         result.total = std::clamp(
             0.012 * std::tanh(2.0 * (assignment_quality - 0.45) * stage_factor),
             -0.012, 0.012);
