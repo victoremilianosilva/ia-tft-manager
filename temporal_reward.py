@@ -271,6 +271,9 @@ class TemporalAttributionLedger:
                             1 for candidate in temporal_events
                             if isinstance(candidate, Mapping)
                             and candidate.get("event_id") not in (source_id, event_id)
+                            # Native unit/resource transitions caused by the source
+                            # action are evidence for that action, not competitors.
+                            and candidate.get("causal_event_id") != source_id
                             and candidate.get("engine_instance_id") == engine_id
                             and candidate.get("episode_id") == episode_id
                             and candidate.get("player_id") == source["player_id"]
