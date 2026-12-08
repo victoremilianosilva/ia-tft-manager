@@ -76,19 +76,25 @@ def compare_ppo_action_intents(actions, semantic_state):
         bought_ids = champion_ids[buy_rows, shop_indices]
         owned_ids = champion_ids[buy_rows, :37]
         owned_matches = (owned_ids == bought_ids.unsqueeze(1)) & (bought_ids.unsqueeze(1) > 0)
+        upgradeable_matches = owned_matches & (entities[buy_rows, :37, 1] < 1.0)
         has_owned_copy = owned_matches.any(dim=1)
+        has_upgradeable_copy = upgradeable_matches.any(dim=1)
         shop_labels = torch.where(
-            has_owned_copy,
+            has_upgradeable_copy,
             torch.full_like(bought_ids, UPGRADE),
-            torch.full_like(bought_ids, SEEK),
+            torch.where(
+                has_owned_copy,
+                torch.full_like(bought_ids, UNKNOWN),
+                torch.full_like(bought_ids, SEEK),
+            ),
         )
         valid_shop = (bought_ids > 0) & occupied[buy_rows, shop_indices]
         predicted[buy_rows, shop_indices] = torch.where(
             valid_shop, shop_labels, torch.full_like(shop_labels, UNKNOWN)
         )
-        if owned_matches.any():
+        if upgradeable_matches.any():
             predicted[buy_rows, :37] = torch.where(
-                owned_matches,
+                upgradeable_matches,
                 torch.full_like(owned_ids, UPGRADE),
                 predicted[buy_rows, :37],
             )
@@ -109,17 +115,30 @@ def compare_ppo_action_intents(actions, semantic_state):
     if move_bench_rows.numel():
         source_slots = 28 + actions[move_bench_rows, 2]
         target_slots = actions[move_bench_rows, 3]
-        source_valid = occupied[move_bench_rows, source_slots]
-        predicted[move_bench_rows, source_slots] = torch.where(
-            source_valid,
-            torch.full_like(source_slots, KEEP),
-            torch.full_like(source_slots, UNKNOWN),
-        )
+        source_ids = champion_ids[move_bench_rows, source_slots]
+        target_ids = champion_ids[move_bench_rows, target_slots]
+        source_valid = occupied[move_bench_rows, source_slots] & (source_ids > 0)
         target_valid = occupied[move_bench_rows, target_slots]
+        same_champion = (source_ids > 0) & (source_ids == target_ids) & target_valid
+        can_upgrade = same_champion & (
+            (entities[move_bench_rows, source_slots, 1] < 1.0)
+            | (entities[move_bench_rows, target_slots, 1] < 1.0)
+        )
+        source_labels = torch.where(
+            can_upgrade,
+            torch.full_like(source_slots, UPGRADE),
+            torch.where(same_champion, torch.full_like(source_slots, UNKNOWN), torch.full_like(source_slots, KEEP)),
+        )
+        target_labels = torch.where(
+            can_upgrade,
+            torch.full_like(target_slots, UPGRADE),
+            torch.where(same_champion, torch.full_like(target_slots, UNKNOWN), torch.full_like(target_slots, REPLACE)),
+        )
+        predicted[move_bench_rows, source_slots] = torch.where(
+            source_valid, source_labels, torch.full_like(source_slots, UNKNOWN)
+        )
         predicted[move_bench_rows, target_slots] = torch.where(
-            target_valid,
-            torch.full_like(target_slots, REPLACE),
-            torch.full_like(target_slots, UNKNOWN),
+            target_valid, target_labels, torch.full_like(target_slots, UNKNOWN)
         )
 
     # MOVE_BOARD: source is retained/repositioned; an occupied destination is replaced.
@@ -127,17 +146,30 @@ def compare_ppo_action_intents(actions, semantic_state):
     if move_board_rows.numel():
         source_slots = actions[move_board_rows, 4]
         target_slots = actions[move_board_rows, 5]
-        source_valid = occupied[move_board_rows, source_slots]
-        predicted[move_board_rows, source_slots] = torch.where(
-            source_valid,
-            torch.full_like(source_slots, KEEP),
-            torch.full_like(source_slots, UNKNOWN),
-        )
+        source_ids = champion_ids[move_board_rows, source_slots]
+        target_ids = champion_ids[move_board_rows, target_slots]
+        source_valid = occupied[move_board_rows, source_slots] & (source_ids > 0)
         target_valid = occupied[move_board_rows, target_slots]
+        same_champion = (source_ids > 0) & (source_ids == target_ids) & target_valid
+        can_upgrade = same_champion & (
+            (entities[move_board_rows, source_slots, 1] < 1.0)
+            | (entities[move_board_rows, target_slots, 1] < 1.0)
+        )
+        source_labels = torch.where(
+            can_upgrade,
+            torch.full_like(source_slots, UPGRADE),
+            torch.where(same_champion, torch.full_like(source_slots, UNKNOWN), torch.full_like(source_slots, KEEP)),
+        )
+        target_labels = torch.where(
+            can_upgrade,
+            torch.full_like(target_slots, UPGRADE),
+            torch.where(same_champion, torch.full_like(target_slots, UNKNOWN), torch.full_like(target_slots, REPLACE)),
+        )
+        predicted[move_board_rows, source_slots] = torch.where(
+            source_valid, source_labels, torch.full_like(source_slots, UNKNOWN)
+        )
         predicted[move_board_rows, target_slots] = torch.where(
-            target_valid,
-            torch.full_like(target_slots, REPLACE),
-            torch.full_like(target_slots, UNKNOWN),
+            target_valid, target_labels, torch.full_like(target_slots, UNKNOWN)
         )
 
     # PASS is an explicit no-op: all currently owned units are held for this decision.
