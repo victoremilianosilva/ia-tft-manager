@@ -58,3 +58,8 @@ Therefore:
 
 Until those conditions are met, issue #666 remains open and the diagnostic stage must
 not be represented as a completed learning reward.
+
+
+## Native hot-path export
+
+The rollout carrier exposes `action_efficiency_rows()` as a compact, fixed-width projection. It validates the packed native carrier once and exports only eight-player action facts required by the shadow auditor: identity, execution classification, six action components, champion/item signature, economy before/after values, and two compact progress flags. It does not call `to_dict()`, copy trace arrays, materialize temporal-event histories, or serialize board/economic/strategic reward evidence. The projection is bounded to eight rows per lobby and uses tuples rather than per-event dictionaries at the C++ boundary; Python converts only these compact rows for the existing conservative classifier. Full diagnostic serialization remains available through the existing indexed getter for explicit consumers.
