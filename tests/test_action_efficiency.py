@@ -55,7 +55,8 @@ def _native_row(player, sequence, *, family="deploy", action_type=3, status="app
                 handler=True, action=(3, 0, 0, 4, 0, 0), candidates=(), affected=(),
                 shop_before=("", "", "", "", ""), shop_after=("", "", "", "", ""),
                 source_slot=-1, target_slot=-1, source_before="", target_before="",
-                source_after="", target_after="", auto_merge=False, item_kind=""):
+                source_after="", target_after="", auto_merge=False, item_kind="",
+                efficiency_evidence=False, efficiency_prior_repeats=0, efficiency_reward=0.0):
     return (
         player, sequence,
         f"engine-a/episode/3/decision/{sequence}/player/{player}/action",
@@ -64,6 +65,8 @@ def _native_row(player, sequence, *, family="deploy", action_type=3, status="app
         item_kind, "", "", "", 10, 10, 0, 0, 4, 4, 0, 0, auto_merge,
         False, shop_before, shop_after, source_slot, target_slot,
         source_before, target_before, source_after, target_after,
+        "tft.ppo.action-efficiency", 1, efficiency_evidence,
+        efficiency_prior_repeats, efficiency_reward,
     )
 
 
@@ -258,3 +261,15 @@ def test_bench_to_board_swap_back_is_detected_by_unit_identity():
     )
     assert auditor.observe(_native_batch(first))["movement_reversal_observed"] == 0
     assert auditor.observe(_native_batch(second))["movement_reversal_observed"] == 1
+
+
+
+def test_compact_native_rows_report_active_bounded_efficiency_penalty():
+    rows = [_native_row(player, 1) for player in range(8)]
+    rows[0] = _native_row(
+        0, 1, family="deploy", action_type=3, status="no_effect", handler=False,
+        efficiency_evidence=True, efficiency_prior_repeats=2, efficiency_reward=-0.002,
+    )
+    counts = ActionEfficiencyAuditor().observe(_native_batch(rows))
+    assert counts["active_penalty_count"] == 1
+    assert counts["active_penalty_micros"] == 2000
