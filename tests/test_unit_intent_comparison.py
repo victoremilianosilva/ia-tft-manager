@@ -43,6 +43,7 @@ def test_buy_missing_champion_is_seek_and_compares_independently():
     result = compare_ppo_action_intents(actions, state)
 
     assert result["predicted_intents"][0, 37].item() == SEEK
+    assert result["evaluator_labeled_count"].item() == 1
     assert result["compared_count"].item() == 1
     assert result["match_count"].item() == 1
 
@@ -108,6 +109,7 @@ def test_invalid_planner_snapshot_is_not_compared():
     result = compare_ppo_action_intents(actions, state)
 
     assert result["predicted_intents"][0, 37].item() == SEEK
+    assert result["evaluator_labeled_count"].item() == 0
     assert result["compared_count"].item() == 0
 
 
