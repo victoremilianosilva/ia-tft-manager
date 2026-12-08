@@ -17,7 +17,7 @@ class FakePolicy:
     action_dims = [9, 5, 9, 28, 28, 28]
     recurrent_hidden_size = 16
     fusion = [SimpleNamespace(out_features=16)]
-    semantic_encoder = [SimpleNamespace(in_features=3304)]
+    semantic_encoder = [SimpleNamespace(in_features=3556)]
 
     def __init__(self):
         self.value_head = SimpleNamespace(in_features=80)
