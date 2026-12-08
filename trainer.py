@@ -1289,6 +1289,12 @@ class Trainer:
                         1.0,
                         update * rollout_steps + step,
                     )
+                    if temporal_result.credit_applied:
+                        self.writer.add_scalar(
+                            "temporal_attribution/credited_coherence_reward",
+                            temporal_result.temporal_reward,
+                            update * rollout_steps + step,
+                        )
 
                 # ====================================================
                 # 🔄 UPDATE STATE
@@ -1366,6 +1372,23 @@ class Trainer:
                     native_input=next_ppo_input,
                     recurrent_state=recurrent_state,
                 )
+
+            # Finalize delayed transfers before GAE. If no exclusive native
+            # consequence arrived in this rollout, restore the exact original
+            # coherence value to its source row and preserve the existing objective.
+            temporal_finalize = self.temporal_attribution_ledger.finalize_rollout(
+                rollout, update
+            )
+            self.writer.add_scalar(
+                "temporal_attribution/fallback_restored_count",
+                temporal_finalize["fallback_restored_count"],
+                update,
+            )
+            self.writer.add_scalar(
+                "temporal_attribution/fallback_restored_total",
+                temporal_finalize["fallback_restored_total"],
+                update,
+            )
 
             rollout.compute_returns_and_advantages(
                 next_value,
