@@ -231,7 +231,8 @@ class ActionEfficiencyAuditor:
                     or not _integer(event.get("observed_player_decision_sequence"))
                     or event["observed_player_decision_sequence"] <= source["sequence"]
                 ):
-                    counts["delayed_consequence_unmatched"] += 1
+                    if context.get("temporal_history_complete", True):
+                        counts["delayed_consequence_unmatched"] += 1
                     continue
                 counts["delayed_consequence_linked"] += 1
 
@@ -241,7 +242,7 @@ class ActionEfficiencyAuditor:
         # delayed, causally tagged consequence facts. No full to_dict/snapshot.
         batches = carrier.action_efficiency_rows()
         contexts = []
-        for engine_id, episode_id, rows, delayed_rows in batches:
+        for engine_id, episode_id, rows, delayed_rows, history_complete in batches:
             outcomes = []
             for row in rows:
                 (player_id, sequence, event_id, family, action_type, status, reason,
@@ -292,7 +293,8 @@ class ActionEfficiencyAuditor:
                     "identity_after": identity_after, "delayed": is_delayed,
                 })
             contexts.append({"engine_instance_id": engine_id, "episode_id": episode_id,
-                             "action_outcome_events": outcomes, "delayed_consequences": delayed})
+                             "action_outcome_events": outcomes, "delayed_consequences": delayed,
+                             "temporal_history_complete": history_complete})
         return contexts
 
     def observe(self, action_contexts) -> dict[str, int]:
