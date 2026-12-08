@@ -7320,10 +7320,16 @@ StepResult TFTEngine::step(
             case 2: outcome.action_family = "xp_purchase"; break;
             case 3:
                 outcome.action_family = "deploy";
-                if (effective[2] >= 0 && static_cast<std::size_t>(effective[2]) < player_env.bench.size() && player_env.bench[effective[2]])
+                outcome.positioning_source_slot = static_cast<std::int32_t>(kBoardSlots) + effective[2];
+                outcome.positioning_target_slot = effective[3];
+                if (effective[2] >= 0 && static_cast<std::size_t>(effective[2]) < player_env.bench.size() && player_env.bench[effective[2]]) {
+                    outcome.positioning_source_uuid_before = player_env.bench[effective[2]]->uuid;
                     outcome.candidate_unit_uuids.push_back(player_env.bench[effective[2]]->uuid);
-                if (effective[3] >= 0 && static_cast<std::size_t>(effective[3]) < player_env.board.size() && player_env.board[effective[3]])
+                }
+                if (effective[3] >= 0 && static_cast<std::size_t>(effective[3]) < player_env.board.size() && player_env.board[effective[3]]) {
+                    outcome.positioning_target_uuid_before = player_env.board[effective[3]]->uuid;
                     outcome.candidate_unit_uuids.push_back(player_env.board[effective[3]]->uuid);
+                }
                 break;
             case 4:
                 outcome.action_family = "positioning";
@@ -7465,7 +7471,14 @@ StepResult TFTEngine::step(
                 if (offer) outcome.shop_offer_uuids_after[slot] = offer->uuid;
             }
         }
-        if (outcome.action_type == 4) {
+        if (outcome.action_type == 3) {
+            const auto source = outcome.positioning_source_slot - static_cast<std::int32_t>(kBoardSlots);
+            const auto target = outcome.positioning_target_slot;
+            if (source >= 0 && static_cast<std::size_t>(source) < player_env.bench.size() && player_env.bench[source])
+                outcome.positioning_source_uuid_after = player_env.bench[source]->uuid;
+            if (target >= 0 && static_cast<std::size_t>(target) < player_env.board.size() && player_env.board[target])
+                outcome.positioning_target_uuid_after = player_env.board[target]->uuid;
+        } else if (outcome.action_type == 4) {
             const auto source = outcome.positioning_source_slot;
             const auto target = outcome.positioning_target_slot;
             if (source >= 0 && static_cast<std::size_t>(source) < player_env.board.size() && player_env.board[source])
