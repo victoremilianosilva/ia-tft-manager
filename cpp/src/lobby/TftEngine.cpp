@@ -375,6 +375,7 @@ struct TFTEngine::Impl {
             bool target_on_board{false};
             double fit{0.0};
             double immediate_strength{0.0};
+            double composition_fit{0.0};
             double role_alignment{0.0};
             double assignment_reward{0.0};
         };
@@ -6609,6 +6610,7 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                         last_item_action.fit = this->item_engine->item_fit(
                             item_definition->id, *target_profile);
                         last_item_action.immediate_strength = immediate_strength;
+                        last_item_action.composition_fit = target_profile->composition_fit;
                         last_item_action.role_alignment = role_alignment;
                         last_item_action.assignment_reward = item_assignment_reward;
                     }
@@ -7541,6 +7543,14 @@ StepResult TFTEngine::step(
                 : (trace.status_reason == "player_eliminated" ? "not_processed" : "no_effect"));
         outcome.item_action_kind = player_env.last_item_action.kind;
         outcome.item_id = player_env.last_item_action.item_id;
+        outcome.item_assignment_evidence_available =
+            (outcome.action_type == 7 || outcome.action_type == 8) &&
+            transition.action_succeeded &&
+            !player_env.last_item_action.item_id.empty();
+        outcome.item_assignment_immediate_strength = player_env.last_item_action.immediate_strength;
+        outcome.item_assignment_composition_fit = player_env.last_item_action.composition_fit;
+        outcome.item_assignment_role_alignment = player_env.last_item_action.role_alignment;
+        outcome.item_assignment_reward = player_env.last_item_action.assignment_reward;
         outcome.first_component_id = player_env.last_item_action.first_component;
         outcome.second_component_id = player_env.last_item_action.second_component;
 
