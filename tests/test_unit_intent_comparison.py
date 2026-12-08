@@ -130,43 +130,79 @@ def test_pass_labels_owned_units_as_hold():
     assert result["match_count"].item() == 2
 
 
-def test_policy_warm_start_preserves_old_weights_and_zero_initializes_intent_columns():
+def test_policy_warm_start_preserves_function_when_projecting_scalar_intents():
     from policy import migrate_policy_state_dict
-    from semantic_observation import SEMANTIC_ENTITY_SLOTS, SEMANTIC_INTENT_CLASSES
+    from semantic_observation import (
+        SEMANTIC_ENTITY_SLOTS,
+        SEMANTIC_ENTITY_FEATURES,
+        SEMANTIC_GLOBAL_FEATURES,
+        SEMANTIC_INTENT_CLASSES,
+        SEMANTIC_INTENT_FEATURE_INDEX,
+        SEMANTIC_ITEM_OFFSET,
+        SEMANTIC_ID_EMBED_DIM,
+        SEMANTIC_TRAIT_EMBED_DIM,
+    )
 
-    old_weight = torch.arange(24, dtype=torch.float32).reshape(3, 8)
+    embedding_dim = SEMANTIC_ENTITY_SLOTS * (SEMANTIC_ID_EMBED_DIM + SEMANTIC_TRAIT_EMBED_DIM)
+    old_input_dim = SEMANTIC_ITEM_OFFSET + embedding_dim
+    new_numeric_dim = SEMANTIC_ITEM_OFFSET - SEMANTIC_ENTITY_SLOTS
+    new_input_dim = new_numeric_dim + embedding_dim + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
+    old_weight = torch.arange(3 * old_input_dim, dtype=torch.float32).reshape(3, old_input_dim)
     saved = {
         "semantic_encoder.0.weight": old_weight,
         "semantic_encoder.0.bias": torch.ones(3),
     }
     current = {
-        "semantic_encoder.0.weight": torch.full(
-            (3, 8 + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES), 9.0
-        ),
+        "semantic_encoder.0.weight": torch.full((3, new_input_dim), 9.0),
         "semantic_encoder.0.bias": torch.zeros(3),
     }
 
     migrated = migrate_policy_state_dict(saved, current)
-
-    assert torch.equal(migrated["semantic_encoder.0.weight"][:, :8], old_weight)
-    assert torch.count_nonzero(migrated["semantic_encoder.0.weight"][:, 8:]) == 0
+    intent_indices = [
+        SEMANTIC_GLOBAL_FEATURES + slot * SEMANTIC_ENTITY_FEATURES + SEMANTIC_INTENT_FEATURE_INDEX
+        for slot in range(SEMANTIC_ENTITY_SLOTS)
+    ]
+    retained_indices = [index for index in range(SEMANTIC_ITEM_OFFSET) if index not in set(intent_indices)]
+    assert torch.equal(migrated["semantic_encoder.0.weight"][:, :new_numeric_dim], old_weight[:, retained_indices])
+    assert torch.equal(
+        migrated["semantic_encoder.0.weight"][:, new_numeric_dim:new_numeric_dim + embedding_dim],
+        old_weight[:, SEMANTIC_ITEM_OFFSET:],
+    )
+    categorical_offset = new_numeric_dim + embedding_dim
+    for slot, old_index in enumerate(intent_indices):
+        for intent_code in range(SEMANTIC_INTENT_CLASSES):
+            expected = old_weight[:, old_index] * (intent_code / 6.0)
+            actual = migrated["semantic_encoder.0.weight"][:, categorical_offset + slot * SEMANTIC_INTENT_CLASSES + intent_code]
+            assert torch.equal(actual, expected)
     assert torch.equal(migrated["semantic_encoder.0.bias"], saved["semantic_encoder.0.bias"])
 
 
-def test_adam_moments_are_expanded_without_resetting_existing_history():
+def test_adam_moments_are_projected_without_resetting_existing_history():
     from torch import nn
     from policy import migrate_optimizer_state_dict
-    from semantic_observation import SEMANTIC_ENTITY_SLOTS, SEMANTIC_INTENT_CLASSES
+    from semantic_observation import (
+        SEMANTIC_ENTITY_SLOTS,
+        SEMANTIC_ENTITY_FEATURES,
+        SEMANTIC_GLOBAL_FEATURES,
+        SEMANTIC_INTENT_CLASSES,
+        SEMANTIC_INTENT_FEATURE_INDEX,
+        SEMANTIC_ITEM_OFFSET,
+        SEMANTIC_ID_EMBED_DIM,
+        SEMANTIC_TRAIT_EMBED_DIM,
+    )
+
+    embedding_dim = SEMANTIC_ENTITY_SLOTS * (SEMANTIC_ID_EMBED_DIM + SEMANTIC_TRAIT_EMBED_DIM)
+    old_input_dim = SEMANTIC_ITEM_OFFSET + embedding_dim
+    new_numeric_dim = SEMANTIC_ITEM_OFFSET - SEMANTIC_ENTITY_SLOTS
+    new_input_dim = new_numeric_dim + embedding_dim + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
 
     class _Policy(nn.Module):
         def __init__(self):
             super().__init__()
-            self.semantic_encoder = nn.Sequential(
-                nn.Linear(8 + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES, 3)
-            )
+            self.semantic_encoder = nn.Sequential(nn.Linear(new_input_dim, 3))
 
     policy = _Policy()
-    old_moment = torch.full((3, 8), 0.25)
+    old_moment = torch.full((3, old_input_dim), 0.25)
     optimizer_state = {
         "state": {
             0: {
@@ -180,11 +216,27 @@ def test_adam_moments_are_expanded_without_resetting_existing_history():
     }
 
     migrated = migrate_optimizer_state_dict(optimizer_state, policy)
-    expanded = migrated["state"][0]["exp_avg"]
-
-    assert tuple(expanded.shape) == tuple(policy.semantic_encoder[0].weight.shape)
-    assert torch.equal(expanded[:, :8], old_moment)
-    assert torch.count_nonzero(expanded[:, 8:]) == 0
+    expanded_avg = migrated["state"][0]["exp_avg"]
+    expanded_sq = migrated["state"][0]["exp_avg_sq"]
+    intent_indices = [
+        SEMANTIC_GLOBAL_FEATURES + slot * SEMANTIC_ENTITY_FEATURES + SEMANTIC_INTENT_FEATURE_INDEX
+        for slot in range(SEMANTIC_ENTITY_SLOTS)
+    ]
+    retained_indices = [index for index in range(SEMANTIC_ITEM_OFFSET) if index not in set(intent_indices)]
+    assert tuple(expanded_avg.shape) == tuple(policy.semantic_encoder[0].weight.shape)
+    assert torch.equal(expanded_avg[:, :new_numeric_dim], old_moment[:, retained_indices])
+    categorical_offset = new_numeric_dim + embedding_dim
+    for slot, old_index in enumerate(intent_indices):
+        for intent_code in range(SEMANTIC_INTENT_CLASSES):
+            scale = intent_code / 6.0
+            assert torch.equal(
+                expanded_avg[:, categorical_offset + slot * SEMANTIC_INTENT_CLASSES + intent_code],
+                old_moment[:, old_index] * scale,
+            )
+            assert torch.equal(
+                expanded_sq[:, categorical_offset + slot * SEMANTIC_INTENT_CLASSES + intent_code],
+                old_moment[:, old_index] * (scale ** 2),
+            )
     assert migrated["state"][0]["step"].item() == 7.0
 
 
@@ -229,10 +281,12 @@ def test_policy_appends_zero_initialized_categorical_intent_inputs():
         + SEMANTIC_ENTITY_SLOTS * SEMANTIC_ID_EMBED_DIM
         + SEMANTIC_ENTITY_SLOTS * SEMANTIC_TRAIT_EMBED_DIM
     )
-
-    assert policy.semantic_encoder[0].in_features == (
-        old_input_dim + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
+    new_input_dim = (
+        old_input_dim - SEMANTIC_ENTITY_SLOTS
+        + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
     )
+
+    assert policy.semantic_encoder[0].in_features == new_input_dim
     assert torch.count_nonzero(
         policy.semantic_encoder[0].weight[:, old_input_dim:]
     ).item() == 0
