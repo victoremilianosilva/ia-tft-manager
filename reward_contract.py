@@ -7,8 +7,8 @@ import json
 import numpy as np
 from collections.abc import Mapping, Sequence
 
-REWARD_CONTRACT_ID = "tft.ppo.outcome-reward.v5"
-REWARD_CONTRACT_VERSION = 5
+REWARD_CONTRACT_ID = "tft.ppo.outcome-reward.v6"
+REWARD_CONTRACT_VERSION = 6
 
 _REWARD_CONTRACT_PAYLOAD = {
     "contract_id": REWARD_CONTRACT_ID,
@@ -42,6 +42,15 @@ _REWARD_CONTRACT_PAYLOAD = {
                 "components": ["continuity", "justified_pivot", "confirmed_unproductive_pivot", "confirmed_nonviable_persistence"],
                 "bounds": [-0.01, 0.01],
                 "evaluator_independent": True,
+            },
+            "temporal_coherence_transfer": {
+                "source": "existing_native_strategic_coherence_reward_in_ActionOutcomeEvent",
+                "trigger": "exclusively_attributable_native_composition_transition",
+                "credit": "original_source_transition_before_GAE_and_PPO_optimization",
+                "fallback": "restore_original_immediate_contribution_before_GAE_when_no_exclusive_consequence_arrives",
+                "bounds": [-0.01, 0.01],
+                "additional_reward": False,
+                "exactly_once": True,
             },
             "economy": {
                 "contract_id": "tft.ppo.economic-contextual",
@@ -188,10 +197,12 @@ def validate_native_action_event_contexts(contexts, *, expected_lobbies: int) ->
         traces = context.get("action_traces")
         outcomes = context.get("action_outcome_events")
         temporal_events = context.get("temporal_events")
+        temporal_history_complete = context.get("temporal_history_complete")
         if (
             not isinstance(traces, Sequence) or isinstance(traces, (str, bytes)) or len(traces) != 8
             or not isinstance(outcomes, Sequence) or isinstance(outcomes, (str, bytes)) or len(outcomes) != 8
             or not isinstance(temporal_events, Sequence) or isinstance(temporal_events, (str, bytes))
+            or not isinstance(temporal_history_complete, bool)
         ):
             raise ValueError(f"Native action context {lobby_index} has incomplete event rows.")
 
@@ -373,6 +384,18 @@ class RewardOutcomeLedger:
         )
         if native_identity and len(contexts) != self._lobby_count:
             raise ValueError("Reward outcome contexts must contain one row per lobby.")
+        if native_identity:
+            # Native carriers own validation of their packed rows. Do not use
+            # __getitem__ here: it is the cold mapping materializer and would
+            # rebuild every lobby's event dictionaries on the PPO hot path.
+            # The Trainer validates the carrier once at the native PPO input
+            # boundary. Revalidating here would duplicate a full native scan
+            # for every reward-ledger update on the hot path.
+            completeness_accessor = getattr(contexts, "temporal_history_complete", None)
+            if callable(completeness_accessor):
+                for lobby_index in range(self._lobby_count):
+                    if not isinstance(completeness_accessor(lobby_index), bool):
+                        raise ValueError("Native temporal history completeness must be boolean.")
         for lobby_index in range(self._lobby_count):
             if native_identity:
                 engine_id = contexts.engine_instance_id(lobby_index)

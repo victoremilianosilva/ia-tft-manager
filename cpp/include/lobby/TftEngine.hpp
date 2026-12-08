@@ -946,6 +946,8 @@ struct StepResult {
     std::array<ActionExecutionTrace, kPlayersPerLobby> action_traces{};
     std::array<ActionOutcomeEvent, kPlayersPerLobby> action_outcome_events{};
     std::vector<TemporalEvent> temporal_events;
+    // Sticky Engine history-retention state for conservative delayed attribution.
+    bool temporal_history_complete{true};
 
     bool lobby_done{false};
     std::uint64_t episode_id{0};
