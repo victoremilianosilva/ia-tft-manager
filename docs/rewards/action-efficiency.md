@@ -2,8 +2,7 @@
 
 ## Current implementation
 
-The training loop now records bounded, per-transition counters under the TensorBoard
-namespace `action_efficiency_shadow/*`. The classifier consumes only native
+The training loop records bounded per-transition diagnostics under `action_efficiency_shadow/*`, including the number and magnitude of native penalties actually applied. The classifier consumes only native
 `ActionOutcomeEvent` facts already aligned to Engine instance, episode, player and
 decision sequence.
 
@@ -27,48 +26,61 @@ The signature preserves all six effective action parameters plus champion/item
 identities when present, so actions with different parameters are not collapsed into
 one repetition bucket. History is bounded per player and scoped to Engine/episode.
 
-## Reward safety boundary
+## Effective reward boundary
 
-This first stage is deliberately diagnostic. It does **not** add a scalar to
-`RewardManager`, `StepResult.rewards`, RolloutBuffer or PPO. The currently available
-event contract can prove execution status and several immediate state deltas, but it
-cannot yet prove that a delayed benefit was absent, that a purchase was strategically
-useless, or that a repeated movement cycle had no combat value.
+The native `RewardManager` now owns a small, bounded repeated-no-effect component.
+It is intentionally narrower than the diagnostic taxonomy: only a third-or-later
+exact repetition of the same native action with the same candidate identities and
+the same pre-action gold/XP/level state can receive a penalty.
 
-Therefore:
-- no penalty is assigned to blocked, partial, pass, or merely unchanged immediate
-  outcomes;
-- no evaluator/planner recommendation or score is read;
-- board/economy reward magnitudes are not reused;
-- no action is penalized solely due to frequency;
-- the reward contract/checkpoint version is unchanged because the effective PPO
-  objective has not changed.
+The per-player history is scoped to the Engine episode, stores the last eight
+decisions, and is included in the Engine decision snapshot. A successful instance
+of the same action breaks its previous no-effect chain. The signature includes all
+six effective action parameters, candidate unit UUIDs, champion/item identity and
+the pre-action economy state. A changed action, candidate, or state is not the same
+repetition.
 
-## Remaining work before PPO activation
+Initial bounded calibration values:
 
-1. **Partially implemented:** native action provenance now includes shop offer UUIDs
-   before/after rerolls, purchase candidate/affected unit UUIDs, item identity,
-   action costs, auto-merge evidence, and bench-to-board and board-to-board source/target unit identities before/after
-   movement. The Python auditor reports purchase-target evidence, reroll shop changes,
-   item-target evidence, and exact same-unit inverse bench/board movement cycles. These are diagnostic
-   observations only; they are not interpreted as proof of strategic value.
-2. **Partially implemented:** the compact carrier exports recent, causally tagged delayed
-   combat, economy, health, elimination and composition facts. Python links them to an
-   exact retained action by Engine, episode, player, event ID and decision sequence, and
-   deduplicates temporal event IDs. History-incomplete windows are not counted as
-   unmatched. These links are provenance associations, not independent proof that the
-   action caused the consequence, and they never take reward ownership from existing
-   combat, placement, board or economy components.
-3. Validate false-positive rates on real training traces, including exploration,
-   stabilization, waiting and valid repositioning; broaden native reversal/cycle tests
-   across action families.
-4. Define and calibrate a small bounded formula in the existing `RewardManager`.
-5. Only then version reward/checkpoint contracts and prove the component reaches PPO
-   through `StepResult.rewards → Trainer → RolloutBuffer → GAE → optimization`.
+| Prior exact no-effect repetitions | Current penalty |
+| ---: | ---: |
+| 0–1 | 0.000 |
+| 2 (third occurrence) | -0.002 |
+| 3 (fourth occurrence) | -0.004 |
+| 4 or more | -0.006 |
 
-Until those conditions are met, issue #666 remains open and the diagnostic stage must
-not be represented as a completed learning reward.
+The penalty is added by the existing `RewardManager` to the native action reward.
+It reaches `StepResult.action_rewards` and `StepResult.rewards`, then follows the
+existing Trainer → RolloutBuffer → GAE/returns → PPO optimization path. The
+`ActionOutcomeEvent` carries the versioned evidence, prior-repeat count and scalar;
+the native carrier and Python reward contract validate its bounds and eligibility.
+The reward/checkpoint contract is now v7 so older checkpoints cannot silently
+resume with a different objective.
 
+The following remain neutral: PASS/waiting, successful actions with no immediate
+observable progress (including exploration and stabilization), blocked or
+anti-loop-rejected actions, partial actions, overridden actions, eliminated-player
+rows, and actions without exact native identity/state evidence. No evaluator or
+planner recommendation is read. Delayed combat/economy/composition events remain
+provenance diagnostics and do not generate a second scalar. Purchases, rerolls,
+item targeting and movement reversals are not penalized merely because their
+diagnostic evidence is inconclusive.
+
+This is an initial conservative active weight, not a completed calibration.
+The issue remains open until comparable real training traces quantify its
+false-positive rate and confirm that the small penalty improves behavior without
+degrading valid exploration, stabilization or repositioning.
+
+## Remaining work before issue closure
+
+1. Evaluate the active penalty on real traces, including exploration, stabilization,
+   waiting, valid repositioning and naturally repeated attempts after state changes.
+2. Compare matched training runs with the component enabled/disabled and calibrate
+   the starting values from reward distributions and outcome metrics.
+3. Expand native integration coverage for complete movement cycles and ensure no
+   action family with delayed value is incorrectly classified as a no-op.
+4. Retain the end-to-end PPO contract tests and verify the effective reward
+   decomposition has no double counting.
 
 ## Native hot-path export
 
