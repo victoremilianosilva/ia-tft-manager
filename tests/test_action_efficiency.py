@@ -273,3 +273,27 @@ def test_compact_native_rows_report_active_bounded_efficiency_penalty():
     counts = ActionEfficiencyAuditor().observe(_native_batch(rows))
     assert counts["active_penalty_count"] == 1
     assert counts["active_penalty_micros"] == 2000
+
+
+
+def test_successful_action_breaks_prior_no_effect_repetition_chain():
+    auditor = ActionEfficiencyAuditor()
+    first = _event(sequence=1)
+    second = _event(sequence=2)
+    success = _event(
+        sequence=3, handler_applied=True, execution_status="applied",
+        status_reason="applied", affected_unit_uuids=["unit-a"],
+    )
+    fourth = _event(sequence=4)
+    assert auditor.observe([_context(first)])["repeated_no_op"] == 0
+    assert auditor.observe([_context(second)])["repeated_no_op"] == 1
+    assert auditor.observe([_context(success)])["applied"] == 1
+    assert auditor.observe([_context(fourth)])["repeated_no_op"] == 0
+
+
+def test_changed_economy_state_breaks_exact_no_effect_signature():
+    auditor = ActionEfficiencyAuditor()
+    first = _event(sequence=1)
+    changed_state = _event(sequence=2, gold_before=11, gold_after=11)
+    assert auditor.observe([_context(first)])["repeated_no_op"] == 0
+    assert auditor.observe([_context(changed_state)])["repeated_no_op"] == 0
