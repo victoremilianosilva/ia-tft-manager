@@ -67,6 +67,7 @@ from reward_contract import (
 )
 from temporal_reward import TemporalAttributionLedger
 from action_efficiency import ActionEfficiencyAuditor
+from unit_intent_comparison import compare_ppo_action_intents
 from ppo import PPOTrainer, exponential_schedule_value
 from semantic_observation import (
     SEMANTIC_GLOBAL_FEATURES,
@@ -1033,6 +1034,42 @@ class Trainer:
                             episode_start=memory_episode_start,
                             return_recurrent_state=True,
                         )
+
+                # Compare PPO's own action-grounded unit intents with the evaluator
+                # labels. This is diagnostic-only: no evaluator label enters PPO loss.
+                if step % 10 == 0:
+                    intent_comparison = compare_ppo_action_intents(
+                        actions, ppo_input.semantic_state
+                    )
+                    intent_counts = torch.stack((
+                        intent_comparison["compared_count"].to(dtype=torch.float32),
+                        intent_comparison["match_count"].to(dtype=torch.float32),
+                    )).detach().cpu().tolist()
+                    intent_step = update * rollout_steps + step
+                    compared_units, matched_units = intent_counts
+                    self.writer.add_scalar(
+                        "unit_intent/compared_units", compared_units, intent_step
+                    )
+                    if compared_units > 0:
+                        self.writer.add_scalar(
+                            "unit_intent/action_agreement",
+                            matched_units / compared_units,
+                            intent_step,
+                        )
+                        confusion_rows = (
+                            intent_comparison["confusion_matrix"].detach().cpu().tolist()
+                        )
+                        intent_names = (
+                            "keep", "seek", "upgrade", "replace", "hold", "sell_candidate"
+                        )
+                        for evaluator_index, row in enumerate(confusion_rows):
+                            for ppo_index, count in enumerate(row):
+                                if count:
+                                    self.writer.add_scalar(
+                                        f"unit_intent/confusion/{intent_names[evaluator_index]}_to_{intent_names[ppo_index]}",
+                                        count,
+                                        intent_step,
+                                    )
 
                 # Sample entropy diagnostics every ten rollout steps to avoid
                 # CPU synchronization/logging overhead on every action batch.
