@@ -427,6 +427,9 @@ def migrate_training_run_manifest(
     migrated["created_at"] = saved_manifest.get(
         "created_at", current_manifest.get("created_at")
     )
+    migrated["initial_policy_state_sha256"] = saved_manifest.get(
+        "initial_policy_state_sha256", current_manifest.get("initial_policy_state_sha256")
+    )
     migrated["checkpoint_migration"] = {
         "migration_id": migration_id,
         "from_identity_sha256": saved_manifest["identity_sha256"],
@@ -435,6 +438,7 @@ def migrate_training_run_manifest(
         "to_source_revision": current_manifest["source"].get("revision"),
         "from_policy_architecture_version": saved_policy["architecture_version"],
         "to_policy_architecture_version": current_policy["architecture_version"],
+        "resumed_policy_state_sha256": current_manifest.get("initial_policy_state_sha256"),
     }
     migrated["manifest_sha256"] = _canonical_hash({
         key: value for key, value in migrated.items() if key != "manifest_sha256"
