@@ -1,8 +1,7 @@
 """Conservative native action-efficiency diagnostics for PPO rollouts.
 
-Diagnostics only: missing or ambiguous effects are not negative rewards. Blocked
-handlers, strategic waiting and delayed benefits must never be punished by absence
-of immediate state change alone.
+The auditor is diagnostic-only. Delayed events are linked by Engine provenance,
+not treated as reward labels. Missing or ambiguous effects never become penalties.
 """
 from __future__ import annotations
 
@@ -14,10 +13,20 @@ _COUNTERS = (
     "applied", "applied_without_observable_progress", "no_effect", "blocked",
     "partial", "not_processed", "neutral_pass", "inconclusive",
     "repeated_no_op", "observable_progress", "native_carrier_uninspected",
+    "purchase_target_observed", "purchase_target_unconfirmed",
+    "reroll_shop_changed", "reroll_shop_unchanged",
+    "item_target_observed", "item_target_unconfirmed",
+    "movement_reversal_observed", "delayed_consequence_linked",
+    "delayed_consequence_unmatched",
 )
 _BLOCK_REASONS = {
     "anti_loop_blocked", "board_capacity_limit", "action_mask_blocked",
     "preflight_rejected", "invalid_action",
+}
+_DELAYED_TYPES = {
+    "combat_damage", "combat_attack", "combat_death", "economy_resolution",
+    "level_transition", "pvp_result_credit", "player_health_transition",
+    "player_elimination", "composition_transition",
 }
 
 
@@ -25,14 +34,19 @@ def _integer(value):
     return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
 
+def _sequence(value):
+    return isinstance(value, Sequence) and not isinstance(value, (str, bytes))
+
+
 def _signature(event: Mapping) -> tuple:
     action = event.get("effective_action")
-    if not isinstance(action, Sequence) or isinstance(action, (str, bytes)) or len(action) != 6:
+    if not _sequence(action) or len(action) != 6:
         return ()
     return (
-        tuple(action), event.get("catalog_champion_id", -1),
-        event.get("item_action_kind", ""), event.get("item_id", ""),
-        event.get("first_component_id", ""), event.get("second_component_id", ""),
+        event.get("action_family", ""), tuple(action),
+        event.get("catalog_champion_id", -1), event.get("item_action_kind", ""),
+        event.get("item_id", ""), event.get("first_component_id", ""),
+        event.get("second_component_id", ""),
     )
 
 
@@ -43,9 +57,9 @@ def _has_observable_progress(event: Mapping) -> bool:
     )):
         return True
     affected = event.get("affected_unit_uuids")
-    if isinstance(affected, Sequence) and not isinstance(affected, (str, bytes)) and affected:
+    if _sequence(affected) and affected:
         return True
-    if isinstance(event.get("item_action_kind"), str) and event["item_action_kind"].strip():
+    if event.get("item_action_kind"):
         return True
     return event.get("strategic_board_changed") is True
 
@@ -59,6 +73,64 @@ class ActionEfficiencyAuditor:
         self._history_size = history_size
         self._max_players = max_players
         self._recent_no_ops = OrderedDict()
+        self._actions_by_id = OrderedDict()
+        self._seen_delayed = OrderedDict()
+        self._recent_moves = OrderedDict()
+
+    def _remember(self, store, key, value, limit):
+        store[key] = value
+        store.move_to_end(key)
+        while len(store) > limit:
+            store.popitem(last=False)
+
+    def _record_positioning(self, event, identity, counts):
+        before = {
+            event.get("positioning_source_slot"): event.get("positioning_source_uuid_before"),
+            event.get("positioning_target_slot"): event.get("positioning_target_uuid_before"),
+        }
+        after = {
+            event.get("positioning_source_slot"): event.get("positioning_source_uuid_after"),
+            event.get("positioning_target_slot"): event.get("positioning_target_uuid_after"),
+        }
+        locations_before = {unit: slot for slot, unit in before.items() if isinstance(unit, str) and unit}
+        locations_after = {unit: slot for slot, unit in after.items() if isinstance(unit, str) and unit}
+        for unit in locations_before.keys() & locations_after.keys():
+            old_slot, new_slot = locations_before[unit], locations_after[unit]
+            if old_slot == new_slot:
+                continue
+            key = (*identity, unit)
+            previous = self._recent_moves.get(key)
+            if previous is not None and previous[0] == new_slot and previous[1] == old_slot:
+                counts["movement_reversal_observed"] += 1
+            history = previous[2] if previous is not None else deque(maxlen=self._history_size)
+            history.append((old_slot, new_slot))
+            self._remember(
+                self._recent_moves, key, (old_slot, new_slot, history),
+                self._max_players * self._history_size,
+            )
+
+    def _record_action_provenance(self, event, identity, counts):
+        family = event.get("action_family")
+        candidates = set(x for x in event.get("candidate_unit_uuids", ()) if x)
+        affected = set(x for x in event.get("affected_unit_uuids", ()) if x)
+        if family == "purchase" and event.get("handler_applied"):
+            if candidates & affected or event.get("auto_merge") is True:
+                counts["purchase_target_observed"] += 1
+            else:
+                counts["purchase_target_unconfirmed"] += 1
+        elif family == "reroll" and event.get("handler_applied"):
+            before, after = tuple(event.get("shop_offer_uuids_before", ())), tuple(event.get("shop_offer_uuids_after", ()))
+            if before != after:
+                counts["reroll_shop_changed"] += 1
+            else:
+                counts["reroll_shop_unchanged"] += 1
+        elif family == "item_action" and event.get("handler_applied"):
+            if event.get("item_action_kind") and affected:
+                counts["item_target_observed"] += 1
+            else:
+                counts["item_target_unconfirmed"] += 1
+        elif family == "positioning" and event.get("handler_applied"):
+            self._record_positioning(event, identity, counts)
 
     def _observe_contexts(self, contexts, counts):
         for context in contexts:
@@ -67,11 +139,12 @@ class ActionEfficiencyAuditor:
                 continue
             engine_id, episode_id = context.get("engine_instance_id"), context.get("episode_id")
             outcomes = context.get("action_outcome_events")
+            delayed = context.get("delayed_consequences", ())
             if (
                 not isinstance(engine_id, str) or not engine_id.strip()
                 or not _integer(episode_id)
-                or not isinstance(outcomes, Sequence)
-                or isinstance(outcomes, (str, bytes)) or len(outcomes) != 8
+                or not _sequence(outcomes) or len(outcomes) != 8
+                or not _sequence(delayed)
             ):
                 counts["inconclusive"] += 8
                 continue
@@ -92,83 +165,134 @@ class ActionEfficiencyAuditor:
                     or event.get("player_id") != player_id
                     or not _integer(sequence)
                     or event.get("event_id") != expected_id
-                    or not isinstance(action, Sequence)
-                    or isinstance(action, (str, bytes)) or len(action) != 6
+                    or not _sequence(action) or len(action) != 6
                     or not isinstance(event.get("execution_status"), str)
                     or not isinstance(event.get("handler_applied"), bool)
                     or event.get("decision_advanced") is not True
                 ):
                     counts["inconclusive"] += 1
                     continue
+                identity = (engine_id, episode_id, player_id)
                 reason, status = event.get("status_reason", ""), event["execution_status"]
                 if event.get("mask_permitted") is False or event.get("preflight_accepted") is not True or reason in _BLOCK_REASONS:
                     counts["blocked"] += 1
-                    continue
-                if status == "not_processed" or reason == "player_eliminated":
+                elif status == "not_processed" or reason == "player_eliminated":
                     counts["not_processed"] += 1
-                    continue
-                if status == "partial":
+                elif status == "partial":
                     counts["partial"] += 1
-                    continue
-                if status == "no_effect":
+                elif status == "no_effect":
                     counts["no_effect"] += 1
                     signature = _signature(event)
                     if signature:
-                        key = (engine_id, episode_id, player_id)
-                        previous = self._recent_no_ops.get(key)
+                        previous = self._recent_no_ops.get(identity)
                         if previous is not None and signature in previous:
                             counts["repeated_no_op"] += 1
                         if previous is None:
                             previous = deque(maxlen=self._history_size)
-                            self._recent_no_ops[key] = previous
+                            self._recent_no_ops[identity] = previous
                         previous.append(signature)
-                        self._recent_no_ops.move_to_end(key)
+                        self._recent_no_ops.move_to_end(identity)
                         while len(self._recent_no_ops) > self._max_players:
                             self._recent_no_ops.popitem(last=False)
-                    continue
-                if status != "applied" or not event["handler_applied"]:
-                    counts["inconclusive"] += 1
-                    continue
-                if int(action[0]) == 6:
-                    counts["neutral_pass"] += 1
-                    continue
-                counts["applied"] += 1
-                if _has_observable_progress(event):
-                    counts["observable_progress"] += 1
+                elif status == "applied" and event["handler_applied"]:
+                    if int(action[0]) == 6:
+                        counts["neutral_pass"] += 1
+                    else:
+                        counts["applied"] += 1
+                        if _has_observable_progress(event):
+                            counts["observable_progress"] += 1
+                        else:
+                            counts["applied_without_observable_progress"] += 1
+                    self._record_action_provenance(event, identity, counts)
                 else:
-                    counts["applied_without_observable_progress"] += 1
+                    counts["inconclusive"] += 1
+                self._remember(
+                    self._actions_by_id, event["event_id"],
+                    {"engine": engine_id, "episode": episode_id, "player": player_id,
+                     "sequence": sequence, "family": event.get("action_family", "")},
+                    self._max_players * self._history_size,
+                )
+
+            for event in delayed:
+                if not isinstance(event, Mapping) or event.get("event_type") not in _DELAYED_TYPES:
+                    continue
+                event_id = event.get("event_id")
+                if not isinstance(event_id, str) or not event_id or event_id in self._seen_delayed:
+                    continue
+                self._remember(self._seen_delayed, event_id, True, self._max_players * self._history_size * 2)
+                causal_id = event.get("causal_event_id")
+                source = self._actions_by_id.get(causal_id)
+                if (
+                    source is None
+                    or source["engine"] != engine_id
+                    or source["episode"] != episode_id
+                    or source["player"] != event.get("player_id")
+                    or source["sequence"] != event.get("source_player_decision_sequence")
+                    or not _integer(event.get("observed_player_decision_sequence"))
+                    or event["observed_player_decision_sequence"] <= source["sequence"]
+                ):
+                    counts["delayed_consequence_unmatched"] += 1
+                    continue
+                counts["delayed_consequence_linked"] += 1
 
     @staticmethod
     def _native_contexts(carrier):
-        # C++ validates packed identity/offset invariants and exports only 23 fixed
-        # facts per player. No full to_dict(), traces, temporal vectors or snapshots.
+        # C++ validates packed offsets and emits fixed-width action rows plus only
+        # delayed, causally tagged consequence facts. No full to_dict/snapshot.
         batches = carrier.action_efficiency_rows()
         contexts = []
-        for engine_id, episode_id, rows in batches:
+        for engine_id, episode_id, rows, delayed_rows in batches:
             outcomes = []
             for row in rows:
-                (player_id, sequence, event_id, status, reason, mask_ok, preflight_ok,
-                 handler_applied, decision_advanced, action, champion_id, item_kind,
-                 item_id, first_component, second_component, gold_before, gold_after,
-                 xp_before, xp_after, level_before, level_after, affected, board_changed) = row
+                (player_id, sequence, event_id, family, action_type, status, reason,
+                 mask_ok, preflight_ok, handler_applied, decision_advanced, action,
+                 champion_id, candidates, affected, item_kind, item_id, first_component,
+                 second_component, gold_before, gold_after, xp_before, xp_after,
+                 level_before, level_after, action_cost, sale_proceeds, auto_merge,
+                 board_changed, shop_before, shop_after, source_slot, target_slot,
+                 source_before, target_before, source_after, target_after) = row
                 outcomes.append({
                     "contract_id": "tft.engine.action-outcome-event",
                     "engine_instance_id": engine_id, "episode_id": episode_id,
                     "player_id": player_id, "source_player_decision_sequence": sequence,
-                    "event_id": event_id, "execution_status": status, "status_reason": reason,
+                    "event_id": event_id, "action_family": family, "action_type": action_type,
+                    "execution_status": status, "status_reason": reason,
                     "mask_permitted": mask_ok, "preflight_accepted": preflight_ok,
                     "handler_applied": handler_applied, "decision_advanced": decision_advanced,
                     "effective_action": action, "catalog_champion_id": champion_id,
+                    "candidate_unit_uuids": candidates, "affected_unit_uuids": affected,
                     "item_action_kind": item_kind, "item_id": item_id,
                     "first_component_id": first_component, "second_component_id": second_component,
                     "gold_before": gold_before, "gold_after": gold_after,
                     "xp_before": xp_before, "xp_after": xp_after,
                     "level_before": level_before, "level_after": level_after,
-                    "affected_unit_uuids": ("native",) if affected else (),
-                    "strategic_board_changed": board_changed,
+                    "action_cost": action_cost, "sale_proceeds": sale_proceeds,
+                    "auto_merge": auto_merge, "strategic_board_changed": board_changed,
+                    "shop_offer_uuids_before": shop_before, "shop_offer_uuids_after": shop_after,
+                    "positioning_source_slot": source_slot, "positioning_target_slot": target_slot,
+                    "positioning_source_uuid_before": source_before,
+                    "positioning_target_uuid_before": target_before,
+                    "positioning_source_uuid_after": source_after,
+                    "positioning_target_uuid_after": target_after,
+                })
+            delayed = []
+            for row in delayed_rows:
+                (event_id, causal_id, event_type, player_id, source_sequence,
+                 observed_sequence, round_id, fact_source, transition_kind, unit_uuid,
+                 related_uuid, resource, delta, identity_before, identity_after, is_delayed) = row
+                delayed.append({
+                    "event_id": event_id, "causal_event_id": causal_id,
+                    "event_type": event_type, "player_id": player_id,
+                    "source_player_decision_sequence": source_sequence,
+                    "observed_player_decision_sequence": observed_sequence,
+                    "round": round_id, "fact_source": fact_source,
+                    "transition_kind": transition_kind, "unit_uuid": unit_uuid,
+                    "related_unit_uuid": related_uuid, "resource": resource,
+                    "delta": delta, "identity_before": identity_before,
+                    "identity_after": identity_after, "delayed": is_delayed,
                 })
             contexts.append({"engine_instance_id": engine_id, "episode_id": episode_id,
-                             "action_outcome_events": outcomes})
+                             "action_outcome_events": outcomes, "delayed_consequences": delayed})
         return contexts
 
     def observe(self, action_contexts) -> dict[str, int]:
@@ -182,7 +306,7 @@ class ActionEfficiencyAuditor:
             native_validator()
             counts["native_carrier_uninspected"] = len(action_contexts) * 8
             return counts
-        if not isinstance(action_contexts, Sequence) or isinstance(action_contexts, (str, bytes)):
+        if not _sequence(action_contexts):
             raise TypeError("action_contexts must be a sequence")
         self._observe_contexts(action_contexts, counts)
         return counts
