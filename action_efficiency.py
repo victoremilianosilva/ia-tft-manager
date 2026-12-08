@@ -131,7 +131,7 @@ class ActionEfficiencyAuditor:
                 counts["item_target_observed"] += 1
             else:
                 counts["item_target_unconfirmed"] += 1
-        elif family == "positioning" and event.get("handler_applied"):
+        elif family in {"deploy", "positioning"} and event.get("handler_applied"):
             self._record_positioning(event, identity, counts)
 
     def _observe_contexts(self, contexts, counts):
