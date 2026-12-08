@@ -27,7 +27,7 @@ Only action types 7 (inventory equip) and 8 (craft-and-equip) are eligible. Anvi
 
 `item_assignment_reward = clamp(0.012 * tanh(2 * (quality - 0.45) * stage_factor), -0.012, 0.012)`
 
-The component is signed: strong, well-matched assignments receive a small positive signal; weak assignments receive a small negative signal. Missing, non-finite, out-of-range, unsupported, or unsuccessful evidence produces exactly zero.
+The component is signed: strong, well-matched assignments receive a small positive signal; weak assignments receive a small negative signal. Finite input values are clamped to the normalized range [0,1]. Missing, non-finite, unsupported, or unsuccessful evidence produces exactly zero.
 
 Crafting has no additional bonus. The resulting equipped item is scored once, avoiding a second reward for the same item. Combat and placement remain responsible for realized downstream outcomes, while board-quality, economy, and opportunity-cost rewards retain their existing ownership.
 
