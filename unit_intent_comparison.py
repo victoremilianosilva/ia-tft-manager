@@ -32,6 +32,7 @@ _BUY = 0
 _MOVE_BENCH = 3
 _MOVE_BOARD = 4
 _SELL = 5
+_PASS = 6
 _EQUIP_FROM_INVENTORY = 7
 _CRAFT_AND_EQUIP = 8
 
@@ -137,6 +138,16 @@ def compare_ppo_action_intents(actions, semantic_state):
             target_valid,
             torch.full_like(target_slots, REPLACE),
             torch.full_like(target_slots, UNKNOWN),
+        )
+
+    # PASS is an explicit no-op: all currently owned units are held for this decision.
+    pass_rows = torch.where(actions[:, 0] == _PASS)[0]
+    if pass_rows.numel():
+        owned_occupied = occupied[pass_rows, :37]
+        predicted[pass_rows, :37] = torch.where(
+            owned_occupied,
+            torch.full_like(predicted[pass_rows, :37], HOLD),
+            torch.full_like(predicted[pass_rows, :37], UNKNOWN),
         )
 
     # Item assignment is a keep/equip intent for the addressed owned unit.
