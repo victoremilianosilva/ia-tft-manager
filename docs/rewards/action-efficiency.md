@@ -48,9 +48,9 @@ Therefore:
 
 1. **Partially implemented:** native action provenance now includes shop offer UUIDs
    before/after rerolls, purchase candidate/affected unit UUIDs, item identity,
-   action costs, auto-merge evidence, and board source/target unit identities before/after
-   positioning. The Python auditor reports purchase-target evidence, reroll shop changes,
-   item-target evidence, and exact same-unit inverse movement cycles. These are diagnostic
+   action costs, auto-merge evidence, and bench-to-board and board-to-board source/target unit identities before/after
+   movement. The Python auditor reports purchase-target evidence, reroll shop changes,
+   item-target evidence, and exact same-unit inverse bench/board movement cycles. These are diagnostic
    observations only; they are not interpreted as proof of strategic value.
 2. **Partially implemented:** the compact carrier exports recent, causally tagged delayed
    combat, economy, health, elimination and composition facts. Python links them to an
@@ -77,7 +77,7 @@ The rollout carrier exposes `action_efficiency_rows()` as a compact, fixed-width
 
 ## Additional compact evidence (issue #666 follow-up)
 
-The native projection now includes exact shop-offer UUIDs before/after only for rerolls, candidate and affected unit UUIDs, item identifiers, action cost/sale/merge facts, and source/target board-unit UUIDs before/after positioning. The auditor emits diagnostics for observed purchase targets, shop refresh changes, item-target evidence, and exact inverse moves of the same unit between the same two slots. These counters do not assert strategic quality.
+The native projection now includes exact shop-offer UUIDs before/after only for rerolls, candidate and affected unit UUIDs, item identifiers, action cost/sale/merge facts, and source/target unit UUIDs before/after bench-to-board and board-to-board movement. The auditor emits diagnostics for observed purchase targets, shop refresh changes, item-target evidence, and exact inverse moves of the same unit between the same two slots. These counters do not assert strategic quality.
 
 The same projection includes only recent (current/previous round) delayed facts with a non-empty native causal event ID, limited to combat, economy, health, elimination and composition transitions. The auditor links a fact only when Engine, episode, player, causal action ID, source sequence and later observed sequence all match; temporal IDs are deduplicated. If the native temporal history is marked incomplete, unmatched facts are not counted. This is provenance association, not a claim of causal reward ownership. No delayed fact changes PPO reward.
 
