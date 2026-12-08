@@ -95,6 +95,8 @@ def _compatible_pair():
 
 def test_training_manifest_allows_only_explicit_scalar_to_one_hot_migration():
     old, new = _compatible_pair()
+    new["initial_policy_state_sha256"] = "resumed-policy-state-sha"
+    _rehash(new)
 
     migrated, did_migrate = migrate_training_run_manifest(old, new)
 
@@ -103,6 +105,8 @@ def test_training_manifest_allows_only_explicit_scalar_to_one_hot_migration():
     assert migrated["created_at"] == old["created_at"]
     assert migrated["checkpoint_migration"]["migration_id"] == "tft.policy.scalar-intent-to-one-hot.v1"
     assert migrated["checkpoint_migration"]["from_identity_sha256"] == old["identity_sha256"]
+    assert migrated["initial_policy_state_sha256"] == old["initial_policy_state_sha256"]
+    assert migrated["checkpoint_migration"]["resumed_policy_state_sha256"] == "resumed-policy-state-sha"
     assert migrated["manifest_sha256"] == _canonical_hash(
         {key: value for key, value in migrated.items() if key != "manifest_sha256"}
     )
