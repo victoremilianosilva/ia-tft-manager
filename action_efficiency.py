@@ -194,7 +194,7 @@ class ActionEfficiencyAuditor:
                     and event.get("preflight_accepted") is True
                     and reason not in _BLOCK_REASONS
                     and reason != "player_eliminated"
-                    and int(action[0]) != 6
+                    and action[0] != 6
                     and isinstance(efficiency_repeats, int) and not isinstance(efficiency_repeats, bool)
                     and efficiency_repeats >= 2
                     and abs(efficiency_reward + 0.002 * min(efficiency_repeats - 1, 3)) <= 1e-9
