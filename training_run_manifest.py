@@ -378,8 +378,6 @@ def migrate_training_run_manifest(
         raise ValueError("Training-run source identity is missing")
     saved_source.pop("revision", None)
     current_source.pop("revision", None)
-    if saved_source != current_source:
-        raise ValueError("Source working-tree state changed; checkpoint resume is unsafe")
 
     saved_contracts = saved_identity.get("contracts")
     current_contracts = current_identity.get("contracts")
@@ -387,24 +385,50 @@ def migrate_training_run_manifest(
         raise ValueError("Training-run component contracts are missing")
     if set(saved_contracts) != set(current_contracts):
         raise ValueError("Training-run component contract set changed")
-    for contract_name in set(saved_contracts) - {"checkpoint_lineage"}:
-        if saved_contracts[contract_name] != current_contracts[contract_name]:
-            raise ValueError(
-                f"Training-run contract {contract_name} changed; checkpoint resume is unsafe"
-            )
 
     saved_policy = saved_identity.get("policy")
     current_policy = current_identity.get("policy")
     if not isinstance(saved_policy, dict) or not isinstance(current_policy, dict):
         raise ValueError("Training-run policy identity is missing")
-    _validate_scalar_intent_policy_migration(saved_policy, current_policy)
+    saved_architecture_version = saved_policy.get("architecture_version")
+    current_architecture_version = current_policy.get("architecture_version")
+
+    if saved_architecture_version == 2 and current_architecture_version == 3:
+        # The old v2 manifest predates source tree hashes; the approved policy
+        # migration is the only case allowed to introduce this new source field.
+        current_source.pop("tree_sha256", None)
+        if saved_source != current_source:
+            raise ValueError("Source working-tree state changed; checkpoint resume is unsafe")
+        for contract_name in set(saved_contracts) - {"checkpoint_lineage"}:
+            if saved_contracts[contract_name] != current_contracts[contract_name]:
+                raise ValueError(
+                    f"Training-run contract {contract_name} changed; checkpoint resume is unsafe"
+                )
+        _validate_scalar_intent_policy_migration(saved_policy, current_policy)
+        migration_id = _POLICY_INTENT_MIGRATION_ID
+    elif saved_architecture_version == 3 and current_architecture_version == 3:
+        # A PR merge may change the commit SHA while leaving the exact source tree
+        # unchanged. Permit that identity refresh, but never a changed source tree.
+        if (
+            not saved_source.get("tree_sha256")
+            or saved_source.get("tree_sha256") != current_source.get("tree_sha256")
+            or saved_source != current_source
+        ):
+            raise ValueError("Source tree changed; checkpoint resume is unsafe")
+        if saved_policy != current_policy:
+            raise ValueError("Policy architecture changed without an approved migration")
+        if saved_contracts != current_contracts:
+            raise ValueError("Training-run component contracts changed; checkpoint resume is unsafe")
+        migration_id = "tft.training-run.same-source-tree-revision.v1"
+    else:
+        raise ValueError("Checkpoint policy architecture is not eligible for a known resume migration")
 
     migrated = copy.deepcopy(current_manifest)
     migrated["created_at"] = saved_manifest.get(
         "created_at", current_manifest.get("created_at")
     )
     migrated["checkpoint_migration"] = {
-        "migration_id": _POLICY_INTENT_MIGRATION_ID,
+        "migration_id": migration_id,
         "from_identity_sha256": saved_manifest["identity_sha256"],
         "to_identity_sha256": current_manifest["identity_sha256"],
         "from_source_revision": saved_manifest["source"].get("revision"),
