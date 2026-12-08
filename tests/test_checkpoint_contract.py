@@ -284,7 +284,7 @@ def test_optimizer_scheduler_restore_rejects_divergent_learning_rates():
 def test_training_resume_contract_declares_rng_and_environment_boundary_semantics():
     manifest = build_training_resume_contract({'seed': 42, 'gamma': 0.99})
     contract = manifest['contract']
-    assert contract['version'] == 3
+    assert contract['version'] == 4
     assert contract['rng_state']['contract_id'] == 'tft.ppo-rng-state'
     assert contract['environment_resume']['mode'] == 'fresh_native_lobby_reset_at_update_boundary'
     assert contract['environment_resume']['mid_episode_engine_state'] == 'not_serialized'
