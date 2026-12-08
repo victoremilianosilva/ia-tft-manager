@@ -79,7 +79,7 @@ def test_run_manifest_records_native_lineage_and_is_stable(tmp_path, monkeypatch
     assert first["policy"]["input_dimensions"]["semantic_state"]["numeric"]["shape"] == ["agent", SEMANTIC_NUMERIC_DIM]
     assert first["policy"]["input_dimensions"]["semantic_state"]["champion_ids"]["shape"] == ["agent", 42]
     assert first["policy"]["input_dimensions"]["semantic_state"]["trait_ids"]["shape"] == ["agent", 42, 10]
-    assert first["policy"]["input_dimensions"]["policy_encoder"]["semantic_encoder_input_dim"] == 3304
+    assert first["policy"]["input_dimensions"]["policy_encoder"]["semantic_encoder_input_dim"] == 3556
     assert len(first["initial_policy_state_sha256"]) == 64
     assert first["runtime_features"]["legacy_strategy_projection_disabled"] is True
     assert first["runtime_features"]["external_catalog_refresh_disabled"] is True
