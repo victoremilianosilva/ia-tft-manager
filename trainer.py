@@ -413,9 +413,7 @@ class Trainer:
             if isinstance(checkpoint["update"], bool) or not isinstance(checkpoint["update"], int) or checkpoint["update"] < 0:
                 raise RuntimeError("Checkpoint contém índice de update inválido.")
 
-            migrated_policy_state = migrate_policy_state_dict(
-                checkpoint["policy"], self.policy.state_dict()
-            )
+            migrated_policy_state = migrate_policy_state_dict(checkpoint["policy"], self.policy.state_dict())
             self.policy.load_state_dict(migrated_policy_state, strict=True)
             print("✅ Pesos nativos carregados com contratos semânticos exatos.")
         else:
