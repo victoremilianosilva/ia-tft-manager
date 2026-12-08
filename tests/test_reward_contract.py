@@ -503,7 +503,7 @@ def test_native_strategic_component_reaches_effective_ppo_reward_and_checkpoint_
     assert "rollout.compute_returns_and_advantages(" in trainer
     assert "self.ppo.update(" in trainer
     contract = build_reward_checkpoint_contract()
-    assert contract["version"] == 4
+    assert contract["version"] == 7
     assert contract["action_reward"]["components"]["strategic_coherence"]["contract_id"] == "tft.ppo.strategic-coherence"
 
 
