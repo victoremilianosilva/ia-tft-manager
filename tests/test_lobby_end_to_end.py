@@ -124,6 +124,11 @@ def test_native_action_event_covers_item_equip_handler():
         assert event["action_family"] == "item_action"
         assert event["item_action_kind"] == "equip_inventory_item"
         assert event["item_id"] == "TFT_Item_AdaptiveHelm"
+        assert event["item_assignment_contract_id"] == "tft.ppo.item-assignment"
+        assert event["item_assignment_contract_version"] == 1
+        assert event["item_assignment_evidence_available"] is True
+        assert 0 <= event["item_assignment_stage"]
+        assert abs(event["item_assignment_reward"]) <= 0.012
         item_transition = next(row for row in info["temporal_events"] if row["event_type"] == "item_transition")
         assert item_transition["causal_event_id"] == event["event_id"]
         assert item_transition["transition_kind"] == event["item_action_kind"]
@@ -157,6 +162,11 @@ def test_native_action_event_covers_item_craft_handler():
         assert event["first_component_id"] == "TFT_Item_BFSword"
         assert event["second_component_id"] == "TFT_Item_ChainVest"
         assert event["item_id"]
+        assert event["item_assignment_contract_id"] == "tft.ppo.item-assignment"
+        assert event["item_assignment_contract_version"] == 1
+        assert event["item_assignment_evidence_available"] is True
+        assert 0 <= event["item_assignment_stage"]
+        assert abs(event["item_assignment_reward"]) <= 0.012
         item_transition = next(row for row in info["temporal_events"] if row["event_type"] == "item_transition")
         assert item_transition["causal_event_id"] == event["event_id"]
         assert item_transition["transition_kind"] == event["item_action_kind"]
