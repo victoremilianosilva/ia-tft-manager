@@ -1089,6 +1089,12 @@ class Trainer:
                             compared_units / evaluator_labeled_units,
                             intent_step,
                         )
+                    if intent_comparison["comparison_rows"]:
+                        self.writer.add_text(
+                            "unit_intent/per_unit_comparison",
+                            json.dumps(intent_comparison["comparison_rows"], ensure_ascii=False),
+                            intent_step,
+                        )
                     ppo_intent_counts = (
                         intent_comparison["predicted_intent_counts"].detach().cpu().tolist()
                     )
