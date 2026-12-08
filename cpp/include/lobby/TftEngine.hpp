@@ -856,6 +856,13 @@ struct ActionOutcomeEvent {
     std::int32_t catalog_champion_id{-1};
     std::string item_action_kind;
     std::string item_id;
+    std::string item_assignment_contract_id{"tft.ppo.item-assignment"};
+    std::uint32_t item_assignment_contract_version{1};
+    bool item_assignment_evidence_available{false};
+    double item_assignment_immediate_strength{0.0};
+    double item_assignment_composition_fit{0.0};
+    double item_assignment_role_alignment{0.0};
+    double item_assignment_reward{0.0};
     std::string first_component_id;
     std::string second_component_id;
     std::int32_t gold_before{0};
