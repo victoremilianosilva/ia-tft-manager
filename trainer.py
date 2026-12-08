@@ -35,7 +35,11 @@ from torch.utils.tensorboard import SummaryWriter
 
 from vector_lobby_env import LobbyVectorEnv
 
-from policy import TFTPolicy
+from policy import (
+    TFTPolicy,
+    migrate_policy_state_dict,
+    migrate_optimizer_state_dict,
+)
 from action_contract import (
     ACTION_DIMS,
     MASK_SHAPES,
@@ -405,7 +409,10 @@ class Trainer:
             if isinstance(checkpoint["update"], bool) or not isinstance(checkpoint["update"], int) or checkpoint["update"] < 0:
                 raise RuntimeError("Checkpoint contém índice de update inválido.")
 
-            self.policy.load_state_dict(checkpoint["policy"], strict=True)
+            migrated_policy_state = migrate_policy_state_dict(
+                checkpoint["policy"], self.policy.state_dict()
+            )
+            self.policy.load_state_dict(migrated_policy_state, strict=True)
             print("✅ Pesos nativos carregados com contratos semânticos exatos.")
         else:
             print("⚠️ Nenhum checkpoint nativo encontrado; iniciando do zero.")
@@ -418,7 +425,9 @@ class Trainer:
             weight_decay=self.config.weight_decay,
         )
         if checkpoint is not None:
-            self.optimizer.load_state_dict(checkpoint["optimizer"])
+            self.optimizer.load_state_dict(
+                migrate_optimizer_state_dict(checkpoint["optimizer"], self.policy)
+            )
             print("✅ Estado completo do Adam restaurado.")
 
         self.scheduler = optim.lr_scheduler.LambdaLR(
