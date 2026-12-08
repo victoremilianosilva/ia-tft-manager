@@ -25,8 +25,8 @@ PPO intent labels are derived from the sampled action and factual pre-action uni
 | Buy a champion not currently owned | `SEEK` |
 | Buy another copy of an owned champion that is below 3 stars | `UPGRADE` |
 | Sell a selected bench unit | `SELL_CANDIDATE` |
-| Deploy/reposition a unit from bench or board | `KEEP` |\n| Combine two copies of the same champion below 3 stars | `UPGRADE` |
-| Move onto an occupied slot with a different champion | `REPLACE` for the displaced unit |
+| Deploy a bench unit or reposition a board unit | `KEEP` |\n| Combine two copies of the same champion below 3 stars | `UPGRADE` |
+| Move a bench unit onto an occupied board slot with a different champion | `REPLACE` for the displaced unit |\n| Reposition two different units already on the board | `KEEP` for both units |
 | Explicit `PASS` | `HOLD` for owned units |
 | No unit-specific evidence, or no possible star upgrade for a max-star duplicate | `UNKNOWN` |
 
