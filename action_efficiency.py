@@ -102,10 +102,8 @@ class ActionEfficiencyAuditor:
             previous = self._recent_moves.get(key)
             if previous is not None and previous[0] == new_slot and previous[1] == old_slot:
                 counts["movement_reversal_observed"] += 1
-            history = previous[2] if previous is not None else deque(maxlen=self._history_size)
-            history.append((old_slot, new_slot))
             self._remember(
-                self._recent_moves, key, (old_slot, new_slot, history),
+                self._recent_moves, key, (old_slot, new_slot),
                 self._max_players * self._history_size,
             )
 
