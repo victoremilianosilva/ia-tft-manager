@@ -320,3 +320,16 @@ def test_moving_duplicate_onto_same_champion_is_upgrade_not_replacement():
     assert result["predicted_intents"][0, 28].item() == UPGRADE
     assert result["predicted_intents"][0, 3].item() == UPGRADE
     assert result["match_count"].item() == 2
+
+
+def test_board_to_board_positioning_keeps_both_units():
+    state, entities, ids = _state()
+    _set_unit(entities, ids, 0, 81, KEEP)
+    _set_unit(entities, ids, 1, 82, KEEP)
+    actions = torch.tensor([[4, 0, 0, 0, 0, 1]], dtype=torch.long)
+
+    result = compare_ppo_action_intents(actions, state)
+
+    assert result["predicted_intents"][0, 0].item() == KEEP
+    assert result["predicted_intents"][0, 1].item() == KEEP
+    assert result["match_count"].item() == 2
