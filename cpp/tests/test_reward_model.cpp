@@ -35,12 +35,34 @@ int main() {
     require_close(item_immediate_strength(
                       100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
                   1.0 - std::exp(-1.0), "modeled item strength");
-    require_close(item_assignment_quality(0.0, 0.0, 0.0, 1),
-                  -0.03, "item assignment audit projection");
-    require_close(item_crafting_bonus(0.10), 0.04,
-                  "item crafting audit annotation");
-    require_close(item_crafting_bonus(0.0), 0.0,
-                  "non-positive crafting annotation");
+    const auto strong_item_assignment = RewardManager::calculate_item_assignment_reward(
+        7, 1.0, 1.0, 1.0, 1, true, true);
+    require_close(strong_item_assignment.evidence_accepted ? 1.0 : 0.0, 1.0,
+                  "successful native item equip accepts evidence");
+    require_close(strong_item_assignment.total,
+                  0.012 * std::tanh(2.0 * 0.55 * 0.90),
+                  "strong item assignment receives bounded positive PPO reward");
+    const auto weak_item_assignment = RewardManager::calculate_item_assignment_reward(
+        8, 0.0, 0.0, 0.0, 1, true, true);
+    require_close(weak_item_assignment.total,
+                  0.012 * std::tanh(-2.0 * 0.45 * 0.90),
+                  "weak craft-and-equip receives bounded negative PPO reward");
+    require_close(RewardManager::calculate_item_assignment_reward(
+        8, 1.0, 1.0, 1.0, 1, true, true).total,
+        strong_item_assignment.total,
+        "craft-and-equip receives no duplicate crafting bonus");
+    require_close(RewardManager::calculate_item_assignment_reward(
+        7, 1.0, 1.0, 1.0, 1, false, true).total,
+        0.0, "missing item evidence is neutral");
+    require_close(RewardManager::calculate_item_assignment_reward(
+        7, 1.0, 1.0, 1.0, 1, true, false).total,
+        0.0, "failed item operation is neutral");
+    require_close(RewardManager::calculate_item_assignment_reward(
+        9, 1.0, 1.0, 1.0, 1, true, true).total,
+        0.0, "anvil grant is not an item assignment reward");
+    require_close(RewardManager::calculate_item_assignment_reward(
+        7, std::numeric_limits<double>::quiet_NaN(), 1.0, 1.0, 1, true, true).total,
+        0.0, "invalid item evidence is neutral");
 
     require_close(RewardManager::calculate_board_quality_score(0.0, 0.0, 0.0),
                   0.0, "neutral board quality potential");
