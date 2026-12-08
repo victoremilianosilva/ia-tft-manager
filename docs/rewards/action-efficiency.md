@@ -46,12 +46,22 @@ Therefore:
 
 ## Remaining work before PPO activation
 
-1. Add native, exact action/decision provenance for purchases, rerolls, item actions
-   and movement cycles, including shop identity before/after where relevant.
-2. Connect delayed combat/board consequences to candidate source actions without
-   stealing combat, placement, board or economy reward ownership.
-3. Validate the false-positive rate from real training traces, including exploration,
-   stabilization, waiting and valid repositioning.
+1. **Partially implemented:** native action provenance now includes shop offer UUIDs
+   before/after purchases and rerolls, candidate/affected unit UUIDs, item identity,
+   action costs, auto-merge evidence, and board source/target unit identities before/after
+   positioning. The Python auditor reports purchase-target evidence, reroll shop changes,
+   item-target evidence, and exact same-unit inverse movement cycles. These are diagnostic
+   observations only; they are not interpreted as proof of strategic value.
+2. **Partially implemented:** the compact carrier exports recent, causally tagged delayed
+   combat, economy, health, elimination and composition facts. Python links them to an
+   exact retained action by Engine, episode, player, event ID and decision sequence, and
+   deduplicates temporal event IDs. History-incomplete windows are not counted as
+   unmatched. These links are provenance associations, not independent proof that the
+   action caused the consequence, and they never take reward ownership from existing
+   combat, placement, board or economy components.
+3. Validate false-positive rates on real training traces, including exploration,
+   stabilization, waiting and valid repositioning; broaden native reversal/cycle tests
+   across action families.
 4. Define and calibrate a small bounded formula in the existing `RewardManager`.
 5. Only then version reward/checkpoint contracts and prove the component reaches PPO
    through `StepResult.rewards → Trainer → RolloutBuffer → GAE → optimization`.
@@ -63,3 +73,12 @@ not be represented as a completed learning reward.
 ## Native hot-path export
 
 The rollout carrier exposes `action_efficiency_rows()` as a compact, fixed-width projection. It validates the packed native carrier once and exports only eight-player action facts required by the shadow auditor: identity, execution classification, six action components, champion/item signature, economy before/after values, and two compact progress flags. It does not call `to_dict()`, copy trace arrays, materialize temporal-event histories, or serialize board/economic/strategic reward evidence. The projection is bounded to eight rows per lobby and uses tuples rather than per-event dictionaries at the C++ boundary; Python converts only these compact rows for the existing conservative classifier. Full diagnostic serialization remains available through the existing indexed getter for explicit consumers.
+
+
+## Additional compact evidence (issue #666 follow-up)
+
+The native projection now includes exact shop-offer UUIDs before/after only for purchase/reroll actions, candidate and affected unit UUIDs, item identifiers, action cost/sale/merge facts, and source/target board-unit UUIDs before/after positioning. The auditor emits diagnostics for observed purchase targets, shop refresh changes, item-target evidence, and exact inverse moves of the same unit between the same two slots. These counters do not assert strategic quality.
+
+The same projection includes only recent (current/previous round) delayed facts with a non-empty native causal event ID, limited to combat, economy, health, elimination and composition transitions. The auditor links a fact only when Engine, episode, player, causal action ID, source sequence and later observed sequence all match; temporal IDs are deduplicated. If the native temporal history is marked incomplete, unmatched facts are not counted. This is provenance association, not a claim of causal reward ownership. No delayed fact changes PPO reward.
+
+Performance safeguards: shop UUID snapshots are collected only for purchase/reroll actions; movement identity snapshots only for positioning; delayed exports are restricted to relevant event types and the current/previous round; Python histories and deduplication maps are bounded. No full snapshot or `to_dict()` conversion is introduced.
