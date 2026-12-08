@@ -310,3 +310,12 @@ def test_valid_repositioning_is_not_an_action_efficiency_penalty_candidate():
     counts = ActionEfficiencyAuditor().observe([_context(event)])
     assert counts["applied"] == 1
     assert counts["active_penalty_count"] == 0
+
+
+
+def test_changed_no_effect_reason_breaks_repetition_chain():
+    auditor = ActionEfficiencyAuditor()
+    first = _event(sequence=1, status_reason="deployment_not_applied")
+    changed_reason = _event(sequence=2, status_reason="target_not_available")
+    assert auditor.observe([_context(first)])["repeated_no_op"] == 0
+    assert auditor.observe([_context(changed_reason)])["repeated_no_op"] == 0
