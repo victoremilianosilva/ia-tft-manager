@@ -137,6 +137,12 @@ def test_training_manifest_rejects_reward_engine_and_config_changes():
     with pytest.raises(ValueError, match="identity field engine"):
         migrate_training_run_manifest(old, changed_engine)
 
+    changed_config = copy.deepcopy(new)
+    changed_config["training_config"]["learning_rate"] = 0.001
+    _rehash(changed_config)
+    with pytest.raises(ValueError, match="Training configuration changed"):
+        migrate_training_run_manifest(old, changed_config)
+
 
 def test_training_manifest_rejects_unapproved_policy_or_source_changes():
     old, new = _compatible_pair()
