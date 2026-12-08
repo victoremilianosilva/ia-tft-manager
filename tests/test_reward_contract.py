@@ -11,8 +11,8 @@ from reward_contract import (
 
 def test_reward_checkpoint_contract_is_stable_and_versioned():
     contract = build_reward_checkpoint_contract()
-    assert contract["contract_id"] == "tft.ppo.outcome-reward.v8"
-    assert contract["version"] == 8
+    assert contract["contract_id"] == "tft.ppo.outcome-reward.v9"
+    assert contract["version"] == 9
     assert contract["sha256"] == REWARD_CONTRACT_HASH
     validate_reward_checkpoint_contract(contract)
 
@@ -562,3 +562,24 @@ def test_step_result_separates_decision_round_from_combat_reward_round():
 
     assert capture < resolve_round < advance < publish_decision_round
     assert publish_decision_round < publish_reward_round
+
+def test_legacy_reward_helpers_are_removed_and_combat_uses_native_breakdown():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    manager = (root / "cpp" / "include" / "reward" / "RewardManager.hpp").read_text(encoding="utf-8")
+    model = (root / "cpp" / "include" / "reward" / "RewardModel.hpp").read_text(encoding="utf-8")
+    engine = (root / "cpp" / "src" / "lobby" / "TftEngine.cpp").read_text(encoding="utf-8")
+    retired = (
+        "calculate_power_reward", "calculate_synergy_reward",
+        "calculate_positioning_reward", "calculate_level_reward",
+        "calculate_economy_reward", "calculate_streak_reward",
+        "calculate_board_reward", "calculate_action_reward",
+        "calculate_total_reward", "RewardManagerState",
+    )
+    for symbol in retired:
+        assert symbol not in manager
+    assert "calculate_native_combat_reward" in manager
+    assert "reward_model::combat(" not in model
+    assert "RewardManager::calculate_native_combat_reward(" in engine
+    assert '"tft.ppo.combat-native"' in (root / "reward_contract.py").read_text(encoding="utf-8")
