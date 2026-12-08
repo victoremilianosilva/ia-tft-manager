@@ -239,3 +239,22 @@ def test_repeated_no_op_signature_distinguishes_different_candidate_units():
     second = _event(sequence=2, candidate_unit_uuids=["offer-b"])
     assert auditor.observe([_context(first)])["repeated_no_op"] == 0
     assert auditor.observe([_context(second)])["repeated_no_op"] == 0
+
+
+
+def test_bench_to_board_swap_back_is_detected_by_unit_identity():
+    auditor = ActionEfficiencyAuditor()
+    first = [_native_row(player, 1) for player in range(8)]
+    first[0] = _native_row(
+        0, 1, family="deploy", action_type=3, action=(3, 0, 0, 0, 0, 0),
+        source_slot=28, target_slot=0, source_before="unit-a", source_after="",
+        target_before="", target_after="unit-a",
+    )
+    second = [_native_row(player, 2) for player in range(8)]
+    second[0] = _native_row(
+        0, 2, family="deploy", action_type=3, action=(3, 0, 0, 0, 0, 0),
+        source_slot=28, target_slot=0, source_before="unit-b", source_after="unit-a",
+        target_before="unit-a", target_after="unit-b",
+    )
+    assert auditor.observe(_native_batch(first))["movement_reversal_observed"] == 0
+    assert auditor.observe(_native_batch(second))["movement_reversal_observed"] == 1
