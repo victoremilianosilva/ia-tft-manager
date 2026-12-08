@@ -95,6 +95,7 @@ class ActionEfficiencyAuditor:
         }
         locations_before = {unit: slot for slot, unit in before.items() if isinstance(unit, str) and unit}
         locations_after = {unit: slot for slot, unit in after.items() if isinstance(unit, str) and unit}
+        reversal_found = False
         for unit in locations_before.keys() & locations_after.keys():
             old_slot, new_slot = locations_before[unit], locations_after[unit]
             if old_slot == new_slot:
@@ -102,11 +103,13 @@ class ActionEfficiencyAuditor:
             key = (*identity, unit)
             previous = self._recent_moves.get(key)
             if previous is not None and previous[0] == new_slot and previous[1] == old_slot:
-                counts["movement_reversal_observed"] += 1
+                reversal_found = True
             self._remember(
                 self._recent_moves, key, (old_slot, new_slot),
                 self._max_players * self._history_size,
             )
+        if reversal_found:
+            counts["movement_reversal_observed"] += 1
 
     def _record_action_provenance(self, event, identity, counts):
         family = event.get("action_family")
