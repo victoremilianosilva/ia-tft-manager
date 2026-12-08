@@ -216,3 +216,50 @@ def test_ledger_checkpoint_persists_deduplication_but_invalidates_engine_sources
     assert discarded == 1
     assert restored.discarded_on_resume == 1
     assert restored.state_dict()["sources"] == []
+
+
+
+def test_competing_native_temporal_event_makes_consequence_shared():
+    event = _event()
+    result = classify_native_temporal_event(
+        event, _source(), _source_temporal(), history_complete=True,
+        competing_consequences=1,
+    )
+    assert result.status == SHARED
+    assert result.reason == "competing_temporal_event"
+    assert result.competing_consequences == 1
+
+
+def test_invalid_competing_consequence_count_is_inconclusive():
+    result = classify_native_temporal_event(
+        _event(), _source(), _source_temporal(), history_complete=True,
+        competing_consequences=-1,
+    )
+    assert result.status == INCONCLUSIVE
+    assert result.reason == "invalid_competing_consequence_count"
+
+
+def test_ledger_detects_intervening_native_event_from_global_sequence():
+    context = _context()
+    source = context["temporal_events"][0]
+    consequence = context["temporal_events"][1]
+    source["global_sequence"] = 10
+    competitor = {
+        "event_id": "environment-event-11",
+        "event_type": "environment_transition",
+        "engine_instance_id": "engine-1",
+        "episode_id": 7,
+        "player_id": 2,
+        "global_sequence": 11,
+        "delayed": False,
+    }
+    consequence["global_sequence"] = 12
+    context["temporal_events"] = [source, competitor, consequence]
+    ledger = TemporalAttributionLedger()
+    results = ledger.observe_rollout_transition(
+        _Rollout(), step_index=0, update=1, action_contexts=[context]
+    )
+    assert len(results) == 1
+    assert results[0].status == SHARED
+    assert results[0].reason == "competing_temporal_event"
+    assert results[0].competing_consequences == 1
