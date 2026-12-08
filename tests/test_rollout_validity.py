@@ -188,3 +188,16 @@ def test_rollout_temporal_source_index_is_exact_and_cleared_on_reset():
         buffer.register_temporal_source(0, 4, "engine/episode/1/action/3")
     buffer.reset()
     assert buffer.resolve_temporal_source("engine/episode/1/action/3") is None
+
+
+
+def test_rollout_reward_adjustment_is_limited_to_populated_finite_rows():
+    buffer = RolloutBuffer(num_steps=2, num_envs=8, obs_dim=1, action_dim=1, device="cpu")
+    buffer.ptr = 1
+    buffer.rewards[0, 3] = 0.01
+    buffer.adjust_reward(0, 3, -0.006)
+    assert float(buffer.rewards[0, 3]) == pytest.approx(0.004)
+    with pytest.raises(IndexError, match="populated rollout"):
+        buffer.adjust_reward(1, 3, 0.001)
+    with pytest.raises(ValueError, match="finite"):
+        buffer.adjust_reward(0, 3, float("nan"))
