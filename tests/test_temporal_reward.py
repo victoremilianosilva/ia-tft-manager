@@ -381,3 +381,54 @@ def test_source_action_effect_events_do_not_count_as_competing_consequences():
     assert len(results) == 1
     assert results[0].status == ATTRIBUTABLE
     assert results[0].competing_consequences == 0
+
+
+
+def test_negative_native_coherence_value_is_transferred_without_sign_change():
+    ledger = TemporalAttributionLedger()
+    rollout = _RewardRollout()
+    context = _coherent_context()
+    context["action_outcome_events"][0]["strategic_coherence_reward"] = -0.006
+    before = rollout.rewards[0][2]
+    results = ledger.observe_rollout_transition(rollout, step_index=0, update=9, action_contexts=[context])
+    assert rollout.rewards[0][2] == before + 0.006
+    assert results[0].credit_applied is True
+    assert results[0].temporal_reward == -0.006
+    assert rollout.rewards[0][2] == before
+
+
+def test_missing_or_zero_coherence_evidence_stays_neutral():
+    ledger = TemporalAttributionLedger()
+    rollout = _RewardRollout()
+    context = _coherent_context()
+    context["action_outcome_events"][0]["strategic_coherence_reward"] = 0.0
+    before = rollout.rewards[0][2]
+    results = ledger.observe_rollout_transition(rollout, step_index=0, update=10, action_contexts=[context])
+    assert results[0].status == ATTRIBUTABLE
+    assert results[0].credit_applied is False
+    assert results[0].temporal_reward == 0.0
+    assert rollout.rewards[0][2] == before
+
+
+def test_temporal_transfer_is_present_in_gae_returns_before_ppo():
+    import torch
+    from rollout import RolloutBuffer
+
+    rollout = RolloutBuffer(num_steps=1, num_envs=8, obs_dim=1, action_dim=1, device="cpu")
+    rollout.ptr = 1
+    rollout.rewards[0, 2] = 0.02
+    rollout.dones[0].fill_(1.0)
+    rollout.values[0].zero_()
+    rollout.trajectory_valid[0].fill_(True)
+    rollout.optimization_valid[0].fill_(True)
+    ledger = TemporalAttributionLedger()
+    results = ledger.observe_rollout_transition(
+        rollout, step_index=0, update=11, action_contexts=[_coherent_context()]
+    )
+    assert results[0].credit_applied is True
+    ledger.finalize_rollout(rollout, 11)
+    rollout.compute_returns_and_advantages(
+        torch.zeros(8), torch.ones(8), gamma=0.99, gae_lambda=0.95,
+        next_state_valid=torch.ones(8, dtype=torch.bool),
+    )
+    assert float(rollout.returns[0, 2]) == pytest.approx(0.02)
