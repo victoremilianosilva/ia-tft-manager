@@ -185,3 +185,27 @@ def test_adam_moments_are_expanded_without_resetting_existing_history():
     assert torch.equal(expanded[:, :8], old_moment)
     assert torch.count_nonzero(expanded[:, 8:]) == 0
     assert migrated["state"][0]["step"].item() == 7.0
+
+
+def test_retired_global_strategy_labels_are_absent_from_active_ppo_path():
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    active_paths = (
+        "semantic_observation.py",
+        "policy.py",
+        "trainer.py",
+        "native_ppo_input.py",
+        "cpp/src/lobby/TftEngine.cpp",
+        "cpp/include/lobby/TftEngine.hpp",
+        "cpp/include/lobby/SemanticProjectionV8.hpp",
+        "cpp/bindings/tft_engine_bindings.cpp",
+    )
+    active_source = "\\n".join(
+        (root / path).read_text(encoding="utf-8") for path in active_paths
+    )
+    retired_labels = ("ECON", "STABILIZE", "FAST8", "SLOWROLL", "ALL_IN", "WINSTREAK")
+
+    for label in retired_labels:
+        assert re.search(rf"\\b{re.escape(label)}\\b", active_source) is None
