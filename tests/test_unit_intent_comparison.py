@@ -287,8 +287,9 @@ def test_policy_appends_zero_initialized_categorical_intent_inputs():
     )
 
     assert policy.semantic_encoder[0].in_features == new_input_dim
+    categorical_offset = old_input_dim - SEMANTIC_ENTITY_SLOTS
     assert torch.count_nonzero(
-        policy.semantic_encoder[0].weight[:, old_input_dim:]
+        policy.semantic_encoder[0].weight[:, categorical_offset:]
     ).item() == 0
 
 
