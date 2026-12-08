@@ -99,7 +99,7 @@ def test_move_bench_labels_incoming_and_displaced_units():
 def test_unaffected_units_are_unknown_and_excluded_from_comparison():
     state, entities, ids = _state()
     _set_unit(entities, ids, 0, 51, KEEP)
-    actions = torch.tensor([[6, 0, 0, 0, 0, 0]], dtype=torch.long)
+    actions = torch.tensor([[1, 0, 0, 0, 0, 0]], dtype=torch.long)  # REROLL does not select a unit.
 
     result = compare_ppo_action_intents(actions, state)
 
