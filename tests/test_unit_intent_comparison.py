@@ -46,6 +46,15 @@ def test_buy_missing_champion_is_seek_and_compares_independently():
     assert result["evaluator_labeled_count"].item() == 1
     assert result["compared_count"].item() == 1
     assert result["match_count"].item() == 1
+    assert result["comparison_rows"] == [{
+        "batch_index": 0,
+        "entity_slot": 37,
+        "entity_area": "shop",
+        "champion_id": 101,
+        "ppo_intent": "seek",
+        "evaluator_intent": "seek",
+        "match": True,
+    }]
 
 
 def test_buy_duplicate_is_upgrade_for_owned_and_shop_instances():
