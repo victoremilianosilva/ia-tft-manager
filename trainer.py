@@ -1051,14 +1051,24 @@ class Trainer:
                         actions, ppo_input.semantic_state
                     )
                     intent_counts = torch.stack((
+                        intent_comparison["evaluator_labeled_count"].to(dtype=torch.float32),
                         intent_comparison["compared_count"].to(dtype=torch.float32),
                         intent_comparison["match_count"].to(dtype=torch.float32),
                     )).detach().cpu().tolist()
                     intent_step = update * rollout_steps + step
-                    compared_units, matched_units = intent_counts
+                    evaluator_labeled_units, compared_units, matched_units = intent_counts
+                    self.writer.add_scalar(
+                        "unit_intent/evaluator_labeled_units", evaluator_labeled_units, intent_step
+                    )
                     self.writer.add_scalar(
                         "unit_intent/compared_units", compared_units, intent_step
                     )
+                    if evaluator_labeled_units > 0:
+                        self.writer.add_scalar(
+                            "unit_intent/comparison_coverage",
+                            compared_units / evaluator_labeled_units,
+                            intent_step,
+                        )
                     ppo_intent_counts = (
                         intent_comparison["predicted_intent_counts"].detach().cpu().tolist()
                     )
