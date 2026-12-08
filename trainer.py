@@ -66,6 +66,7 @@ from reward_contract import (
     RewardOutcomeLedger,
 )
 from temporal_reward import TemporalAttributionLedger
+from action_efficiency import ActionEfficiencyAuditor
 from ppo import PPOTrainer, exponential_schedule_value
 from semantic_observation import (
     SEMANTIC_GLOBAL_FEATURES,
@@ -214,6 +215,7 @@ class Trainer:
         )
         self.reward_outcome_ledger = RewardOutcomeLedger(self.num_envs)
         self.temporal_attribution_ledger = TemporalAttributionLedger()
+        self.action_efficiency_auditor = ActionEfficiencyAuditor()
 
         print(
             f"🏟️ Lobbies: {self.num_envs}"
@@ -1283,6 +1285,19 @@ class Trainer:
                     update=update,
                     action_contexts=native_transition_metadata["action_contexts"],
                 )
+                # Conservative efficiency diagnostics: these counters are audit-only
+                # until native evidence can distinguish a genuinely wasteful action
+                # from blocked execution, strategic waiting, or delayed benefit.
+                efficiency_counts = self.action_efficiency_auditor.observe(
+                    native_transition_metadata["action_contexts"]
+                )
+                efficiency_step = update * rollout_steps + step
+                for metric_name, metric_value in efficiency_counts.items():
+                    self.writer.add_scalar(
+                        f"action_efficiency_shadow/{metric_name}",
+                        metric_value,
+                        efficiency_step,
+                    )
                 for temporal_result in temporal_results:
                     self.writer.add_scalar(
                         f"temporal_attribution/{temporal_result.reason}",
