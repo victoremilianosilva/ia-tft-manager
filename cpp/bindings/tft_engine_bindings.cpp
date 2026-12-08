@@ -1885,6 +1885,9 @@ public:
             for (std::size_t i = 0; i < lobby.temporal_count; ++i) {
                 const auto& e = temporal_events_[lobby.temporal_offset + i];
                 if (!e.delayed || e.causal_event_id.empty()) continue;
+                // Delayed action consequences are same-round native associations.
+                // Exclude older retained history from the hot-path Python projection.
+                if (e.round > 0 && lobby.round > e.round && lobby.round - e.round > 1) continue;
                 const bool relevant =
                     e.event_type == "combat_damage" || e.event_type == "combat_attack" ||
                     e.event_type == "combat_death" || e.event_type == "economy_resolution" ||
@@ -1912,7 +1915,8 @@ public:
                 delayed.append(std::move(row));
             }
             batches.append(py::make_tuple(lobby.engine_instance_id, lobby.episode_id,
-                                          std::move(rows), std::move(delayed)));
+                                          std::move(rows), std::move(delayed),
+                                          lobby.temporal_history_complete));
         }
         return batches;
     }
