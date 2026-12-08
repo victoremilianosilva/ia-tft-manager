@@ -35,7 +35,11 @@ from torch.utils.tensorboard import SummaryWriter
 
 from vector_lobby_env import LobbyVectorEnv
 
-from policy import TFTPolicy
+from policy import (
+    TFTPolicy,
+    migrate_policy_state_dict,
+    migrate_optimizer_state_dict,
+)
 from action_contract import (
     ACTION_DIMS,
     MASK_SHAPES,
@@ -67,6 +71,7 @@ from reward_contract import (
 )
 from temporal_reward import TemporalAttributionLedger
 from action_efficiency import ActionEfficiencyAuditor
+from unit_intent_comparison import compare_ppo_action_intents
 from ppo import PPOTrainer, exponential_schedule_value
 from semantic_observation import (
     SEMANTIC_GLOBAL_FEATURES,
@@ -80,7 +85,11 @@ from semantic_observation import (
 )
 
 from engine_contracts import ActionType, PLAYERS_PER_LOBBY
-from training_run_manifest import build_training_run_manifest, write_training_run_manifest
+from training_run_manifest import (
+    build_training_run_manifest,
+    migrate_training_run_manifest,
+    write_training_run_manifest,
+)
 
 def refresh_opgg_meta_catalog() -> None:
     """Refresh at the training entrypoint, never when Trainer is imported or constructed in tests."""
@@ -404,7 +413,10 @@ class Trainer:
             if isinstance(checkpoint["update"], bool) or not isinstance(checkpoint["update"], int) or checkpoint["update"] < 0:
                 raise RuntimeError("Checkpoint contém índice de update inválido.")
 
-            self.policy.load_state_dict(checkpoint["policy"], strict=True)
+            migrated_policy_state = migrate_policy_state_dict(
+                checkpoint["policy"], self.policy.state_dict()
+            )
+            self.policy.load_state_dict(migrated_policy_state, strict=True)
             print("✅ Pesos nativos carregados com contratos semânticos exatos.")
         else:
             print("⚠️ Nenhum checkpoint nativo encontrado; iniciando do zero.")
@@ -417,7 +429,9 @@ class Trainer:
             weight_decay=self.config.weight_decay,
         )
         if checkpoint is not None:
-            self.optimizer.load_state_dict(checkpoint["optimizer"])
+            self.optimizer.load_state_dict(
+                migrate_optimizer_state_dict(checkpoint["optimizer"], self.policy)
+            )
             print("✅ Estado completo do Adam restaurado.")
 
         self.scheduler = optim.lr_scheduler.LambdaLR(
@@ -460,27 +474,43 @@ class Trainer:
         )
         manifest_path = Path(self.config.run_manifest_path)
         saved_run_manifest = None
+        manifest_migrated = False
         if checkpoint is not None:
             saved_run_manifest = checkpoint.get("training_run_manifest")
-            if (
-                not isinstance(saved_run_manifest, dict)
-                or saved_run_manifest.get("identity_sha256")
-                != self.training_run_manifest.get("identity_sha256")
-            ):
-                raise RuntimeError(
-                    "Checkpoint sem manifesto de execução nativo compatível. "
-                    "Checkpoints históricos não podem ser retomados nesta linhagem."
+            try:
+                self.training_run_manifest, manifest_migrated = migrate_training_run_manifest(
+                    saved_run_manifest, self.training_run_manifest
                 )
-            self.training_run_manifest = saved_run_manifest
+            except (TypeError, ValueError) as exc:
+                raise RuntimeError(
+                    "Checkpoint sem manifesto de execução compatível com a migração "
+                    "específica de intenção por unidade."
+                ) from exc
         if manifest_path.exists():
             import json as _json
             with manifest_path.open("r", encoding="utf-8") as source:
                 existing_manifest = _json.load(source)
+            if manifest_migrated:
+                is_original_manifest = (
+                    existing_manifest.get("identity_sha256") == saved_run_manifest.get("identity_sha256")
+                    and existing_manifest.get("manifest_sha256") == saved_run_manifest.get("manifest_sha256")
+                )
+                is_already_migrated = (
+                    existing_manifest.get("identity_sha256") == self.training_run_manifest.get("identity_sha256")
+                    and existing_manifest.get("manifest_sha256") == self.training_run_manifest.get("manifest_sha256")
+                )
+                if is_original_manifest:
+                    write_training_run_manifest(manifest_path, self.training_run_manifest)
+                    existing_manifest = self.training_run_manifest
+                elif not is_already_migrated:
+                    raise RuntimeError(
+                        "O manifesto em disco não corresponde ao checkpoint nem à migração validada."
+                    )
             if (
                 existing_manifest.get("identity_sha256") != self.training_run_manifest.get("identity_sha256")
                 or (
                     saved_run_manifest is not None
-                    and existing_manifest.get("manifest_sha256") != saved_run_manifest.get("manifest_sha256")
+                    and existing_manifest.get("manifest_sha256") != self.training_run_manifest.get("manifest_sha256")
                 )
             ):
                 raise RuntimeError(
@@ -1033,6 +1063,68 @@ class Trainer:
                             episode_start=memory_episode_start,
                             return_recurrent_state=True,
                         )
+
+                # Compare PPO's own action-grounded unit intents with the evaluator
+                # labels. This is diagnostic-only: no evaluator label enters PPO loss.
+                if step % 10 == 0:
+                    intent_comparison = compare_ppo_action_intents(
+                        actions, ppo_input.semantic_state
+                    )
+                    intent_counts = torch.stack((
+                        intent_comparison["evaluator_labeled_count"].to(dtype=torch.float32),
+                        intent_comparison["compared_count"].to(dtype=torch.float32),
+                        intent_comparison["match_count"].to(dtype=torch.float32),
+                    )).detach().cpu().tolist()
+                    intent_step = update * rollout_steps + step
+                    evaluator_labeled_units, compared_units, matched_units = intent_counts
+                    self.writer.add_scalar(
+                        "unit_intent/evaluator_labeled_units", evaluator_labeled_units, intent_step
+                    )
+                    self.writer.add_scalar(
+                        "unit_intent/compared_units", compared_units, intent_step
+                    )
+                    if evaluator_labeled_units > 0:
+                        self.writer.add_scalar(
+                            "unit_intent/comparison_coverage",
+                            compared_units / evaluator_labeled_units,
+                            intent_step,
+                        )
+                    if intent_comparison["comparison_rows"]:
+                        self.writer.add_text(
+                            "unit_intent/per_unit_comparison",
+                            json.dumps(intent_comparison["comparison_rows"], ensure_ascii=False),
+                            intent_step,
+                        )
+                    ppo_intent_counts = (
+                        intent_comparison["predicted_intent_counts"].detach().cpu().tolist()
+                    )
+                    intent_names = (
+                        "keep", "seek", "upgrade", "replace", "hold",
+                        "sell_candidate", "unknown",
+                    )
+                    for intent_name, count in zip(intent_names, ppo_intent_counts):
+                        self.writer.add_scalar(
+                            f"unit_intent/ppo_action_labels/{intent_name}",
+                            count,
+                            intent_step,
+                        )
+                    if compared_units > 0:
+                        self.writer.add_scalar(
+                            "unit_intent/action_agreement",
+                            matched_units / compared_units,
+                            intent_step,
+                        )
+                        confusion_rows = (
+                            intent_comparison["confusion_matrix"].detach().cpu().tolist()
+                        )
+                        for evaluator_index, row in enumerate(confusion_rows):
+                            for ppo_index, count in enumerate(row):
+                                if count:
+                                    self.writer.add_scalar(
+                                        f"unit_intent/confusion/{intent_names[evaluator_index]}_to_{intent_names[ppo_index]}",
+                                        count,
+                                        intent_step,
+                                    )
 
                 # Sample entropy diagnostics every ten rollout steps to avoid
                 # CPU synchronization/logging overhead on every action batch.
