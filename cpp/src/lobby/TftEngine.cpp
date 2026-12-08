@@ -7284,7 +7284,7 @@ StepResult TFTEngine::step(
         outcome.outcome_player_decision_sequence = impl_->player_decision_sequences[i] + 1;
         outcome.event_sequence = static_cast<std::uint64_t>(i);
         outcome.action_type = effective[0];
-        if ((effective[0] == 0 || effective[0] == 1) && player_env.shop) {
+        if (effective[0] == 1 && player_env.shop) {
             for (std::size_t slot = 0; slot < kShopSlots; ++slot) {
                 const auto* offer = player_env.shop->get_unit(static_cast<std::int32_t>(slot));
                 if (offer) outcome.shop_offer_uuids_before[slot] = offer->uuid;
@@ -7459,7 +7459,7 @@ StepResult TFTEngine::step(
         outcome.sale_proceeds = transition.sale_proceeds;
         outcome.auto_merge = transition.auto_merge;
         outcome.affected_unit_uuids = transition.affected_unit_uuids;
-        if ((outcome.action_type == 0 || outcome.action_type == 1) && player_env.shop) {
+        if (outcome.action_type == 1 && player_env.shop) {
             for (std::size_t slot = 0; slot < kShopSlots; ++slot) {
                 const auto* offer = player_env.shop->get_unit(static_cast<std::int32_t>(slot));
                 if (offer) outcome.shop_offer_uuids_after[slot] = offer->uuid;
