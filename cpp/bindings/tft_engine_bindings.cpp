@@ -1377,6 +1377,11 @@ py::dict step_to_dict(
             item["execution_status"] = event.execution_status;
             item["status_reason"] = event.status_reason;
             item["status_detail"] = event.status_detail;
+            item["action_efficiency_contract_id"] = event.action_efficiency_contract_id;
+            item["action_efficiency_contract_version"] = event.action_efficiency_contract_version;
+            item["action_efficiency_evidence_available"] = event.action_efficiency_evidence_available;
+            item["action_efficiency_prior_repeats"] = event.action_efficiency_prior_repeats;
+            item["action_efficiency_reward"] = event.action_efficiency_reward;
             item["candidate_unit_uuids"] = event.candidate_unit_uuids;
             item["affected_unit_uuids"] = event.affected_unit_uuids;
             item["catalog_champion_id"] = event.catalog_champion_id;
@@ -1786,12 +1791,29 @@ public:
                 const std::string expected_status = e.handler_applied ? "applied" :
                     (e.status_reason == "player_eliminated" ? "not_processed" :
                      (e.affected_unit_uuids.empty() ? "no_effect" : "partial"));
+                const auto expected_efficiency_reward = e.action_efficiency_prior_repeats < 2
+                    ? 0.0
+                    : -0.002 * static_cast<double>(
+                        std::min<std::uint32_t>(e.action_efficiency_prior_repeats - 1, 3));
+                const bool efficiency_contract_valid =
+                    e.action_efficiency_contract_id == "tft.ppo.action-efficiency"
+                    && e.action_efficiency_contract_version == 1
+                    && std::isfinite(e.action_efficiency_reward)
+                    && e.action_efficiency_reward >= -0.006
+                    && e.action_efficiency_reward <= 0.0
+                    && (e.action_efficiency_evidence_available
+                        ? (e.execution_status == "no_effect" && !e.handler_applied
+                            && e.action_type != 6 && e.mask_permitted && e.preflight_accepted
+                            && e.action_efficiency_prior_repeats >= 2
+                            && std::abs(e.action_efficiency_reward - expected_efficiency_reward) <= 1e-9)
+                        : std::abs(e.action_efficiency_reward) <= 1e-12);
                 if (e.source_player_decision_sequence >= e.outcome_player_decision_sequence
                     || e.outcome_player_decision_sequence != row.player_decision_sequences[player]
                     || e.event_id != expected_id || !e.preflight_accepted || !e.decision_advanced
                     || e.normalized_action != e.requested_action || e.requested_action != trace.requested_action
                     || e.effective_action != trace.effective_action || e.handler_applied != trace.handler_applied
                     || e.status_reason.empty() || e.execution_status != expected_status
+                    || !efficiency_contract_valid
                     || !action_ids.insert(e.event_id).second)
                     throw std::runtime_error("Native rollout action outcome provenance is misaligned.");
                 outcome_players[player] = true;
@@ -1845,7 +1867,7 @@ public:
                         shop_after[j] = py::str(e.shop_offer_uuids_after[j]);
                     }
                 }
-                py::tuple row(37);
+                py::tuple row(42);
                 row[0] = py::int_(e.player_id);
                 row[1] = py::int_(e.source_player_decision_sequence);
                 row[2] = py::str(e.event_id);
@@ -1879,7 +1901,7 @@ public:
                 row[30] = std::move(shop_after);
                 row[31] = py::int_(e.positioning_source_slot);
                 row[32] = py::int_(e.positioning_target_slot);
-                if (e.action_type == 4) {
+                if (e.action_type == 3 || e.action_type == 4) {
                     row[33] = py::str(e.positioning_source_uuid_before);
                     row[34] = py::str(e.positioning_target_uuid_before);
                     row[35] = py::str(e.positioning_source_uuid_after);
@@ -1890,6 +1912,11 @@ public:
                     row[35] = py::none();
                     row[36] = py::none();
                 }
+                row[37] = py::str(e.action_efficiency_contract_id);
+                row[38] = py::int_(e.action_efficiency_contract_version);
+                row[39] = py::bool_(e.action_efficiency_evidence_available);
+                row[40] = py::int_(e.action_efficiency_prior_repeats);
+                row[41] = py::float_(e.action_efficiency_reward);
                 rows.append(std::move(row));
             }
             py::list delayed;
@@ -1956,6 +1983,11 @@ public:
             x["mask_permitted"]=e.mask_permitted;x["preflight_accepted"]=e.preflight_accepted;
             x["handler_applied"]=e.handler_applied;x["decision_advanced"]=e.decision_advanced;
             x["execution_status"]=e.execution_status;x["status_reason"]=e.status_reason;x["status_detail"]=e.status_detail;
+            x["action_efficiency_contract_id"]=e.action_efficiency_contract_id;
+            x["action_efficiency_contract_version"]=e.action_efficiency_contract_version;
+            x["action_efficiency_evidence_available"]=e.action_efficiency_evidence_available;
+            x["action_efficiency_prior_repeats"]=e.action_efficiency_prior_repeats;
+            x["action_efficiency_reward"]=e.action_efficiency_reward;
             x["candidate_unit_uuids"]=e.candidate_unit_uuids;x["affected_unit_uuids"]=e.affected_unit_uuids;
             x["catalog_champion_id"]=e.catalog_champion_id;x["item_action_kind"]=e.item_action_kind;x["item_id"]=e.item_id;
             x["first_component_id"]=e.first_component_id;x["second_component_id"]=e.second_component_id;
