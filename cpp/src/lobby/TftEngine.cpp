@@ -361,6 +361,7 @@ struct TFTEngine::Impl {
         struct ActionEfficiencyHistoryEntry {
             std::string signature;
             bool no_effect{false};
+            std::string reason;
         };
         std::deque<ActionEfficiencyHistoryEntry> action_efficiency_history;
 
@@ -7584,7 +7585,7 @@ StepResult TFTEngine::step(
         for (auto previous = player_env.action_efficiency_history.rbegin();
              previous != player_env.action_efficiency_history.rend(); ++previous) {
             if (previous->signature != efficiency_signature) continue;
-            if (!previous->no_effect) break;
+            if (!previous->no_effect || previous->reason != transition.status_reason) break;
             ++prior_exact_no_effect_repeats;
         }
         const auto action_efficiency = RewardManager::calculate_action_efficiency_reward(
@@ -7596,7 +7597,7 @@ StepResult TFTEngine::step(
         outcome.action_efficiency_prior_repeats = action_efficiency.prior_repeats;
         outcome.action_efficiency_reward = action_efficiency.total;
         player_env.action_efficiency_history.push_back(
-            {std::move(efficiency_signature), efficiency_no_effect_evidence});
+            {std::move(efficiency_signature), efficiency_no_effect_evidence, transition.status_reason});
         constexpr std::size_t kActionEfficiencyHistoryCapacity = 8;
         while (player_env.action_efficiency_history.size() > kActionEfficiencyHistoryCapacity)
             player_env.action_efficiency_history.pop_front();
