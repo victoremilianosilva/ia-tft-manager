@@ -11,8 +11,8 @@ from reward_contract import (
 
 def test_reward_checkpoint_contract_is_stable_and_versioned():
     contract = build_reward_checkpoint_contract()
-    assert contract["contract_id"] == "tft.ppo.outcome-reward.v7"
-    assert contract["version"] == 7
+    assert contract["contract_id"] == "tft.ppo.outcome-reward.v8"
+    assert contract["version"] == 8
     assert contract["sha256"] == REWARD_CONTRACT_HASH
     validate_reward_checkpoint_contract(contract)
 
@@ -57,6 +57,22 @@ def test_action_efficiency_reward_contract_rejects_penalty_without_no_effect():
         validate_native_action_event_contexts([context], expected_lobbies=1)
 
 
+def test_item_assignment_reward_is_integrated_into_the_effective_ppo_action_reward():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    engine = (root / "cpp" / "src" / "lobby" / "TftEngine.cpp").read_text(encoding="utf-8")
+    manager = (root / "cpp" / "include" / "reward" / "RewardManager.hpp").read_text(encoding="utf-8")
+    contract = (root / "reward_contract.py").read_text(encoding="utf-8")
+
+    assert "RewardManager::calculate_item_assignment_reward(" in engine
+    assert "opportunity_cost.total + item_assignment_reward" in engine
+    assert "transition.action_reward += static_cast<float>(action_efficiency.total);" in engine
+    assert "calculate_item_assignment_reward" in manager
+    assert '"tft.ppo.item-assignment"' in contract
+    assert '"bounds": [-0.188, 0.182]' in contract
+
+
 def test_action_efficiency_reward_is_in_the_effective_step_and_ppo_path():
     from pathlib import Path
 
@@ -79,7 +95,7 @@ def test_action_efficiency_reward_is_in_the_effective_step_and_ppo_path():
 def test_reward_checkpoint_contract_rejects_unknown_version_or_hash():
     contract = build_reward_checkpoint_contract()
     changed = copy.deepcopy(contract)
-    changed["version"] = 8
+    changed["version"] = 9
     with pytest.raises(ValueError, match="reward_contract incompatível"):
         validate_reward_checkpoint_contract(changed)
 
