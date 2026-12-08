@@ -48,6 +48,8 @@ def _signature(event: Mapping) -> tuple:
         event.get("item_id", ""), event.get("first_component_id", ""),
         event.get("second_component_id", ""),
         tuple(event.get("candidate_unit_uuids", ())),
+        event.get("gold_before"), event.get("xp_before"), event.get("level_before"),
+        event.get("status_reason", ""),
     )
 
 
@@ -186,32 +188,31 @@ class ActionEfficiencyAuditor:
                     counts["not_processed"] += 1
                 elif status == "partial":
                     counts["partial"] += 1
-                elif status == "no_effect":
-                    counts["no_effect"] += 1
-                    signature = _signature(event)
-                    if signature:
-                        previous = self._recent_no_ops.get(identity)
-                        if previous is not None and signature in previous:
-                            counts["repeated_no_op"] += 1
-                        if previous is None:
-                            previous = deque(maxlen=self._history_size)
-                            self._recent_no_ops[identity] = previous
-                        previous.append(signature)
-                        self._recent_no_ops.move_to_end(identity)
-                        while len(self._recent_no_ops) > self._max_players:
-                            self._recent_no_ops.popitem(last=False)
-                elif status == "applied" and event["handler_applied"]:
-                    if int(action[0]) == 6:
-                        counts["neutral_pass"] += 1
-                    else:
-                        counts["applied"] += 1
-                        if _has_observable_progress(event):
-                            counts["observable_progress"] += 1
-                        else:
-                            counts["applied_without_observable_progress"] += 1
-                    self._record_action_provenance(event, identity, counts)
                 else:
                     counts["inconclusive"] += 1
+                signature = _signature(event)
+                if signature:
+                    history = self._recent_no_ops.get(identity)
+                    if history is None:
+                        history = deque(maxlen=self._history_size)
+                        self._recent_no_ops[identity] = history
+                    previous_repeats = 0
+                    if status == "no_effect" and event.get("mask_permitted") is True and event.get("preflight_accepted") is True and reason not in _BLOCK_REASONS and action[0] != 6:
+                        for previous_signature, previous_no_effect in reversed(history):
+                            if previous_signature != signature:
+                                continue
+                            if not previous_no_effect:
+                                break
+                            previous_repeats += 1
+                        counts["no_effect"] += 1
+                        if previous_repeats:
+                            counts["repeated_no_op"] += 1
+                        history.append((signature, True))
+                    else:
+                        history.append((signature, False))
+                    self._recent_no_ops.move_to_end(identity)
+                    while len(self._recent_no_ops) > self._max_players:
+                        self._recent_no_ops.popitem(last=False)
                 self._remember(
                     self._actions_by_id, event["event_id"],
                     {"engine": engine_id, "episode": episode_id, "player": player_id,
