@@ -1,4 +1,5 @@
 from collections.abc import Mapping
+import copy
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -21,7 +22,94 @@ from semantic_observation import (
     SEMANTIC_TRAIT_VOCAB_SIZE,
     SEMANTIC_TRAIT_EMBED_DIM,
     SEMANTIC_STATE_CONTRACT_ID,
+    SEMANTIC_INTENT_CLASSES,
+    SEMANTIC_INTENT_FEATURE_INDEX,
 )
+
+
+def migrate_policy_state_dict(saved_state: Mapping, current_state: Mapping) -> dict:
+    """Warm-start the v8 scalar-intent encoder with appended categorical features.
+
+    The old semantic encoder columns are copied byte-for-byte. New one-hot intent
+    columns start at zero, so the migrated policy initially computes the same
+    function as the checkpoint while learning the categorical representation.
+    """
+    if not isinstance(saved_state, Mapping) or not isinstance(current_state, Mapping):
+        raise TypeError("policy checkpoint migration requires state-dict mappings")
+    if set(saved_state) != set(current_state):
+        missing = sorted(set(current_state) - set(saved_state))
+        unexpected = sorted(set(saved_state) - set(current_state))
+        raise ValueError(
+            f"policy checkpoint keys are incompatible: missing={missing}, unexpected={unexpected}"
+        )
+    migrated = {}
+    expanded_key = "semantic_encoder.0.weight"
+    extra_columns = SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
+    for name, current_value in current_state.items():
+        saved_value = saved_state[name]
+        if not isinstance(saved_value, torch.Tensor) or not isinstance(current_value, torch.Tensor):
+            raise TypeError(f"policy checkpoint entry {name} must be a tensor")
+        if tuple(saved_value.shape) == tuple(current_value.shape):
+            migrated[name] = saved_value
+            continue
+        if (
+            name == expanded_key
+            and saved_value.ndim == 2
+            and current_value.ndim == 2
+            and saved_value.shape[0] == current_value.shape[0]
+            and current_value.shape[1] == saved_value.shape[1] + extra_columns
+        ):
+            expanded = torch.zeros_like(current_value)
+            expanded[:, :saved_value.shape[1]].copy_(saved_value)
+            migrated[name] = expanded
+            continue
+        raise ValueError(
+            f"policy checkpoint tensor {name} has incompatible shape "
+            f"{tuple(saved_value.shape)}; expected {tuple(current_value.shape)}"
+        )
+    return migrated
+
+
+def migrate_optimizer_state_dict(saved_state: Mapping, policy: nn.Module) -> dict:
+    """Expand Adam moments for the categorical input columns without resetting them."""
+    if not isinstance(saved_state, Mapping) or not isinstance(policy, nn.Module):
+        raise TypeError("optimizer checkpoint migration requires a mapping and policy module")
+    migrated = copy.deepcopy(saved_state)
+    groups = migrated.get("param_groups")
+    state = migrated.get("state")
+    if not isinstance(groups, list) or not isinstance(state, Mapping):
+        raise ValueError("optimizer checkpoint is missing param_groups or state")
+    parameter_ids = [identifier for group in groups for identifier in group.get("params", [])]
+    named_parameters = list(policy.named_parameters())
+    if len(parameter_ids) != len(named_parameters):
+        raise ValueError("optimizer parameter ordering does not match the migrated policy")
+    extra_columns = SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
+    expanded_name = "semantic_encoder.0.weight"
+    for identifier, (name, parameter) in zip(parameter_ids, named_parameters):
+        if name != expanded_name or identifier not in state:
+            continue
+        parameter_state = state[identifier]
+        if not isinstance(parameter_state, Mapping):
+            raise ValueError("Adam parameter state must be a mapping")
+        for state_name, value in list(parameter_state.items()):
+            if not isinstance(value, torch.Tensor) or value.ndim == 0:
+                continue
+            if tuple(value.shape) == tuple(parameter.shape):
+                continue
+            if (
+                value.ndim == 2
+                and parameter.ndim == 2
+                and value.shape[0] == parameter.shape[0]
+                and parameter.shape[1] == value.shape[1] + extra_columns
+            ):
+                expanded = torch.zeros_like(parameter, dtype=value.dtype, device=value.device)
+                expanded[:, :value.shape[1]].copy_(value)
+                parameter_state[state_name] = expanded
+            else:
+                raise ValueError(
+                    f"Adam state {state_name} for {name} has incompatible shape {tuple(value.shape)}"
+                )
+    return migrated
 
 
 class TFTPolicy(nn.Module):
@@ -167,6 +255,7 @@ class TFTPolicy(nn.Module):
             SEMANTIC_ITEM_OFFSET
             + SEMANTIC_ENTITY_SLOTS * SEMANTIC_ID_EMBED_DIM
             + SEMANTIC_ENTITY_SLOTS * SEMANTIC_TRAIT_EMBED_DIM
+            + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
         )
         self.semantic_encoder = nn.Sequential(
             nn.Linear(semantic_input_dim, 256),
@@ -175,6 +264,9 @@ class TFTPolicy(nn.Module):
         )
         nn.init.zeros_(self.semantic_encoder[-1].weight)
         nn.init.zeros_(self.semantic_encoder[-1].bias)
+        # Preserve the old v8 scalar-input function on checkpoint migration;
+        # categorical intent columns become active through subsequent PPO updates.
+        nn.init.zeros_(self.semantic_encoder[0].weight[:, -SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES:])
 
     def encode(self, obs, semantic_state=None, semantic_entities=None):
         """Encode only the identity-bound native semantic-state v8 projection."""
@@ -242,11 +334,18 @@ class TFTPolicy(nn.Module):
         pooled_trait_embeddings = (
             trait_embeddings * trait_mask.to(trait_embeddings.dtype)
         ).sum(dim=2) / trait_counts.to(trait_embeddings.dtype)
+        intent_codes = torch.round(
+            entities[:, :, SEMANTIC_INTENT_FEATURE_INDEX] * 6.0
+        ).long().clamp_(0, SEMANTIC_INTENT_CLASSES - 1)
+        intent_one_hot = F.one_hot(
+            intent_codes, num_classes=SEMANTIC_INTENT_CLASSES
+        ).to(dtype=global_numeric.dtype).reshape(obs.shape[0], -1)
         semantic_input = torch.cat(
             [
                 global_numeric,
                 embedded_ids,
                 pooled_trait_embeddings.reshape(obs.shape[0], -1),
+                intent_one_hot,
             ],
             dim=-1,
         )
