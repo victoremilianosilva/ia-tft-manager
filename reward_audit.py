@@ -467,6 +467,48 @@ class RewardAuditLedger:
                     f"Board quality evidence sem contrato para player_id={player_id}."
                 )
 
+            item_assignment_reward_value = 0.0
+            item_contract = action_event.get("item_assignment_contract_id", "")
+            if item_contract != "tft.ppo.item-assignment" or int(action_event.get("item_assignment_contract_version", 0)) != 1:
+                raise RuntimeError(f"Item assignment contract inválido para player_id={player_id}.")
+            item_evidence = action_event.get("item_assignment_evidence_available")
+            item_reward = float(action_event.get("item_assignment_reward", float("nan")))
+            item_strength = float(action_event.get("item_assignment_immediate_strength", float("nan")))
+            item_fit = float(action_event.get("item_assignment_composition_fit", float("nan")))
+            item_role = float(action_event.get("item_assignment_role_alignment", float("nan")))
+            item_stage = int(action_event.get("economic_stage", native.get("stage", 0)))
+            if (
+                not isinstance(item_evidence, bool)
+                or not all(math.isfinite(value) for value in (item_reward, item_strength, item_fit, item_role))
+                or not -0.012 <= item_reward <= 0.012
+            ):
+                raise RuntimeError(f"Item assignment evidence inválida para player_id={player_id}.")
+            if item_evidence:
+                if (
+                    action_event.get("action_type") not in (7, 8)
+                    or not action_event["handler_applied"]
+                    or item_stage < 1
+                    or any(not 0.0 <= value <= 1.0 for value in (item_strength, item_fit, item_role))
+                ):
+                    raise RuntimeError(f"Item assignment evidence inconsistente para player_id={player_id}.")
+                stage_factor = min(1.20, max(0.90, 0.90 + 0.04 * (item_stage - 1)))
+                quality = 0.45 * item_strength + 0.35 * item_fit + 0.20 * item_role
+                expected_item_reward = 0.012 * math.tanh(2.0 * (quality - 0.45) * stage_factor)
+                if abs(item_reward - expected_item_reward) > 1e-6:
+                    raise RuntimeError(f"Item assignment reward diverge da fórmula versionada para player_id={player_id}.")
+                item_assignment_reward_value = item_reward
+            elif abs(item_reward) > self._tolerance:
+                raise RuntimeError(f"Item assignment sem evidência não pode gerar reward para player_id={player_id}.")
+
+            action_efficiency_reward_value = float(action_event.get("action_efficiency_reward", float("nan")))
+            if (
+                action_event.get("action_efficiency_contract_id") != "tft.ppo.action-efficiency"
+                or int(action_event.get("action_efficiency_contract_version", 0)) != 1
+                or not math.isfinite(action_efficiency_reward_value)
+                or not -0.006 <= action_efficiency_reward_value <= 0.0
+            ):
+                raise RuntimeError(f"Action efficiency reward inválida para player_id={player_id}.")
+
             economic_reward_record = None
             economic_reward_value = 0.0
             strategic_contract = action_event.get("strategic_coherence_contract_id")
@@ -655,6 +697,8 @@ class RewardAuditLedger:
                 and abs(economic_reward_value) <= self._tolerance
                 and abs(strategic_reward_value) <= self._tolerance
                 and abs(opportunity_reward_value) <= self._tolerance
+                and abs(item_assignment_reward_value) <= self._tolerance
+                and abs(action_efficiency_reward_value) <= self._tolerance
             ):
                 raise RuntimeError(
                     f"Action reward sem componente nativo validado para player_id={player_id}."
@@ -662,6 +706,7 @@ class RewardAuditLedger:
             expected_action_reward = (
                 board_quality_value + economic_reward_value
                 + strategic_reward_value + opportunity_reward_value
+                + item_assignment_reward_value + action_efficiency_reward_value
             )
             if abs(float(action[player_id]) - expected_action_reward) > self._tolerance:
                 raise RuntimeError(
