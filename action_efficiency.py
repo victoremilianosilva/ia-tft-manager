@@ -218,7 +218,7 @@ class ActionEfficiencyAuditor:
                 elif status == "no_effect":
                     pass
                 elif status == "applied" and event["handler_applied"]:
-                    if int(action[0]) == 6:
+                    if action[0] == 6:
                         counts["neutral_pass"] += 1
                     else:
                         counts["applied"] += 1
