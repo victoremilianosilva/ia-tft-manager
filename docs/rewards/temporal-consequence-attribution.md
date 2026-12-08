@@ -48,3 +48,20 @@ The infrastructure now transports, locates, audits, deduplicates and checkpoints
 - No correlation-only attribution.
 - No fabricated counterfactual state or unobserved outcome.
 - No full Engine snapshot is inferred from `AuditSnapshot`.
+
+
+## Provisional value scale and calibration
+
+The initial engineering scale reuses the existing native strategic-coherence magnitudes so the temporal component starts in the same order of magnitude rather than introducing an unrelated scale:
+
+| Confirmed native consequence | Provisional value |
+|---|---:|
+| Valid strategic continuity | +0.002 |
+| Justified pivot | +0.006 |
+| Confirmed unproductive pivot | -0.006 |
+| Confirmed non-viable persistence | -0.004 |
+| Missing, ambiguous, shared, expired or duplicate evidence | 0.000 |
+
+The aggregate bound is `[-0.01, +0.01]` per source transition. These are initial hypotheses, not calibrated results. Calibration is tracked in issue #681 and must compare per-component frequency, distribution, variance, cumulative contribution, round/stage strata and seed stability against the existing board, economy, opportunity-cost, combat and placement components.
+
+**Exactly-once constraint:** the native Engine currently adds the strategic-coherence value directly to the immediate action reward. A temporal implementation using the same coherence evidence must transfer/replace that immediate contribution before applying it through the temporal source locator. It must not add the same value again. A `composition_transition` event by itself is not enough to select a positive or negative value; the corresponding native confirmation must be present. Until the transfer is implemented and tested through the original RolloutBuffer row, this scale is documented but not active as an additional PPO reward.
