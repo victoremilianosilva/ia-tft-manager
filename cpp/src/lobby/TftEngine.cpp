@@ -6599,13 +6599,12 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                         const double immediate_strength = 1.0 -
                             (1.0 - std::clamp(numeric_strength, 0.0, 1.0)) *
                             (1.0 - std::clamp(supported_effect_strength, 0.0, 1.0));
-                        item_assignment_reward = reward_model::item_assignment_quality(
-                            immediate_strength, target_profile->composition_fit,
-                            role_alignment, static_cast<int>(lobby.stage));
-                        if (type == 8) {
-                            item_assignment_reward +=
-                                reward_model::item_crafting_bonus(item_assignment_reward);
-                        }
+                        const auto item_assignment =
+                            RewardManager::calculate_item_assignment_reward(
+                                type, immediate_strength, target_profile->composition_fit,
+                                role_alignment, static_cast<std::int32_t>(lobby.stage),
+                                true, result.success);
+                        item_assignment_reward = item_assignment.total;
                         last_item_action.item_id = item_definition->id;
                         last_item_action.fit = this->item_engine->item_fit(
                             item_definition->id, *target_profile);
@@ -6768,7 +6767,8 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
         // The action carrier is decomposed into independently evidenced board,
         // economy and residual copy-opportunity components. Direct gold/interest
         // and realized board quality are not counted a second time.
-        action_reward = board_quality_shadow + economic_reward.total + opportunity_cost.total;
+        action_reward = board_quality_shadow + economic_reward.total +
+            opportunity_cost.total + item_assignment_reward;
         std::string status_reason = "applied";
         if (!success) {
             if (board_capacity_violation) status_reason = "board_capacity_limit";
