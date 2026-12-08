@@ -7,8 +7,8 @@ import json
 import numpy as np
 from collections.abc import Mapping, Sequence
 
-REWARD_CONTRACT_ID = "tft.ppo.outcome-reward.v5"
-REWARD_CONTRACT_VERSION = 5
+REWARD_CONTRACT_ID = "tft.ppo.outcome-reward.v6"
+REWARD_CONTRACT_VERSION = 6
 
 _REWARD_CONTRACT_PAYLOAD = {
     "contract_id": REWARD_CONTRACT_ID,
@@ -42,6 +42,15 @@ _REWARD_CONTRACT_PAYLOAD = {
                 "components": ["continuity", "justified_pivot", "confirmed_unproductive_pivot", "confirmed_nonviable_persistence"],
                 "bounds": [-0.01, 0.01],
                 "evaluator_independent": True,
+            },
+            "temporal_coherence_transfer": {
+                "source": "existing_native_strategic_coherence_reward_in_ActionOutcomeEvent",
+                "trigger": "exclusively_attributable_native_composition_transition",
+                "credit": "original_source_transition_before_GAE_and_PPO_optimization",
+                "fallback": "restore_original_immediate_contribution_before_GAE_when_no_exclusive_consequence_arrives",
+                "bounds": [-0.01, 0.01],
+                "additional_reward": False,
+                "exactly_once": True,
             },
             "economy": {
                 "contract_id": "tft.ppo.economic-contextual",
