@@ -6975,6 +6975,7 @@ ResetResult TFTEngine::reset(
     for (auto& player_env : impl_->player_envs) {
         player_env.strategic_coherence_pending_traits.clear();
         player_env.strategic_coherence_pending_failures = 0;
+        player_env.action_efficiency_history.clear();
         player_env.strategic_coherence_episode_id = impl_->episode_id;
     }
     for (auto& player_env : impl_->player_envs) player_env.previous_reward_level = 1;
@@ -7582,9 +7583,11 @@ StepResult TFTEngine::step(
             transition.status_reason != "action_mask_blocked" &&
             transition.status_reason != "invalid_action";
         std::uint32_t prior_exact_no_effect_repeats = 0;
-        for (const auto& previous : player_env.action_efficiency_history) {
-            if (previous.no_effect && previous.signature == efficiency_signature)
-                ++prior_exact_no_effect_repeats;
+        for (auto previous = player_env.action_efficiency_history.rbegin();
+             previous != player_env.action_efficiency_history.rend(); ++previous) {
+            if (previous->signature != efficiency_signature) continue;
+            if (!previous->no_effect) break;
+            ++prior_exact_no_effect_repeats;
         }
         const auto action_efficiency = RewardManager::calculate_action_efficiency_reward(
             prior_exact_no_effect_repeats, efficiency_no_effect_evidence);
