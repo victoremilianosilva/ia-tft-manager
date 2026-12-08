@@ -8,6 +8,7 @@ from collections.abc import Mapping
 
 import torch
 
+from engine_contracts import ActionType
 from semantic_observation import (
     SEMANTIC_ENTITY_OFFSET,
     SEMANTIC_ENTITY_SLOTS,
@@ -27,13 +28,13 @@ UNKNOWN = 6
 _OCCUPIED = 0
 _EVALUATOR_INTENT = 40
 # Action contract: [type, shop_slot, bench_slot, board_target, board_source, board_move_target].
-_BUY = 0
-_MOVE_BENCH = 3
-_MOVE_BOARD = 4
-_SELL = 5
-_PASS = 6
-_EQUIP_FROM_INVENTORY = 7
-_CRAFT_AND_EQUIP = 8
+_BUY = int(ActionType.BUY)
+_MOVE_BENCH = int(ActionType.MOVE_BENCH)
+_MOVE_BOARD = int(ActionType.MOVE_BOARD)
+_SELL = int(ActionType.SELL)
+_PASS = int(ActionType.PASS)
+_EQUIP_FROM_INVENTORY = int(ActionType.EQUIP_FROM_INVENTORY)
+_CRAFT_AND_EQUIP = int(ActionType.CRAFT_AND_EQUIP)
 
 
 def compare_ppo_action_intents(actions, semantic_state):
