@@ -1,0 +1,165 @@
+"""Conservative native action-efficiency diagnostics for PPO rollouts.
+
+This module deliberately emits diagnostics only. A missing or ambiguous effect is
+not a negative reward: action masks, blocked handlers, strategic waiting and delayed
+benefits must not be punished without stronger causal evidence.
+"""
+from __future__ import annotations
+
+from collections import defaultdict, deque
+from collections.abc import Mapping, Sequence
+
+
+_COUNTERS = (
+    "applied",
+    "applied_without_observable_progress",
+    "no_effect",
+    "blocked",
+    "partial",
+    "not_processed",
+    "neutral_pass",
+    "inconclusive",
+    "repeated_no_op",
+    "observable_progress",
+)
+
+_BLOCK_REASONS = {
+    "anti_loop_blocked",
+    "board_capacity_limit",
+    "action_mask_blocked",
+    "preflight_rejected",
+    "invalid_action",
+    "player_eliminated",
+}
+
+
+def _integer(value, *, minimum=0):
+    return isinstance(value, int) and not isinstance(value, bool) and value >= minimum
+
+
+def _action_signature(event: Mapping) -> tuple:
+    action = event.get("effective_action")
+    if not isinstance(action, Sequence) or isinstance(action, (str, bytes)) or len(action) != 6:
+        return ()
+    return (
+        tuple(action),
+        event.get("catalog_champion_id", -1),
+        event.get("item_action_kind", ""),
+        event.get("item_id", ""),
+        event.get("first_component_id", ""),
+        event.get("second_component_id", ""),
+    )
+
+
+def _has_observable_progress(event: Mapping) -> bool:
+    """Detect state facts only; never reinterpret board/economy reward magnitudes."""
+    if event.get("gold_before") != event.get("gold_after"):
+        return True
+    if event.get("xp_before") != event.get("xp_after"):
+        return True
+    if event.get("level_before") != event.get("level_after"):
+        return True
+    affected = event.get("affected_unit_uuids")
+    if isinstance(affected, Sequence) and not isinstance(affected, (str, bytes)) and affected:
+        return True
+    if isinstance(event.get("item_action_kind"), str) and event["item_action_kind"].strip():
+        return True
+    if event.get("strategic_board_changed") is True:
+        return True
+    return False
+
+
+def summarize_action_efficiency(action_contexts) -> dict[str, int]:
+    """Summarize native ActionOutcomeEvents without producing or changing rewards.
+
+    Identity is checked against the Engine/episode/player/decision sequence.
+    Exact repeated no-effect actions are counted only as diagnostics. Blocked,
+    partial, pass and not-processed actions are separate categories.
+    """
+    if not isinstance(action_contexts, Sequence) or isinstance(action_contexts, (str, bytes)):
+        raise TypeError("action_contexts must be a sequence")
+    counts = {name: 0 for name in _COUNTERS}
+    recent_no_ops = defaultdict(lambda: deque(maxlen=8))
+
+    for lobby_index, context in enumerate(action_contexts):
+        if not isinstance(context, Mapping):
+            counts["inconclusive"] += 8
+            continue
+        engine_id = context.get("engine_instance_id")
+        episode_id = context.get("episode_id")
+        outcomes = context.get("action_outcome_events")
+        if (
+            not isinstance(engine_id, str) or not engine_id.strip()
+            or not _integer(episode_id)
+            or not isinstance(outcomes, Sequence)
+            or isinstance(outcomes, (str, bytes))
+            or len(outcomes) != 8
+        ):
+            counts["inconclusive"] += 8
+            continue
+
+        for player_id, event in enumerate(outcomes):
+            if not isinstance(event, Mapping):
+                counts["inconclusive"] += 1
+                continue
+            sequence = event.get("source_player_decision_sequence")
+            expected_id = (
+                f"{engine_id}/episode/{episode_id}/decision/{sequence}/"
+                f"player/{player_id}/action"
+            )
+            action = event.get("effective_action")
+            if (
+                event.get("contract_id") != "tft.engine.action-outcome-event"
+                or event.get("engine_instance_id") != engine_id
+                or event.get("episode_id") != episode_id
+                or event.get("player_id") != player_id
+                or not _integer(sequence)
+                or event.get("event_id") != expected_id
+                or not isinstance(action, Sequence)
+                or isinstance(action, (str, bytes))
+                or len(action) != 6
+                or not isinstance(event.get("execution_status"), str)
+                or not isinstance(event.get("handler_applied"), bool)
+            ):
+                counts["inconclusive"] += 1
+                continue
+
+            reason = event.get("status_reason", "")
+            status = event["execution_status"]
+            if (
+                event.get("mask_permitted") is False
+                or event.get("preflight_accepted") is not True
+                or reason in _BLOCK_REASONS
+            ):
+                counts["blocked"] += 1
+                continue
+            if status == "not_processed" or reason == "player_eliminated":
+                counts["not_processed"] += 1
+                continue
+            if status == "partial":
+                counts["partial"] += 1
+                continue
+            if status == "no_effect":
+                counts["no_effect"] += 1
+                signature = _action_signature(event)
+                if signature:
+                    key = (engine_id, episode_id, player_id)
+                    if signature in recent_no_ops[key]:
+                        counts["repeated_no_op"] += 1
+                    recent_no_ops[key].append(signature)
+                continue
+            if status != "applied" or not event["handler_applied"]:
+                counts["inconclusive"] += 1
+                continue
+
+            if int(action[0]) == 6:
+                counts["neutral_pass"] += 1
+                continue
+            counts["applied"] += 1
+            if _has_observable_progress(event):
+                counts["observable_progress"] += 1
+            else:
+                # Absence of an observed fact is not proof of an unproductive action.
+                counts["applied_without_observable_progress"] += 1
+
+    return counts
