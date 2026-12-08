@@ -1,7 +1,9 @@
-from action_efficiency import summarize_action_efficiency
+from action_efficiency import ActionEfficiencyAuditor, summarize_action_efficiency
 
 
-def _event(engine="engine-a", episode=3, player=0, sequence=1, **overrides):
+def _event(player=0, sequence=1, **overrides):
+    engine = "engine-a"
+    episode = 3
     event = {
         "contract_id": "tft.engine.action-outcome-event",
         "contract_version": 1,
@@ -34,9 +36,10 @@ def _event(engine="engine-a", episode=3, player=0, sequence=1, **overrides):
     return event
 
 
-def _context(*events):
-    rows = list(events)
-    rows.extend(_event(player=i, sequence=1) for i in range(len(rows), 8))
+def _context(first=None, *, sequence=1):
+    rows = [_event(player=i, sequence=sequence) for i in range(8)]
+    if first is not None:
+        rows[0] = first
     return {
         "engine_instance_id": "engine-a",
         "episode_id": 3,
@@ -44,21 +47,18 @@ def _context(*events):
     }
 
 
-def test_no_effect_is_diagnostic_and_repeated_exact_action_is_counted():
-    first = _event(sequence=1)
-    second = _event(sequence=2)
-    result = summarize_action_efficiency([_context(first, second)])
-    assert result["no_effect"] == 2
-    assert result["repeated_no_op"] == 1
-    assert result["applied"] == 0
+def test_no_effect_is_diagnostic_and_repeated_exact_action_is_counted_across_steps():
+    auditor = ActionEfficiencyAuditor()
+    first = auditor.observe([_context(_event(sequence=1))])
+    second = auditor.observe([_context(_event(sequence=2))])
+    assert first["no_effect"] == 1
+    assert first["repeated_no_op"] == 0
+    assert second["no_effect"] == 1
+    assert second["repeated_no_op"] == 1
 
 
 def test_blocked_action_is_not_classified_as_no_op_or_penalty_candidate():
-    blocked = _event(
-        sequence=1,
-        status_reason="anti_loop_blocked",
-        execution_status="no_effect",
-    )
+    blocked = _event(status_reason="anti_loop_blocked", execution_status="no_effect")
     result = summarize_action_efficiency([_context(blocked)])
     assert result["blocked"] == 1
     assert result["no_effect"] == 0
@@ -67,10 +67,7 @@ def test_blocked_action_is_not_classified_as_no_op_or_penalty_candidate():
 
 def test_applied_action_with_observable_progress_is_counted_separately():
     applied = _event(
-        sequence=1,
-        handler_applied=True,
-        execution_status="applied",
-        status_reason="applied",
+        handler_applied=True, execution_status="applied", status_reason="applied",
         affected_unit_uuids=["unit-123"],
     )
     result = summarize_action_efficiency([_context(applied)])
@@ -80,12 +77,7 @@ def test_applied_action_with_observable_progress_is_counted_separately():
 
 
 def test_applied_without_immediate_progress_is_not_called_unproductive():
-    applied = _event(
-        sequence=1,
-        handler_applied=True,
-        execution_status="applied",
-        status_reason="applied",
-    )
+    applied = _event(handler_applied=True, execution_status="applied", status_reason="applied")
     result = summarize_action_efficiency([_context(applied)])
     assert result["applied_without_observable_progress"] == 1
     assert result["no_effect"] == 0
@@ -93,25 +85,21 @@ def test_applied_without_immediate_progress_is_not_called_unproductive():
 
 def test_partial_and_pass_are_not_penalized():
     partial = _event(
-        sequence=1,
-        execution_status="partial",
-        handler_applied=False,
+        execution_status="partial", handler_applied=False,
         affected_unit_uuids=["unit-123"],
     )
     passed = _event(
-        player=1,
-        sequence=1,
-        effective_action=[6, 0, 0, 0, 0, 0],
-        execution_status="applied",
-        handler_applied=True,
-        status_reason="applied",
+        player=1, effective_action=[6, 0, 0, 0, 0, 0],
+        execution_status="applied", handler_applied=True, status_reason="applied",
     )
-    result = summarize_action_efficiency([_context(partial, passed)])
+    context = _context(partial)
+    context["action_outcome_events"][1] = passed
+    result = summarize_action_efficiency([context])
     assert result["partial"] == 1
     assert result["neutral_pass"] == 1
 
 
 def test_misaligned_identity_is_inconclusive():
-    bad = _event(sequence=1, event_id="wrong")
+    bad = _event(event_id="wrong")
     result = summarize_action_efficiency([_context(bad)])
     assert result["inconclusive"] == 1
