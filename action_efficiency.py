@@ -17,7 +17,7 @@ _COUNTERS = (
     "reroll_shop_changed", "reroll_shop_unchanged",
     "item_target_observed", "item_target_unconfirmed",
     "movement_reversal_observed", "delayed_consequence_linked",
-    "delayed_consequence_unmatched",
+    "delayed_consequence_unmatched", "active_penalty_count", "active_penalty_micros",
 )
 _BLOCK_REASONS = {
     "anti_loop_blocked", "board_capacity_limit", "action_mask_blocked",
@@ -175,6 +175,10 @@ class ActionEfficiencyAuditor:
                     counts["inconclusive"] += 1
                     continue
                 identity = (engine_id, episode_id, player_id)
+                efficiency_reward = event.get("action_efficiency_reward", 0.0)
+                if event.get("action_efficiency_evidence_available") is True and efficiency_reward < 0.0:
+                    counts["active_penalty_count"] += 1
+                    counts["active_penalty_micros"] += int(round(abs(efficiency_reward) * 1_000_000))
                 reason, status = event.get("status_reason", ""), event["execution_status"]
                 if event.get("mask_permitted") is False or event.get("preflight_accepted") is not True or reason in _BLOCK_REASONS:
                     counts["blocked"] += 1
@@ -253,7 +257,9 @@ class ActionEfficiencyAuditor:
                  second_component, gold_before, gold_after, xp_before, xp_after,
                  level_before, level_after, action_cost, sale_proceeds, auto_merge,
                  board_changed, shop_before, shop_after, source_slot, target_slot,
-                 source_before, target_before, source_after, target_after) = row
+                 source_before, target_before, source_after, target_after,
+                 efficiency_contract, efficiency_version, efficiency_evidence,
+                 efficiency_prior_repeats, efficiency_reward) = row
                 outcomes.append({
                     "contract_id": "tft.engine.action-outcome-event",
                     "engine_instance_id": engine_id, "episode_id": episode_id,
@@ -277,6 +283,11 @@ class ActionEfficiencyAuditor:
                     "positioning_target_uuid_before": target_before,
                     "positioning_source_uuid_after": source_after,
                     "positioning_target_uuid_after": target_after,
+                    "action_efficiency_contract_id": efficiency_contract,
+                    "action_efficiency_contract_version": efficiency_version,
+                    "action_efficiency_evidence_available": efficiency_evidence,
+                    "action_efficiency_prior_repeats": efficiency_prior_repeats,
+                    "action_efficiency_reward": efficiency_reward,
                 })
             delayed = []
             for row in delayed_rows:
