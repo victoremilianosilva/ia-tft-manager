@@ -132,7 +132,7 @@ def compare_ppo_action_intents(actions, semantic_state):
         target_labels = torch.where(
             can_upgrade,
             torch.full_like(target_slots, UPGRADE),
-            torch.where(same_champion, torch.full_like(target_slots, UNKNOWN), torch.full_like(target_slots, KEEP)),
+            torch.where(same_champion, torch.full_like(target_slots, UNKNOWN), torch.full_like(target_slots, REPLACE)),
         )
         predicted[move_bench_rows, source_slots] = torch.where(
             source_valid, source_labels, torch.full_like(source_slots, UNKNOWN)
@@ -163,7 +163,7 @@ def compare_ppo_action_intents(actions, semantic_state):
         target_labels = torch.where(
             can_upgrade,
             torch.full_like(target_slots, UPGRADE),
-            torch.where(same_champion, torch.full_like(target_slots, UNKNOWN), torch.full_like(target_slots, REPLACE)),
+            torch.where(same_champion, torch.full_like(target_slots, UNKNOWN), torch.full_like(target_slots, KEEP)),
         )
         predicted[move_board_rows, source_slots] = torch.where(
             source_valid, source_labels, torch.full_like(source_slots, UNKNOWN)
