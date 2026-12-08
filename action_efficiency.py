@@ -225,18 +225,18 @@ class ActionEfficiencyAuditor:
                     )
                     if eligible_no_effect:
                         previous_repeats = 0
-                        for previous_signature, previous_no_effect in reversed(history):
+                        for previous_signature, previous_no_effect, previous_reason in reversed(history):
                             if previous_signature != signature:
                                 continue
-                            if not previous_no_effect:
+                            if not previous_no_effect or previous_reason != reason:
                                 break
                             previous_repeats += 1
                         counts["no_effect"] += 1
                         if previous_repeats:
                             counts["repeated_no_op"] += 1
-                        history.append((signature, True))
+                        history.append((signature, True, reason))
                     else:
-                        history.append((signature, False))
+                        history.append((signature, False, reason))
                     self._recent_no_ops.move_to_end(identity)
                     while len(self._recent_no_ops) > self._max_players:
                         self._recent_no_ops.popitem(last=False)
