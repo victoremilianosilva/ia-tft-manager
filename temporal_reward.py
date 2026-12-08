@@ -10,12 +10,13 @@ from collections import OrderedDict
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
+import math
 
 ATTRIBUTABLE = "attributable"
 SHARED = "shared"
 INCONCLUSIVE = "inconclusive"
 TEMPORAL_LEDGER_CONTRACT_ID = "tft.ppo.temporal-attribution-ledger"
-TEMPORAL_LEDGER_CONTRACT_VERSION = 1
+TEMPORAL_LEDGER_CONTRACT_VERSION = 2
 MAX_RETAINED_SOURCES = 2048
 MAX_RETAINED_EVENT_IDS = 8192
 
@@ -210,7 +211,7 @@ class TemporalAttributionLedger:
                 coherence_is_valid = (
                     not isinstance(coherence_value, bool)
                     and isinstance(coherence_value, (int, float))
-                    and __import__("math").isfinite(float(coherence_value))
+                    and math.isfinite(float(coherence_value))
                     and abs(float(coherence_value)) <= 0.010001
                 )
                 deferred_coherence = (
