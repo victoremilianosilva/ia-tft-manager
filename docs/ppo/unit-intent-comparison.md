@@ -6,15 +6,15 @@ The retired global strategy labels `ECON`, `STABILIZE`, `FAST8`, `SLOWROLL`, `AL
 
 ## Evaluator intent as policy context
 
-The per-unit `UnitIntent` values already arrive in semantic-state v8. The policy now consumes both the original scalar carrier and a categorical one-hot representation for each of the 42 board/bench/shop slots. The seven codes are the six planner classes plus code 6 for `UNKNOWN`.
+The per-unit `UnitIntent` values already arrive in semantic-state v8. The native semantic-state v8 payload keeps its scalar field for transport compatibility, but the policy removes those 42 scalar intent positions before encoding and replaces them with a categorical one-hot representation for each board/bench/shop slot. The seven codes are the six planner classes plus code 6 for `UNKNOWN`.
 
 A unit without a planner row, or without a native champion identity, is encoded as `UNKNOWN`; it is never silently converted to `KEEP`. Semantic-state v8 remains unchanged, so this does not require a semantic contract version bump.
 
 ## Checkpoint compatibility
 
-The categorical features are appended to the policy encoder input. For a v8 checkpoint, the existing encoder weights are copied unchanged and the new input columns are initialized to zero. This preserves the old policy function at migration time.
+The policy encoder input removes one scalar intent column per entity and adds seven one-hot columns per entity. For a v8 checkpoint, the old numeric and embedding weights are copied to their corresponding new positions. Each removed scalar weight is projected into the seven categorical weights using `intent_code / 6`; this preserves the old scalar contribution exactly for all seven codes at migration time.
 
-Adam's first and second moments for the expanded encoder weight are padded with zeros while preserving the existing moments and optimizer step. Other optimizer state, scheduler state, training update, and RNG state continue through the existing resume path. The migration rejects unexpected key or shape changes rather than silently dropping weights.
+Adam's first and second moments are projected with the same column mapping; second moments use the squared class scale. Existing moments and optimizer step are retained. Other optimizer state, scheduler state, training update, and RNG state continue through the existing resume path. The migration rejects unexpected key or shape changes rather than silently dropping weights.
 
 ## PPO-owned action intent
 
