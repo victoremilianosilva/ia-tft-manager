@@ -184,6 +184,58 @@ public:
         return result;
     }
 
+    struct ItemAssignmentRewardBreakdown {
+        static constexpr std::uint32_t kVersion = 1;
+        std::uint32_t version{kVersion};
+        double immediate_strength{0.0};
+        double composition_fit{0.0};
+        double role_alignment{0.0};
+        double total{0.0};
+        bool evidence_accepted{false};
+    };
+
+    // Small, signed item-assignment shaping. It is emitted only for a
+    // successfully applied inventory equip or craft-and-equip action.
+    // Inputs are native ItemEngine/catalog facts; no planner/Evaluator score
+    // is used. Crafting has no extra bonus: the resulting equipped item is
+    // valued once, avoiding a duplicate reward for the same equipment.
+    static ItemAssignmentRewardBreakdown calculate_item_assignment_reward(
+        std::int32_t action_type,
+        double immediate_strength,
+        double composition_fit,
+        double role_alignment,
+        std::int32_t stage,
+        bool evidence_available,
+        bool action_succeeded
+    ) noexcept {
+        ItemAssignmentRewardBreakdown result{};
+        if ((action_type != 7 && action_type != 8) ||
+            !evidence_available || !action_succeeded || stage < 1 ||
+            !std::isfinite(immediate_strength) ||
+            !std::isfinite(composition_fit) ||
+            !std::isfinite(role_alignment) ||
+            immediate_strength < 0.0 || immediate_strength > 1.0 ||
+            composition_fit < 0.0 || composition_fit > 1.0 ||
+            role_alignment < 0.0 || role_alignment > 1.0) {
+            return result;
+        }
+
+        result.evidence_accepted = true;
+        result.immediate_strength = immediate_strength;
+        result.composition_fit = composition_fit;
+        result.role_alignment = role_alignment;
+        const double stage_factor = std::clamp(
+            0.90 + 0.04 * static_cast<double>(stage - 1), 0.90, 1.20);
+        const double assignment_quality =
+            0.45 * immediate_strength +
+            0.35 * composition_fit +
+            0.20 * role_alignment;
+        result.total = std::clamp(
+            0.012 * std::tanh(2.0 * (assignment_quality - 0.45) * stage_factor),
+            -0.012, 0.012);
+        return result;
+    }
+
     // Relative value of the selected legal BUY versus the best other legal
     // shop BUY from the same native decision snapshot. Direct gold/interest
     // remains owned by the economic reward; realized board changes remain
