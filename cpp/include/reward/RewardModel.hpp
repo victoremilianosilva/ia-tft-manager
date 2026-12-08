@@ -6,22 +6,6 @@
 
 namespace tft::reward_model {
 
-inline double combat(
-    bool won, double damage_dealt = 0.0, double damage_taken = 0.0,
-    int enemy_alive = 0, int own_alive = 0
-) noexcept {
-    double reward = won ? 2.0 : -2.0;
-    if (damage_dealt > 0.0)
-        reward += std::min(std::tanh(damage_dealt / 10.0), 1.0);
-    if (own_alive > 0)
-        reward += std::min(static_cast<double>(own_alive) * 0.05, 0.25);
-    if (enemy_alive > 0)
-        reward -= std::min(static_cast<double>(enemy_alive) * 0.05, 0.25);
-    if (damage_taken > 0.0)
-        reward -= std::min(std::tanh(damage_taken / 15.0), 0.75);
-    return reward;
-}
-
 // Single source of truth for the terminal placement reward.
 inline double placement(int placement, int total_players) noexcept {
     if (total_players <= 1) return 0.0;

@@ -22,10 +22,19 @@ int main() {
     using namespace tft::reward_model;
     using tft::RewardManager;
 
-    require_close(combat(true, 3, 0, 0, 2),
-                  2.0 + std::tanh(0.3) + 0.1, "combat win");
-    require_close(combat(false, 0, 3, 2, 0),
-                  -2.0 - 0.1 - std::tanh(0.2), "combat loss");
+    const auto combat_win = RewardManager::calculate_native_combat_reward(true, 3, 0, 0, 2, true);
+    require_close(combat_win.total, 2.0 + std::tanh(0.3) + 0.1, "native combat win");
+    require_close(combat_win.evidence_accepted ? 1.0 : 0.0, 1.0, "combat accepts resolved native evidence");
+    require_close(combat_win.outcome, 2.0, "combat outcome component");
+    require_close(combat_win.damage_dealt, std::tanh(0.3), "combat damage component");
+    const auto combat_loss = RewardManager::calculate_native_combat_reward(false, 0, 3, 2, 0, true);
+    require_close(combat_loss.total, -2.0 - 0.1 - std::tanh(0.2), "native combat loss");
+    require_close(combat_loss.enemy_survivors, -0.1, "combat enemy survivor component");
+    require_close(RewardManager::calculate_native_combat_reward(true, 3, 0, 0, 2, false).total,
+                  0.0, "missing combat evidence is neutral");
+    require_close(RewardManager::calculate_native_combat_reward(
+                      true, std::numeric_limits<double>::quiet_NaN(), 0, 0, 2, true).total,
+                  0.0, "non-finite combat evidence is neutral");
 
     require_close(placement(1, 8), 1.0, "first place");
     require_close(placement(8, 8), -1.0, "last place");

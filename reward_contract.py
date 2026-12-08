@@ -1,4 +1,4 @@
-"""Versioned PPO reward contract with native board, economy and strategic-coherence shaping."""
+"""Versioned PPO reward contract with native, evidence-backed reward components."""
 from __future__ import annotations
 
 import hashlib
@@ -7,8 +7,8 @@ import json
 import numpy as np
 from collections.abc import Mapping, Sequence
 
-REWARD_CONTRACT_ID = "tft.ppo.outcome-reward.v8"
-REWARD_CONTRACT_VERSION = 8
+REWARD_CONTRACT_ID = "tft.ppo.outcome-reward.v9"
+REWARD_CONTRACT_VERSION = 9
 
 _REWARD_CONTRACT_PAYLOAD = {
     "contract_id": REWARD_CONTRACT_ID,
@@ -102,8 +102,14 @@ _REWARD_CONTRACT_PAYLOAD = {
         "credit": "same_action_transition",
     },
     "combat_reward": {
+        "contract_id": "tft.ppo.combat-native",
+        "contract_version": 1,
         "owner": "TFTLobby::step",
         "source": "resolved_native_pvp_outcome",
+        "components": ["outcome", "damage_dealt", "damage_taken", "own_survivors", "enemy_survivors"],
+        "formula": "outcome=(won?2:-2); damage_dealt=min(tanh(damage/10),1); damage_taken=-min(tanh(damage_taken/15),0.75); own_survivors=min(own_alive*0.05,0.25); enemy_survivors=-min(enemy_alive*0.05,0.25)",
+        "bounds": [-3.0, 3.25],
+        "neutral_when": ["missing or invalid native combat evidence"],
         "credit": "once_per_player_per_resolved_pvp_round",
     },
     "placement_reward": {

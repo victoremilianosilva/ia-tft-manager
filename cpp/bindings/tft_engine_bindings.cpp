@@ -2993,39 +2993,27 @@ PYBIND11_MODULE(tft_engine, module) {
 
     py::class_<tft::RewardManager>(module, "RewardManager")
         .def(py::init<>())
-        .def("reset", &tft::RewardManager::reset)
-        .def("calculate_combat_reward", &tft::RewardManager::calculate_combat_reward,
-             py::arg("won"), py::arg("damage_dealt")=0.0, py::arg("damage_taken")=0.0,
-             py::arg("enemy_alive")=0, py::arg("own_alive")=0)
-        .def("calculate_power_reward", &tft::RewardManager::calculate_power_reward)
-        .def("calculate_synergy_reward", &tft::RewardManager::calculate_synergy_reward)
-        .def("calculate_positioning_reward", &tft::RewardManager::calculate_positioning_reward)
-        .def("calculate_level_reward", &tft::RewardManager::calculate_level_reward)
-        .def("calculate_economy_reward", &tft::RewardManager::calculate_economy_reward,
-             py::arg("gold"), py::arg("level"), py::arg("hp"))
-        .def("calculate_streak_reward", &tft::RewardManager::calculate_streak_reward)
-        .def("calculate_board_reward", &tft::RewardManager::calculate_board_reward)
-        .def("calculate_action_reward", &tft::RewardManager::calculate_action_reward,
-             py::arg("action_type"), py::arg("action_success"), py::arg("action_value")=0.0)
-        .def("calculate_total_reward", &tft::RewardManager::calculate_total_reward,
-             py::arg("combat_reward")=0.0, py::arg("power_reward")=0.0,
-             py::arg("synergy_reward")=0.0, py::arg("positioning_reward")=0.0,
-             py::arg("level_reward")=0.0, py::arg("economy_reward")=0.0,
-             py::arg("streak_reward")=0.0, py::arg("board_reward")=0.0,
-             py::arg("action_reward")=0.0)
-        .def("get_state", [](const tft::RewardManager& self) {
-            const auto st=self.get_state();
-            py::dict d;
-            d["previous_board_power"]=st.previous_board_power;
-            d["previous_positioning_score"]=st.previous_positioning_score;
-            d["previous_synergy_score"]=st.previous_synergy_score;
-            d["previous_level"]=st.previous_level;
-            d["previous_gold"]=st.previous_gold;
-            d["last_combat_reward"]=st.last_combat_reward;
-            d["round_reward"]=st.round_reward;
-            d["total_reward"]=st.total_reward;
-            return d;
-        });
+        .def_static("calculate_native_combat_reward",
+            [](bool won, double damage_dealt, double damage_taken,
+               std::int32_t enemy_alive, std::int32_t own_alive,
+               bool evidence_available) {
+                const auto result = tft::RewardManager::calculate_native_combat_reward(
+                    won, damage_dealt, damage_taken, enemy_alive, own_alive,
+                    evidence_available);
+                py::dict value;
+                value["contract_version"] = result.version;
+                value["outcome"] = result.outcome;
+                value["damage_dealt"] = result.damage_dealt;
+                value["damage_taken"] = result.damage_taken;
+                value["own_survivors"] = result.own_survivors;
+                value["enemy_survivors"] = result.enemy_survivors;
+                value["total"] = result.total;
+                value["evidence_accepted"] = result.evidence_accepted;
+                return value;
+            },
+            py::arg("won"), py::arg("damage_dealt"), py::arg("damage_taken"),
+            py::arg("enemy_alive"), py::arg("own_alive"),
+            py::arg("evidence_available"));
 
     module.doc() =
         "API Python do motor nativo de simulacao TFT.";

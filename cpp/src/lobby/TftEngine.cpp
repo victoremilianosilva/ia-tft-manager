@@ -2551,8 +2551,8 @@ struct TFTEngine::Impl {
 
     double combat_reward(bool won, int damage_dealt, int damage_taken,
                          int enemy_alive, int own_alive) const {
-        return reward_model::combat(
-            won, damage_dealt, damage_taken, enemy_alive, own_alive);
+        return RewardManager::calculate_native_combat_reward(
+            won, damage_dealt, damage_taken, enemy_alive, own_alive, true).total;
     }
 
     template <typename Economy, typename Player, typename Shop, typename Pool, typename TraitMilestones>
