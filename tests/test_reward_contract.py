@@ -11,10 +11,44 @@ from reward_contract import (
 
 def test_reward_checkpoint_contract_is_stable_and_versioned():
     contract = build_reward_checkpoint_contract()
-    assert contract["contract_id"] == "tft.ppo.outcome-reward.v6"
-    assert contract["version"] == 6
+    assert contract["contract_id"] == "tft.ppo.outcome-reward.v7"
+    assert contract["version"] == 7
     assert contract["sha256"] == REWARD_CONTRACT_HASH
     validate_reward_checkpoint_contract(contract)
+
+
+def test_action_efficiency_reward_contract_accepts_only_exact_bounded_repetition():
+    from reward_contract import validate_native_action_event_contexts
+
+    context = _native_action_context()
+    event = context["action_outcome_events"][0]
+    event.update({
+        "action_type": 3,
+        "execution_status": "no_effect",
+        "handler_applied": False,
+        "status_reason": "deployment_not_applied",
+        "action_efficiency_evidence_available": True,
+        "action_efficiency_prior_repeats": 2,
+        "action_efficiency_reward": -0.002,
+    })
+    trace = context["action_traces"][0]
+    trace["handler_applied"] = False
+    validate_native_action_event_contexts([context], expected_lobbies=1)
+
+
+def test_action_efficiency_reward_contract_rejects_penalty_without_no_effect():
+    from reward_contract import validate_native_action_event_contexts
+
+    context = _native_action_context()
+    event = context["action_outcome_events"][0]
+    event.update({
+        "action_type": 3,
+        "action_efficiency_evidence_available": True,
+        "action_efficiency_prior_repeats": 2,
+        "action_efficiency_reward": -0.002,
+    })
+    with pytest.raises(ValueError, match="action-efficiency evidence"):
+        validate_native_action_event_contexts([context], expected_lobbies=1)
 
 
 def test_reward_checkpoint_contract_rejects_unknown_version_or_hash():
@@ -196,6 +230,12 @@ def _native_action_context(engine_id):
             "handler_applied": True,
             "status_reason": "applied",
             "execution_status": "applied",
+            "action_efficiency_contract_id": "tft.ppo.action-efficiency",
+            "action_efficiency_contract_version": 1,
+            "action_efficiency_evidence_available": False,
+            "action_efficiency_prior_repeats": 0,
+            "action_efficiency_reward": 0.0,
+            "action_type": actions[0],
             "requested_action": actions,
             "normalized_action": actions,
             "effective_action": actions,
