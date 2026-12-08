@@ -24,7 +24,11 @@ from checkpoint_contract import (
     build_checkpoint_lineage_contract,
     build_training_resume_contract,
 )
-from semantic_observation import build_policy_input_dimension_contract
+from semantic_observation import (
+    SEMANTIC_ENTITY_SLOTS,
+    SEMANTIC_INTENT_CLASSES,
+    build_policy_input_dimension_contract,
+)
 
 
 def state_dict_sha256(state_dict: Any) -> str:
@@ -225,7 +229,7 @@ _RUN_MANIFEST_METADATA_KEYS = {
     "checkpoint_migration",
 }
 _POLICY_INTENT_MIGRATION_ID = "tft.policy.scalar-intent-to-one-hot.v1"
-_POLICY_INTENT_INPUT_DELTA = 252
+_POLICY_INTENT_INPUT_DELTA = SEMANTIC_ENTITY_SLOTS * (SEMANTIC_INTENT_CLASSES - 1)
 
 
 def _manifest_identity_payload(manifest: dict[str, Any]) -> dict[str, Any]:
