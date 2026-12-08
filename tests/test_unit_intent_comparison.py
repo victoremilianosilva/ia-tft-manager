@@ -209,3 +209,22 @@ def test_retired_global_strategy_labels_are_absent_from_active_ppo_path():
 
     for label in retired_labels:
         assert re.search(rf"\b{re.escape(label)}\b", active_source) is None
+
+
+def test_policy_appends_zero_initialized_categorical_intent_inputs():
+    from action_contract import ACTION_DIMS
+    from policy import TFTPolicy
+    from semantic_observation import SEMANTIC_ENTITY_SLOTS, SEMANTIC_INTENT_CLASSES
+
+    policy = TFTPolicy(1, ACTION_DIMS, hidden_size=32)
+    old_input_dim = (
+        policy.semantic_encoder[0].in_features
+        - SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
+    )
+
+    assert policy.semantic_encoder[0].in_features == (
+        old_input_dim + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
+    )
+    assert torch.count_nonzero(
+        policy.semantic_encoder[0].weight[:, old_input_dim:]
+    ).item() == 0
