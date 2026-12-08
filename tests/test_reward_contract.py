@@ -11,16 +11,75 @@ from reward_contract import (
 
 def test_reward_checkpoint_contract_is_stable_and_versioned():
     contract = build_reward_checkpoint_contract()
-    assert contract["contract_id"] == "tft.ppo.outcome-reward.v6"
-    assert contract["version"] == 6
+    assert contract["contract_id"] == "tft.ppo.outcome-reward.v7"
+    assert contract["version"] == 7
     assert contract["sha256"] == REWARD_CONTRACT_HASH
     validate_reward_checkpoint_contract(contract)
+
+
+def test_action_efficiency_reward_contract_accepts_only_exact_bounded_repetition():
+    from reward_contract import validate_native_action_event_contexts
+
+    context = _native_action_context("engine-a")
+    event = context["action_outcome_events"][0]
+    action = [3, 0, 0, 4, 0, 0]
+    event.update({
+        "action_type": 3,
+        "requested_action": action,
+        "normalized_action": action,
+        "effective_action": action,
+        "execution_status": "no_effect",
+        "handler_applied": False,
+        "status_reason": "deployment_not_applied",
+        "action_efficiency_evidence_available": True,
+        "action_efficiency_prior_repeats": 2,
+        "action_efficiency_reward": -0.002,
+    })
+    trace = context["action_traces"][0]
+    trace["requested_action"] = action
+    trace["effective_action"] = action
+    trace["handler_applied"] = False
+    validate_native_action_event_contexts([context], expected_lobbies=1)
+
+
+def test_action_efficiency_reward_contract_rejects_penalty_without_no_effect():
+    from reward_contract import validate_native_action_event_contexts
+
+    context = _native_action_context("engine-a")
+    event = context["action_outcome_events"][0]
+    event.update({
+        "action_type": 3,
+        "action_efficiency_evidence_available": True,
+        "action_efficiency_prior_repeats": 2,
+        "action_efficiency_reward": -0.002,
+    })
+    with pytest.raises(ValueError, match="action-efficiency evidence"):
+        validate_native_action_event_contexts([context], expected_lobbies=1)
+
+
+def test_action_efficiency_reward_is_in_the_effective_step_and_ppo_path():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    engine = (root / "cpp" / "src" / "lobby" / "TftEngine.cpp").read_text(encoding="utf-8")
+    trainer = (root / "trainer.py").read_text(encoding="utf-8")
+    rollout = (root / "rollout.py").read_text(encoding="utf-8")
+    ppo = (root / "ppo.py").read_text(encoding="utf-8")
+
+    assert "transition.action_reward += static_cast<float>(action_efficiency.total);" in engine
+    assert "action_rewards[i] = transition.action_reward;" in engine
+    assert "round_rewards[i] += transition.action_reward;" in engine
+    assert "result.rewards = round_rewards;" in engine
+    assert "rewards_raw" in trainer and "rollout.add(" in trainer
+    assert "self.rewards[self.ptr].copy_(rewards)" in rollout
+    assert "self.rewards[t]" in rollout
+    assert 'batch["advantages"]' in ppo
 
 
 def test_reward_checkpoint_contract_rejects_unknown_version_or_hash():
     contract = build_reward_checkpoint_contract()
     changed = copy.deepcopy(contract)
-    changed["version"] = 7
+    changed["version"] = 8
     with pytest.raises(ValueError, match="reward_contract incompatível"):
         validate_reward_checkpoint_contract(changed)
 
@@ -196,6 +255,12 @@ def _native_action_context(engine_id):
             "handler_applied": True,
             "status_reason": "applied",
             "execution_status": "applied",
+            "action_efficiency_contract_id": "tft.ppo.action-efficiency",
+            "action_efficiency_contract_version": 1,
+            "action_efficiency_evidence_available": False,
+            "action_efficiency_prior_repeats": 0,
+            "action_efficiency_reward": 0.0,
+            "action_type": actions[0],
             "requested_action": actions,
             "normalized_action": actions,
             "effective_action": actions,
@@ -438,7 +503,7 @@ def test_native_strategic_component_reaches_effective_ppo_reward_and_checkpoint_
     assert "rollout.compute_returns_and_advantages(" in trainer
     assert "self.ppo.update(" in trainer
     contract = build_reward_checkpoint_contract()
-    assert contract["version"] == 4
+    assert contract["version"] == 7
     assert contract["action_reward"]["components"]["strategic_coherence"]["contract_id"] == "tft.ppo.strategic-coherence"
 
 

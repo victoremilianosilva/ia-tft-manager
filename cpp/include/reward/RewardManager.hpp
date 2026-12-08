@@ -49,6 +49,14 @@ struct StrategicCoherenceRewardBreakdown {
     bool evidence_accepted{false};
 };
 
+struct ActionEfficiencyRewardBreakdown {
+    static constexpr std::uint32_t kVersion = 1;
+    std::uint32_t version{kVersion};
+    std::uint32_t prior_repeats{0};
+    double total{0.0};
+    bool evidence_accepted{false};
+};
+
 class RewardManager {
 public:
     void reset() noexcept { state_ = RewardManagerState{}; }
@@ -81,6 +89,25 @@ public:
         }
         result.total = std::clamp(result.continuity + result.justified_pivot +
             result.unproductive_pivot + result.nonviable_persistence, -0.01, 0.01);
+        return result;
+    }
+
+    // Penalize only a third-or-later exact repetition of a native no-effect
+    // action. The caller must exclude PASS, blocked, partial, overridden and
+    // not-processed decisions and provide an identity-stable signature window.
+    // The small ramp is bounded and deliberately independent of action frequency.
+    static ActionEfficiencyRewardBreakdown calculate_action_efficiency_reward(
+        std::uint32_t prior_exact_no_effect_repeats,
+        bool native_no_effect_evidence
+    ) noexcept {
+        ActionEfficiencyRewardBreakdown result{};
+        result.prior_repeats = prior_exact_no_effect_repeats;
+        if (!native_no_effect_evidence || prior_exact_no_effect_repeats < 2)
+            return result;
+        result.evidence_accepted = true;
+        const auto severity = std::min<std::uint32_t>(
+            prior_exact_no_effect_repeats - 1, 3);
+        result.total = std::clamp(-0.002 * static_cast<double>(severity), -0.006, 0.0);
         return result;
     }
 

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <chrono>
 #include <cstdint>
+#include <deque>
 #include <exception>
 #include <fstream>
 #include <filesystem>
@@ -357,6 +358,13 @@ struct TFTEngine::Impl {
         std::uint32_t movement_sequence_length{0};
         std::uint32_t movement_sequence_round{0};
         bool movement_sequence_round_initialized{false};
+        struct ActionEfficiencyHistoryEntry {
+            std::string signature;
+            bool no_effect{false};
+            std::string reason;
+        };
+        std::deque<ActionEfficiencyHistoryEntry> action_efficiency_history;
+
         struct ItemActionAudit {
             std::string kind;
             std::string item_id;
@@ -405,6 +413,7 @@ struct TFTEngine::Impl {
             std::uint32_t movement_sequence_length{0};
             std::uint32_t movement_sequence_round{0};
             bool movement_sequence_round_initialized{false};
+            std::deque<ActionEfficiencyHistoryEntry> action_efficiency_history;
             ItemActionAudit last_item_action{};
         };
 
@@ -438,6 +447,7 @@ struct TFTEngine::Impl {
             snapshot.movement_sequence_length = movement_sequence_length;
             snapshot.movement_sequence_round = movement_sequence_round;
             snapshot.movement_sequence_round_initialized = movement_sequence_round_initialized;
+            snapshot.action_efficiency_history = action_efficiency_history;
             snapshot.last_item_action = last_item_action;
             return snapshot;
         }
@@ -496,6 +506,7 @@ struct TFTEngine::Impl {
             movement_sequence_length = snapshot.movement_sequence_length;
             movement_sequence_round = snapshot.movement_sequence_round;
             movement_sequence_round_initialized = snapshot.movement_sequence_round_initialized;
+            action_efficiency_history = snapshot.action_efficiency_history;
             last_item_action = std::move(candidate_item_action);
             return true;
         }
@@ -6965,6 +6976,7 @@ ResetResult TFTEngine::reset(
     for (auto& player_env : impl_->player_envs) {
         player_env.strategic_coherence_pending_traits.clear();
         player_env.strategic_coherence_pending_failures = 0;
+        player_env.action_efficiency_history.clear();
         player_env.strategic_coherence_episode_id = impl_->episode_id;
     }
     for (auto& player_env : impl_->player_envs) player_env.previous_reward_level = 1;
@@ -7284,6 +7296,12 @@ StepResult TFTEngine::step(
         outcome.outcome_player_decision_sequence = impl_->player_decision_sequences[i] + 1;
         outcome.event_sequence = static_cast<std::uint64_t>(i);
         outcome.action_type = effective[0];
+        if (effective[0] == 1 && player_env.shop) {
+            for (std::size_t slot = 0; slot < kShopSlots; ++slot) {
+                const auto* offer = player_env.shop->get_unit(static_cast<std::int32_t>(slot));
+                if (offer) outcome.shop_offer_uuids_before[slot] = offer->uuid;
+            }
+        }
         outcome.requested_action = actions[i].values;
         outcome.normalized_action = actions[i].values;
         outcome.effective_action = effective;
@@ -7314,17 +7332,29 @@ StepResult TFTEngine::step(
             case 2: outcome.action_family = "xp_purchase"; break;
             case 3:
                 outcome.action_family = "deploy";
-                if (effective[2] >= 0 && static_cast<std::size_t>(effective[2]) < player_env.bench.size() && player_env.bench[effective[2]])
+                outcome.positioning_source_slot = static_cast<std::int32_t>(kBoardSlots) + effective[2];
+                outcome.positioning_target_slot = effective[3];
+                if (effective[2] >= 0 && static_cast<std::size_t>(effective[2]) < player_env.bench.size() && player_env.bench[effective[2]]) {
+                    outcome.positioning_source_uuid_before = player_env.bench[effective[2]]->uuid;
                     outcome.candidate_unit_uuids.push_back(player_env.bench[effective[2]]->uuid);
-                if (effective[3] >= 0 && static_cast<std::size_t>(effective[3]) < player_env.board.size() && player_env.board[effective[3]])
+                }
+                if (effective[3] >= 0 && static_cast<std::size_t>(effective[3]) < player_env.board.size() && player_env.board[effective[3]]) {
+                    outcome.positioning_target_uuid_before = player_env.board[effective[3]]->uuid;
                     outcome.candidate_unit_uuids.push_back(player_env.board[effective[3]]->uuid);
+                }
                 break;
             case 4:
                 outcome.action_family = "positioning";
-                if (effective[4] >= 0 && static_cast<std::size_t>(effective[4]) < player_env.board.size() && player_env.board[effective[4]])
+                outcome.positioning_source_slot = effective[4];
+                outcome.positioning_target_slot = effective[5];
+                if (effective[4] >= 0 && static_cast<std::size_t>(effective[4]) < player_env.board.size() && player_env.board[effective[4]]) {
+                    outcome.positioning_source_uuid_before = player_env.board[effective[4]]->uuid;
                     outcome.candidate_unit_uuids.push_back(player_env.board[effective[4]]->uuid);
-                if (effective[5] >= 0 && static_cast<std::size_t>(effective[5]) < player_env.board.size() && player_env.board[effective[5]])
+                }
+                if (effective[5] >= 0 && static_cast<std::size_t>(effective[5]) < player_env.board.size() && player_env.board[effective[5]]) {
+                    outcome.positioning_target_uuid_before = player_env.board[effective[5]]->uuid;
                     outcome.candidate_unit_uuids.push_back(player_env.board[effective[5]]->uuid);
+                }
                 break;
             case 5:
                 outcome.action_family = "sale";
@@ -7447,6 +7477,27 @@ StepResult TFTEngine::step(
         outcome.sale_proceeds = transition.sale_proceeds;
         outcome.auto_merge = transition.auto_merge;
         outcome.affected_unit_uuids = transition.affected_unit_uuids;
+        if (outcome.action_type == 1 && player_env.shop) {
+            for (std::size_t slot = 0; slot < kShopSlots; ++slot) {
+                const auto* offer = player_env.shop->get_unit(static_cast<std::int32_t>(slot));
+                if (offer) outcome.shop_offer_uuids_after[slot] = offer->uuid;
+            }
+        }
+        if (outcome.action_type == 3) {
+            const auto source = outcome.positioning_source_slot - static_cast<std::int32_t>(kBoardSlots);
+            const auto target = outcome.positioning_target_slot;
+            if (source >= 0 && static_cast<std::size_t>(source) < player_env.bench.size() && player_env.bench[source])
+                outcome.positioning_source_uuid_after = player_env.bench[source]->uuid;
+            if (target >= 0 && static_cast<std::size_t>(target) < player_env.board.size() && player_env.board[target])
+                outcome.positioning_target_uuid_after = player_env.board[target]->uuid;
+        } else if (outcome.action_type == 4) {
+            const auto source = outcome.positioning_source_slot;
+            const auto target = outcome.positioning_target_slot;
+            if (source >= 0 && static_cast<std::size_t>(source) < player_env.board.size() && player_env.board[source])
+                outcome.positioning_source_uuid_after = player_env.board[source]->uuid;
+            if (target >= 0 && static_cast<std::size_t>(target) < player_env.board.size() && player_env.board[target])
+                outcome.positioning_target_uuid_after = player_env.board[target]->uuid;
+        }
         if (transition.economic_reward_evidence_available) {
             outcome.economic_reward_contract_id = "tft.ppo.economic-contextual";
             outcome.economic_reward_contract_version = 1;
@@ -7492,6 +7543,65 @@ StepResult TFTEngine::step(
         outcome.item_id = player_env.last_item_action.item_id;
         outcome.first_component_id = player_env.last_item_action.first_component;
         outcome.second_component_id = player_env.last_item_action.second_component;
+
+        // Identity includes action parameters, native candidate/unit identities
+        // and the decision's economy state. This prevents a failed attempt in a
+        // changed state from being conflated with an earlier no-effect action.
+        std::string efficiency_signature;
+        const auto append_efficiency_token = [&](const std::string& token) {
+            efficiency_signature += std::to_string(token.size());
+            efficiency_signature.push_back(':');
+            efficiency_signature += token;
+            efficiency_signature.push_back('|');
+        };
+        append_efficiency_token(std::to_string(outcome.action_type));
+        for (const auto component : outcome.effective_action)
+            append_efficiency_token(std::to_string(component));
+        append_efficiency_token(std::to_string(transition.gold_before_action));
+        append_efficiency_token(std::to_string(transition.xp_before_action));
+        append_efficiency_token(std::to_string(transition.level_before_action));
+        append_efficiency_token(std::to_string(outcome.catalog_champion_id));
+        for (const auto& uuid : outcome.candidate_unit_uuids)
+            append_efficiency_token(uuid);
+        if (outcome.action_type == 7 || outcome.action_type == 8) {
+            append_efficiency_token(outcome.item_action_kind);
+            append_efficiency_token(outcome.item_id);
+            append_efficiency_token(outcome.first_component_id);
+            append_efficiency_token(outcome.second_component_id);
+        }
+        const bool efficiency_no_effect_evidence =
+            outcome.execution_status == "no_effect" &&
+            transition.acted && !transition.action_succeeded &&
+            transition.affected_unit_uuids.empty() &&
+            !transition.board_capacity_violation &&
+            transition.status_reason != "anti_loop_blocked" &&
+            !was_overridden && outcome.action_type != 6 &&
+            outcome.mask_permitted && outcome.preflight_accepted &&
+            transition.status_reason != "player_eliminated" &&
+            transition.status_reason != "preflight_rejected" &&
+            transition.status_reason != "action_mask_blocked" &&
+            transition.status_reason != "invalid_action";
+        std::uint32_t prior_exact_no_effect_repeats = 0;
+        for (auto previous = player_env.action_efficiency_history.rbegin();
+             previous != player_env.action_efficiency_history.rend(); ++previous) {
+            if (previous->signature != efficiency_signature) continue;
+            if (!previous->no_effect || previous->reason != transition.status_reason) break;
+            ++prior_exact_no_effect_repeats;
+        }
+        const auto action_efficiency = RewardManager::calculate_action_efficiency_reward(
+            prior_exact_no_effect_repeats, efficiency_no_effect_evidence);
+        transition.action_reward += static_cast<float>(action_efficiency.total);
+        outcome.action_efficiency_contract_id = "tft.ppo.action-efficiency";
+        outcome.action_efficiency_contract_version = ActionEfficiencyRewardBreakdown::kVersion;
+        outcome.action_efficiency_evidence_available = action_efficiency.evidence_accepted;
+        outcome.action_efficiency_prior_repeats = action_efficiency.prior_repeats;
+        outcome.action_efficiency_reward = action_efficiency.total;
+        player_env.action_efficiency_history.push_back(
+            {std::move(efficiency_signature), efficiency_no_effect_evidence, transition.status_reason});
+        constexpr std::size_t kActionEfficiencyHistoryCapacity = 8;
+        while (player_env.action_efficiency_history.size() > kActionEfficiencyHistoryCapacity)
+            player_env.action_efficiency_history.pop_front();
+
         action_outcomes[i] = std::move(outcome);
         TemporalEvent action_event;
         action_event.event_type = "action_outcome";

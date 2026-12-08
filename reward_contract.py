@@ -7,14 +7,14 @@ import json
 import numpy as np
 from collections.abc import Mapping, Sequence
 
-REWARD_CONTRACT_ID = "tft.ppo.outcome-reward.v6"
-REWARD_CONTRACT_VERSION = 6
+REWARD_CONTRACT_ID = "tft.ppo.outcome-reward.v7"
+REWARD_CONTRACT_VERSION = 7
 
 _REWARD_CONTRACT_PAYLOAD = {
     "contract_id": REWARD_CONTRACT_ID,
     "version": REWARD_CONTRACT_VERSION,
     "action_reward": {
-        "mode": "native_board_quality_plus_contextual_economy_plus_strategic_coherence_plus_opportunity_cost",
+        "mode": "native_board_quality_plus_contextual_economy_plus_strategic_coherence_plus_opportunity_cost_plus_action_efficiency",
         "owner": "RewardManager",
         "components": {
             "board_quality": {
@@ -32,6 +32,18 @@ _REWARD_CONTRACT_PAYLOAD = {
                 "bounds": [-0.01, 0.01],
                 "neutral_when": ["no competing legal BUY", "no measurable copy progression", "failed purchase", "invalid native evidence"],
                 "no_double_counting": ["direct gold/interest belongs to economy", "realized board quality belongs to board reward", "reroll shop opportunity remains owned by economy"],
+                "evaluator_independent": True,
+            },
+            "action_efficiency": {
+                "contract_id": "tft.ppo.action-efficiency",
+                "contract_version": 1,
+                "source": "native_exact_action_identity_and_repeated_no_effect_status",
+                "window": "last_8_player_decisions_within_engine_episode",
+                "trigger": "third_or_later_exact_same_action_no_effect; excludes blocked_partial_pass_overridden_and_not_processed",
+                "formula": "-0.002*min(prior_exact_no_effect_repeats-1,3)",
+                "bounds": [-0.006, 0.0],
+                "neutral_when": ["fewer_than_two_prior_exact_no_effects", "changed_action_parameters_or_candidate_identity", "changed_gold_xp_or_level_state", "action_applied", "blocked_or_partial_action", "PASS", "invalid_native_evidence"],
+                "no_double_counting": ["no-effect actions have no applied board/economy effect", "combat and placement remain separately owned"],
                 "evaluator_independent": True,
             },
             "strategic_coherence": {
@@ -74,7 +86,7 @@ _REWARD_CONTRACT_PAYLOAD = {
                 "evaluator_independent": True,
             },
         },
-        "bounds": [-0.17, 0.17],
+        "bounds": [-0.176, 0.17],
         "credit": "same_action_transition",
     },
     "combat_reward": {
@@ -247,6 +259,42 @@ def validate_native_action_event_contexts(contexts, *, expected_lobbies: int) ->
             )
             if event["execution_status"] != expected_status:
                 raise ValueError(f"Native ActionOutcomeEvent {lobby_index}/{player_id} has inconsistent execution status.")
+
+            efficiency_reward = event.get("action_efficiency_reward")
+            efficiency_repeats = event.get("action_efficiency_prior_repeats")
+            efficiency_evidence = event.get("action_efficiency_evidence_available")
+            if (
+                event.get("action_efficiency_contract_id") != "tft.ppo.action-efficiency"
+                or event.get("action_efficiency_contract_version") != 1
+                or not isinstance(efficiency_evidence, bool)
+                or isinstance(efficiency_repeats, bool) or not isinstance(efficiency_repeats, int)
+                or not 0 <= efficiency_repeats <= 8
+                or isinstance(efficiency_reward, bool)
+                or not isinstance(efficiency_reward, (int, float))
+                or not np.isfinite(float(efficiency_reward))
+                or not -0.006 <= float(efficiency_reward) <= 0.0
+            ):
+                raise ValueError(f"Native action-efficiency contract {lobby_index}/{player_id} is invalid.")
+            expected_efficiency_reward = (
+                -0.002 * min(efficiency_repeats - 1, 3) if efficiency_repeats >= 2 else 0.0
+            )
+            if efficiency_evidence:
+                if (
+                    event["execution_status"] != "no_effect"
+                    or event["handler_applied"]
+                    or event.get("action_type") == 6
+                    or not event["mask_permitted"]
+                    or not event["preflight_accepted"]
+                    or event.get("status_reason") in {
+                        "anti_loop_blocked", "board_capacity_limit", "action_mask_blocked",
+                        "preflight_rejected", "invalid_action", "player_eliminated",
+                    }
+                    or efficiency_repeats < 2
+                    or abs(float(efficiency_reward) - expected_efficiency_reward) > 1e-9
+                ):
+                    raise ValueError(f"Native action-efficiency evidence {lobby_index}/{player_id} is inconsistent.")
+            elif abs(float(efficiency_reward)) > 1e-12:
+                raise ValueError(f"Unavailable action-efficiency evidence {lobby_index}/{player_id} is not neutral.")
 
             opportunity_fields = (
                 "opportunity_cost_selected_value", "opportunity_cost_forgone_value",
