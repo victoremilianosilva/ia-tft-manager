@@ -53,29 +53,4 @@ inline double item_immediate_strength(
     return std::clamp(1.0 - std::exp(-raw), 0.0, 1.0);
 }
 
-// Audit-only item projection; it is not an action reward.
-inline double item_assignment_quality(
-    double immediate_strength, double composition_fit,
-    double role_alignment, int stage
-) noexcept {
-    const double immediate = std::clamp(immediate_strength, 0.0, 1.0);
-    const double fit = std::clamp(composition_fit, 0.0, 1.0);
-    const double role = std::clamp(role_alignment, 0.0, 1.0);
-    const double progress = std::clamp((static_cast<double>(stage) - 1.0) / 6.0, 0.0, 1.0);
-    const double composition_weight = 0.70 - 0.55 * progress;
-    const double immediate_weight = 1.0 - composition_weight;
-    const double long_term_value = 0.70 * fit + 0.30 * role;
-    return std::clamp(
-        0.28 * (immediate_weight * immediate +
-                composition_weight * long_term_value - 0.15),
-        -0.03, 0.20);
-}
-
-// Audit-only crafting annotation; it does not feed PPO rewards.
-inline double item_crafting_bonus(double assignment_quality) noexcept {
-    return assignment_quality > 0.0
-        ? std::min(0.08, assignment_quality * 0.40)
-        : 0.0;
-}
-
 } // namespace tft::reward_model
