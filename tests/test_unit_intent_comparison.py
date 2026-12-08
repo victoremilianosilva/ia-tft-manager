@@ -202,10 +202,10 @@ def test_retired_global_strategy_labels_are_absent_from_active_ppo_path():
         "cpp/include/lobby/SemanticProjectionV8.hpp",
         "cpp/bindings/tft_engine_bindings.cpp",
     )
-    active_source = "\\n".join(
+    active_source = "\n".join(
         (root / path).read_text(encoding="utf-8") for path in active_paths
     )
     retired_labels = ("ECON", "STABILIZE", "FAST8", "SLOWROLL", "ALL_IN", "WINSTREAK")
 
     for label in retired_labels:
-        assert re.search(rf"\\b{re.escape(label)}\\b", active_source) is None
+        assert re.search(rf"\b{re.escape(label)}\b", active_source) is None
