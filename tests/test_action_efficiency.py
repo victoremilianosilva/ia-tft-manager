@@ -200,3 +200,33 @@ def test_delayed_consequence_requires_matching_causal_identity_and_is_deduplicat
     second = auditor.observe(_native_batch(rows, [consequence]))
     assert first["delayed_consequence_linked"] == 1
     assert second["delayed_consequence_linked"] == 0
+
+
+
+def test_delayed_consequence_mismatch_is_only_reported_when_history_is_complete():
+    auditor = ActionEfficiencyAuditor()
+    consequence = {
+        "event_id": "engine-a/episode/3/temporal/91",
+        "causal_event_id": "engine-a/episode/3/decision/1/player/0/action",
+        "event_type": "combat_attack",
+        "player_id": 0,
+        "source_player_decision_sequence": 99,
+        "observed_player_decision_sequence": 100,
+    }
+    rows = [_native_row(player, 1) for player in range(8)]
+    complete = auditor.observe(_native_batch(rows, [consequence], history_complete=True))
+    incomplete = auditor.observe(_native_batch(rows, [dict(consequence, event_id="engine-a/episode/3/temporal/92")],
+                                               history_complete=False))
+    assert complete["delayed_consequence_unmatched"] == 1
+    assert incomplete["delayed_consequence_unmatched"] == 0
+
+
+def test_item_target_evidence_is_observational_only():
+    rows = [_native_row(player, 1) for player in range(8)]
+    rows[0] = _native_row(
+        0, 1, family="item_action", action_type=8, action=(8, 0, 0, 1, 0, 0),
+        affected=("unit-item-target",), item_kind="craft_and_equip",
+    )
+    result = ActionEfficiencyAuditor().observe(_native_batch(rows))
+    assert result["item_target_observed"] == 1
+    assert result["no_effect"] == 0
