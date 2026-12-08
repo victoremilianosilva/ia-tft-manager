@@ -297,3 +297,16 @@ def test_changed_economy_state_breaks_exact_no_effect_signature():
     changed_state = _event(sequence=2, gold_before=11, gold_after=11)
     assert auditor.observe([_context(first)])["repeated_no_op"] == 0
     assert auditor.observe([_context(changed_state)])["repeated_no_op"] == 0
+
+
+
+def test_valid_repositioning_is_not_an_action_efficiency_penalty_candidate():
+    event = _event(
+        sequence=1, action_family="positioning",
+        effective_action=[4, 0, 0, 0, 1, 2],
+        handler_applied=True, execution_status="applied", status_reason="applied",
+        candidate_unit_uuids=["unit-a"], affected_unit_uuids=["unit-a"],
+    )
+    counts = ActionEfficiencyAuditor().observe([_context(event)])
+    assert counts["applied"] == 1
+    assert counts["active_penalty_count"] == 0
