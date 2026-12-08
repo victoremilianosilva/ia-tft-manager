@@ -79,7 +79,7 @@ def test_action_efficiency_reward_is_in_the_effective_step_and_ppo_path():
 def test_reward_checkpoint_contract_rejects_unknown_version_or_hash():
     contract = build_reward_checkpoint_contract()
     changed = copy.deepcopy(contract)
-    changed["version"] = 7
+    changed["version"] = 8
     with pytest.raises(ValueError, match="reward_contract incompatível"):
         validate_reward_checkpoint_contract(changed)
 
