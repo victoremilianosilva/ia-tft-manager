@@ -7,14 +7,14 @@ import json
 import numpy as np
 from collections.abc import Mapping, Sequence
 
-REWARD_CONTRACT_ID = "tft.ppo.outcome-reward.v7"
-REWARD_CONTRACT_VERSION = 7
+REWARD_CONTRACT_ID = "tft.ppo.outcome-reward.v8"
+REWARD_CONTRACT_VERSION = 8
 
 _REWARD_CONTRACT_PAYLOAD = {
     "contract_id": REWARD_CONTRACT_ID,
     "version": REWARD_CONTRACT_VERSION,
     "action_reward": {
-        "mode": "native_board_quality_plus_contextual_economy_plus_strategic_coherence_plus_opportunity_cost_plus_action_efficiency",
+        "mode": "native_board_quality_plus_contextual_economy_plus_strategic_coherence_plus_opportunity_cost_plus_action_efficiency_plus_item_assignment",
         "owner": "RewardManager",
         "components": {
             "board_quality": {
@@ -32,6 +32,18 @@ _REWARD_CONTRACT_PAYLOAD = {
                 "bounds": [-0.01, 0.01],
                 "neutral_when": ["no competing legal BUY", "no measurable copy progression", "failed purchase", "invalid native evidence"],
                 "no_double_counting": ["direct gold/interest belongs to economy", "realized board quality belongs to board reward", "reroll shop opportunity remains owned by economy"],
+                "evaluator_independent": True,
+            },
+            "item_assignment": {
+                "contract_id": "tft.ppo.item-assignment",
+                "contract_version": 1,
+                "source": "native_ItemEngine_catalog_item_stats_and_target_unit_profile",
+                "actions": ["successful inventory equip", "successful craft-and-equip"],
+                "formula": "0.012*tanh(2*(0.45*immediate_strength+0.35*composition_fit+0.20*role_alignment-0.45)*stage_factor)",
+                "stage_factor": "clamp(0.90+0.04*(stage-1),0.90,1.20)",
+                "bounds": [-0.012, 0.012],
+                "neutral_when": ["anvil grant/selection", "failed or partial item operation", "missing or invalid native evidence", "non-item action"],
+                "no_double_counting": ["crafting receives no second bonus", "combat and placement remain responsible for realized outcomes", "board quality remains independently owned"],
                 "evaluator_independent": True,
             },
             "action_efficiency": {
@@ -86,7 +98,7 @@ _REWARD_CONTRACT_PAYLOAD = {
                 "evaluator_independent": True,
             },
         },
-        "bounds": [-0.176, 0.17],
+        "bounds": [-0.188, 0.182],
         "credit": "same_action_transition",
     },
     "combat_reward": {
