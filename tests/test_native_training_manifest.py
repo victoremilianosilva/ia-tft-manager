@@ -69,7 +69,7 @@ def test_run_manifest_records_native_lineage_and_is_stable(tmp_path, monkeypatch
     assert first["contracts"]["checkpoint_lineage"]["contract"]["contract_id"]
     assert first["contracts"]["training_resume"]["contract"]["contract_id"]
     assert first["policy"]["architecture_id"] == "tft.policy.native-semantic-ppo"
-    assert first["policy"]["architecture_version"] == 2
+    assert first["policy"]["architecture_version"] == 3
     assert first["policy"]["recurrent_memory"]["cell"] == "gru-cell-v1"
     assert first["policy"]["recurrent_memory"]["hidden_size"] == 16
     assert first["policy"]["recurrent_memory"]["training"] == "ordered-chunk-truncated-bptt"
