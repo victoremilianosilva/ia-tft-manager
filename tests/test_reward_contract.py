@@ -570,6 +570,7 @@ def test_legacy_reward_helpers_are_removed_and_combat_uses_native_breakdown():
     manager = (root / "cpp" / "include" / "reward" / "RewardManager.hpp").read_text(encoding="utf-8")
     model = (root / "cpp" / "include" / "reward" / "RewardModel.hpp").read_text(encoding="utf-8")
     engine = (root / "cpp" / "src" / "lobby" / "TftEngine.cpp").read_text(encoding="utf-8")
+    bindings = (root / "cpp" / "bindings" / "tft_engine_bindings.cpp").read_text(encoding="utf-8")
     retired = (
         "calculate_power_reward", "calculate_synergy_reward",
         "calculate_positioning_reward", "calculate_level_reward",
@@ -582,4 +583,7 @@ def test_legacy_reward_helpers_are_removed_and_combat_uses_native_breakdown():
     assert "calculate_native_combat_reward" in manager
     assert "reward_model::combat(" not in model
     assert "RewardManager::calculate_native_combat_reward(" in engine
+    assert "calculate_native_combat_reward" in bindings
+    assert "calculate_power_reward" not in bindings
+    assert "calculate_total_reward" not in bindings
     assert '"tft.ppo.combat-native"' in (root / "reward_contract.py").read_text(encoding="utf-8")
