@@ -37,7 +37,6 @@ def _signature(event: Mapping) -> tuple:
 
 
 def _has_observable_progress(event: Mapping) -> bool:
-    # Facts only. Reward magnitudes and Evaluator/planner outputs are not inspected.
     if any(event.get(before) != event.get(after) for before, after in (
         ("gold_before", "gold_after"), ("xp_before", "xp_after"),
         ("level_before", "level_after"),
@@ -61,18 +60,8 @@ class ActionEfficiencyAuditor:
         self._max_players = max_players
         self._recent_no_ops = OrderedDict()
 
-    def observe(self, action_contexts) -> dict[str, int]:
-        counts = {name: 0 for name in _COUNTERS}
-        native_validator = getattr(action_contexts, "validate_for_rollout", None)
-        if callable(native_validator):
-            # Native carrier validates without materializing Python mappings.
-            # Preserve that boundary and report unavailable inspection explicitly.
-            native_validator()
-            counts["native_carrier_uninspected"] = len(action_contexts) * 8
-            return counts
-        if not isinstance(action_contexts, Sequence) or isinstance(action_contexts, (str, bytes)):
-            raise TypeError("action_contexts must be a sequence")
-        for context in action_contexts:
+    def _observe_contexts(self, contexts, counts):
+        for context in contexts:
             if not isinstance(context, Mapping):
                 counts["inconclusive"] += 8
                 continue
@@ -86,7 +75,6 @@ class ActionEfficiencyAuditor:
             ):
                 counts["inconclusive"] += 8
                 continue
-
             for player_id, event in enumerate(outcomes):
                 if not isinstance(event, Mapping):
                     counts["inconclusive"] += 1
@@ -112,13 +100,8 @@ class ActionEfficiencyAuditor:
                 ):
                     counts["inconclusive"] += 1
                     continue
-
                 reason, status = event.get("status_reason", ""), event["execution_status"]
-                if (
-                    event.get("mask_permitted") is False
-                    or event.get("preflight_accepted") is not True
-                    or reason in _BLOCK_REASONS
-                ):
+                if event.get("mask_permitted") is False or event.get("preflight_accepted") is not True or reason in _BLOCK_REASONS:
                     counts["blocked"] += 1
                     continue
                 if status == "not_processed" or reason == "player_eliminated":
@@ -149,16 +132,61 @@ class ActionEfficiencyAuditor:
                 if int(action[0]) == 6:
                     counts["neutral_pass"] += 1
                     continue
-
                 counts["applied"] += 1
                 if _has_observable_progress(event):
                     counts["observable_progress"] += 1
                 else:
-                    # Lack of immediate evidence is not proof of an unproductive action.
                     counts["applied_without_observable_progress"] += 1
+
+    @staticmethod
+    def _native_contexts(carrier):
+        # C++ validates packed identity/offset invariants and exports only 23 fixed
+        # facts per player. No full to_dict(), traces, temporal vectors or snapshots.
+        batches = carrier.action_efficiency_rows()
+        contexts = []
+        for engine_id, episode_id, rows in batches:
+            outcomes = []
+            for row in rows:
+                (player_id, sequence, event_id, status, reason, mask_ok, preflight_ok,
+                 handler_applied, decision_advanced, action, champion_id, item_kind,
+                 item_id, first_component, second_component, gold_before, gold_after,
+                 xp_before, xp_after, level_before, level_after, affected, board_changed) = row
+                outcomes.append({
+                    "contract_id": "tft.engine.action-outcome-event",
+                    "engine_instance_id": engine_id, "episode_id": episode_id,
+                    "player_id": player_id, "source_player_decision_sequence": sequence,
+                    "event_id": event_id, "execution_status": status, "status_reason": reason,
+                    "mask_permitted": mask_ok, "preflight_accepted": preflight_ok,
+                    "handler_applied": handler_applied, "decision_advanced": decision_advanced,
+                    "effective_action": action, "catalog_champion_id": champion_id,
+                    "item_action_kind": item_kind, "item_id": item_id,
+                    "first_component_id": first_component, "second_component_id": second_component,
+                    "gold_before": gold_before, "gold_after": gold_after,
+                    "xp_before": xp_before, "xp_after": xp_after,
+                    "level_before": level_before, "level_after": level_after,
+                    "affected_unit_uuids": ("native",) if affected else (),
+                    "strategic_board_changed": board_changed,
+                })
+            contexts.append({"engine_instance_id": engine_id, "episode_id": episode_id,
+                             "action_outcome_events": outcomes})
+        return contexts
+
+    def observe(self, action_contexts) -> dict[str, int]:
+        counts = {name: 0 for name in _COUNTERS}
+        native_rows = getattr(action_contexts, "action_efficiency_rows", None)
+        if callable(native_rows):
+            self._observe_contexts(self._native_contexts(action_contexts), counts)
+            return counts
+        native_validator = getattr(action_contexts, "validate_for_rollout", None)
+        if callable(native_validator):
+            native_validator()
+            counts["native_carrier_uninspected"] = len(action_contexts) * 8
+            return counts
+        if not isinstance(action_contexts, Sequence) or isinstance(action_contexts, (str, bytes)):
+            raise TypeError("action_contexts must be a sequence")
+        self._observe_contexts(action_contexts, counts)
         return counts
 
 
 def summarize_action_efficiency(action_contexts) -> dict[str, int]:
-    """Stateless convenience wrapper for isolated audit/test batches."""
     return ActionEfficiencyAuditor().observe(action_contexts)
