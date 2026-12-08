@@ -21,8 +21,8 @@ The ledger state, counters and processed event IDs are included in native checkp
 The classifier returns:
 
 - `attributable`: complete history, matching Engine/episode/player identity, successful source action, valid source and observed sequences, source round joined from the matching `action_outcome` event, within the event-specific horizon, no intervening player action, no duplicate credit and no existing reward owner.
-- `shared`: a known intervening player action prevents exclusive attribution.
-- `inconclusive`: incomplete history, missing/mismatched source, failed action, invalid sequence/round, expired horizon, duplicate event, or an outcome already owned by another reward.
+- `shared`: a known intervening player action or another same-player native temporal event between the source and consequence prevents exclusive attribution. When native `global_sequence` is available, the ledger counts these competing events rather than assuming the causal link is exclusive.
+- `inconclusive`: incomplete history, missing/mismatched source, failed action, invalid sequence/round, expired horizon, duplicate event, invalid competing-event metadata, or an outcome already owned by another reward.
 
 The Trainer records per-reason shadow diagnostics. It does not mutate the reward tensor from these diagnostics.
 
