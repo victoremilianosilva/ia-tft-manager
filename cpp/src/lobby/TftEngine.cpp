@@ -7284,6 +7284,12 @@ StepResult TFTEngine::step(
         outcome.outcome_player_decision_sequence = impl_->player_decision_sequences[i] + 1;
         outcome.event_sequence = static_cast<std::uint64_t>(i);
         outcome.action_type = effective[0];
+        if (player_env.shop) {
+            for (std::size_t slot = 0; slot < kShopSlots; ++slot) {
+                const auto* offer = player_env.shop->get_unit(static_cast<std::int32_t>(slot));
+                if (offer) outcome.shop_offer_uuids_before[slot] = offer->uuid;
+            }
+        }
         outcome.requested_action = actions[i].values;
         outcome.normalized_action = actions[i].values;
         outcome.effective_action = effective;
@@ -7321,10 +7327,16 @@ StepResult TFTEngine::step(
                 break;
             case 4:
                 outcome.action_family = "positioning";
-                if (effective[4] >= 0 && static_cast<std::size_t>(effective[4]) < player_env.board.size() && player_env.board[effective[4]])
+                outcome.positioning_source_slot = effective[4];
+                outcome.positioning_target_slot = effective[5];
+                if (effective[4] >= 0 && static_cast<std::size_t>(effective[4]) < player_env.board.size() && player_env.board[effective[4]]) {
+                    outcome.positioning_source_uuid_before = player_env.board[effective[4]]->uuid;
                     outcome.candidate_unit_uuids.push_back(player_env.board[effective[4]]->uuid);
-                if (effective[5] >= 0 && static_cast<std::size_t>(effective[5]) < player_env.board.size() && player_env.board[effective[5]])
+                }
+                if (effective[5] >= 0 && static_cast<std::size_t>(effective[5]) < player_env.board.size() && player_env.board[effective[5]]) {
+                    outcome.positioning_target_uuid_before = player_env.board[effective[5]]->uuid;
                     outcome.candidate_unit_uuids.push_back(player_env.board[effective[5]]->uuid);
+                }
                 break;
             case 5:
                 outcome.action_family = "sale";
@@ -7447,6 +7459,20 @@ StepResult TFTEngine::step(
         outcome.sale_proceeds = transition.sale_proceeds;
         outcome.auto_merge = transition.auto_merge;
         outcome.affected_unit_uuids = transition.affected_unit_uuids;
+        if (player_env.shop) {
+            for (std::size_t slot = 0; slot < kShopSlots; ++slot) {
+                const auto* offer = player_env.shop->get_unit(static_cast<std::int32_t>(slot));
+                if (offer) outcome.shop_offer_uuids_after[slot] = offer->uuid;
+            }
+        }
+        if (outcome.action_type == 4) {
+            const auto source = outcome.positioning_source_slot;
+            const auto target = outcome.positioning_target_slot;
+            if (source >= 0 && static_cast<std::size_t>(source) < player_env.board.size() && player_env.board[source])
+                outcome.positioning_source_uuid_after = player_env.board[source]->uuid;
+            if (target >= 0 && static_cast<std::size_t>(target) < player_env.board.size() && player_env.board[target])
+                outcome.positioning_target_uuid_after = player_env.board[target]->uuid;
+        }
         if (transition.economic_reward_evidence_available) {
             outcome.economic_reward_contract_id = "tft.ppo.economic-contextual";
             outcome.economic_reward_contract_version = 1;
