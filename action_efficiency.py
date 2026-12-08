@@ -188,6 +188,18 @@ class ActionEfficiencyAuditor:
                     counts["not_processed"] += 1
                 elif status == "partial":
                     counts["partial"] += 1
+                elif status == "no_effect":
+                    pass
+                elif status == "applied" and event["handler_applied"]:
+                    if int(action[0]) == 6:
+                        counts["neutral_pass"] += 1
+                    else:
+                        counts["applied"] += 1
+                        if _has_observable_progress(event):
+                            counts["observable_progress"] += 1
+                        else:
+                            counts["applied_without_observable_progress"] += 1
+                    self._record_action_provenance(event, identity, counts)
                 else:
                     counts["inconclusive"] += 1
                 signature = _signature(event)
@@ -196,8 +208,16 @@ class ActionEfficiencyAuditor:
                     if history is None:
                         history = deque(maxlen=self._history_size)
                         self._recent_no_ops[identity] = history
-                    previous_repeats = 0
-                    if status == "no_effect" and event.get("mask_permitted") is True and event.get("preflight_accepted") is True and reason not in _BLOCK_REASONS and action[0] != 6:
+                    eligible_no_effect = (
+                        status == "no_effect"
+                        and event.get("mask_permitted") is True
+                        and event.get("preflight_accepted") is True
+                        and reason not in _BLOCK_REASONS
+                        and reason != "player_eliminated"
+                        and action[0] != 6
+                    )
+                    if eligible_no_effect:
+                        previous_repeats = 0
                         for previous_signature, previous_no_effect in reversed(history):
                             if previous_signature != signature:
                                 continue
