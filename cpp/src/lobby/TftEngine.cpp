@@ -7573,7 +7573,8 @@ StepResult TFTEngine::step(
             outcome.execution_status == "no_effect" &&
             transition.acted && !transition.action_succeeded &&
             transition.affected_unit_uuids.empty() &&
-            !transition.board_capacity_violation && !anti_loop_blocked &&
+            !transition.board_capacity_violation &&
+            transition.status_reason != "anti_loop_blocked" &&
             !was_overridden && outcome.action_type != 6 &&
             outcome.mask_permitted && outcome.preflight_accepted &&
             transition.status_reason != "player_eliminated" &&
