@@ -411,7 +411,7 @@ def migrate_training_run_manifest(
         # unchanged. Permit that identity refresh, but never a changed source tree.
         if (
             not saved_source.get("tree_oid")
-            or saved_source.get("tree_sha256") != current_source.get("tree_oid")
+            or saved_source.get("tree_oid") != current_source.get("tree_oid")
             or saved_source != current_source
         ):
             raise ValueError("Source tree changed; checkpoint resume is unsafe")
