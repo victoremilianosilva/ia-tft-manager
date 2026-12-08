@@ -1801,9 +1801,16 @@ public:
                     && std::isfinite(e.action_efficiency_reward)
                     && e.action_efficiency_reward >= -0.006
                     && e.action_efficiency_reward <= 0.0
+                    && e.action_efficiency_prior_repeats <= 8
                     && (e.action_efficiency_evidence_available
                         ? (e.execution_status == "no_effect" && !e.handler_applied
                             && e.action_type != 6 && e.mask_permitted && e.preflight_accepted
+                            && e.status_reason != "anti_loop_blocked"
+                            && e.status_reason != "board_capacity_limit"
+                            && e.status_reason != "action_mask_blocked"
+                            && e.status_reason != "preflight_rejected"
+                            && e.status_reason != "invalid_action"
+                            && e.status_reason != "player_eliminated"
                             && e.action_efficiency_prior_repeats >= 2
                             && std::abs(e.action_efficiency_reward - expected_efficiency_reward) <= 1e-9)
                         : std::abs(e.action_efficiency_reward) <= 1e-12);
