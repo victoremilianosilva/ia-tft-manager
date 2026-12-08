@@ -214,12 +214,19 @@ def test_retired_global_strategy_labels_are_absent_from_active_ppo_path():
 def test_policy_appends_zero_initialized_categorical_intent_inputs():
     from action_contract import ACTION_DIMS
     from policy import TFTPolicy
-    from semantic_observation import SEMANTIC_ENTITY_SLOTS, SEMANTIC_INTENT_CLASSES
+    from semantic_observation import (
+        SEMANTIC_ENTITY_SLOTS,
+        SEMANTIC_INTENT_CLASSES,
+        SEMANTIC_ITEM_OFFSET,
+        SEMANTIC_ID_EMBED_DIM,
+        SEMANTIC_TRAIT_EMBED_DIM,
+    )
 
     policy = TFTPolicy(1, ACTION_DIMS, hidden_size=32)
     old_input_dim = (
-        policy.semantic_encoder[0].in_features
-        - SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
+        SEMANTIC_ITEM_OFFSET
+        + SEMANTIC_ENTITY_SLOTS * SEMANTIC_ID_EMBED_DIM
+        + SEMANTIC_ENTITY_SLOTS * SEMANTIC_TRAIT_EMBED_DIM
     )
 
     assert policy.semantic_encoder[0].in_features == (
