@@ -31,14 +31,14 @@ one repetition bucket. History is bounded per player and scoped to Engine/episod
 The native `RewardManager` now owns a small, bounded repeated-no-effect component.
 It is intentionally narrower than the diagnostic taxonomy: only a third-or-later
 exact repetition of the same native action with the same candidate identities and
-the same pre-action gold/XP/level state can receive a penalty.
+the same pre-action gold/XP/level state and the same native no-effect reason can receive a penalty.
 
 The per-player history is scoped to the Engine episode, stores the last eight
 decisions, and is included in the Engine decision snapshot. A successful instance
 of the same action breaks its previous no-effect chain. The signature includes all
 six effective action parameters, candidate unit UUIDs, champion/item identity and
-the pre-action economy state. A changed action, candidate, or state is not the same
-repetition.
+the pre-action economy state. The no-effect reason must also match. A changed action,
+candidate, state, or failure reason is not the same repetition.
 
 Initial bounded calibration values:
 
@@ -84,7 +84,7 @@ degrading valid exploration, stabilization or repositioning.
 
 ## Native hot-path export
 
-The rollout carrier exposes `action_efficiency_rows()` as a compact, fixed-width projection. It validates the packed native carrier once and exports only eight-player action facts required by the shadow auditor: identity, execution classification, six action components, champion/item signature, economy before/after values, and two compact progress flags. It does not call `to_dict()`, copy trace arrays, materialize temporal-event histories, or serialize board/economic/strategic reward evidence. The projection is bounded to eight rows per lobby and uses tuples rather than per-event dictionaries at the C++ boundary; Python converts only these compact rows for the existing conservative classifier. Full diagnostic serialization remains available through the existing indexed getter for explicit consumers.
+The rollout carrier exposes `action_efficiency_rows()` as a compact, fixed-width projection. It validates the packed native carrier once and exports only eight-player action facts required by the efficiency auditor and active reward contract: identity, execution classification, six action components, champion/item signature, economy before/after values, compact movement/shop evidence, and the bounded efficiency reward fields. It does not call `to_dict()`, copy trace arrays, materialize full temporal-event histories, or serialize board/economic/strategic reward evidence. The projection is bounded to eight rows per lobby and uses tuples rather than per-event dictionaries at the C++ boundary; Python converts only these compact rows for diagnostics and TensorBoard counters. Full diagnostic serialization remains available through the existing indexed getter for explicit consumers.
 
 
 ## Additional compact evidence (issue #666 follow-up)
