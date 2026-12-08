@@ -75,7 +75,7 @@ class ActionEfficiencyAuditor:
             raise ValueError("history_size/max_players outside supported bounds")
         self._history_size = history_size
         self._max_players = max_players
-        self._recent_no_ops = OrderedDict()
+        self._recent_action_history = OrderedDict()
         self._actions_by_id = OrderedDict()
         self._seen_delayed = OrderedDict()
         self._recent_moves = OrderedDict()
@@ -231,10 +231,10 @@ class ActionEfficiencyAuditor:
                     counts["inconclusive"] += 1
                 signature = _signature(event)
                 if signature:
-                    history = self._recent_no_ops.get(identity)
+                    history = self._recent_action_history.get(identity)
                     if history is None:
                         history = deque(maxlen=self._history_size)
-                        self._recent_no_ops[identity] = history
+                        self._recent_action_history[identity] = history
                     eligible_no_effect = (
                         status == "no_effect"
                         and event.get("mask_permitted") is True
@@ -257,9 +257,9 @@ class ActionEfficiencyAuditor:
                         history.append((signature, True, reason))
                     else:
                         history.append((signature, False, reason))
-                    self._recent_no_ops.move_to_end(identity)
-                    while len(self._recent_no_ops) > self._max_players:
-                        self._recent_no_ops.popitem(last=False)
+                    self._recent_action_history.move_to_end(identity)
+                    while len(self._recent_action_history) > self._max_players:
+                        self._recent_action_history.popitem(last=False)
                 self._remember(
                     self._actions_by_id, event["event_id"],
                     {"engine": engine_id, "episode": episode_id, "player": player_id,
