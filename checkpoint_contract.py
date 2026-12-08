@@ -174,8 +174,8 @@ def validate_checkpoint_lineage_contract(
     )
 
 
-TRAINING_RESUME_CONTRACT_ID = "tft.ppo-training-resume.v3"
-TRAINING_RESUME_CONTRACT_VERSION = 3
+TRAINING_RESUME_CONTRACT_ID = "tft.ppo-training-resume.v4"
+TRAINING_RESUME_CONTRACT_VERSION = 4
 ROLLOUT_TEMPORAL_CONTRACT_ID = "tft.ppo-trajectory-validity.v1"
 
 
