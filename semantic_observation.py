@@ -220,15 +220,18 @@ def _finite_number(value, field: str) -> float:
     return result
 
 
-UNIT_INTENT_UNKNOWN = 6
+SEMANTIC_INTENT_UNKNOWN = 6
+SEMANTIC_INTENT_CLASSES = 7
+SEMANTIC_INTENT_FEATURE_INDEX = 40
+UNIT_INTENT_UNKNOWN = SEMANTIC_INTENT_UNKNOWN
 
 
 def _unit_priority_features(priority_by_id: Mapping, native_id):
     """Return planner features without converting missing evidence into KEEP."""
     if native_id is None:
-        return (0, UNIT_INTENT_UNKNOWN, 0.0, 0, False)
+        return (0, SEMANTIC_INTENT_UNKNOWN, 0.0, 0, False)
     return priority_by_id.get(
-        native_id, (0, UNIT_INTENT_UNKNOWN, 0.0, 0, False)
+        native_id, (0, SEMANTIC_INTENT_UNKNOWN, 0.0, 0, False)
     )
 
 
