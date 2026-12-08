@@ -1847,8 +1847,8 @@ public:
             || expected_temporal_offset != temporal_events_.size())
             throw std::runtime_error("Native rollout event carrier contains unowned trailing records.");
     }
-    // Export only the fixed-size action facts needed by the shadow auditor.
-    // This deliberately avoids materializing traces, temporal events or reward evidence.
+    // Export fixed-size action facts for diagnostics and active reward evidence validation.
+    // This deliberately avoids materializing traces, full temporal history or unrelated reward evidence.
     py::list action_efficiency_rows() const {
         validate_for_rollout();
         py::list batches;
