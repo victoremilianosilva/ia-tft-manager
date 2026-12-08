@@ -340,12 +340,27 @@ def migrate_training_run_manifest(
 
     saved_identity = _manifest_identity_payload(saved_manifest)
     current_identity = _manifest_identity_payload(current_manifest)
-    stable_top_level = set(saved_identity) - {"source", "policy", "contracts"}
+    stable_top_level = set(saved_identity) - {"source", "policy", "contracts", "training_config"}
     if set(saved_identity) != set(current_identity):
         raise ValueError("Training-run manifest identity fields changed outside the approved migration")
     for field in stable_top_level:
         if saved_identity.get(field) != current_identity.get(field):
             raise ValueError(f"Training-run identity field {field} changed; checkpoint resume is unsafe")
+
+    saved_training_config = saved_identity.get("training_config")
+    current_training_config = current_identity.get("training_config")
+    if not isinstance(saved_training_config, dict) or not isinstance(current_training_config, dict):
+        raise ValueError("Training-run configuration is missing")
+    resumable_saved_config = {
+        key: value for key, value in saved_training_config.items()
+        if key not in {"checkpoint_path", "total_updates"}
+    }
+    resumable_current_config = {
+        key: value for key, value in current_training_config.items()
+        if key not in {"checkpoint_path", "total_updates"}
+    }
+    if resumable_saved_config != resumable_current_config:
+        raise ValueError("Training configuration changed beyond the permitted resume fields")
 
     saved_source = copy.deepcopy(saved_identity.get("source"))
     current_source = copy.deepcopy(current_identity.get("source"))
