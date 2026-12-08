@@ -288,4 +288,5 @@ def test_training_resume_contract_declares_rng_and_environment_boundary_semantic
     assert contract['rng_state']['contract_id'] == 'tft.ppo-rng-state'
     assert contract['environment_resume']['mode'] == 'fresh_native_lobby_reset_at_update_boundary'
     assert contract['environment_resume']['mid_episode_engine_state'] == 'not_serialized'
+    assert contract['temporal_attribution_ledger']['version'] == 2
     assert contract['temporal_attribution_ledger']['resume'] == 'discard_pending_sources_because_native_engine_state_is_not_serialized'
