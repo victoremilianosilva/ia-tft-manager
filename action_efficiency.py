@@ -164,6 +164,13 @@ class ActionEfficiencyAuditor:
                 action = event.get("effective_action")
                 if (
                     event.get("contract_id") != "tft.engine.action-outcome-event"
+                    or event.get("action_efficiency_contract_id") != "tft.ppo.action-efficiency"
+                    or event.get("action_efficiency_contract_version") != 1
+                    or not isinstance(event.get("action_efficiency_evidence_available"), bool)
+                    or not _integer(event.get("action_efficiency_prior_repeats"))
+                    or event.get("action_efficiency_prior_repeats") > self._history_size
+                    or isinstance(event.get("action_efficiency_reward"), bool)
+                    or not isinstance(event.get("action_efficiency_reward"), (int, float))
                     or event.get("engine_instance_id") != engine_id
                     or event.get("episode_id") != episode_id
                     or event.get("player_id") != player_id
