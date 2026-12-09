@@ -149,10 +149,29 @@ class NativeCallProxy:
     def __init__(self, target, profiler):
         object.__setattr__(self, "_target", target)
         object.__setattr__(self, "_profiler", profiler)
-        object.__setattr__(self, "_last_strategic_metrics", {})
         set_metrics_enabled = getattr(target, "set_strategic_profile_metrics_enabled", None)
-        if callable(set_metrics_enabled):
-            set_metrics_enabled(True)
+        read_metrics = getattr(target, "get_strategic_profile_capture_metrics", None)
+        reset_metrics = getattr(target, "reset_strategic_profile_capture_metrics", None)
+        if not callable(set_metrics_enabled) or not callable(read_metrics) or not callable(reset_metrics):
+            raise RuntimeError(
+                "Native strategic-profile benchmark instrumentation is unavailable on "
+                f"{type(target).__name__}; refusing to emit a benchmark without native counters."
+            )
+        set_metrics_enabled(True)
+        reset_metrics()
+        initial = dict(read_metrics())
+        required = (
+            "calls", "total_nanoseconds", "before_calls", "before_nanoseconds",
+            "after_calls", "after_nanoseconds", "candidate_evaluations",
+            "trait_recalculations", "lobbies",
+        )
+        missing = [name for name in required if name not in initial]
+        if missing:
+            raise RuntimeError(
+                "Native strategic-profile metrics returned an incomplete schema: "
+                + ", ".join(missing)
+            )
+        object.__setattr__(self, "_last_strategic_metrics", initial)
 
     def __getattr__(self, name):
         value = getattr(self._target, name)
@@ -171,8 +190,36 @@ class NativeCallProxy:
                                     "trait_recalculations")
                     for key in metric_names:
                         delta = int(current.get(key, 0)) - int(previous.get(key, 0))
-                        if delta > 0:
-                            self._profiler.count("native.strategic_profile." + key, delta)
+                        if delta < 0:
+                            raise RuntimeError(
+                                f"Native strategic-profile counter {key} moved backwards."
+                            )
+                        # Preserve explicit zeroes so missing data can never be
+                        # confused with a measured zero in the exported report.
+                        self._profiler.count("native.strategic_profile." + key, delta)
+
+                    previous_lobbies = {
+                        int(row["lobby_index"]): row
+                        for row in previous.get("lobbies", [])
+                    }
+                    current_lobbies = current.get("lobbies")
+                    if not isinstance(current_lobbies, (list, tuple)):
+                        raise RuntimeError("Native strategic-profile metrics omitted per-lobby counters.")
+                    for lobby_row in current_lobbies:
+                        lobby_index = int(lobby_row["lobby_index"])
+                        previous_row = previous_lobbies.get(lobby_index, {})
+                        for key in metric_names:
+                            if key not in lobby_row:
+                                continue
+                            delta = int(lobby_row[key]) - int(previous_row.get(key, 0))
+                            if delta < 0:
+                                raise RuntimeError(
+                                    f"Native strategic-profile lobby {lobby_index} counter {key} moved backwards."
+                                )
+                            self._profiler.count(
+                                f"native.strategic_profile.lobby_{lobby_index}.{key}", delta
+                            )
+
                     for phase, time_key, calls_key in (
                         ("capture", "total_nanoseconds", "calls"),
                         ("before", "before_nanoseconds", "before_calls"),
@@ -688,6 +735,34 @@ def main():
                 "native_transport_buffer_bytes": profiler.counters.get(
                     "native.transport_buffer_bytes", 0
                 ),
+                "native_strategic_profile_metrics": {
+                    "available": True,
+                    "enabled": True,
+                    "totals": {
+                        key: int(profiler.counters.get("native.strategic_profile." + key, 0))
+                        for key in (
+                            "calls", "total_nanoseconds", "before_calls", "before_nanoseconds",
+                            "after_calls", "after_nanoseconds", "candidate_evaluations",
+                            "trait_recalculations",
+                        )
+                    },
+                    "per_lobby": [
+                        {
+                            "lobby_index": lobby_index,
+                            **{
+                                key: int(profiler.counters.get(
+                                    f"native.strategic_profile.lobby_{lobby_index}.{key}", 0
+                                ))
+                                for key in (
+                                    "calls", "total_nanoseconds", "before_calls", "before_nanoseconds",
+                                    "after_calls", "after_nanoseconds", "candidate_evaluations",
+                                    "trait_recalculations",
+                                )
+                            },
+                        }
+                        for lobby_index in range(lobby_count)
+                    ],
+                },
                 "run_dir": str(run_dir),
                 "timings": profiler.report(),
                 "counters": profiler.counter_report(),
@@ -729,7 +804,7 @@ def main():
             "device": "cpu",
             "ppo_enabled": True,
             "semantic_batch_enabled": True,
-            "profiling_feature_flag": "NativeCallProxy enables per-engine strategic profile metrics for benchmark runs only",
+            "profiling_feature_flag": "NativeCallProxy enables aggregated and per-lobby strategic profile metrics for benchmark runs only",
             "lobby_execution": "recorded-per-run",
         },
         "build": {

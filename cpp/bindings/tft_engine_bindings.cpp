@@ -2888,6 +2888,59 @@ public:
         return anti_loop_to_dict(aggregate);
     }
 
+    void set_strategic_profile_metrics_enabled(bool enabled) {
+        ensure_open();
+        for (const auto& engine : engines_)
+            engine->set_strategic_profile_metrics_enabled(enabled);
+    }
+
+    py::dict strategic_profile_capture_metrics() const {
+        ensure_open();
+        tft::StrategicProfileCaptureMetrics aggregate{};
+        py::list per_lobby;
+        for (std::size_t index = 0; index < engines_.size(); ++index) {
+            const auto metrics = engines_[index]->get_strategic_profile_capture_metrics();
+            aggregate.calls += metrics.calls;
+            aggregate.total_nanoseconds += metrics.total_nanoseconds;
+            aggregate.before_calls += metrics.before_calls;
+            aggregate.before_nanoseconds += metrics.before_nanoseconds;
+            aggregate.after_calls += metrics.after_calls;
+            aggregate.after_nanoseconds += metrics.after_nanoseconds;
+            aggregate.candidate_evaluations += metrics.candidate_evaluations;
+            aggregate.trait_recalculations += metrics.trait_recalculations;
+
+            py::dict lobby;
+            lobby["lobby_index"] = index;
+            lobby["calls"] = metrics.calls;
+            lobby["total_nanoseconds"] = metrics.total_nanoseconds;
+            lobby["before_calls"] = metrics.before_calls;
+            lobby["before_nanoseconds"] = metrics.before_nanoseconds;
+            lobby["after_calls"] = metrics.after_calls;
+            lobby["after_nanoseconds"] = metrics.after_nanoseconds;
+            lobby["candidate_evaluations"] = metrics.candidate_evaluations;
+            lobby["trait_recalculations"] = metrics.trait_recalculations;
+            per_lobby.append(std::move(lobby));
+        }
+
+        py::dict result;
+        result["calls"] = aggregate.calls;
+        result["total_nanoseconds"] = aggregate.total_nanoseconds;
+        result["before_calls"] = aggregate.before_calls;
+        result["before_nanoseconds"] = aggregate.before_nanoseconds;
+        result["after_calls"] = aggregate.after_calls;
+        result["after_nanoseconds"] = aggregate.after_nanoseconds;
+        result["candidate_evaluations"] = aggregate.candidate_evaluations;
+        result["trait_recalculations"] = aggregate.trait_recalculations;
+        result["lobbies"] = std::move(per_lobby);
+        return result;
+    }
+
+    void reset_strategic_profile_capture_metrics() {
+        ensure_open();
+        for (const auto& engine : engines_)
+            engine->reset_strategic_profile_capture_metrics();
+    }
+
     TFTEngine& engine(std::size_t index) {
         ensure_open();
         if (index >= engines_.size()) throw py::index_error("lobby index fora do intervalo.");
@@ -3632,6 +3685,13 @@ PYBIND11_MODULE(tft_engine, module) {
         .def("step_array_autoreset", &NativeLobbyBatchManager::step_array_autoreset, py::arg("actions"),
              py::arg("capture_audit_snapshot") = true)
         .def("anti_loop_metrics", &NativeLobbyBatchManager::anti_loop_metrics)
+        .def("get_strategic_profile_capture_metrics",
+             &NativeLobbyBatchManager::strategic_profile_capture_metrics)
+        .def("reset_strategic_profile_capture_metrics",
+             &NativeLobbyBatchManager::reset_strategic_profile_capture_metrics)
+        .def("set_strategic_profile_metrics_enabled",
+             &NativeLobbyBatchManager::set_strategic_profile_metrics_enabled,
+             py::arg("enabled"))
         .def_property_readonly("lobby_count", &NativeLobbyBatchManager::lobby_count)
         .def_property_readonly("worker_count", &NativeLobbyBatchManager::worker_count)
         .def_property_readonly("engine_instance_ids", &NativeLobbyBatchManager::engine_instance_ids)
