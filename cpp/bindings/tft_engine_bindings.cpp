@@ -3195,6 +3195,7 @@ PYBIND11_MODULE(tft_engine, module) {
             return result;
         })
         .def("reset_strategic_profile_capture_metrics", &TFTEngine::reset_strategic_profile_capture_metrics)
+        .def("set_strategic_profile_metrics_enabled", &TFTEngine::set_strategic_profile_metrics_enabled, py::arg("enabled"))
         // Contrato público de diagnóstico e fixtures de paridade.
         // Não faz parte do caminho de execução normal do Trainer.
         .def(
