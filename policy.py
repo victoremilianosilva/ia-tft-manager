@@ -883,20 +883,16 @@ class TFTPolicy(nn.Module):
         batch_size = obs.shape[0]
         player_diagnostics = [[] for _ in range(batch_size)] if collect_diagnostics else None
         entropy_totals = {} if collect_entropy_diagnostics else None
-        if candidate_features is None:
-            candidate_features = self._candidate_features(
-                obs, semantic_state, semantic_entities=semantic_entities
-            )
-        bench_candidate_features, shop_candidate_features = candidate_features
-        if item_features is None:
-            item_features = self._item_state_features(
-                obs, semantic_state, semantic_entities=semantic_entities
-            )
+        bench_candidate_features, shop_candidate_features = self._candidate_features(
+            obs, semantic_state, semantic_entities=semantic_entities
+        )
         (
             item_component_features, item_inventory_features, item_recipe_features,
             item_target_features, item_inventory_target_fit, item_recipe_target_fit,
             item_anvil_options, item_anvil_pending, item_anvil_kind_features,
-        ) = item_features
+        ) = self._item_state_features(
+            obs, semantic_state, semantic_entities=semantic_entities
+        )
 
         def record_distribution(name, logits, chosen, row_mask, applied_mask=None):
             if not collect_diagnostics and not collect_entropy_diagnostics:
@@ -1439,16 +1435,20 @@ class TFTPolicy(nn.Module):
             recurrent_state = recurrent_state * (~episode_start).to(encoded_features.dtype).unsqueeze(-1)
         next_recurrent_state = self.recurrent_cell(encoded_features, recurrent_state)
         hidden = next_recurrent_state
-        bench_candidate_features, shop_candidate_features = self._candidate_features(
-            obs, semantic_state, semantic_entities=semantic_entities
-        )
+        if candidate_features is None:
+            candidate_features = self._candidate_features(
+                obs, semantic_state, semantic_entities=semantic_entities
+            )
+        bench_candidate_features, shop_candidate_features = candidate_features
+        if item_features is None:
+            item_features = self._item_state_features(
+                obs, semantic_state, semantic_entities=semantic_entities
+            )
         (
             item_component_features, item_inventory_features, item_recipe_features,
             item_target_features, item_inventory_target_fit, item_recipe_target_fit,
             item_anvil_options, item_anvil_pending, item_anvil_kind_features,
-        ) = self._item_state_features(
-            obs, semantic_state, semantic_entities=semantic_entities
-        )
+        ) = item_features
 
         # Type
         type_logits = self.type_head(hidden)
