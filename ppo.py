@@ -2,9 +2,6 @@ import math
 
 import torch
 import torch.nn.functional as F
-from torch.utils.tensorboard import SummaryWriter
-
-
 def exponential_schedule_value(progress, initial, final, decay_rate=2.0):
     """Exponential decay normalized to reach `initial` at 0 and `final` at 1."""
     values = (progress, initial, final, decay_rate)
@@ -25,7 +22,6 @@ class PPOTrainer:
         self,
         policy,
         optimizer,
-        writer,
         clip_coef=0.2,
         ent_coef=0.02,
         vf_coef=0.5,
@@ -84,8 +80,6 @@ class PPOTrainer:
         # ============================================================
         # TENSORBOARD
         # ============================================================
-
-        self.writer = writer
         self.update_step = 0
 
     # =================================================================
@@ -496,65 +490,19 @@ class PPOTrainer:
             # LOSS
             # --------------------------------------------------------
 
-            self.writer.add_scalar(
-                "loss/total",
-                mean_loss,
-                self.update_step
-            )
-
-            self.writer.add_scalar(
-                "loss/policy",
-                mean_pg,
-                self.update_step
-            )
-
-            self.writer.add_scalar(
-                "loss/value",
-                mean_v,
-                self.update_step
-            )
-
-            self.writer.add_scalar(
-                "loss/entropy",
-                mean_entropy,
-                self.update_step
-            )
-
+            
+            
+            
+            
             # --------------------------------------------------------
             # PPO
             # --------------------------------------------------------
 
-            self.writer.add_scalar(
-                "ppo/approx_kl",
-                mean_kl,
-                self.update_step
-            )
-
-            self.writer.add_scalar(
-                "ppo/clip_fraction",
-                mean_clipfrac,
-                self.update_step
-            )
-
-            self.writer.add_scalar(
-                "ppo/mean_ratio",
-                mean_ratio,
-                self.update_step
-            )
-
-            self.writer.add_scalar("ppo/approx_kl_max", max_kl, self.update_step)
-            if self.target_kl is not None:
-                self.writer.add_scalar("ppo/target_kl", float(self.target_kl), self.update_step)
-            self.writer.add_scalar("ppo/attempted_batches", attempted_batches, self.update_step)
-            self.writer.add_scalar("ppo/optimizer_steps", optimizer_steps, self.update_step)
-            self.writer.add_scalar("ppo/grad_norm_mean", grad_norm_sum / max(1, optimizer_steps), self.update_step)
-            self.writer.add_scalar("ppo/grad_norm_max", grad_norm_max, self.update_step)
-            self.writer.add_scalar("ppo/early_stop_rate", float(early_stop_triggered), self.update_step)
-            self.writer.add_scalar("ppo/early_stop", float(early_stop_triggered), self.update_step)
-            self.writer.add_scalar("ppo/early_stop_kl", early_stop_kl, self.update_step)
-            self.writer.add_scalar("ppo/batches_processed", total_batches, self.update_step)
-            self.writer.add_scalar("ppo/epochs_started", epochs_started, self.update_step)
-
+            
+            
+            
+                        if self.target_kl is not None:
+                                                                                                                            
             # --------------------------------------------------------
             # SELF-PLAY / ROLLOUT
             # --------------------------------------------------------
@@ -573,46 +521,16 @@ class PPOTrainer:
                 valid_mask.sum().item()
             )
 
-            self.writer.add_scalar(
-                "rollout/num_agents",
-                rollout.num_envs,
-                self.update_step
-            )
-
-            self.writer.add_scalar(
-                "rollout/transitions",
-                valid_transitions,
-                self.update_step
-            )
-
-            self.writer.add_scalar(
-                "rollout/mean_reward",
-                valid_rewards.mean().item(),
-                self.update_step
-            )
-
-            self.writer.add_scalar(
-                "rollout/mean_done",
-                valid_dones.mean().item(),
-                self.update_step
-            )
-
+            
+            
+            
+            
             # --------------------------------------------------------
             # TRAINING
             # --------------------------------------------------------
 
-            self.writer.add_scalar(
-                "training/epochs",
-                epochs,
-                self.update_step
-            )
-
-            self.writer.add_scalar(
-                "training/batch_size",
-                batch_size,
-                self.update_step
-            )
-
+            
+            
         # ============================================================
         # UPDATE COUNTER
         # ============================================================
