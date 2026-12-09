@@ -259,6 +259,7 @@ using CompositionIntelligencePlayerState =
 
 struct TFTEngine::Impl {
     StrategicProfileCaptureMetrics strategic_profile_capture_metrics{};
+    bool strategic_profile_metrics_enabled{false};
     struct PlayerTransition {
         float action_reward{0.0f};
         bool acted{false};
