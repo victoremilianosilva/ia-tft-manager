@@ -2877,6 +2877,12 @@ public:
         }
     }
 
+    void set_anti_loop_metrics_enabled(bool enabled) {
+        ensure_open();
+        for (const auto& engine : engines_)
+            engine->set_anti_loop_metrics_enabled(enabled);
+    }
+
     py::dict anti_loop_metrics() const {
         ensure_open();
         std::array<tft::AntiLoopMetrics, tft::kPlayersPerLobby> aggregate{};
@@ -3228,6 +3234,7 @@ PYBIND11_MODULE(tft_engine, module) {
                 return masks_to_list(self.get_action_masks());
             }
         )
+        .def("set_anti_loop_metrics_enabled", &TFTEngine::set_anti_loop_metrics_enabled, py::arg("enabled"))
         .def(
             "get_anti_loop_metrics",
             [](const TFTEngine& self) {
@@ -3685,6 +3692,7 @@ PYBIND11_MODULE(tft_engine, module) {
         .def("step_array_autoreset", &NativeLobbyBatchManager::step_array_autoreset, py::arg("actions"),
              py::arg("capture_audit_snapshot") = true)
         .def("anti_loop_metrics", &NativeLobbyBatchManager::anti_loop_metrics)
+        .def("set_anti_loop_metrics_enabled", &NativeLobbyBatchManager::set_anti_loop_metrics_enabled, py::arg("enabled"))
         .def("get_strategic_profile_capture_metrics",
              &NativeLobbyBatchManager::strategic_profile_capture_metrics)
         .def("reset_strategic_profile_capture_metrics",
