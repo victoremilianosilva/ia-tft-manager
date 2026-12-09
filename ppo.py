@@ -22,7 +22,7 @@ class PPOTrainer:
         self,
         policy,
         optimizer,
-
+        writer=None,
         clip_coef=0.2,
         ent_coef=0.02,
         vf_coef=0.5,
@@ -78,10 +78,8 @@ class PPOTrainer:
         if float(ent_coef) < 0.0:
             raise ValueError("ent_coef deve ser >= 0.")
 
-        # ============================================================
-        # TENSORBOARD
-        # ============================================================
-
+        # Legacy compatibility only: writer is intentionally ignored.
+        # PPO training performs no TensorBoard reads or writes.
         self.update_step = 0
 
     # =================================================================
