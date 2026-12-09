@@ -781,12 +781,14 @@ void AntiLoopEngine::clear_old_blocks() {
 }
 
 void AntiLoopEngine::record_execution_attempt() {
+    if (!metrics_enabled_) return;
     ++history_.metrics.execution_attempts;
 }
 
 void AntiLoopEngine::record_execution_block(
     const std::string& reason
 ) {
+    if (!metrics_enabled_) return;
     ++history_.metrics.execution_blocks;
 
     if (reason == "reverse") {
@@ -805,6 +807,7 @@ void AntiLoopEngine::record_execution_block(
 void AntiLoopEngine::record_successful_move(
     const std::string& move_type
 ) {
+    if (!metrics_enabled_) return;
     if (
         move_type == "board_move"
         || move_type == "board_swap"
@@ -818,6 +821,7 @@ void AntiLoopEngine::record_successful_move(
 void AntiLoopEngine::record_mask_diagnostics(
     const MaskDiagnostics& diagnostics
 ) {
+    if (!metrics_enabled_) return;
     auto& total = history_.metrics.mask;
     total.board_move_candidates += diagnostics.board_move_candidates;
     total.board_move_valid += diagnostics.board_move_valid;
