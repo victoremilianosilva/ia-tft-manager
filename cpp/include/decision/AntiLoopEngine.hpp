@@ -165,6 +165,8 @@ public:
     [[nodiscard]] const AntiLoopHistory& history() const noexcept { return history_; }
 
     [[nodiscard]] ExecutionMetrics get_metrics() const;
+    [[nodiscard]] bool metrics_enabled() const noexcept { return metrics_enabled_; }
+    void set_metrics_enabled(bool enabled) noexcept { metrics_enabled_ = enabled; }
 
     // Limpeza explícita de bloqueios antigos.
     void clear_old_blocks();
@@ -183,6 +185,7 @@ public:
 private:
     AntiLoopConfig config_;
     AntiLoopHistory history_;
+    bool metrics_enabled_{true};
 
     [[nodiscard]] static bool same_move_key(
         const MoveRecord& record,
