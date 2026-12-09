@@ -823,6 +823,8 @@ def build_integrated_audit_index(
                     "legal_action_audit": event.get("legal_action_audit"),
                     "policy_diagnostics": event.get("policy_diagnostics"),
                     "reward_components": event.get("reward_components"),
+                    "reward_audit": event.get("reward_audit"),
+                    "unit_intent_diagnostics": event.get("unit_intent_diagnostics"),
                 },
             }
             shadow = _shadow(event)
@@ -858,6 +860,17 @@ def build_integrated_audit_index(
                 producer_counts["strategic_planner"] += 1
             group["ppo_actions"].append(decision)
             producer_counts["ppo"] += 1
+            reward_components = event.get("reward_components") or {}
+            if isinstance(reward_components, dict):
+                for component_name, component_value in reward_components.items():
+                    if component_value is not None:
+                        producer_counts[f"reward_component:{component_name}"] += 1
+            if event.get("reward_audit") is not None:
+                producer_counts["reward_audit_ledger"] += 1
+            intent_diagnostics = event.get("unit_intent_diagnostics")
+            if intent_diagnostics is not None:
+                producer_counts["ppo_unit_intent_diagnostics"] += 1
+                producer_counts["ppo_unit_intent_comparison"] += 1
             if _economic_controller_available(event):
                 economy = event.get("economic_diagnostics") or {}
                 group["economic_observations"].append({
@@ -1317,6 +1330,8 @@ def build_integrated_audit_index(
         "action_evaluator_baseline": producer_counts["action_evaluator_baseline"] > 0,
         "contextual_action_evaluator": producer_counts["contextual_action_evaluator"] > 0,
         "ppo": producer_counts["ppo"] > 0,
+        "reward_audit_ledger": producer_counts["reward_audit_ledger"] > 0,
+        "ppo_unit_intent_diagnostics": producer_counts["ppo_unit_intent_diagnostics"] > 0,
         "outcomes": producer_counts["outcomes"] > 0,
     }
     missing_producers = [name for name, present in source_presence.items() if not present]
