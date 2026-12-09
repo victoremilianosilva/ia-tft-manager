@@ -990,8 +990,7 @@ class Trainer:
 
             if int(ppo_metrics.get("optimizer_steps", 0)) > 0:
                 self.scheduler.step()
-                            else:
-                
+
             current_lr = float(self.optimizer.param_groups[0]["lr"])
 
             # ========================================================
