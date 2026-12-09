@@ -143,6 +143,27 @@ class Profiler:
         return {name: self.summarize(values)
                 for name, values in sorted(self.samples.items())}
 
+    def recurrent_report(self):
+        forward = self.summarize(self.samples.get("policy.gru_cell", []))
+        backward = self.summarize(self.samples.get("policy.gru_cell_backward", []))
+        forward_total = float(forward["total_ms"])
+        backward_total = float(backward["total_ms"])
+        measured_total = forward_total + backward_total
+        return {
+            "gru_cell_forward": forward,
+            "gru_cell_backward": backward,
+            "measured_forward_plus_backward_ms": round(measured_total, 3),
+            "backward_share_pct": (
+                round(100.0 * backward_total / measured_total, 2)
+                if measured_total > 0 else None
+            ),
+            "note": (
+                "Backward is measured per GRUCell autograd node, from the "
+                "output-gradient hook to completion of input-gradient hooks. "
+                "It excludes unrelated encoder/head/optimizer backward work."
+            ),
+        }
+
 
 class NativeCallProxy:
     """Transparent proxy that times calls crossing the pybind object boundary."""
@@ -381,8 +402,55 @@ def install_instrumentation(profiler):
     wrap_if(TFTPolicy, "_candidate_features", "policy.candidate_features")
     wrap_if(TFTPolicy, "_item_state_features", "policy.item_state_features")
     wrap_if(TFTPolicy, "_critic_value", "policy.critic_value")
-    # TFTPolicy owns this GRUCell; its forward timing isolates recurrent compute.
-    wrap_if(torch.nn.GRUCell, "forward", "policy.gru_cell")
+    # Measure each GRUCell forward and its local autograd backward node.
+    # Tensor hooks bracket the node: output-gradient arrival starts the timer;
+    # completion of gradients for differentiable inputs stops it. This keeps
+    # recurrent BPTT separate from encoder/head/optimizer backward work.
+    original_gru_forward = torch.nn.GRUCell.forward
+
+    def profiled_gru_forward(self, input, hx=None):
+        output = profiler.measure(
+            "policy.gru_cell", original_gru_forward, self, input, hx
+        )
+        if not torch.is_grad_enabled() or not output.requires_grad:
+            return output
+
+        differentiable_inputs = []
+        for tensor in (input, hx):
+            if (
+                tensor is not None
+                and getattr(tensor, "requires_grad", False)
+                and all(tensor is not existing for existing in differentiable_inputs)
+            ):
+                differentiable_inputs.append(tensor)
+        if not differentiable_inputs:
+            return output
+
+        backward_state = {"started_at": None, "pending_inputs": len(differentiable_inputs)}
+
+        def start_backward(gradient):
+            backward_state["started_at"] = time.perf_counter()
+            return gradient
+
+        def finish_backward(gradient):
+            backward_state["pending_inputs"] -= 1
+            if (
+                backward_state["pending_inputs"] == 0
+                and backward_state["started_at"] is not None
+            ):
+                elapsed_ms = (
+                    time.perf_counter() - backward_state["started_at"]
+                ) * 1000.0
+                profiler.samples["policy.gru_cell_backward"].append(elapsed_ms)
+                profiler.calls["policy.gru_cell_backward"] += 1
+            return gradient
+
+        output.register_hook(start_backward)
+        for tensor in differentiable_inputs:
+            tensor.register_hook(finish_backward)
+        return output
+
+    torch.nn.GRUCell.forward = profiled_gru_forward
     wrap_if(TemporalAttributionLedger, "observe_rollout_transition",
             "audit.temporal_attribution")
     wrap_if(ActionEfficiencyAuditor, "observe", "audit.action_efficiency")
@@ -792,6 +860,7 @@ def main():
                 },
                 "run_dir": str(run_dir),
                 "timings": profiler.report(),
+                "recurrent_profile": profiler.recurrent_report(),
                 "counters": profiler.counter_report(),
             })
 
@@ -851,7 +920,8 @@ def main():
         "limitations": [
             "native.strategic_profile.capture/before/after are native Engine timings enabled per engine only by the benchmark's NativeCallProxy; candidate_evaluations and trait_recalculations are native counters",
             "rollout.recurrent_batches includes lazy generator consumption by PPO; interpret it alongside ppo.update_total and do not sum inclusive timings",
-            "policy.encode, policy.gru_cell, policy.candidate_features, policy.item_state_features and policy.critic_value isolate major policy sub-stages; parent timings are inclusive and must not be summed",
+            "policy.encode, policy.gru_cell, policy.gru_cell_backward, policy.candidate_features, policy.item_state_features and policy.critic_value isolate major policy sub-stages; parent timings are inclusive and must not be summed",
+            "policy.gru_cell_backward brackets each GRUCell autograd node with tensor hooks; it excludes encoder/head/optimizer backward and adds instrumentation overhead",
             "audit.temporal_attribution and audit.action_efficiency isolate Python audit consumers; native carrier extraction inside binding calls remains included in binding timings",
             "wrapper.step is inclusive and contains binding calls; do not sum inclusive timing rows",
             "native_heap_used_bytes is a glibc mallinfo2 live-heap sample, not a count of every Engine allocation",
