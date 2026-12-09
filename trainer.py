@@ -230,9 +230,7 @@ class Trainer:
             f"{self.num_agents}"
         )
 
-        # ============================================================
-        # 📊 TENSORBOARD
-        # ============================================================
+        # Training intentionally has no TensorBoard writer or log directory.
 
         Path(self.config.checkpoint_path).expanduser().resolve().parent.mkdir(
             parents=True, exist_ok=True
