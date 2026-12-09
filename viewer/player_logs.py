@@ -1420,9 +1420,9 @@ class PlayerJsonLogWriter:
                 or info.get("reward_audit_records")
                 or info.get("reward_ledger")
             )
+            unit_intent_comparison = diagnostic.get("unit_intent_comparison")
             unit_intent_payload = (
-                diagnostic.get("unit_intent_comparison")
-                or diagnostic.get("unit_intentions")
+                diagnostic.get("unit_intentions")
                 or diagnostic.get("unit_intent_diagnostics")
             )
             primary_data = {
@@ -1443,6 +1443,7 @@ class PlayerJsonLogWriter:
                 "placement_reward": placement_rewards[player_id] if isinstance(placement_rewards, list) and player_id < len(placement_rewards) else None,
                 "reward_audit": _jsonable(reward_audit_payload),
                 "unit_intent_diagnostics": _jsonable(unit_intent_payload),
+                "unit_intent_comparison": _jsonable(unit_intent_comparison),
                 "reward_components": {
                     "action": action_rewards[player_id] if isinstance(action_rewards, list) and player_id < len(action_rewards) else None,
                     "combat": combat_rewards[player_id] if isinstance(combat_rewards, list) and player_id < len(combat_rewards) else None,
