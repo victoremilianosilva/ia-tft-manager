@@ -89,7 +89,7 @@ def _reward_audit_components(player_record: dict | None) -> dict:
     ):
         record = player_record.get(key)
         if isinstance(record, dict):
-            value = record.get("total", record.get("reward"))
+            value = record.get("total", record.get("reward", record.get("shadow_reward")) )
             if isinstance(value, (int, float)) and not isinstance(value, bool):
                 result[name] = float(value)
     action_decision = player_record.get("action_decision")
