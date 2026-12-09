@@ -7,6 +7,33 @@ from scripts import compare_native_ppo_profiles as compare
 from scripts.profile_training_pipeline import Profiler
 
 
+def test_profiler_wrap_records_substage_without_changing_result():
+    class Target:
+        def calculate(self, value):
+            return value * 2
+
+    profiler = Profiler()
+    profiler.wrap(Target, "calculate", "unit.substage")
+    assert Target().calculate(21) == 42
+    timing = profiler.report()["unit.substage"]
+    assert timing["calls"] == 1
+    assert timing["total_ms"] >= 0.0
+
+
+def test_comparison_includes_new_hot_path_stages():
+    expected = {
+        "rollout.recurrent_batches",
+        "policy.encode",
+        "policy.gru_cell",
+        "policy.candidate_features",
+        "policy.item_state_features",
+        "policy.critic_value",
+        "audit.temporal_attribution",
+        "audit.action_efficiency",
+    }
+    assert expected.issubset(set(compare.TIMING_METRICS))
+
+
 def test_profiler_functional_digest_is_stable_and_sensitive():
     first = Profiler()
     second = Profiler()

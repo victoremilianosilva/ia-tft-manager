@@ -231,6 +231,8 @@ def install_instrumentation(profiler):
     from rollout import RolloutBuffer
     from ppo import PPOTrainer
     from policy import TFTPolicy
+    from temporal_reward import TemporalAttributionLedger
+    from action_efficiency import ActionEfficiencyAuditor
 
     try:
         from native_ppo_input import NativePPOInputBatch
@@ -263,8 +265,20 @@ def install_instrumentation(profiler):
     wrap_if(LobbyVectorEnv, "reset", "vector.reset_total")
     wrap_if(LobbyVectorEnv, "get_anti_loop_metrics", "native.anti_loop_metrics")
     wrap_if(RolloutBuffer, "compute_returns_and_advantages", "rollout.gae")
+    # Separate recurrent minibatch construction from the PPO update. This timing
+    # includes lazy generator consumption while PPO iterates the batches.
+    wrap_if(RolloutBuffer, "get_recurrent_batches", "rollout.recurrent_batches")
     wrap_if(PPOTrainer, "update", "ppo.update_total")
     wrap_if(PPOTrainer, "compute_loss", "ppo.compute_loss")
+    wrap_if(TFTPolicy, "encode", "policy.encode")
+    wrap_if(TFTPolicy, "_candidate_features", "policy.candidate_features")
+    wrap_if(TFTPolicy, "_item_state_features", "policy.item_state_features")
+    wrap_if(TFTPolicy, "_critic_value", "policy.critic_value")
+    # TFTPolicy owns this GRUCell; its forward timing isolates recurrent compute.
+    wrap_if(torch.nn.GRUCell, "forward", "policy.gru_cell")
+    wrap_if(TemporalAttributionLedger, "observe_rollout_transition",
+            "audit.temporal_attribution")
+    wrap_if(ActionEfficiencyAuditor, "observe", "audit.action_efficiency")
     wrap_if(TFTPolicy, "get_action", "policy.get_action")
     wrap_if(TFTPolicy, "get_action_and_value_with_entropy_diagnostics",
             "policy.get_action_with_diagnostics")
@@ -699,7 +713,10 @@ def main():
             "memory_after": memory_after,
         },
         "limitations": [
-            "binding.* timings are inclusive pybind call times; internal native engine work and C++ result conversion are not separated yet",
+            "binding.* timings are inclusive pybind call times; internal native Engine stages (including strategic-coherence profile capture) and C++ result conversion are not separately exposed by the current binding contract",
+            "rollout.recurrent_batches includes lazy generator consumption by PPO; interpret it alongside ppo.update_total and do not sum inclusive timings",
+            "policy.encode, policy.gru_cell, policy.candidate_features, policy.item_state_features and policy.critic_value isolate major policy sub-stages; parent timings are inclusive and must not be summed",
+            "audit.temporal_attribution and audit.action_efficiency isolate Python audit consumers; native carrier extraction inside binding calls remains included in binding timings",
             "wrapper.step is inclusive and contains binding calls; do not sum inclusive timing rows",
             "native_heap_used_bytes is a glibc mallinfo2 live-heap sample, not a count of every Engine allocation",
             "native_transport_buffer_count/bytes cover native PPO carrier arrays; item/anvil views share their numeric owner",
