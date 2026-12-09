@@ -459,10 +459,6 @@ def main():
     parser.add_argument("--ppo-epochs", type=int, default=4)
     args = parser.parse_args()
 
-    # Only this explicit benchmark entrypoint opts into profiling. Normal
-    # Trainer/PPO runs leave the flag unset and skip native timers/counters.
-    os.environ["TFT_ENABLE_TRAINING_PROFILER"] = "1"
-
     if not 0 <= args.seed <= 0xFFFFFFFF or args.seed + args.repeats - 1 > 0xFFFFFFFF:
         parser.error("--seed and repeat-derived seeds must fit uint32")
     if args.repeats <= 0:
