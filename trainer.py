@@ -5,7 +5,6 @@ import numpy as np
 import os
 import json
 import random
-from collections import deque
 from pathlib import Path
 
 from rich.console import Console
@@ -64,11 +63,8 @@ from reward_contract import (
     validate_reward_checkpoint_contract,
     validate_reward_batch_components,
     validate_native_action_event_contexts,
-    RewardOutcomeLedger,
 )
 from temporal_reward import TemporalAttributionLedger
-from action_efficiency import ActionEfficiencyAuditor
-from unit_intent_comparison import compare_ppo_action_intents
 from ppo import PPOTrainer, exponential_schedule_value
 from semantic_observation import (
     SEMANTIC_GLOBAL_FEATURES,
@@ -81,7 +77,7 @@ from semantic_observation import (
     validate_semantic_state_checkpoint_contract,
 )
 
-from engine_contracts import ActionType, PLAYERS_PER_LOBBY
+from engine_contracts import PLAYERS_PER_LOBBY
 from training_run_manifest import (
     build_training_run_manifest,
     migrate_training_run_manifest,
@@ -219,10 +215,7 @@ class Trainer:
             self.num_envs
             * self.PLAYERS_PER_LOBBY
         )
-        self.reward_outcome_ledger = RewardOutcomeLedger(self.num_envs)
         self.temporal_attribution_ledger = TemporalAttributionLedger()
-        self.action_efficiency_auditor = ActionEfficiencyAuditor()
-
         print(
             f"🏟️ Lobbies: {self.num_envs}"
         )
@@ -241,14 +234,12 @@ class Trainer:
         # 📊 TENSORBOARD
         # ============================================================
 
-        # TensorBoard is disabled; no training log directory is created.
         Path(self.config.checkpoint_path).expanduser().resolve().parent.mkdir(
             parents=True, exist_ok=True
         )
         Path(self.config.run_manifest_path).expanduser().resolve().parent.mkdir(
             parents=True, exist_ok=True
         )
-        # No TensorBoard writer in the training process.
         # ============================================================
         # 🏭 ENV FACTORY / ENGINE BACKEND
         # ============================================================
@@ -378,8 +369,7 @@ class Trainer:
                 discard_pending_sources=True,
             )
             if discarded_temporal_sources:
-                pass
-            validate_semantic_state_checkpoint_contract(
+                            validate_semantic_state_checkpoint_contract(
                 checkpoint["semantic_state_contract"], self.champion_id_map
             )
             native_ppo_input_contract = checkpoint["native_ppo_input_contract"]
@@ -448,7 +438,6 @@ class Trainer:
         self.ppo = PPOTrainer(
             self.policy,
             self.optimizer,
-
             clip_coef=self.config.clip_coef,
             ent_coef=self.config.entropy_coef_initial,
             vf_coef=self.config.vf_coef,
@@ -510,176 +499,9 @@ class Trainer:
             self.training_run_manifest = existing_manifest
         else:
             write_training_run_manifest(manifest_path, self.training_run_manifest)
-        pass
-        pass
-        if checkpoint is not None:
+                        if checkpoint is not None:
             # Restore after setup so initialization does not shift PPO RNG streams.
             restore_training_rng_state(checkpoint["rng_state"])
-
-    # ================================================================
-    # ================================================================
-    # AUDITAR AÇÃO ESCOLHIDA CONTRA AS MÁSCARAS
-    # ================================================================
-    def _audit_selected_action_masks(self, actions, masks):
-        """Audit the canonical PPO action tensor against native mask views."""
-        if not isinstance(actions, torch.Tensor) or actions.dtype != torch.long:
-            raise TypeError("PPO actions must be a torch.int64 tensor.")
-        action_tensor = actions
-        if action_tensor.ndim != 2 or action_tensor.shape[1] != self.ACTION_DIM:
-            raise ValueError(
-                f"Actions for mask audit must have shape [agents, {self.ACTION_DIM}]."
-            )
-
-        agent_count = action_tensor.shape[0]
-        rows = torch.arange(agent_count, device=action_tensor.device)
-        action_types = action_tensor[:, 0]
-        type_mask = masks["type_mask"]
-        type_count = type_mask.shape[1]
-        type_in_range = (action_types >= 0) & (action_types < type_count)
-        safe_types = action_types.clamp(0, type_count - 1)
-        type_valid = type_in_range & type_mask[rows, safe_types]
-
-        def select_mask_1d(name, indices):
-            mask = masks[name]
-            limit = mask.shape[1]
-            in_range = (indices >= 0) & (indices < limit)
-            safe_indices = indices.clamp(0, limit - 1)
-            return in_range & mask[rows, safe_indices]
-
-        def select_mask_2d(name, first_indices, second_indices):
-            mask = masks[name]
-            first_limit, second_limit = mask.shape[1], mask.shape[2]
-            first_valid = (
-                (first_indices >= 0) & (first_indices < first_limit)
-            )
-            second_valid = (
-                (second_indices >= 0) & (second_indices < second_limit)
-            )
-            safe_first = first_indices.clamp(0, first_limit - 1)
-            safe_second = second_indices.clamp(0, second_limit - 1)
-            return (
-                first_valid
-                & second_valid
-                & mask[rows, safe_first, safe_second]
-            )
-
-        conditional_invalid = torch.zeros_like(type_valid)
-        is_buy = action_types == int(ActionType.BUY)
-        conditional_invalid |= is_buy & ~select_mask_1d(
-            "shop_mask", action_tensor[:, 1]
-        )
-
-        is_sell = action_types == int(ActionType.SELL)
-        conditional_invalid |= is_sell & ~select_mask_1d(
-            "bench_source_mask", action_tensor[:, 2]
-        )
-
-        is_move_bench = action_types == int(ActionType.MOVE_BENCH)
-        bench_source = action_tensor[:, 2]
-        bench_target = action_tensor[:, 3]
-        conditional_invalid |= is_move_bench & ~(
-            select_mask_1d("bench_move_source_mask", bench_source)
-            & select_mask_2d(
-                "bench_to_board_target_masks", bench_source, bench_target
-            )
-        )
-
-        is_move_board = action_types == int(ActionType.MOVE_BOARD)
-        board_source = action_tensor[:, 4]
-        board_target = action_tensor[:, 5]
-        conditional_invalid |= is_move_board & (
-            ~select_mask_1d("board_source_mask", board_source)
-            | ~select_mask_2d(
-                "board_move_target_masks", board_source, board_target
-            )
-        )
-
-        is_equip = action_types == int(ActionType.EQUIP_FROM_INVENTORY)
-        item_slot = action_tensor[:, 1]
-        item_target = action_tensor[:, 2]
-        conditional_invalid |= is_equip & ~(
-            select_mask_1d("item_inventory_mask", item_slot)
-            & select_mask_1d("item_target_mask", item_target)
-        )
-
-        is_craft = action_types == int(ActionType.CRAFT_AND_EQUIP)
-        component_first = action_tensor[:, 1]
-        component_second = action_tensor[:, 2]
-        craft_target = action_tensor[:, 3]
-        conditional_invalid |= is_craft & ~(
-            select_mask_1d("item_component_first_mask", component_first)
-            & select_mask_2d(
-                "item_component_pair_masks", component_first, component_second
-            )
-            & select_mask_1d("item_target_mask", craft_target)
-        )
-
-        conditional_invalid &= type_valid
-        counts = torch.stack((
-            (~type_valid).sum(),
-            conditional_invalid.sum(),
-        )).detach().to(device="cpu").tolist()
-        type_invalid, conditional_invalid_count = (int(value) for value in counts)
-        selected_invalid = type_invalid + conditional_invalid_count
-        return {
-            "actions_checked": int(agent_count),
-            "type_invalid": type_invalid,
-            "conditional_invalid": conditional_invalid_count,
-            "selected_invalid": selected_invalid,
-        }
-
-
-    # 🎮 ACTIONS → DICTS
-    # ================================================================
-
-    def _actions_to_native_batch(self, actions, action_indices):
-        """Shape the already-exported policy indices as one contiguous native lobby carrier."""
-        values = action_indices
-        expected_shape = (self.num_agents, self.ACTION_DIM)
-        if not isinstance(values, np.ndarray) or values.shape != expected_shape:
-            raise ValueError(
-                f"Native PPO actions must have shape {expected_shape}; "
-                f"received {getattr(values, 'shape', None)}."
-            )
-        if values.dtype != np.int64:
-            raise TypeError("Native PPO action carrier must preserve int64 policy indices.")
-        if not values.flags.c_contiguous:
-            values = np.ascontiguousarray(values)
-        TFTPolicy._validate_canonical_action_parameters(actions)
-        return values.reshape(
-            self.num_envs, self.PLAYERS_PER_LOBBY, self.ACTION_DIM
-        )
-
-    # 📊 REWARDS → FLAT
-    # ================================================================
-
-    def _flatten_native_agent_vector(
-        self,
-        values,
-        name,
-        *,
-        dtype,
-    ):
-        """Flatten a validated native [lobby, player] carrier without copying."""
-        if not isinstance(values, np.ndarray):
-            raise TypeError(f"{name} must remain a native NumPy carrier.")
-        if values.dtype != np.dtype(dtype):
-            raise TypeError(
-                f"{name} must preserve native dtype {np.dtype(dtype)}; received {values.dtype}."
-            )
-
-        expected_shape = (self.num_envs, self.PLAYERS_PER_LOBBY)
-        if values.shape != expected_shape:
-            raise ValueError(
-                f"{name} has shape {values.shape}; expected {expected_shape}."
-            )
-        if not values.flags.c_contiguous:
-            raise ValueError(f"{name} native carrier must be C-contiguous.")
-
-        flattened = values.reshape(self.num_agents)
-        if not np.shares_memory(flattened, values):
-            raise RuntimeError(f"{name} flattening unexpectedly copied the native carrier.")
-        return flattened
 
     def _save_checkpoint(self, update):
         """Atomically publish the latest resumable native PPO checkpoint."""
@@ -745,8 +567,7 @@ class Trainer:
             raise ValueError("rollout_steps deve corresponder à configuração registrada no manifesto.")
         if rollout_steps <= 0:
             raise ValueError("rollout_steps deve ser > 0.")
-        pass
-        total_updates = int(total_updates)
+                total_updates = int(total_updates)
         if total_updates <= 0:
             raise ValueError("total_updates deve ser > 0.")
         start = self.start_update
@@ -825,30 +646,8 @@ class Trainer:
         )
         memory_identity_by_agent = [None] * self.num_agents
 
-        # ============================================================
-        # 📈 EPISODE RETURNS
-        # ============================================================
-
-        episode_returns = np.zeros(
-            self.num_agents,
-            dtype=np.float32
-        )
-
-        # Evita registrar várias vezes o mesmo episódio individual.
-        episode_active = np.ones(
-            self.num_agents,
-            dtype=np.bool_,
-        )
-
-        # ☠️ Controle de jogadores que ainda podem gerar experiências.
-        # Começam todos ativos no início das partidas.
-        active_agents = np.ones(
-            self.num_agents,
-            dtype=np.bool_,
-        )
-
-        episode_return_window = deque(maxlen=100)
-        episode_count = 0
+        # Active-agent mask controls valid rollout transitions.
+        active_agents = np.ones(self.num_agents, dtype=np.bool_)
 
         print(
             f"🚀 Iniciando treinamento em "
@@ -864,21 +663,6 @@ class Trainer:
         # ============================================================
         # 🔁 UPDATE LOOP
         # ============================================================
-
-        # 📊 Métricas das máscaras durante este update
-        mask_valid_type_sum = 0.0
-        mask_valid_board_move_sum = 0.0
-        mask_valid_bench_move_sum = 0.0
-        mask_samples = 0
-
-        # 📊 Último snapshot acumulado da lobby
-        anti_loop_totals = {}
-        match_steps = np.zeros(self.num_envs, dtype=np.int64)
-        completed_matches = 0
-        completed_wins = 0
-        placement_sum = 0.0
-        placement_samples = 0
-        outcome_sample_step = 0
 
         progress = Progress(
             TextColumn("{task.description}"),
@@ -902,24 +686,7 @@ class Trainer:
             end
         ):
 
-            anti_loop_start_totals = anti_loop_totals
-            mask_audit_counts = {
-                "actions_checked": 0,
-                "type_invalid": 0,
-                "conditional_invalid": 0,
-                "selected_invalid": 0,
-            }
             rollout.reset()
-
-            # --------------------------------------------------------
-            # LOGGING
-            # --------------------------------------------------------
-
-            # Include item actions in the shared policy action histogram.
-            action_type_counts = np.zeros(
-                len(ActionType),
-                dtype=np.int32
-            )
 
             self.policy.eval()
 
@@ -943,55 +710,8 @@ class Trainer:
                 obs = ppo_input.observations
                 masks = ppo_input.masks
                 semantic_state = ppo_input.semantic_state
-                semantic_entities = semantic_state["numeric"][
-                    :, SEMANTIC_GLOBAL_FEATURES:SEMANTIC_ITEM_OFFSET
-                ].reshape(-1, SEMANTIC_ENTITY_SLOTS, SEMANTIC_ENTITY_FEATURES)
-                unknown_semantic_champions = (
-                    (semantic_entities[:, :, 0] > 0.5)
-                    & (semantic_entities[:, :, 5] < 0.5)
-                ).sum()
 
-                # 📊 Quantas opções permaneceram válidas após as máscaras?
-                valid_type_mean = (
-                    masks["type_mask"].sum(dim=1).float().mean()
-                )
-
-                # Conta somente pares reais origem/destino; fallbacks técnicos
-                # não contam quando o tipo de movimento está desabilitado.
-                board_move_enabled = (
-                    masks["type_mask"][:, 4].view(-1, 1, 1)
-                    & masks["board_source_mask"].unsqueeze(-1)
-                    & masks["board_move_target_masks"]
-                )
-                bench_move_enabled = (
-                    masks["type_mask"][:, 3].view(-1, 1, 1)
-                    & masks["bench_move_source_mask"].unsqueeze(-1)
-                    & masks["bench_to_board_target_masks"]
-                )
-
-                valid_board_move_mean = (
-                    board_move_enabled.sum(dim=(1, 2)).float().mean()
-                )
-                valid_bench_move_mean = (
-                    bench_move_enabled.sum(dim=(1, 2)).float().mean()
-                )
-
-                # Transfer the three scalar diagnostics to the host together,
-                # avoiding three separate device synchronizations per step.
-                mask_metric_values = torch.stack((
-                    unknown_semantic_champions.to(dtype=valid_type_mean.dtype),
-                    valid_type_mean,
-                    valid_board_move_mean,
-                    valid_bench_move_mean,
-                )).detach().cpu().tolist()
-                pass
-                mask_valid_type_sum += mask_metric_values[1]
-                mask_valid_board_move_sum += mask_metric_values[2]
-                mask_valid_bench_move_sum += mask_metric_values[3]
-
-                mask_samples += 1
-
-                # 📸 Fotografa quem pode gerar experiência neste passo.
+                # 📸 Fotografa quem pode gerar experiência neste passo.                # 📸 Fotografa quem pode gerar experiência neste passo.
                 # A cópia precisa acontecer ANTES da ação.
                 transition_valid = active_agents.copy()
 
@@ -999,8 +719,7 @@ class Trainer:
                 # 🤖 POLICY
                 # ====================================================
 
-                head_entropy_diagnostics = None
-                # The native semantic identity is the final guard against
+                # The native semantic identity is the final guard against                # The native semantic identity is the final guard against
                 # carrying a player's memory across an Engine/episode switch.
                 if len(ppo_input.identities) != self.num_agents:
                     raise RuntimeError("Native PPO identities are not aligned with recurrent agents.")
@@ -1016,85 +735,17 @@ class Trainer:
                         memory_identity_by_agent[agent_index] = identity_key
                 recurrent_state_before_action = recurrent_state.detach().clone()
                 with torch.no_grad():
-                    if step % 10 == 0:
-                        (
-                            actions, logprobs, _, values,
-                            head_entropy_diagnostics, recurrent_state,
-                        ) = self.policy.get_action_and_value_with_entropy_diagnostics(
-                            native_input=ppo_input,
-                            recurrent_state=recurrent_state,
-                            episode_start=memory_episode_start,
-                            return_recurrent_state=True,
-                        )
-                    else:
-                        (
-                            actions, logprobs, _, values, _, recurrent_state
-                        ) = self.policy._get_action_and_value_impl(
-                            ppo_input.observations, masks=ppo_input.masks,
-                            semantic_state=ppo_input.semantic_state,
-                            compute_entropy=False,
-                            recurrent_state=recurrent_state,
-                            episode_start=memory_episode_start,
-                            return_recurrent_state=True,
-                        )
-
-                # Compare PPO's own action-grounded unit intents with the evaluator
-                # labels. This is diagnostic-only: no evaluator label enters PPO loss.
-                if step % 10 == 0:
-                    intent_comparison = compare_ppo_action_intents(
-                        actions, ppo_input.semantic_state
+                    (
+                        actions, logprobs, _, values, _, recurrent_state
+                    ) = self.policy._get_action_and_value_impl(
+                        ppo_input.observations,
+                        masks=ppo_input.masks,
+                        semantic_state=ppo_input.semantic_state,
+                        compute_entropy=False,
+                        recurrent_state=recurrent_state,
+                        episode_start=memory_episode_start,
+                        return_recurrent_state=True,
                     )
-                    intent_counts = torch.stack((
-                        intent_comparison["evaluator_labeled_count"].to(dtype=torch.float32),
-                        intent_comparison["compared_count"].to(dtype=torch.float32),
-                        intent_comparison["match_count"].to(dtype=torch.float32),
-                    )).detach().cpu().tolist()
-                    intent_step = update * rollout_steps + step
-                    evaluator_labeled_units, compared_units, matched_units = intent_counts
-                    pass
-                    pass
-                    if evaluator_labeled_units > 0:
-                        pass
-                    if intent_comparison["comparison_rows"]:
-                        pass
-                    ppo_intent_counts = (
-                        intent_comparison["predicted_intent_counts"].detach().cpu().tolist()
-                    )
-                    intent_names = (
-                        "keep", "seek", "upgrade", "replace", "hold",
-                        "sell_candidate", "unknown",
-                    )
-                    for intent_name, count in zip(intent_names, ppo_intent_counts):
-                        pass
-                    if compared_units > 0:
-                        pass
-                        confusion_rows = (
-                            intent_comparison["confusion_matrix"].detach().cpu().tolist()
-                        )
-                        for evaluator_index, row in enumerate(confusion_rows):
-                            for ppo_index, count in enumerate(row):
-                                if count:
-                                    pass
-
-                # Sample entropy diagnostics every ten rollout steps to avoid
-                # CPU synchronization/logging overhead on every action batch.
-                if head_entropy_diagnostics:
-                    entropy_step = update * rollout_steps + step
-                    entropy_rows = [
-                        (head, nats_sum, normalized_sum, sample_count)
-                        for head, (nats_sum, normalized_sum, sample_count)
-                        in head_entropy_diagnostics.items()
-                        if sample_count
-                    ]
-                    if entropy_rows:
-                        entropy_values = torch.stack([
-                            value
-                            for _, nats_sum, normalized_sum, _ in entropy_rows
-                            for value in (nats_sum, normalized_sum)
-                        ]).detach().cpu().tolist()
-                        for index, (head, _, _, sample_count) in enumerate(entropy_rows):
-                            pass
-                            pass
 
                 # ====================================================
                 # 📊 ACTION LOGGING
@@ -1105,23 +756,6 @@ class Trainer:
                     .cpu()
                     .numpy()
                 )
-
-                action_audit = self._audit_selected_action_masks(
-                    actions, masks
-                )
-                for key, value in action_audit.items():
-                    mask_audit_counts[key] += value
-
-                # Vectorized equivalent of the per-agent histogram loop.
-                # Ignore out-of-range action IDs exactly as the old loop did.
-                action_types = action_np[:, 0].astype(np.int64, copy=False)
-                valid_action_types = action_types[
-                    (action_types >= 0) & (action_types < len(ActionType))
-                ]
-                action_type_counts += np.bincount(
-                    valid_action_types,
-                    minlength=len(ActionType),
-                ).astype(np.int32, copy=False)
 
                 # ====================================================
                 # 🎮 CONVERTER PARA LOBBIES
@@ -1177,11 +811,6 @@ class Trainer:
                     native_next_payload.get("rollout_action_contexts"),
                     expected_lobbies=self.num_envs,
                 )
-                self.reward_outcome_ledger.validate_and_record(
-                    native_next_payload.get("rollout_action_contexts"),
-                    native_next_payload.get("combat_rewards"),
-                    native_next_payload.get("placement_rewards"),
-                )
                 next_ppo_input = NativePPOInputBatch.from_native_payload(
                     native_next_payload, self.device
                 )
@@ -1193,48 +822,6 @@ class Trainer:
                 current_ppo_input = next_ppo_input
 
                 lobby_done_flags = self.vec_env.get_lobby_done_batch()
-                terminal_results = (
-                    self.vec_env.get_terminal_results_batch()
-                    if np.any(lobby_done_flags) else None
-                )
-                match_steps += 1
-                if np.any(lobby_done_flags) and terminal_results is None:
-                    raise RuntimeError(
-                        "Terminal lobbies require normalized results from NativeDecisionBatch."
-                    )
-                for lobby_idx in np.flatnonzero(lobby_done_flags):
-                    lobby_idx = int(lobby_idx)
-                    completed_matches += 1
-
-                    native_placements, native_ranking, native_rounds = terminal_results
-                    placements_row = native_placements[lobby_idx]
-                    ranking_row = native_ranking[lobby_idx]
-                    final_round = int(native_rounds[lobby_idx])
-                    ranked_players = (
-                        (int(player_id), int(placements_row[int(player_id)]))
-                        for player_id in ranking_row
-                        if int(player_id) >= 0
-                    )
-
-                    for player_id, placement in ranked_players:
-                        if not 0 <= player_id < self.PLAYERS_PER_LOBBY:
-                            continue
-                        if not 1 <= placement <= self.PLAYERS_PER_LOBBY:
-                            continue
-                        outcome_sample_step += 1
-                        placement_samples += 1
-                        placement_sum += placement
-                        completed_wins += int(placement == 1)
-                        pass
-                        pass
-                        pass
-                        pass
-
-                    pass
-                    pass
-                    if final_round is not None:
-                        pass
-                    match_steps[lobby_idx] = 0
 
                 # ====================================================
                 # 👀 NEXT OBS
@@ -1313,26 +900,12 @@ class Trainer:
                 )
                 # Preserve source event -> exact PPO transition identity and
                 # classify delayed native facts before this rollout is optimized.
-                temporal_results = self.temporal_attribution_ledger.observe_rollout_transition(
+                self.temporal_attribution_ledger.observe_rollout_transition(
                     rollout,
                     step_index=rollout.ptr - 1,
                     update=update,
                     action_contexts=native_transition_metadata["action_contexts"],
                 )
-                # The Python auditor remains diagnostic-only. The native RewardManager
-                # has already applied any eligible exact repeated-no-effect penalty;
-                # these counters monitor its evidence and preserve neutral classifications.
-                efficiency_counts = self.action_efficiency_auditor.observe(
-                    native_transition_metadata["action_contexts"]
-                )
-                efficiency_step = update * rollout_steps + step
-                for metric_name, metric_value in efficiency_counts.items():
-                    pass
-                for temporal_result in temporal_results:
-                    pass
-                    if temporal_result.credit_applied:
-                        pass
-
                 # ====================================================
                 # 🔄 UPDATE STATE
                 # ====================================================
@@ -1344,44 +917,6 @@ class Trainer:
                 )
                 recurrent_state = recurrent_state.masked_fill(reset_memory.unsqueeze(-1), 0.0)
                 memory_episode_start = reset_memory
-
-                episode_returns += (
-                    rewards_np
-                )
-
-                
-                # ============================================================
-                # 📊 EPISODE LOG — UM REGISTRO POR EPISÓDIO
-                # ============================================================
-
-                completed_agent_indices = np.flatnonzero(
-                    player_dones_np & episode_active
-                )
-                for agent_idx in completed_agent_indices:
-                    agent_idx = int(agent_idx)
-                    ret = float(episode_returns[agent_idx])
-                    pass
-                    episode_count += 1
-                    episode_return_window.append(ret)
-                if completed_agent_indices.size:
-                    episode_returns[completed_agent_indices] = 0.0
-                    episode_active[completed_agent_indices] = False
-
-                # Terminal lobby rows reactivate together; no per-lobby
-                # Python metadata loop is needed for episode bookkeeping.
-                episode_active_by_lobby = episode_active.reshape(
-                    self.num_envs, self.PLAYERS_PER_LOBBY
-                )
-                episode_returns_by_lobby = episode_returns.reshape(
-                    self.num_envs, self.PLAYERS_PER_LOBBY
-                )
-                episode_active_by_lobby[lobby_done_flags] = True
-                episode_returns_by_lobby[lobby_done_flags] = 0.0
-
-            # Anti-loop counters are cumulative and only their update-level
-            # deltas are consumed below. Read the native aggregate once here,
-            # not once for every transition in the rollout.
-            anti_loop_totals = self.vec_env.get_anti_loop_metrics()
 
             # ========================================================
             # 🧮 BOOTSTRAP VALUE
@@ -1409,11 +944,7 @@ class Trainer:
             # Finalize delayed transfers before GAE. If no exclusive native
             # consequence arrived in this rollout, restore the exact original
             # coherence value to its source row and preserve the existing objective.
-            temporal_finalize = self.temporal_attribution_ledger.finalize_rollout(
-                rollout, update
-            )
-            pass
-            pass
+            self.temporal_attribution_ledger.finalize_rollout(rollout, update)
 
             rollout.compute_returns_and_advantages(
                 next_value,
@@ -1439,9 +970,7 @@ class Trainer:
                 self.config.entropy_coef_final,
                 self.config.entropy_decay_rate,
             )
-            pass
-            pass
-
+                        
             # ========================================================
             # 🧠 PPO UPDATE
             # ========================================================
@@ -1453,196 +982,17 @@ class Trainer:
                 batch_size=self.config.batch_size,
                 epochs=self.config.ppo_epochs,
             ) or {}
-            temporal_counts = self.temporal_attribution_ledger.mark_rollout_optimized(update)
-            for reason, count in temporal_counts.items():
-                pass
-            pass
-            pass
-            pass
-            pass
-            pass
-            pass
-            pass
-            pass
+            self.temporal_attribution_ledger.mark_rollout_optimized(update)
 
             # ========================================================
             # 📉 SCHEDULER
             # ========================================================
 
-            lr_used_for_update = float(self.optimizer.param_groups[0]["lr"])
-            pass
             if int(ppo_metrics.get("optimizer_steps", 0)) > 0:
                 self.scheduler.step()
-                pass
-            else:
-                pass
-
-            current_lrs = [float(group["lr"]) for group in self.optimizer.param_groups]
-            current_lr = current_lrs[0]
-
-            pass
-            pass
-            pass
-            if self.ppo.target_kl is not None:
-                pass
-  
-            # ========================================================
-            # 📊 GENERAL LOGS
-            # ========================================================
-            mean_reward = None
-            valid_mask = rollout.optimization_valid[:rollout.ptr]
-
-            if valid_mask.any():
-
-                valid_rewards = (
-                    rollout.rewards[:rollout.ptr][valid_mask]
-                )
-
-                valid_values = (
-                    rollout.values[:rollout.ptr][valid_mask]
-                )
-
-                valid_advantages = (
-                    rollout.advantages[:rollout.ptr][valid_mask]
-                )
-
-                mean_reward = valid_rewards.mean().item()
-
-                pass
-
-                pass
-
-                pass
-
-                # ========================================================
-                # 🔄 ANTI-LOOP — TENSORBOARD
-                # ========================================================
-
-                # Contadores cumulativos e deltas por update.
-                anti_loop_delta = {}
-                counter_reset_detected = False
-                for key, value in anti_loop_totals.items():
-                    previous_value = anti_loop_start_totals.get(key, 0)
-                    if value < previous_value:
-                        counter_reset_detected = True
-                        delta_value = value
-                    else:
-                        delta_value = value - previous_value
-                    anti_loop_delta[key] = delta_value
-                    pass
-                    pass
-
-                pass
-                delta_attempts = anti_loop_delta.get("execution_attempts", 0)
-                delta_blocks = anti_loop_delta.get("execution_blocks", 0)
-                pass
-
-                # 📉 Proporção cumulativa de tentativas bloqueadas
-                attempts = anti_loop_totals.get(
-                    "execution_attempts", 0
-                )
-
-                blocks = anti_loop_totals.get(
-                    "execution_blocks", 0
-                )
-
-                block_rate = (
-                    blocks / attempts
-                    if attempts > 0
-                    else 0.0
-                )
-
-                pass
-
-                # Bloqueios durante a criação da máscara são distintos dos
-                # bloqueios na execução de uma ação amostrada.
-                board_candidates = anti_loop_delta.get("mask_board_move_candidates", 0)
-                board_blocked = (
-                    anti_loop_delta.get("mask_board_move_blocked_anti_loop", 0)
-                    + anti_loop_delta.get("mask_board_move_blocked_seen_state", 0)
-                )
-                bench_candidates = anti_loop_delta.get("mask_bench_move_candidates", 0)
-                bench_blocked = (
-                    anti_loop_delta.get("mask_bench_move_blocked_anti_loop", 0)
-                    + anti_loop_delta.get("mask_bench_move_blocked_seen_state", 0)
-                )
-                pass
-                pass
-                pass
-                pass
-
-                # Auditoria das ações amostradas contra as máscaras.
-                checked = max(1, mask_audit_counts["actions_checked"])
-                for key in ("actions_checked", "type_invalid", "conditional_invalid", "selected_invalid"):
-                    pass
-                pass
-
-                # 🎭 Médias das máscaras neste update
-                if mask_samples > 0:
-                    pass
-
-                    pass
-
-                    pass
-
-            # ========================================================
-            # 👥 AGENTS
-            # ========================================================
-
-            pass
-
-            pass
-
-            pass
-
-            pass
-
-            # ========================================================
-            # 📈 EPISODE RETURN
-            # ========================================================
-
-            if episode_return_window:
-
-                pass
-
-            # ========================================================
-            # 🏆 PRINT
-            # ========================================================
-
-            if update % 5 == 0 and mean_reward is not None:
-
-                print(
-                    f"📊 UPDATE {update} | "
-                    f"Reward: "
-                    f"{mean_reward:.3f} | "
-                    f"Agents: {self.num_agents} | "
-                    f"Ent: "
-                    f"{self.ppo.ent_coef:.5f}"
-                )
-
-                # ----------------------------------------------------
-                # ACTION COUNTS
-                # ----------------------------------------------------
-
-                for idx, count in enumerate(
-                    action_type_counts
-                ):
-
-                    try:
-
-                        action_name = (
-                            ActionType(
-                                idx
-                            ).name
-                        )
-
-                    except ValueError:
-
-                        action_name = (
-                            f"UNKNOWN_{idx}"
-                        )
-
-                    pass
+                            else:
+                
+            current_lr = float(self.optimizer.param_groups[0]["lr"])
 
             # ========================================================
             # 💾 CHECKPOINT
@@ -1657,17 +1007,12 @@ class Trainer:
                     f"update={update}"
                 )
 
-            # Atualiza a barra uma vez por update, usando métricas já calculadas.
-            reward_label = f"{mean_reward:.3f}" if mean_reward is not None else "n/a"
-            kl_value = ppo_metrics.get("approx_kl_max")
-            kl_label = f"{float(kl_value):.4f}" if kl_value is not None else "n/a"
             progress.update(
                 progress_task,
                 completed=update - start + 1,
                 description=(
-                    f"Treino | reward {reward_label} | "
-                    f"LR {current_lr:.2e} | Ent {self.ppo.ent_coef:.4f} | "
-                    f"KL {kl_label}"
+                    f"Treino | update {update} | "
+                    f"LR {current_lr:.2e} | Ent {self.ppo.ent_coef:.4f}"
                 ),
             )
 
@@ -1683,7 +1028,6 @@ class Trainer:
 
         self.vec_env.close()
 
-        pass
 # ====================================================================
 # 🚀 MAIN
 # ====================================================================
