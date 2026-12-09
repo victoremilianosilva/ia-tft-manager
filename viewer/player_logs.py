@@ -46,6 +46,66 @@ def _jsonable(value: Any):
     return str(value)
 
 
+
+def _reward_audit_for_player(payload: Any, player_id: int) -> dict | None:
+    """Project the native lobby ledger to one seat without duplicating all eight records."""
+    if not isinstance(payload, dict):
+        return None
+    records = payload.get("player_rewards")
+    if not isinstance(records, list):
+        return _jsonable(payload)
+    selected = next(
+        (
+            record for record in records
+            if isinstance(record, dict)
+            and int(record.get("player_id", -1)) == int(player_id)
+        ),
+        None,
+    )
+    if selected is None:
+        return None
+    return {
+        key: _jsonable(value)
+        for key, value in payload.items()
+        if key != "player_rewards"
+    } | {"player_reward": _jsonable(selected)}
+
+
+def _reward_audit_components(player_record: dict | None) -> dict:
+    """Expose native reward families as numeric audit components when available."""
+    if not isinstance(player_record, dict):
+        return {}
+    values = player_record.get("components")
+    result = {}
+    if isinstance(values, dict):
+        for name in ("opportunity_cost",):
+            value = values.get(name)
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                result[name] = float(value)
+    for key, name in (
+        ("economic_contextual_reward", "economic_contextual"),
+        ("strategic_coherence_reward", "strategic_coherence"),
+        ("board_quality_shadow", "board_quality_shadow"),
+    ):
+        record = player_record.get(key)
+        if isinstance(record, dict):
+            value = record.get("total", record.get("reward"))
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                result[name] = float(value)
+    action_decision = player_record.get("action_decision")
+    if isinstance(action_decision, dict):
+        event = action_decision.get("event")
+        if isinstance(event, dict):
+            for field, name in (
+                ("item_assignment_reward", "item_assignment"),
+                ("action_efficiency_reward", "action_efficiency"),
+            ):
+                value = event.get(field)
+                if isinstance(value, (int, float)) and not isinstance(value, bool):
+                    result[name] = float(value)
+    return result
+
+
 def _player_by_id(players, player_id):
     for player in players or []:
         try:
@@ -1415,11 +1475,17 @@ class PlayerJsonLogWriter:
                 and after_direction_change_count is not None
                 and after_direction_change_count > before_direction_change_count
             )
-            reward_audit_payload = (
+            reward_audit_envelope = (
                 info.get("reward_audit")
                 or info.get("reward_audit_records")
                 or info.get("reward_ledger")
             )
+            reward_audit_payload = _reward_audit_for_player(reward_audit_envelope, player_id)
+            reward_player_record = (
+                reward_audit_payload.get("player_reward")
+                if isinstance(reward_audit_payload, dict) else None
+            )
+            native_reward_components = _reward_audit_components(reward_player_record)
             unit_intent_comparison = diagnostic.get("unit_intent_comparison")
             unit_intent_payload = (
                 diagnostic.get("unit_intentions")
@@ -1448,6 +1514,7 @@ class PlayerJsonLogWriter:
                     "action": action_rewards[player_id] if isinstance(action_rewards, list) and player_id < len(action_rewards) else None,
                     "combat": combat_rewards[player_id] if isinstance(combat_rewards, list) and player_id < len(combat_rewards) else None,
                     "placement": placement_rewards[player_id] if isinstance(placement_rewards, list) and player_id < len(placement_rewards) else None,
+                    **native_reward_components,
                     "returned_reward": reward,
                 },
                 "state_changed": before_state != after_state,
