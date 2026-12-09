@@ -7162,7 +7162,7 @@ StepResult TFTEngine::step(
     };
     const auto capture_native_strategic_profile = [&](std::size_t player_id, bool before_action) {
         NativeStrategicProfile profile{};
-        const bool measure_capture = strategic_profile_metrics_enabled();
+        const bool measure_capture = impl_->strategic_profile_metrics_enabled;
         const auto capture_started = measure_capture ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
         if (player_id >= kPlayersPerLobby || !impl_->catalog) return profile;
         std::vector<strategy::ChampionTraitEntry> trait_entries;
