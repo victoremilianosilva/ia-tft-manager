@@ -283,7 +283,11 @@ def test_native_call_proxy_requires_and_exports_real_batch_metrics():
             pass
 
         def get_strategic_profile_capture_metrics(self):
-            return self.metrics
+            # pybind materializes a fresh dict/list snapshot on each call.
+            return {
+                **self.metrics,
+                "lobbies": [dict(row) for row in self.metrics["lobbies"]],
+            }
 
         def step(self):
             self.metrics["calls"] += 2
