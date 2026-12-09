@@ -46,6 +46,66 @@ def _jsonable(value: Any):
     return str(value)
 
 
+
+def _reward_audit_for_player(payload: Any, player_id: int) -> dict | None:
+    """Project the native lobby ledger to one seat without duplicating all eight records."""
+    if not isinstance(payload, dict):
+        return None
+    records = payload.get("player_rewards")
+    if not isinstance(records, list):
+        return _jsonable(payload)
+    selected = next(
+        (
+            record for record in records
+            if isinstance(record, dict)
+            and int(record.get("player_id", -1)) == int(player_id)
+        ),
+        None,
+    )
+    if selected is None:
+        return None
+    return {
+        key: _jsonable(value)
+        for key, value in payload.items()
+        if key != "player_rewards"
+    } | {"player_reward": _jsonable(selected)}
+
+
+def _reward_audit_components(player_record: dict | None) -> dict:
+    """Expose native reward families as numeric audit components when available."""
+    if not isinstance(player_record, dict):
+        return {}
+    values = player_record.get("components")
+    result = {}
+    if isinstance(values, dict):
+        for name in ("opportunity_cost",):
+            value = values.get(name)
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                result[name] = float(value)
+    for key, name in (
+        ("economic_contextual_reward", "economic_contextual"),
+        ("strategic_coherence_reward", "strategic_coherence"),
+        ("board_quality_shadow", "board_quality_shadow"),
+    ):
+        record = player_record.get(key)
+        if isinstance(record, dict):
+            value = record.get("total", record.get("reward", record.get("shadow_reward")) )
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                result[name] = float(value)
+    action_decision = player_record.get("action_decision")
+    if isinstance(action_decision, dict):
+        event = action_decision.get("event")
+        if isinstance(event, dict):
+            for field, name in (
+                ("item_assignment_reward", "item_assignment"),
+                ("action_efficiency_reward", "action_efficiency"),
+            ):
+                value = event.get(field)
+                if isinstance(value, (int, float)) and not isinstance(value, bool):
+                    result[name] = float(value)
+    return result
+
+
 def _player_by_id(players, player_id):
     for player in players or []:
         try:
@@ -141,7 +201,7 @@ class PlayerJsonLogWriter:
     def __init__(
         self, session_dir: str | Path, *, match_id: str, checkpoint_sha256: str,
         seed: int, deterministic: bool, catalog_path: str | Path,
-        initial_snapshot: dict | None = None, flush_interval_steps: int = 10,
+        initial_snapshot: dict | None = None, flush_interval_steps: int = 50,
         max_tft_bytes: int | None = None, max_tft_records: int | None = None,
         max_json_bytes: int | None = None, max_json_records: int | None = None,
     ):
@@ -152,10 +212,10 @@ class PlayerJsonLogWriter:
         self.seed = int(seed)
         self.deterministic = bool(deterministic)
         self.flush_interval_steps = max(1, int(flush_interval_steps))
-        self.max_tft_bytes = max(1024, int(max_tft_bytes or os.environ.get("TFT_VIEWER_TFT_MAX_BYTES", 5 * 1024 * 1024)))
-        self.max_tft_records = max(1, int(max_tft_records or os.environ.get("TFT_VIEWER_TFT_MAX_RECORDS", 2000)))
-        self.max_json_bytes = max(1024, int(max_json_bytes or os.environ.get("TFT_VIEWER_JSON_MAX_BYTES", 5 * 1024 * 1024)))
-        self.max_json_records = max(1, int(max_json_records or os.environ.get("TFT_VIEWER_JSON_MAX_RECORDS", 2000)))
+        self.max_tft_bytes = max(1024, int(max_tft_bytes or os.environ.get("TFT_VIEWER_TFT_MAX_BYTES", (2**63 - 1))))
+        self.max_tft_records = max(1, int(max_tft_records or os.environ.get("TFT_VIEWER_TFT_MAX_RECORDS", (2**63 - 1))))
+        self.max_json_bytes = max(1024, int(max_json_bytes or os.environ.get("TFT_VIEWER_JSON_MAX_BYTES", (2**63 - 1))))
+        self.max_json_records = max(1, int(max_json_records or os.environ.get("TFT_VIEWER_JSON_MAX_RECORDS", (2**63 - 1))))
         self._sequence = [0] * 8
         self._pass_logged = [False] * 8
         self._dirty = set(range(8))
@@ -1415,6 +1475,22 @@ class PlayerJsonLogWriter:
                 and after_direction_change_count is not None
                 and after_direction_change_count > before_direction_change_count
             )
+            reward_audit_envelope = (
+                info.get("reward_audit")
+                or info.get("reward_audit_records")
+                or info.get("reward_ledger")
+            )
+            reward_audit_payload = _reward_audit_for_player(reward_audit_envelope, player_id)
+            reward_player_record = (
+                reward_audit_payload.get("player_reward")
+                if isinstance(reward_audit_payload, dict) else None
+            )
+            native_reward_components = _reward_audit_components(reward_player_record)
+            unit_intent_comparison = diagnostic.get("unit_intent_comparison")
+            unit_intent_payload = (
+                diagnostic.get("unit_intentions")
+                or diagnostic.get("unit_intent_diagnostics")
+            )
             primary_data = {
                 "action": action, "action_name": (
                     "ANVIL_CHOICE" if item_audit.get("decision", {}).get("is_anvil_choice")
@@ -1431,10 +1507,14 @@ class PlayerJsonLogWriter:
                 "action_reward": action_rewards[player_id] if isinstance(action_rewards, list) and player_id < len(action_rewards) else None,
                 "combat_reward": combat_rewards[player_id] if isinstance(combat_rewards, list) and player_id < len(combat_rewards) else None,
                 "placement_reward": placement_rewards[player_id] if isinstance(placement_rewards, list) and player_id < len(placement_rewards) else None,
+                "reward_audit": _jsonable(reward_audit_payload),
+                "unit_intent_diagnostics": _jsonable(unit_intent_payload),
+                "unit_intent_comparison": _jsonable(unit_intent_comparison),
                 "reward_components": {
                     "action": action_rewards[player_id] if isinstance(action_rewards, list) and player_id < len(action_rewards) else None,
                     "combat": combat_rewards[player_id] if isinstance(combat_rewards, list) and player_id < len(combat_rewards) else None,
                     "placement": placement_rewards[player_id] if isinstance(placement_rewards, list) and player_id < len(placement_rewards) else None,
+                    **native_reward_components,
                     "returned_reward": reward,
                 },
                 "state_changed": before_state != after_state,
@@ -1636,7 +1716,10 @@ class PlayerJsonLogWriter:
                           "winner_id": after.get("winner_id")},
                 )
 
-        if round_resolved or finished or step % self.flush_interval_steps == 0:
+        # Full-history JSON serialization is expensive. Batch persistence and always
+        # flush the final state; a round boundary alone no longer forces an O(history)
+        # rewrite of every dirty player document.
+        if finished or step % self.flush_interval_steps == 0:
             self.flush(force=True)
 
 

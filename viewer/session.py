@@ -16,6 +16,7 @@ import numpy as np
 import torch
 
 from policy import TFTPolicy, ACTION_DIMS
+from unit_intent_comparison import compare_ppo_action_intents
 from cpp_lobby_env import CppTFTLobbyWrapper
 from viewer.player_logs import PlayerJsonLogWriter, _jsonable
 from viewer.partitioned_artifacts import (
@@ -52,6 +53,36 @@ ACTION_NAMES = {
     4: "MOVE_BOARD", 5: "SELL", 6: "PASS",
     7: "EQUIP_FROM_INVENTORY", 8: "CRAFT_AND_EQUIP",
 }
+
+
+
+def _unit_intent_audit(actions: torch.Tensor, semantic_state: Mapping[str, Any]) -> tuple[dict, dict]:
+    """Serialize PPO action-grounded unit labels and evaluator comparison for Viewer logs."""
+    result = compare_ppo_action_intents(actions, semantic_state)
+    intent_names = ("keep", "seek", "upgrade", "replace", "hold", "sell_candidate", "unknown")
+    predicted = result["predicted_intents"].detach().cpu().tolist()
+    evaluator = result["evaluator_intents"].detach().cpu().tolist()
+    evaluator_labeled = int(result["evaluator_labeled_count"].item())
+    compared = int(result["compared_count"].item())
+    matched = int(result["match_count"].item())
+    diagnostics = {
+        "contract_id": "tft.ppo.action-grounded-unit-intent.v1",
+        "source": "ppo_sampled_action_and_native_semantic_state",
+        "intent_names": list(intent_names),
+        "predicted_by_entity_slot": predicted,
+        "evaluator_labels_by_entity_slot": evaluator,
+        "predicted_intent_counts": result["predicted_intent_counts"].detach().cpu().tolist(),
+    }
+    comparison = {
+        "contract_id": "tft.ppo.unit-intent-comparison.v1",
+        "evaluator_labeled_count": evaluator_labeled,
+        "compared_count": compared,
+        "match_count": matched,
+        "agreement": (matched / compared) if compared else None,
+        "confusion_matrix": result["confusion_matrix"].detach().cpu().tolist(),
+        "rows": result["comparison_rows"],
+    }
+    return diagnostics, comparison
 
 
 def _configure_viewer_shadow_diagnostics() -> None:
@@ -978,7 +1009,20 @@ class ViewerSession:
         self.recurrent_states[player_id].copy_(next_recurrent_state[0].detach().cpu())
         self.recurrent_identity_by_player[player_id] = identity
         action = [int(x) for x in actions[0].detach().cpu().tolist()]
+        # Match the Trainer's 10-step diagnostic cadence; do not add a device-to-host
+        # synchronization to every Viewer decision.
+        intent_audit_sampled = self.step_count % 10 == 0
+        if intent_audit_sampled:
+            unit_intent_diagnostics, unit_intent_comparison = _unit_intent_audit(
+                actions, semantic_state
+            )
+        else:
+            unit_intent_diagnostics = None
+            unit_intent_comparison = None
         diag = {
+            "unit_intent_audit_sampled": intent_audit_sampled,
+            "unit_intent_diagnostics": unit_intent_diagnostics,
+            "unit_intent_comparison": unit_intent_comparison,
             "action_name": ACTION_NAMES.get(action[0], f"UNKNOWN_{action[0]}"),
             "action": action,
             "log_probability": float(logprob[0].item()),

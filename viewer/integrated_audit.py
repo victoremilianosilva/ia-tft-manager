@@ -646,7 +646,14 @@ def build_integrated_audit_index(
     else:
         groups = _DiskBackedAuditGroups()
         sequence_db = sqlite3.connect("")
+    # This database is a disposable audit workspace, not a durable user store.
+    # Keep hot indexes in cache and avoid fsync-heavy journaling; source artifacts
+    # remain the recovery boundary and audit checkpoints are committed by phase.
     sequence_db.execute("PRAGMA temp_store=FILE")
+    sequence_db.execute("PRAGMA synchronous=OFF")
+    sequence_db.execute("PRAGMA journal_mode=OFF")
+    sequence_db.execute("PRAGMA cache_size=-65536")
+    sequence_db.execute("PRAGMA mmap_size=268435456")
     sequence_db.execute(
         "CREATE TABLE IF NOT EXISTS global_sequences (match_id TEXT NOT NULL, sequence INTEGER NOT NULL, "
         "PRIMARY KEY (match_id, sequence)) WITHOUT ROWID"
@@ -823,6 +830,9 @@ def build_integrated_audit_index(
                     "legal_action_audit": event.get("legal_action_audit"),
                     "policy_diagnostics": event.get("policy_diagnostics"),
                     "reward_components": event.get("reward_components"),
+                    "reward_audit": event.get("reward_audit"),
+                    "unit_intent_diagnostics": event.get("unit_intent_diagnostics"),
+                    "unit_intent_comparison": event.get("unit_intent_comparison"),
                 },
             }
             shadow = _shadow(event)
@@ -858,6 +868,52 @@ def build_integrated_audit_index(
                 producer_counts["strategic_planner"] += 1
             group["ppo_actions"].append(decision)
             producer_counts["ppo"] += 1
+            source_payload = event.get("source_payload")
+            if not isinstance(source_payload, dict):
+                source_payload = {}
+            reward_components = (
+                event.get("reward_components")
+                or source_payload.get("reward_components")
+                or {}
+            )
+            if isinstance(reward_components, dict):
+                for component_name, component_value in reward_components.items():
+                    if component_value is not None:
+                        producer_counts[f"reward_component:{component_name}"] += 1
+            reward_audit = event.get("reward_audit") or source_payload.get("reward_audit")
+            if isinstance(reward_audit, dict):
+                producer_counts["reward_audit_ledger"] += 1
+                player_reward = reward_audit.get("player_reward")
+                if isinstance(player_reward, dict):
+                    for family in (
+                        "economic_contextual_reward",
+                        "strategic_coherence_reward",
+                        "opportunity_cost_reward",
+                        "board_quality_shadow",
+                    ):
+                        if player_reward.get(family) is not None:
+                            producer_counts[f"reward_family:{family}"] += 1
+                    action_decision = player_reward.get("action_decision")
+                    action_event = action_decision.get("event") if isinstance(action_decision, dict) else {}
+                    if isinstance(action_event, dict):
+                        for field, family in (
+                            ("item_assignment_reward", "item_assignment"),
+                            ("action_efficiency_reward", "action_efficiency"),
+                        ):
+                            if action_event.get(field) is not None:
+                                producer_counts[f"reward_family:{family}"] += 1
+            intent_diagnostics = (
+                event.get("unit_intent_diagnostics")
+                or source_payload.get("unit_intent_diagnostics")
+            )
+            if intent_diagnostics is not None:
+                producer_counts["ppo_unit_intent_diagnostics"] += 1
+            intent_comparison = (
+                event.get("unit_intent_comparison")
+                or source_payload.get("unit_intent_comparison")
+            )
+            if intent_comparison is not None:
+                producer_counts["ppo_unit_intent_comparison"] += 1
             if _economic_controller_available(event):
                 economy = event.get("economic_diagnostics") or {}
                 group["economic_observations"].append({
@@ -1317,6 +1373,15 @@ def build_integrated_audit_index(
         "action_evaluator_baseline": producer_counts["action_evaluator_baseline"] > 0,
         "contextual_action_evaluator": producer_counts["contextual_action_evaluator"] > 0,
         "ppo": producer_counts["ppo"] > 0,
+        "reward_audit_ledger": producer_counts["reward_audit_ledger"] > 0,
+        "reward_economic_contextual": producer_counts["reward_family:economic_contextual_reward"] > 0,
+        "reward_strategic_coherence": producer_counts["reward_family:strategic_coherence_reward"] > 0,
+        "reward_opportunity_cost": producer_counts["reward_family:opportunity_cost_reward"] > 0,
+        "reward_board_quality_shadow": producer_counts["reward_family:board_quality_shadow"] > 0,
+        "reward_item_assignment": producer_counts["reward_family:item_assignment"] > 0,
+        "reward_action_efficiency": producer_counts["reward_family:action_efficiency"] > 0,
+        "ppo_unit_intent_diagnostics": producer_counts["ppo_unit_intent_diagnostics"] > 0,
+        "ppo_unit_intent_comparison": producer_counts["ppo_unit_intent_comparison"] > 0,
         "outcomes": producer_counts["outcomes"] > 0,
     }
     missing_producers = [name for name, present in source_presence.items() if not present]

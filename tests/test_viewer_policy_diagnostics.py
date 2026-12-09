@@ -204,3 +204,29 @@ def test_viewer_accepts_only_a_complete_native_checkpoint_lineage():
         _validate_viewer_checkpoint_payload(
             incomplete, state, catalog, policy.state_dict()
         )
+
+
+
+def test_viewer_persists_action_grounded_unit_intents_and_separate_comparison():
+    from viewer.session import _unit_intent_audit
+
+    semantic_state = semantic_policy_state(1)
+    action = torch.tensor([[6, 0, 0, 0, 0, 0]], dtype=torch.long)
+
+    diagnostics, comparison = _unit_intent_audit(action, semantic_state)
+
+    assert diagnostics["contract_id"] == "tft.ppo.action-grounded-unit-intent.v1"
+    assert diagnostics["source"] == "ppo_sampled_action_and_native_semantic_state"
+    assert len(diagnostics["predicted_by_entity_slot"]) == 1
+    assert len(diagnostics["predicted_by_entity_slot"][0]) == len(
+        diagnostics["evaluator_labels_by_entity_slot"][0]
+    )
+    assert len(diagnostics["predicted_by_entity_slot"][0]) > 0
+    assert comparison["contract_id"] == "tft.ppo.unit-intent-comparison.v1"
+    assert comparison["compared_count"] <= comparison["evaluator_labeled_count"]
+    if comparison["compared_count"]:
+        assert comparison["agreement"] == (
+            comparison["match_count"] / comparison["compared_count"]
+        )
+    else:
+        assert comparison["agreement"] is None

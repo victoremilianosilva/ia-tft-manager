@@ -1,7 +1,7 @@
 """Regression tests for per-player TFT logs and structured JSON sidecars."""
 import json
 
-from viewer.player_logs import PlayerJsonLogWriter
+from viewer.player_logs import PlayerJsonLogWriter, _reward_audit_for_player, _reward_audit_components
 from scripts.audit_viewer_match import audit_economic_actions
 
 
@@ -524,3 +524,44 @@ def test_force_flush_rewrites_only_dirty_player_logs(tmp_path):
             assert write_json.call_count == 1
     finally:
         writer.close()
+
+
+
+def test_native_reward_ledger_is_projected_to_the_matching_player_without_lobby_duplication():
+    ledger = {
+        "contract_id": "tft.ppo.reward-audit.v5",
+        "contract_version": 5,
+        "engine_instance_id": "engine-a",
+        "episode_id": 3,
+        "player_rewards": [
+            {
+                "player_id": player_id,
+                "components": {"action": 0.1, "combat": 0.2, "placement": 0.0,
+                               "opportunity_cost": 0.003, "total": 0.303},
+                "economic_contextual_reward": {"total": 0.01},
+                "strategic_coherence_reward": {"total": 0.002},
+                "opportunity_cost_reward": {"total": 0.003},
+                "board_quality_shadow": {"reward": -0.001},
+                "action_decision": {"event": {
+                    "item_assignment_reward": 0.004,
+                    "action_efficiency_reward": -0.002,
+                }},
+            }
+            for player_id in range(8)
+        ],
+    }
+
+    projected = _reward_audit_for_player(ledger, 3)
+
+    assert projected["contract_id"] == ledger["contract_id"]
+    assert projected["player_reward"]["player_id"] == 3
+    assert "player_rewards" not in projected
+    components = _reward_audit_components(projected["player_reward"])
+    assert components == {
+        "opportunity_cost": 0.003,
+        "economic_contextual": 0.01,
+        "strategic_coherence": 0.002,
+        "board_quality_shadow": -0.001,
+        "item_assignment": 0.004,
+        "action_efficiency": -0.002,
+    }
