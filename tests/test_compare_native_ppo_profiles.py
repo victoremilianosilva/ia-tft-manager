@@ -260,12 +260,16 @@ def test_native_strategic_profile_metrics_are_collected_by_proxy():
 
     class FakeEngine:
         def __init__(self):
+            self.profiling_enabled = False
             self.metrics = {
                 "calls": 0, "total_nanoseconds": 0,
                 "before_calls": 0, "before_nanoseconds": 0,
                 "after_calls": 0, "after_nanoseconds": 0,
                 "candidate_evaluations": 0, "trait_recalculations": 0,
             }
+
+        def set_strategic_profile_metrics_enabled(self, enabled):
+            self.profiling_enabled = bool(enabled)
 
         def reset_strategic_profile_capture_metrics(self):
             self.metrics = {key: 0 for key in self.metrics}
@@ -286,6 +290,7 @@ def test_native_strategic_profile_metrics_are_collected_by_proxy():
 
     profiler = Profiler()
     proxy = NativeCallProxy(FakeEngine(), profiler)
+    assert proxy._target.profiling_enabled is True
     assert proxy.step() == "step-result"
     timings = profiler.report()
     assert timings["native.strategic_profile.capture"]["calls"] == 2
