@@ -7160,7 +7160,7 @@ StepResult TFTEngine::step(
         double hp{100.0};
         std::uint32_t stage{1};
     };
-    const auto capture_native_strategic_profile = [&](std::size_t player_id, bool before_action) {
+    const auto capture_native_strategic_profile = [&](std::size_t player_id, bool before_action, bool evaluate_candidates) {
         NativeStrategicProfile profile{};
         const bool measure_capture = impl_->strategic_profile_metrics_enabled;
         const auto capture_started = measure_capture ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
@@ -7210,45 +7210,48 @@ StepResult TFTEngine::step(
         }
         std::sort(profile.active_traits.begin(), profile.active_traits.end());
         // Count affordable shop/bench alternatives that would actually complete a trait milestone.
+        // A candidate is a single additional unique champion. Apply its trait
+        // contribution as a delta over the already-computed board counts instead
+        // of rebuilding and recounting the complete board for every bench/shop slot.
         const auto completes_trait = [&](std::int32_t champion_id, const std::vector<std::string>& candidate_traits) {
             if (board_champions.count(champion_id) != 0) return false;
-            auto candidate_entries = trait_entries;
-            candidate_entries.emplace_back(champion_id, candidate_traits);
-            const auto candidate_counts = strategy::count_unique_champion_traits(candidate_entries);
-            if (measure_capture) ++impl_->strategic_profile_capture_metrics.trait_recalculations;
-            for (const auto& candidate : candidate_counts) {
-                const auto milestones = impl_->trait_milestones.find(candidate.first);
+            std::unordered_map<std::string, int> candidate_additions;
+            for (const auto& trait : candidate_traits) {
+                const auto milestones = impl_->trait_milestones.find(trait);
                 if (milestones == impl_->trait_milestones.end()) continue;
-                const auto before = trait_counts.find(candidate.first);
+                const auto before = trait_counts.find(trait);
                 const int previous_count = before == trait_counts.end() ? 0 : before->second;
+                const int candidate_count = previous_count + ++candidate_additions[trait];
                 if (std::any_of(milestones->second.begin(), milestones->second.end(),
-                    [&](int milestone) { return previous_count < milestone && candidate.second >= milestone; }))
+                    [&](int milestone) { return previous_count < milestone && candidate_count >= milestone; }))
                     return true;
             }
             return false;
         };
-        for (std::size_t slot = 0; slot < kBenchSlots; ++slot) {
-            if (!player.bench[slot]) continue;
-            const auto& unit = *player.bench[slot];
-            const auto* definition = impl_->catalog->find_by_id(unit.champion_internal_id);
-            if (!definition) { profile.valid = false; continue; }
-            auto traits = definition->traits;
-            for (const auto& item : unit.items)
-                if (!item.grants_trait.empty() && std::find(traits.begin(), traits.end(), item.grants_trait) == traits.end())
-                    traits.push_back(item.grants_trait);
-            if (measure_capture) ++impl_->strategic_profile_capture_metrics.candidate_evaluations;
-            if (completes_trait(unit.champion_internal_id, traits)) ++profile.actionable_trait_alternatives;
-        }
-        if (player.shop) {
-            for (std::int32_t slot = 0; slot < static_cast<std::int32_t>(kShopSlots); ++slot) {
-                const auto* offer = player.shop->get_unit(slot);
-                if (!offer) continue;
-                const auto* definition = impl_->catalog->find_by_id(offer->champion_internal_id);
+        if (evaluate_candidates) {
+            for (std::size_t slot = 0; slot < kBenchSlots; ++slot) {
+                if (!player.bench[slot]) continue;
+                const auto& unit = *player.bench[slot];
+                const auto* definition = impl_->catalog->find_by_id(unit.champion_internal_id);
                 if (!definition) { profile.valid = false; continue; }
-                if (profile.gold >= definition->cost) {
-                    if (measure_capture) ++impl_->strategic_profile_capture_metrics.candidate_evaluations;
-                    if (completes_trait(offer->champion_internal_id, definition->traits))
-                        ++profile.actionable_trait_alternatives;
+                auto traits = definition->traits;
+                for (const auto& item : unit.items)
+                    if (!item.grants_trait.empty() && std::find(traits.begin(), traits.end(), item.grants_trait) == traits.end())
+                        traits.push_back(item.grants_trait);
+                if (measure_capture) ++impl_->strategic_profile_capture_metrics.candidate_evaluations;
+                if (completes_trait(unit.champion_internal_id, traits)) ++profile.actionable_trait_alternatives;
+            }
+            if (player.shop) {
+                for (std::int32_t slot = 0; slot < static_cast<std::int32_t>(kShopSlots); ++slot) {
+                    const auto* offer = player.shop->get_unit(slot);
+                    if (!offer) continue;
+                    const auto* definition = impl_->catalog->find_by_id(offer->champion_internal_id);
+                    if (!definition) { profile.valid = false; continue; }
+                    if (profile.gold >= definition->cost) {
+                        if (measure_capture) ++impl_->strategic_profile_capture_metrics.candidate_evaluations;
+                        if (completes_trait(offer->champion_internal_id, definition->traits))
+                            ++profile.actionable_trait_alternatives;
+                    }
                 }
             }
         }
@@ -7402,9 +7405,17 @@ StepResult TFTEngine::step(
             }
             default: outcome.action_family = "unknown"; break;
         }
-        const auto strategic_profile_before = capture_native_strategic_profile(i, true);
+        const auto action_type = effective_actions[i].values[0];
+        const bool strategic_profile_inputs_unchanged = action_type == 4 || action_type == 6;
+        const auto strategic_profile_before = capture_native_strategic_profile(i, true, true);
         auto transition = player_env.step(*impl_, i, effective_actions[i]);
-        const auto strategic_profile_after = capture_native_strategic_profile(i, false);
+        // Position-only actions and PASS do not change any field represented by
+        // NativeStrategicProfile: board identity is slot-independent, while
+        // traits, bench/shop alternatives, economy and item evidence are intact.
+        // Reuse the immutable pre-action snapshot rather than walking the state again.
+        const auto strategic_profile_after = strategic_profile_inputs_unchanged
+            ? strategic_profile_before
+            : capture_native_strategic_profile(i, false, true);
         if (player_env.strategic_coherence_episode_id != impl_->episode_id) {
             player_env.strategic_coherence_pending_traits.clear();
             player_env.strategic_coherence_pending_failures = 0;
