@@ -240,12 +240,15 @@ class Trainer:
         # ============================================================
         # 📊 TENSORBOARD
         # ============================================================
+
+        # TensorBoard is disabled; no training log directory is created.
         Path(self.config.checkpoint_path).expanduser().resolve().parent.mkdir(
             parents=True, exist_ok=True
         )
         Path(self.config.run_manifest_path).expanduser().resolve().parent.mkdir(
             parents=True, exist_ok=True
         )
+        # No TensorBoard writer in the training process.
         # ============================================================
         # 🏭 ENV FACTORY / ENGINE BACKEND
         # ============================================================
@@ -375,7 +378,8 @@ class Trainer:
                 discard_pending_sources=True,
             )
             if discarded_temporal_sources:
-                            validate_semantic_state_checkpoint_contract(
+                pass
+            validate_semantic_state_checkpoint_contract(
                 checkpoint["semantic_state_contract"], self.champion_id_map
             )
             native_ppo_input_contract = checkpoint["native_ppo_input_contract"]
@@ -444,6 +448,7 @@ class Trainer:
         self.ppo = PPOTrainer(
             self.policy,
             self.optimizer,
+
             clip_coef=self.config.clip_coef,
             ent_coef=self.config.entropy_coef_initial,
             vf_coef=self.config.vf_coef,
@@ -505,7 +510,9 @@ class Trainer:
             self.training_run_manifest = existing_manifest
         else:
             write_training_run_manifest(manifest_path, self.training_run_manifest)
-                        if checkpoint is not None:
+        pass
+        pass
+        if checkpoint is not None:
             # Restore after setup so initialization does not shift PPO RNG streams.
             restore_training_rng_state(checkpoint["rng_state"])
 
@@ -738,7 +745,8 @@ class Trainer:
             raise ValueError("rollout_steps deve corresponder à configuração registrada no manifesto.")
         if rollout_steps <= 0:
             raise ValueError("rollout_steps deve ser > 0.")
-                total_updates = int(total_updates)
+        pass
+        total_updates = int(total_updates)
         if total_updates <= 0:
             raise ValueError("total_updates deve ser > 0.")
         start = self.start_update
@@ -976,7 +984,8 @@ class Trainer:
                     valid_board_move_mean,
                     valid_bench_move_mean,
                 )).detach().cpu().tolist()
-                                mask_valid_type_sum += mask_metric_values[1]
+                pass
+                mask_valid_type_sum += mask_metric_values[1]
                 mask_valid_board_move_sum += mask_metric_values[2]
                 mask_valid_bench_move_sum += mask_metric_values[3]
 
@@ -1042,9 +1051,13 @@ class Trainer:
                     )).detach().cpu().tolist()
                     intent_step = update * rollout_steps + step
                     evaluator_labeled_units, compared_units, matched_units = intent_counts
-                                                            if evaluator_labeled_units > 0:
-                                            if intent_comparison["comparison_rows"]:
-                                            ppo_intent_counts = (
+                    pass
+                    pass
+                    if evaluator_labeled_units > 0:
+                        pass
+                    if intent_comparison["comparison_rows"]:
+                        pass
+                    ppo_intent_counts = (
                         intent_comparison["predicted_intent_counts"].detach().cpu().tolist()
                     )
                     intent_names = (
@@ -1052,14 +1065,17 @@ class Trainer:
                         "sell_candidate", "unknown",
                     )
                     for intent_name, count in zip(intent_names, ppo_intent_counts):
-                                            if compared_units > 0:
-                                                confusion_rows = (
+                        pass
+                    if compared_units > 0:
+                        pass
+                        confusion_rows = (
                             intent_comparison["confusion_matrix"].detach().cpu().tolist()
                         )
                         for evaluator_index, row in enumerate(confusion_rows):
                             for ppo_index, count in enumerate(row):
                                 if count:
-                                    
+                                    pass
+
                 # Sample entropy diagnostics every ten rollout steps to avoid
                 # CPU synchronization/logging overhead on every action batch.
                 if head_entropy_diagnostics:
@@ -1077,7 +1093,9 @@ class Trainer:
                             for value in (nats_sum, normalized_sum)
                         ]).detach().cpu().tolist()
                         for index, (head, _, _, sample_count) in enumerate(entropy_rows):
-                                                        
+                            pass
+                            pass
+
                 # ====================================================
                 # 📊 ACTION LOGGING
                 # ====================================================
@@ -1207,9 +1225,16 @@ class Trainer:
                         placement_samples += 1
                         placement_sum += placement
                         completed_wins += int(placement == 1)
-                                                                                                
-                                                            if final_round is not None:
-                                            match_steps[lobby_idx] = 0
+                        pass
+                        pass
+                        pass
+                        pass
+
+                    pass
+                    pass
+                    if final_round is not None:
+                        pass
+                    match_steps[lobby_idx] = 0
 
                 # ====================================================
                 # 👀 NEXT OBS
@@ -1302,9 +1327,12 @@ class Trainer:
                 )
                 efficiency_step = update * rollout_steps + step
                 for metric_name, metric_value in efficiency_counts.items():
-                                    for temporal_result in temporal_results:
-                                        if temporal_result.credit_applied:
-                        
+                    pass
+                for temporal_result in temporal_results:
+                    pass
+                    if temporal_result.credit_applied:
+                        pass
+
                 # ====================================================
                 # 🔄 UPDATE STATE
                 # ====================================================
@@ -1332,7 +1360,8 @@ class Trainer:
                 for agent_idx in completed_agent_indices:
                     agent_idx = int(agent_idx)
                     ret = float(episode_returns[agent_idx])
-                                        episode_count += 1
+                    pass
+                    episode_count += 1
                     episode_return_window.append(ret)
                 if completed_agent_indices.size:
                     episode_returns[completed_agent_indices] = 0.0
@@ -1383,7 +1412,9 @@ class Trainer:
             temporal_finalize = self.temporal_attribution_ledger.finalize_rollout(
                 rollout, update
             )
-                        
+            pass
+            pass
+
             rollout.compute_returns_and_advantages(
                 next_value,
                 dones,
@@ -1408,7 +1439,9 @@ class Trainer:
                 self.config.entropy_coef_final,
                 self.config.entropy_decay_rate,
             )
-                        
+            pass
+            pass
+
             # ========================================================
             # 🧠 PPO UPDATE
             # ========================================================
@@ -1422,21 +1455,37 @@ class Trainer:
             ) or {}
             temporal_counts = self.temporal_attribution_ledger.mark_rollout_optimized(update)
             for reason, count in temporal_counts.items():
-                                                                                                                
+                pass
+            pass
+            pass
+            pass
+            pass
+            pass
+            pass
+            pass
+            pass
+
             # ========================================================
             # 📉 SCHEDULER
             # ========================================================
 
             lr_used_for_update = float(self.optimizer.param_groups[0]["lr"])
-                        if int(ppo_metrics.get("optimizer_steps", 0)) > 0:
+            pass
+            if int(ppo_metrics.get("optimizer_steps", 0)) > 0:
                 self.scheduler.step()
-                            else:
-                
+                pass
+            else:
+                pass
+
             current_lrs = [float(group["lr"]) for group in self.optimizer.param_groups]
             current_lr = current_lrs[0]
 
-                                                if self.ppo.target_kl is not None:
-                  
+            pass
+            pass
+            pass
+            if self.ppo.target_kl is not None:
+                pass
+  
             # ========================================================
             # 📊 GENERAL LOGS
             # ========================================================
@@ -1459,9 +1508,12 @@ class Trainer:
 
                 mean_reward = valid_rewards.mean().item()
 
-                
-                
-                
+                pass
+
+                pass
+
+                pass
+
                 # ========================================================
                 # 🔄 ANTI-LOOP — TENSORBOARD
                 # ========================================================
@@ -1477,10 +1529,14 @@ class Trainer:
                     else:
                         delta_value = value - previous_value
                     anti_loop_delta[key] = delta_value
-                                        
-                                delta_attempts = anti_loop_delta.get("execution_attempts", 0)
+                    pass
+                    pass
+
+                pass
+                delta_attempts = anti_loop_delta.get("execution_attempts", 0)
                 delta_blocks = anti_loop_delta.get("execution_blocks", 0)
-                
+                pass
+
                 # 📉 Proporção cumulativa de tentativas bloqueadas
                 attempts = anti_loop_totals.get(
                     "execution_attempts", 0
@@ -1496,7 +1552,8 @@ class Trainer:
                     else 0.0
                 )
 
-                
+                pass
+
                 # Bloqueios durante a criação da máscara são distintos dos
                 # bloqueios na execução de uma ação amostrada.
                 board_candidates = anti_loop_delta.get("mask_board_move_candidates", 0)
@@ -1509,31 +1566,45 @@ class Trainer:
                     anti_loop_delta.get("mask_bench_move_blocked_anti_loop", 0)
                     + anti_loop_delta.get("mask_bench_move_blocked_seen_state", 0)
                 )
-                                                                
+                pass
+                pass
+                pass
+                pass
+
                 # Auditoria das ações amostradas contra as máscaras.
                 checked = max(1, mask_audit_counts["actions_checked"])
                 for key in ("actions_checked", "type_invalid", "conditional_invalid", "selected_invalid"):
-                                    
+                    pass
+                pass
+
                 # 🎭 Médias das máscaras neste update
                 if mask_samples > 0:
-                    
-                    
-                    
+                    pass
+
+                    pass
+
+                    pass
+
             # ========================================================
             # 👥 AGENTS
             # ========================================================
 
-            
-            
-            
-            
+            pass
+
+            pass
+
+            pass
+
+            pass
+
             # ========================================================
             # 📈 EPISODE RETURN
             # ========================================================
 
             if episode_return_window:
 
-                
+                pass
+
             # ========================================================
             # 🏆 PRINT
             # ========================================================
@@ -1571,7 +1642,8 @@ class Trainer:
                             f"UNKNOWN_{idx}"
                         )
 
-                    
+                    pass
+
             # ========================================================
             # 💾 CHECKPOINT
             # ========================================================
@@ -1610,6 +1682,8 @@ class Trainer:
         # ============================================================
 
         self.vec_env.close()
+
+        pass
 # ====================================================================
 # 🚀 MAIN
 # ====================================================================
