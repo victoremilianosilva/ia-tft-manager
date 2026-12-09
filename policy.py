@@ -1309,6 +1309,27 @@ class TFTPolicy(nn.Module):
                 raise TypeError("Sequence replay requires the native semantic-state mapping")
 
             flat_obs = obs.reshape(time_steps * agents, obs.shape[-1])
+            if (
+                not isinstance(actions, torch.Tensor)
+                or tuple(actions.shape) != (time_steps, agents, 6)
+                or actions.dtype != torch.long
+                or actions.device != obs.device
+            ):
+                raise ValueError(
+                    "Sequence replay actions must be a [time, agents, 6] int64 tensor "
+                    "on the observation device."
+                )
+            flat_actions = actions.reshape(time_steps * agents, 6)
+            flat_masks = {
+                name: value.reshape(time_steps * agents, *value.shape[2:])
+                for name, value in masks.items()
+            }
+            # Validate structural contracts and action-type bounds once for the
+            # complete replay batch. Per-step replay receives only slices of
+            # these already validated tensors; selected-action/mask checks remain
+            # in place inside each autoregressive head.
+            self._validate_mask_bundle(flat_obs, flat_masks)
+            self._validate_canonical_action_parameters(flat_actions)
             flat_semantic = {
                 "contract_id": semantic_state["contract_id"],
                 "numeric": semantic_state["numeric"].reshape(
@@ -1378,6 +1399,7 @@ class TFTPolicy(nn.Module):
                     item_features=tuple(
                         value[time_index] for value in item_sequence
                     ),
+                    inputs_validated=True,
                 )
                 logprobs.append(lp)
                 entropies.append(ent)
@@ -1396,19 +1418,20 @@ class TFTPolicy(nn.Module):
         self, obs, actions, masks, semantic_state=None, validate_semantic_finite=True,
         compute_entropy=True, recurrent_state=None, episode_start=None,
         return_recurrent_state=False, semantic_entities=None, encoded_features=None,
-        candidate_features=None, item_features=None,
+        candidate_features=None, item_features=None, inputs_validated=False,
     ):
-        masks = self._validate_mask_bundle(obs, masks)
-        if not isinstance(actions, torch.Tensor) or tuple(actions.shape) != (obs.shape[0], 6):
-            raise ValueError(
-                f"Ações devem ter shape {(obs.shape[0], 6)}; "
-                f"recebido {getattr(actions, 'shape', None)}."
-            )
-        if actions.dtype != torch.long:
-            raise TypeError("Ações PPO devem usar dtype torch.int64; coerção silenciosa é proibida.")
-        if actions.device != obs.device:
-            raise ValueError("Ações e observação devem estar no mesmo device.")
-        self._validate_canonical_action_parameters(actions)
+        if not inputs_validated:
+            masks = self._validate_mask_bundle(obs, masks)
+            if not isinstance(actions, torch.Tensor) or tuple(actions.shape) != (obs.shape[0], 6):
+                raise ValueError(
+                    f"Ações devem ter shape {(obs.shape[0], 6)}; "
+                    f"recebido {getattr(actions, 'shape', None)}."
+                )
+            if actions.dtype != torch.long:
+                raise TypeError("Ações PPO devem usar dtype torch.int64; coerção silenciosa é proibida.")
+            if actions.device != obs.device:
+                raise ValueError("Ações e observação devem estar no mesmo device.")
+            self._validate_canonical_action_parameters(actions)
 
         # Validate once at the PPO replay boundary and share the exact entity
         # projection across encoder, candidate heads and item-state features.
