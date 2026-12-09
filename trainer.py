@@ -260,6 +260,8 @@ class Trainer:
             ),
             self.config.lobby_workers,
         )
+        # Training does not accumulate diagnostic anti-loop counters.
+        self._lobby_batch_manager.set_anti_loop_metrics_enabled(False)
         print(f"🧵 Workers nativos de lobby: {self._lobby_batch_manager.worker_count}")
         env_fns = [
             (
