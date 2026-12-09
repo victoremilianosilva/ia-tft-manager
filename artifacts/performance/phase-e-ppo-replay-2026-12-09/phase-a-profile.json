@@ -1,0 +1,4772 @@
+{
+  "schema_version": 2,
+  "benchmark": "tft.native-ppo-cutover.full-training-profile",
+  "created_at_utc": "2026-12-09T17:19:14.313151+00:00",
+  "revision": "3a545a19a5b99be47eb274de237617b0c57374c0",
+  "system": {
+    "platform": "Windows-10-10.0.26200-SP0",
+    "python": "3.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024, 10:12:12) [MSC v.1938 64 bit (AMD64)]",
+    "processor": "AMD64 Family 23 Model 24 Stepping 1, AuthenticAMD",
+    "logical_cpu_count": 8,
+    "runner_os": null,
+    "runner_arch": null,
+    "runner_image_os": null,
+    "runner_image_version": null,
+    "torch": "2.15.0+cpu",
+    "numpy": "2.4.6"
+  },
+  "configuration": {
+    "seed": 20261209,
+    "seeds": [
+      20261209,
+      20261210,
+      20261211
+    ],
+    "repeats": 3,
+    "updates": 2,
+    "lobby_counts": [
+      1,
+      2,
+      4
+    ],
+    "players_per_lobby": 8,
+    "rollout_steps": 16,
+    "batch_size": 256,
+    "ppo_epochs": 4,
+    "device": "cpu",
+    "ppo_enabled": true,
+    "semantic_batch_enabled": true,
+    "profiling_feature_flag": "NativeCallProxy enables aggregated and per-lobby strategic profile metrics for benchmark runs only",
+    "lobby_execution": "recorded-per-run"
+  },
+  "build": {
+    "build_type": "Release",
+    "cmake": "cmake version 4.4.4",
+    "cxx_compiler": null
+  },
+  "runs": [
+    {
+      "repeat": 0,
+      "seed": 20261209,
+      "lobbies": 1,
+      "players": 8,
+      "worker_count": 1,
+      "effective_config": {
+        "learning_rate": 0.0003,
+        "min_learning_rate": 5e-05,
+        "lr_schedule_updates": 1000,
+        "adam_eps": 1e-05,
+        "adam_beta1": 0.9,
+        "adam_beta2": 0.999,
+        "weight_decay": 0.0,
+        "clip_coef": 0.2,
+        "entropy_coef_initial": 0.02,
+        "entropy_coef_final": 0.005,
+        "entropy_decay_rate": 2.0,
+        "entropy_schedule_updates": 1000,
+        "vf_coef": 0.5,
+        "max_grad_norm": 0.5,
+        "target_kl": 0.02,
+        "batch_size": 256,
+        "ppo_epochs": 4,
+        "rollout_steps": 16,
+        "gamma": 0.99,
+        "gae_lambda": 0.95,
+        "num_lobbies": 1,
+        "total_updates": 2,
+        "seed": 20261209
+      },
+      "lobby_execution": "native-sequential",
+      "initial_policy_state_sha256": "ec9eed556ae295d4f15d42e474d4da7f04e88a0e5817ef223bb1d24395b0aa23",
+      "final_policy_state_sha256": "8422e21f8c01b44dc01d909faff1269ea99a05aa260577d3c44fb9385a39afc8",
+      "functional_rows": 32,
+      "functional_trace": {
+        "actions": {
+          "sha256": "af18033fe3d5d61d565ca3d886f60a24ebc1b18b9ffa188698cfca3ed932b4f1",
+          "items": 1
+        },
+        "advantages": {
+          "sha256": "0f1c9f2017e84bec41a7c6b06922122a6735fd05f4cd124f0d7100a680c3215b",
+          "items": 1
+        },
+        "dones": {
+          "sha256": "4b80d069225d14231ee2862a722fb06ea9555bbc73aa5b5ad23e460d247e2e39",
+          "items": 1
+        },
+        "logprobs": {
+          "sha256": "a965a20cf78495c065f1cb70f430244ad04b192bea98534e3501a222a7a7dc0f",
+          "items": 1
+        },
+        "masks": {
+          "sha256": "33523cea1a48f0d7d47dcd12c708f8cfd333819ca2354c6515402c93bfb468e9",
+          "items": 24
+        },
+        "native.decision_hashes": {
+          "sha256": "2c8b3a607c5706164e6b90ad2ab7dd8b925b60660d8eb84592f68714cfdadace",
+          "items": 256
+        },
+        "native.next_hashes": {
+          "sha256": "cfaef20cdb3ceaf3ecf8b675236cc15d466280195b7ac1b7fd12c8ef7adfd841",
+          "items": 256
+        },
+        "native.semantic.contract_hash": {
+          "sha256": "e907d52b9704d51e3ae444d20495d2f1531cf288bfb9467e4237fd16ea09e48b",
+          "items": 64
+        },
+        "obs": {
+          "sha256": "c53823402d304188ba6d4655f994ca9f447b002c8362c9d8385e50917fdf083c",
+          "items": 1
+        },
+        "optimization_valid": {
+          "sha256": "b35874553a9d0cfcf0f3376c50b2734a10ad3afb06d31eafa3529b31af866962",
+          "items": 1
+        },
+        "returns": {
+          "sha256": "86fc668c4b6cc0ca910f947c17a8547b89c0413c13219cf4befd41f81e01c67b",
+          "items": 1
+        },
+        "rewards": {
+          "sha256": "aec3610ec29ac854bf9f50c28898f30aadabf47c0e3463166fce0d338cde519e",
+          "items": 1
+        },
+        "semantic.champion_ids": {
+          "sha256": "5f533fbdabfdea75df3d0ada81cd3594c429ef61a54ff6640783796639c40137",
+          "items": 1
+        },
+        "semantic.numeric": {
+          "sha256": "722889a8c92b1f56ad8e008cd5f580ea0b41f97096cbf9c7a65177c61e936868",
+          "items": 1
+        },
+        "semantic.trait_ids": {
+          "sha256": "4c0808e665ce2a5c6f11494eb74d8b8613d9a398ea83b76ed40fc4dec94d693d",
+          "items": 1
+        },
+        "trajectory_valid": {
+          "sha256": "81b8a11a035c3976bf0654d531c74a750b40aaf2eb613eeddb1b0dc6bb27017d",
+          "items": 1
+        },
+        "values": {
+          "sha256": "838d87b0b4c54d6aee676e436efb13f9ace8372db4b00dc5a0f64752d41bb116",
+          "items": 1
+        }
+      },
+      "decisions": 256,
+      "initialization_ms": 12614.634,
+      "training_wall_ms": 8600.7,
+      "mean_step_ms": 268.772,
+      "player_decisions_per_second": 29.765,
+      "process_cpu_ms": 33828.125,
+      "rss_before_bytes": null,
+      "rss_after_bytes": null,
+      "rss_delta_bytes": null,
+      "native_heap_used_before_bytes": null,
+      "native_heap_used_after_bytes": null,
+      "native_heap_used_delta_bytes": null,
+      "python_tracemalloc_current_delta_bytes": 5408631,
+      "python_tracemalloc_peak_bytes": 160775436,
+      "python_live_traced_blocks": 1191789,
+      "rollout_tensor_bytes_copied": 9440768,
+      "native_transport_buffer_count": 357,
+      "native_transport_buffer_bytes": 9722752,
+      "native_strategic_profile_metrics": {
+        "available": true,
+        "enabled": true,
+        "totals": {
+          "calls": 302,
+          "total_nanoseconds": 1480000,
+          "before_calls": 256,
+          "before_nanoseconds": 1283700,
+          "after_calls": 46,
+          "after_nanoseconds": 196300,
+          "candidate_evaluations": 337,
+          "trait_recalculations": 302
+        },
+        "per_lobby": [
+          {
+            "lobby_index": 0,
+            "calls": 302,
+            "total_nanoseconds": 1480000,
+            "before_calls": 256,
+            "before_nanoseconds": 1283700,
+            "after_calls": 46,
+            "after_nanoseconds": 196300,
+            "candidate_evaluations": 337,
+            "trait_recalculations": 302
+          }
+        ]
+      },
+      "run_dir": "C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\artifacts\\performance\\phase-e-ppo-replay-2026-12-09\\repeat-0-seed-20261209\\lobbies-1",
+      "timings": {
+        "actions.prepare_native_batch": {
+          "calls": 32,
+          "total_ms": 5.044,
+          "mean_ms": 0.158,
+          "median_ms": 0.141,
+          "p95_ms": 0.256,
+          "p99_ms": 0.337,
+          "min_ms": 0.11,
+          "max_ms": 0.337
+        },
+        "audit.action_efficiency": {
+          "calls": 32,
+          "total_ms": 55.823,
+          "mean_ms": 1.744,
+          "median_ms": 1.674,
+          "p95_ms": 2.536,
+          "p99_ms": 2.977,
+          "min_ms": 1.181,
+          "max_ms": 2.977
+        },
+        "audit.temporal_attribution": {
+          "calls": 32,
+          "total_ms": 198.701,
+          "mean_ms": 6.209,
+          "median_ms": 5.805,
+          "p95_ms": 7.941,
+          "p99_ms": 11.685,
+          "min_ms": 4.55,
+          "max_ms": 11.685
+        },
+        "binding.anti_loop_metrics": {
+          "calls": 2,
+          "total_ms": 0.19,
+          "mean_ms": 0.095,
+          "median_ms": 0.095,
+          "p95_ms": 0.13,
+          "p99_ms": 0.13,
+          "min_ms": 0.06,
+          "max_ms": 0.13
+        },
+        "binding.close": {
+          "calls": 2,
+          "total_ms": 0.558,
+          "mean_ms": 0.279,
+          "median_ms": 0.279,
+          "p95_ms": 0.543,
+          "p99_ms": 0.543,
+          "min_ms": 0.015,
+          "max_ms": 0.543
+        },
+        "binding.reset": {
+          "calls": 1,
+          "total_ms": 3.571,
+          "mean_ms": 3.571,
+          "median_ms": 3.571,
+          "p95_ms": 3.571,
+          "p99_ms": 3.571,
+          "min_ms": 3.571,
+          "max_ms": 3.571
+        },
+        "binding.step_array_autoreset": {
+          "calls": 32,
+          "total_ms": 382.746,
+          "mean_ms": 11.961,
+          "median_ms": 10.83,
+          "p95_ms": 15.969,
+          "p99_ms": 29.559,
+          "min_ms": 7.742,
+          "max_ms": 29.559
+        },
+        "native.anti_loop_metrics": {
+          "calls": 2,
+          "total_ms": 0.321,
+          "mean_ms": 0.161,
+          "median_ms": 0.161,
+          "p95_ms": 0.214,
+          "p99_ms": 0.214,
+          "min_ms": 0.107,
+          "max_ms": 0.214
+        },
+        "native.ppo_input.adapt": {
+          "calls": 33,
+          "total_ms": 639.241,
+          "mean_ms": 19.371,
+          "median_ms": 18.511,
+          "p95_ms": 27.409,
+          "p99_ms": 30.064,
+          "min_ms": 14.649,
+          "max_ms": 30.064
+        },
+        "native.ppo_input.batch": {
+          "calls": 33,
+          "total_ms": 278.873,
+          "mean_ms": 8.451,
+          "median_ms": 8.777,
+          "p95_ms": 9.95,
+          "p99_ms": 10.837,
+          "min_ms": 6.706,
+          "max_ms": 10.837
+        },
+        "native.strategic_profile.after": {
+          "calls": 46,
+          "total_ms": 0.196,
+          "mean_ms": 0.004,
+          "median_ms": 0.004,
+          "p95_ms": 0.008,
+          "p99_ms": 0.009,
+          "min_ms": 0.002,
+          "max_ms": 0.009
+        },
+        "native.strategic_profile.before": {
+          "calls": 256,
+          "total_ms": 1.284,
+          "mean_ms": 0.005,
+          "median_ms": 0.005,
+          "p95_ms": 0.008,
+          "p99_ms": 0.009,
+          "min_ms": 0.003,
+          "max_ms": 0.009
+        },
+        "native.strategic_profile.capture": {
+          "calls": 302,
+          "total_ms": 1.48,
+          "mean_ms": 0.005,
+          "median_ms": 0.005,
+          "p95_ms": 0.007,
+          "p99_ms": 0.008,
+          "min_ms": 0.003,
+          "max_ms": 0.008
+        },
+        "optimizer.step": {
+          "calls": 8,
+          "total_ms": 451.992,
+          "mean_ms": 56.499,
+          "median_ms": 53.934,
+          "p95_ms": 74.301,
+          "p99_ms": 74.301,
+          "min_ms": 50.144,
+          "max_ms": 74.301
+        },
+        "policy.candidate_features": {
+          "calls": 40,
+          "total_ms": 23.576,
+          "mean_ms": 0.589,
+          "median_ms": 0.33,
+          "p95_ms": 0.999,
+          "p99_ms": 8.168,
+          "min_ms": 0.249,
+          "max_ms": 8.168
+        },
+        "policy.critic_value": {
+          "calls": 162,
+          "total_ms": 122.216,
+          "mean_ms": 0.754,
+          "median_ms": 0.64,
+          "p95_ms": 0.996,
+          "p99_ms": 1.707,
+          "min_ms": 0.501,
+          "max_ms": 11.515
+        },
+        "policy.encode": {
+          "calls": 42,
+          "total_ms": 686.16,
+          "mean_ms": 16.337,
+          "median_ms": 11.477,
+          "p95_ms": 28.964,
+          "p99_ms": 99.877,
+          "min_ms": 9.403,
+          "max_ms": 99.877
+        },
+        "policy.evaluate_actions": {
+          "calls": 8,
+          "total_ms": 1786.068,
+          "mean_ms": 223.258,
+          "median_ms": 223.374,
+          "p95_ms": 246.597,
+          "p99_ms": 246.597,
+          "min_ms": 201.016,
+          "max_ms": 246.597
+        },
+        "policy.get_action_with_diagnostics": {
+          "calls": 4,
+          "total_ms": 263.744,
+          "mean_ms": 65.936,
+          "median_ms": 28.449,
+          "p95_ms": 179.45,
+          "p99_ms": 179.45,
+          "min_ms": 27.396,
+          "max_ms": 179.45
+        },
+        "policy.get_value": {
+          "calls": 2,
+          "total_ms": 37.195,
+          "mean_ms": 18.597,
+          "median_ms": 18.597,
+          "p95_ms": 19.702,
+          "p99_ms": 19.702,
+          "min_ms": 17.492,
+          "max_ms": 19.702
+        },
+        "policy.gru_cell": {
+          "calls": 162,
+          "total_ms": 296.515,
+          "mean_ms": 1.83,
+          "median_ms": 1.66,
+          "p95_ms": 2.248,
+          "p99_ms": 2.945,
+          "min_ms": 1.352,
+          "max_ms": 13.172
+        },
+        "policy.item_state_features": {
+          "calls": 40,
+          "total_ms": 12.624,
+          "mean_ms": 0.316,
+          "median_ms": 0.307,
+          "p95_ms": 0.4,
+          "p99_ms": 0.5,
+          "min_ms": 0.241,
+          "max_ms": 0.5
+        },
+        "ppo.compute_loss": {
+          "calls": 8,
+          "total_ms": 1799.574,
+          "mean_ms": 224.947,
+          "median_ms": 224.657,
+          "p95_ms": 247.916,
+          "p99_ms": 247.916,
+          "min_ms": 202.296,
+          "max_ms": 247.916
+        },
+        "ppo.update_total": {
+          "calls": 2,
+          "total_ms": 3794.869,
+          "mean_ms": 1897.435,
+          "median_ms": 1897.435,
+          "p95_ms": 1958.628,
+          "p99_ms": 1958.628,
+          "min_ms": 1836.241,
+          "max_ms": 1958.628
+        },
+        "python.deepcopy": {
+          "calls": 252,
+          "total_ms": 0.882,
+          "mean_ms": 0.003,
+          "median_ms": 0.003,
+          "p95_ms": 0.005,
+          "p99_ms": 0.012,
+          "min_ms": 0.002,
+          "max_ms": 0.016
+        },
+        "rollout.add": {
+          "calls": 32,
+          "total_ms": 100.057,
+          "mean_ms": 3.127,
+          "median_ms": 2.815,
+          "p95_ms": 4.443,
+          "p99_ms": 5.384,
+          "min_ms": 2.553,
+          "max_ms": 5.384
+        },
+        "rollout.gae": {
+          "calls": 2,
+          "total_ms": 17.825,
+          "mean_ms": 8.912,
+          "median_ms": 8.912,
+          "p95_ms": 11.072,
+          "p99_ms": 11.072,
+          "min_ms": 6.753,
+          "max_ms": 11.072
+        },
+        "rollout.recurrent_batches": {
+          "calls": 8,
+          "total_ms": 0.138,
+          "mean_ms": 0.017,
+          "median_ms": 0.014,
+          "p95_ms": 0.035,
+          "p99_ms": 0.035,
+          "min_ms": 0.01,
+          "max_ms": 0.035
+        },
+        "vector.initialize": {
+          "calls": 1,
+          "total_ms": 0.197,
+          "mean_ms": 0.197,
+          "median_ms": 0.197,
+          "p95_ms": 0.197,
+          "p99_ms": 0.197,
+          "min_ms": 0.197,
+          "max_ms": 0.197
+        },
+        "vector.reset_total": {
+          "calls": 1,
+          "total_ms": 3.704,
+          "mean_ms": 3.704,
+          "median_ms": 3.704,
+          "p95_ms": 3.704,
+          "p99_ms": 3.704,
+          "min_ms": 3.704,
+          "max_ms": 3.704
+        },
+        "vector.step_total": {
+          "calls": 32,
+          "total_ms": 410.448,
+          "mean_ms": 12.826,
+          "median_ms": 11.721,
+          "p95_ms": 17.03,
+          "p99_ms": 30.816,
+          "min_ms": 8.469,
+          "max_ms": 30.816
+        },
+        "wrapper.initialize": {
+          "calls": 1,
+          "total_ms": 0.118,
+          "mean_ms": 0.118,
+          "median_ms": 0.118,
+          "p95_ms": 0.118,
+          "p99_ms": 0.118,
+          "min_ms": 0.118,
+          "max_ms": 0.118
+        }
+      },
+      "counters": {
+        "native.strategic_profile.after_calls": 46,
+        "native.strategic_profile.after_nanoseconds": 196300,
+        "native.strategic_profile.before_calls": 256,
+        "native.strategic_profile.before_nanoseconds": 1283700,
+        "native.strategic_profile.calls": 302,
+        "native.strategic_profile.candidate_evaluations": 337,
+        "native.strategic_profile.lobby_0.after_calls": 46,
+        "native.strategic_profile.lobby_0.after_nanoseconds": 196300,
+        "native.strategic_profile.lobby_0.before_calls": 256,
+        "native.strategic_profile.lobby_0.before_nanoseconds": 1283700,
+        "native.strategic_profile.lobby_0.calls": 302,
+        "native.strategic_profile.lobby_0.candidate_evaluations": 337,
+        "native.strategic_profile.lobby_0.total_nanoseconds": 1480000,
+        "native.strategic_profile.lobby_0.trait_recalculations": 302,
+        "native.strategic_profile.total_nanoseconds": 1480000,
+        "native.strategic_profile.trait_recalculations": 302,
+        "native.transport_buffer_bytes": 9722752,
+        "native.transport_buffer_count": 357,
+        "rollout.tensor_bytes_copied": 9440768
+      }
+    },
+    {
+      "repeat": 0,
+      "seed": 20261209,
+      "lobbies": 2,
+      "players": 16,
+      "worker_count": 2,
+      "effective_config": {
+        "learning_rate": 0.0003,
+        "min_learning_rate": 5e-05,
+        "lr_schedule_updates": 1000,
+        "adam_eps": 1e-05,
+        "adam_beta1": 0.9,
+        "adam_beta2": 0.999,
+        "weight_decay": 0.0,
+        "clip_coef": 0.2,
+        "entropy_coef_initial": 0.02,
+        "entropy_coef_final": 0.005,
+        "entropy_decay_rate": 2.0,
+        "entropy_schedule_updates": 1000,
+        "vf_coef": 0.5,
+        "max_grad_norm": 0.5,
+        "target_kl": 0.02,
+        "batch_size": 256,
+        "ppo_epochs": 4,
+        "rollout_steps": 16,
+        "gamma": 0.99,
+        "gae_lambda": 0.95,
+        "num_lobbies": 2,
+        "total_updates": 2,
+        "seed": 20261209
+      },
+      "lobby_execution": "native-worker-pool",
+      "initial_policy_state_sha256": "ec9eed556ae295d4f15d42e474d4da7f04e88a0e5817ef223bb1d24395b0aa23",
+      "final_policy_state_sha256": "aa9725822d36d8d8ec5c0b679b6e64a64ea9d53d6577d415d1d5290e215a87bb",
+      "functional_rows": 32,
+      "functional_trace": {
+        "actions": {
+          "sha256": "9d0eb2b7d91f03ca66afc32bf1d09d3637b3ea8ccf2f557084519ddabd4d8529",
+          "items": 1
+        },
+        "advantages": {
+          "sha256": "b74ee9402221b64974d2ee49abe58f24eea4a854cefd0cdba4828af01ff85174",
+          "items": 1
+        },
+        "dones": {
+          "sha256": "622be1e27038193eeb49adb64fe46681ca6a04ec9975ffd6b4347ece59b36eef",
+          "items": 1
+        },
+        "logprobs": {
+          "sha256": "612774f788642304b49c24408a58ea6d684c6755aa4cc4f5ec61cb9c5b8b7a3b",
+          "items": 1
+        },
+        "masks": {
+          "sha256": "e2038690f854372105114d17514cda7c2c72a0101724a2b3ac07cd866e29be21",
+          "items": 24
+        },
+        "native.decision_hashes": {
+          "sha256": "bbebb95919defeaa5ae871f9f29121e1d9ce0775904b70ed3826412eb8083f4e",
+          "items": 512
+        },
+        "native.next_hashes": {
+          "sha256": "2f177063358bef9cae60ef5ae23febcdd0a0becdd1114e7d6998a47c68ccc852",
+          "items": 512
+        },
+        "native.semantic.contract_hash": {
+          "sha256": "e907d52b9704d51e3ae444d20495d2f1531cf288bfb9467e4237fd16ea09e48b",
+          "items": 64
+        },
+        "obs": {
+          "sha256": "368dbacdb1db245031fca1dbedff72c72b8764e75e4bb16fbbbb47c88c01e12c",
+          "items": 1
+        },
+        "optimization_valid": {
+          "sha256": "bfa1033d08383110e29002b713e6c9583f3cb50d6ff397d21a58e35d7d0d3cdb",
+          "items": 1
+        },
+        "returns": {
+          "sha256": "4f0ff979ac8e7e213dfca01eb8cf1795dabf1975f70d45070de4b7174ecf26f2",
+          "items": 1
+        },
+        "rewards": {
+          "sha256": "d42da5041dc068e8d7ce834375598fce93f2b73a4b1923e518a3fd1c5a9557ea",
+          "items": 1
+        },
+        "semantic.champion_ids": {
+          "sha256": "6d54dbb28d27a636d5afcf6ff4900cab5a7dfad33bdc12be84ddbdeedaf4d848",
+          "items": 1
+        },
+        "semantic.numeric": {
+          "sha256": "7ec56df844f72255a1c03a32f571bd47291b55e103e5e8dc883294c64592c99e",
+          "items": 1
+        },
+        "semantic.trait_ids": {
+          "sha256": "f27c0ab80d62f0f611ae2703063f2c4f8e54968b9df8a3e5d9273007925f4a4e",
+          "items": 1
+        },
+        "trajectory_valid": {
+          "sha256": "99d4b08acf69e3af26268944f3c95b217a2aab12309d23ed0f8c44c5972987ef",
+          "items": 1
+        },
+        "values": {
+          "sha256": "21d3e97f4f81ad1557fea3f1997f8491445122da71e183487e3a7ef06ecfaf13",
+          "items": 1
+        }
+      },
+      "decisions": 512,
+      "initialization_ms": 681.697,
+      "training_wall_ms": 10072.692,
+      "mean_step_ms": 314.772,
+      "player_decisions_per_second": 50.831,
+      "process_cpu_ms": 40281.25,
+      "rss_before_bytes": null,
+      "rss_after_bytes": null,
+      "rss_delta_bytes": null,
+      "native_heap_used_before_bytes": null,
+      "native_heap_used_after_bytes": null,
+      "native_heap_used_delta_bytes": null,
+      "python_tracemalloc_current_delta_bytes": 9774868,
+      "python_tracemalloc_peak_bytes": 177478308,
+      "python_live_traced_blocks": 1319107,
+      "rollout_tensor_bytes_copied": 18881536,
+      "native_transport_buffer_count": 357,
+      "native_transport_buffer_bytes": 19445504,
+      "native_strategic_profile_metrics": {
+        "available": true,
+        "enabled": true,
+        "totals": {
+          "calls": 607,
+          "total_nanoseconds": 3690400,
+          "before_calls": 512,
+          "before_nanoseconds": 3236300,
+          "after_calls": 95,
+          "after_nanoseconds": 454100,
+          "candidate_evaluations": 768,
+          "trait_recalculations": 607
+        },
+        "per_lobby": [
+          {
+            "lobby_index": 0,
+            "calls": 302,
+            "total_nanoseconds": 1957100,
+            "before_calls": 256,
+            "before_nanoseconds": 1726100,
+            "after_calls": 46,
+            "after_nanoseconds": 231000,
+            "candidate_evaluations": 378,
+            "trait_recalculations": 302
+          },
+          {
+            "lobby_index": 1,
+            "calls": 305,
+            "total_nanoseconds": 1733300,
+            "before_calls": 256,
+            "before_nanoseconds": 1510200,
+            "after_calls": 49,
+            "after_nanoseconds": 223100,
+            "candidate_evaluations": 390,
+            "trait_recalculations": 305
+          }
+        ]
+      },
+      "run_dir": "C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\artifacts\\performance\\phase-e-ppo-replay-2026-12-09\\repeat-0-seed-20261209\\lobbies-2",
+      "timings": {
+        "actions.prepare_native_batch": {
+          "calls": 32,
+          "total_ms": 5.894,
+          "mean_ms": 0.184,
+          "median_ms": 0.146,
+          "p95_ms": 0.285,
+          "p99_ms": 0.926,
+          "min_ms": 0.12,
+          "max_ms": 0.926
+        },
+        "audit.action_efficiency": {
+          "calls": 32,
+          "total_ms": 111.869,
+          "mean_ms": 3.496,
+          "median_ms": 3.39,
+          "p95_ms": 4.467,
+          "p99_ms": 4.856,
+          "min_ms": 2.653,
+          "max_ms": 4.856
+        },
+        "audit.temporal_attribution": {
+          "calls": 32,
+          "total_ms": 428.031,
+          "mean_ms": 13.376,
+          "median_ms": 13.123,
+          "p95_ms": 16.506,
+          "p99_ms": 25.339,
+          "min_ms": 9.512,
+          "max_ms": 25.339
+        },
+        "binding.anti_loop_metrics": {
+          "calls": 2,
+          "total_ms": 0.145,
+          "mean_ms": 0.072,
+          "median_ms": 0.072,
+          "p95_ms": 0.08,
+          "p99_ms": 0.08,
+          "min_ms": 0.065,
+          "max_ms": 0.08
+        },
+        "binding.close": {
+          "calls": 2,
+          "total_ms": 1.375,
+          "mean_ms": 0.687,
+          "median_ms": 0.687,
+          "p95_ms": 1.36,
+          "p99_ms": 1.36,
+          "min_ms": 0.015,
+          "max_ms": 1.36
+        },
+        "binding.reset": {
+          "calls": 1,
+          "total_ms": 4.011,
+          "mean_ms": 4.011,
+          "median_ms": 4.011,
+          "p95_ms": 4.011,
+          "p99_ms": 4.011,
+          "min_ms": 4.011,
+          "max_ms": 4.011
+        },
+        "binding.step_array_autoreset": {
+          "calls": 32,
+          "total_ms": 492.043,
+          "mean_ms": 15.376,
+          "median_ms": 14.845,
+          "p95_ms": 20.535,
+          "p99_ms": 24.98,
+          "min_ms": 10.298,
+          "max_ms": 24.98
+        },
+        "native.anti_loop_metrics": {
+          "calls": 2,
+          "total_ms": 0.271,
+          "mean_ms": 0.135,
+          "median_ms": 0.135,
+          "p95_ms": 0.151,
+          "p99_ms": 0.151,
+          "min_ms": 0.12,
+          "max_ms": 0.151
+        },
+        "native.ppo_input.adapt": {
+          "calls": 33,
+          "total_ms": 652.109,
+          "mean_ms": 19.761,
+          "median_ms": 17.701,
+          "p95_ms": 26.511,
+          "p99_ms": 28.691,
+          "min_ms": 15.985,
+          "max_ms": 28.691
+        },
+        "native.ppo_input.batch": {
+          "calls": 33,
+          "total_ms": 581.57,
+          "mean_ms": 17.623,
+          "median_ms": 17.45,
+          "p95_ms": 20.312,
+          "p99_ms": 25.346,
+          "min_ms": 13.722,
+          "max_ms": 25.346
+        },
+        "native.strategic_profile.after": {
+          "calls": 95,
+          "total_ms": 0.454,
+          "mean_ms": 0.005,
+          "median_ms": 0.005,
+          "p95_ms": 0.007,
+          "p99_ms": 0.007,
+          "min_ms": 0.002,
+          "max_ms": 0.007
+        },
+        "native.strategic_profile.before": {
+          "calls": 512,
+          "total_ms": 3.236,
+          "mean_ms": 0.006,
+          "median_ms": 0.006,
+          "p95_ms": 0.011,
+          "p99_ms": 0.013,
+          "min_ms": 0.003,
+          "max_ms": 0.013
+        },
+        "native.strategic_profile.capture": {
+          "calls": 607,
+          "total_ms": 3.69,
+          "mean_ms": 0.006,
+          "median_ms": 0.006,
+          "p95_ms": 0.009,
+          "p99_ms": 0.011,
+          "min_ms": 0.004,
+          "max_ms": 0.011
+        },
+        "optimizer.step": {
+          "calls": 8,
+          "total_ms": 427.9,
+          "mean_ms": 53.487,
+          "median_ms": 51.058,
+          "p95_ms": 64.333,
+          "p99_ms": 64.333,
+          "min_ms": 48.927,
+          "max_ms": 64.333
+        },
+        "policy.candidate_features": {
+          "calls": 40,
+          "total_ms": 14.975,
+          "mean_ms": 0.374,
+          "median_ms": 0.334,
+          "p95_ms": 0.584,
+          "p99_ms": 0.606,
+          "min_ms": 0.223,
+          "max_ms": 0.606
+        },
+        "policy.critic_value": {
+          "calls": 162,
+          "total_ms": 126.908,
+          "mean_ms": 0.783,
+          "median_ms": 0.702,
+          "p95_ms": 1.016,
+          "p99_ms": 1.145,
+          "min_ms": 0.557,
+          "max_ms": 9.421
+        },
+        "policy.encode": {
+          "calls": 42,
+          "total_ms": 757.009,
+          "mean_ms": 18.024,
+          "median_ms": 12.049,
+          "p95_ms": 44.874,
+          "p99_ms": 52.829,
+          "min_ms": 8.631,
+          "max_ms": 52.829
+        },
+        "policy.evaluate_actions": {
+          "calls": 8,
+          "total_ms": 2260.851,
+          "mean_ms": 282.606,
+          "median_ms": 283.881,
+          "p95_ms": 306.603,
+          "p99_ms": 306.603,
+          "min_ms": 253.872,
+          "max_ms": 306.603
+        },
+        "policy.get_action_with_diagnostics": {
+          "calls": 4,
+          "total_ms": 115.114,
+          "mean_ms": 28.779,
+          "median_ms": 29.768,
+          "p95_ms": 31.601,
+          "p99_ms": 31.601,
+          "min_ms": 23.977,
+          "max_ms": 31.601
+        },
+        "policy.get_value": {
+          "calls": 2,
+          "total_ms": 38.932,
+          "mean_ms": 19.466,
+          "median_ms": 19.466,
+          "p95_ms": 19.476,
+          "p99_ms": 19.476,
+          "min_ms": 19.456,
+          "max_ms": 19.476
+        },
+        "policy.gru_cell": {
+          "calls": 162,
+          "total_ms": 381.49,
+          "mean_ms": 2.355,
+          "median_ms": 2.342,
+          "p95_ms": 3.04,
+          "p99_ms": 3.768,
+          "min_ms": 1.765,
+          "max_ms": 4.98
+        },
+        "policy.item_state_features": {
+          "calls": 40,
+          "total_ms": 12.706,
+          "mean_ms": 0.318,
+          "median_ms": 0.309,
+          "p95_ms": 0.374,
+          "p99_ms": 0.478,
+          "min_ms": 0.238,
+          "max_ms": 0.478
+        },
+        "ppo.compute_loss": {
+          "calls": 8,
+          "total_ms": 2272.542,
+          "mean_ms": 284.068,
+          "median_ms": 285.354,
+          "p95_ms": 308.315,
+          "p99_ms": 308.315,
+          "min_ms": 255.335,
+          "max_ms": 308.315
+        },
+        "ppo.update_total": {
+          "calls": 2,
+          "total_ms": 4673.369,
+          "mean_ms": 2336.684,
+          "median_ms": 2336.684,
+          "p95_ms": 2344.774,
+          "p99_ms": 2344.774,
+          "min_ms": 2328.595,
+          "max_ms": 2344.774
+        },
+        "python.deepcopy": {
+          "calls": 252,
+          "total_ms": 0.959,
+          "mean_ms": 0.004,
+          "median_ms": 0.003,
+          "p95_ms": 0.008,
+          "p99_ms": 0.012,
+          "min_ms": 0.002,
+          "max_ms": 0.055
+        },
+        "rollout.add": {
+          "calls": 32,
+          "total_ms": 108.851,
+          "mean_ms": 3.402,
+          "median_ms": 2.978,
+          "p95_ms": 4.385,
+          "p99_ms": 12.87,
+          "min_ms": 2.463,
+          "max_ms": 12.87
+        },
+        "rollout.gae": {
+          "calls": 2,
+          "total_ms": 12.941,
+          "mean_ms": 6.471,
+          "median_ms": 6.471,
+          "p95_ms": 6.645,
+          "p99_ms": 6.645,
+          "min_ms": 6.297,
+          "max_ms": 6.645
+        },
+        "rollout.recurrent_batches": {
+          "calls": 8,
+          "total_ms": 0.115,
+          "mean_ms": 0.014,
+          "median_ms": 0.014,
+          "p95_ms": 0.018,
+          "p99_ms": 0.018,
+          "min_ms": 0.013,
+          "max_ms": 0.018
+        },
+        "vector.initialize": {
+          "calls": 1,
+          "total_ms": 0.275,
+          "mean_ms": 0.275,
+          "median_ms": 0.275,
+          "p95_ms": 0.275,
+          "p99_ms": 0.275,
+          "min_ms": 0.275,
+          "max_ms": 0.275
+        },
+        "vector.reset_total": {
+          "calls": 1,
+          "total_ms": 4.241,
+          "mean_ms": 4.241,
+          "median_ms": 4.241,
+          "p95_ms": 4.241,
+          "p99_ms": 4.241,
+          "min_ms": 4.241,
+          "max_ms": 4.241
+        },
+        "vector.step_total": {
+          "calls": 32,
+          "total_ms": 540.036,
+          "mean_ms": 16.876,
+          "median_ms": 16.483,
+          "p95_ms": 21.684,
+          "p99_ms": 26.101,
+          "min_ms": 11.399,
+          "max_ms": 26.101
+        },
+        "wrapper.initialize": {
+          "calls": 2,
+          "total_ms": 0.187,
+          "mean_ms": 0.093,
+          "median_ms": 0.093,
+          "p95_ms": 0.126,
+          "p99_ms": 0.126,
+          "min_ms": 0.061,
+          "max_ms": 0.126
+        }
+      },
+      "counters": {
+        "native.strategic_profile.after_calls": 95,
+        "native.strategic_profile.after_nanoseconds": 454100,
+        "native.strategic_profile.before_calls": 512,
+        "native.strategic_profile.before_nanoseconds": 3236300,
+        "native.strategic_profile.calls": 607,
+        "native.strategic_profile.candidate_evaluations": 768,
+        "native.strategic_profile.lobby_0.after_calls": 46,
+        "native.strategic_profile.lobby_0.after_nanoseconds": 231000,
+        "native.strategic_profile.lobby_0.before_calls": 256,
+        "native.strategic_profile.lobby_0.before_nanoseconds": 1726100,
+        "native.strategic_profile.lobby_0.calls": 302,
+        "native.strategic_profile.lobby_0.candidate_evaluations": 378,
+        "native.strategic_profile.lobby_0.total_nanoseconds": 1957100,
+        "native.strategic_profile.lobby_0.trait_recalculations": 302,
+        "native.strategic_profile.lobby_1.after_calls": 49,
+        "native.strategic_profile.lobby_1.after_nanoseconds": 223100,
+        "native.strategic_profile.lobby_1.before_calls": 256,
+        "native.strategic_profile.lobby_1.before_nanoseconds": 1510200,
+        "native.strategic_profile.lobby_1.calls": 305,
+        "native.strategic_profile.lobby_1.candidate_evaluations": 390,
+        "native.strategic_profile.lobby_1.total_nanoseconds": 1733300,
+        "native.strategic_profile.lobby_1.trait_recalculations": 305,
+        "native.strategic_profile.total_nanoseconds": 3690400,
+        "native.strategic_profile.trait_recalculations": 607,
+        "native.transport_buffer_bytes": 19445504,
+        "native.transport_buffer_count": 357,
+        "rollout.tensor_bytes_copied": 18881536
+      }
+    },
+    {
+      "repeat": 0,
+      "seed": 20261209,
+      "lobbies": 4,
+      "players": 32,
+      "worker_count": 4,
+      "effective_config": {
+        "learning_rate": 0.0003,
+        "min_learning_rate": 5e-05,
+        "lr_schedule_updates": 1000,
+        "adam_eps": 1e-05,
+        "adam_beta1": 0.9,
+        "adam_beta2": 0.999,
+        "weight_decay": 0.0,
+        "clip_coef": 0.2,
+        "entropy_coef_initial": 0.02,
+        "entropy_coef_final": 0.005,
+        "entropy_decay_rate": 2.0,
+        "entropy_schedule_updates": 1000,
+        "vf_coef": 0.5,
+        "max_grad_norm": 0.5,
+        "target_kl": 0.02,
+        "batch_size": 256,
+        "ppo_epochs": 4,
+        "rollout_steps": 16,
+        "gamma": 0.99,
+        "gae_lambda": 0.95,
+        "num_lobbies": 4,
+        "total_updates": 2,
+        "seed": 20261209
+      },
+      "lobby_execution": "native-worker-pool",
+      "initial_policy_state_sha256": "ec9eed556ae295d4f15d42e474d4da7f04e88a0e5817ef223bb1d24395b0aa23",
+      "final_policy_state_sha256": "5a65da0570ca7a890159cba375e81d492e2f071e4e421fc3df708507a6142fe9",
+      "functional_rows": 32,
+      "functional_trace": {
+        "actions": {
+          "sha256": "c4bbe1c69a318a31f7f795b905b1fe2f7a730db4aaff966dbd4c52ebef529c29",
+          "items": 1
+        },
+        "advantages": {
+          "sha256": "0ceb34be2b5255b421392cfc44da131a29e8da85e514067e474adf321fda8e02",
+          "items": 1
+        },
+        "dones": {
+          "sha256": "edd817dc0a11c6327b1da5e79db8ecc0db7a3ee219cec0426f1635b488b0618a",
+          "items": 1
+        },
+        "logprobs": {
+          "sha256": "fc3406124880833a97cc0dbecd68226876b045e615f2be76bde94e266213e7c9",
+          "items": 1
+        },
+        "masks": {
+          "sha256": "3e224b11cdbc6a2924d40d5950d9d487fe97f2199de5f2e5aacf41ca1257f5ce",
+          "items": 24
+        },
+        "native.decision_hashes": {
+          "sha256": "61bab8e6d75cc6441884ca3ab06f844f9baeb0d3185babeffd1457057c5a4b18",
+          "items": 1024
+        },
+        "native.next_hashes": {
+          "sha256": "a453b8994f8b8227098f9c9b1ccdd5d15ca016ef2bdff02263e8aa830f001ca9",
+          "items": 1024
+        },
+        "native.semantic.contract_hash": {
+          "sha256": "e907d52b9704d51e3ae444d20495d2f1531cf288bfb9467e4237fd16ea09e48b",
+          "items": 64
+        },
+        "obs": {
+          "sha256": "5272a357abb5fe762e5d1c17293d27b8bd36b0333ba4d3cd272e24b2623b218e",
+          "items": 1
+        },
+        "optimization_valid": {
+          "sha256": "f1b7bd34c068f4f7036a5da8c76398d3ce7b056abe470467c3f345078f716b64",
+          "items": 1
+        },
+        "returns": {
+          "sha256": "bc50aa714aaf64eeb2a273e25673ed53eed2c12054a1634d5989045ce5d8bc27",
+          "items": 1
+        },
+        "rewards": {
+          "sha256": "aab8106a45ca88e05b2dd8e673d9c30823b166f302635a68a8e919e31604b611",
+          "items": 1
+        },
+        "semantic.champion_ids": {
+          "sha256": "a073869688becc542d577846829f7af4fa5c5ff35929b181e8318ff6e87cb599",
+          "items": 1
+        },
+        "semantic.numeric": {
+          "sha256": "59843594afce4b2d7a5f38bfec5652db3d14c4213a2402af4268c5206245d179",
+          "items": 1
+        },
+        "semantic.trait_ids": {
+          "sha256": "5689587343bcb6e75f3bfe1329c5bf6a92d85755e83af1160b107fa36b981534",
+          "items": 1
+        },
+        "trajectory_valid": {
+          "sha256": "f54b35e943de8a692d995a258af091e94ac774fadefd8b6ae4869d287c021924",
+          "items": 1
+        },
+        "values": {
+          "sha256": "99fbcae8b7f0235d5771ac3bc34e45c552165308749c0cfb233df684bfab8bd3",
+          "items": 1
+        }
+      },
+      "decisions": 1024,
+      "initialization_ms": 955.367,
+      "training_wall_ms": 16818.798,
+      "mean_step_ms": 525.587,
+      "player_decisions_per_second": 60.884,
+      "process_cpu_ms": 67078.125,
+      "rss_before_bytes": null,
+      "rss_after_bytes": null,
+      "rss_delta_bytes": null,
+      "native_heap_used_before_bytes": null,
+      "native_heap_used_after_bytes": null,
+      "native_heap_used_delta_bytes": null,
+      "python_tracemalloc_current_delta_bytes": 19528356,
+      "python_tracemalloc_peak_bytes": 204130537,
+      "python_live_traced_blocks": 1492420,
+      "rollout_tensor_bytes_copied": 37763072,
+      "native_transport_buffer_count": 357,
+      "native_transport_buffer_bytes": 38891008,
+      "native_strategic_profile_metrics": {
+        "available": true,
+        "enabled": true,
+        "totals": {
+          "calls": 1279,
+          "total_nanoseconds": 8643100,
+          "before_calls": 1024,
+          "before_nanoseconds": 7100400,
+          "after_calls": 255,
+          "after_nanoseconds": 1542700,
+          "candidate_evaluations": 1896,
+          "trait_recalculations": 1279
+        },
+        "per_lobby": [
+          {
+            "lobby_index": 0,
+            "calls": 301,
+            "total_nanoseconds": 2078100,
+            "before_calls": 256,
+            "before_nanoseconds": 1775300,
+            "after_calls": 45,
+            "after_nanoseconds": 302800,
+            "candidate_evaluations": 322,
+            "trait_recalculations": 301
+          },
+          {
+            "lobby_index": 1,
+            "calls": 338,
+            "total_nanoseconds": 2190700,
+            "before_calls": 256,
+            "before_nanoseconds": 1752400,
+            "after_calls": 82,
+            "after_nanoseconds": 438300,
+            "candidate_evaluations": 557,
+            "trait_recalculations": 338
+          },
+          {
+            "lobby_index": 2,
+            "calls": 340,
+            "total_nanoseconds": 2431100,
+            "before_calls": 256,
+            "before_nanoseconds": 1878900,
+            "after_calls": 84,
+            "after_nanoseconds": 552200,
+            "candidate_evaluations": 605,
+            "trait_recalculations": 340
+          },
+          {
+            "lobby_index": 3,
+            "calls": 300,
+            "total_nanoseconds": 1943200,
+            "before_calls": 256,
+            "before_nanoseconds": 1693800,
+            "after_calls": 44,
+            "after_nanoseconds": 249400,
+            "candidate_evaluations": 412,
+            "trait_recalculations": 300
+          }
+        ]
+      },
+      "run_dir": "C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\artifacts\\performance\\phase-e-ppo-replay-2026-12-09\\repeat-0-seed-20261209\\lobbies-4",
+      "timings": {
+        "actions.prepare_native_batch": {
+          "calls": 32,
+          "total_ms": 6.17,
+          "mean_ms": 0.193,
+          "median_ms": 0.147,
+          "p95_ms": 0.347,
+          "p99_ms": 0.85,
+          "min_ms": 0.116,
+          "max_ms": 0.85
+        },
+        "audit.action_efficiency": {
+          "calls": 32,
+          "total_ms": 244.492,
+          "mean_ms": 7.64,
+          "median_ms": 6.686,
+          "p95_ms": 9.953,
+          "p99_ms": 20.163,
+          "min_ms": 5.383,
+          "max_ms": 20.163
+        },
+        "audit.temporal_attribution": {
+          "calls": 32,
+          "total_ms": 849.116,
+          "mean_ms": 26.535,
+          "median_ms": 25.667,
+          "p95_ms": 30.54,
+          "p99_ms": 57.193,
+          "min_ms": 19.252,
+          "max_ms": 57.193
+        },
+        "binding.anti_loop_metrics": {
+          "calls": 2,
+          "total_ms": 0.15,
+          "mean_ms": 0.075,
+          "median_ms": 0.075,
+          "p95_ms": 0.088,
+          "p99_ms": 0.088,
+          "min_ms": 0.063,
+          "max_ms": 0.088
+        },
+        "binding.close": {
+          "calls": 2,
+          "total_ms": 2.494,
+          "mean_ms": 1.247,
+          "median_ms": 1.247,
+          "p95_ms": 2.48,
+          "p99_ms": 2.48,
+          "min_ms": 0.014,
+          "max_ms": 2.48
+        },
+        "binding.reset": {
+          "calls": 1,
+          "total_ms": 5.688,
+          "mean_ms": 5.688,
+          "median_ms": 5.688,
+          "p95_ms": 5.688,
+          "p99_ms": 5.688,
+          "min_ms": 5.688,
+          "max_ms": 5.688
+        },
+        "binding.step_array_autoreset": {
+          "calls": 32,
+          "total_ms": 581.947,
+          "mean_ms": 18.186,
+          "median_ms": 17.913,
+          "p95_ms": 22.833,
+          "p99_ms": 32.375,
+          "min_ms": 13.636,
+          "max_ms": 32.375
+        },
+        "native.anti_loop_metrics": {
+          "calls": 2,
+          "total_ms": 0.266,
+          "mean_ms": 0.133,
+          "median_ms": 0.133,
+          "p95_ms": 0.159,
+          "p99_ms": 0.159,
+          "min_ms": 0.107,
+          "max_ms": 0.159
+        },
+        "native.ppo_input.adapt": {
+          "calls": 33,
+          "total_ms": 661.112,
+          "mean_ms": 20.034,
+          "median_ms": 18.667,
+          "p95_ms": 27.996,
+          "p99_ms": 31.083,
+          "min_ms": 16.028,
+          "max_ms": 31.083
+        },
+        "native.ppo_input.batch": {
+          "calls": 33,
+          "total_ms": 1213.845,
+          "mean_ms": 36.783,
+          "median_ms": 36.061,
+          "p95_ms": 42.05,
+          "p99_ms": 43.078,
+          "min_ms": 29.424,
+          "max_ms": 43.078
+        },
+        "native.strategic_profile.after": {
+          "calls": 255,
+          "total_ms": 1.543,
+          "mean_ms": 0.006,
+          "median_ms": 0.006,
+          "p95_ms": 0.009,
+          "p99_ms": 0.009,
+          "min_ms": 0.003,
+          "max_ms": 0.009
+        },
+        "native.strategic_profile.before": {
+          "calls": 1024,
+          "total_ms": 7.1,
+          "mean_ms": 0.007,
+          "median_ms": 0.006,
+          "p95_ms": 0.012,
+          "p99_ms": 0.013,
+          "min_ms": 0.004,
+          "max_ms": 0.013
+        },
+        "native.strategic_profile.capture": {
+          "calls": 1279,
+          "total_ms": 8.643,
+          "mean_ms": 0.007,
+          "median_ms": 0.006,
+          "p95_ms": 0.01,
+          "p99_ms": 0.012,
+          "min_ms": 0.005,
+          "max_ms": 0.012
+        },
+        "optimizer.step": {
+          "calls": 15,
+          "total_ms": 840.442,
+          "mean_ms": 56.029,
+          "median_ms": 53.489,
+          "p95_ms": 65.24,
+          "p99_ms": 75.313,
+          "min_ms": 48.946,
+          "max_ms": 75.313
+        },
+        "policy.candidate_features": {
+          "calls": 48,
+          "total_ms": 19.456,
+          "mean_ms": 0.405,
+          "median_ms": 0.392,
+          "p95_ms": 0.56,
+          "p99_ms": 0.666,
+          "min_ms": 0.273,
+          "max_ms": 0.666
+        },
+        "policy.critic_value": {
+          "calls": 290,
+          "total_ms": 227.953,
+          "mean_ms": 0.786,
+          "median_ms": 0.748,
+          "p95_ms": 1.081,
+          "p99_ms": 1.344,
+          "min_ms": 0.56,
+          "max_ms": 2.587
+        },
+        "policy.encode": {
+          "calls": 50,
+          "total_ms": 1149.35,
+          "mean_ms": 22.987,
+          "median_ms": 15.422,
+          "p95_ms": 45.556,
+          "p99_ms": 49.59,
+          "min_ms": 11.436,
+          "max_ms": 49.59
+        },
+        "policy.evaluate_actions": {
+          "calls": 16,
+          "total_ms": 4811.764,
+          "mean_ms": 300.735,
+          "median_ms": 293.58,
+          "p95_ms": 322.396,
+          "p99_ms": 354.716,
+          "min_ms": 280.647,
+          "max_ms": 354.716
+        },
+        "policy.get_action_with_diagnostics": {
+          "calls": 4,
+          "total_ms": 130.075,
+          "mean_ms": 32.519,
+          "median_ms": 33.329,
+          "p95_ms": 34.364,
+          "p99_ms": 34.364,
+          "min_ms": 29.053,
+          "max_ms": 34.364
+        },
+        "policy.get_value": {
+          "calls": 2,
+          "total_ms": 60.793,
+          "mean_ms": 30.397,
+          "median_ms": 30.397,
+          "p95_ms": 33.834,
+          "p99_ms": 33.834,
+          "min_ms": 26.959,
+          "max_ms": 33.834
+        },
+        "policy.gru_cell": {
+          "calls": 290,
+          "total_ms": 740.65,
+          "mean_ms": 2.554,
+          "median_ms": 2.459,
+          "p95_ms": 3.308,
+          "p99_ms": 4.413,
+          "min_ms": 1.756,
+          "max_ms": 10.461
+        },
+        "policy.item_state_features": {
+          "calls": 48,
+          "total_ms": 22.549,
+          "mean_ms": 0.47,
+          "median_ms": 0.308,
+          "p95_ms": 0.408,
+          "p99_ms": 7.845,
+          "min_ms": 0.253,
+          "max_ms": 7.845
+        },
+        "ppo.compute_loss": {
+          "calls": 16,
+          "total_ms": 4844.487,
+          "mean_ms": 302.78,
+          "median_ms": 296.376,
+          "p95_ms": 324.857,
+          "p99_ms": 356.038,
+          "min_ms": 281.974,
+          "max_ms": 356.038
+        },
+        "ppo.update_total": {
+          "calls": 2,
+          "total_ms": 9711.886,
+          "mean_ms": 4855.943,
+          "median_ms": 4855.943,
+          "p95_ms": 5007.372,
+          "p99_ms": 5007.372,
+          "min_ms": 4704.514,
+          "max_ms": 5007.372
+        },
+        "python.deepcopy": {
+          "calls": 252,
+          "total_ms": 1.022,
+          "mean_ms": 0.004,
+          "median_ms": 0.003,
+          "p95_ms": 0.008,
+          "p99_ms": 0.015,
+          "min_ms": 0.002,
+          "max_ms": 0.031
+        },
+        "rollout.add": {
+          "calls": 32,
+          "total_ms": 95.455,
+          "mean_ms": 2.983,
+          "median_ms": 2.914,
+          "p95_ms": 3.755,
+          "p99_ms": 4.442,
+          "min_ms": 2.377,
+          "max_ms": 4.442
+        },
+        "rollout.gae": {
+          "calls": 2,
+          "total_ms": 11.58,
+          "mean_ms": 5.79,
+          "median_ms": 5.79,
+          "p95_ms": 5.941,
+          "p99_ms": 5.941,
+          "min_ms": 5.639,
+          "max_ms": 5.941
+        },
+        "rollout.recurrent_batches": {
+          "calls": 8,
+          "total_ms": 0.133,
+          "mean_ms": 0.017,
+          "median_ms": 0.014,
+          "p95_ms": 0.024,
+          "p99_ms": 0.024,
+          "min_ms": 0.013,
+          "max_ms": 0.024
+        },
+        "vector.initialize": {
+          "calls": 1,
+          "total_ms": 0.481,
+          "mean_ms": 0.481,
+          "median_ms": 0.481,
+          "p95_ms": 0.481,
+          "p99_ms": 0.481,
+          "min_ms": 0.481,
+          "max_ms": 0.481
+        },
+        "vector.reset_total": {
+          "calls": 1,
+          "total_ms": 5.856,
+          "mean_ms": 5.856,
+          "median_ms": 5.856,
+          "p95_ms": 5.856,
+          "p99_ms": 5.856,
+          "min_ms": 5.856,
+          "max_ms": 5.856
+        },
+        "vector.step_total": {
+          "calls": 32,
+          "total_ms": 648.099,
+          "mean_ms": 20.253,
+          "median_ms": 20.039,
+          "p95_ms": 25.673,
+          "p99_ms": 34.828,
+          "min_ms": 15.544,
+          "max_ms": 34.828
+        },
+        "wrapper.initialize": {
+          "calls": 4,
+          "total_ms": 0.339,
+          "mean_ms": 0.085,
+          "median_ms": 0.068,
+          "p95_ms": 0.138,
+          "p99_ms": 0.138,
+          "min_ms": 0.065,
+          "max_ms": 0.138
+        }
+      },
+      "counters": {
+        "native.strategic_profile.after_calls": 255,
+        "native.strategic_profile.after_nanoseconds": 1542700,
+        "native.strategic_profile.before_calls": 1024,
+        "native.strategic_profile.before_nanoseconds": 7100400,
+        "native.strategic_profile.calls": 1279,
+        "native.strategic_profile.candidate_evaluations": 1896,
+        "native.strategic_profile.lobby_0.after_calls": 45,
+        "native.strategic_profile.lobby_0.after_nanoseconds": 302800,
+        "native.strategic_profile.lobby_0.before_calls": 256,
+        "native.strategic_profile.lobby_0.before_nanoseconds": 1775300,
+        "native.strategic_profile.lobby_0.calls": 301,
+        "native.strategic_profile.lobby_0.candidate_evaluations": 322,
+        "native.strategic_profile.lobby_0.total_nanoseconds": 2078100,
+        "native.strategic_profile.lobby_0.trait_recalculations": 301,
+        "native.strategic_profile.lobby_1.after_calls": 82,
+        "native.strategic_profile.lobby_1.after_nanoseconds": 438300,
+        "native.strategic_profile.lobby_1.before_calls": 256,
+        "native.strategic_profile.lobby_1.before_nanoseconds": 1752400,
+        "native.strategic_profile.lobby_1.calls": 338,
+        "native.strategic_profile.lobby_1.candidate_evaluations": 557,
+        "native.strategic_profile.lobby_1.total_nanoseconds": 2190700,
+        "native.strategic_profile.lobby_1.trait_recalculations": 338,
+        "native.strategic_profile.lobby_2.after_calls": 84,
+        "native.strategic_profile.lobby_2.after_nanoseconds": 552200,
+        "native.strategic_profile.lobby_2.before_calls": 256,
+        "native.strategic_profile.lobby_2.before_nanoseconds": 1878900,
+        "native.strategic_profile.lobby_2.calls": 340,
+        "native.strategic_profile.lobby_2.candidate_evaluations": 605,
+        "native.strategic_profile.lobby_2.total_nanoseconds": 2431100,
+        "native.strategic_profile.lobby_2.trait_recalculations": 340,
+        "native.strategic_profile.lobby_3.after_calls": 44,
+        "native.strategic_profile.lobby_3.after_nanoseconds": 249400,
+        "native.strategic_profile.lobby_3.before_calls": 256,
+        "native.strategic_profile.lobby_3.before_nanoseconds": 1693800,
+        "native.strategic_profile.lobby_3.calls": 300,
+        "native.strategic_profile.lobby_3.candidate_evaluations": 412,
+        "native.strategic_profile.lobby_3.total_nanoseconds": 1943200,
+        "native.strategic_profile.lobby_3.trait_recalculations": 300,
+        "native.strategic_profile.total_nanoseconds": 8643100,
+        "native.strategic_profile.trait_recalculations": 1279,
+        "native.transport_buffer_bytes": 38891008,
+        "native.transport_buffer_count": 357,
+        "rollout.tensor_bytes_copied": 37763072
+      }
+    },
+    {
+      "repeat": 1,
+      "seed": 20261210,
+      "lobbies": 1,
+      "players": 8,
+      "worker_count": 1,
+      "effective_config": {
+        "learning_rate": 0.0003,
+        "min_learning_rate": 5e-05,
+        "lr_schedule_updates": 1000,
+        "adam_eps": 1e-05,
+        "adam_beta1": 0.9,
+        "adam_beta2": 0.999,
+        "weight_decay": 0.0,
+        "clip_coef": 0.2,
+        "entropy_coef_initial": 0.02,
+        "entropy_coef_final": 0.005,
+        "entropy_decay_rate": 2.0,
+        "entropy_schedule_updates": 1000,
+        "vf_coef": 0.5,
+        "max_grad_norm": 0.5,
+        "target_kl": 0.02,
+        "batch_size": 256,
+        "ppo_epochs": 4,
+        "rollout_steps": 16,
+        "gamma": 0.99,
+        "gae_lambda": 0.95,
+        "num_lobbies": 1,
+        "total_updates": 2,
+        "seed": 20261210
+      },
+      "lobby_execution": "native-sequential",
+      "initial_policy_state_sha256": "2684dda8f5b507cac3e48e1d45bd0a1fe6b1d69ab18865a99ac22d5e6132c8e2",
+      "final_policy_state_sha256": "283fa604742bb50cd4a4bf83d144869872e6e6dbd19280f7ee1439a80ba7458f",
+      "functional_rows": 32,
+      "functional_trace": {
+        "actions": {
+          "sha256": "0117ec79939f85f19cdcbe4e126735a962d74f3b60de57a621002c8d1523a1c8",
+          "items": 1
+        },
+        "advantages": {
+          "sha256": "86dc6e93640b3e0ab9b1ca42033ac819d18c70ff25f60b318efeac9add57a267",
+          "items": 1
+        },
+        "dones": {
+          "sha256": "4b80d069225d14231ee2862a722fb06ea9555bbc73aa5b5ad23e460d247e2e39",
+          "items": 1
+        },
+        "logprobs": {
+          "sha256": "1b98aed3affe82bbf0099ec285876fd9f82c79fd98f77bf7cd3f266a463ca0df",
+          "items": 1
+        },
+        "masks": {
+          "sha256": "314dce46f49ef7c7885ce13b85928aea908710a1927162beb7f0103c01cae051",
+          "items": 24
+        },
+        "native.decision_hashes": {
+          "sha256": "ed3735d0764bb5fdc560383e49c8b3c0f629713a0910b317bc93d4b3ef800474",
+          "items": 256
+        },
+        "native.next_hashes": {
+          "sha256": "62ef447894fb51fa4ce1d7714b93a7b65cbfddd3103339efa4a01b42e7c6b413",
+          "items": 256
+        },
+        "native.semantic.contract_hash": {
+          "sha256": "e907d52b9704d51e3ae444d20495d2f1531cf288bfb9467e4237fd16ea09e48b",
+          "items": 64
+        },
+        "obs": {
+          "sha256": "c53823402d304188ba6d4655f994ca9f447b002c8362c9d8385e50917fdf083c",
+          "items": 1
+        },
+        "optimization_valid": {
+          "sha256": "b35874553a9d0cfcf0f3376c50b2734a10ad3afb06d31eafa3529b31af866962",
+          "items": 1
+        },
+        "returns": {
+          "sha256": "7046057eb99809a60ca949fe09f2e2f3a99b2519c053435bbb527c4f54d1e6f2",
+          "items": 1
+        },
+        "rewards": {
+          "sha256": "983c1dd1789d2b440caebba3d942958d56afc7e4864dcebab1ad35a28c5e23db",
+          "items": 1
+        },
+        "semantic.champion_ids": {
+          "sha256": "08e6e4540ae7919c35aca86f4a5d198abab1d2b4df7375a6ffa341b19b570dc6",
+          "items": 1
+        },
+        "semantic.numeric": {
+          "sha256": "6bebb77bb454ddf7a447d6d0a8f0658a5e28f0977930a345248ca9c90bf03bfc",
+          "items": 1
+        },
+        "semantic.trait_ids": {
+          "sha256": "f3e8093d291bbea5bfce97209177f2597adee8b1a3168cf18625f63f312dedc1",
+          "items": 1
+        },
+        "trajectory_valid": {
+          "sha256": "81b8a11a035c3976bf0654d531c74a750b40aaf2eb613eeddb1b0dc6bb27017d",
+          "items": 1
+        },
+        "values": {
+          "sha256": "7d4e91a65b7a85613cc4dddda580da4712233efcf1f0198a30dca9334e0b7e5c",
+          "items": 1
+        }
+      },
+      "decisions": 256,
+      "initialization_ms": 695.456,
+      "training_wall_ms": 8871.333,
+      "mean_step_ms": 277.229,
+      "player_decisions_per_second": 28.857,
+      "process_cpu_ms": 33843.75,
+      "rss_before_bytes": null,
+      "rss_after_bytes": null,
+      "rss_delta_bytes": null,
+      "native_heap_used_before_bytes": null,
+      "native_heap_used_after_bytes": null,
+      "native_heap_used_delta_bytes": null,
+      "python_tracemalloc_current_delta_bytes": 4976218,
+      "python_tracemalloc_peak_bytes": 181887682,
+      "python_live_traced_blocks": 1432010,
+      "rollout_tensor_bytes_copied": 9440768,
+      "native_transport_buffer_count": 357,
+      "native_transport_buffer_bytes": 9722752,
+      "native_strategic_profile_metrics": {
+        "available": true,
+        "enabled": true,
+        "totals": {
+          "calls": 307,
+          "total_nanoseconds": 2099400,
+          "before_calls": 256,
+          "before_nanoseconds": 1785700,
+          "after_calls": 51,
+          "after_nanoseconds": 313700,
+          "candidate_evaluations": 394,
+          "trait_recalculations": 307
+        },
+        "per_lobby": [
+          {
+            "lobby_index": 0,
+            "calls": 307,
+            "total_nanoseconds": 2099400,
+            "before_calls": 256,
+            "before_nanoseconds": 1785700,
+            "after_calls": 51,
+            "after_nanoseconds": 313700,
+            "candidate_evaluations": 394,
+            "trait_recalculations": 307
+          }
+        ]
+      },
+      "run_dir": "C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\artifacts\\performance\\phase-e-ppo-replay-2026-12-09\\repeat-1-seed-20261210\\lobbies-1",
+      "timings": {
+        "actions.prepare_native_batch": {
+          "calls": 32,
+          "total_ms": 8.382,
+          "mean_ms": 0.262,
+          "median_ms": 0.225,
+          "p95_ms": 0.414,
+          "p99_ms": 1.112,
+          "min_ms": 0.117,
+          "max_ms": 1.112
+        },
+        "audit.action_efficiency": {
+          "calls": 32,
+          "total_ms": 63.769,
+          "mean_ms": 1.993,
+          "median_ms": 2.039,
+          "p95_ms": 2.512,
+          "p99_ms": 2.617,
+          "min_ms": 1.361,
+          "max_ms": 2.617
+        },
+        "audit.temporal_attribution": {
+          "calls": 32,
+          "total_ms": 223.585,
+          "mean_ms": 6.987,
+          "median_ms": 6.995,
+          "p95_ms": 8.765,
+          "p99_ms": 10.121,
+          "min_ms": 5.001,
+          "max_ms": 10.121
+        },
+        "binding.anti_loop_metrics": {
+          "calls": 2,
+          "total_ms": 0.166,
+          "mean_ms": 0.083,
+          "median_ms": 0.083,
+          "p95_ms": 0.103,
+          "p99_ms": 0.103,
+          "min_ms": 0.063,
+          "max_ms": 0.103
+        },
+        "binding.close": {
+          "calls": 2,
+          "total_ms": 0.662,
+          "mean_ms": 0.331,
+          "median_ms": 0.331,
+          "p95_ms": 0.647,
+          "p99_ms": 0.647,
+          "min_ms": 0.015,
+          "max_ms": 0.647
+        },
+        "binding.reset": {
+          "calls": 1,
+          "total_ms": 4.375,
+          "mean_ms": 4.375,
+          "median_ms": 4.375,
+          "p95_ms": 4.375,
+          "p99_ms": 4.375,
+          "min_ms": 4.375,
+          "max_ms": 4.375
+        },
+        "binding.step_array_autoreset": {
+          "calls": 32,
+          "total_ms": 473.836,
+          "mean_ms": 14.807,
+          "median_ms": 13.856,
+          "p95_ms": 21.491,
+          "p99_ms": 35.113,
+          "min_ms": 8.93,
+          "max_ms": 35.113
+        },
+        "native.anti_loop_metrics": {
+          "calls": 2,
+          "total_ms": 0.3,
+          "mean_ms": 0.15,
+          "median_ms": 0.15,
+          "p95_ms": 0.181,
+          "p99_ms": 0.181,
+          "min_ms": 0.118,
+          "max_ms": 0.181
+        },
+        "native.ppo_input.adapt": {
+          "calls": 33,
+          "total_ms": 643.52,
+          "mean_ms": 19.501,
+          "median_ms": 19.246,
+          "p95_ms": 22.932,
+          "p99_ms": 32.973,
+          "min_ms": 15.25,
+          "max_ms": 32.973
+        },
+        "native.ppo_input.batch": {
+          "calls": 33,
+          "total_ms": 383.877,
+          "mean_ms": 11.633,
+          "median_ms": 9.507,
+          "p95_ms": 21.445,
+          "p99_ms": 26.206,
+          "min_ms": 6.9,
+          "max_ms": 26.206
+        },
+        "native.strategic_profile.after": {
+          "calls": 51,
+          "total_ms": 0.314,
+          "mean_ms": 0.006,
+          "median_ms": 0.006,
+          "p95_ms": 0.011,
+          "p99_ms": 0.011,
+          "min_ms": 0.002,
+          "max_ms": 0.011
+        },
+        "native.strategic_profile.before": {
+          "calls": 256,
+          "total_ms": 1.786,
+          "mean_ms": 0.007,
+          "median_ms": 0.007,
+          "p95_ms": 0.014,
+          "p99_ms": 0.014,
+          "min_ms": 0.003,
+          "max_ms": 0.014
+        },
+        "native.strategic_profile.capture": {
+          "calls": 307,
+          "total_ms": 2.099,
+          "mean_ms": 0.007,
+          "median_ms": 0.007,
+          "p95_ms": 0.012,
+          "p99_ms": 0.014,
+          "min_ms": 0.003,
+          "max_ms": 0.014
+        },
+        "optimizer.step": {
+          "calls": 8,
+          "total_ms": 466.193,
+          "mean_ms": 58.274,
+          "median_ms": 59.135,
+          "p95_ms": 66.693,
+          "p99_ms": 66.693,
+          "min_ms": 51.034,
+          "max_ms": 66.693
+        },
+        "policy.candidate_features": {
+          "calls": 40,
+          "total_ms": 14.733,
+          "mean_ms": 0.368,
+          "median_ms": 0.36,
+          "p95_ms": 0.455,
+          "p99_ms": 0.504,
+          "min_ms": 0.236,
+          "max_ms": 0.504
+        },
+        "policy.critic_value": {
+          "calls": 162,
+          "total_ms": 130.596,
+          "mean_ms": 0.806,
+          "median_ms": 0.719,
+          "p95_ms": 1.108,
+          "p99_ms": 1.268,
+          "min_ms": 0.514,
+          "max_ms": 8.518
+        },
+        "policy.encode": {
+          "calls": 42,
+          "total_ms": 653.636,
+          "mean_ms": 15.563,
+          "median_ms": 13.718,
+          "p95_ms": 27.406,
+          "p99_ms": 28.656,
+          "min_ms": 5.865,
+          "max_ms": 28.656
+        },
+        "policy.evaluate_actions": {
+          "calls": 8,
+          "total_ms": 1931.284,
+          "mean_ms": 241.411,
+          "median_ms": 237.491,
+          "p95_ms": 280.838,
+          "p99_ms": 280.838,
+          "min_ms": 217.495,
+          "max_ms": 280.838
+        },
+        "policy.get_action_with_diagnostics": {
+          "calls": 4,
+          "total_ms": 117.362,
+          "mean_ms": 29.341,
+          "median_ms": 25.148,
+          "p95_ms": 44.692,
+          "p99_ms": 44.692,
+          "min_ms": 22.376,
+          "max_ms": 44.692
+        },
+        "policy.get_value": {
+          "calls": 2,
+          "total_ms": 43.146,
+          "mean_ms": 21.573,
+          "median_ms": 21.573,
+          "p95_ms": 25.631,
+          "p99_ms": 25.631,
+          "min_ms": 17.515,
+          "max_ms": 25.631
+        },
+        "policy.gru_cell": {
+          "calls": 162,
+          "total_ms": 330.531,
+          "mean_ms": 2.04,
+          "median_ms": 1.83,
+          "p95_ms": 2.67,
+          "p99_ms": 9.286,
+          "min_ms": 1.375,
+          "max_ms": 11.985
+        },
+        "policy.item_state_features": {
+          "calls": 40,
+          "total_ms": 12.724,
+          "mean_ms": 0.318,
+          "median_ms": 0.317,
+          "p95_ms": 0.386,
+          "p99_ms": 0.422,
+          "min_ms": 0.244,
+          "max_ms": 0.422
+        },
+        "ppo.compute_loss": {
+          "calls": 8,
+          "total_ms": 1942.961,
+          "mean_ms": 242.87,
+          "median_ms": 238.784,
+          "p95_ms": 282.35,
+          "p99_ms": 282.35,
+          "min_ms": 218.961,
+          "max_ms": 282.35
+        },
+        "ppo.update_total": {
+          "calls": 2,
+          "total_ms": 4008.824,
+          "mean_ms": 2004.412,
+          "median_ms": 2004.412,
+          "p95_ms": 2080.739,
+          "p99_ms": 2080.739,
+          "min_ms": 1928.084,
+          "max_ms": 2080.739
+        },
+        "python.deepcopy": {
+          "calls": 252,
+          "total_ms": 0.979,
+          "mean_ms": 0.004,
+          "median_ms": 0.003,
+          "p95_ms": 0.005,
+          "p99_ms": 0.014,
+          "min_ms": 0.002,
+          "max_ms": 0.057
+        },
+        "rollout.add": {
+          "calls": 32,
+          "total_ms": 94.151,
+          "mean_ms": 2.942,
+          "median_ms": 2.882,
+          "p95_ms": 3.615,
+          "p99_ms": 3.955,
+          "min_ms": 2.128,
+          "max_ms": 3.955
+        },
+        "rollout.gae": {
+          "calls": 2,
+          "total_ms": 26.084,
+          "mean_ms": 13.042,
+          "median_ms": 13.042,
+          "p95_ms": 14.263,
+          "p99_ms": 14.263,
+          "min_ms": 11.821,
+          "max_ms": 14.263
+        },
+        "rollout.recurrent_batches": {
+          "calls": 8,
+          "total_ms": 0.142,
+          "mean_ms": 0.018,
+          "median_ms": 0.018,
+          "p95_ms": 0.024,
+          "p99_ms": 0.024,
+          "min_ms": 0.012,
+          "max_ms": 0.024
+        },
+        "vector.initialize": {
+          "calls": 1,
+          "total_ms": 0.224,
+          "mean_ms": 0.224,
+          "median_ms": 0.224,
+          "p95_ms": 0.224,
+          "p99_ms": 0.224,
+          "min_ms": 0.224,
+          "max_ms": 0.224
+        },
+        "vector.reset_total": {
+          "calls": 1,
+          "total_ms": 4.577,
+          "mean_ms": 4.577,
+          "median_ms": 4.577,
+          "p95_ms": 4.577,
+          "p99_ms": 4.577,
+          "min_ms": 4.577,
+          "max_ms": 4.577
+        },
+        "vector.step_total": {
+          "calls": 32,
+          "total_ms": 505.346,
+          "mean_ms": 15.792,
+          "median_ms": 14.995,
+          "p95_ms": 22.35,
+          "p99_ms": 36.101,
+          "min_ms": 9.73,
+          "max_ms": 36.101
+        },
+        "wrapper.initialize": {
+          "calls": 1,
+          "total_ms": 0.144,
+          "mean_ms": 0.144,
+          "median_ms": 0.144,
+          "p95_ms": 0.144,
+          "p99_ms": 0.144,
+          "min_ms": 0.144,
+          "max_ms": 0.144
+        }
+      },
+      "counters": {
+        "native.strategic_profile.after_calls": 51,
+        "native.strategic_profile.after_nanoseconds": 313700,
+        "native.strategic_profile.before_calls": 256,
+        "native.strategic_profile.before_nanoseconds": 1785700,
+        "native.strategic_profile.calls": 307,
+        "native.strategic_profile.candidate_evaluations": 394,
+        "native.strategic_profile.lobby_0.after_calls": 51,
+        "native.strategic_profile.lobby_0.after_nanoseconds": 313700,
+        "native.strategic_profile.lobby_0.before_calls": 256,
+        "native.strategic_profile.lobby_0.before_nanoseconds": 1785700,
+        "native.strategic_profile.lobby_0.calls": 307,
+        "native.strategic_profile.lobby_0.candidate_evaluations": 394,
+        "native.strategic_profile.lobby_0.total_nanoseconds": 2099400,
+        "native.strategic_profile.lobby_0.trait_recalculations": 307,
+        "native.strategic_profile.total_nanoseconds": 2099400,
+        "native.strategic_profile.trait_recalculations": 307,
+        "native.transport_buffer_bytes": 9722752,
+        "native.transport_buffer_count": 357,
+        "rollout.tensor_bytes_copied": 9440768
+      }
+    },
+    {
+      "repeat": 1,
+      "seed": 20261210,
+      "lobbies": 2,
+      "players": 16,
+      "worker_count": 2,
+      "effective_config": {
+        "learning_rate": 0.0003,
+        "min_learning_rate": 5e-05,
+        "lr_schedule_updates": 1000,
+        "adam_eps": 1e-05,
+        "adam_beta1": 0.9,
+        "adam_beta2": 0.999,
+        "weight_decay": 0.0,
+        "clip_coef": 0.2,
+        "entropy_coef_initial": 0.02,
+        "entropy_coef_final": 0.005,
+        "entropy_decay_rate": 2.0,
+        "entropy_schedule_updates": 1000,
+        "vf_coef": 0.5,
+        "max_grad_norm": 0.5,
+        "target_kl": 0.02,
+        "batch_size": 256,
+        "ppo_epochs": 4,
+        "rollout_steps": 16,
+        "gamma": 0.99,
+        "gae_lambda": 0.95,
+        "num_lobbies": 2,
+        "total_updates": 2,
+        "seed": 20261210
+      },
+      "lobby_execution": "native-worker-pool",
+      "initial_policy_state_sha256": "2684dda8f5b507cac3e48e1d45bd0a1fe6b1d69ab18865a99ac22d5e6132c8e2",
+      "final_policy_state_sha256": "4b7d1299b2aad9ed513fca4e0d5c28a9b4d84af151388fdcae39acb881aad8f0",
+      "functional_rows": 32,
+      "functional_trace": {
+        "actions": {
+          "sha256": "9adb30c7b03ddf6373d96523b8775d4a89b6a84e30d3dc943f3a39ff38d4e677",
+          "items": 1
+        },
+        "advantages": {
+          "sha256": "4ded7bbd29a2b80b0966381a5e4fdd5f8d30b6de7e8acf4b363dd8c4c49f6e05",
+          "items": 1
+        },
+        "dones": {
+          "sha256": "622be1e27038193eeb49adb64fe46681ca6a04ec9975ffd6b4347ece59b36eef",
+          "items": 1
+        },
+        "logprobs": {
+          "sha256": "a6def1894adae883eb5e11e253e215fa013c4fe1e7de162c7ef29b04a4b8a251",
+          "items": 1
+        },
+        "masks": {
+          "sha256": "0f97d318b39e40a6001146b3d944e3d4c2a7e93673f998ce80d055cca4d2b683",
+          "items": 24
+        },
+        "native.decision_hashes": {
+          "sha256": "8803b2253c7e6ba8dde5a9cd91fbecd9de27e2eb7e118e5b02f7ef1d7f05d987",
+          "items": 512
+        },
+        "native.next_hashes": {
+          "sha256": "a574ad77c3b2e8a1b9337226d3a8c6e06d98ae90d3071be1b1fe9caa8575418d",
+          "items": 512
+        },
+        "native.semantic.contract_hash": {
+          "sha256": "e907d52b9704d51e3ae444d20495d2f1531cf288bfb9467e4237fd16ea09e48b",
+          "items": 64
+        },
+        "obs": {
+          "sha256": "368dbacdb1db245031fca1dbedff72c72b8764e75e4bb16fbbbb47c88c01e12c",
+          "items": 1
+        },
+        "optimization_valid": {
+          "sha256": "bfa1033d08383110e29002b713e6c9583f3cb50d6ff397d21a58e35d7d0d3cdb",
+          "items": 1
+        },
+        "returns": {
+          "sha256": "3c5d9b41e9606d9ce28139ecdd7e0c9cb3c7a1a75e048997a778d96092e73c6c",
+          "items": 1
+        },
+        "rewards": {
+          "sha256": "16cfdda052bff366e860646ba5e58528242eed8560111942d76fd9e1428d3098",
+          "items": 1
+        },
+        "semantic.champion_ids": {
+          "sha256": "e8c3d1d823d988a0b27b81d8acc448ea8ef635b3633a10e138e13a0f852358e5",
+          "items": 1
+        },
+        "semantic.numeric": {
+          "sha256": "d14af16020c5a85a89e425392819d0091850e5aabc02d3a33c1cf2dcf0466200",
+          "items": 1
+        },
+        "semantic.trait_ids": {
+          "sha256": "97d453cda99c5009b08c9dddf0ecae6eae27f3eabb431875dbe99f592797fb40",
+          "items": 1
+        },
+        "trajectory_valid": {
+          "sha256": "99d4b08acf69e3af26268944f3c95b217a2aab12309d23ed0f8c44c5972987ef",
+          "items": 1
+        },
+        "values": {
+          "sha256": "98f986ae2850f90844e6dd300509d79220b51b2ae963d13c4c29a4ac3234d6fe",
+          "items": 1
+        }
+      },
+      "decisions": 512,
+      "initialization_ms": 723.953,
+      "training_wall_ms": 10239.035,
+      "mean_step_ms": 319.97,
+      "player_decisions_per_second": 50.005,
+      "process_cpu_ms": 40687.5,
+      "rss_before_bytes": null,
+      "rss_after_bytes": null,
+      "rss_delta_bytes": null,
+      "native_heap_used_before_bytes": null,
+      "native_heap_used_after_bytes": null,
+      "native_heap_used_delta_bytes": null,
+      "python_tracemalloc_current_delta_bytes": 9788066,
+      "python_tracemalloc_peak_bytes": 177540438,
+      "python_live_traced_blocks": 1319308,
+      "rollout_tensor_bytes_copied": 18881536,
+      "native_transport_buffer_count": 357,
+      "native_transport_buffer_bytes": 19445504,
+      "native_strategic_profile_metrics": {
+        "available": true,
+        "enabled": true,
+        "totals": {
+          "calls": 641,
+          "total_nanoseconds": 4002900,
+          "before_calls": 512,
+          "before_nanoseconds": 3341600,
+          "after_calls": 129,
+          "after_nanoseconds": 661300,
+          "candidate_evaluations": 1101,
+          "trait_recalculations": 641
+        },
+        "per_lobby": [
+          {
+            "lobby_index": 0,
+            "calls": 320,
+            "total_nanoseconds": 2098800,
+            "before_calls": 256,
+            "before_nanoseconds": 1751300,
+            "after_calls": 64,
+            "after_nanoseconds": 347500,
+            "candidate_evaluations": 607,
+            "trait_recalculations": 320
+          },
+          {
+            "lobby_index": 1,
+            "calls": 321,
+            "total_nanoseconds": 1904100,
+            "before_calls": 256,
+            "before_nanoseconds": 1590300,
+            "after_calls": 65,
+            "after_nanoseconds": 313800,
+            "candidate_evaluations": 494,
+            "trait_recalculations": 321
+          }
+        ]
+      },
+      "run_dir": "C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\artifacts\\performance\\phase-e-ppo-replay-2026-12-09\\repeat-1-seed-20261210\\lobbies-2",
+      "timings": {
+        "actions.prepare_native_batch": {
+          "calls": 32,
+          "total_ms": 5.264,
+          "mean_ms": 0.164,
+          "median_ms": 0.153,
+          "p95_ms": 0.224,
+          "p99_ms": 0.319,
+          "min_ms": 0.119,
+          "max_ms": 0.319
+        },
+        "audit.action_efficiency": {
+          "calls": 32,
+          "total_ms": 118.643,
+          "mean_ms": 3.708,
+          "median_ms": 3.376,
+          "p95_ms": 5.01,
+          "p99_ms": 12.367,
+          "min_ms": 2.668,
+          "max_ms": 12.367
+        },
+        "audit.temporal_attribution": {
+          "calls": 32,
+          "total_ms": 413.178,
+          "mean_ms": 12.912,
+          "median_ms": 12.288,
+          "p95_ms": 15.425,
+          "p99_ms": 21.354,
+          "min_ms": 10.701,
+          "max_ms": 21.354
+        },
+        "binding.anti_loop_metrics": {
+          "calls": 2,
+          "total_ms": 0.122,
+          "mean_ms": 0.061,
+          "median_ms": 0.061,
+          "p95_ms": 0.067,
+          "p99_ms": 0.067,
+          "min_ms": 0.055,
+          "max_ms": 0.067
+        },
+        "binding.close": {
+          "calls": 2,
+          "total_ms": 1.422,
+          "mean_ms": 0.711,
+          "median_ms": 0.711,
+          "p95_ms": 1.408,
+          "p99_ms": 1.408,
+          "min_ms": 0.015,
+          "max_ms": 1.408
+        },
+        "binding.reset": {
+          "calls": 1,
+          "total_ms": 3.938,
+          "mean_ms": 3.938,
+          "median_ms": 3.938,
+          "p95_ms": 3.938,
+          "p99_ms": 3.938,
+          "min_ms": 3.938,
+          "max_ms": 3.938
+        },
+        "binding.step_array_autoreset": {
+          "calls": 32,
+          "total_ms": 485.7,
+          "mean_ms": 15.178,
+          "median_ms": 13.89,
+          "p95_ms": 20.034,
+          "p99_ms": 27.696,
+          "min_ms": 10.555,
+          "max_ms": 27.696
+        },
+        "native.anti_loop_metrics": {
+          "calls": 2,
+          "total_ms": 0.219,
+          "mean_ms": 0.11,
+          "median_ms": 0.11,
+          "p95_ms": 0.123,
+          "p99_ms": 0.123,
+          "min_ms": 0.096,
+          "max_ms": 0.123
+        },
+        "native.ppo_input.adapt": {
+          "calls": 33,
+          "total_ms": 642.737,
+          "mean_ms": 19.477,
+          "median_ms": 18.161,
+          "p95_ms": 26.43,
+          "p99_ms": 28.415,
+          "min_ms": 15.143,
+          "max_ms": 28.415
+        },
+        "native.ppo_input.batch": {
+          "calls": 33,
+          "total_ms": 604.761,
+          "mean_ms": 18.326,
+          "median_ms": 17.816,
+          "p95_ms": 22.088,
+          "p99_ms": 29.589,
+          "min_ms": 13.737,
+          "max_ms": 29.589
+        },
+        "native.strategic_profile.after": {
+          "calls": 129,
+          "total_ms": 0.661,
+          "mean_ms": 0.005,
+          "median_ms": 0.005,
+          "p95_ms": 0.009,
+          "p99_ms": 0.009,
+          "min_ms": 0.002,
+          "max_ms": 0.009
+        },
+        "native.strategic_profile.before": {
+          "calls": 512,
+          "total_ms": 3.342,
+          "mean_ms": 0.007,
+          "median_ms": 0.006,
+          "p95_ms": 0.011,
+          "p99_ms": 0.012,
+          "min_ms": 0.003,
+          "max_ms": 0.012
+        },
+        "native.strategic_profile.capture": {
+          "calls": 641,
+          "total_ms": 4.003,
+          "mean_ms": 0.006,
+          "median_ms": 0.006,
+          "p95_ms": 0.01,
+          "p99_ms": 0.011,
+          "min_ms": 0.004,
+          "max_ms": 0.011
+        },
+        "optimizer.step": {
+          "calls": 8,
+          "total_ms": 455.987,
+          "mean_ms": 56.998,
+          "median_ms": 48.464,
+          "p95_ms": 106.406,
+          "p99_ms": 106.406,
+          "min_ms": 45.518,
+          "max_ms": 106.406
+        },
+        "policy.candidate_features": {
+          "calls": 40,
+          "total_ms": 15.078,
+          "mean_ms": 0.377,
+          "median_ms": 0.35,
+          "p95_ms": 0.528,
+          "p99_ms": 0.763,
+          "min_ms": 0.22,
+          "max_ms": 0.763
+        },
+        "policy.critic_value": {
+          "calls": 162,
+          "total_ms": 124.052,
+          "mean_ms": 0.766,
+          "median_ms": 0.685,
+          "p95_ms": 0.866,
+          "p99_ms": 1.415,
+          "min_ms": 0.559,
+          "max_ms": 10.348
+        },
+        "policy.encode": {
+          "calls": 42,
+          "total_ms": 722.286,
+          "mean_ms": 17.197,
+          "median_ms": 12.39,
+          "p95_ms": 41.836,
+          "p99_ms": 47.972,
+          "min_ms": 6.127,
+          "max_ms": 47.972
+        },
+        "policy.evaluate_actions": {
+          "calls": 8,
+          "total_ms": 2354.476,
+          "mean_ms": 294.309,
+          "median_ms": 292.924,
+          "p95_ms": 316.947,
+          "p99_ms": 316.947,
+          "min_ms": 272.114,
+          "max_ms": 316.947
+        },
+        "policy.get_action_with_diagnostics": {
+          "calls": 4,
+          "total_ms": 124.722,
+          "mean_ms": 31.181,
+          "median_ms": 31.122,
+          "p95_ms": 42.156,
+          "p99_ms": 42.156,
+          "min_ms": 20.323,
+          "max_ms": 42.156
+        },
+        "policy.get_value": {
+          "calls": 2,
+          "total_ms": 38.778,
+          "mean_ms": 19.389,
+          "median_ms": 19.389,
+          "p95_ms": 19.689,
+          "p99_ms": 19.689,
+          "min_ms": 19.089,
+          "max_ms": 19.689
+        },
+        "policy.gru_cell": {
+          "calls": 162,
+          "total_ms": 381.46,
+          "mean_ms": 2.355,
+          "median_ms": 2.229,
+          "p95_ms": 2.936,
+          "p99_ms": 4.195,
+          "min_ms": 1.677,
+          "max_ms": 10.761
+        },
+        "policy.item_state_features": {
+          "calls": 40,
+          "total_ms": 12.54,
+          "mean_ms": 0.314,
+          "median_ms": 0.308,
+          "p95_ms": 0.432,
+          "p99_ms": 0.446,
+          "min_ms": 0.232,
+          "max_ms": 0.446
+        },
+        "ppo.compute_loss": {
+          "calls": 8,
+          "total_ms": 2365.063,
+          "mean_ms": 295.633,
+          "median_ms": 294.068,
+          "p95_ms": 318.463,
+          "p99_ms": 318.463,
+          "min_ms": 273.381,
+          "max_ms": 318.463
+        },
+        "ppo.update_total": {
+          "calls": 2,
+          "total_ms": 4863.809,
+          "mean_ms": 2431.904,
+          "median_ms": 2431.904,
+          "p95_ms": 2435.6,
+          "p99_ms": 2435.6,
+          "min_ms": 2428.209,
+          "max_ms": 2435.6
+        },
+        "python.deepcopy": {
+          "calls": 252,
+          "total_ms": 0.785,
+          "mean_ms": 0.003,
+          "median_ms": 0.003,
+          "p95_ms": 0.004,
+          "p99_ms": 0.011,
+          "min_ms": 0.002,
+          "max_ms": 0.014
+        },
+        "rollout.add": {
+          "calls": 32,
+          "total_ms": 86.824,
+          "mean_ms": 2.713,
+          "median_ms": 2.62,
+          "p95_ms": 3.502,
+          "p99_ms": 4.424,
+          "min_ms": 2.138,
+          "max_ms": 4.424
+        },
+        "rollout.gae": {
+          "calls": 2,
+          "total_ms": 13.266,
+          "mean_ms": 6.633,
+          "median_ms": 6.633,
+          "p95_ms": 6.94,
+          "p99_ms": 6.94,
+          "min_ms": 6.326,
+          "max_ms": 6.94
+        },
+        "rollout.recurrent_batches": {
+          "calls": 8,
+          "total_ms": 0.11,
+          "mean_ms": 0.014,
+          "median_ms": 0.014,
+          "p95_ms": 0.016,
+          "p99_ms": 0.016,
+          "min_ms": 0.011,
+          "max_ms": 0.016
+        },
+        "vector.initialize": {
+          "calls": 1,
+          "total_ms": 0.247,
+          "mean_ms": 0.247,
+          "median_ms": 0.247,
+          "p95_ms": 0.247,
+          "p99_ms": 0.247,
+          "min_ms": 0.247,
+          "max_ms": 0.247
+        },
+        "vector.reset_total": {
+          "calls": 1,
+          "total_ms": 4.085,
+          "mean_ms": 4.085,
+          "median_ms": 4.085,
+          "p95_ms": 4.085,
+          "p99_ms": 4.085,
+          "min_ms": 4.085,
+          "max_ms": 4.085
+        },
+        "vector.step_total": {
+          "calls": 32,
+          "total_ms": 534.793,
+          "mean_ms": 16.712,
+          "median_ms": 15.255,
+          "p95_ms": 22.047,
+          "p99_ms": 29.036,
+          "min_ms": 11.817,
+          "max_ms": 29.036
+        },
+        "wrapper.initialize": {
+          "calls": 2,
+          "total_ms": 0.16,
+          "mean_ms": 0.08,
+          "median_ms": 0.08,
+          "p95_ms": 0.108,
+          "p99_ms": 0.108,
+          "min_ms": 0.053,
+          "max_ms": 0.108
+        }
+      },
+      "counters": {
+        "native.strategic_profile.after_calls": 129,
+        "native.strategic_profile.after_nanoseconds": 661300,
+        "native.strategic_profile.before_calls": 512,
+        "native.strategic_profile.before_nanoseconds": 3341600,
+        "native.strategic_profile.calls": 641,
+        "native.strategic_profile.candidate_evaluations": 1101,
+        "native.strategic_profile.lobby_0.after_calls": 64,
+        "native.strategic_profile.lobby_0.after_nanoseconds": 347500,
+        "native.strategic_profile.lobby_0.before_calls": 256,
+        "native.strategic_profile.lobby_0.before_nanoseconds": 1751300,
+        "native.strategic_profile.lobby_0.calls": 320,
+        "native.strategic_profile.lobby_0.candidate_evaluations": 607,
+        "native.strategic_profile.lobby_0.total_nanoseconds": 2098800,
+        "native.strategic_profile.lobby_0.trait_recalculations": 320,
+        "native.strategic_profile.lobby_1.after_calls": 65,
+        "native.strategic_profile.lobby_1.after_nanoseconds": 313800,
+        "native.strategic_profile.lobby_1.before_calls": 256,
+        "native.strategic_profile.lobby_1.before_nanoseconds": 1590300,
+        "native.strategic_profile.lobby_1.calls": 321,
+        "native.strategic_profile.lobby_1.candidate_evaluations": 494,
+        "native.strategic_profile.lobby_1.total_nanoseconds": 1904100,
+        "native.strategic_profile.lobby_1.trait_recalculations": 321,
+        "native.strategic_profile.total_nanoseconds": 4002900,
+        "native.strategic_profile.trait_recalculations": 641,
+        "native.transport_buffer_bytes": 19445504,
+        "native.transport_buffer_count": 357,
+        "rollout.tensor_bytes_copied": 18881536
+      }
+    },
+    {
+      "repeat": 1,
+      "seed": 20261210,
+      "lobbies": 4,
+      "players": 32,
+      "worker_count": 4,
+      "effective_config": {
+        "learning_rate": 0.0003,
+        "min_learning_rate": 5e-05,
+        "lr_schedule_updates": 1000,
+        "adam_eps": 1e-05,
+        "adam_beta1": 0.9,
+        "adam_beta2": 0.999,
+        "weight_decay": 0.0,
+        "clip_coef": 0.2,
+        "entropy_coef_initial": 0.02,
+        "entropy_coef_final": 0.005,
+        "entropy_decay_rate": 2.0,
+        "entropy_schedule_updates": 1000,
+        "vf_coef": 0.5,
+        "max_grad_norm": 0.5,
+        "target_kl": 0.02,
+        "batch_size": 256,
+        "ppo_epochs": 4,
+        "rollout_steps": 16,
+        "gamma": 0.99,
+        "gae_lambda": 0.95,
+        "num_lobbies": 4,
+        "total_updates": 2,
+        "seed": 20261210
+      },
+      "lobby_execution": "native-worker-pool",
+      "initial_policy_state_sha256": "2684dda8f5b507cac3e48e1d45bd0a1fe6b1d69ab18865a99ac22d5e6132c8e2",
+      "final_policy_state_sha256": "4155d11d44e1dc1eb34ecfc8f55c8dbe8bc8a5858f5eb10d285bb9b4a895e251",
+      "functional_rows": 32,
+      "functional_trace": {
+        "actions": {
+          "sha256": "4062eeb50305f1cdf42f7495cc425781f7d1ddede4988eb5d3f946b46c9a21a2",
+          "items": 1
+        },
+        "advantages": {
+          "sha256": "7293407db1c7b283be379ffd0cf32bf03b0fe170eb7d1fbd76e08b3afbf3d5b2",
+          "items": 1
+        },
+        "dones": {
+          "sha256": "edd817dc0a11c6327b1da5e79db8ecc0db7a3ee219cec0426f1635b488b0618a",
+          "items": 1
+        },
+        "logprobs": {
+          "sha256": "d6f8e2296784c5afefeea0ca06b4608c1203f095ee5f3b85d54f7a1504483df4",
+          "items": 1
+        },
+        "masks": {
+          "sha256": "c4a7f6432ff627893244e26dc63a44e83d049c2e95a0c13a6b9fa6ed273e549a",
+          "items": 24
+        },
+        "native.decision_hashes": {
+          "sha256": "b65f834afe3dccc71d14e7bd8e970baafd1beb3e9db828ebd9448d6e0f956fca",
+          "items": 1024
+        },
+        "native.next_hashes": {
+          "sha256": "41141afdf28d91cbe177d877c6248f3b1894b4cd665f99263944655d603bb83a",
+          "items": 1024
+        },
+        "native.semantic.contract_hash": {
+          "sha256": "e907d52b9704d51e3ae444d20495d2f1531cf288bfb9467e4237fd16ea09e48b",
+          "items": 64
+        },
+        "obs": {
+          "sha256": "5272a357abb5fe762e5d1c17293d27b8bd36b0333ba4d3cd272e24b2623b218e",
+          "items": 1
+        },
+        "optimization_valid": {
+          "sha256": "f1b7bd34c068f4f7036a5da8c76398d3ce7b056abe470467c3f345078f716b64",
+          "items": 1
+        },
+        "returns": {
+          "sha256": "c0e9a963dedb0e923d5747a7492ce01da1ed8d71a36b5ce3cb7c2efe910ce787",
+          "items": 1
+        },
+        "rewards": {
+          "sha256": "a96f2dbdf3523099f0cdb0deb9ea4b9674fcec4ba44268da2fd37727bf207548",
+          "items": 1
+        },
+        "semantic.champion_ids": {
+          "sha256": "b99a177457d3359ce02ba4c36ffdc84e5d6393e6f04b1e54294289e5a3eefe3d",
+          "items": 1
+        },
+        "semantic.numeric": {
+          "sha256": "c7ce65260ea7ba33f1044a250cf2c55abeca8a50b39d6a9f04631f87c353ae2e",
+          "items": 1
+        },
+        "semantic.trait_ids": {
+          "sha256": "6d8028e547c7265d0cf87797636b60df12c04e40b693499736064e66b3167aaf",
+          "items": 1
+        },
+        "trajectory_valid": {
+          "sha256": "f54b35e943de8a692d995a258af091e94ac774fadefd8b6ae4869d287c021924",
+          "items": 1
+        },
+        "values": {
+          "sha256": "c02ee71fe55628b3d698ed8527f49227e48737257f617d3679488fb6bbe1a28a",
+          "items": 1
+        }
+      },
+      "decisions": 1024,
+      "initialization_ms": 740.76,
+      "training_wall_ms": 16092.25,
+      "mean_step_ms": 502.883,
+      "player_decisions_per_second": 63.633,
+      "process_cpu_ms": 64296.875,
+      "rss_before_bytes": null,
+      "rss_after_bytes": null,
+      "rss_delta_bytes": null,
+      "native_heap_used_before_bytes": null,
+      "native_heap_used_after_bytes": null,
+      "native_heap_used_delta_bytes": null,
+      "python_tracemalloc_current_delta_bytes": 19451575,
+      "python_tracemalloc_peak_bytes": 204127971,
+      "python_live_traced_blocks": 1491883,
+      "rollout_tensor_bytes_copied": 37763072,
+      "native_transport_buffer_count": 357,
+      "native_transport_buffer_bytes": 38891008,
+      "native_strategic_profile_metrics": {
+        "available": true,
+        "enabled": true,
+        "totals": {
+          "calls": 1245,
+          "total_nanoseconds": 8056900,
+          "before_calls": 1024,
+          "before_nanoseconds": 6788100,
+          "after_calls": 221,
+          "after_nanoseconds": 1268800,
+          "candidate_evaluations": 1807,
+          "trait_recalculations": 1245
+        },
+        "per_lobby": [
+          {
+            "lobby_index": 0,
+            "calls": 307,
+            "total_nanoseconds": 2016900,
+            "before_calls": 256,
+            "before_nanoseconds": 1704500,
+            "after_calls": 51,
+            "after_nanoseconds": 312400,
+            "candidate_evaluations": 455,
+            "trait_recalculations": 307
+          },
+          {
+            "lobby_index": 1,
+            "calls": 305,
+            "total_nanoseconds": 1892300,
+            "before_calls": 256,
+            "before_nanoseconds": 1622500,
+            "after_calls": 49,
+            "after_nanoseconds": 269800,
+            "candidate_evaluations": 395,
+            "trait_recalculations": 305
+          },
+          {
+            "lobby_index": 2,
+            "calls": 321,
+            "total_nanoseconds": 2127700,
+            "before_calls": 256,
+            "before_nanoseconds": 1765200,
+            "after_calls": 65,
+            "after_nanoseconds": 362500,
+            "candidate_evaluations": 534,
+            "trait_recalculations": 321
+          },
+          {
+            "lobby_index": 3,
+            "calls": 312,
+            "total_nanoseconds": 2020000,
+            "before_calls": 256,
+            "before_nanoseconds": 1695900,
+            "after_calls": 56,
+            "after_nanoseconds": 324100,
+            "candidate_evaluations": 423,
+            "trait_recalculations": 312
+          }
+        ]
+      },
+      "run_dir": "C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\artifacts\\performance\\phase-e-ppo-replay-2026-12-09\\repeat-1-seed-20261210\\lobbies-4",
+      "timings": {
+        "actions.prepare_native_batch": {
+          "calls": 32,
+          "total_ms": 5.26,
+          "mean_ms": 0.164,
+          "median_ms": 0.136,
+          "p95_ms": 0.241,
+          "p99_ms": 0.739,
+          "min_ms": 0.117,
+          "max_ms": 0.739
+        },
+        "audit.action_efficiency": {
+          "calls": 32,
+          "total_ms": 220.622,
+          "mean_ms": 6.894,
+          "median_ms": 6.691,
+          "p95_ms": 9.174,
+          "p99_ms": 9.95,
+          "min_ms": 5.321,
+          "max_ms": 9.95
+        },
+        "audit.temporal_attribution": {
+          "calls": 32,
+          "total_ms": 807.392,
+          "mean_ms": 25.231,
+          "median_ms": 23.988,
+          "p95_ms": 33.17,
+          "p99_ms": 48.526,
+          "min_ms": 18.917,
+          "max_ms": 48.526
+        },
+        "binding.anti_loop_metrics": {
+          "calls": 2,
+          "total_ms": 0.128,
+          "mean_ms": 0.064,
+          "median_ms": 0.064,
+          "p95_ms": 0.074,
+          "p99_ms": 0.074,
+          "min_ms": 0.055,
+          "max_ms": 0.074
+        },
+        "binding.close": {
+          "calls": 2,
+          "total_ms": 2.468,
+          "mean_ms": 1.234,
+          "median_ms": 1.234,
+          "p95_ms": 2.451,
+          "p99_ms": 2.451,
+          "min_ms": 0.018,
+          "max_ms": 2.451
+        },
+        "binding.reset": {
+          "calls": 1,
+          "total_ms": 5.972,
+          "mean_ms": 5.972,
+          "median_ms": 5.972,
+          "p95_ms": 5.972,
+          "p99_ms": 5.972,
+          "min_ms": 5.972,
+          "max_ms": 5.972
+        },
+        "binding.step_array_autoreset": {
+          "calls": 32,
+          "total_ms": 561.166,
+          "mean_ms": 17.536,
+          "median_ms": 16.51,
+          "p95_ms": 22.819,
+          "p99_ms": 34.836,
+          "min_ms": 12.667,
+          "max_ms": 34.836
+        },
+        "native.anti_loop_metrics": {
+          "calls": 2,
+          "total_ms": 0.228,
+          "mean_ms": 0.114,
+          "median_ms": 0.114,
+          "p95_ms": 0.134,
+          "p99_ms": 0.134,
+          "min_ms": 0.094,
+          "max_ms": 0.134
+        },
+        "native.ppo_input.adapt": {
+          "calls": 33,
+          "total_ms": 611.394,
+          "mean_ms": 18.527,
+          "median_ms": 17.374,
+          "p95_ms": 25.721,
+          "p99_ms": 27.365,
+          "min_ms": 15.131,
+          "max_ms": 27.365
+        },
+        "native.ppo_input.batch": {
+          "calls": 33,
+          "total_ms": 1142.823,
+          "mean_ms": 34.631,
+          "median_ms": 34.433,
+          "p95_ms": 42.532,
+          "p99_ms": 46.569,
+          "min_ms": 26.904,
+          "max_ms": 46.569
+        },
+        "native.strategic_profile.after": {
+          "calls": 221,
+          "total_ms": 1.269,
+          "mean_ms": 0.006,
+          "median_ms": 0.006,
+          "p95_ms": 0.008,
+          "p99_ms": 0.008,
+          "min_ms": 0.002,
+          "max_ms": 0.008
+        },
+        "native.strategic_profile.before": {
+          "calls": 1024,
+          "total_ms": 6.788,
+          "mean_ms": 0.007,
+          "median_ms": 0.007,
+          "p95_ms": 0.011,
+          "p99_ms": 0.014,
+          "min_ms": 0.004,
+          "max_ms": 0.014
+        },
+        "native.strategic_profile.capture": {
+          "calls": 1245,
+          "total_ms": 8.057,
+          "mean_ms": 0.006,
+          "median_ms": 0.006,
+          "p95_ms": 0.01,
+          "p99_ms": 0.012,
+          "min_ms": 0.004,
+          "max_ms": 0.012
+        },
+        "optimizer.step": {
+          "calls": 16,
+          "total_ms": 847.677,
+          "mean_ms": 52.98,
+          "median_ms": 50.764,
+          "p95_ms": 58.843,
+          "p99_ms": 74.443,
+          "min_ms": 47.876,
+          "max_ms": 74.443
+        },
+        "policy.candidate_features": {
+          "calls": 48,
+          "total_ms": 18.183,
+          "mean_ms": 0.379,
+          "median_ms": 0.336,
+          "p95_ms": 0.652,
+          "p99_ms": 0.664,
+          "min_ms": 0.232,
+          "max_ms": 0.664
+        },
+        "policy.critic_value": {
+          "calls": 290,
+          "total_ms": 217.67,
+          "mean_ms": 0.751,
+          "median_ms": 0.708,
+          "p95_ms": 1.022,
+          "p99_ms": 1.535,
+          "min_ms": 0.555,
+          "max_ms": 1.782
+        },
+        "policy.encode": {
+          "calls": 50,
+          "total_ms": 1107.228,
+          "mean_ms": 22.145,
+          "median_ms": 14.864,
+          "p95_ms": 41.423,
+          "p99_ms": 42.309,
+          "min_ms": 8.128,
+          "max_ms": 42.309
+        },
+        "policy.evaluate_actions": {
+          "calls": 16,
+          "total_ms": 4516.057,
+          "mean_ms": 282.254,
+          "median_ms": 282.579,
+          "p95_ms": 302.414,
+          "p99_ms": 319.836,
+          "min_ms": 260.843,
+          "max_ms": 319.836
+        },
+        "policy.get_action_with_diagnostics": {
+          "calls": 4,
+          "total_ms": 128.862,
+          "mean_ms": 32.216,
+          "median_ms": 33.735,
+          "p95_ms": 37.728,
+          "p99_ms": 37.728,
+          "min_ms": 23.666,
+          "max_ms": 37.728
+        },
+        "policy.get_value": {
+          "calls": 2,
+          "total_ms": 49.029,
+          "mean_ms": 24.515,
+          "median_ms": 24.515,
+          "p95_ms": 27.128,
+          "p99_ms": 27.128,
+          "min_ms": 21.901,
+          "max_ms": 27.128
+        },
+        "policy.gru_cell": {
+          "calls": 290,
+          "total_ms": 714.724,
+          "mean_ms": 2.465,
+          "median_ms": 2.321,
+          "p95_ms": 3.36,
+          "p99_ms": 5.106,
+          "min_ms": 1.774,
+          "max_ms": 12.629
+        },
+        "policy.item_state_features": {
+          "calls": 48,
+          "total_ms": 14.333,
+          "mean_ms": 0.299,
+          "median_ms": 0.297,
+          "p95_ms": 0.342,
+          "p99_ms": 0.461,
+          "min_ms": 0.226,
+          "max_ms": 0.461
+        },
+        "ppo.compute_loss": {
+          "calls": 16,
+          "total_ms": 4537.871,
+          "mean_ms": 283.617,
+          "median_ms": 283.834,
+          "p95_ms": 303.781,
+          "p99_ms": 321.292,
+          "min_ms": 262.208,
+          "max_ms": 321.292
+        },
+        "ppo.update_total": {
+          "calls": 2,
+          "total_ms": 9286.601,
+          "mean_ms": 4643.301,
+          "median_ms": 4643.301,
+          "p95_ms": 4659.218,
+          "p99_ms": 4659.218,
+          "min_ms": 4627.383,
+          "max_ms": 4659.218
+        },
+        "python.deepcopy": {
+          "calls": 252,
+          "total_ms": 0.902,
+          "mean_ms": 0.004,
+          "median_ms": 0.003,
+          "p95_ms": 0.005,
+          "p99_ms": 0.011,
+          "min_ms": 0.002,
+          "max_ms": 0.02
+        },
+        "rollout.add": {
+          "calls": 32,
+          "total_ms": 91.915,
+          "mean_ms": 2.872,
+          "median_ms": 2.647,
+          "p95_ms": 3.752,
+          "p99_ms": 5.119,
+          "min_ms": 2.355,
+          "max_ms": 5.119
+        },
+        "rollout.gae": {
+          "calls": 2,
+          "total_ms": 15.322,
+          "mean_ms": 7.661,
+          "median_ms": 7.661,
+          "p95_ms": 8.659,
+          "p99_ms": 8.659,
+          "min_ms": 6.663,
+          "max_ms": 8.659
+        },
+        "rollout.recurrent_batches": {
+          "calls": 8,
+          "total_ms": 0.13,
+          "mean_ms": 0.016,
+          "median_ms": 0.015,
+          "p95_ms": 0.026,
+          "p99_ms": 0.026,
+          "min_ms": 0.011,
+          "max_ms": 0.026
+        },
+        "vector.initialize": {
+          "calls": 1,
+          "total_ms": 0.459,
+          "mean_ms": 0.459,
+          "median_ms": 0.459,
+          "p95_ms": 0.459,
+          "p99_ms": 0.459,
+          "min_ms": 0.459,
+          "max_ms": 0.459
+        },
+        "vector.reset_total": {
+          "calls": 1,
+          "total_ms": 6.145,
+          "mean_ms": 6.145,
+          "median_ms": 6.145,
+          "p95_ms": 6.145,
+          "p99_ms": 6.145,
+          "min_ms": 6.145,
+          "max_ms": 6.145
+        },
+        "vector.step_total": {
+          "calls": 32,
+          "total_ms": 625.534,
+          "mean_ms": 19.548,
+          "median_ms": 18.574,
+          "p95_ms": 25.329,
+          "p99_ms": 37.163,
+          "min_ms": 14.462,
+          "max_ms": 37.163
+        },
+        "wrapper.initialize": {
+          "calls": 4,
+          "total_ms": 0.316,
+          "mean_ms": 0.079,
+          "median_ms": 0.066,
+          "p95_ms": 0.121,
+          "p99_ms": 0.121,
+          "min_ms": 0.063,
+          "max_ms": 0.121
+        }
+      },
+      "counters": {
+        "native.strategic_profile.after_calls": 221,
+        "native.strategic_profile.after_nanoseconds": 1268800,
+        "native.strategic_profile.before_calls": 1024,
+        "native.strategic_profile.before_nanoseconds": 6788100,
+        "native.strategic_profile.calls": 1245,
+        "native.strategic_profile.candidate_evaluations": 1807,
+        "native.strategic_profile.lobby_0.after_calls": 51,
+        "native.strategic_profile.lobby_0.after_nanoseconds": 312400,
+        "native.strategic_profile.lobby_0.before_calls": 256,
+        "native.strategic_profile.lobby_0.before_nanoseconds": 1704500,
+        "native.strategic_profile.lobby_0.calls": 307,
+        "native.strategic_profile.lobby_0.candidate_evaluations": 455,
+        "native.strategic_profile.lobby_0.total_nanoseconds": 2016900,
+        "native.strategic_profile.lobby_0.trait_recalculations": 307,
+        "native.strategic_profile.lobby_1.after_calls": 49,
+        "native.strategic_profile.lobby_1.after_nanoseconds": 269800,
+        "native.strategic_profile.lobby_1.before_calls": 256,
+        "native.strategic_profile.lobby_1.before_nanoseconds": 1622500,
+        "native.strategic_profile.lobby_1.calls": 305,
+        "native.strategic_profile.lobby_1.candidate_evaluations": 395,
+        "native.strategic_profile.lobby_1.total_nanoseconds": 1892300,
+        "native.strategic_profile.lobby_1.trait_recalculations": 305,
+        "native.strategic_profile.lobby_2.after_calls": 65,
+        "native.strategic_profile.lobby_2.after_nanoseconds": 362500,
+        "native.strategic_profile.lobby_2.before_calls": 256,
+        "native.strategic_profile.lobby_2.before_nanoseconds": 1765200,
+        "native.strategic_profile.lobby_2.calls": 321,
+        "native.strategic_profile.lobby_2.candidate_evaluations": 534,
+        "native.strategic_profile.lobby_2.total_nanoseconds": 2127700,
+        "native.strategic_profile.lobby_2.trait_recalculations": 321,
+        "native.strategic_profile.lobby_3.after_calls": 56,
+        "native.strategic_profile.lobby_3.after_nanoseconds": 324100,
+        "native.strategic_profile.lobby_3.before_calls": 256,
+        "native.strategic_profile.lobby_3.before_nanoseconds": 1695900,
+        "native.strategic_profile.lobby_3.calls": 312,
+        "native.strategic_profile.lobby_3.candidate_evaluations": 423,
+        "native.strategic_profile.lobby_3.total_nanoseconds": 2020000,
+        "native.strategic_profile.lobby_3.trait_recalculations": 312,
+        "native.strategic_profile.total_nanoseconds": 8056900,
+        "native.strategic_profile.trait_recalculations": 1245,
+        "native.transport_buffer_bytes": 38891008,
+        "native.transport_buffer_count": 357,
+        "rollout.tensor_bytes_copied": 37763072
+      }
+    },
+    {
+      "repeat": 2,
+      "seed": 20261211,
+      "lobbies": 1,
+      "players": 8,
+      "worker_count": 1,
+      "effective_config": {
+        "learning_rate": 0.0003,
+        "min_learning_rate": 5e-05,
+        "lr_schedule_updates": 1000,
+        "adam_eps": 1e-05,
+        "adam_beta1": 0.9,
+        "adam_beta2": 0.999,
+        "weight_decay": 0.0,
+        "clip_coef": 0.2,
+        "entropy_coef_initial": 0.02,
+        "entropy_coef_final": 0.005,
+        "entropy_decay_rate": 2.0,
+        "entropy_schedule_updates": 1000,
+        "vf_coef": 0.5,
+        "max_grad_norm": 0.5,
+        "target_kl": 0.02,
+        "batch_size": 256,
+        "ppo_epochs": 4,
+        "rollout_steps": 16,
+        "gamma": 0.99,
+        "gae_lambda": 0.95,
+        "num_lobbies": 1,
+        "total_updates": 2,
+        "seed": 20261211
+      },
+      "lobby_execution": "native-sequential",
+      "initial_policy_state_sha256": "2fdaff45921fb4b91f4fd2b737cc81bb79bd6d4100f8283da81cfec86a8d2d93",
+      "final_policy_state_sha256": "8a295ee7ffcbb20ed3efad859718e12c07944dc33110c5ed409a4bf5a7aa1419",
+      "functional_rows": 32,
+      "functional_trace": {
+        "actions": {
+          "sha256": "aff34a20bf2397fe1211839989c43b674646ccadded9615692105cd1972c8bb4",
+          "items": 1
+        },
+        "advantages": {
+          "sha256": "280c130ea90041b8bd01180d6212bdcbf17ab65b95c5eac92ff694e2597698b4",
+          "items": 1
+        },
+        "dones": {
+          "sha256": "4b80d069225d14231ee2862a722fb06ea9555bbc73aa5b5ad23e460d247e2e39",
+          "items": 1
+        },
+        "logprobs": {
+          "sha256": "da9384521096b477521af0eef57c8f53c8a48456bcce979aefd3d7758ee4fcdf",
+          "items": 1
+        },
+        "masks": {
+          "sha256": "6d819006d5b6532941ad1144175b87ac34485ff4b1fe8e82bde9555ea691a0e1",
+          "items": 24
+        },
+        "native.decision_hashes": {
+          "sha256": "5f73ce02aac925673e2978b6a9b7af8b9cc8a7149df31b4330f05a3455c0aa3d",
+          "items": 256
+        },
+        "native.next_hashes": {
+          "sha256": "df204a93380ed6b8f090a9c9d38acb22e51033d1b25c25129975afc3c608ef5a",
+          "items": 256
+        },
+        "native.semantic.contract_hash": {
+          "sha256": "e907d52b9704d51e3ae444d20495d2f1531cf288bfb9467e4237fd16ea09e48b",
+          "items": 64
+        },
+        "obs": {
+          "sha256": "c53823402d304188ba6d4655f994ca9f447b002c8362c9d8385e50917fdf083c",
+          "items": 1
+        },
+        "optimization_valid": {
+          "sha256": "b35874553a9d0cfcf0f3376c50b2734a10ad3afb06d31eafa3529b31af866962",
+          "items": 1
+        },
+        "returns": {
+          "sha256": "c7ea1fadbd2f614e47d86afb3c0491ba9b39e268ee2be0c6b2e6c263965f7805",
+          "items": 1
+        },
+        "rewards": {
+          "sha256": "21dd2d693f6988f843e93fd0cfd29fc0dd88c67c1374b417e9a041dfa12b5a4a",
+          "items": 1
+        },
+        "semantic.champion_ids": {
+          "sha256": "bcdeba16424d041fa2f67fb47b384ab8a7ac316f791465e8c0d0ebcea7da26e0",
+          "items": 1
+        },
+        "semantic.numeric": {
+          "sha256": "039f438cce64b486e3016ce24627fc85b0d16d079571b99d54da45a244b10c42",
+          "items": 1
+        },
+        "semantic.trait_ids": {
+          "sha256": "dbbc5ff5e6fa22c1c11f33b5c5643caae3c6428f93eebb7221911a3adbe45006",
+          "items": 1
+        },
+        "trajectory_valid": {
+          "sha256": "81b8a11a035c3976bf0654d531c74a750b40aaf2eb613eeddb1b0dc6bb27017d",
+          "items": 1
+        },
+        "values": {
+          "sha256": "bbb0eb2d4258666cb2ca22e39940649089f5d9e2b9a6e7a427d83ddaae873f56",
+          "items": 1
+        }
+      },
+      "decisions": 256,
+      "initialization_ms": 623.626,
+      "training_wall_ms": 8103.079,
+      "mean_step_ms": 253.221,
+      "player_decisions_per_second": 31.593,
+      "process_cpu_ms": 31906.25,
+      "rss_before_bytes": null,
+      "rss_after_bytes": null,
+      "rss_delta_bytes": null,
+      "native_heap_used_before_bytes": null,
+      "native_heap_used_after_bytes": null,
+      "native_heap_used_delta_bytes": null,
+      "python_tracemalloc_current_delta_bytes": 4974723,
+      "python_tracemalloc_peak_bytes": 181985252,
+      "python_live_traced_blocks": 1433518,
+      "rollout_tensor_bytes_copied": 9440768,
+      "native_transport_buffer_count": 357,
+      "native_transport_buffer_bytes": 9722752,
+      "native_strategic_profile_metrics": {
+        "available": true,
+        "enabled": true,
+        "totals": {
+          "calls": 302,
+          "total_nanoseconds": 1595000,
+          "before_calls": 256,
+          "before_nanoseconds": 1391100,
+          "after_calls": 46,
+          "after_nanoseconds": 203900,
+          "candidate_evaluations": 450,
+          "trait_recalculations": 302
+        },
+        "per_lobby": [
+          {
+            "lobby_index": 0,
+            "calls": 302,
+            "total_nanoseconds": 1595000,
+            "before_calls": 256,
+            "before_nanoseconds": 1391100,
+            "after_calls": 46,
+            "after_nanoseconds": 203900,
+            "candidate_evaluations": 450,
+            "trait_recalculations": 302
+          }
+        ]
+      },
+      "run_dir": "C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\artifacts\\performance\\phase-e-ppo-replay-2026-12-09\\repeat-2-seed-20261211\\lobbies-1",
+      "timings": {
+        "actions.prepare_native_batch": {
+          "calls": 32,
+          "total_ms": 5.597,
+          "mean_ms": 0.175,
+          "median_ms": 0.146,
+          "p95_ms": 0.29,
+          "p99_ms": 0.347,
+          "min_ms": 0.115,
+          "max_ms": 0.347
+        },
+        "audit.action_efficiency": {
+          "calls": 32,
+          "total_ms": 56.914,
+          "mean_ms": 1.779,
+          "median_ms": 1.697,
+          "p95_ms": 2.166,
+          "p99_ms": 2.603,
+          "min_ms": 1.281,
+          "max_ms": 2.603
+        },
+        "audit.temporal_attribution": {
+          "calls": 32,
+          "total_ms": 194.913,
+          "mean_ms": 6.091,
+          "median_ms": 5.805,
+          "p95_ms": 6.971,
+          "p99_ms": 10.312,
+          "min_ms": 5.001,
+          "max_ms": 10.312
+        },
+        "binding.anti_loop_metrics": {
+          "calls": 2,
+          "total_ms": 0.12,
+          "mean_ms": 0.06,
+          "median_ms": 0.06,
+          "p95_ms": 0.064,
+          "p99_ms": 0.064,
+          "min_ms": 0.056,
+          "max_ms": 0.064
+        },
+        "binding.close": {
+          "calls": 2,
+          "total_ms": 0.629,
+          "mean_ms": 0.315,
+          "median_ms": 0.315,
+          "p95_ms": 0.616,
+          "p99_ms": 0.616,
+          "min_ms": 0.014,
+          "max_ms": 0.616
+        },
+        "binding.reset": {
+          "calls": 1,
+          "total_ms": 2.361,
+          "mean_ms": 2.361,
+          "median_ms": 2.361,
+          "p95_ms": 2.361,
+          "p99_ms": 2.361,
+          "min_ms": 2.361,
+          "max_ms": 2.361
+        },
+        "binding.step_array_autoreset": {
+          "calls": 32,
+          "total_ms": 372.102,
+          "mean_ms": 11.628,
+          "median_ms": 11.287,
+          "p95_ms": 15.986,
+          "p99_ms": 21.41,
+          "min_ms": 8.566,
+          "max_ms": 21.41
+        },
+        "native.anti_loop_metrics": {
+          "calls": 2,
+          "total_ms": 0.218,
+          "mean_ms": 0.109,
+          "median_ms": 0.109,
+          "p95_ms": 0.109,
+          "p99_ms": 0.109,
+          "min_ms": 0.109,
+          "max_ms": 0.109
+        },
+        "native.ppo_input.adapt": {
+          "calls": 33,
+          "total_ms": 604.841,
+          "mean_ms": 18.329,
+          "median_ms": 16.957,
+          "p95_ms": 25.026,
+          "p99_ms": 36.7,
+          "min_ms": 14.708,
+          "max_ms": 36.7
+        },
+        "native.ppo_input.batch": {
+          "calls": 33,
+          "total_ms": 296.168,
+          "mean_ms": 8.975,
+          "median_ms": 8.705,
+          "p95_ms": 10.447,
+          "p99_ms": 14.386,
+          "min_ms": 7.065,
+          "max_ms": 14.386
+        },
+        "native.strategic_profile.after": {
+          "calls": 46,
+          "total_ms": 0.204,
+          "mean_ms": 0.004,
+          "median_ms": 0.005,
+          "p95_ms": 0.009,
+          "p99_ms": 0.009,
+          "min_ms": 0.002,
+          "max_ms": 0.009
+        },
+        "native.strategic_profile.before": {
+          "calls": 256,
+          "total_ms": 1.391,
+          "mean_ms": 0.005,
+          "median_ms": 0.005,
+          "p95_ms": 0.009,
+          "p99_ms": 0.01,
+          "min_ms": 0.003,
+          "max_ms": 0.01
+        },
+        "native.strategic_profile.capture": {
+          "calls": 302,
+          "total_ms": 1.595,
+          "mean_ms": 0.005,
+          "median_ms": 0.005,
+          "p95_ms": 0.009,
+          "p99_ms": 0.009,
+          "min_ms": 0.003,
+          "max_ms": 0.009
+        },
+        "optimizer.step": {
+          "calls": 8,
+          "total_ms": 452.004,
+          "mean_ms": 56.501,
+          "median_ms": 56.766,
+          "p95_ms": 64.671,
+          "p99_ms": 64.671,
+          "min_ms": 50.445,
+          "max_ms": 64.671
+        },
+        "policy.candidate_features": {
+          "calls": 40,
+          "total_ms": 13.197,
+          "mean_ms": 0.33,
+          "median_ms": 0.324,
+          "p95_ms": 0.385,
+          "p99_ms": 0.539,
+          "min_ms": 0.224,
+          "max_ms": 0.539
+        },
+        "policy.critic_value": {
+          "calls": 162,
+          "total_ms": 108.936,
+          "mean_ms": 0.672,
+          "median_ms": 0.648,
+          "p95_ms": 0.92,
+          "p99_ms": 1.068,
+          "min_ms": 0.511,
+          "max_ms": 1.139
+        },
+        "policy.encode": {
+          "calls": 42,
+          "total_ms": 552.858,
+          "mean_ms": 13.163,
+          "median_ms": 11.54,
+          "p95_ms": 22.191,
+          "p99_ms": 22.922,
+          "min_ms": 5.668,
+          "max_ms": 22.922
+        },
+        "policy.evaluate_actions": {
+          "calls": 8,
+          "total_ms": 1766.118,
+          "mean_ms": 220.765,
+          "median_ms": 216.596,
+          "p95_ms": 255.277,
+          "p99_ms": 255.277,
+          "min_ms": 205.484,
+          "max_ms": 255.277
+        },
+        "policy.get_action_with_diagnostics": {
+          "calls": 4,
+          "total_ms": 95.623,
+          "mean_ms": 23.906,
+          "median_ms": 25.331,
+          "p95_ms": 28.269,
+          "p99_ms": 28.269,
+          "min_ms": 16.693,
+          "max_ms": 28.269
+        },
+        "policy.get_value": {
+          "calls": 2,
+          "total_ms": 35.813,
+          "mean_ms": 17.906,
+          "median_ms": 17.906,
+          "p95_ms": 18.427,
+          "p99_ms": 18.427,
+          "min_ms": 17.386,
+          "max_ms": 18.427
+        },
+        "policy.gru_cell": {
+          "calls": 162,
+          "total_ms": 286.024,
+          "mean_ms": 1.766,
+          "median_ms": 1.741,
+          "p95_ms": 2.15,
+          "p99_ms": 2.59,
+          "min_ms": 1.308,
+          "max_ms": 3.666
+        },
+        "policy.item_state_features": {
+          "calls": 40,
+          "total_ms": 11.982,
+          "mean_ms": 0.3,
+          "median_ms": 0.299,
+          "p95_ms": 0.344,
+          "p99_ms": 0.398,
+          "min_ms": 0.235,
+          "max_ms": 0.398
+        },
+        "ppo.compute_loss": {
+          "calls": 8,
+          "total_ms": 1776.022,
+          "mean_ms": 222.003,
+          "median_ms": 217.764,
+          "p95_ms": 256.436,
+          "p99_ms": 256.436,
+          "min_ms": 206.819,
+          "max_ms": 256.436
+        },
+        "ppo.update_total": {
+          "calls": 2,
+          "total_ms": 3766.003,
+          "mean_ms": 1883.002,
+          "median_ms": 1883.002,
+          "p95_ms": 1907.76,
+          "p99_ms": 1907.76,
+          "min_ms": 1858.244,
+          "max_ms": 1907.76
+        },
+        "python.deepcopy": {
+          "calls": 252,
+          "total_ms": 0.908,
+          "mean_ms": 0.004,
+          "median_ms": 0.003,
+          "p95_ms": 0.005,
+          "p99_ms": 0.012,
+          "min_ms": 0.002,
+          "max_ms": 0.018
+        },
+        "rollout.add": {
+          "calls": 32,
+          "total_ms": 84.434,
+          "mean_ms": 2.639,
+          "median_ms": 2.644,
+          "p95_ms": 2.99,
+          "p99_ms": 3.658,
+          "min_ms": 2.066,
+          "max_ms": 3.658
+        },
+        "rollout.gae": {
+          "calls": 2,
+          "total_ms": 21.629,
+          "mean_ms": 10.815,
+          "median_ms": 10.815,
+          "p95_ms": 14.984,
+          "p99_ms": 14.984,
+          "min_ms": 6.645,
+          "max_ms": 14.984
+        },
+        "rollout.recurrent_batches": {
+          "calls": 8,
+          "total_ms": 0.122,
+          "mean_ms": 0.015,
+          "median_ms": 0.014,
+          "p95_ms": 0.02,
+          "p99_ms": 0.02,
+          "min_ms": 0.013,
+          "max_ms": 0.02
+        },
+        "vector.initialize": {
+          "calls": 1,
+          "total_ms": 0.382,
+          "mean_ms": 0.382,
+          "median_ms": 0.382,
+          "p95_ms": 0.382,
+          "p99_ms": 0.382,
+          "min_ms": 0.382,
+          "max_ms": 0.382
+        },
+        "vector.reset_total": {
+          "calls": 1,
+          "total_ms": 2.487,
+          "mean_ms": 2.487,
+          "median_ms": 2.487,
+          "p95_ms": 2.487,
+          "p99_ms": 2.487,
+          "min_ms": 2.487,
+          "max_ms": 2.487
+        },
+        "vector.step_total": {
+          "calls": 32,
+          "total_ms": 401.417,
+          "mean_ms": 12.544,
+          "median_ms": 12.142,
+          "p95_ms": 17.243,
+          "p99_ms": 22.338,
+          "min_ms": 9.27,
+          "max_ms": 22.338
+        },
+        "wrapper.initialize": {
+          "calls": 1,
+          "total_ms": 0.213,
+          "mean_ms": 0.213,
+          "median_ms": 0.213,
+          "p95_ms": 0.213,
+          "p99_ms": 0.213,
+          "min_ms": 0.213,
+          "max_ms": 0.213
+        }
+      },
+      "counters": {
+        "native.strategic_profile.after_calls": 46,
+        "native.strategic_profile.after_nanoseconds": 203900,
+        "native.strategic_profile.before_calls": 256,
+        "native.strategic_profile.before_nanoseconds": 1391100,
+        "native.strategic_profile.calls": 302,
+        "native.strategic_profile.candidate_evaluations": 450,
+        "native.strategic_profile.lobby_0.after_calls": 46,
+        "native.strategic_profile.lobby_0.after_nanoseconds": 203900,
+        "native.strategic_profile.lobby_0.before_calls": 256,
+        "native.strategic_profile.lobby_0.before_nanoseconds": 1391100,
+        "native.strategic_profile.lobby_0.calls": 302,
+        "native.strategic_profile.lobby_0.candidate_evaluations": 450,
+        "native.strategic_profile.lobby_0.total_nanoseconds": 1595000,
+        "native.strategic_profile.lobby_0.trait_recalculations": 302,
+        "native.strategic_profile.total_nanoseconds": 1595000,
+        "native.strategic_profile.trait_recalculations": 302,
+        "native.transport_buffer_bytes": 9722752,
+        "native.transport_buffer_count": 357,
+        "rollout.tensor_bytes_copied": 9440768
+      }
+    },
+    {
+      "repeat": 2,
+      "seed": 20261211,
+      "lobbies": 2,
+      "players": 16,
+      "worker_count": 2,
+      "effective_config": {
+        "learning_rate": 0.0003,
+        "min_learning_rate": 5e-05,
+        "lr_schedule_updates": 1000,
+        "adam_eps": 1e-05,
+        "adam_beta1": 0.9,
+        "adam_beta2": 0.999,
+        "weight_decay": 0.0,
+        "clip_coef": 0.2,
+        "entropy_coef_initial": 0.02,
+        "entropy_coef_final": 0.005,
+        "entropy_decay_rate": 2.0,
+        "entropy_schedule_updates": 1000,
+        "vf_coef": 0.5,
+        "max_grad_norm": 0.5,
+        "target_kl": 0.02,
+        "batch_size": 256,
+        "ppo_epochs": 4,
+        "rollout_steps": 16,
+        "gamma": 0.99,
+        "gae_lambda": 0.95,
+        "num_lobbies": 2,
+        "total_updates": 2,
+        "seed": 20261211
+      },
+      "lobby_execution": "native-worker-pool",
+      "initial_policy_state_sha256": "2fdaff45921fb4b91f4fd2b737cc81bb79bd6d4100f8283da81cfec86a8d2d93",
+      "final_policy_state_sha256": "fc96b1fc6a9eb6b3915ff9739377f5342713ee15eec3364d266790ec1e7dd3e3",
+      "functional_rows": 32,
+      "functional_trace": {
+        "actions": {
+          "sha256": "f76875cb2a1c42029ff288bfe4e280bf08cb76c0dc5770ba07b1633181b6915c",
+          "items": 1
+        },
+        "advantages": {
+          "sha256": "7aaceb826217fd223bfb23fd17c0c868ec757e8f08ae251904982a90a6c52077",
+          "items": 1
+        },
+        "dones": {
+          "sha256": "622be1e27038193eeb49adb64fe46681ca6a04ec9975ffd6b4347ece59b36eef",
+          "items": 1
+        },
+        "logprobs": {
+          "sha256": "005c7622ddc19e8155169a89afe99a9dfc73bbbb5bfd36808a49488d570bc5a8",
+          "items": 1
+        },
+        "masks": {
+          "sha256": "f96bfdfca584c0b2d8d175c6ef078e7a781abe2c936e432fdd94454db2f169ce",
+          "items": 24
+        },
+        "native.decision_hashes": {
+          "sha256": "83099031403f5d9f1f7fbada1d203bed1f1c48a9fcd4d874b09521d6895086b7",
+          "items": 512
+        },
+        "native.next_hashes": {
+          "sha256": "455ff47552ce70692f5d8950c7bbcab586078eaba46c6b678e5aad168680169b",
+          "items": 512
+        },
+        "native.semantic.contract_hash": {
+          "sha256": "e907d52b9704d51e3ae444d20495d2f1531cf288bfb9467e4237fd16ea09e48b",
+          "items": 64
+        },
+        "obs": {
+          "sha256": "368dbacdb1db245031fca1dbedff72c72b8764e75e4bb16fbbbb47c88c01e12c",
+          "items": 1
+        },
+        "optimization_valid": {
+          "sha256": "bfa1033d08383110e29002b713e6c9583f3cb50d6ff397d21a58e35d7d0d3cdb",
+          "items": 1
+        },
+        "returns": {
+          "sha256": "6e87a750db682ce2d4a54641772222c0ee0793bd17296c5b2b625c54f7fdec73",
+          "items": 1
+        },
+        "rewards": {
+          "sha256": "0b9024ae16c63d953ca09137aec0e1020ade363166e8782f243d9f5789db00db",
+          "items": 1
+        },
+        "semantic.champion_ids": {
+          "sha256": "268a00d8d46a7091c7ef064db46c090c26396b089c4b0fe2af9a71788e5500d8",
+          "items": 1
+        },
+        "semantic.numeric": {
+          "sha256": "00e83bc88a1c3d6d2df8bd89b84a95c47ccab618bc4c17fb787668969c1453d3",
+          "items": 1
+        },
+        "semantic.trait_ids": {
+          "sha256": "c21d8c5949adeefe1e1ce41c0b869dbb0a763d0eb0bc59d987abc3e60db76186",
+          "items": 1
+        },
+        "trajectory_valid": {
+          "sha256": "99d4b08acf69e3af26268944f3c95b217a2aab12309d23ed0f8c44c5972987ef",
+          "items": 1
+        },
+        "values": {
+          "sha256": "fb7e33adce3bb80ca2a90f557518769b5ee2eb133cd57a525da4cb2df69220a1",
+          "items": 1
+        }
+      },
+      "decisions": 512,
+      "initialization_ms": 736.524,
+      "training_wall_ms": 10996.344,
+      "mean_step_ms": 343.636,
+      "player_decisions_per_second": 46.561,
+      "process_cpu_ms": 43734.375,
+      "rss_before_bytes": null,
+      "rss_after_bytes": null,
+      "rss_delta_bytes": null,
+      "native_heap_used_before_bytes": null,
+      "native_heap_used_after_bytes": null,
+      "native_heap_used_delta_bytes": null,
+      "python_tracemalloc_current_delta_bytes": 9783361,
+      "python_tracemalloc_peak_bytes": 177638979,
+      "python_live_traced_blocks": 1320880,
+      "rollout_tensor_bytes_copied": 18881536,
+      "native_transport_buffer_count": 357,
+      "native_transport_buffer_bytes": 19445504,
+      "native_strategic_profile_metrics": {
+        "available": true,
+        "enabled": true,
+        "totals": {
+          "calls": 615,
+          "total_nanoseconds": 3805000,
+          "before_calls": 512,
+          "before_nanoseconds": 3215900,
+          "after_calls": 103,
+          "after_nanoseconds": 589100,
+          "candidate_evaluations": 784,
+          "trait_recalculations": 615
+        },
+        "per_lobby": [
+          {
+            "lobby_index": 0,
+            "calls": 308,
+            "total_nanoseconds": 1885900,
+            "before_calls": 256,
+            "before_nanoseconds": 1597800,
+            "after_calls": 52,
+            "after_nanoseconds": 288100,
+            "candidate_evaluations": 391,
+            "trait_recalculations": 308
+          },
+          {
+            "lobby_index": 1,
+            "calls": 307,
+            "total_nanoseconds": 1919100,
+            "before_calls": 256,
+            "before_nanoseconds": 1618100,
+            "after_calls": 51,
+            "after_nanoseconds": 301000,
+            "candidate_evaluations": 393,
+            "trait_recalculations": 307
+          }
+        ]
+      },
+      "run_dir": "C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\artifacts\\performance\\phase-e-ppo-replay-2026-12-09\\repeat-2-seed-20261211\\lobbies-2",
+      "timings": {
+        "actions.prepare_native_batch": {
+          "calls": 32,
+          "total_ms": 6.354,
+          "mean_ms": 0.199,
+          "median_ms": 0.163,
+          "p95_ms": 0.278,
+          "p99_ms": 0.868,
+          "min_ms": 0.117,
+          "max_ms": 0.868
+        },
+        "audit.action_efficiency": {
+          "calls": 32,
+          "total_ms": 121.958,
+          "mean_ms": 3.811,
+          "median_ms": 3.703,
+          "p95_ms": 4.771,
+          "p99_ms": 5.576,
+          "min_ms": 2.594,
+          "max_ms": 5.576
+        },
+        "audit.temporal_attribution": {
+          "calls": 32,
+          "total_ms": 453.687,
+          "mean_ms": 14.178,
+          "median_ms": 13.686,
+          "p95_ms": 17.494,
+          "p99_ms": 24.554,
+          "min_ms": 9.77,
+          "max_ms": 24.554
+        },
+        "binding.anti_loop_metrics": {
+          "calls": 2,
+          "total_ms": 0.136,
+          "mean_ms": 0.068,
+          "median_ms": 0.068,
+          "p95_ms": 0.071,
+          "p99_ms": 0.071,
+          "min_ms": 0.065,
+          "max_ms": 0.071
+        },
+        "binding.close": {
+          "calls": 2,
+          "total_ms": 1.427,
+          "mean_ms": 0.714,
+          "median_ms": 0.714,
+          "p95_ms": 1.41,
+          "p99_ms": 1.41,
+          "min_ms": 0.017,
+          "max_ms": 1.41
+        },
+        "binding.reset": {
+          "calls": 1,
+          "total_ms": 5.681,
+          "mean_ms": 5.681,
+          "median_ms": 5.681,
+          "p95_ms": 5.681,
+          "p99_ms": 5.681,
+          "min_ms": 5.681,
+          "max_ms": 5.681
+        },
+        "binding.step_array_autoreset": {
+          "calls": 32,
+          "total_ms": 534.335,
+          "mean_ms": 16.698,
+          "median_ms": 15.778,
+          "p95_ms": 27.578,
+          "p99_ms": 28.277,
+          "min_ms": 10.493,
+          "max_ms": 28.277
+        },
+        "native.anti_loop_metrics": {
+          "calls": 2,
+          "total_ms": 0.242,
+          "mean_ms": 0.121,
+          "median_ms": 0.121,
+          "p95_ms": 0.126,
+          "p99_ms": 0.126,
+          "min_ms": 0.116,
+          "max_ms": 0.126
+        },
+        "native.ppo_input.adapt": {
+          "calls": 33,
+          "total_ms": 700.182,
+          "mean_ms": 21.218,
+          "median_ms": 21.216,
+          "p95_ms": 26.662,
+          "p99_ms": 28.526,
+          "min_ms": 16.71,
+          "max_ms": 28.526
+        },
+        "native.ppo_input.batch": {
+          "calls": 33,
+          "total_ms": 703.215,
+          "mean_ms": 21.31,
+          "median_ms": 21.005,
+          "p95_ms": 26.903,
+          "p99_ms": 29.509,
+          "min_ms": 15.312,
+          "max_ms": 29.509
+        },
+        "native.strategic_profile.after": {
+          "calls": 103,
+          "total_ms": 0.589,
+          "mean_ms": 0.006,
+          "median_ms": 0.006,
+          "p95_ms": 0.009,
+          "p99_ms": 0.011,
+          "min_ms": 0.002,
+          "max_ms": 0.011
+        },
+        "native.strategic_profile.before": {
+          "calls": 512,
+          "total_ms": 3.216,
+          "mean_ms": 0.006,
+          "median_ms": 0.006,
+          "p95_ms": 0.011,
+          "p99_ms": 0.013,
+          "min_ms": 0.004,
+          "max_ms": 0.013
+        },
+        "native.strategic_profile.capture": {
+          "calls": 615,
+          "total_ms": 3.805,
+          "mean_ms": 0.006,
+          "median_ms": 0.006,
+          "p95_ms": 0.01,
+          "p99_ms": 0.011,
+          "min_ms": 0.004,
+          "max_ms": 0.011
+        },
+        "optimizer.step": {
+          "calls": 8,
+          "total_ms": 477.072,
+          "mean_ms": 59.634,
+          "median_ms": 57.987,
+          "p95_ms": 70.334,
+          "p99_ms": 70.334,
+          "min_ms": 53.096,
+          "max_ms": 70.334
+        },
+        "policy.candidate_features": {
+          "calls": 40,
+          "total_ms": 15.287,
+          "mean_ms": 0.382,
+          "median_ms": 0.347,
+          "p95_ms": 0.569,
+          "p99_ms": 0.666,
+          "min_ms": 0.247,
+          "max_ms": 0.666
+        },
+        "policy.critic_value": {
+          "calls": 162,
+          "total_ms": 157.022,
+          "mean_ms": 0.969,
+          "median_ms": 0.806,
+          "p95_ms": 1.211,
+          "p99_ms": 2.047,
+          "min_ms": 0.569,
+          "max_ms": 12.769
+        },
+        "policy.encode": {
+          "calls": 42,
+          "total_ms": 764.023,
+          "mean_ms": 18.191,
+          "median_ms": 12.936,
+          "p95_ms": 42.015,
+          "p99_ms": 50.225,
+          "min_ms": 9.343,
+          "max_ms": 50.225
+        },
+        "policy.evaluate_actions": {
+          "calls": 8,
+          "total_ms": 2527.106,
+          "mean_ms": 315.888,
+          "median_ms": 310.737,
+          "p95_ms": 365.264,
+          "p99_ms": 365.264,
+          "min_ms": 289.74,
+          "max_ms": 365.264
+        },
+        "policy.get_action_with_diagnostics": {
+          "calls": 4,
+          "total_ms": 120.231,
+          "mean_ms": 30.058,
+          "median_ms": 28.98,
+          "p95_ms": 37.133,
+          "p99_ms": 37.133,
+          "min_ms": 25.139,
+          "max_ms": 37.133
+        },
+        "policy.get_value": {
+          "calls": 2,
+          "total_ms": 56.511,
+          "mean_ms": 28.256,
+          "median_ms": 28.256,
+          "p95_ms": 34.323,
+          "p99_ms": 34.323,
+          "min_ms": 22.188,
+          "max_ms": 34.323
+        },
+        "policy.gru_cell": {
+          "calls": 162,
+          "total_ms": 398.26,
+          "mean_ms": 2.458,
+          "median_ms": 2.391,
+          "p95_ms": 3.019,
+          "p99_ms": 3.452,
+          "min_ms": 1.793,
+          "max_ms": 5.392
+        },
+        "policy.item_state_features": {
+          "calls": 40,
+          "total_ms": 13.533,
+          "mean_ms": 0.338,
+          "median_ms": 0.323,
+          "p95_ms": 0.491,
+          "p99_ms": 0.586,
+          "min_ms": 0.24,
+          "max_ms": 0.586
+        },
+        "ppo.compute_loss": {
+          "calls": 8,
+          "total_ms": 2538.967,
+          "mean_ms": 317.371,
+          "median_ms": 312.149,
+          "p95_ms": 367.094,
+          "p99_ms": 367.094,
+          "min_ms": 291.498,
+          "max_ms": 367.094
+        },
+        "ppo.update_total": {
+          "calls": 2,
+          "total_ms": 5238.586,
+          "mean_ms": 2619.293,
+          "median_ms": 2619.293,
+          "p95_ms": 2661.249,
+          "p99_ms": 2661.249,
+          "min_ms": 2577.337,
+          "max_ms": 2661.249
+        },
+        "python.deepcopy": {
+          "calls": 252,
+          "total_ms": 0.822,
+          "mean_ms": 0.003,
+          "median_ms": 0.003,
+          "p95_ms": 0.004,
+          "p99_ms": 0.012,
+          "min_ms": 0.002,
+          "max_ms": 0.016
+        },
+        "rollout.add": {
+          "calls": 32,
+          "total_ms": 94.469,
+          "mean_ms": 2.952,
+          "median_ms": 2.894,
+          "p95_ms": 3.408,
+          "p99_ms": 4.211,
+          "min_ms": 2.263,
+          "max_ms": 4.211
+        },
+        "rollout.gae": {
+          "calls": 2,
+          "total_ms": 12.809,
+          "mean_ms": 6.405,
+          "median_ms": 6.405,
+          "p95_ms": 7.05,
+          "p99_ms": 7.05,
+          "min_ms": 5.759,
+          "max_ms": 7.05
+        },
+        "rollout.recurrent_batches": {
+          "calls": 8,
+          "total_ms": 0.146,
+          "mean_ms": 0.018,
+          "median_ms": 0.017,
+          "p95_ms": 0.03,
+          "p99_ms": 0.03,
+          "min_ms": 0.014,
+          "max_ms": 0.03
+        },
+        "vector.initialize": {
+          "calls": 1,
+          "total_ms": 0.524,
+          "mean_ms": 0.524,
+          "median_ms": 0.524,
+          "p95_ms": 0.524,
+          "p99_ms": 0.524,
+          "min_ms": 0.524,
+          "max_ms": 0.524
+        },
+        "vector.reset_total": {
+          "calls": 1,
+          "total_ms": 5.94,
+          "mean_ms": 5.94,
+          "median_ms": 5.94,
+          "p95_ms": 5.94,
+          "p99_ms": 5.94,
+          "min_ms": 5.94,
+          "max_ms": 5.94
+        },
+        "vector.step_total": {
+          "calls": 32,
+          "total_ms": 578.615,
+          "mean_ms": 18.082,
+          "median_ms": 17.08,
+          "p95_ms": 29.023,
+          "p99_ms": 29.663,
+          "min_ms": 11.653,
+          "max_ms": 29.663
+        },
+        "wrapper.initialize": {
+          "calls": 2,
+          "total_ms": 0.356,
+          "mean_ms": 0.178,
+          "median_ms": 0.178,
+          "p95_ms": 0.219,
+          "p99_ms": 0.219,
+          "min_ms": 0.137,
+          "max_ms": 0.219
+        }
+      },
+      "counters": {
+        "native.strategic_profile.after_calls": 103,
+        "native.strategic_profile.after_nanoseconds": 589100,
+        "native.strategic_profile.before_calls": 512,
+        "native.strategic_profile.before_nanoseconds": 3215900,
+        "native.strategic_profile.calls": 615,
+        "native.strategic_profile.candidate_evaluations": 784,
+        "native.strategic_profile.lobby_0.after_calls": 52,
+        "native.strategic_profile.lobby_0.after_nanoseconds": 288100,
+        "native.strategic_profile.lobby_0.before_calls": 256,
+        "native.strategic_profile.lobby_0.before_nanoseconds": 1597800,
+        "native.strategic_profile.lobby_0.calls": 308,
+        "native.strategic_profile.lobby_0.candidate_evaluations": 391,
+        "native.strategic_profile.lobby_0.total_nanoseconds": 1885900,
+        "native.strategic_profile.lobby_0.trait_recalculations": 308,
+        "native.strategic_profile.lobby_1.after_calls": 51,
+        "native.strategic_profile.lobby_1.after_nanoseconds": 301000,
+        "native.strategic_profile.lobby_1.before_calls": 256,
+        "native.strategic_profile.lobby_1.before_nanoseconds": 1618100,
+        "native.strategic_profile.lobby_1.calls": 307,
+        "native.strategic_profile.lobby_1.candidate_evaluations": 393,
+        "native.strategic_profile.lobby_1.total_nanoseconds": 1919100,
+        "native.strategic_profile.lobby_1.trait_recalculations": 307,
+        "native.strategic_profile.total_nanoseconds": 3805000,
+        "native.strategic_profile.trait_recalculations": 615,
+        "native.transport_buffer_bytes": 19445504,
+        "native.transport_buffer_count": 357,
+        "rollout.tensor_bytes_copied": 18881536
+      }
+    },
+    {
+      "repeat": 2,
+      "seed": 20261211,
+      "lobbies": 4,
+      "players": 32,
+      "worker_count": 4,
+      "effective_config": {
+        "learning_rate": 0.0003,
+        "min_learning_rate": 5e-05,
+        "lr_schedule_updates": 1000,
+        "adam_eps": 1e-05,
+        "adam_beta1": 0.9,
+        "adam_beta2": 0.999,
+        "weight_decay": 0.0,
+        "clip_coef": 0.2,
+        "entropy_coef_initial": 0.02,
+        "entropy_coef_final": 0.005,
+        "entropy_decay_rate": 2.0,
+        "entropy_schedule_updates": 1000,
+        "vf_coef": 0.5,
+        "max_grad_norm": 0.5,
+        "target_kl": 0.02,
+        "batch_size": 256,
+        "ppo_epochs": 4,
+        "rollout_steps": 16,
+        "gamma": 0.99,
+        "gae_lambda": 0.95,
+        "num_lobbies": 4,
+        "total_updates": 2,
+        "seed": 20261211
+      },
+      "lobby_execution": "native-worker-pool",
+      "initial_policy_state_sha256": "2fdaff45921fb4b91f4fd2b737cc81bb79bd6d4100f8283da81cfec86a8d2d93",
+      "final_policy_state_sha256": "4891303b08fc1e043dc74363b9189f7b4e14d512e0be44dfea61c4f3964c1707",
+      "functional_rows": 32,
+      "functional_trace": {
+        "actions": {
+          "sha256": "d44caac870de1e1afd7eaec1677c673f1180dd2df94ffeb7cf3165d11c49c31c",
+          "items": 1
+        },
+        "advantages": {
+          "sha256": "8a3c1b15dcd6e460a418c0981a46a0950ac87b807bf50c213355138e1f6fcdef",
+          "items": 1
+        },
+        "dones": {
+          "sha256": "edd817dc0a11c6327b1da5e79db8ecc0db7a3ee219cec0426f1635b488b0618a",
+          "items": 1
+        },
+        "logprobs": {
+          "sha256": "a3f88473d025620cc29a7c1f0645c4c8a7223d8a12bb25eded40488099e0da42",
+          "items": 1
+        },
+        "masks": {
+          "sha256": "ea35483aa574c2af6792cb8b32abf89015e3f3fe4a8b77e947a4a0189edab654",
+          "items": 24
+        },
+        "native.decision_hashes": {
+          "sha256": "d9c40c9aba865c29d8520327fbd50275e44f3279fb8fe7eb62ff67dca4d6288b",
+          "items": 1024
+        },
+        "native.next_hashes": {
+          "sha256": "5486e0992894f84ea5cb59a9a5948bcad801a45b400c611437412cd0f4234f84",
+          "items": 1024
+        },
+        "native.semantic.contract_hash": {
+          "sha256": "e907d52b9704d51e3ae444d20495d2f1531cf288bfb9467e4237fd16ea09e48b",
+          "items": 64
+        },
+        "obs": {
+          "sha256": "5272a357abb5fe762e5d1c17293d27b8bd36b0333ba4d3cd272e24b2623b218e",
+          "items": 1
+        },
+        "optimization_valid": {
+          "sha256": "f1b7bd34c068f4f7036a5da8c76398d3ce7b056abe470467c3f345078f716b64",
+          "items": 1
+        },
+        "returns": {
+          "sha256": "d88b408db0edc0762aeb845d67c81fc9e3d5311acf060bc38ded61725b640d0e",
+          "items": 1
+        },
+        "rewards": {
+          "sha256": "a6772b3a2c8ac9a18b81b8a9bfae36a17370a3d389c653be4c2b2284b921e749",
+          "items": 1
+        },
+        "semantic.champion_ids": {
+          "sha256": "8336027cfb2ca9d23ba31f8de4b93468d6f78745c1ea6ed3901a72bb1aad3540",
+          "items": 1
+        },
+        "semantic.numeric": {
+          "sha256": "bf8edff2232f7e244ea7fdcaa610b6f0944a48bb38f257070b368bc1554ad23b",
+          "items": 1
+        },
+        "semantic.trait_ids": {
+          "sha256": "4d3e1f3aa7bbc2ca3cd1823ff0f5587a2d8fd28735b33f9b0ed4d448eaf21cad",
+          "items": 1
+        },
+        "trajectory_valid": {
+          "sha256": "f54b35e943de8a692d995a258af091e94ac774fadefd8b6ae4869d287c021924",
+          "items": 1
+        },
+        "values": {
+          "sha256": "df1d611154bea9df6e776d28add152bd3b95628b751e39627cdd0713bbf04b4b",
+          "items": 1
+        }
+      },
+      "decisions": 1024,
+      "initialization_ms": 773.052,
+      "training_wall_ms": 19295.819,
+      "mean_step_ms": 602.994,
+      "player_decisions_per_second": 53.068,
+      "process_cpu_ms": 77484.375,
+      "rss_before_bytes": null,
+      "rss_after_bytes": null,
+      "rss_delta_bytes": null,
+      "native_heap_used_before_bytes": null,
+      "native_heap_used_after_bytes": null,
+      "native_heap_used_delta_bytes": null,
+      "python_tracemalloc_current_delta_bytes": 19446497,
+      "python_tracemalloc_peak_bytes": 204211305,
+      "python_live_traced_blocks": 1493457,
+      "rollout_tensor_bytes_copied": 37763072,
+      "native_transport_buffer_count": 357,
+      "native_transport_buffer_bytes": 38891008,
+      "native_strategic_profile_metrics": {
+        "available": true,
+        "enabled": true,
+        "totals": {
+          "calls": 1235,
+          "total_nanoseconds": 10342500,
+          "before_calls": 1024,
+          "before_nanoseconds": 8723500,
+          "after_calls": 211,
+          "after_nanoseconds": 1619000,
+          "candidate_evaluations": 1841,
+          "trait_recalculations": 1235
+        },
+        "per_lobby": [
+          {
+            "lobby_index": 0,
+            "calls": 317,
+            "total_nanoseconds": 2737200,
+            "before_calls": 256,
+            "before_nanoseconds": 2258100,
+            "after_calls": 61,
+            "after_nanoseconds": 479100,
+            "candidate_evaluations": 541,
+            "trait_recalculations": 317
+          },
+          {
+            "lobby_index": 1,
+            "calls": 302,
+            "total_nanoseconds": 2355000,
+            "before_calls": 256,
+            "before_nanoseconds": 2015600,
+            "after_calls": 46,
+            "after_nanoseconds": 339400,
+            "candidate_evaluations": 370,
+            "trait_recalculations": 302
+          },
+          {
+            "lobby_index": 2,
+            "calls": 310,
+            "total_nanoseconds": 2705700,
+            "before_calls": 256,
+            "before_nanoseconds": 2300000,
+            "after_calls": 54,
+            "after_nanoseconds": 405700,
+            "candidate_evaluations": 481,
+            "trait_recalculations": 310
+          },
+          {
+            "lobby_index": 3,
+            "calls": 306,
+            "total_nanoseconds": 2544600,
+            "before_calls": 256,
+            "before_nanoseconds": 2149800,
+            "after_calls": 50,
+            "after_nanoseconds": 394800,
+            "candidate_evaluations": 449,
+            "trait_recalculations": 306
+          }
+        ]
+      },
+      "run_dir": "C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\artifacts\\performance\\phase-e-ppo-replay-2026-12-09\\repeat-2-seed-20261211\\lobbies-4",
+      "timings": {
+        "actions.prepare_native_batch": {
+          "calls": 32,
+          "total_ms": 6.261,
+          "mean_ms": 0.196,
+          "median_ms": 0.176,
+          "p95_ms": 0.299,
+          "p99_ms": 0.405,
+          "min_ms": 0.134,
+          "max_ms": 0.405
+        },
+        "audit.action_efficiency": {
+          "calls": 32,
+          "total_ms": 279.666,
+          "mean_ms": 8.74,
+          "median_ms": 7.798,
+          "p95_ms": 13.195,
+          "p99_ms": 19.988,
+          "min_ms": 5.986,
+          "max_ms": 19.988
+        },
+        "audit.temporal_attribution": {
+          "calls": 32,
+          "total_ms": 968.273,
+          "mean_ms": 30.259,
+          "median_ms": 28.164,
+          "p95_ms": 41.519,
+          "p99_ms": 62.885,
+          "min_ms": 22.654,
+          "max_ms": 62.885
+        },
+        "binding.anti_loop_metrics": {
+          "calls": 2,
+          "total_ms": 0.137,
+          "mean_ms": 0.069,
+          "median_ms": 0.069,
+          "p95_ms": 0.07,
+          "p99_ms": 0.07,
+          "min_ms": 0.067,
+          "max_ms": 0.07
+        },
+        "binding.close": {
+          "calls": 2,
+          "total_ms": 2.557,
+          "mean_ms": 1.279,
+          "median_ms": 1.279,
+          "p95_ms": 2.538,
+          "p99_ms": 2.538,
+          "min_ms": 0.02,
+          "max_ms": 2.538
+        },
+        "binding.reset": {
+          "calls": 1,
+          "total_ms": 5.324,
+          "mean_ms": 5.324,
+          "median_ms": 5.324,
+          "p95_ms": 5.324,
+          "p99_ms": 5.324,
+          "min_ms": 5.324,
+          "max_ms": 5.324
+        },
+        "binding.step_array_autoreset": {
+          "calls": 32,
+          "total_ms": 729.298,
+          "mean_ms": 22.791,
+          "median_ms": 20.917,
+          "p95_ms": 25.001,
+          "p99_ms": 60.186,
+          "min_ms": 16.851,
+          "max_ms": 60.186
+        },
+        "native.anti_loop_metrics": {
+          "calls": 2,
+          "total_ms": 0.237,
+          "mean_ms": 0.119,
+          "median_ms": 0.119,
+          "p95_ms": 0.122,
+          "p99_ms": 0.122,
+          "min_ms": 0.115,
+          "max_ms": 0.122
+        },
+        "native.ppo_input.adapt": {
+          "calls": 33,
+          "total_ms": 737.0,
+          "mean_ms": 22.333,
+          "median_ms": 22.2,
+          "p95_ms": 25.858,
+          "p99_ms": 33.702,
+          "min_ms": 16.201,
+          "max_ms": 33.702
+        },
+        "native.ppo_input.batch": {
+          "calls": 33,
+          "total_ms": 1520.648,
+          "mean_ms": 46.08,
+          "median_ms": 44.553,
+          "p95_ms": 57.431,
+          "p99_ms": 60.354,
+          "min_ms": 34.956,
+          "max_ms": 60.354
+        },
+        "native.strategic_profile.after": {
+          "calls": 211,
+          "total_ms": 1.619,
+          "mean_ms": 0.008,
+          "median_ms": 0.008,
+          "p95_ms": 0.01,
+          "p99_ms": 0.01,
+          "min_ms": 0.005,
+          "max_ms": 0.01
+        },
+        "native.strategic_profile.before": {
+          "calls": 1024,
+          "total_ms": 8.723,
+          "mean_ms": 0.009,
+          "median_ms": 0.008,
+          "p95_ms": 0.014,
+          "p99_ms": 0.018,
+          "min_ms": 0.005,
+          "max_ms": 0.018
+        },
+        "native.strategic_profile.capture": {
+          "calls": 1235,
+          "total_ms": 10.343,
+          "mean_ms": 0.008,
+          "median_ms": 0.008,
+          "p95_ms": 0.013,
+          "p99_ms": 0.015,
+          "min_ms": 0.005,
+          "max_ms": 0.015
+        },
+        "optimizer.step": {
+          "calls": 16,
+          "total_ms": 955.839,
+          "mean_ms": 59.74,
+          "median_ms": 57.657,
+          "p95_ms": 67.371,
+          "p99_ms": 74.046,
+          "min_ms": 52.217,
+          "max_ms": 74.046
+        },
+        "policy.candidate_features": {
+          "calls": 48,
+          "total_ms": 21.501,
+          "mean_ms": 0.448,
+          "median_ms": 0.414,
+          "p95_ms": 0.698,
+          "p99_ms": 0.746,
+          "min_ms": 0.297,
+          "max_ms": 0.746
+        },
+        "policy.critic_value": {
+          "calls": 290,
+          "total_ms": 290.555,
+          "mean_ms": 1.002,
+          "median_ms": 0.858,
+          "p95_ms": 1.181,
+          "p99_ms": 2.848,
+          "min_ms": 0.651,
+          "max_ms": 12.322
+        },
+        "policy.encode": {
+          "calls": 50,
+          "total_ms": 1300.956,
+          "mean_ms": 26.019,
+          "median_ms": 17.086,
+          "p95_ms": 54.142,
+          "p99_ms": 58.994,
+          "min_ms": 9.653,
+          "max_ms": 58.994
+        },
+        "policy.evaluate_actions": {
+          "calls": 16,
+          "total_ms": 5376.385,
+          "mean_ms": 336.024,
+          "median_ms": 339.687,
+          "p95_ms": 360.127,
+          "p99_ms": 362.015,
+          "min_ms": 307.165,
+          "max_ms": 362.015
+        },
+        "policy.get_action_with_diagnostics": {
+          "calls": 4,
+          "total_ms": 150.09,
+          "mean_ms": 37.523,
+          "median_ms": 38.558,
+          "p95_ms": 43.499,
+          "p99_ms": 43.499,
+          "min_ms": 29.475,
+          "max_ms": 43.499
+        },
+        "policy.get_value": {
+          "calls": 2,
+          "total_ms": 49.957,
+          "mean_ms": 24.978,
+          "median_ms": 24.978,
+          "p95_ms": 25.853,
+          "p99_ms": 25.853,
+          "min_ms": 24.103,
+          "max_ms": 25.853
+        },
+        "policy.gru_cell": {
+          "calls": 290,
+          "total_ms": 758.045,
+          "mean_ms": 2.614,
+          "median_ms": 2.549,
+          "p95_ms": 3.365,
+          "p99_ms": 3.758,
+          "min_ms": 2.015,
+          "max_ms": 4.066
+        },
+        "policy.item_state_features": {
+          "calls": 48,
+          "total_ms": 17.332,
+          "mean_ms": 0.361,
+          "median_ms": 0.354,
+          "p95_ms": 0.473,
+          "p99_ms": 0.479,
+          "min_ms": 0.251,
+          "max_ms": 0.479
+        },
+        "ppo.compute_loss": {
+          "calls": 16,
+          "total_ms": 5401.236,
+          "mean_ms": 337.577,
+          "median_ms": 341.242,
+          "p95_ms": 361.629,
+          "p99_ms": 363.679,
+          "min_ms": 308.486,
+          "max_ms": 363.679
+        },
+        "ppo.update_total": {
+          "calls": 2,
+          "total_ms": 10956.591,
+          "mean_ms": 5478.295,
+          "median_ms": 5478.295,
+          "p95_ms": 5479.399,
+          "p99_ms": 5479.399,
+          "min_ms": 5477.192,
+          "max_ms": 5479.399
+        },
+        "python.deepcopy": {
+          "calls": 252,
+          "total_ms": 1.029,
+          "mean_ms": 0.004,
+          "median_ms": 0.004,
+          "p95_ms": 0.005,
+          "p99_ms": 0.014,
+          "min_ms": 0.003,
+          "max_ms": 0.017
+        },
+        "rollout.add": {
+          "calls": 32,
+          "total_ms": 112.471,
+          "mean_ms": 3.515,
+          "median_ms": 3.524,
+          "p95_ms": 4.27,
+          "p99_ms": 4.929,
+          "min_ms": 2.736,
+          "max_ms": 4.929
+        },
+        "rollout.gae": {
+          "calls": 2,
+          "total_ms": 13.002,
+          "mean_ms": 6.501,
+          "median_ms": 6.501,
+          "p95_ms": 7.436,
+          "p99_ms": 7.436,
+          "min_ms": 5.566,
+          "max_ms": 7.436
+        },
+        "rollout.recurrent_batches": {
+          "calls": 8,
+          "total_ms": 0.154,
+          "mean_ms": 0.019,
+          "median_ms": 0.017,
+          "p95_ms": 0.028,
+          "p99_ms": 0.028,
+          "min_ms": 0.016,
+          "max_ms": 0.028
+        },
+        "vector.initialize": {
+          "calls": 1,
+          "total_ms": 0.63,
+          "mean_ms": 0.63,
+          "median_ms": 0.63,
+          "p95_ms": 0.63,
+          "p99_ms": 0.63,
+          "min_ms": 0.63,
+          "max_ms": 0.63
+        },
+        "vector.reset_total": {
+          "calls": 1,
+          "total_ms": 5.482,
+          "mean_ms": 5.482,
+          "median_ms": 5.482,
+          "p95_ms": 5.482,
+          "p99_ms": 5.482,
+          "min_ms": 5.482,
+          "max_ms": 5.482
+        },
+        "vector.step_total": {
+          "calls": 32,
+          "total_ms": 803.481,
+          "mean_ms": 25.109,
+          "median_ms": 23.188,
+          "p95_ms": 27.476,
+          "p99_ms": 62.711,
+          "min_ms": 19.123,
+          "max_ms": 62.711
+        },
+        "wrapper.initialize": {
+          "calls": 4,
+          "total_ms": 0.436,
+          "mean_ms": 0.109,
+          "median_ms": 0.102,
+          "p95_ms": 0.15,
+          "p99_ms": 0.15,
+          "min_ms": 0.082,
+          "max_ms": 0.15
+        }
+      },
+      "counters": {
+        "native.strategic_profile.after_calls": 211,
+        "native.strategic_profile.after_nanoseconds": 1619000,
+        "native.strategic_profile.before_calls": 1024,
+        "native.strategic_profile.before_nanoseconds": 8723500,
+        "native.strategic_profile.calls": 1235,
+        "native.strategic_profile.candidate_evaluations": 1841,
+        "native.strategic_profile.lobby_0.after_calls": 61,
+        "native.strategic_profile.lobby_0.after_nanoseconds": 479100,
+        "native.strategic_profile.lobby_0.before_calls": 256,
+        "native.strategic_profile.lobby_0.before_nanoseconds": 2258100,
+        "native.strategic_profile.lobby_0.calls": 317,
+        "native.strategic_profile.lobby_0.candidate_evaluations": 541,
+        "native.strategic_profile.lobby_0.total_nanoseconds": 2737200,
+        "native.strategic_profile.lobby_0.trait_recalculations": 317,
+        "native.strategic_profile.lobby_1.after_calls": 46,
+        "native.strategic_profile.lobby_1.after_nanoseconds": 339400,
+        "native.strategic_profile.lobby_1.before_calls": 256,
+        "native.strategic_profile.lobby_1.before_nanoseconds": 2015600,
+        "native.strategic_profile.lobby_1.calls": 302,
+        "native.strategic_profile.lobby_1.candidate_evaluations": 370,
+        "native.strategic_profile.lobby_1.total_nanoseconds": 2355000,
+        "native.strategic_profile.lobby_1.trait_recalculations": 302,
+        "native.strategic_profile.lobby_2.after_calls": 54,
+        "native.strategic_profile.lobby_2.after_nanoseconds": 405700,
+        "native.strategic_profile.lobby_2.before_calls": 256,
+        "native.strategic_profile.lobby_2.before_nanoseconds": 2300000,
+        "native.strategic_profile.lobby_2.calls": 310,
+        "native.strategic_profile.lobby_2.candidate_evaluations": 481,
+        "native.strategic_profile.lobby_2.total_nanoseconds": 2705700,
+        "native.strategic_profile.lobby_2.trait_recalculations": 310,
+        "native.strategic_profile.lobby_3.after_calls": 50,
+        "native.strategic_profile.lobby_3.after_nanoseconds": 394800,
+        "native.strategic_profile.lobby_3.before_calls": 256,
+        "native.strategic_profile.lobby_3.before_nanoseconds": 2149800,
+        "native.strategic_profile.lobby_3.calls": 306,
+        "native.strategic_profile.lobby_3.candidate_evaluations": 449,
+        "native.strategic_profile.lobby_3.total_nanoseconds": 2544600,
+        "native.strategic_profile.lobby_3.trait_recalculations": 306,
+        "native.strategic_profile.total_nanoseconds": 10342500,
+        "native.strategic_profile.trait_recalculations": 1235,
+        "native.transport_buffer_bytes": 38891008,
+        "native.transport_buffer_count": 357,
+        "rollout.tensor_bytes_copied": 37763072
+      }
+    }
+  ],
+  "process": {
+    "wall_ms": 248540.402,
+    "cpu_ms": 577500.0,
+    "python_tracemalloc_current_bytes": 170896791,
+    "python_tracemalloc_peak_bytes": 204211305,
+    "memory_before": {
+      "rss_bytes": null,
+      "vms_bytes": null,
+      "peak_rss_platform_units": null,
+      "peak_rss_units": null,
+      "native_heap_used_bytes": null,
+      "native_heap_free_bytes": null,
+      "native_heap_free_chunks": null
+    },
+    "memory_after": {
+      "rss_bytes": null,
+      "vms_bytes": null,
+      "peak_rss_platform_units": null,
+      "peak_rss_units": null,
+      "native_heap_used_bytes": null,
+      "native_heap_free_bytes": null,
+      "native_heap_free_chunks": null
+    }
+  },
+  "limitations": [
+    "native.strategic_profile.capture/before/after are native Engine timings enabled per engine only by the benchmark's NativeCallProxy; candidate_evaluations and trait_recalculations are native counters",
+    "rollout.recurrent_batches includes lazy generator consumption by PPO; interpret it alongside ppo.update_total and do not sum inclusive timings",
+    "policy.encode, policy.gru_cell, policy.candidate_features, policy.item_state_features and policy.critic_value isolate major policy sub-stages; parent timings are inclusive and must not be summed",
+    "audit.temporal_attribution and audit.action_efficiency isolate Python audit consumers; native carrier extraction inside binding calls remains included in binding timings",
+    "wrapper.step is inclusive and contains binding calls; do not sum inclusive timing rows",
+    "native_heap_used_bytes is a glibc mallinfo2 live-heap sample, not a count of every Engine allocation",
+    "native_transport_buffer_count/bytes cover native PPO carrier arrays; item/anvil views share their numeric owner",
+    "rollout_tensor_bytes_copied counts explicit tensor payloads copied into RolloutBuffer storage",
+    "tracemalloc excludes native C++ allocations and some allocator-owned memory",
+    "RSS is process-wide and sampled before/after; use an external sampler for peak RSS over time",
+    "profiling hooks add overhead; compare revisions using the same script and configuration",
+    "each repeat/lobby-count run uses a separate fresh checkpoint/log directory",
+    "functional trace hashes actions, rewards, dones, observations, masks, semantic arrays and native decision hashes when exposed",
+    "three repeat-derived seeds are compared identically across all revisions"
+  ]
+}
