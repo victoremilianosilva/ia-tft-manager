@@ -180,7 +180,8 @@ class NativeCallProxy:
 
         def call(*args, **kwargs):
             result = self._profiler.measure("binding." + name, value, *args, **kwargs)
-            if name == "step":
+            # LobbyVectorEnv executes the native batch API, not per-engine step().
+            if name in ("step", "step_array_autoreset"):
                 read_metrics = getattr(self._target, "get_strategic_profile_capture_metrics", None)
                 if callable(read_metrics):
                     current = dict(read_metrics())
@@ -299,6 +300,19 @@ def process_memory():
     return result
 
 
+
+def instrument_native_batch_manager(vector_env, profiler):
+    """Attach native metric collection to the aggregate manager used by vector steps."""
+    target = getattr(vector_env, "_batch_manager", None)
+    if target is None:
+        raise RuntimeError(
+            "LobbyVectorEnv has no native batch manager; refusing to emit "
+            "a benchmark without native strategic-profile counters."
+        )
+    proxy = NativeCallProxy(target, profiler)
+    vector_env._batch_manager = proxy
+    return proxy
+
 def install_instrumentation(profiler):
     import numpy as np
     import torch
@@ -326,14 +340,27 @@ def install_instrumentation(profiler):
         descriptor = "classmethod" if isinstance(raw, classmethod) else None
         profiler.wrap(owner, attribute, metric, descriptor=descriptor)
 
-    # Replace only the native handle reference after normal construction.
+    # Keep per-lobby wrappers unproxied: strategic-profile counters belong to
+    # the aggregate LobbyBatchManager, not to each individual TFTLobby engine.
     original_init = CppTFTLobbyWrapper.__init__
 
     def profiled_init(self, *args, **kwargs):
         profiler.measure("wrapper.initialize", original_init, self, *args, **kwargs)
-        self._engine = NativeCallProxy(self._engine, profiler)
 
     CppTFTLobbyWrapper.__init__ = profiled_init
+
+    # LobbyVectorEnv owns the exact manager used by the Trainer hot path.
+    # Install instrumentation after construction and before Trainer performs
+    # its initial vector reset.
+    original_vector_init = LobbyVectorEnv.__init__
+
+    def profiled_vector_init(self, *args, **kwargs):
+        profiler.measure(
+            "vector.initialize", original_vector_init, self, *args, **kwargs
+        )
+        instrument_native_batch_manager(self, profiler)
+
+    LobbyVectorEnv.__init__ = profiled_vector_init
 
     wrap_if(CppTFTLobbyWrapper, "step", "wrapper.step")
     wrap_if(CppTFTLobbyWrapper, "reset", "wrapper.reset")
