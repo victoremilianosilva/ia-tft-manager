@@ -181,8 +181,11 @@ class NativeCallProxy:
                         elapsed = int(current.get(time_key, 0)) - int(previous.get(time_key, 0))
                         calls = int(current.get(calls_key, 0)) - int(previous.get(calls_key, 0))
                         if elapsed > 0 and calls > 0:
-                            self._profiler.samples["native.strategic_profile." + phase].append(
-                                elapsed / 1_000_000.0
+                            # Native exposes cumulative totals per step; distribute the
+                            # elapsed time evenly so report calls/total remain coherent.
+                            average_ms = elapsed / 1_000_000.0 / calls
+                            self._profiler.samples["native.strategic_profile." + phase].extend(
+                                [average_ms] * calls
                             )
                             self._profiler.calls["native.strategic_profile." + phase] += calls
                     object.__setattr__(self, "_last_strategic_metrics", current)
