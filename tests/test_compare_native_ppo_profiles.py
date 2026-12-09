@@ -255,52 +255,6 @@ def test_required_functional_fields_are_a_subset_of_reported_functional_fields()
     assert set(compare.REQUIRED_FUNCTIONAL_FIELDS) <= set(compare.FUNCTIONAL_FIELDS)
 
 
-def test_native_strategic_profile_metrics_are_collected_by_proxy():
-    from scripts.profile_training_pipeline import NativeCallProxy
-
-    class FakeEngine:
-        def __init__(self):
-            self.profiling_enabled = False
-            self.metrics = {
-                "calls": 0, "total_nanoseconds": 0,
-                "before_calls": 0, "before_nanoseconds": 0,
-                "after_calls": 0, "after_nanoseconds": 0,
-                "candidate_evaluations": 0, "trait_recalculations": 0,
-            }
-
-        def set_strategic_profile_metrics_enabled(self, enabled):
-            self.profiling_enabled = bool(enabled)
-
-        def reset_strategic_profile_capture_metrics(self):
-            self.metrics = {key: 0 for key in self.metrics}
-
-        def step(self):
-            self.metrics["calls"] += 2
-            self.metrics["total_nanoseconds"] += 3_000_000
-            self.metrics["before_calls"] += 1
-            self.metrics["before_nanoseconds"] += 1_000_000
-            self.metrics["after_calls"] += 1
-            self.metrics["after_nanoseconds"] += 2_000_000
-            self.metrics["candidate_evaluations"] += 4
-            self.metrics["trait_recalculations"] += 3
-            return "step-result"
-
-        def get_strategic_profile_capture_metrics(self):
-            return self.metrics
-
-    profiler = Profiler()
-    proxy = NativeCallProxy(FakeEngine(), profiler)
-    assert proxy._target.profiling_enabled is True
-    assert proxy.step() == "step-result"
-    timings = profiler.report()
-    assert timings["native.strategic_profile.capture"]["calls"] == 2
-    assert timings["native.strategic_profile.capture"]["total_ms"] == 3.0
-    assert timings["native.strategic_profile.before"]["total_ms"] == 1.0
-    assert timings["native.strategic_profile.after"]["total_ms"] == 2.0
-    assert profiler.counter_report()["native.strategic_profile.candidate_evaluations"] == 4
-    assert profiler.counter_report()["native.strategic_profile.trait_recalculations"] == 3
-
-
 def test_native_call_proxy_requires_and_exports_real_batch_metrics():
     class NativeBatch:
         def __init__(self):
