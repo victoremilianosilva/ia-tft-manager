@@ -152,10 +152,10 @@ class PlayerJsonLogWriter:
         self.seed = int(seed)
         self.deterministic = bool(deterministic)
         self.flush_interval_steps = max(1, int(flush_interval_steps))
-        self.max_tft_bytes = max(1024, int(max_tft_bytes or os.environ.get("TFT_VIEWER_TFT_MAX_BYTES", 2 * 1024 * 1024 * 1024)))
-        self.max_tft_records = max(1, int(max_tft_records or os.environ.get("TFT_VIEWER_TFT_MAX_RECORDS", 2_147_483_647)))
-        self.max_json_bytes = max(1024, int(max_json_bytes or os.environ.get("TFT_VIEWER_JSON_MAX_BYTES", 2 * 1024 * 1024 * 1024)))
-        self.max_json_records = max(1, int(max_json_records or os.environ.get("TFT_VIEWER_JSON_MAX_RECORDS", 2_147_483_647)))
+        self.max_tft_bytes = max(1024, int(max_tft_bytes or os.environ.get("TFT_VIEWER_TFT_MAX_BYTES", (2**63 - 1))))
+        self.max_tft_records = max(1, int(max_tft_records or os.environ.get("TFT_VIEWER_TFT_MAX_RECORDS", (2**63 - 1))))
+        self.max_json_bytes = max(1024, int(max_json_bytes or os.environ.get("TFT_VIEWER_JSON_MAX_BYTES", (2**63 - 1))))
+        self.max_json_records = max(1, int(max_json_records or os.environ.get("TFT_VIEWER_JSON_MAX_RECORDS", (2**63 - 1))))
         self._sequence = [0] * 8
         self._pass_logged = [False] * 8
         self._dirty = set(range(8))
