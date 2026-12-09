@@ -37,7 +37,7 @@ def unpack_packed_action_masks(packed):
     return players
 
 try:
-    from tft_engine import TFTLobby
+    from tft_engine import LobbyBatchManager, TFTLobby
 except ImportError:
     pytest.skip(
         "tft_engine ainda nao foi compilado.",
@@ -1550,3 +1550,31 @@ def test_audit_snapshot_publishes_identity_bound_combat_damage_events(monkeypatc
                 assert event["source_unit_uuid"] == ""
     finally:
         engine.close()
+
+
+
+def test_lobby_batch_manager_exposes_aggregated_strategic_profile_metrics():
+    manager = LobbyBatchManager(
+        lobby_count=2,
+        base_seed=20261209,
+        catalog_path="",
+        item_catalog_path="",
+        worker_count=0,
+    )
+    try:
+        manager.set_strategic_profile_metrics_enabled(True)
+        metrics = manager.get_strategic_profile_capture_metrics()
+        expected = {
+            "calls", "total_nanoseconds", "before_calls", "before_nanoseconds",
+            "after_calls", "after_nanoseconds", "candidate_evaluations",
+            "trait_recalculations", "lobbies",
+        }
+        assert expected.issubset(metrics)
+        assert metrics["calls"] == 0
+        assert metrics["candidate_evaluations"] == 0
+        assert metrics["trait_recalculations"] == 0
+        assert len(metrics["lobbies"]) == 2
+        assert [row["lobby_index"] for row in metrics["lobbies"]] == [0, 1]
+        assert all(row["calls"] == 0 for row in metrics["lobbies"])
+    finally:
+        manager.close()
