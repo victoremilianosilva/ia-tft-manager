@@ -123,9 +123,9 @@ int main(int argc, char** argv) {
         // PASS does not mutate any input represented by NativeStrategicProfile.
         // Its post-action profile must therefore reuse the pre-action snapshot.
         semantic_only_engine.set_strategic_profile_metrics_enabled(true);
-        std::array<tft::PlayerAction, tft::kPlayersPerLobby> pass_actions{};
-        for (auto& action : pass_actions) action.values = {6, 0, 0, 0, 0, 0};
-        (void)step_on_heap(semantic_only_engine, pass_actions, false, false, false);
+        std::array<tft::PlayerAction, tft::kPlayersPerLobby> profile_reuse_pass_actions{};
+        for (auto& action : profile_reuse_pass_actions) action.values = {6, 0, 0, 0, 0, 0};
+        (void)step_on_heap(semantic_only_engine, profile_reuse_pass_actions, false, false, false);
         const auto pass_capture_metrics =
             semantic_only_engine.get_strategic_profile_capture_metrics();
         require(pass_capture_metrics.calls == tft::kPlayersPerLobby &&
