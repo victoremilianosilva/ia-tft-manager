@@ -767,6 +767,17 @@ struct PlayerInfo {
     std::int32_t board_important_bench_units_unplayed{0};
 };
 
+struct StrategicProfileCaptureMetrics {
+    std::uint64_t calls{0};
+    std::uint64_t total_nanoseconds{0};
+    std::uint64_t before_calls{0};
+    std::uint64_t before_nanoseconds{0};
+    std::uint64_t after_calls{0};
+    std::uint64_t after_nanoseconds{0};
+    std::uint64_t candidate_evaluations{0};
+    std::uint64_t trait_recalculations{0};
+};
+
 struct AntiLoopMetrics {
     // Nomes alinhados ao AntiLoopManager.execution_metrics.
     std::uint64_t execution_attempts{0};
@@ -1145,6 +1156,8 @@ public:
 
     std::array<AntiLoopMetrics, kPlayersPerLobby>
     get_anti_loop_metrics() const;
+    StrategicProfileCaptureMetrics get_strategic_profile_capture_metrics() const;
+    void reset_strategic_profile_capture_metrics();
 
     PublicState get_public_state() const;
 
