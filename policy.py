@@ -883,16 +883,20 @@ class TFTPolicy(nn.Module):
         batch_size = obs.shape[0]
         player_diagnostics = [[] for _ in range(batch_size)] if collect_diagnostics else None
         entropy_totals = {} if collect_entropy_diagnostics else None
-        bench_candidate_features, shop_candidate_features = self._candidate_features(
-            obs, semantic_state, semantic_entities=semantic_entities
-        )
+        if candidate_features is None:
+            candidate_features = self._candidate_features(
+                obs, semantic_state, semantic_entities=semantic_entities
+            )
+        bench_candidate_features, shop_candidate_features = candidate_features
+        if item_features is None:
+            item_features = self._item_state_features(
+                obs, semantic_state, semantic_entities=semantic_entities
+            )
         (
             item_component_features, item_inventory_features, item_recipe_features,
             item_target_features, item_inventory_target_fit, item_recipe_target_fit,
             item_anvil_options, item_anvil_pending, item_anvil_kind_features,
-        ) = self._item_state_features(
-            obs, semantic_state, semantic_entities=semantic_entities
-        )
+        ) = item_features
 
         def record_distribution(name, logits, chosen, row_mask, applied_mask=None):
             if not collect_diagnostics and not collect_entropy_diagnostics:
@@ -1333,6 +1337,20 @@ class TFTPolicy(nn.Module):
             entity_sequence = flat_entities.reshape(
                 time_steps, agents, *flat_entities.shape[1:]
             )
+            flat_candidate_features = self._candidate_features(
+                flat_obs, flat_semantic, semantic_entities=flat_entities
+            )
+            candidate_sequence = tuple(
+                value.reshape(time_steps, agents, *value.shape[1:])
+                for value in flat_candidate_features
+            )
+            flat_item_features = self._item_state_features(
+                flat_obs, flat_semantic, semantic_entities=flat_entities
+            )
+            item_sequence = tuple(
+                value.reshape(time_steps, agents, *value.shape[1:])
+                for value in flat_item_features
+            )
 
             logprobs, entropies, values = [], [], []
             hidden_state = recurrent_state
@@ -1358,6 +1376,12 @@ class TFTPolicy(nn.Module):
                     return_recurrent_state=True,
                     semantic_entities=entity_sequence[time_index],
                     encoded_features=encoded_sequence[time_index],
+                    candidate_features=tuple(
+                        value[time_index] for value in candidate_sequence
+                    ),
+                    item_features=tuple(
+                        value[time_index] for value in item_sequence
+                    ),
                 )
                 logprobs.append(lp)
                 entropies.append(ent)
@@ -1376,6 +1400,7 @@ class TFTPolicy(nn.Module):
         self, obs, actions, masks, semantic_state=None, validate_semantic_finite=True,
         compute_entropy=True, recurrent_state=None, episode_start=None,
         return_recurrent_state=False, semantic_entities=None, encoded_features=None,
+        candidate_features=None, item_features=None,
     ):
         masks = self._validate_mask_bundle(obs, masks)
         if not isinstance(actions, torch.Tensor) or tuple(actions.shape) != (obs.shape[0], 6):
