@@ -17,7 +17,7 @@ class FakePolicy:
     action_dims = [9, 5, 9, 28, 28, 28]
     recurrent_hidden_size = 16
     fusion = [SimpleNamespace(out_features=16)]
-    semantic_encoder = [SimpleNamespace(in_features=3304)]
+    semantic_encoder = [SimpleNamespace(in_features=3556)]
 
     def __init__(self):
         self.value_head = SimpleNamespace(in_features=80)
@@ -69,17 +69,17 @@ def test_run_manifest_records_native_lineage_and_is_stable(tmp_path, monkeypatch
     assert first["contracts"]["checkpoint_lineage"]["contract"]["contract_id"]
     assert first["contracts"]["training_resume"]["contract"]["contract_id"]
     assert first["policy"]["architecture_id"] == "tft.policy.native-semantic-ppo"
-    assert first["policy"]["architecture_version"] == 2
+    assert first["policy"]["architecture_version"] == 3
     assert first["policy"]["recurrent_memory"]["cell"] == "gru-cell-v1"
     assert first["policy"]["recurrent_memory"]["hidden_size"] == 16
     assert first["policy"]["recurrent_memory"]["training"] == "ordered-chunk-truncated-bptt"
     assert first["policy"]["observation_carrier_dim"] == 1
-    assert first["policy"]["semantic_encoder_input_dim"] == 3304
+    assert first["policy"]["semantic_encoder_input_dim"] == 3556
     assert first["policy"]["input_dimensions"]["observation_carrier"]["shape"] == ["agent", 1]
     assert first["policy"]["input_dimensions"]["semantic_state"]["numeric"]["shape"] == ["agent", SEMANTIC_NUMERIC_DIM]
     assert first["policy"]["input_dimensions"]["semantic_state"]["champion_ids"]["shape"] == ["agent", 42]
     assert first["policy"]["input_dimensions"]["semantic_state"]["trait_ids"]["shape"] == ["agent", 42, 10]
-    assert first["policy"]["input_dimensions"]["policy_encoder"]["semantic_encoder_input_dim"] == 3304
+    assert first["policy"]["input_dimensions"]["policy_encoder"]["semantic_encoder_input_dim"] == 3556
     assert len(first["initial_policy_state_sha256"]) == 64
     assert first["runtime_features"]["legacy_strategy_projection_disabled"] is True
     assert first["runtime_features"]["external_catalog_refresh_disabled"] is True

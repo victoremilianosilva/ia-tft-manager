@@ -547,7 +547,7 @@ inline Projection project_player(
             const auto p = priorities.find(native_id);
             const auto o = opportunities.find(native_id);
             g.push_back(p == priorities.end() ? 0.0f : static_cast<double>(std::min(p->second.priority, 100)) / 100.0f);
-            g.push_back(p == priorities.end() ? 0.0f : static_cast<double>(p->second.intent) / 6.0f);
+            g.push_back(p == priorities.end() ? 1.0f : static_cast<double>(p->second.intent) / 6.0f);
             g.push_back(native_id >= 0 && selected.contains(native_id) ? 1.0f : 0.0f);
             g.push_back(native_id >= 0 && target.contains(native_id) ? 1.0f : 0.0f);
             g.push_back(o == opportunities.end() ? 0.0f : static_cast<double>(std::min(o->second.value, 100.0)) / 100.0f);

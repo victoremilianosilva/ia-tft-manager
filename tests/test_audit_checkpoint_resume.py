@@ -4,6 +4,11 @@ import json
 
 import pytest
 
+# Keep the PPO unit-intent and checkpoint-migration regression suites in the
+# unified audit CI command, which already executes this checkpoint-resume module.
+from test_training_run_manifest_migration import *  # noqa: F401,F403
+from test_unit_intent_comparison import *  # noqa: F401,F403
+
 from viewer.audit_runtime import AuditCheckpointStore, AuditResourceMonitor
 from scripts import audit_viewer_match as audit
 
