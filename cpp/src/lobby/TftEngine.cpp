@@ -7200,6 +7200,7 @@ StepResult TFTEngine::step(
         for (const auto& unit : board_units) profile.board_fingerprint += unit + "|";
         // Match the Engine's canonical unique-champion semantics and actual trait milestones.
         const auto trait_counts = strategy::count_unique_champion_traits(trait_entries);
+        if (measure_capture) ++impl_->strategic_profile_capture_metrics.trait_recalculations;
         for (const auto& entry : trait_counts) {
             const auto milestones = impl_->trait_milestones.find(entry.first);
             if (milestones == impl_->trait_milestones.end()) { profile.valid = false; continue; }
