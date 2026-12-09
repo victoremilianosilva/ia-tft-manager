@@ -1363,3 +1363,47 @@ def test_replayable_context_stream_recomputes_v2_sequence_integrity_for_legacy_m
             "out_of_order_count": 0, "gap_count": 0,
         }
     }
+
+
+
+def test_player_log_writer_defaults_to_single_file_and_keeps_explicit_partition_overrides(tmp_path, monkeypatch):
+    import json
+    from viewer.player_logs import PlayerJsonLogWriter
+
+    catalog = tmp_path / "units.json"
+    catalog.write_text("[]", encoding="utf-8")
+    monkeypatch.delenv("TFT_VIEWER_TFT_MAX_BYTES", raising=False)
+    monkeypatch.delenv("TFT_VIEWER_TFT_MAX_RECORDS", raising=False)
+    monkeypatch.delenv("TFT_VIEWER_JSON_MAX_BYTES", raising=False)
+    monkeypatch.delenv("TFT_VIEWER_JSON_MAX_RECORDS", raising=False)
+    writer = PlayerJsonLogWriter(
+        tmp_path / "default-single-file",
+        match_id="single-file-default",
+        checkpoint_sha256="abc",
+        seed=1,
+        deterministic=True,
+        catalog_path=catalog,
+    )
+    assert writer.max_tft_bytes > 2 * 1024 * 1024 * 1024
+    assert writer.max_tft_records > 2_000_000
+    assert writer.max_json_bytes > 2 * 1024 * 1024 * 1024
+    assert writer.max_json_records > 2_000_000
+    writer.close()
+
+    monkeypatch.setenv("TFT_VIEWER_TFT_MAX_BYTES", "4096")
+    monkeypatch.setenv("TFT_VIEWER_TFT_MAX_RECORDS", "12")
+    monkeypatch.setenv("TFT_VIEWER_JSON_MAX_BYTES", "8192")
+    monkeypatch.setenv("TFT_VIEWER_JSON_MAX_RECORDS", "24")
+    overridden = PlayerJsonLogWriter(
+        tmp_path / "explicit-partition",
+        match_id="explicit-partition",
+        checkpoint_sha256="abc",
+        seed=1,
+        deterministic=True,
+        catalog_path=catalog,
+    )
+    assert overridden.max_tft_bytes == 4096
+    assert overridden.max_tft_records == 12
+    assert overridden.max_json_bytes == 8192
+    assert overridden.max_json_records == 24
+    overridden.close()
