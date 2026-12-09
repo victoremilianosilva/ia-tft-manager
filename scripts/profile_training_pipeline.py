@@ -150,9 +150,9 @@ class NativeCallProxy:
         object.__setattr__(self, "_target", target)
         object.__setattr__(self, "_profiler", profiler)
         object.__setattr__(self, "_last_strategic_metrics", {})
-        reset_metrics = getattr(target, "reset_strategic_profile_capture_metrics", None)
-        if callable(reset_metrics):
-            reset_metrics()
+        set_metrics_enabled = getattr(target, "set_strategic_profile_metrics_enabled", None)
+        if callable(set_metrics_enabled):
+            set_metrics_enabled(True)
 
     def __getattr__(self, name):
         value = getattr(self._target, name)
