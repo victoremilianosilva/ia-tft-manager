@@ -680,7 +680,6 @@ def main():
                 "TFT_PPO_DEVICE": "cpu",
                 "TFT_LOBBY_WORKERS": "0",
                 "TFT_CHECKPOINT_PATH": str(run_dir / "native_ppo_checkpoint.pt"),
-                "TFT_TRAIN_LOG_DIR": str(run_dir / "tensorboard"),
                 "TFT_RUN_MANIFEST_PATH": str(run_dir / "run_manifest.json"),
                 "TFT_OPGG_DISABLE_REFRESH": "1",
                 "TFT_COMPOSITION_INTELLIGENCE_ENABLED": "1",
@@ -792,7 +791,6 @@ def main():
                     profiler.digest_text("native." + name, row)
             finally:
                 trainer.vec_env.close()
-                trainer.writer.close()
             step_count = args.updates * args.rollout_steps
             decision_count = lobby_count * 8 * step_count
             native_heap_before = memory_before_run.get("native_heap_used_bytes")
