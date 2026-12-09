@@ -96,14 +96,6 @@ namespace tft {
 
 namespace {
 
-bool strategic_profile_metrics_enabled() noexcept {
-    static const bool enabled = [] {
-        const char* value = std::getenv("TFT_ENABLE_TRAINING_PROFILER");
-        return value != nullptr && value[0] == '1' && value[1] == '\0';
-    }();
-    return enabled;
-}
-
 constexpr std::uint32_t kRoundsPerStage = 7;
 // Semantic entity/action-head feature widths remain part of the native snapshot
 // contract; they are not offsets in the neutral PPO observation carrier.
