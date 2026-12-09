@@ -3180,7 +3180,7 @@ PYBIND11_MODULE(tft_engine, module) {
             [](const TFTEngine& self) {
                 return anti_loop_to_dict(self.get_anti_loop_metrics());
             }
-        ),
+        )
         .def("get_strategic_profile_capture_metrics", [](const TFTEngine& self) {
             const auto metrics = self.get_strategic_profile_capture_metrics();
             py::dict result;
