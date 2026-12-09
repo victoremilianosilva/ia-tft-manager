@@ -1320,10 +1320,20 @@ class TFTPolicy(nn.Module):
                     "on the observation device."
                 )
             flat_actions = actions.reshape(time_steps * agents, 6)
-            flat_masks = {
-                name: value.reshape(time_steps * agents, *value.shape[2:])
-                for name, value in masks.items()
-            }
+            if not isinstance(masks, Mapping):
+                self._validate_mask_bundle(flat_obs, masks)
+            expected_mask_keys = set(MASK_SHAPES)
+            if set(masks) != expected_mask_keys:
+                self._validate_mask_bundle(flat_obs, masks)
+            flat_masks = {}
+            for name, shape in MASK_SHAPES.items():
+                value = masks[name]
+                expected_shape = (time_steps, agents, *shape)
+                if not isinstance(value, torch.Tensor) or tuple(value.shape) != expected_shape:
+                    raise ValueError(
+                        f"Sequence action mask '{name}' must have shape {expected_shape}."
+                    )
+                flat_masks[name] = value.reshape(time_steps * agents, *shape)
             # Validate structural contracts and action-type bounds once for the
             # complete replay batch. Per-step replay receives only slices of
             # these already validated tensors; selected-action/mask checks remain
