@@ -34,6 +34,7 @@ PRIMARY_METRICS = (
 TIMING_METRICS = (
     "binding.reset",
     "binding.step",
+    "binding.step_array_autoreset",
     "wrapper.step",
     "wrapper.consume_step_result",
     "vector.step_total",

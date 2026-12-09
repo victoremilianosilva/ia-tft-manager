@@ -70,7 +70,7 @@ def _profile_report(revision, timing_offset=0.0):
     required_timings = (
         "rollout.add", "rollout.gae", "ppo.update_total",
         "ppo.compute_loss", "optimizer.step",
-        "binding.step", "wrapper.step", "vector.step_total",
+        "binding.step", "binding.step_array_autoreset", "wrapper.step", "vector.step_total",
         "native.ppo_input.batch", "native.ppo_input.adapt",
         "actions.prepare_native_batch", "policy.get_action",
     )
@@ -289,7 +289,7 @@ def test_native_call_proxy_requires_and_exports_real_batch_metrics():
                 "lobbies": [dict(row) for row in self.metrics["lobbies"]],
             }
 
-        def step(self):
+        def step_array_autoreset(self):
             self.metrics["calls"] += 2
             self.metrics["total_nanoseconds"] += 2000
             self.metrics["before_calls"] += 2
@@ -315,7 +315,7 @@ def test_native_call_proxy_requires_and_exports_real_batch_metrics():
     proxy = NativeCallProxy(target, profiler)
 
     assert target.enabled is True
-    assert proxy.step() == "step-result"
+    assert proxy.step_array_autoreset() == "step-result"
     counters = profiler.counter_report()
     assert counters["native.strategic_profile.calls"] == 2
     assert counters["native.strategic_profile.candidate_evaluations"] == 7
@@ -332,3 +332,52 @@ def test_native_call_proxy_fails_when_batch_metrics_are_not_bound():
 
     with pytest.raises(RuntimeError, match="instrumentation is unavailable"):
         NativeCallProxy(UninstrumentedBatch(), Profiler())
+
+
+def test_batch_manager_proxy_is_attached_to_vector_not_individual_engines():
+    class BatchManager:
+        def __init__(self):
+            self.metrics = {
+                "calls": 0, "total_nanoseconds": 0,
+                "before_calls": 0, "before_nanoseconds": 0,
+                "after_calls": 0, "after_nanoseconds": 0,
+                "candidate_evaluations": 0, "trait_recalculations": 0,
+                "lobbies": [{
+                    "lobby_index": 0, "calls": 0, "total_nanoseconds": 0,
+                    "before_calls": 0, "before_nanoseconds": 0,
+                    "after_calls": 0, "after_nanoseconds": 0,
+                    "candidate_evaluations": 0, "trait_recalculations": 0,
+                }],
+            }
+
+        def set_strategic_profile_metrics_enabled(self, enabled):
+            self.enabled = enabled
+
+        def reset_strategic_profile_capture_metrics(self):
+            pass
+
+        def get_strategic_profile_capture_metrics(self):
+            return {
+                **self.metrics,
+                "lobbies": [dict(row) for row in self.metrics["lobbies"]],
+            }
+
+    class IndividualEngine:
+        pass
+
+    class VectorEnv:
+        def __init__(self):
+            self._batch_manager = BatchManager()
+            self.envs = [type("Wrapper", (), {"_engine": IndividualEngine()})()]
+
+    from scripts.profile_training_pipeline import instrument_native_batch_manager
+
+    vector_env = VectorEnv()
+    individual_engine = vector_env.envs[0]._engine
+    manager = vector_env._batch_manager
+    proxy = instrument_native_batch_manager(vector_env, Profiler())
+
+    assert proxy._target is manager
+    assert vector_env._batch_manager is proxy
+    assert vector_env.envs[0]._engine is individual_engine
+    assert manager.enabled is True
