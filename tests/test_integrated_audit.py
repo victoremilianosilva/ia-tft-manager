@@ -1619,3 +1619,51 @@ def test_integrated_evaluator_reconciliation_does_not_count_legacy_identity_as_e
     assert index["recommendation_vs_ppo"]["baseline"]["unavailable_reasons"] == {
         "legacy_identity_unverified": 1
     }
+
+
+
+def test_integrated_audit_counts_reward_ledger_families_and_ppo_intent_streams_from_source_payload():
+    decision = _decision()
+    decision["source_payload"] = {
+        "reward_components": {
+            "action": 0.01,
+            "combat": 0.02,
+            "placement": 0.0,
+            "economic_contextual": 0.003,
+            "strategic_coherence": 0.002,
+            "opportunity_cost": 0.001,
+            "board_quality_shadow": -0.001,
+            "item_assignment": 0.004,
+            "action_efficiency": -0.002,
+        },
+        "reward_audit": {
+            "contract_id": "tft.ppo.reward-audit.v5",
+            "player_reward": {
+                "player_id": 0,
+                "economic_contextual_reward": {"total": 0.003},
+                "strategic_coherence_reward": {"total": 0.002},
+                "opportunity_cost_reward": {"total": 0.001},
+                "board_quality_shadow": {"reward": -0.001},
+                "action_decision": {"event": {
+                    "item_assignment_reward": 0.004,
+                    "action_efficiency_reward": -0.002,
+                }},
+            },
+        },
+        "unit_intent_diagnostics": {"labels": ["ECON", "STABILIZE"]},
+        "unit_intent_comparison": {"compared_units": 2, "agreement": 0.5},
+    }
+
+    index = build_integrated_audit_index([decision], [], [], match_id="match-a")
+
+    assert index["source_presence"]["reward_audit_ledger"] is True
+    assert index["source_presence"]["reward_economic_contextual"] is True
+    assert index["source_presence"]["reward_strategic_coherence"] is True
+    assert index["source_presence"]["reward_opportunity_cost"] is True
+    assert index["source_presence"]["reward_board_quality_shadow"] is True
+    assert index["source_presence"]["reward_item_assignment"] is True
+    assert index["source_presence"]["reward_action_efficiency"] is True
+    assert index["source_presence"]["ppo_unit_intent_diagnostics"] is True
+    assert index["source_presence"]["ppo_unit_intent_comparison"] is True
+    assert index["producer_counts"]["reward_component:economic_contextual"] == 1
+    assert index["producer_counts"]["reward_family:strategic_coherence_reward"] == 1
