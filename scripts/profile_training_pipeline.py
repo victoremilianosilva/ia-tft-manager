@@ -744,7 +744,7 @@ def main():
             "memory_after": memory_after,
         },
         "limitations": [
-            "native.strategic_profile.capture/before/after are native Engine timings enabled only by TFT_ENABLE_TRAINING_PROFILER; candidate_evaluations and trait_recalculations are native counters",
+            "native.strategic_profile.capture/before/after are native Engine timings enabled per engine only by the benchmark's NativeCallProxy; candidate_evaluations and trait_recalculations are native counters",
             "rollout.recurrent_batches includes lazy generator consumption by PPO; interpret it alongside ppo.update_total and do not sum inclusive timings",
             "policy.encode, policy.gru_cell, policy.candidate_features, policy.item_state_features and policy.critic_value isolate major policy sub-stages; parent timings are inclusive and must not be summed",
             "audit.temporal_attribution and audit.action_efficiency isolate Python audit consumers; native carrier extraction inside binding calls remains included in binding timings",
