@@ -1158,6 +1158,7 @@ public:
     get_anti_loop_metrics() const;
     StrategicProfileCaptureMetrics get_strategic_profile_capture_metrics() const;
     void reset_strategic_profile_capture_metrics();
+    void set_strategic_profile_metrics_enabled(bool enabled);
 
     PublicState get_public_state() const;
 
