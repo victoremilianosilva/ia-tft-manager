@@ -726,7 +726,7 @@ def main():
             "device": "cpu",
             "ppo_enabled": True,
             "semantic_batch_enabled": True,
-            "profiling_feature_flag": "TFT_ENABLE_TRAINING_PROFILER=1",
+            "profiling_feature_flag": "NativeCallProxy enables per-engine strategic profile metrics for benchmark runs only",
             "lobby_execution": "recorded-per-run",
         },
         "build": {
