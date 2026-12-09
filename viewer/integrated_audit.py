@@ -649,7 +649,7 @@ def build_integrated_audit_index(
     # This database is a disposable audit workspace, not a durable user store.
     # Keep hot indexes in cache and avoid fsync-heavy journaling; source artifacts
     # remain the recovery boundary and audit checkpoints are committed by phase.
-    sequence_db.execute("PRAGMA temp_store=MEMORY")
+    sequence_db.execute("PRAGMA temp_store=FILE")
     sequence_db.execute("PRAGMA synchronous=OFF")
     sequence_db.execute("PRAGMA journal_mode=OFF")
     sequence_db.execute("PRAGMA cache_size=-65536")
@@ -832,6 +832,7 @@ def build_integrated_audit_index(
                     "reward_components": event.get("reward_components"),
                     "reward_audit": event.get("reward_audit"),
                     "unit_intent_diagnostics": event.get("unit_intent_diagnostics"),
+                    "unit_intent_comparison": event.get("unit_intent_comparison"),
                 },
             }
             shadow = _shadow(event)
@@ -877,6 +878,7 @@ def build_integrated_audit_index(
             intent_diagnostics = event.get("unit_intent_diagnostics")
             if intent_diagnostics is not None:
                 producer_counts["ppo_unit_intent_diagnostics"] += 1
+            if event.get("unit_intent_comparison") is not None:
                 producer_counts["ppo_unit_intent_comparison"] += 1
             if _economic_controller_available(event):
                 economy = event.get("economic_diagnostics") or {}
@@ -1339,6 +1341,7 @@ def build_integrated_audit_index(
         "ppo": producer_counts["ppo"] > 0,
         "reward_audit_ledger": producer_counts["reward_audit_ledger"] > 0,
         "ppo_unit_intent_diagnostics": producer_counts["ppo_unit_intent_diagnostics"] > 0,
+        "ppo_unit_intent_comparison": producer_counts["ppo_unit_intent_comparison"] > 0,
         "outcomes": producer_counts["outcomes"] > 0,
     }
     missing_producers = [name for name, present in source_presence.items() if not present]
