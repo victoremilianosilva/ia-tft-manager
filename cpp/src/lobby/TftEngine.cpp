@@ -7160,7 +7160,7 @@ StepResult TFTEngine::step(
         double hp{100.0};
         std::uint32_t stage{1};
     };
-    const auto capture_native_strategic_profile = [&](std::size_t player_id, bool before_action, bool evaluate_candidates = true) {
+    const auto capture_native_strategic_profile = [&](std::size_t player_id, bool before_action, bool evaluate_candidates) {
         NativeStrategicProfile profile{};
         const bool measure_capture = impl_->strategic_profile_metrics_enabled;
         const auto capture_started = measure_capture ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
@@ -7407,7 +7407,7 @@ StepResult TFTEngine::step(
         }
         const auto action_type = effective_actions[i].values[0];
         const bool strategic_profile_inputs_unchanged = action_type == 4 || action_type == 6;
-        const auto strategic_profile_before = capture_native_strategic_profile(i, true);
+        const auto strategic_profile_before = capture_native_strategic_profile(i, true, true);
         auto transition = player_env.step(*impl_, i, effective_actions[i]);
         // Position-only actions and PASS do not change any field represented by
         // NativeStrategicProfile: board identity is slot-independent, while
@@ -7415,7 +7415,7 @@ StepResult TFTEngine::step(
         // Reuse the immutable pre-action snapshot rather than walking the state again.
         const auto strategic_profile_after = strategic_profile_inputs_unchanged
             ? strategic_profile_before
-            : capture_native_strategic_profile(i, false);
+            : capture_native_strategic_profile(i, false, true);
         if (player_env.strategic_coherence_episode_id != impl_->episode_id) {
             player_env.strategic_coherence_pending_traits.clear();
             player_env.strategic_coherence_pending_failures = 0;
