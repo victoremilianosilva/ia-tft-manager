@@ -868,17 +868,51 @@ def build_integrated_audit_index(
                 producer_counts["strategic_planner"] += 1
             group["ppo_actions"].append(decision)
             producer_counts["ppo"] += 1
-            reward_components = event.get("reward_components") or {}
+            source_payload = event.get("source_payload")
+            if not isinstance(source_payload, dict):
+                source_payload = {}
+            reward_components = (
+                event.get("reward_components")
+                or source_payload.get("reward_components")
+                or {}
+            )
             if isinstance(reward_components, dict):
                 for component_name, component_value in reward_components.items():
                     if component_value is not None:
                         producer_counts[f"reward_component:{component_name}"] += 1
-            if event.get("reward_audit") is not None:
+            reward_audit = event.get("reward_audit") or source_payload.get("reward_audit")
+            if isinstance(reward_audit, dict):
                 producer_counts["reward_audit_ledger"] += 1
-            intent_diagnostics = event.get("unit_intent_diagnostics")
+                player_reward = reward_audit.get("player_reward")
+                if isinstance(player_reward, dict):
+                    for family in (
+                        "economic_contextual_reward",
+                        "strategic_coherence_reward",
+                        "opportunity_cost_reward",
+                        "board_quality_shadow",
+                    ):
+                        if player_reward.get(family) is not None:
+                            producer_counts[f"reward_family:{family}"] += 1
+                    action_decision = player_reward.get("action_decision")
+                    action_event = action_decision.get("event") if isinstance(action_decision, dict) else {}
+                    if isinstance(action_event, dict):
+                        for field, family in (
+                            ("item_assignment_reward", "item_assignment"),
+                            ("action_efficiency_reward", "action_efficiency"),
+                        ):
+                            if action_event.get(field) is not None:
+                                producer_counts[f"reward_family:{family}"] += 1
+            intent_diagnostics = (
+                event.get("unit_intent_diagnostics")
+                or source_payload.get("unit_intent_diagnostics")
+            )
             if intent_diagnostics is not None:
                 producer_counts["ppo_unit_intent_diagnostics"] += 1
-            if event.get("unit_intent_comparison") is not None:
+            intent_comparison = (
+                event.get("unit_intent_comparison")
+                or source_payload.get("unit_intent_comparison")
+            )
+            if intent_comparison is not None:
                 producer_counts["ppo_unit_intent_comparison"] += 1
             if _economic_controller_available(event):
                 economy = event.get("economic_diagnostics") or {}
@@ -1340,6 +1374,12 @@ def build_integrated_audit_index(
         "contextual_action_evaluator": producer_counts["contextual_action_evaluator"] > 0,
         "ppo": producer_counts["ppo"] > 0,
         "reward_audit_ledger": producer_counts["reward_audit_ledger"] > 0,
+        "reward_economic_contextual": producer_counts["reward_family:economic_contextual_reward"] > 0,
+        "reward_strategic_coherence": producer_counts["reward_family:strategic_coherence_reward"] > 0,
+        "reward_opportunity_cost": producer_counts["reward_family:opportunity_cost_reward"] > 0,
+        "reward_board_quality_shadow": producer_counts["reward_family:board_quality_shadow"] > 0,
+        "reward_item_assignment": producer_counts["reward_family:item_assignment"] > 0,
+        "reward_action_efficiency": producer_counts["reward_family:action_efficiency"] > 0,
         "ppo_unit_intent_diagnostics": producer_counts["ppo_unit_intent_diagnostics"] > 0,
         "ppo_unit_intent_comparison": producer_counts["ppo_unit_intent_comparison"] > 0,
         "outcomes": producer_counts["outcomes"] > 0,
