@@ -1,5 +1,5 @@
 param(
-    [int]$Updates = 160,
+    [int]$Updates = 80,
     [int]$Lobbies = 4,
     [int]$RolloutSteps = 128,
     [int]$BatchSize = 64,

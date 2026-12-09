@@ -1,0 +1,435 @@
+{
+  "benchmark": "recurrent_grucell_bptt",
+  "cases": [
+    {
+      "agent_steps_per_second": 1512.23,
+      "batch_size_agents": 8,
+      "bptt_backward": {
+        "max_ms": 36.9677,
+        "mean_ms": 32.572,
+        "median_ms": 32.2755,
+        "min_ms": 29.4673,
+        "p95_ms": 35.7144
+      },
+      "forward_plus_backward": {
+        "max_ms": 50.2268,
+        "mean_ms": 42.8232,
+        "median_ms": 42.3216,
+        "min_ms": 38.5515,
+        "p95_ms": 49.3996
+      },
+      "hidden_size": 512,
+      "inference_forward": {
+        "max_ms": 12.0971,
+        "mean_ms": 9.5212,
+        "median_ms": 9.2079,
+        "min_ms": 8.3988,
+        "p95_ms": 11.4227
+      },
+      "peak_cuda_memory_bytes": null,
+      "sequence_length": 8,
+      "training_forward": {
+        "max_ms": 15.1004,
+        "mean_ms": 10.2511,
+        "median_ms": 9.6491,
+        "min_ms": 8.8193,
+        "p95_ms": 15.0986
+      }
+    },
+    {
+      "agent_steps_per_second": 1430.23,
+      "batch_size_agents": 8,
+      "bptt_backward": {
+        "max_ms": 85.5757,
+        "mean_ms": 69.8892,
+        "median_ms": 68.3893,
+        "min_ms": 62.2694,
+        "p95_ms": 83.3771
+      },
+      "forward_plus_backward": {
+        "max_ms": 110.1988,
+        "mean_ms": 91.5058,
+        "median_ms": 89.4959,
+        "min_ms": 81.3038,
+        "p95_ms": 110.0929
+      },
+      "hidden_size": 512,
+      "inference_forward": {
+        "max_ms": 24.2274,
+        "mean_ms": 20.4777,
+        "median_ms": 21.2279,
+        "min_ms": 16.3247,
+        "p95_ms": 23.7219
+      },
+      "peak_cuda_memory_bytes": null,
+      "sequence_length": 16,
+      "training_forward": {
+        "max_ms": 29.1143,
+        "mean_ms": 21.6166,
+        "median_ms": 21.1956,
+        "min_ms": 17.5025,
+        "p95_ms": 26.7158
+      }
+    },
+    {
+      "agent_steps_per_second": 1410.74,
+      "batch_size_agents": 8,
+      "bptt_backward": {
+        "max_ms": 161.4432,
+        "mean_ms": 140.834,
+        "median_ms": 139.4872,
+        "min_ms": 128.2286,
+        "p95_ms": 152.3722
+      },
+      "forward_plus_backward": {
+        "max_ms": 209.5399,
+        "mean_ms": 181.6486,
+        "median_ms": 181.4647,
+        "min_ms": 164.0729,
+        "p95_ms": 197.2936
+      },
+      "hidden_size": 512,
+      "inference_forward": {
+        "max_ms": 52.6604,
+        "mean_ms": 37.088,
+        "median_ms": 35.5863,
+        "min_ms": 32.1975,
+        "p95_ms": 43.9809
+      },
+      "peak_cuda_memory_bytes": null,
+      "sequence_length": 32,
+      "training_forward": {
+        "max_ms": 48.0967,
+        "mean_ms": 40.8146,
+        "median_ms": 40.6513,
+        "min_ms": 35.8443,
+        "p95_ms": 45.3323
+      }
+    },
+    {
+      "agent_steps_per_second": 1344.72,
+      "batch_size_agents": 8,
+      "bptt_backward": {
+        "max_ms": 395.7588,
+        "mean_ms": 300.3895,
+        "median_ms": 293.7819,
+        "min_ms": 279.7153,
+        "p95_ms": 361.116
+      },
+      "forward_plus_backward": {
+        "max_ms": 490.902,
+        "mean_ms": 388.2557,
+        "median_ms": 380.7483,
+        "min_ms": 355.8152,
+        "p95_ms": 457.352
+      },
+      "hidden_size": 512,
+      "inference_forward": {
+        "max_ms": 104.8032,
+        "mean_ms": 76.6806,
+        "median_ms": 75.9293,
+        "min_ms": 64.896,
+        "p95_ms": 91.4832
+      },
+      "peak_cuda_memory_bytes": null,
+      "sequence_length": 64,
+      "training_forward": {
+        "max_ms": 104.3309,
+        "mean_ms": 87.8662,
+        "median_ms": 87.9427,
+        "min_ms": 76.0999,
+        "p95_ms": 97.2655
+      }
+    },
+    {
+      "agent_steps_per_second": 2525.39,
+      "batch_size_agents": 16,
+      "bptt_backward": {
+        "max_ms": 44.0487,
+        "mean_ms": 38.0999,
+        "median_ms": 38.167,
+        "min_ms": 33.3926,
+        "p95_ms": 42.5743
+      },
+      "forward_plus_backward": {
+        "max_ms": 59.441,
+        "mean_ms": 51.4335,
+        "median_ms": 50.6851,
+        "min_ms": 44.9167,
+        "p95_ms": 56.9197
+      },
+      "hidden_size": 512,
+      "inference_forward": {
+        "max_ms": 15.5377,
+        "mean_ms": 12.6595,
+        "median_ms": 11.6672,
+        "min_ms": 10.1675,
+        "p95_ms": 15.1772
+      },
+      "peak_cuda_memory_bytes": null,
+      "sequence_length": 8,
+      "training_forward": {
+        "max_ms": 16.9997,
+        "mean_ms": 13.3337,
+        "median_ms": 12.2853,
+        "min_ms": 11.3529,
+        "p95_ms": 16.8667
+      }
+    },
+    {
+      "agent_steps_per_second": 2414.55,
+      "batch_size_agents": 16,
+      "bptt_backward": {
+        "max_ms": 90.9078,
+        "mean_ms": 79.1155,
+        "median_ms": 78.6868,
+        "min_ms": 71.2168,
+        "p95_ms": 86.0743
+      },
+      "forward_plus_backward": {
+        "max_ms": 119.4584,
+        "mean_ms": 105.5564,
+        "median_ms": 106.0237,
+        "min_ms": 93.465,
+        "p95_ms": 112.9107
+      },
+      "hidden_size": 512,
+      "inference_forward": {
+        "max_ms": 33.1061,
+        "mean_ms": 25.503,
+        "median_ms": 24.7906,
+        "min_ms": 21.459,
+        "p95_ms": 32.3329
+      },
+      "peak_cuda_memory_bytes": null,
+      "sequence_length": 16,
+      "training_forward": {
+        "max_ms": 34.6535,
+        "mean_ms": 26.4408,
+        "median_ms": 25.8055,
+        "min_ms": 22.2482,
+        "p95_ms": 32.4811
+      }
+    },
+    {
+      "agent_steps_per_second": 2405.53,
+      "batch_size_agents": 16,
+      "bptt_backward": {
+        "max_ms": 170.3261,
+        "mean_ms": 160.7002,
+        "median_ms": 161.2455,
+        "min_ms": 148.9555,
+        "p95_ms": 170.1599
+      },
+      "forward_plus_backward": {
+        "max_ms": 232.8152,
+        "mean_ms": 215.3799,
+        "median_ms": 212.8428,
+        "min_ms": 197.8132,
+        "p95_ms": 229.0639
+      },
+      "hidden_size": 512,
+      "inference_forward": {
+        "max_ms": 59.5277,
+        "mean_ms": 48.2861,
+        "median_ms": 47.1329,
+        "min_ms": 41.3565,
+        "p95_ms": 57.9517
+      },
+      "peak_cuda_memory_bytes": null,
+      "sequence_length": 32,
+      "training_forward": {
+        "max_ms": 67.0581,
+        "mean_ms": 54.6797,
+        "median_ms": 54.772,
+        "min_ms": 44.5125,
+        "p95_ms": 67.0148
+      }
+    },
+    {
+      "agent_steps_per_second": 2245.77,
+      "batch_size_agents": 16,
+      "bptt_backward": {
+        "max_ms": 358.8051,
+        "mean_ms": 341.5585,
+        "median_ms": 341.286,
+        "min_ms": 324.9271,
+        "p95_ms": 356.7083
+      },
+      "forward_plus_backward": {
+        "max_ms": 483.7051,
+        "mean_ms": 455.229,
+        "median_ms": 455.9686,
+        "min_ms": 435.5573,
+        "p95_ms": 476.9206
+      },
+      "hidden_size": 512,
+      "inference_forward": {
+        "max_ms": 119.431,
+        "mean_ms": 98.9272,
+        "median_ms": 98.9093,
+        "min_ms": 83.6359,
+        "p95_ms": 117.2192
+      },
+      "peak_cuda_memory_bytes": null,
+      "sequence_length": 64,
+      "training_forward": {
+        "max_ms": 134.3566,
+        "mean_ms": 113.6705,
+        "median_ms": 111.5879,
+        "min_ms": 102.2224,
+        "p95_ms": 130.4763
+      }
+    },
+    {
+      "agent_steps_per_second": 3736.62,
+      "batch_size_agents": 32,
+      "bptt_backward": {
+        "max_ms": 57.8761,
+        "mean_ms": 49.447,
+        "median_ms": 48.4886,
+        "min_ms": 43.0892,
+        "p95_ms": 57.2489
+      },
+      "forward_plus_backward": {
+        "max_ms": 82.8241,
+        "mean_ms": 69.3168,
+        "median_ms": 68.5112,
+        "min_ms": 60.3883,
+        "p95_ms": 82.6974
+      },
+      "hidden_size": 512,
+      "inference_forward": {
+        "max_ms": 23.2476,
+        "mean_ms": 18.5392,
+        "median_ms": 17.8919,
+        "min_ms": 15.1511,
+        "p95_ms": 22.7957
+      },
+      "peak_cuda_memory_bytes": null,
+      "sequence_length": 8,
+      "training_forward": {
+        "max_ms": 25.5752,
+        "mean_ms": 19.8698,
+        "median_ms": 18.6951,
+        "min_ms": 16.3213,
+        "p95_ms": 24.8213
+      }
+    },
+    {
+      "agent_steps_per_second": 3627.15,
+      "batch_size_agents": 32,
+      "bptt_backward": {
+        "max_ms": 112.1114,
+        "mean_ms": 100.8157,
+        "median_ms": 101.2642,
+        "min_ms": 85.2102,
+        "p95_ms": 112.0107
+      },
+      "forward_plus_backward": {
+        "max_ms": 154.1634,
+        "mean_ms": 138.9813,
+        "median_ms": 141.1576,
+        "min_ms": 118.9207,
+        "p95_ms": 148.539
+      },
+      "hidden_size": 512,
+      "inference_forward": {
+        "max_ms": 45.3843,
+        "mean_ms": 37.57,
+        "median_ms": 37.4623,
+        "min_ms": 29.4529,
+        "p95_ms": 45.2129
+      },
+      "peak_cuda_memory_bytes": null,
+      "sequence_length": 16,
+      "training_forward": {
+        "max_ms": 50.3272,
+        "mean_ms": 38.1656,
+        "median_ms": 36.7616,
+        "min_ms": 31.5765,
+        "p95_ms": 46.5852
+      }
+    },
+    {
+      "agent_steps_per_second": 3658.59,
+      "batch_size_agents": 32,
+      "bptt_backward": {
+        "max_ms": 234.4986,
+        "mean_ms": 207.4053,
+        "median_ms": 206.7648,
+        "min_ms": 192.8256,
+        "p95_ms": 220.4073
+      },
+      "forward_plus_backward": {
+        "max_ms": 311.5108,
+        "mean_ms": 282.0752,
+        "median_ms": 279.8895,
+        "min_ms": 260.1985,
+        "p95_ms": 301.2452
+      },
+      "hidden_size": 512,
+      "inference_forward": {
+        "max_ms": 93.4581,
+        "mean_ms": 73.0161,
+        "median_ms": 71.8777,
+        "min_ms": 60.8808,
+        "p95_ms": 84.5709
+      },
+      "peak_cuda_memory_bytes": null,
+      "sequence_length": 32,
+      "training_forward": {
+        "max_ms": 95.0054,
+        "mean_ms": 74.6699,
+        "median_ms": 72.9189,
+        "min_ms": 66.1237,
+        "p95_ms": 91.3948
+      }
+    },
+    {
+      "agent_steps_per_second": 3104.56,
+      "batch_size_agents": 32,
+      "bptt_backward": {
+        "max_ms": 585.3095,
+        "mean_ms": 501.1625,
+        "median_ms": 499.0577,
+        "min_ms": 469.9785,
+        "p95_ms": 558.0157
+      },
+      "forward_plus_backward": {
+        "max_ms": 766.4849,
+        "mean_ms": 666.5123,
+        "median_ms": 659.674,
+        "min_ms": 626.4131,
+        "p95_ms": 761.3334
+      },
+      "hidden_size": 512,
+      "inference_forward": {
+        "max_ms": 210.1529,
+        "mean_ms": 144.4448,
+        "median_ms": 140.64,
+        "min_ms": 122.0705,
+        "p95_ms": 174.9203
+      },
+      "peak_cuda_memory_bytes": null,
+      "sequence_length": 64,
+      "training_forward": {
+        "max_ms": 248.3153,
+        "mean_ms": 165.3498,
+        "median_ms": 161.7582,
+        "min_ms": 143.5408,
+        "p95_ms": 208.4692
+      }
+    }
+  ],
+  "cuda_device": null,
+  "description": "Isolated GRUCell recurrent forward and full temporal backward; complementary to the end-to-end PPO training pipeline profiler.",
+  "device": "cpu",
+  "hidden_size": 512,
+  "platform": "Windows-10-10.0.26200-SP0",
+  "python_version": "3.11.9",
+  "repetitions": 30,
+  "seed": 20261209,
+  "torch_version": "2.15.0+cpu",
+  "warmup": 5
+}
