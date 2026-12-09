@@ -160,7 +160,7 @@ def main():
     }
     args.output.mkdir(parents=True, exist_ok=True)
     (args.output / "comparison.json").write_text(
-        json.dumps(report, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8"
+        json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
     lines = [
         "# Strategic profile benchmark comparison",
@@ -192,7 +192,7 @@ def main():
             delta = values["delta_percent"]
             lines.append(f"| {metric} | {old} | {new} | {delta if delta is not None else '—'}% |")
         lines.append("")
-    (args.output / "comparison.md").write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+    (args.output / "comparison.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
