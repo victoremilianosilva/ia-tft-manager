@@ -258,6 +258,8 @@ using CompositionIntelligencePlayerState =
     tft::composition_intelligence::CompositionIntelligencePlayerRuntime;
 
 struct TFTEngine::Impl {
+    StrategicProfileCaptureMetrics strategic_profile_capture_metrics{};
+    bool strategic_profile_metrics_enabled{false};
     struct PlayerTransition {
         float action_reward{0.0f};
         bool acted{false};
@@ -7158,8 +7160,10 @@ StepResult TFTEngine::step(
         double hp{100.0};
         std::uint32_t stage{1};
     };
-    const auto capture_native_strategic_profile = [&](std::size_t player_id) {
+    const auto capture_native_strategic_profile = [&](std::size_t player_id, bool before_action) {
         NativeStrategicProfile profile{};
+        const bool measure_capture = impl_->strategic_profile_metrics_enabled;
+        const auto capture_started = measure_capture ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
         if (player_id >= kPlayersPerLobby || !impl_->catalog) return profile;
         std::vector<strategy::ChampionTraitEntry> trait_entries;
         std::vector<std::string> board_units;
@@ -7196,6 +7200,7 @@ StepResult TFTEngine::step(
         for (const auto& unit : board_units) profile.board_fingerprint += unit + "|";
         // Match the Engine's canonical unique-champion semantics and actual trait milestones.
         const auto trait_counts = strategy::count_unique_champion_traits(trait_entries);
+        if (measure_capture) ++impl_->strategic_profile_capture_metrics.trait_recalculations;
         for (const auto& entry : trait_counts) {
             const auto milestones = impl_->trait_milestones.find(entry.first);
             if (milestones == impl_->trait_milestones.end()) { profile.valid = false; continue; }
@@ -7210,6 +7215,7 @@ StepResult TFTEngine::step(
             auto candidate_entries = trait_entries;
             candidate_entries.emplace_back(champion_id, candidate_traits);
             const auto candidate_counts = strategy::count_unique_champion_traits(candidate_entries);
+            if (measure_capture) ++impl_->strategic_profile_capture_metrics.trait_recalculations;
             for (const auto& candidate : candidate_counts) {
                 const auto milestones = impl_->trait_milestones.find(candidate.first);
                 if (milestones == impl_->trait_milestones.end()) continue;
@@ -7230,6 +7236,7 @@ StepResult TFTEngine::step(
             for (const auto& item : unit.items)
                 if (!item.grants_trait.empty() && std::find(traits.begin(), traits.end(), item.grants_trait) == traits.end())
                     traits.push_back(item.grants_trait);
+            if (measure_capture) ++impl_->strategic_profile_capture_metrics.candidate_evaluations;
             if (completes_trait(unit.champion_internal_id, traits)) ++profile.actionable_trait_alternatives;
         }
         if (player.shop) {
@@ -7238,9 +7245,20 @@ StepResult TFTEngine::step(
                 if (!offer) continue;
                 const auto* definition = impl_->catalog->find_by_id(offer->champion_internal_id);
                 if (!definition) { profile.valid = false; continue; }
-                if (profile.gold >= definition->cost && completes_trait(offer->champion_internal_id, definition->traits))
-                    ++profile.actionable_trait_alternatives;
+                if (profile.gold >= definition->cost) {
+                    if (measure_capture) ++impl_->strategic_profile_capture_metrics.candidate_evaluations;
+                    if (completes_trait(offer->champion_internal_id, definition->traits))
+                        ++profile.actionable_trait_alternatives;
+                }
             }
+        }
+        if (measure_capture) {
+            const auto elapsed = static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - capture_started).count());
+            auto& metrics = impl_->strategic_profile_capture_metrics;
+            ++metrics.calls;
+            metrics.total_nanoseconds += elapsed;
+            if (before_action) { ++metrics.before_calls; metrics.before_nanoseconds += elapsed; }
+            else { ++metrics.after_calls; metrics.after_nanoseconds += elapsed; }
         }
         return profile;
     };
@@ -7384,9 +7402,9 @@ StepResult TFTEngine::step(
             }
             default: outcome.action_family = "unknown"; break;
         }
-        const auto strategic_profile_before = capture_native_strategic_profile(i);
+        const auto strategic_profile_before = capture_native_strategic_profile(i, true);
         auto transition = player_env.step(*impl_, i, effective_actions[i]);
-        const auto strategic_profile_after = capture_native_strategic_profile(i);
+        const auto strategic_profile_after = capture_native_strategic_profile(i, false);
         if (player_env.strategic_coherence_episode_id != impl_->episode_id) {
             player_env.strategic_coherence_pending_traits.clear();
             player_env.strategic_coherence_pending_failures = 0;
@@ -9781,6 +9799,25 @@ bool TFTEngine::is_core_trait(std::int32_t player_id, const std::string& trait) 
             definition->traits.end()) return true;
     }
     return false;
+}
+
+StrategicProfileCaptureMetrics TFTEngine::get_strategic_profile_capture_metrics() const {
+    if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
+    impl_->ensure_open();
+    return impl_->strategic_profile_capture_metrics;
+}
+
+void TFTEngine::reset_strategic_profile_capture_metrics() {
+    if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
+    impl_->ensure_open();
+    impl_->strategic_profile_capture_metrics = {};
+}
+
+void TFTEngine::set_strategic_profile_metrics_enabled(bool enabled) {
+    if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
+    impl_->ensure_open();
+    impl_->strategic_profile_metrics_enabled = enabled;
+    if (!enabled) impl_->strategic_profile_capture_metrics = {};
 }
 
 std::array<AntiLoopMetrics, kPlayersPerLobby>

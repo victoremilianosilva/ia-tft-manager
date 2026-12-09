@@ -3181,6 +3181,21 @@ PYBIND11_MODULE(tft_engine, module) {
                 return anti_loop_to_dict(self.get_anti_loop_metrics());
             }
         )
+        .def("get_strategic_profile_capture_metrics", [](const TFTEngine& self) {
+            const auto metrics = self.get_strategic_profile_capture_metrics();
+            py::dict result;
+            result["calls"] = metrics.calls;
+            result["total_nanoseconds"] = metrics.total_nanoseconds;
+            result["before_calls"] = metrics.before_calls;
+            result["before_nanoseconds"] = metrics.before_nanoseconds;
+            result["after_calls"] = metrics.after_calls;
+            result["after_nanoseconds"] = metrics.after_nanoseconds;
+            result["candidate_evaluations"] = metrics.candidate_evaluations;
+            result["trait_recalculations"] = metrics.trait_recalculations;
+            return result;
+        })
+        .def("reset_strategic_profile_capture_metrics", &TFTEngine::reset_strategic_profile_capture_metrics)
+        .def("set_strategic_profile_metrics_enabled", &TFTEngine::set_strategic_profile_metrics_enabled, py::arg("enabled"))
         // Contrato público de diagnóstico e fixtures de paridade.
         // Não faz parte do caminho de execução normal do Trainer.
         .def(

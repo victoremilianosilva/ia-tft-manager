@@ -149,6 +149,10 @@ class NativeCallProxy:
     def __init__(self, target, profiler):
         object.__setattr__(self, "_target", target)
         object.__setattr__(self, "_profiler", profiler)
+        object.__setattr__(self, "_last_strategic_metrics", {})
+        set_metrics_enabled = getattr(target, "set_strategic_profile_metrics_enabled", None)
+        if callable(set_metrics_enabled):
+            set_metrics_enabled(True)
 
     def __getattr__(self, name):
         value = getattr(self._target, name)
@@ -156,7 +160,36 @@ class NativeCallProxy:
             return value
 
         def call(*args, **kwargs):
-            return self._profiler.measure("binding." + name, value, *args, **kwargs)
+            result = self._profiler.measure("binding." + name, value, *args, **kwargs)
+            if name == "step":
+                read_metrics = getattr(self._target, "get_strategic_profile_capture_metrics", None)
+                if callable(read_metrics):
+                    current = dict(read_metrics())
+                    previous = self._last_strategic_metrics
+                    metric_names = ("calls", "total_nanoseconds", "before_calls", "before_nanoseconds",
+                                    "after_calls", "after_nanoseconds", "candidate_evaluations",
+                                    "trait_recalculations")
+                    for key in metric_names:
+                        delta = int(current.get(key, 0)) - int(previous.get(key, 0))
+                        if delta > 0:
+                            self._profiler.count("native.strategic_profile." + key, delta)
+                    for phase, time_key, calls_key in (
+                        ("capture", "total_nanoseconds", "calls"),
+                        ("before", "before_nanoseconds", "before_calls"),
+                        ("after", "after_nanoseconds", "after_calls"),
+                    ):
+                        elapsed = int(current.get(time_key, 0)) - int(previous.get(time_key, 0))
+                        calls = int(current.get(calls_key, 0)) - int(previous.get(calls_key, 0))
+                        if elapsed > 0 and calls > 0:
+                            # Native exposes cumulative totals per step; distribute the
+                            # elapsed time evenly so report calls/total remain coherent.
+                            average_ms = elapsed / 1_000_000.0 / calls
+                            self._profiler.samples["native.strategic_profile." + phase].extend(
+                                [average_ms] * calls
+                            )
+                            self._profiler.calls["native.strategic_profile." + phase] += calls
+                    object.__setattr__(self, "_last_strategic_metrics", current)
+            return result
         return call
 
     def __setattr__(self, name, value):
@@ -231,6 +264,8 @@ def install_instrumentation(profiler):
     from rollout import RolloutBuffer
     from ppo import PPOTrainer
     from policy import TFTPolicy
+    from temporal_reward import TemporalAttributionLedger
+    from action_efficiency import ActionEfficiencyAuditor
 
     try:
         from native_ppo_input import NativePPOInputBatch
@@ -263,8 +298,20 @@ def install_instrumentation(profiler):
     wrap_if(LobbyVectorEnv, "reset", "vector.reset_total")
     wrap_if(LobbyVectorEnv, "get_anti_loop_metrics", "native.anti_loop_metrics")
     wrap_if(RolloutBuffer, "compute_returns_and_advantages", "rollout.gae")
+    # Separate recurrent minibatch construction from the PPO update. This timing
+    # includes lazy generator consumption while PPO iterates the batches.
+    wrap_if(RolloutBuffer, "get_recurrent_batches", "rollout.recurrent_batches")
     wrap_if(PPOTrainer, "update", "ppo.update_total")
     wrap_if(PPOTrainer, "compute_loss", "ppo.compute_loss")
+    wrap_if(TFTPolicy, "encode", "policy.encode")
+    wrap_if(TFTPolicy, "_candidate_features", "policy.candidate_features")
+    wrap_if(TFTPolicy, "_item_state_features", "policy.item_state_features")
+    wrap_if(TFTPolicy, "_critic_value", "policy.critic_value")
+    # TFTPolicy owns this GRUCell; its forward timing isolates recurrent compute.
+    wrap_if(torch.nn.GRUCell, "forward", "policy.gru_cell")
+    wrap_if(TemporalAttributionLedger, "observe_rollout_transition",
+            "audit.temporal_attribution")
+    wrap_if(ActionEfficiencyAuditor, "observe", "audit.action_efficiency")
     wrap_if(TFTPolicy, "get_action", "policy.get_action")
     wrap_if(TFTPolicy, "get_action_and_value_with_entropy_diagnostics",
             "policy.get_action_with_diagnostics")
@@ -682,6 +729,7 @@ def main():
             "device": "cpu",
             "ppo_enabled": True,
             "semantic_batch_enabled": True,
+            "profiling_feature_flag": "NativeCallProxy enables per-engine strategic profile metrics for benchmark runs only",
             "lobby_execution": "recorded-per-run",
         },
         "build": {
@@ -699,7 +747,10 @@ def main():
             "memory_after": memory_after,
         },
         "limitations": [
-            "binding.* timings are inclusive pybind call times; internal native engine work and C++ result conversion are not separated yet",
+            "native.strategic_profile.capture/before/after are native Engine timings enabled per engine only by the benchmark's NativeCallProxy; candidate_evaluations and trait_recalculations are native counters",
+            "rollout.recurrent_batches includes lazy generator consumption by PPO; interpret it alongside ppo.update_total and do not sum inclusive timings",
+            "policy.encode, policy.gru_cell, policy.candidate_features, policy.item_state_features and policy.critic_value isolate major policy sub-stages; parent timings are inclusive and must not be summed",
+            "audit.temporal_attribution and audit.action_efficiency isolate Python audit consumers; native carrier extraction inside binding calls remains included in binding timings",
             "wrapper.step is inclusive and contains binding calls; do not sum inclusive timing rows",
             "native_heap_used_bytes is a glibc mallinfo2 live-heap sample, not a count of every Engine allocation",
             "native_transport_buffer_count/bytes cover native PPO carrier arrays; item/anvil views share their numeric owner",
