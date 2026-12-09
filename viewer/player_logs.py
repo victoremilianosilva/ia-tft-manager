@@ -1415,6 +1415,16 @@ class PlayerJsonLogWriter:
                 and after_direction_change_count is not None
                 and after_direction_change_count > before_direction_change_count
             )
+            reward_audit_payload = (
+                info.get("reward_audit")
+                or info.get("reward_audit_records")
+                or info.get("reward_ledger")
+            )
+            unit_intent_payload = (
+                diagnostic.get("unit_intent_comparison")
+                or diagnostic.get("unit_intentions")
+                or diagnostic.get("unit_intent_diagnostics")
+            )
             primary_data = {
                 "action": action, "action_name": (
                     "ANVIL_CHOICE" if item_audit.get("decision", {}).get("is_anvil_choice")
@@ -1431,6 +1441,8 @@ class PlayerJsonLogWriter:
                 "action_reward": action_rewards[player_id] if isinstance(action_rewards, list) and player_id < len(action_rewards) else None,
                 "combat_reward": combat_rewards[player_id] if isinstance(combat_rewards, list) and player_id < len(combat_rewards) else None,
                 "placement_reward": placement_rewards[player_id] if isinstance(placement_rewards, list) and player_id < len(placement_rewards) else None,
+                "reward_audit": _jsonable(reward_audit_payload),
+                "unit_intent_diagnostics": _jsonable(unit_intent_payload),
                 "reward_components": {
                     "action": action_rewards[player_id] if isinstance(action_rewards, list) and player_id < len(action_rewards) else None,
                     "combat": combat_rewards[player_id] if isinstance(combat_rewards, list) and player_id < len(combat_rewards) else None,
@@ -1636,7 +1648,10 @@ class PlayerJsonLogWriter:
                           "winner_id": after.get("winner_id")},
                 )
 
-        if round_resolved or finished or step % self.flush_interval_steps == 0:
+        # Full-history JSON serialization is expensive. Batch persistence and always
+        # flush the final state; a round boundary alone no longer forces an O(history)
+        # rewrite of every dirty player document.
+        if finished or step % self.flush_interval_steps == 0:
             self.flush(force=True)
 
 
