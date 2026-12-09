@@ -4,7 +4,7 @@ import sys
 import pytest
 
 from scripts import compare_native_ppo_profiles as compare
-from scripts.profile_training_pipeline import Profiler
+from scripts.profile_training_pipeline import NativeCallProxy, Profiler
 
 
 def test_profiler_wrap_records_substage_without_changing_result():
@@ -299,3 +299,78 @@ def test_native_strategic_profile_metrics_are_collected_by_proxy():
     assert timings["native.strategic_profile.after"]["total_ms"] == 2.0
     assert profiler.counter_report()["native.strategic_profile.candidate_evaluations"] == 4
     assert profiler.counter_report()["native.strategic_profile.trait_recalculations"] == 3
+
+
+def test_native_call_proxy_requires_and_exports_real_batch_metrics():
+    class NativeBatch:
+        def __init__(self):
+            self.enabled = False
+            self.metrics = {
+                "calls": 0, "total_nanoseconds": 0,
+                "before_calls": 0, "before_nanoseconds": 0,
+                "after_calls": 0, "after_nanoseconds": 0,
+                "candidate_evaluations": 0, "trait_recalculations": 0,
+                "lobbies": [
+                    {"lobby_index": 0, "calls": 0, "total_nanoseconds": 0,
+                     "before_calls": 0, "before_nanoseconds": 0,
+                     "after_calls": 0, "after_nanoseconds": 0,
+                     "candidate_evaluations": 0, "trait_recalculations": 0},
+                    {"lobby_index": 1, "calls": 0, "total_nanoseconds": 0,
+                     "before_calls": 0, "before_nanoseconds": 0,
+                     "after_calls": 0, "after_nanoseconds": 0,
+                     "candidate_evaluations": 0, "trait_recalculations": 0},
+                ],
+            }
+
+        def set_strategic_profile_metrics_enabled(self, enabled):
+            self.enabled = enabled
+
+        def reset_strategic_profile_capture_metrics(self):
+            pass
+
+        def get_strategic_profile_capture_metrics(self):
+            return self.metrics
+
+        def step(self):
+            self.metrics["calls"] += 2
+            self.metrics["total_nanoseconds"] += 2000
+            self.metrics["before_calls"] += 2
+            self.metrics["before_nanoseconds"] += 1200
+            self.metrics["candidate_evaluations"] += 7
+            self.metrics["trait_recalculations"] += 2
+            self.metrics["lobbies"][0]["calls"] += 1
+            self.metrics["lobbies"][0]["total_nanoseconds"] += 700
+            self.metrics["lobbies"][0]["before_calls"] += 1
+            self.metrics["lobbies"][0]["before_nanoseconds"] += 700
+            self.metrics["lobbies"][0]["candidate_evaluations"] += 3
+            self.metrics["lobbies"][0]["trait_recalculations"] += 1
+            self.metrics["lobbies"][1]["calls"] += 1
+            self.metrics["lobbies"][1]["total_nanoseconds"] += 1300
+            self.metrics["lobbies"][1]["before_calls"] += 1
+            self.metrics["lobbies"][1]["before_nanoseconds"] += 500
+            self.metrics["lobbies"][1]["candidate_evaluations"] += 4
+            self.metrics["lobbies"][1]["trait_recalculations"] += 1
+            return "step-result"
+
+    profiler = Profiler()
+    target = NativeBatch()
+    proxy = NativeCallProxy(target, profiler)
+
+    assert target.enabled is True
+    assert proxy.step() == "step-result"
+    counters = profiler.counter_report()
+    assert counters["native.strategic_profile.calls"] == 2
+    assert counters["native.strategic_profile.candidate_evaluations"] == 7
+    assert counters["native.strategic_profile.trait_recalculations"] == 2
+    assert counters["native.strategic_profile.lobby_0.calls"] == 1
+    assert counters["native.strategic_profile.lobby_1.calls"] == 1
+    assert profiler.report()["native.strategic_profile.before"]["calls"] == 2
+
+
+def test_native_call_proxy_fails_when_batch_metrics_are_not_bound():
+    class UninstrumentedBatch:
+        def step(self):
+            return None
+
+    with pytest.raises(RuntimeError, match="instrumentation is unavailable"):
+        NativeCallProxy(UninstrumentedBatch(), Profiler())
