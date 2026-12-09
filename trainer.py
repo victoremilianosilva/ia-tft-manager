@@ -30,9 +30,6 @@ from native_ppo_input import (
     build_native_rollout_transition_metadata,
 )
 
-from torch.utils.tensorboard import SummaryWriter
-
-
 from vector_lobby_env import LobbyVectorEnv
 
 from policy import (
@@ -243,16 +240,12 @@ class Trainer:
         # ============================================================
         # 📊 TENSORBOARD
         # ============================================================
-
-        Path(self.config.log_dir).mkdir(parents=True, exist_ok=True)
         Path(self.config.checkpoint_path).expanduser().resolve().parent.mkdir(
             parents=True, exist_ok=True
         )
         Path(self.config.run_manifest_path).expanduser().resolve().parent.mkdir(
             parents=True, exist_ok=True
         )
-        self.writer = SummaryWriter(self.config.log_dir)
-
         # ============================================================
         # 🏭 ENV FACTORY / ENGINE BACKEND
         # ============================================================
@@ -382,12 +375,7 @@ class Trainer:
                 discard_pending_sources=True,
             )
             if discarded_temporal_sources:
-                self.writer.add_scalar(
-                    "temporal_attribution/pending_sources_discarded_on_resume",
-                    discarded_temporal_sources,
-                    int(checkpoint["update"]),
-                )
-            validate_semantic_state_checkpoint_contract(
+                            validate_semantic_state_checkpoint_contract(
                 checkpoint["semantic_state_contract"], self.champion_id_map
             )
             native_ppo_input_contract = checkpoint["native_ppo_input_contract"]
@@ -456,7 +444,6 @@ class Trainer:
         self.ppo = PPOTrainer(
             self.policy,
             self.optimizer,
-            self.writer,
             clip_coef=self.config.clip_coef,
             ent_coef=self.config.entropy_coef_initial,
             vf_coef=self.config.vf_coef,
@@ -518,17 +505,7 @@ class Trainer:
             self.training_run_manifest = existing_manifest
         else:
             write_training_run_manifest(manifest_path, self.training_run_manifest)
-        self.writer.add_text(
-            "training/manifest",
-            json.dumps(self.training_run_manifest, indent=2, ensure_ascii=False),
-            self.start_update,
-        )
-        self.writer.add_text(
-            "training/config",
-            json.dumps(self.config.to_dict(), indent=2, ensure_ascii=False),
-            self.start_update,
-        )
-        if checkpoint is not None:
+                        if checkpoint is not None:
             # Restore after setup so initialization does not shift PPO RNG streams.
             restore_training_rng_state(checkpoint["rng_state"])
 
@@ -761,12 +738,7 @@ class Trainer:
             raise ValueError("rollout_steps deve corresponder à configuração registrada no manifesto.")
         if rollout_steps <= 0:
             raise ValueError("rollout_steps deve ser > 0.")
-        self.writer.add_text(
-            "training/config",
-            json.dumps(self.config.to_dict(), indent=2, ensure_ascii=False),
-            self.start_update,
-        )
-        total_updates = int(total_updates)
+                total_updates = int(total_updates)
         if total_updates <= 0:
             raise ValueError("total_updates deve ser > 0.")
         start = self.start_update
@@ -1004,12 +976,7 @@ class Trainer:
                     valid_board_move_mean,
                     valid_bench_move_mean,
                 )).detach().cpu().tolist()
-                self.writer.add_scalar(
-                    "semantic/unknown_occupied_champion_slots",
-                    int(mask_metric_values[0]),
-                    update * rollout_steps + step,
-                )
-                mask_valid_type_sum += mask_metric_values[1]
+                                mask_valid_type_sum += mask_metric_values[1]
                 mask_valid_board_move_sum += mask_metric_values[2]
                 mask_valid_bench_move_sum += mask_metric_values[3]
 
@@ -1075,25 +1042,9 @@ class Trainer:
                     )).detach().cpu().tolist()
                     intent_step = update * rollout_steps + step
                     evaluator_labeled_units, compared_units, matched_units = intent_counts
-                    self.writer.add_scalar(
-                        "unit_intent/evaluator_labeled_units", evaluator_labeled_units, intent_step
-                    )
-                    self.writer.add_scalar(
-                        "unit_intent/compared_units", compared_units, intent_step
-                    )
-                    if evaluator_labeled_units > 0:
-                        self.writer.add_scalar(
-                            "unit_intent/comparison_coverage",
-                            compared_units / evaluator_labeled_units,
-                            intent_step,
-                        )
-                    if intent_comparison["comparison_rows"]:
-                        self.writer.add_text(
-                            "unit_intent/per_unit_comparison",
-                            json.dumps(intent_comparison["comparison_rows"], ensure_ascii=False),
-                            intent_step,
-                        )
-                    ppo_intent_counts = (
+                                                            if evaluator_labeled_units > 0:
+                                            if intent_comparison["comparison_rows"]:
+                                            ppo_intent_counts = (
                         intent_comparison["predicted_intent_counts"].detach().cpu().tolist()
                     )
                     intent_names = (
@@ -1101,29 +1052,14 @@ class Trainer:
                         "sell_candidate", "unknown",
                     )
                     for intent_name, count in zip(intent_names, ppo_intent_counts):
-                        self.writer.add_scalar(
-                            f"unit_intent/ppo_action_labels/{intent_name}",
-                            count,
-                            intent_step,
-                        )
-                    if compared_units > 0:
-                        self.writer.add_scalar(
-                            "unit_intent/action_agreement",
-                            matched_units / compared_units,
-                            intent_step,
-                        )
-                        confusion_rows = (
+                                            if compared_units > 0:
+                                                confusion_rows = (
                             intent_comparison["confusion_matrix"].detach().cpu().tolist()
                         )
                         for evaluator_index, row in enumerate(confusion_rows):
                             for ppo_index, count in enumerate(row):
                                 if count:
-                                    self.writer.add_scalar(
-                                        f"unit_intent/confusion/{intent_names[evaluator_index]}_to_{intent_names[ppo_index]}",
-                                        count,
-                                        intent_step,
-                                    )
-
+                                    
                 # Sample entropy diagnostics every ten rollout steps to avoid
                 # CPU synchronization/logging overhead on every action batch.
                 if head_entropy_diagnostics:
@@ -1141,17 +1077,7 @@ class Trainer:
                             for value in (nats_sum, normalized_sum)
                         ]).detach().cpu().tolist()
                         for index, (head, _, _, sample_count) in enumerate(entropy_rows):
-                            self.writer.add_scalar(
-                                f"policy_entropy/{head}_nats",
-                                entropy_values[index * 2] / sample_count,
-                                entropy_step,
-                            )
-                            self.writer.add_scalar(
-                                f"policy_entropy/{head}_normalized",
-                                entropy_values[index * 2 + 1] / sample_count,
-                                entropy_step,
-                            )
-
+                                                        
                 # ====================================================
                 # 📊 ACTION LOGGING
                 # ====================================================
@@ -1281,16 +1207,9 @@ class Trainer:
                         placement_samples += 1
                         placement_sum += placement
                         completed_wins += int(placement == 1)
-                        self.writer.add_scalar("outcomes/final_placement", placement, outcome_sample_step)
-                        self.writer.add_scalar("outcomes/win", float(placement == 1), outcome_sample_step)
-                        self.writer.add_scalar("outcomes/mean_placement", placement_sum / placement_samples, outcome_sample_step)
-                        self.writer.add_scalar("outcomes/win_rate", completed_wins / placement_samples, outcome_sample_step)
-
-                    self.writer.add_scalar("outcomes/matches_completed", completed_matches, completed_matches)
-                    self.writer.add_scalar("outcomes/match_duration_steps", int(match_steps[lobby_idx]), completed_matches)
-                    if final_round is not None:
-                        self.writer.add_scalar("outcomes/match_duration_rounds", float(final_round), completed_matches)
-                    match_steps[lobby_idx] = 0
+                                                                                                
+                                                            if final_round is not None:
+                                            match_steps[lobby_idx] = 0
 
                 # ====================================================
                 # 👀 NEXT OBS
@@ -1383,24 +1302,9 @@ class Trainer:
                 )
                 efficiency_step = update * rollout_steps + step
                 for metric_name, metric_value in efficiency_counts.items():
-                    self.writer.add_scalar(
-                        f"action_efficiency_shadow/{metric_name}",
-                        metric_value,
-                        efficiency_step,
-                    )
-                for temporal_result in temporal_results:
-                    self.writer.add_scalar(
-                        f"temporal_attribution/{temporal_result.reason}",
-                        1.0,
-                        update * rollout_steps + step,
-                    )
-                    if temporal_result.credit_applied:
-                        self.writer.add_scalar(
-                            "temporal_attribution/credited_coherence_reward",
-                            temporal_result.temporal_reward,
-                            update * rollout_steps + step,
-                        )
-
+                                    for temporal_result in temporal_results:
+                                        if temporal_result.credit_applied:
+                        
                 # ====================================================
                 # 🔄 UPDATE STATE
                 # ====================================================
@@ -1428,12 +1332,7 @@ class Trainer:
                 for agent_idx in completed_agent_indices:
                     agent_idx = int(agent_idx)
                     ret = float(episode_returns[agent_idx])
-                    self.writer.add_scalar(
-                        "charts/episode_return",
-                        ret,
-                        episode_count,
-                    )
-                    episode_count += 1
+                                        episode_count += 1
                     episode_return_window.append(ret)
                 if completed_agent_indices.size:
                     episode_returns[completed_agent_indices] = 0.0
@@ -1484,17 +1383,7 @@ class Trainer:
             temporal_finalize = self.temporal_attribution_ledger.finalize_rollout(
                 rollout, update
             )
-            self.writer.add_scalar(
-                "temporal_attribution/fallback_restored_count",
-                temporal_finalize["fallback_restored_count"],
-                update,
-            )
-            self.writer.add_scalar(
-                "temporal_attribution/fallback_restored_total",
-                temporal_finalize["fallback_restored_total"],
-                update,
-            )
-
+                        
             rollout.compute_returns_and_advantages(
                 next_value,
                 dones,
@@ -1519,9 +1408,7 @@ class Trainer:
                 self.config.entropy_coef_final,
                 self.config.entropy_decay_rate,
             )
-            self.writer.add_scalar("charts/entropy_coef", self.ppo.ent_coef, update)
-            self.writer.add_scalar("training/entropy_schedule_progress", entropy_progress, update)
-
+                        
             # ========================================================
             # 🧠 PPO UPDATE
             # ========================================================
@@ -1535,45 +1422,21 @@ class Trainer:
             ) or {}
             temporal_counts = self.temporal_attribution_ledger.mark_rollout_optimized(update)
             for reason, count in temporal_counts.items():
-                self.writer.add_scalar(f"temporal_attribution/count/{reason}", count, update)
-            self.writer.add_scalar("training/optimizer_steps", ppo_metrics.get("optimizer_steps", 0), update)
-            self.writer.add_scalar("training/grad_norm_mean", ppo_metrics.get("grad_norm_mean", 0.0), update)
-            self.writer.add_scalar("training/grad_norm_max", ppo_metrics.get("grad_norm_max", 0.0), update)
-            self.writer.add_scalar("training/attempted_minibatches", ppo_metrics.get("attempted_batches", 0), update)
-            self.writer.add_scalar("training/processed_minibatches", ppo_metrics.get("batches_processed", 0), update)
-            self.writer.add_scalar("training/early_stop", float(ppo_metrics.get("early_stop", False)), update)
-            self.writer.add_scalar("training/early_stop_kl", ppo_metrics.get("early_stop_kl", 0.0), update)
-            self.writer.add_scalar("training/approx_kl_max", ppo_metrics.get("approx_kl_max", 0.0), update)
-
+                                                                                                                
             # ========================================================
             # 📉 SCHEDULER
             # ========================================================
 
             lr_used_for_update = float(self.optimizer.param_groups[0]["lr"])
-            self.writer.add_scalar(
-                "charts/learning_rate_before_scheduler",
-                lr_used_for_update,
-                update,
-            )
-            if int(ppo_metrics.get("optimizer_steps", 0)) > 0:
+                        if int(ppo_metrics.get("optimizer_steps", 0)) > 0:
                 self.scheduler.step()
-                self.writer.add_scalar("training/scheduler_stepped", 1.0, update)
-            else:
-                self.writer.add_scalar("training/scheduler_stepped", 0.0, update)
-
+                            else:
+                
             current_lrs = [float(group["lr"]) for group in self.optimizer.param_groups]
             current_lr = current_lrs[0]
 
-            self.writer.add_scalar(
-                "charts/learning_rate",
-                current_lr,
-                update
-            )
-            self.writer.add_scalar("charts/learning_rate_min", min(current_lrs), update)
-            self.writer.add_scalar("charts/learning_rate_max", max(current_lrs), update)
-            if self.ppo.target_kl is not None:
-                self.writer.add_scalar("ppo/target_kl", float(self.ppo.target_kl), update)
-  
+                                                if self.ppo.target_kl is not None:
+                  
             # ========================================================
             # 📊 GENERAL LOGS
             # ========================================================
@@ -1596,24 +1459,9 @@ class Trainer:
 
                 mean_reward = valid_rewards.mean().item()
 
-                self.writer.add_scalar(
-                    "charts/mean_reward",
-                    mean_reward,
-                    update
-                )
-
-                self.writer.add_scalar(
-                    "charts/value_mean",
-                    valid_values.mean().item(),
-                    update
-                )
-
-                self.writer.add_scalar(
-                    "charts/advantage_mean",
-                    valid_advantages.mean().item(),
-                    update
-                )
-
+                
+                
+                
                 # ========================================================
                 # 🔄 ANTI-LOOP — TENSORBOARD
                 # ========================================================
@@ -1629,18 +1477,10 @@ class Trainer:
                     else:
                         delta_value = value - previous_value
                     anti_loop_delta[key] = delta_value
-                    self.writer.add_scalar(f"anti_loop/{key}", value, update)
-                    self.writer.add_scalar(f"anti_loop_delta/{key}", delta_value, update)
-
-                self.writer.add_scalar("anti_loop/counter_reset_detected", float(counter_reset_detected), update)
-                delta_attempts = anti_loop_delta.get("execution_attempts", 0)
+                                        
+                                delta_attempts = anti_loop_delta.get("execution_attempts", 0)
                 delta_blocks = anti_loop_delta.get("execution_blocks", 0)
-                self.writer.add_scalar(
-                    "anti_loop/execution_block_rate_update",
-                    delta_blocks / delta_attempts if delta_attempts > 0 else 0.0,
-                    update,
-                )
-
+                
                 # 📉 Proporção cumulativa de tentativas bloqueadas
                 attempts = anti_loop_totals.get(
                     "execution_attempts", 0
@@ -1656,12 +1496,7 @@ class Trainer:
                     else 0.0
                 )
 
-                self.writer.add_scalar(
-                    "anti_loop/execution_block_rate",
-                    block_rate,
-                    update,
-                )
-
+                
                 # Bloqueios durante a criação da máscara são distintos dos
                 # bloqueios na execução de uma ação amostrada.
                 board_candidates = anti_loop_delta.get("mask_board_move_candidates", 0)
@@ -1674,97 +1509,31 @@ class Trainer:
                     anti_loop_delta.get("mask_bench_move_blocked_anti_loop", 0)
                     + anti_loop_delta.get("mask_bench_move_blocked_seen_state", 0)
                 )
-                self.writer.add_scalar(
-                    "mask_audit/board_move_candidate_filter_rate",
-                    board_blocked / board_candidates if board_candidates > 0 else 0.0,
-                    update,
-                )
-                self.writer.add_scalar(
-                    "mask_audit/bench_to_board_candidate_filter_rate",
-                    bench_blocked / bench_candidates if bench_candidates > 0 else 0.0,
-                    update,
-                )
-                self.writer.add_scalar(
-                    "mask_audit/board_move_candidates_update",
-                    board_candidates,
-                    update,
-                )
-                self.writer.add_scalar(
-                    "mask_audit/bench_to_board_candidates_update",
-                    bench_candidates,
-                    update,
-                )
-
+                                                                
                 # Auditoria das ações amostradas contra as máscaras.
                 checked = max(1, mask_audit_counts["actions_checked"])
                 for key in ("actions_checked", "type_invalid", "conditional_invalid", "selected_invalid"):
-                    self.writer.add_scalar(f"mask_audit/{key}", mask_audit_counts[key], update)
-                self.writer.add_scalar(
-                    "mask_audit/selected_invalid_rate",
-                    mask_audit_counts["selected_invalid"] / checked,
-                    update,
-                )
-
+                                    
                 # 🎭 Médias das máscaras neste update
                 if mask_samples > 0:
-                    self.writer.add_scalar(
-                        "anti_loop/valid_action_types_mean",
-                        mask_valid_type_sum / mask_samples,
-                        update,
-                    )
-
-                    self.writer.add_scalar(
-                        "mask_audit/valid_board_move_pairs_mean",
-                        mask_valid_board_move_sum / mask_samples,
-                        update,
-                    )
-
-                    self.writer.add_scalar(
-                        "mask_audit/valid_bench_to_board_pairs_mean",
-                        mask_valid_bench_move_sum / mask_samples,
-                        update,
-                    )
-
+                    
+                    
+                    
             # ========================================================
             # 👥 AGENTS
             # ========================================================
 
-            self.writer.add_scalar(
-                "selfplay/num_lobbies",
-                self.num_envs,
-                update
-            )
-
-            self.writer.add_scalar(
-                "selfplay/players_per_lobby",
-                self.PLAYERS_PER_LOBBY,
-                update
-            )
-
-            self.writer.add_scalar(
-                "selfplay/total_agents",
-                self.num_agents,
-                update
-            )
-
-            self.writer.add_scalar(
-                "semantic/catalog_vocab_size",
-                self.semantic_vocab_size,
-                update,
-            )
-
+            
+            
+            
+            
             # ========================================================
             # 📈 EPISODE RETURN
             # ========================================================
 
             if episode_return_window:
 
-                self.writer.add_scalar(
-                    "charts/episode_return_mean_100",
-                    sum(episode_return_window) / len(episode_return_window),
-                    update
-                )
-
+                
             # ========================================================
             # 🏆 PRINT
             # ========================================================
@@ -1802,12 +1571,7 @@ class Trainer:
                             f"UNKNOWN_{idx}"
                         )
 
-                    self.writer.add_scalar(
-                        f"actions/{action_name}",
-                        count,
-                        update
-                    )
-
+                    
             # ========================================================
             # 💾 CHECKPOINT
             # ========================================================
@@ -1846,10 +1610,6 @@ class Trainer:
         # ============================================================
 
         self.vec_env.close()
-
-        self.writer.close()
-
-
 # ====================================================================
 # 🚀 MAIN
 # ====================================================================
