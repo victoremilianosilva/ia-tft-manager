@@ -160,19 +160,33 @@ def test_sequence_replay_batches_encoder_once_and_preserves_bptt():
     initial = torch.zeros(agents, 32, requires_grad=True)
 
     calls = 0
+    validation_calls = {"masks": 0, "actions": 0}
     original_encode = policy.encode
+    original_mask_validation = policy._validate_mask_bundle
+    original_action_validation = policy._validate_canonical_action_parameters
 
     def counted_encode(*args, **kwargs):
         nonlocal calls
         calls += 1
         return original_encode(*args, **kwargs)
 
+    def counted_mask_validation(*args, **kwargs):
+        validation_calls["masks"] += 1
+        return original_mask_validation(*args, **kwargs)
+
+    def counted_action_validation(*args, **kwargs):
+        validation_calls["actions"] += 1
+        return original_action_validation(*args, **kwargs)
+
     policy.encode = counted_encode
+    policy._validate_mask_bundle = counted_mask_validation
+    policy._validate_canonical_action_parameters = counted_action_validation
     logprobs, entropy, values, _ = policy.evaluate_actions(
         observations, actions, masks, semantic_state=semantic,
         recurrent_state=initial, episode_start=starts, return_recurrent_state=True,
     )
     assert calls == 1
+    assert validation_calls == {"masks": 1, "actions": 1}
     assert logprobs.shape == (time_steps, agents)
     assert entropy.shape == (time_steps, agents)
     assert values.shape == (time_steps, agents)
