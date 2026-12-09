@@ -149,6 +149,10 @@ class NativeCallProxy:
     def __init__(self, target, profiler):
         object.__setattr__(self, "_target", target)
         object.__setattr__(self, "_profiler", profiler)
+        object.__setattr__(self, "_last_strategic_metrics", {})
+        reset_metrics = getattr(target, "reset_strategic_profile_capture_metrics", None)
+        if callable(reset_metrics):
+            reset_metrics()
 
     def __getattr__(self, name):
         value = getattr(self._target, name)
@@ -156,7 +160,33 @@ class NativeCallProxy:
             return value
 
         def call(*args, **kwargs):
-            return self._profiler.measure("binding." + name, value, *args, **kwargs)
+            result = self._profiler.measure("binding." + name, value, *args, **kwargs)
+            if name == "step":
+                read_metrics = getattr(self._target, "get_strategic_profile_capture_metrics", None)
+                if callable(read_metrics):
+                    current = dict(read_metrics())
+                    previous = self._last_strategic_metrics
+                    metric_names = ("calls", "total_nanoseconds", "before_calls", "before_nanoseconds",
+                                    "after_calls", "after_nanoseconds", "candidate_evaluations",
+                                    "trait_recalculations")
+                    for key in metric_names:
+                        delta = int(current.get(key, 0)) - int(previous.get(key, 0))
+                        if delta > 0:
+                            self._profiler.count("native.strategic_profile." + key, delta)
+                    for phase, time_key, calls_key in (
+                        ("capture", "total_nanoseconds", "calls"),
+                        ("before", "before_nanoseconds", "before_calls"),
+                        ("after", "after_nanoseconds", "after_calls"),
+                    ):
+                        elapsed = int(current.get(time_key, 0)) - int(previous.get(time_key, 0))
+                        calls = int(current.get(calls_key, 0)) - int(previous.get(calls_key, 0))
+                        if elapsed > 0 and calls > 0:
+                            self._profiler.samples["native.strategic_profile." + phase].append(
+                                elapsed / 1_000_000.0
+                            )
+                            self._profiler.calls["native.strategic_profile." + phase] += calls
+                    object.__setattr__(self, "_last_strategic_metrics", current)
+            return result
         return call
 
     def __setattr__(self, name, value):
@@ -429,6 +459,10 @@ def main():
     parser.add_argument("--ppo-epochs", type=int, default=4)
     args = parser.parse_args()
 
+    # Only this explicit benchmark entrypoint opts into profiling. Normal
+    # Trainer/PPO runs leave the flag unset and skip native timers/counters.
+    os.environ["TFT_ENABLE_TRAINING_PROFILER"] = "1"
+
     if not 0 <= args.seed <= 0xFFFFFFFF or args.seed + args.repeats - 1 > 0xFFFFFFFF:
         parser.error("--seed and repeat-derived seeds must fit uint32")
     if args.repeats <= 0:
@@ -696,6 +730,7 @@ def main():
             "device": "cpu",
             "ppo_enabled": True,
             "semantic_batch_enabled": True,
+            "profiling_feature_flag": "TFT_ENABLE_TRAINING_PROFILER=1",
             "lobby_execution": "recorded-per-run",
         },
         "build": {
@@ -713,7 +748,7 @@ def main():
             "memory_after": memory_after,
         },
         "limitations": [
-            "binding.* timings are inclusive pybind call times; internal native Engine stages (including strategic-coherence profile capture) and C++ result conversion are not separately exposed by the current binding contract",
+            "native.strategic_profile.capture/before/after are native Engine timings enabled only by TFT_ENABLE_TRAINING_PROFILER; candidate_evaluations and trait_recalculations are native counters",
             "rollout.recurrent_batches includes lazy generator consumption by PPO; interpret it alongside ppo.update_total and do not sum inclusive timings",
             "policy.encode, policy.gru_cell, policy.candidate_features, policy.item_state_features and policy.critic_value isolate major policy sub-stages; parent timings are inclusive and must not be summed",
             "audit.temporal_attribution and audit.action_efficiency isolate Python audit consumers; native carrier extraction inside binding calls remains included in binding timings",
