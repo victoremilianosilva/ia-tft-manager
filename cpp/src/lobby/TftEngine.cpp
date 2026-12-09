@@ -9831,6 +9831,13 @@ void TFTEngine::set_strategic_profile_metrics_enabled(bool enabled) {
     if (!enabled) impl_->strategic_profile_capture_metrics = {};
 }
 
+void TFTEngine::set_anti_loop_metrics_enabled(bool enabled) {
+    if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
+    impl_->ensure_open();
+    for (auto& player : impl_->player_envs)
+        player.anti_loop.set_metrics_enabled(enabled);
+}
+
 std::array<AntiLoopMetrics, kPlayersPerLobby>
 TFTEngine::get_anti_loop_metrics() const {
     if (!impl_) {
