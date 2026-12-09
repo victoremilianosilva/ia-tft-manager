@@ -1367,7 +1367,6 @@ def test_replayable_context_stream_recomputes_v2_sequence_integrity_for_legacy_m
 
 
 def test_player_log_writer_defaults_to_single_file_and_keeps_explicit_partition_overrides(tmp_path, monkeypatch):
-    import json
     from viewer.player_logs import PlayerJsonLogWriter
 
     catalog = tmp_path / "units.json"
