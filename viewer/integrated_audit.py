@@ -646,7 +646,14 @@ def build_integrated_audit_index(
     else:
         groups = _DiskBackedAuditGroups()
         sequence_db = sqlite3.connect("")
-    sequence_db.execute("PRAGMA temp_store=FILE")
+    # This database is a disposable audit workspace, not a durable user store.
+    # Keep hot indexes in cache and avoid fsync-heavy journaling; source artifacts
+    # remain the recovery boundary and audit checkpoints are committed by phase.
+    sequence_db.execute("PRAGMA temp_store=MEMORY")
+    sequence_db.execute("PRAGMA synchronous=OFF")
+    sequence_db.execute("PRAGMA journal_mode=OFF")
+    sequence_db.execute("PRAGMA cache_size=-65536")
+    sequence_db.execute("PRAGMA mmap_size=268435456")
     sequence_db.execute(
         "CREATE TABLE IF NOT EXISTS global_sequences (match_id TEXT NOT NULL, sequence INTEGER NOT NULL, "
         "PRIMARY KEY (match_id, sequence)) WITHOUT ROWID"
