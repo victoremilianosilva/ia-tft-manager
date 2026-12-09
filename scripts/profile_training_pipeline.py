@@ -144,23 +144,30 @@ class Profiler:
                 for name, values in sorted(self.samples.items())}
 
     def recurrent_report(self):
-        forward = self.summarize(self.samples.get("policy.gru_cell", []))
+        forward = self.summarize(
+            self.samples.get("policy.gru_cell_forward_autograd", [])
+        )
+        no_grad_forward = self.summarize(
+            self.samples.get("policy.gru_cell_forward_no_grad", [])
+        )
         backward = self.summarize(self.samples.get("policy.gru_cell_backward", []))
         forward_total = float(forward["total_ms"])
         backward_total = float(backward["total_ms"])
         measured_total = forward_total + backward_total
         return {
-            "gru_cell_forward": forward,
+            "gru_cell_forward_autograd": forward,
+            "gru_cell_forward_no_grad": no_grad_forward,
             "gru_cell_backward": backward,
-            "measured_forward_plus_backward_ms": round(measured_total, 3),
+            "measured_autograd_forward_plus_backward_ms": round(measured_total, 3),
             "backward_share_pct": (
                 round(100.0 * backward_total / measured_total, 2)
                 if measured_total > 0 else None
             ),
             "note": (
-                "Backward is measured per GRUCell autograd node, from the "
-                "output-gradient hook to completion of input-gradient hooks. "
-                "It excludes unrelated encoder/head/optimizer backward work."
+                "Forward is split by torch.is_grad_enabled. Backward is measured "
+                "per GRUCell autograd node, from output-gradient arrival to "
+                "completion of gradients for differentiable inputs. The ratio "
+                "uses only autograd-enabled forward plus measured GRUCell backward."
             ),
         }
 
@@ -409,9 +416,19 @@ def install_instrumentation(profiler):
     original_gru_forward = torch.nn.GRUCell.forward
 
     def profiled_gru_forward(self, input, hx=None):
-        output = profiler.measure(
-            "policy.gru_cell", original_gru_forward, self, input, hx
+        forward_metric = (
+            "policy.gru_cell_forward_autograd"
+            if torch.is_grad_enabled()
+            else "policy.gru_cell_forward_no_grad"
         )
+        output = profiler.measure(
+            forward_metric, original_gru_forward, self, input, hx
+        )
+        # Preserve the historical aggregate metric for existing comparisons.
+        profiler.samples["policy.gru_cell"].append(
+            profiler.samples[forward_metric][-1]
+        )
+        profiler.calls["policy.gru_cell"] += 1
         if not torch.is_grad_enabled() or not output.requires_grad:
             return output
 
@@ -921,6 +938,7 @@ def main():
             "native.strategic_profile.capture/before/after are native Engine timings enabled per engine only by the benchmark's NativeCallProxy; candidate_evaluations and trait_recalculations are native counters",
             "rollout.recurrent_batches includes lazy generator consumption by PPO; interpret it alongside ppo.update_total and do not sum inclusive timings",
             "policy.encode, policy.gru_cell, policy.gru_cell_backward, policy.candidate_features, policy.item_state_features and policy.critic_value isolate major policy sub-stages; parent timings are inclusive and must not be summed",
+            "policy.gru_cell remains the aggregate forward metric; recurrent_profile splits forward by grad mode and reports per-node GRUCell backward separately",
             "policy.gru_cell_backward brackets each GRUCell autograd node with tensor hooks; it excludes encoder/head/optimizer backward and adds instrumentation overhead",
             "audit.temporal_attribution and audit.action_efficiency isolate Python audit consumers; native carrier extraction inside binding calls remains included in binding timings",
             "wrapper.step is inclusive and contains binding calls; do not sum inclusive timing rows",
