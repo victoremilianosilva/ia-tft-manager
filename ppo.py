@@ -78,9 +78,7 @@ class PPOTrainer:
         if float(ent_coef) < 0.0:
             raise ValueError("ent_coef deve ser >= 0.")
 
-        # ============================================================
-        # TENSORBOARD
-        # ============================================================
+        # Legacy `writer` argument is accepted but intentionally ignored.
 
 
     # =================================================================
