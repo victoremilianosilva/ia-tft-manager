@@ -122,3 +122,73 @@ def test_sequence_evaluation_matches_collection_and_backpropagates_through_time(
     assert initial_state.grad is not None
     assert torch.isfinite(initial_state.grad).all()
     assert initial_state.grad.abs().sum().item() > 0.0
+
+
+
+def test_sequence_replay_batches_encoder_once_and_preserves_bptt():
+    from action_contract import MASK_SHAPES
+    from semantic_fixtures import semantic_policy_state
+
+    torch.manual_seed(31)
+    policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=32)
+    policy.eval()
+    time_steps, agents = 4, 2
+    observations = torch.zeros(time_steps, agents, 1)
+    base = semantic_policy_state(agents)
+    semantic = {
+        "contract_id": base["contract_id"],
+        "numeric": base["numeric"].unsqueeze(0).expand(time_steps, -1, -1).contiguous(),
+        "champion_ids": base["champion_ids"].unsqueeze(0).expand(time_steps, -1, -1).contiguous(),
+        "items": {
+            name: value.unsqueeze(0).expand(time_steps, *value.shape).contiguous()
+            for name, value in base["items"].items()
+        },
+    }
+    one_step_masks = {
+        name: torch.ones((agents, *shape), dtype=torch.bool)
+        for name, shape in MASK_SHAPES.items()
+    }
+    one_step_masks["type_mask"].zero_()
+    one_step_masks["type_mask"][:, 6] = True
+    masks = {
+        name: value.unsqueeze(0).expand(time_steps, *value.shape).contiguous()
+        for name, value in one_step_masks.items()
+    }
+    actions = torch.zeros(time_steps, agents, 6, dtype=torch.long)
+    actions[..., 0] = 6
+    starts = torch.zeros(time_steps, agents, dtype=torch.bool)
+    initial = torch.zeros(agents, 32, requires_grad=True)
+
+    calls = 0
+    original_encode = policy.encode
+
+    def counted_encode(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return original_encode(*args, **kwargs)
+
+    policy.encode = counted_encode
+    logprobs, entropy, values, _ = policy.evaluate_actions(
+        observations, actions, masks, semantic_state=semantic,
+        recurrent_state=initial, episode_start=starts, return_recurrent_state=True,
+    )
+    assert calls == 1
+    assert logprobs.shape == (time_steps, agents)
+    assert entropy.shape == (time_steps, agents)
+    assert values.shape == (time_steps, agents)
+    values[-1].sum().backward()
+    assert initial.grad is not None
+    assert initial.grad.abs().sum().item() > 0.0
+
+
+def test_recurrent_batch_cache_is_invalidated_on_reset():
+    rollout = RolloutBuffer(
+        num_steps=4, num_envs=2, obs_dim=1, action_dim=6, device="cpu"
+    )
+    rollout.ptr = 4
+    rollout.optimization_valid.fill_(True)
+    batches = list(rollout.get_recurrent_batches(batch_size=2, sequence_length=2))
+    assert len(batches) == 4
+    assert (4, 2) in rollout._recurrent_chunk_cache
+    rollout.reset()
+    assert rollout._recurrent_chunk_cache == {}

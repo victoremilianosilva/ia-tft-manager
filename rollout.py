@@ -119,6 +119,7 @@ class RolloutBuffer:
         )
 
         self.ptr = 0
+        self._recurrent_chunk_cache = {}
         # Native transitions retain one lobby-level sidecar with pinned C++
         # owners; no per-player snapshot dictionaries or deepcopy are created.
         self._native_metadata_records = [None for _ in range(self.num_steps)]
@@ -355,6 +356,7 @@ class RolloutBuffer:
 
         self.trajectory_valid[self.ptr].copy_(trajectory_valid)
         self.optimization_valid[self.ptr].copy_(optimization_valid)
+        self._recurrent_chunk_cache.clear()
 
         # ============================================================
         # CONVERSÃO PARA TENSOR
@@ -1090,60 +1092,75 @@ class RolloutBuffer:
             }
 
     def get_recurrent_batches(self, batch_size, *, sequence_length=16):
-        """Yield contiguous per-player chunks; shuffle chunks, never timesteps."""
+        """Yield vectorized contiguous per-player chunks; shuffle chunks, never timesteps."""
         if self.ptr <= 0:
             raise RuntimeError("Não é possível gerar batches: RolloutBuffer está vazio.")
         if batch_size <= 0 or sequence_length <= 0:
             raise ValueError("batch_size e sequence_length devem ser > 0.")
         steps = self.ptr
-        grouped = {}
-        for agent in range(self.num_envs):
+        cache_key = (steps, int(sequence_length))
+        descriptors = self._recurrent_chunk_cache.get(cache_key)
+        if descriptors is None:
+            grouped = {}
             for start in range(0, steps, sequence_length):
-                end = min(steps, start + sequence_length)
-                if bool(self.optimization_valid[start:end, agent].any()):
-                    grouped.setdefault(end - start, []).append((agent, start, end))
+                length = min(sequence_length, steps - start)
+                eligible_agents = torch.nonzero(
+                    self.optimization_valid[start:start + length].any(dim=0),
+                    as_tuple=False,
+                ).squeeze(-1)
+                if eligible_agents.numel() == 0:
+                    continue
+                grouped.setdefault(length, []).append((
+                    eligible_agents,
+                    torch.full_like(eligible_agents, start),
+                ))
+            descriptors = tuple(
+                (length, torch.cat([entry[0] for entry in entries]),
+                 torch.cat([entry[1] for entry in entries]))
+                for length, entries in grouped.items()
+            )
+            self._recurrent_chunk_cache[cache_key] = descriptors
 
-        for length, chunks in grouped.items():
-            order = torch.randperm(len(chunks), device=self.device).tolist()
+        for length, all_agents, all_starts in descriptors:
+            chunk_count = all_agents.numel()
+            order = torch.randperm(chunk_count, device=self.device)
             chunks_per_batch = max(1, batch_size // length)
-            for offset in range(0, len(order), chunks_per_batch):
-                selected = [chunks[index] for index in order[offset:offset + chunks_per_batch]]
-                agents = [item[0] for item in selected]
-                starts = [item[1] for item in selected]
-                time_indices = range(length)
+            time_offsets = torch.arange(length, device=self.device).unsqueeze(1)
+            for offset in range(0, chunk_count, chunks_per_batch):
+                selected = order[offset:offset + chunks_per_batch]
+                agents = all_agents.index_select(0, selected)
+                starts = all_starts.index_select(0, selected)
+                time_indices = starts.unsqueeze(0) + time_offsets
+                agent_indices = agents.unsqueeze(0).expand(length, -1)
 
                 def sequence_tensor(source):
-                    return torch.stack([
-                        torch.stack([source[start + t, agent] for agent, start in zip(agents, starts)])
-                        for t in time_indices
-                    ])
+                    return source[time_indices, agent_indices]
 
                 semantic_numeric = sequence_tensor(self.semantic_numeric)
+                trait_ids = sequence_tensor(self.semantic_trait_ids)
+                flat_numeric = semantic_numeric.reshape(
+                    length * agents.numel(), self.semantic_numeric_dim
+                )
+                flat_traits = trait_ids.reshape(
+                    length * agents.numel(), self.semantic_entity_slots, SEMANTIC_TRAIT_SLOTS
+                )
+                semantic_items = semantic_item_state_tensors(flat_numeric, trait_ids=flat_traits)
                 semantic = {
                     "contract_id": SEMANTIC_STATE_CONTRACT_ID,
                     "numeric": semantic_numeric,
                     "champion_ids": sequence_tensor(self.semantic_champion_ids),
-                    "items": semantic_item_state_tensors(
-                        semantic_numeric.reshape(
-                            length * len(selected), self.semantic_numeric_dim
-                        ),
-                        trait_ids=sequence_tensor(self.semantic_trait_ids).reshape(
-                            length * len(selected), self.semantic_entity_slots, SEMANTIC_TRAIT_SLOTS
-                        ),
-                    ),
+                    "items": {
+                        name: value.reshape(length, agents.numel(), *value.shape[1:])
+                        for name, value in semantic_items.items()
+                        if isinstance(value, torch.Tensor) and value.ndim > 0
+                    },
                 }
-                # Restore temporal dimensions on item tensors for sequence replay.
-                for name, value in tuple(semantic["items"].items()):
-                    if isinstance(value, torch.Tensor) and value.shape[0] == length * len(selected):
-                        semantic["items"][name] = value.reshape(
-                            length, len(selected), *value.shape[1:]
-                        )
                 packed = sequence_tensor(self._mask_buffer)
                 masks = {
-                    name: packed[..., offset:offset + width].view(
-                        length, len(selected), *self._mask_shapes[name]
+                    name: packed[..., mask_offset:mask_offset + width].view(
+                        length, agents.numel(), *self._mask_shapes[name]
                     )
-                    for name, (offset, width) in self._mask_offsets.items()
+                    for name, (mask_offset, width) in self._mask_offsets.items()
                 }
                 yield {
                     "obs": sequence_tensor(self.obs),
@@ -1152,10 +1169,7 @@ class RolloutBuffer:
                     "advantages": sequence_tensor(self.advantages),
                     "returns": sequence_tensor(self.returns),
                     "values": sequence_tensor(self.values),
-                    "recurrent_state": torch.stack([
-                        self.recurrent_states[start, agent]
-                        for agent, start in zip(agents, starts)
-                    ]),
+                    "recurrent_state": self.recurrent_states[starts, agents],
                     "episode_start": sequence_tensor(self.episode_starts),
                     "loss_mask": sequence_tensor(self.optimization_valid),
                     "semantic_state": semantic,
@@ -1197,6 +1211,7 @@ class RolloutBuffer:
         for index in range(self.ptr):
             self._native_metadata_records[index] = None
         self._temporal_source_indices.clear()
+        self._recurrent_chunk_cache.clear()
         self.ptr = 0
 
         # ------------------------------------------------------------

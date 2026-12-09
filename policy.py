@@ -1295,18 +1295,48 @@ class TFTPolicy(nn.Module):
         compute_entropy=True, recurrent_state=None, episode_start=None,
         return_recurrent_state=False,
     ):
-        # Recurrent minibatches are [time, agents, ...]. Replay each
-        # contiguous step in order so gradients flow through the full chunk.
+        # Encode the independent semantic/spatial path for the full sequence
+        # in one batch. Replay the GRU and action heads in order to preserve BPTT.
         if obs.ndim == 3:
+            time_steps, agents = obs.shape[:2]
             if recurrent_state is None or tuple(recurrent_state.shape) != (
-                obs.shape[1], self.recurrent_hidden_size
+                agents, self.recurrent_hidden_size
             ):
                 raise ValueError("Sequence replay requires one initial hidden state per agent")
-            if episode_start is None or tuple(episode_start.shape) != tuple(obs.shape[:2]):
+            if episode_start is None or tuple(episode_start.shape) != (time_steps, agents):
                 raise ValueError("Sequence replay requires a [time, agents] episode-start mask")
+            if not isinstance(semantic_state, Mapping):
+                raise TypeError("Sequence replay requires the native semantic-state mapping")
+
+            flat_obs = obs.reshape(time_steps * agents, obs.shape[-1])
+            flat_semantic = {
+                "contract_id": semantic_state["contract_id"],
+                "numeric": semantic_state["numeric"].reshape(
+                    time_steps * agents, *semantic_state["numeric"].shape[2:]
+                ),
+                "champion_ids": semantic_state["champion_ids"].reshape(
+                    time_steps * agents, *semantic_state["champion_ids"].shape[2:]
+                ),
+                "items": {
+                    name: value.reshape(time_steps * agents, *value.shape[2:])
+                    for name, value in semantic_state["items"].items()
+                    if isinstance(value, torch.Tensor) and value.ndim >= 2
+                },
+            }
+            if validate_semantic_finite:
+                self._validate_semantic_state_finite(flat_semantic, flat_obs)
+            flat_entities = self._semantic_entity_features(flat_semantic, flat_obs)
+            flat_encoded = self.encode(
+                flat_obs, semantic_state=flat_semantic, semantic_entities=flat_entities
+            )
+            encoded_sequence = flat_encoded.reshape(time_steps, agents, -1)
+            entity_sequence = flat_entities.reshape(
+                time_steps, agents, *flat_entities.shape[1:]
+            )
+
             logprobs, entropies, values = [], [], []
             hidden_state = recurrent_state
-            for time_index in range(obs.shape[0]):
+            for time_index in range(time_steps):
                 semantic_step = {
                     "contract_id": semantic_state["contract_id"],
                     "numeric": semantic_state["numeric"][time_index],
@@ -1318,22 +1348,35 @@ class TFTPolicy(nn.Module):
                     },
                 }
                 masks_step = {name: value[time_index] for name, value in masks.items()}
-                lp, ent, val, hidden_state = self.evaluate_actions(
+                lp, ent, val, hidden_state = self._evaluate_actions_single(
                     obs[time_index], actions[time_index], masks_step,
                     semantic_state=semantic_step,
-                    validate_semantic_finite=validate_semantic_finite,
+                    validate_semantic_finite=False,
                     compute_entropy=compute_entropy,
                     recurrent_state=hidden_state,
                     episode_start=episode_start[time_index],
                     return_recurrent_state=True,
+                    semantic_entities=entity_sequence[time_index],
+                    encoded_features=encoded_sequence[time_index],
                 )
                 logprobs.append(lp)
                 entropies.append(ent)
                 values.append(val)
-            result = (
-                torch.stack(logprobs), torch.stack(entropies), torch.stack(values)
-            )
+            result = (torch.stack(logprobs), torch.stack(entropies), torch.stack(values))
             return (*result, hidden_state) if return_recurrent_state else result
+
+        return self._evaluate_actions_single(
+            obs, actions, masks, semantic_state=semantic_state,
+            validate_semantic_finite=validate_semantic_finite,
+            compute_entropy=compute_entropy, recurrent_state=recurrent_state,
+            episode_start=episode_start, return_recurrent_state=return_recurrent_state,
+        )
+
+    def _evaluate_actions_single(
+        self, obs, actions, masks, semantic_state=None, validate_semantic_finite=True,
+        compute_entropy=True, recurrent_state=None, episode_start=None,
+        return_recurrent_state=False, semantic_entities=None, encoded_features=None,
+    ):
         masks = self._validate_mask_bundle(obs, masks)
         if not isinstance(actions, torch.Tensor) or tuple(actions.shape) != (obs.shape[0], 6):
             raise ValueError(
@@ -1352,10 +1395,12 @@ class TFTPolicy(nn.Module):
         # and reshape work for the same batch.
         if validate_semantic_finite:
             self._validate_semantic_state_finite(semantic_state, obs)
-        semantic_entities = self._semantic_entity_features(semantic_state, obs)
-        encoded_features = self.encode(
-            obs, semantic_state=semantic_state, semantic_entities=semantic_entities
-        )
+        if semantic_entities is None:
+            semantic_entities = self._semantic_entity_features(semantic_state, obs)
+        if encoded_features is None:
+            encoded_features = self.encode(
+                obs, semantic_state=semantic_state, semantic_entities=semantic_entities
+            )
         if recurrent_state is None:
             recurrent_state = encoded_features.new_zeros(
                 (obs.shape[0], self.recurrent_hidden_size)
