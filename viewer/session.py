@@ -1009,10 +1009,18 @@ class ViewerSession:
         self.recurrent_states[player_id].copy_(next_recurrent_state[0].detach().cpu())
         self.recurrent_identity_by_player[player_id] = identity
         action = [int(x) for x in actions[0].detach().cpu().tolist()]
-        unit_intent_diagnostics, unit_intent_comparison = _unit_intent_audit(
-            actions, semantic_state
-        )
+        # Match the Trainer's 10-step diagnostic cadence; do not add a device-to-host
+        # synchronization to every Viewer decision.
+        intent_audit_sampled = self.step_count % 10 == 0
+        if intent_audit_sampled:
+            unit_intent_diagnostics, unit_intent_comparison = _unit_intent_audit(
+                actions, semantic_state
+            )
+        else:
+            unit_intent_diagnostics = None
+            unit_intent_comparison = None
         diag = {
+            "unit_intent_audit_sampled": intent_audit_sampled,
             "unit_intent_diagnostics": unit_intent_diagnostics,
             "unit_intent_comparison": unit_intent_comparison,
             "action_name": ACTION_NAMES.get(action[0], f"UNKNOWN_{action[0]}"),
