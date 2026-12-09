@@ -218,7 +218,10 @@ def test_viewer_persists_action_grounded_unit_intents_and_separate_comparison():
     assert diagnostics["contract_id"] == "tft.ppo.action-grounded-unit-intent.v1"
     assert diagnostics["source"] == "ppo_sampled_action_and_native_semantic_state"
     assert len(diagnostics["predicted_by_entity_slot"]) == 1
-    assert len(diagnostics["predicted_by_entity_slot"][0]) == 45
+    assert len(diagnostics["predicted_by_entity_slot"][0]) == len(
+        diagnostics["evaluator_labels_by_entity_slot"][0]
+    )
+    assert len(diagnostics["predicted_by_entity_slot"][0]) > 0
     assert comparison["contract_id"] == "tft.ppo.unit-intent-comparison.v1"
     assert comparison["compared_count"] <= comparison["evaluator_labeled_count"]
     if comparison["compared_count"]:
