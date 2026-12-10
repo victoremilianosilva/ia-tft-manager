@@ -149,7 +149,7 @@ def test_jsonl_manifest_detects_missing_or_corrupted_part(tmp_path):
         read_partitioned_jsonl(tmp_path / "decision_context.manifest.json")
 
 
-def test_player_log_writer_partitions_oversized_tft_output(tmp_path):
+def test_player_log_writer_keeps_one_unpartitioned_tft_and_sqlite_events(tmp_path):
     from viewer.player_logs import PlayerJsonLogWriter
 
     catalog = tmp_path / "catalog.json"
