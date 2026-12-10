@@ -881,6 +881,24 @@ class DiskBackedJsonEntries:
         return NotImplemented
 
 
+def close_all_temporary_audit_stores() -> None:
+    """Close disk-backed entry stores and raw disposable SQLite connections."""
+    errors = []
+    for close_operation in (
+        DiskBackedJsonEntries.close_all,
+        close_temporary_sqlite_connections,
+    ):
+        try:
+            close_operation()
+        except Exception as exc:
+            errors.append(exc)
+    if errors:
+        raise ExceptionGroup(
+            "Falha ao finalizar os armazenamentos temporários da auditoria.",
+            errors,
+        )
+
+
 def read_partitioned_json_document(
     base_path: str | Path, *, verify: bool = False
 ) -> dict[str, Any]:
