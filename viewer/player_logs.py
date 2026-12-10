@@ -1889,7 +1889,7 @@ class PlayerJsonLogWriter:
 
 def recover_tft_logs_from_sqlite(session_dir: str | Path) -> list[Path]:
     """Rebuild the eight readable .tft projections from a consistent session DB."""
-    directory = Path(session_dir).expanduser()
+    directory = Path(session_dir).expanduser().resolve()
     database = directory / "viewer_session.sqlite3"
     if not database.is_file():
         raise FileNotFoundError(f"SQLite da sessão não encontrado: {database}")
