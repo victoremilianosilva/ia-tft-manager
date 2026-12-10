@@ -126,6 +126,13 @@ economy_finetuning/tensorboard/
 # Local approval/lineage state for sequential fine-tuning
 economy_finetuning/chain_state.json
 
+# SQLite session stores and transient WAL/SHM files (Viewer/audit).
+*.sqlite
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.db
+
 # ============================================================
 # Artefatos gerados pelo Viewer (sessões locais)
 # ============================================================
