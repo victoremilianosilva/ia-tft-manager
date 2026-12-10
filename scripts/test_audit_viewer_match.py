@@ -120,7 +120,7 @@ class UnifiedAuditRegressionTests(unittest.TestCase):
                         "SELECT payload_json FROM player_events WHERE player_id = 0"
                     )
                 ]
-            self.assertEqual(json.loads(metadata["schema_version"]), 1)
+            self.assertEqual(json.loads(metadata["schema_version"]), 2)
             self.assertEqual(json.loads(metadata["match_id"]), "test-match")
             self.assertEqual(len(events), 1)
             self.assertFalse((root / "player_1_log.json").exists())

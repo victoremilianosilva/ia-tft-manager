@@ -357,14 +357,14 @@ bool AntiLoopEngine::is_reverse_move(
 
     // Unrelated actions must not hide the latest relevant reverse candidate.
     const MoveRecord* last_ptr = nullptr;
+    const bool board_move_candidate =
+        move_type == "board_move" || move_type == "board_swap";
     for (auto it = history_.move_history.rbegin(); it != history_.move_history.rend(); ++it) {
         if (move_type == "board_swap" && it->move_type == "board_swap") {
             const bool same_pair = (it->source == source && it->target == target)
                 || (it->source == target && it->target == source);
             if (same_pair) { last_ptr = &*it; break; }
         }
-        const bool board_move_candidate =
-            move_type == "board_move" || move_type == "board_swap";
         const bool same_unit_move =
             board_move_candidate
                 ? (it->move_type == "board_move" || it->move_type == "board_swap")
