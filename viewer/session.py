@@ -130,6 +130,7 @@ def _shadow_evaluator_context_for_decision(player_context: Any) -> dict:
         # player_sequence belongs to the evaluator identity namespace;
         # PPO player_decision_sequence is a different stream and is never substituted.
         "sequence": shadow.get("player_sequence"),
+        "player_sequence": shadow.get("player_sequence"),
         "global_sequence": shadow.get("sequence"),
         "composition_id": shadow.get("composition_id"),
         "composition_version": shadow.get("composition_version"),
@@ -682,7 +683,7 @@ class ViewerSession:
                     "mode": os.environ.get("TFT_COMPOSITION_DIAGNOSTICS_MODE", "off"),
                     "intelligence_enabled": os.environ.get("TFT_COMPOSITION_INTELLIGENCE_ENABLED") == "1",
                     "storage": "composition_diagnostics table",
-                    "schema_version": 1,
+                    "schema_version": 3,
                     "correlation_envelope_version": 1,
                     "match_id_source": "ViewerSession.match_id",
                 },

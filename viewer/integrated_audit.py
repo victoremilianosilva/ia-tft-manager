@@ -986,7 +986,7 @@ def build_integrated_audit_index(
             schema = record.get("schema_version")
             if schema is None:
                 legacy_schema_count += 1
-            elif schema != 1:
+            elif schema not in {1, 2, 3}:
                 incompatible_schema_count += 1
                 if len(incompatible_schemas) < 100:
                     incompatible_schemas.append({"schema_version": schema, "sequence": sequence, "player_id": pid})
@@ -2507,6 +2507,9 @@ def build_economic_controller_decision_audit(
                         },
                     },
                     "stale": bool(source.get("stale")),
+                    "stale_reason": source.get("stale_reason"),
+                    "availability_status": source.get("availability_status"),
+                    "availability_reason": source.get("availability_reason"),
                 }
                 composition_index_db.execute(
                     "INSERT INTO composition_identity(identity_key, match_count, retained_source) "
@@ -2538,7 +2541,7 @@ def build_economic_controller_decision_audit(
             diagnostic.get("engine_match_id"),
             decision.get("player_id"),
             decision.get("round"),
-            diagnostic.get("sequence"),
+            diagnostic.get("global_sequence"),
             diagnostic.get("composition_id"),
             diagnostic.get("composition_version"),
         )
@@ -2601,9 +2604,28 @@ def build_economic_controller_decision_audit(
         posture_quality = str(bridge_posture.get("quality") or "").lower()
         evaluator_status = str(decision.get("evaluator_status") or "unavailable").lower()
         economic_rejected_text = " ".join(item.lower() for item in economic_rejections)
+        legacy_no_active_composition = bool(
+            composition_record
+            and str(composition_record.get("stale_reason") or "").strip().casefold()
+            in {"no active composition", "no_active_composition", "waiting for active composition"}
+        )
+        composition_availability = str(
+            (composition_record or {}).get("availability_status") or ""
+        ).strip().lower()
+        composition_stale = bool(
+            composition_record
+            and (
+                composition_availability == "stale"
+                or (
+                    not composition_availability
+                    and composition_record.get("stale")
+                    and not legacy_no_active_composition
+                )
+            )
+        )
         is_stale = (
             evaluator_status == "stale"
-            or bool(composition_record and composition_record.get("stale"))
+            or composition_stale
             or bridge_quality == "stale"
             or posture_quality == "stale"
             or "stale" in economic_rejected_text
