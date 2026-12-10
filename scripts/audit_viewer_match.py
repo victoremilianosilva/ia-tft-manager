@@ -3938,7 +3938,10 @@ def _run_main() -> int:
         max_memory_bytes=memory_budget_bytes,
         telemetry_path=(args.out_dir or default_out) / "audit_resource_metrics.json",
     )
-    checkpoint_store = AuditCheckpointStore(args.checkpoint_dir or ((args.out_dir or default_out) / ".checkpoints"))
+    checkpoint_store = AuditCheckpointStore(
+        args.checkpoint_dir or ((args.out_dir or default_out) / ".checkpoints"),
+        enabled=not (session_root / "viewer_session.sqlite3").is_file(),
+    )
     repository_root = Path(__file__).resolve().parents[1]
     audit_code_inputs = [
         Path(__file__).resolve(),
