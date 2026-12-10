@@ -3223,6 +3223,8 @@ PYBIND11_MODULE(tft_engine, module) {
             }
         )
         .def("get_composition_diagnostics_jsonl", &TFTEngine::get_composition_diagnostics_jsonl)
+        .def("get_strategic_direction_pivot_audit_records", &TFTEngine::get_strategic_direction_pivot_audit_records)
+        .def("clear_strategic_direction_pivot_audit_records", &TFTEngine::clear_strategic_direction_pivot_audit_records)
         .def("drain_strategic_direction_pivot_audit_records", &TFTEngine::drain_strategic_direction_pivot_audit_records)
         .def("set_strategic_direction_pivot_audit_path",
              &TFTEngine::set_strategic_direction_pivot_audit_path, py::arg("path"))
