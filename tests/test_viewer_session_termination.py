@@ -1,13 +1,11 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 
 import numpy as np
 
-from viewer.partitioned_artifacts import (
-    validate_session_artifact_manifest,
-    write_session_artifact_manifest,
-)
+from viewer.sqlite_store import ViewerSQLiteStore
 from viewer.session import ViewerSession
 from viewer.integrated_audit import (
     build_integrated_audit_index,
@@ -15,14 +13,24 @@ from viewer.integrated_audit import (
 )
 
 
+def _read_metadata(directory):
+    with sqlite3.connect(directory / "viewer_session.sqlite3") as connection:
+        return {
+            key: json.loads(value)
+            for key, value in connection.execute(
+                "SELECT key, value_json FROM session_metadata"
+            )
+        }
+
+
 def _session_with_metadata(tmp_path, monkeypatch):
     session = ViewerSession()
     session.started = True
     session._session_dir = tmp_path
-    session._metadata_path = tmp_path / "metadata.json"
-    session._metadata_path.write_text(
-        json.dumps({"match_id": "termination-test"}), encoding="utf-8"
+    session._sqlite_store = ViewerSQLiteStore(
+        tmp_path / "viewer_session.sqlite3", match_id="termination-test"
     )
+    session._metadata_path = None
     session.public_state = {
         "round": 6,
         "stage": 6,
@@ -53,7 +61,7 @@ def test_manual_close_persists_interrupted_session_without_inventing_result(tmp_
 
     session._record_termination("interrupted", "manual_close")
 
-    metadata = json.loads(session._metadata_path.read_text(encoding="utf-8"))
+    metadata = _read_metadata(tmp_path)
     assert metadata["termination_status"] == "interrupted"
     assert metadata["termination_reason"] == "manual_close"
     assert metadata["last_round"] == 6
@@ -70,7 +78,7 @@ def test_step_error_persists_original_exception_and_is_idempotent(tmp_path, monk
     session._record_termination("failed", "step_error", error)
     session._record_termination("interrupted", "manual_close")
 
-    metadata = json.loads(session._metadata_path.read_text(encoding="utf-8"))
+    metadata = _read_metadata(tmp_path)
     assert metadata["termination_status"] == "failed"
     assert metadata["termination_reason"] == "step_error"
     assert metadata["error"] == {
@@ -80,18 +88,18 @@ def test_step_error_persists_original_exception_and_is_idempotent(tmp_path, monk
     assert len(emitted) == 1
 
 
-def test_artifact_manifest_exposes_and_validates_termination(tmp_path, monkeypatch):
+def test_sqlite_metadata_exposes_termination_and_session_coverage(tmp_path, monkeypatch):
     session, _ = _session_with_metadata(tmp_path, monkeypatch)
     session._record_termination("interrupted", "manual_close")
+    session._sqlite_store.set_metadata({"record_counts": {"player_events": 0}})
+    session._sqlite_store.close()
+    session._sqlite_store = None
 
-    manifest = write_session_artifact_manifest(tmp_path)
-    assert manifest["termination"]["status"] == "interrupted"
-    assert manifest["termination"]["reason"] == "manual_close"
-    validated = validate_session_artifact_manifest(
-        tmp_path / "viewer_artifacts.manifest.json"
-    )
-    assert validated["termination"]["last_step"] == 42
-
+    metadata = _read_metadata(tmp_path)
+    assert metadata["termination_status"] == "interrupted"
+    assert metadata["termination_reason"] == "manual_close"
+    assert metadata["last_step"] == 42
+    assert metadata["record_counts"]["player_events"] == 0
 
 
 def test_integrated_audit_reports_incomplete_session_without_inventing_winner():
@@ -115,27 +123,29 @@ def test_integrated_audit_reports_incomplete_session_without_inventing_winner():
     assert "A sessão não possui confirmação de conclusão da partida" in report
 
 
-def test_close_persists_shadow_sidecars_before_writing_root_manifest(tmp_path, monkeypatch):
+def test_close_flushes_structured_diagnostics_into_sqlite(tmp_path, monkeypatch):
     session = ViewerSession()
     session._session_dir = tmp_path
-    (tmp_path / "metadata.json").write_text(
-        json.dumps({"match_id": "close-order-test"}), encoding="utf-8"
+    session.match_id = "close-order-test"
+    session._sqlite_store = ViewerSQLiteStore(
+        tmp_path / "viewer_session.sqlite3", match_id=session.match_id
     )
 
     def persist_shadow():
-        (tmp_path / "composition_diagnostics.jsonl").write_text(
-            '{"sequence":7}\\n', encoding="utf-8"
-        )
+        session._sqlite_store.append_composition_diagnostics({
+            "engine_match_id": 1, "player_id": 0, "round": 2, "sequence": 7,
+        })
 
     monkeypatch.setattr(session, "_persist_composition_diagnostics", persist_shadow)
     session.close()
 
-    manifest = validate_session_artifact_manifest(
-        tmp_path / "viewer_artifacts.manifest.json"
-    )
-    names = {artifact["name"] for artifact in manifest["artifacts"]}
-    assert "composition_diagnostics.jsonl" in names
-    assert manifest["record_count"] == 2
+    with sqlite3.connect(tmp_path / "viewer_session.sqlite3") as connection:
+        assert connection.execute(
+            "SELECT COUNT(*) FROM composition_diagnostics"
+        ).fetchone()[0] == 1
+        assert connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    assert not list(tmp_path.glob("*.jsonl"))
+    assert not list(tmp_path.glob("*.json"))
 
 
 
@@ -186,10 +196,10 @@ def test_close_can_preserve_finalized_session_reference_for_audit_publication(tm
     session, _ = _session_with_metadata(tmp_path, None)
     session.close(preserve_session_reference=True)
 
-    metadata = json.loads((tmp_path / "metadata.json").read_text(encoding="utf-8"))
+    metadata = _read_metadata(tmp_path)
     assert session.started is False
     assert session._session_dir == tmp_path
-    assert session._metadata_path == tmp_path / "metadata.json"
+    assert session._metadata_path is None
     assert session._termination_status == "interrupted"
     assert metadata["termination_status"] == "interrupted"
-    assert (tmp_path / "viewer_artifacts.manifest.json").is_file()
+    assert (tmp_path / "viewer_session.sqlite3").is_file()
