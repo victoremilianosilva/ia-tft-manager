@@ -4922,6 +4922,26 @@ def _run_main() -> int:
     # per-decision evaluator chapter and its exact correlations are published.
     markdown_stage = resource_monitor.start("markdown_consolidation")
     quality_documents = build_consolidated_quality_audit(markdown_documents)
+    # Canonical domain reports remain independently navigable; the consolidated
+    # chapters are an additional handoff, not a replacement for these sources.
+    canonical_report_names = (
+        "audit_sessao_integrado.md",
+        "audit_action_evaluator_por_decisao.md",
+        "audit_strategic_planner.md",
+        "audit_economia.md",
+        "audit_direcao_pivot.md",
+        "audit_composition_intelligence.md",
+        "audit_eventos_sessao.md",
+        "audit_contexto_ia.md",
+        "audit_trilha_decisao_ppo.md",
+        "audit_planner_controller_cobertura.md",
+        "audit_cobertura_artefatos.md",
+    )
+    quality_documents.update({
+        name: markdown_documents[name]
+        for name in canonical_report_names
+        if isinstance(markdown_documents.get(name), str)
+    })
     # Keep the coverage chapter both in the navigable consolidated report and
     # as a standalone artifact that the Viewer can persist beside the reports.
     quality_documents["audit_cobertura_artefatos.md"] = (
