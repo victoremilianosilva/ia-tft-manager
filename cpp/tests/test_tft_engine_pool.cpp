@@ -1553,23 +1553,22 @@ int main(int argc, char** argv) {
         require(strategic_runtime_engine.set_unit_for_testing(
                     1, true, 0, strategic_fixture->api_name, 1),
                 "Nao foi possivel gerar snapshot estrategico para o segundo jogador.");
-        std::ifstream strategic_audit_stream(strategic_audit_path);
-        require(strategic_audit_stream.is_open(),
-                "Runtime estrategico nao criou o sidecar configurado.");
-        std::string strategic_audit_line;
-        require(static_cast<bool>(std::getline(strategic_audit_stream, strategic_audit_line)) &&
-                    strategic_audit_line.find("\"phase\"") != std::string::npos &&
-                    strategic_audit_line.find("\"state_ownership\":\"native_canonical\"") != std::string::npos &&
-                    strategic_audit_line.find("\"action_execution_enabled\":false") != std::string::npos &&
-                    strategic_audit_line.find("\"player_id\":0") != std::string::npos,
-                "Sidecar nao identifica o ownership nativo canonico e a ausencia de execucao de acoes.");
-        require(static_cast<bool>(std::getline(strategic_audit_stream, strategic_audit_line)) &&
-                    strategic_audit_line.find("\"sequence\":2") != std::string::npos,
+        const auto strategic_audit_records =
+            strategic_runtime_engine.get_strategic_direction_pivot_audit_records();
+        require(strategic_audit_records.size() == 3,
+                "Runtime estrategico nao reteve os tres registros no buffer SQLite.");
+        require(strategic_audit_records[0].find("\"phase\"") != std::string::npos &&
+                    strategic_audit_records[0].find("\"state_ownership\":\"native_canonical\"") != std::string::npos &&
+                    strategic_audit_records[0].find("\"action_execution_enabled\":false") != std::string::npos &&
+                    strategic_audit_records[0].find("\"player_id\":0") != std::string::npos,
+                "Registro nao identifica o ownership nativo canonico e a ausencia de execucao de acoes.");
+        require(strategic_audit_records[1].find("\"sequence\":2") != std::string::npos,
                 "Atualizacao sucessiva do produtor real nao gerou o segundo evento da sequencia.");
-        require(static_cast<bool>(std::getline(strategic_audit_stream, strategic_audit_line)) &&
-                    strategic_audit_line.find("\"player_id\":1") != std::string::npos &&
-                    strategic_audit_line.find("\"sequence\":1") != std::string::npos,
+        require(strategic_audit_records[2].find("\"player_id\":1") != std::string::npos &&
+                    strategic_audit_records[2].find("\"sequence\":1") != std::string::npos,
                 "Sequencia do segundo jogador nao foi isolada no produtor real.");
+        require(!std::filesystem::exists(strategic_audit_path),
+                "O recorder nativo ainda criou um sidecar JSONL.");
         require(!std::getline(strategic_audit_stream, strategic_audit_line),
                 "Snapshots repetidos/inalterados foram gravados indevidamente.");
         strategic_audit_stream.close();
