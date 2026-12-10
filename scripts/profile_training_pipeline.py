@@ -626,8 +626,8 @@ def main():
     parser.add_argument("--ppo-epochs", type=int, default=4)
     parser.add_argument("--device", choices=("cpu", "cuda", "auto"), default="cpu",
                         help="Execution device; use cuda on the NVIDIA gaming PC.")
-    parser.add_argument("--compile-gru", action="store_true",
-                        help="Enable torch.compile for the policy GRUCell.")
+    parser.add_argument("--no-compile-gru", action="store_true",
+                        help="Disable the default torch.compile path and profile eager GRUCell.")
     parser.add_argument("--gru-compile-mode",
                         choices=("default", "reduce-overhead", "max-autotune",
                                  "max-autotune-no-cudagraphs"),
@@ -635,7 +635,7 @@ def main():
     args = parser.parse_args()
 
     # Set before policy import/construction and before profiler instrumentation.
-    os.environ["TFT_GRU_COMPILE"] = "1" if args.compile_gru else "0"
+    os.environ["TFT_GRU_COMPILE"] = "0" if args.no_compile_gru else "1"
     os.environ["TFT_GRU_COMPILE_MODE"] = args.gru_compile_mode
 
     if not 0 <= args.seed <= 0xFFFFFFFF or args.seed + args.repeats - 1 > 0xFFFFFFFF:
@@ -695,7 +695,7 @@ def main():
                 "TFT_PPO_GAMMA": "0.99",
                 "TFT_PPO_GAE_LAMBDA": "0.95",
                 "TFT_PPO_DEVICE": args.device,
-                "TFT_GRU_COMPILE": "1" if args.compile_gru else "0",
+                "TFT_GRU_COMPILE": "0" if args.no_compile_gru else "1",
                 "TFT_GRU_COMPILE_MODE": args.gru_compile_mode,
                 "TFT_LOBBY_WORKERS": "0",
                 "TFT_CHECKPOINT_PATH": str(run_dir / "native_ppo_checkpoint.pt"),
@@ -820,9 +820,9 @@ def main():
             native_heap_after = memory_after_run.get("native_heap_used_bytes")
             recurrent_profile = profiler.recurrent_report()
             recurrent_profile["implementation"] = (
-                "torch.compile" if args.compile_gru else "eager"
+                "eager" if args.no_compile_gru else "torch.compile"
             )
-            if args.compile_gru:
+            if not args.no_compile_gru:
                 recurrent_profile["note"] = (
                     "GRUCell runs through torch.compile. Per-node tensor-hook timing is "
                     "disabled to avoid graph breaks and measurement distortion; compare "
@@ -910,7 +910,7 @@ def main():
                 "run_dir": str(run_dir),
                 "device": str(trainer.device),
                 "gru_compile_enabled": bool(trainer.policy.recurrent_compile_enabled),
-                "gru_compile_mode": args.gru_compile_mode if args.compile_gru else None,
+                "gru_compile_mode": args.gru_compile_mode if not args.no_compile_gru else None,
                 "timings": profiler.report(),
                 "recurrent_profile": recurrent_profile,
                 "counters": profiler.counter_report(),
@@ -956,8 +956,8 @@ def main():
             "batch_size": args.batch_size,
             "ppo_epochs": args.ppo_epochs,
             "device": args.device,
-            "gru_compile_enabled": bool(args.compile_gru),
-            "gru_compile_mode": args.gru_compile_mode if args.compile_gru else None,
+            "gru_compile_enabled": not bool(args.no_compile_gru),
+            "gru_compile_mode": args.gru_compile_mode if not args.no_compile_gru else None,
             "ppo_enabled": True,
             "semantic_batch_enabled": True,
             "profiling_feature_flag": "NativeCallProxy enables aggregated and per-lobby strategic profile metrics for benchmark runs only",
@@ -982,7 +982,7 @@ def main():
             "rollout.recurrent_batches includes lazy generator consumption by PPO; interpret it alongside ppo.update_total and do not sum inclusive timings",
             "policy.encode, policy.gru_cell, policy.gru_cell_backward, policy.candidate_features, policy.item_state_features and policy.critic_value isolate major policy sub-stages; parent timings are inclusive and must not be summed",
             "eager runs instrument each GRUCell forward/backward node; compiled runs disable those hooks to avoid graph breaks and use inclusive policy/PPO timings",
-            "torch.compile is opt-in through --compile-gru and TFT_GRU_COMPILE; the first invocation includes lazy compilation cost, so warm-up must be excluded or reported separately when comparing steady-state throughput",
+            "torch.compile is enabled by default; use --no-compile-gru or TFT_GRU_COMPILE=0 to opt out; the first invocation includes lazy compilation cost, so warm-up must be excluded or reported separately when comparing steady-state throughput",
             "audit.temporal_attribution and audit.action_efficiency isolate Python audit consumers; native carrier extraction inside binding calls remains included in binding timings",
             "wrapper.step is inclusive and contains binding calls; do not sum inclusive timing rows",
             "native_heap_used_bytes is a glibc mallinfo2 live-heap sample, not a count of every Engine allocation",
