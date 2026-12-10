@@ -4059,7 +4059,6 @@ def _run_main() -> int:
     markdown_dir = args.markdown_dir or out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
     markdown_dir.mkdir(parents=True, exist_ok=True)
-    json_path = out_dir / "audit_report.json"
 
     # Structured data is an internal processing artifact. The Viewer passes a
     # temporary out-dir, so no JSON file is left in the user's session/audit folder.
@@ -4958,22 +4957,29 @@ def _run_main() -> int:
         "exit_code": exit_code,
     }
 
-    # Print before publishing the final JSON so a broken output pipe cannot
-    # leave a report marked complete when the wrapper records a failed run.
+    # Print only the Markdown deliverables. The subprocess boundary uses a
+    # compact execution envelope; domain findings remain Markdown documents.
     try:
         print(general_md)
-        print("\nRelatórios Markdown salvos em:")
+        print("\\nRelatórios Markdown salvos em:")
         for filename in written_reports:
             print(f"- {markdown_dir / filename}")
-        print(f"\nDados estruturados temporários: {json_path}")
     except (BrokenPipeError, OSError):
         pass
 
-    # The report is the final publication step. If any earlier stage fails,
-    # main() leaves the incomplete stub in place instead of rewriting a huge
-    # previous report in memory.
-    publication_stage = resource_monitor.start("report_publication")
-    _write_json_report(json_path, dict(report))
+    publication_stage = resource_monitor.start("execution_status_publication")
+    status_path = out_dir / "audit_execution_status.json"
+    _write_json_report(status_path, {
+        "schema_version": 1,
+        "status": "completed",
+        "complete": True,
+        "exit_code": exit_code,
+        "summary": dict(report.get("summary", {})),
+        "entries_read": int(report.get("entries_read", 0) or 0),
+        "players_seen": list(report.get("players_seen", [])),
+        "markdown_reports": written_reports,
+        "resource_metrics": report.get("resource_metrics", {}),
+    })
     resource_monitor.finish(publication_stage, records_processed=1)
 
     # Release temporary stores only after every output has been persisted.
@@ -5027,7 +5033,6 @@ def _run_main() -> int:
 def main() -> int:
     """Run the audit with an external fail-closed execution status."""
     status_path = None
-    report_path = None
     telemetry_path = None
     try:
         status_parser = argparse.ArgumentParser(add_help=False)
@@ -5039,14 +5044,12 @@ def main() -> int:
         output_root = status_args.out_dir or (default_root / "audit")
         output_root.mkdir(parents=True, exist_ok=True)
         status_path = output_root / "audit_execution_status.json"
-        report_path = output_root / "audit_report.json"
         telemetry_path = output_root / "audit_resource_metrics.json"
         telemetry_path.unlink(missing_ok=True)
         running_status = {
             "schema_version": 1,
             "status": "running",
             "complete": False,
-            "report_path": str(report_path),
         }
         _write_json_report(status_path, running_status)
         _write_json_report(report_path, {
@@ -5059,7 +5062,6 @@ def main() -> int:
     except Exception:
         # The actual parser remains authoritative; status setup must not mask it.
         status_path = None
-        report_path = None
 
     try:
         exit_code = _run_main()
@@ -5069,35 +5071,13 @@ def main() -> int:
             "status": "incomplete",
             "complete": False,
             "error": f"{type(exc).__name__}: {exc}",
-            "report_path": str(report_path) if report_path else None,
         }
         if status_path is not None:
             try:
                 _write_json_report(status_path, failure)
             except OSError:
                 pass
-        if report_path is not None:
-            resource_metrics = {"complete": False, "stages": []}
-            if telemetry_path is not None and telemetry_path.is_file():
-                try:
-                    resource_metrics = json.loads(
-                        telemetry_path.read_text(encoding="utf-8")
-                    )
-                    resource_metrics["complete"] = False
-                    for stage in resource_metrics.get("stages", []):
-                        if stage.get("status") == "running":
-                            stage["status"] = "incomplete"
-                            stage["error"] = failure["error"]
-                except (OSError, ValueError, TypeError):
-                    resource_metrics = {"complete": False, "stages": []}
-            try:
-                _write_json_report(report_path, {
-                    "schema_version": 1,
-                    "execution_status": failure,
-                    "resource_metrics": resource_metrics,
-                })
-            except OSError:
-                pass
+
         raise
 
     completion = {
@@ -5105,9 +5085,15 @@ def main() -> int:
         "status": "completed",
         "complete": True,
         "exit_code": exit_code,
-        "report_path": str(report_path) if report_path else None,
     }
     if status_path is not None:
+        previous = {}
+        try:
+            previous = json.loads(status_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError):
+            pass
+        if isinstance(previous, dict):
+            completion = {**previous, **completion}
         _write_json_report(status_path, completion)
     return exit_code
 
