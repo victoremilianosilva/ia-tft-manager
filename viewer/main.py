@@ -25,9 +25,7 @@ from viewer.sqlite_store import ViewerSQLiteStore
 from viewer.composition_plan import summarize_planned_traits, suggest_initial_positions, is_position_misplaced
 from viewer.composition_diagnostics_widget import CompositionDiagnosticsWidget
 from viewer.shadow_projection import shadow_diagnostics, shadow_lineup_entries, shadow_status_text
-from viewer.partitioned_artifacts import (
-    read_last_partitioned_jsonl_record, read_partitioned_json_document,
-)
+from viewer.partitioned_artifacts import read_last_partitioned_jsonl_record
 
 APP_STYLE = """
 QMainWindow, QWidget { background: #0b1020; color: #e5e7eb; font-family: 'Segoe UI'; font-size: 10pt; }
