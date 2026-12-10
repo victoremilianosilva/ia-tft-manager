@@ -35,6 +35,31 @@ def test_viewer_sqlite_store_persists_all_structured_artifact_families(tmp_path)
         "player_id": 0, "round": 2, "sequence": 1,
         "transition": {"reason": "validated"},
     }])
+    # Retrying a committed batch with the same stable identity is idempotent.
+    store.append_player_events([{
+        "player_id": 0, "sequence_id": 1, "step": 0, "round": 1,
+        "stage": 1, "event_type": "match_started", "timestamp": "t0",
+        "tag": "round_msg", "payload": {"gold": 10},
+    }])
+    store.append_session_events([{
+        "sequence_id": 1, "step": 0, "round": 1, "stage": 1,
+        "event_type": "match_started", "timestamp": "t0",
+        "payload": {"seed": 17},
+    }])
+    store.append_decision_context([{
+        "player_id": 0, "decision_sequence": 7, "player_decision_sequence": 2,
+        "engine_match_id": 3, "engine_instance_id": "engine-a",
+        "round": 2, "stage": 1, "timestamp": "t1",
+        "policy_input": {"observation": [0.1, 0.2]},
+    }])
+    store.append_composition_diagnostics({
+        "engine_match_id": 3, "player_id": 0, "round": 2,
+        "sequence": 4, "composition_id": "comp-a",
+    })
+    store.append_strategic_pivots([{
+        "player_id": 0, "round": 2, "sequence": 1,
+        "transition": {"reason": "validated"},
+    }])
     assert store.integrity_check() == "ok"
     assert store.counts() == {
         "player_events": 1,
