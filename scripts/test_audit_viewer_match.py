@@ -314,24 +314,23 @@ if __name__ == "__main__":
 
 
 class AuditExecutionStatusTests(unittest.TestCase):
-    def test_failed_execution_publishes_incomplete_status_and_invalidates_old_report(self):
+    def test_failed_execution_publishes_incomplete_status_without_global_report(self):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             output = root / "audit"
             output.mkdir()
             report_path = output / "audit_report.json"
-            report_path.write_text(json.dumps({"resource_metrics": {"complete": True}}), encoding="utf-8")
+            report_path.write_text(json.dumps({"legacy": True}), encoding="utf-8")
             with patch("sys.argv", ["audit_viewer_match.py", str(root), "--out-dir", str(output)]):
                 with patch.object(audit, "_run_main", side_effect=RuntimeError("stage interrupted")):
                     with self.assertRaisesRegex(RuntimeError, "stage interrupted"):
                         audit.main()
             status = json.loads((output / "audit_execution_status.json").read_text(encoding="utf-8"))
-            report = json.loads(report_path.read_text(encoding="utf-8"))
             self.assertEqual(status["status"], "incomplete")
             self.assertFalse(status["complete"])
-            self.assertFalse(report["resource_metrics"]["complete"])
-            self.assertEqual(report["execution_status"]["status"], "incomplete")
+            self.assertEqual(status["error"], "RuntimeError: stage interrupted")
+            self.assertFalse(report_path.exists())
 
     def test_successful_execution_marks_status_completed(self):
         from unittest.mock import patch
