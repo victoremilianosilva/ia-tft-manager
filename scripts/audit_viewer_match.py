@@ -3072,38 +3072,75 @@ def audit_session_inputs(
     except ImportError:
         from partitioned_artifacts import DiskBackedJsonEntries
     json_by_player = {_player_log_key(path): path for path in json_files}
-    processed_json = set()
+    sqlite_path = (tft_files[0].parent / "viewer_session.sqlite3") if tft_files else None
+    sqlite_reader = None
+    if sqlite_path is not None and sqlite_path.is_file():
+        from viewer.sqlite_audit_reader import ViewerSQLiteAuditReader
+        sqlite_reader = ViewerSQLiteAuditReader(sqlite_path)
+    processed_json = set(json_files) if sqlite_reader is not None else set()
     player_index = 0
     for text_path in tft_files:
         player_index += 1
         if player_index <= start_after:
             continue
         player_key = _player_log_key(text_path)
-        sidecar = json_by_player.get(player_key)
-        profile_inputs = [text_path, *([sidecar] if sidecar is not None else [])]
+        sidecar = json_by_player.get(player_key) if sqlite_reader is None else None
+        profile_inputs = [text_path]
+        if sidecar is not None:
+            profile_inputs.append(sidecar)
+        if sqlite_reader is not None:
+            profile_inputs.append(sqlite_path)
         profile_started = time.perf_counter()
         profile_entries_before = int(report.get("entries_read", 0) or 0)
         profile_bytes = sum(
             path.stat().st_size for path in profile_inputs if path.is_file()
         )
         text_doc = read_json(text_path) if _looks_like_json_document(text_path) else None
+        structured_available = False
         if sidecar is not None:
             doc = read_json(sidecar)
             if doc:
                 audit_json(sidecar, doc, report, loop_window, comp_window)
                 processed_json.add(sidecar)
+                structured_available = True
             else:
                 report.setdefault("notes", []).append(
                     f"{sidecar.name}: sidecar estruturado inválido; análise estruturada indisponível."
                 )
+        elif sqlite_reader is not None:
+            player_id = int(player_key) - 1 if str(player_key).isdigit() else None
+            entries = DiskBackedJsonEntries()
+            if player_id is not None:
+                entries.extend(sqlite_reader.iter_player_events(player_id))
+            if len(entries):
+                doc = {
+                    "schema_version": 2,
+                    "match_id": sqlite_reader.match_id,
+                    "player_id": player_id,
+                    "player_number": player_id + 1,
+                    "entries": entries,
+                }
+                try:
+                    audit_json(sqlite_path, doc, report, loop_window, comp_window)
+                    structured_available = True
+                finally:
+                    final_entries = doc.get("entries")
+                    if callable(getattr(final_entries, "close", None)):
+                        final_entries.close()
+            else:
+                entries.close()
+                report.setdefault("notes", []).append(
+                    f"{text_path.name}: nenhum player_event no SQLite para o jogador {player_key}."
+                )
         elif text_doc:
             audit_json(text_path, text_doc, report, loop_window, comp_window)
+            structured_available = True
 
-        # Keep text-only context even when the structured sidecar is available.
+        # Keep text-only context even when structured SQLite evidence is available.
         if not text_doc:
             timeline_start = len(report.setdefault("decision_timeline", []))
             player_metrics = report.get("elimination_filter", {}).get(f"Jogador {player_key}", {})
-            max_active_actions = player_metrics.get("active_action_count") if sidecar is not None else None
+            max_active_actions = player_metrics.get("active_action_count") if structured_available else None
             audit_text(text_path, report, max_actions=max_active_actions)
             timeline = report["decision_timeline"]
             if len(timeline) > timeline_start:
@@ -3176,6 +3213,8 @@ def audit_session_inputs(
         })
         if callable(on_player_complete):
             on_player_complete(player_index)
+    if sqlite_reader is not None:
+        sqlite_reader.close()
     return player_index
 
 
