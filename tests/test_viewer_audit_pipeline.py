@@ -192,7 +192,7 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         self.assertIn("validate_subprocess", trace)
         self.assertIn("partial_report.md", trace)
         self.assertIn("resource_metrics.md", trace)
-        stderr_path = trace_path.parent / "evidence" / "stderr.log"
+        stderr_path = trace_path.parent / "evidence" / "stderr.md"
         self.assertIn("ValueError: broken stage", stderr_path.read_text(encoding="utf-8"))
         metrics = (trace_path.parent / "evidence" / "resource_metrics.md").read_text(encoding="utf-8")
         self.assertIn("integrated_correlation", metrics)
