@@ -14,6 +14,7 @@
 #include <mutex>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace tft::strategy {
 
@@ -98,13 +99,8 @@ public:
             const auto previous = last_fingerprints_.find(context.player_id);
             if (previous != last_fingerprints_.end() && previous->second == fingerprint)
                 return false;
-            if (!output_.parent_path().empty())
-                std::filesystem::create_directories(output_.parent_path());
-            std::ofstream stream(output_, std::ios::out | std::ios::app);
-            if (!stream.is_open()) return false;
-            stream << record.dump() << '\n';
-            stream.flush();
-            if (!stream.good()) return false;
+            // Persisted by the Viewer through its session SQLite store.
+            records_.push_back(record.dump());
             sequences_[context.player_id] = next_sequence;
             last_fingerprints_[context.player_id] = fingerprint;
             return true;
@@ -115,11 +111,19 @@ public:
 
     const std::filesystem::path& output_path() const noexcept { return output_; }
 
+    std::vector<std::string> drain_records() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        std::vector<std::string> result;
+        result.swap(records_);
+        return result;
+    }
+
     void reset_session() noexcept {
         try {
             std::lock_guard<std::mutex> lock(mutex_);
             sequences_.clear();
             last_fingerprints_.clear();
+            records_.clear();
         } catch (...) {
         }
     }
@@ -376,6 +380,7 @@ private:
     mutable std::mutex mutex_;
     std::map<std::int32_t, std::uint64_t> sequences_;
     std::map<std::int32_t, std::string> last_fingerprints_;
+    std::vector<std::string> records_;
 };
 
 } // namespace tft::strategy
