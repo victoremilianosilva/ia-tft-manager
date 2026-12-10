@@ -294,7 +294,7 @@ class _GenerationTrace:
                 target = evidence / f"{label}.md"
                 captured = value[-_CAPTURE_LIMIT:]
                 target.write_text(
-                    f"# {label.upper()}\\n\\n```text\\n{captured}\\n```\\n",
+                    f"# {label.upper()}\n\n```text\n{captured}\n```\n",
                     encoding="utf-8", errors="replace",
                 )
                 copied[label] = {
@@ -330,9 +330,9 @@ class _GenerationTrace:
         evidence.mkdir(parents=True, exist_ok=True)
         target = evidence / "pipeline_traceback.md"
         target.write_text(
-            "# Pipeline traceback\\n\\n```text\\n"
+            "# Pipeline traceback\n\n```text\n"
             + formatted_traceback[-_CAPTURE_LIMIT:]
-            + "\\n```\\n",
+            + "\n```\n",
             encoding="utf-8", errors="replace",
         )
         self.evidence["pipeline_traceback"] = {
