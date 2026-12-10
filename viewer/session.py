@@ -875,10 +875,13 @@ class ViewerSession:
     def _persist_strategic_pivot_diagnostics(self):
         if self.lobby is None or self._sqlite_store is None:
             return
-        drain = getattr(self.lobby, "drain_strategic_direction_pivot_audit_records", None)
-        if not callable(drain):
+        get_records = getattr(self.lobby, "get_strategic_direction_pivot_audit_records", None)
+        clear_records = getattr(
+            self.lobby, "clear_strategic_direction_pivot_audit_records", None
+        )
+        if not callable(get_records) or not callable(clear_records):
             return
-        raw_records = drain()
+        raw_records = get_records()
         records = []
         for raw in raw_records:
             try:
@@ -894,6 +897,9 @@ class ViewerSession:
         if records:
             self._sqlite_store.append_strategic_pivots(records)
             self._strategic_pivot_diagnostics_written += len(records)
+        # Acknowledge native records only after every valid record and any
+        # serialization errors have been durably committed to SQLite.
+        clear_records()
 
     def _snapshot_for_event(self):
         # Native public/audit snapshots may contain NumPy arrays. Keep the
