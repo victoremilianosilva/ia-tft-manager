@@ -286,3 +286,40 @@ class ViewerSQLiteStore:
             self._connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
             self._connection.close()
             self._closed = True
+
+
+
+class SQLiteBatchWriter:
+    """Small buffered adapter matching the append/close protocol used by Viewer."""
+
+    def __init__(self, store: ViewerSQLiteStore, record_type: str, *, batch_size: int = 256):
+        if record_type != "decision_context":
+            raise ValueError(f"Unsupported SQLite batch record type: {record_type}")
+        self.store = store
+        self.record_type = record_type
+        self.batch_size = max(1, int(batch_size))
+        self._buffer: list[dict[str, Any]] = []
+        self._closed = False
+
+    def append(self, record: Mapping[str, Any]) -> None:
+        if self._closed:
+            raise RuntimeError("Cannot append to a closed SQLite batch writer.")
+        self._buffer.append(dict(record))
+        if len(self._buffer) >= self.batch_size:
+            self.flush()
+
+    def flush(self) -> None:
+        if not self._buffer:
+            return
+        pending, self._buffer = self._buffer, []
+        try:
+            self.store.append_decision_context(pending)
+        except Exception:
+            self._buffer = pending + self._buffer
+            raise
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self.flush()
+        self._closed = True
