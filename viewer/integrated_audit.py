@@ -14,11 +14,49 @@ import sqlite3
 import tempfile
 import uuid
 from pathlib import Path
+from functools import wraps
 
 try:
+    from viewer import partitioned_artifacts as _partitioned_artifacts
     from viewer.partitioned_artifacts import connect_temporary_sqlite
 except ImportError:
+    import partitioned_artifacts as _partitioned_artifacts
     from partitioned_artifacts import connect_temporary_sqlite
+
+
+def _close_temporary_sqlite_connections_on_exit(function):
+    """Scope disposable SQLite handles to one integrated-audit invocation."""
+    @wraps(function)
+    def wrapped(*args, **kwargs):
+        registry = _partitioned_artifacts._TEMP_SQLITE_CONNECTIONS
+        lock = _partitioned_artifacts._TEMP_SQLITE_CONNECTIONS_LOCK
+        with lock:
+            existing_ids = {id(connection) for connection in registry}
+        try:
+            return function(*args, **kwargs)
+        finally:
+            with lock:
+                owned = [
+                    connection for connection in registry
+                    if id(connection) not in existing_ids
+                ]
+                owned_ids = {id(connection) for connection in owned}
+                registry[:] = [
+                    connection for connection in registry
+                    if id(connection) not in owned_ids
+                ]
+            errors = []
+            for connection in owned:
+                try:
+                    connection.close()
+                except Exception as exc:
+                    errors.append(exc)
+            if errors:
+                raise ExceptionGroup(
+                    "Falha ao fechar conexões SQLite da auditoria integrada.",
+                    errors,
+                )
+    return wrapped
 
 
 def _new_disk_backed_records():
@@ -604,6 +642,7 @@ def _recommendations(record: dict) -> dict[str, Any]:
     return result
 
 
+@_close_temporary_sqlite_connections_on_exit
 def build_integrated_audit_index(
     decision_timeline: Iterable[dict],
     outcome_timeline: Iterable[dict],
