@@ -5043,6 +5043,7 @@ def main() -> int:
         default_root = source if source.is_dir() else source.parent
         output_root = status_args.out_dir or (default_root / ".audit_internal")
         output_root.mkdir(parents=True, exist_ok=True)
+        (output_root / "audit_report.json").unlink(missing_ok=True)
         status_path = output_root / "audit_execution_status.json"
         telemetry_path = output_root / "audit_resource_metrics.json"
         telemetry_path.unlink(missing_ok=True)
