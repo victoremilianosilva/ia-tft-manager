@@ -8,6 +8,7 @@ from scripts import audit_viewer_match as audit
 from viewer.player_logs import PlayerJsonLogWriter, _mask_audit
 from viewer.audit_report_io import load_audit_report
 from viewer.sqlite_store import ViewerSQLiteStore
+from viewer.coverage_audit import build_sqlite_session_coverage_audit, format_sqlite_session_coverage_markdown
 
 
 
@@ -374,3 +375,42 @@ class AuditExecutionStatusTests(unittest.TestCase):
             self.assertEqual(count, 2)
             self.assertEqual(report["processed_players"], [first.name, second.name])
             self.assertEqual(completed, [2])
+
+    def test_sqlite_coverage_profiles_all_eight_players_without_jsonl(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            store = ViewerSQLiteStore(root / "viewer_session.sqlite3", match_id="coverage-eight")
+            store.set_metadata({"termination_status": "completed", "finished": True})
+            events = []
+            for player_id in range(8):
+                events.append({
+                    "schema_version": 1, "match_id": "coverage-eight",
+                    "player_id": player_id, "player_number": player_id + 1,
+                    "sequence_id": 1, "step": 0, "round": 1, "stage": 1,
+                    "event_type": "match_started", "timestamp": "10:00:00",
+                    "tag": "round_msg", "payload": {
+                        "state": {"board": [], "bench": []},
+                        "gold": 10 + player_id,
+                    },
+                })
+                (root / f"player_{player_id + 1}_log.tft").write_text(
+                    f"player {player_id + 1}", encoding="utf-8"
+                )
+            store.append_player_events(events)
+            store.close()
+            # A malformed legacy sidecar must not be opened by the SQLite coverage path.
+            (root / "composition_diagnostics.jsonl").write_text("{not-json", encoding="utf-8")
+
+            audit_result = build_sqlite_session_coverage_audit(
+                root, player_log_paths=sorted(root.glob("player_*_log.tft"))
+            )
+            markdown = format_sqlite_session_coverage_markdown(audit_result)
+
+            self.assertTrue(audit_result["complete"])
+            self.assertEqual(audit_result["summary"]["expected_player_count"], 8)
+            self.assertEqual(audit_result["summary"]["sqlite_player_count"], 8)
+            self.assertEqual(audit_result["tables"]["player_events"]["record_count"], 8)
+            self.assertIn("$.payload.gold", audit_result["tables"]["player_events"]["fields"])
+            self.assertIn("Cobertura por jogador", markdown)
+            self.assertIn("Jogadores esperados: 8", markdown)
+            self.assertNotIn("composition_diagnostics.jsonl", markdown)
