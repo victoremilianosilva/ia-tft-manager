@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 import os
 import hashlib
 import uuid
@@ -906,6 +907,32 @@ class ViewerSession:
         # Acknowledge native records only after every valid record and any
         # serialization errors have been durably committed to SQLite.
         clear_records()
+
+    def read_player_log_entries(self, player_id: int, *, limit: int = 250) -> list[dict]:
+        """Read the latest structured timeline entries from SQLite, with legacy fallback."""
+        if self._sqlite_store is not None:
+            return self._sqlite_store.read_player_events(player_id, limit=limit)
+        if self._session_dir is None:
+            return []
+        database = self._session_dir / "viewer_session.sqlite3"
+        if database.is_file():
+            try:
+                entries = ViewerSQLiteStore.read_player_events_from_path(
+                    database, self.match_id, player_id, limit=limit
+                )
+                if entries:
+                    return entries
+            except (OSError, sqlite3.Error, ValueError, TypeError):
+                pass
+        # Read-only compatibility for historical sessions created before SQLite.
+        legacy = self._session_dir / f"player_{player_id + 1}_log.json"
+        if legacy.is_file():
+            try:
+                document = read_partitioned_json_document(legacy)
+                return list(document.get("entries", []))[-max(1, int(limit)):]
+            except (OSError, ValueError, TypeError):
+                pass
+        return []
 
     def _snapshot_for_event(self):
         # Native public/audit snapshots may contain NumPy arrays. Keep the
