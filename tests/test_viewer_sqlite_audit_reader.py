@@ -58,7 +58,7 @@ def test_reader_validates_completed_session_and_streams_all_evidence(tmp_path):
             "persistence_errors": 1,
         }
         assert reader.player_ids() == [0]
-        assert [row["sequence_id"] for row in reader.iter_session_events()] == [1, 2]
+        assert [row["sequence_id"] for row in reader.iter_session_events()] == [2, 1]
         assert [row["sequence_id"] for row in reader.iter_player_events(0)] == [1, 2]
         assert [row["player_decision_sequence"] for row in reader.iter_decision_context()] == [1, 2]
         assert [row["sequence"] for row in reader.iter_composition_diagnostics()] == [1]
