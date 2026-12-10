@@ -31,9 +31,9 @@ struct CompositionDiagnosticSnapshot {
     std::uint64_t composition_version{0};
     bool stale{false};
     std::string stale_reason;
+    nlohmann::json payload;
     std::string availability_status{"available"};
     std::string availability_reason;
-    nlohmann::json payload;
 
     nlohmann::json to_json() const {
         return {
@@ -196,10 +196,10 @@ public:
             };
         } else p["published_transition"] = nullptr;
 
-        p["unit_priority_status"] = !active ? "not_evaluated" :
-            (priorities.stale ? "stale" : "available");
-        p["unit_priority_status_reason"] = !active ? "no_active_composition" :
-            (priorities.stale ? priorities.stale_reason : "");
+        p["unit_priority_status"] = priorities.stale ? "stale" :
+            (!active ? "not_evaluated" : "available");
+        p["unit_priority_status_reason"] = priorities.stale ? priorities.stale_reason :
+            (!active ? "no_active_composition" : "");
         p["unit_priority_evidence_consumption"] = {
             {"consumed", priorities.evidence_consumed},
             {"rejected", priorities.evidence_rejected}
