@@ -8,6 +8,13 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from typing import Any, Iterable
 
+from semantic_observation import (
+    SEMANTIC_DOMAIN_FEATURES,
+    SEMANTIC_NUMERIC_DIM,
+    SEMANTIC_STATE_CONTRACT_ID,
+    SEMANTIC_STATE_CONTRACT_VERSION,
+)
+
 try:
     from viewer.partitioned_artifacts import connect_temporary_sqlite
 except ImportError:
@@ -16,7 +23,7 @@ import json
 import sqlite3
 from datetime import datetime
 
-TRACE_SCHEMA_VERSION = 2
+TRACE_SCHEMA_VERSION = 3
 EVIDENCE_DOMAINS = (
     "economy_and_progression",
     "board_bench_shop_and_unit_identity",
@@ -105,6 +112,101 @@ def _present(value: Any) -> bool:
     if isinstance(value, (dict, list, tuple, str)):
         return bool(value)
     return True
+
+
+NATIVE_EVIDENCE_FIELDS = {
+    "economy_and_progression": (
+        "economy", "gold", "level", "xp", "win_streak", "loss_streak",
+        "gold_before_interest", "interest_if_resolved_now", "hp", "damage_taken",
+    ),
+    "board_bench_shop_and_unit_identity": (
+        "board", "bench", "shop", "board_move_age", "shop_offer_revisions",
+    ),
+    "items_inventory_and_target_fit": (
+        "items", "item_components", "item_inventory", "equipped_items",
+        "item_component_catalog", "item_catalog_sha256", "pending_anvil_sequence",
+        "pending_anvil_kind", "pending_anvil_options",
+    ),
+    "active_composition_and_core_units": (
+        "composition", "active_composition",
+        "strategic_state.active_composition_valid",
+        "strategic_state.active_composition_id",
+        "strategic_state.active_unit_ids",
+        "strategic_state.active_core_unit_ids",
+    ),
+    "strategic_direction_and_pivot_references": (
+        "strategic_state.direction_valid",
+        "strategic_state.direction_identity",
+        "strategic_state.direction_reference_unit_ids",
+        "strategic_state.pivot_candidate_valid",
+        "strategic_state.pivot_candidate_identity",
+        "strategic_state.pivot_reference_unit_ids",
+        "strategic_state.pivot_target_composition_identity",
+    ),
+    "unit_priorities_and_opportunity_costs": (
+        "unit_priorities", "opportunity_cost", "priority",
+        "strategic_state.planner_outputs_valid",
+        "strategic_state.unit_priorities",
+        "strategic_state.opportunity_cost_available",
+        "strategic_state.opportunity_costs",
+    ),
+    "lineup_selection_entry_exit_and_deferred_units": (
+        "lineup", "planned_units",
+        "strategic_state.lineup_selected_unit_ids",
+        "strategic_state.lineup_entry_unit_ids",
+        "strategic_state.lineup_exit_unit_ids",
+        "strategic_state.lineup_deferred_unit_ids",
+    ),
+    "board_quality_and_positioning_evidence": (
+        "board_quality", "positioning", "board_score",
+        "board_quality_score", "board_positional_score", "board_structural_score",
+        "board_exposed_carries", "board_frontline_count",
+        "board_isolated_frontline_count", "board_important_bench_units_unplayed",
+        "board_frontline_lane_count", "board_exposed_main_carries",
+        "board_fragile_frontline_count", "board_missing_frontline_count",
+        "board_missing_backline_count", "board_active_trait_count",
+        "board_strategic_fit_score", "board_unit_quality_score",
+        "board_trait_coherence_score",
+    ),
+}
+
+
+def _has_path(value: Any, path: str) -> bool:
+    current = value
+    for part in path.split("."):
+        if not isinstance(current, dict) or part not in current:
+            return False
+        current = current[part]
+    return True
+
+
+def _semantic_numeric_row(semantic: Any) -> list:
+    if not isinstance(semantic, dict):
+        return []
+    numeric = semantic.get("numeric")
+    if not isinstance(numeric, (list, tuple)):
+        return []
+    if len(numeric) == 1 and isinstance(numeric[0], (list, tuple)):
+        numeric = numeric[0]
+    if not all(
+        isinstance(value, (int, float)) and not isinstance(value, bool)
+        for value in numeric
+    ):
+        return []
+    return list(numeric)
+
+
+def _composition_availability(record: dict) -> str:
+    status = str(record.get("availability_status") or "").strip().lower()
+    reason = str(record.get("availability_reason") or record.get("stale_reason") or "").strip().casefold()
+    legacy_no_active = reason in {
+        "no active composition", "no_active_composition", "waiting for active composition"
+    }
+    if status in {"available", "stale", "not_evaluated"}:
+        return status
+    if record.get("stale") is True and legacy_no_active:
+        return "not_evaluated"
+    return "stale" if record.get("stale") is True else "available"
 
 
 def _source_ref(artifact: str, record: dict, identity: tuple | None) -> dict:
@@ -196,11 +298,13 @@ def build_end_to_end_decision_trace(
         sequence = snapshot.get("sequence")
         correlation = snapshot.get("correlation") if isinstance(snapshot.get("correlation"), dict) else {}
         engine_match = snapshot.get("engine_match_id", correlation.get("engine_match_id"))
-        composition_id = snapshot.get("composition_id")
+        composition_id = str(snapshot.get("composition_id") or "")
         composition_version = snapshot.get("composition_version")
+        if composition_version is None:
+            composition_version = 0
         if pid is None or rnd is None or not isinstance(sequence, int) or engine_match is None:
             continue
-        key = (str(engine_match), pid, rnd, sequence, composition_id, composition_version)
+        key = (str(engine_match), pid, rnd, sequence, composition_id, int(composition_version))
         db.execute("INSERT INTO compositions(k,payload) VALUES (?,?)", (
             encode(key), json.dumps(snapshot, ensure_ascii=False, default=str)
         ))
@@ -343,52 +447,103 @@ def build_end_to_end_decision_trace(
         policy_input = context_payload.get("policy_input") or {}
         semantic = policy_input.get("semantic_state") or {}
         native_state = context_payload.get("native_player_state") or {}
+        if not isinstance(semantic, dict):
+            semantic = {}
+        semantic_row = _semantic_numeric_row(semantic)
+        semantic_contract_id = (
+            context_payload.get("policy_semantic_contract_id")
+            or semantic.get("contract_id")
+        )
+        semantic_contract_version = context_payload.get("policy_semantic_contract_version")
+        semantic_numeric_dim = context_payload.get("policy_semantic_numeric_dim")
+        semantic_input_valid = (
+            semantic_contract_id == SEMANTIC_STATE_CONTRACT_ID
+            and semantic_contract_version == SEMANTIC_STATE_CONTRACT_VERSION
+            and semantic_numeric_dim == SEMANTIC_NUMERIC_DIM
+            and len(semantic_row) == SEMANTIC_NUMERIC_DIM
+        )
+        semantic_input = {
+            "valid": semantic_input_valid,
+            "contract_id": semantic_contract_id,
+            "contract_version": semantic_contract_version,
+            "numeric_dim_declared": semantic_numeric_dim,
+            "numeric_dim_observed": len(semantic_row),
+            "contract_hash": semantic.get("contract_hash"),
+        }
         domains = {}
         for domain in EVIDENCE_DOMAINS:
-            # Native policy state is the authoritative payload. Domain-specific
-            # field paths are retained as evidence; unknown schemas stay unknown.
-            aliases = {
-                "economy_and_progression": ("economy", "gold", "level", "xp", "interest"),
-                "board_bench_shop_and_unit_identity": ("board", "bench", "shop", "champion_ids", "identities"),
-                "items_inventory_and_target_fit": ("items", "item_inventory", "item_ids"),
-                "active_composition_and_core_units": ("composition", "active_composition", "core_units"),
-                "strategic_direction_and_pivot_references": ("strategic_state", "direction", "pivot"),
-                "unit_priorities_and_opportunity_costs": ("unit_priorities", "opportunity_cost", "priority"),
-                "lineup_selection_entry_exit_and_deferred_units": ("lineup", "planned_units", "deferred_units"),
-                "board_quality_and_positioning_evidence": ("board_quality", "positioning", "board_score"),
-            }[domain]
-            found_fields = [
-                field for field in aliases
-                if field in native_state and _present(native_state.get(field))
+            native_fields = [
+                field for field in NATIVE_EVIDENCE_FIELDS[domain]
+                if _has_path(native_state, field)
             ]
-            if not found_fields and isinstance(semantic, dict):
-                found_fields = [field for field in aliases if field in semantic and _present(semantic.get(field))]
+            semantic_features = list(SEMANTIC_DOMAIN_FEATURES.get(domain, ()))
+            semantic_encoded = semantic_input_valid and bool(semantic_features)
+            if native_fields and semantic_encoded:
+                status = "present"
+            elif native_fields:
+                status = "native_only"
+            elif semantic_encoded:
+                status = "semantic_only"
+            else:
+                status = "not_observable" if delivery == "delivered" else "delivery_unavailable"
             domains[domain] = {
-                "status": "present" if found_fields else ("not_observable" if delivery == "delivered" else "delivery_unavailable"),
-                "fields": found_fields,
+                "status": status,
+                "fields": native_fields,
+                "native_fields": native_fields,
+                "semantic_features": semantic_features,
+                "semantic_encoded": semantic_encoded,
             }
 
-        engine_match = identity[4] if valid_identity else action_event.get("engine_match_id")
-        engine_sequence = identity[5] if valid_identity else action_event.get("decision_sequence")
-        composition_id = action_event.get("composition_id")
-        composition_version = action_event.get("composition_version")
+        shadow_context = context_payload.get("shadow_evaluator_at_decision")
+        diagnostic_identity = (
+            shadow_context.get("diagnostic_identity")
+            if isinstance(shadow_context, dict) else None
+        )
+        if not isinstance(diagnostic_identity, dict):
+            diagnostic_identity = source.get("diagnostic_identity")
+        if not isinstance(diagnostic_identity, dict):
+            diagnostic_identity = {}
+        engine_match = diagnostic_identity.get("engine_match_id")
+        if engine_match is None:
+            engine_match = identity[4] if valid_identity else action_event.get("engine_match_id")
+        composition_sequence = diagnostic_identity.get("global_sequence")
+        composition_player = diagnostic_identity.get("player_id", key[1] if key else None)
+        composition_round = diagnostic_identity.get("round", key[2] if key else None)
+        composition_id = diagnostic_identity.get("composition_id")
+        if composition_id is None:
+            composition_id = action_event.get("composition_id")
+        composition_version = diagnostic_identity.get("composition_version")
+        if composition_version is None:
+            composition_version = action_event.get("composition_version")
         composition_matches = []
         composition_status = "identity_unavailable"
-        if key and engine_match is not None and isinstance(engine_sequence, int):
+        if (
+            key and engine_match is not None
+            and type(composition_sequence) is int
+            and type(composition_player) is int
+            and type(composition_round) is int
+        ):
             comp_key = (
-                str(engine_match), key[1], key[2], engine_sequence,
-                composition_id, composition_version,
+                str(engine_match), composition_player, composition_round,
+                composition_sequence, str(composition_id or ""),
+                int(composition_version or 0),
             )
             composition_matches = [
                 json.loads(row[0]) for row in db.execute(
                     "SELECT payload FROM compositions WHERE k=?", (encode(comp_key),)
                 )
             ]
-            composition_status = (
-                "ambiguous" if len(composition_matches) > 1
-                else "unmatched" if not composition_matches
-                else "stale" if composition_matches[0].get("stale") is True
-                else "out_of_window" if (
+            if len(composition_matches) > 1:
+                composition_status = "ambiguous"
+            elif not composition_matches:
+                composition_status = "unmatched"
+            else:
+                availability = _composition_availability(composition_matches[0])
+                if availability == "not_evaluated":
+                    composition_status = "not_evaluated"
+                elif availability == "stale":
+                    composition_status = "stale"
+                elif (
                     _timestamp_ms(context_payload.get("timestamp")) is not None
                     and _timestamp_ms(
                         composition_matches[0].get("timestamp_unix_ms")
@@ -401,9 +556,10 @@ def build_end_to_end_decision_trace(
                             or composition_matches[0].get("timestamp")
                         )
                     ) > 30_000
-                )
-                else "matched"
-            )
+                ):
+                    composition_status = "out_of_window"
+                else:
+                    composition_status = "matched"
 
         outcome_matches = []
         outcome_status = "identity_unavailable"
@@ -548,6 +704,7 @@ def build_end_to_end_decision_trace(
             "evaluator_evidence_delivery": {
                 "status": delivery,
                 "domains": domains,
+                "semantic_input": semantic_input,
                 "native_provenance": context_payload.get("native_provenance"),
                 "semantic_state_hashes": semantic.get("hashes"),
                 "context_record_status": (
