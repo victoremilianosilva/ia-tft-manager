@@ -1,0 +1,2166 @@
+==========================================================
+TFT AI LOG · PLAYER 1
+Partida: 87b16925-fb40-4c35-8eb3-8004271b8e79
+Seed: 20261016 | Política: determinística
+Checkpoint SHA-256: e19bfd97ae201bfde95281a30bfe18fc5fd9d4a201dfea94a364984c2de8fc2e
+Impacto (i): custo × estrelas × 2 (contribuição nativa da engine)
+==========================================================
+--- INÍCIO DA PARTIDA · JOGADOR 1 ---
+[15:06:21] MOVE Bench -> Board: Ornn (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 0 | renda base +0 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+
+[15:06:24] --- FIM DO ROUND 1-1 | GOLD: 2 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +2 base, +0 juros, +0 sequência, +0 vitória (total: +2)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Orn|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[15:06:24] 🛒 LOJA: Rubrivirim(i:2.0), Akali(i:2.0), Camille(i:2.0), Rakan(i:2.0), Cascalho(i:2.0)
+[15:06:26] MOVE Board -> Board: Ornn (i:2.0) <-> Vazio | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 2 | renda base +2 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+[15:06:29] MOVE Board -> Board: Ornn (i:2.0) <-> Vazio | Rew: +0.02
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 2 | renda base +2 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+[15:06:31] MOVE Board -> Board: Ornn (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 2 | renda base +2 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+
+[15:06:33] --- FIM DO ROUND 1-2 | GOLD: 4 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +2 base, +0 juros, +0 sequência, +0 vitória (total: +2)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Orn|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[15:06:33] 🛒 LOJA: Xayah(i:2.0), Grompe(i:4.0), Karma(i:2.0), Leona(i:2.0), Leona(i:2.0)
+[15:06:35] MOVE Board -> Board: Ornn (i:2.0) <-> Vazio | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 4 | renda base +2 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+[15:06:38] MOVE Board -> Board: Ornn (i:2.0) <-> Vazio | Rew: -0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 4 | renda base +2 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+[15:06:40] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 4 | renda base +2 | juros +0 | sequência +0 | vitória +0
+
+[15:06:42] --- FIM DO ROUND 1-3 | GOLD: 7 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +3 base, +0 juros, +0 sequência, +0 vitória (total: +3)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Orn|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[15:06:42] 🛒 LOJA: Ornn(i:2.0), Karma(i:2.0), Kobuko(i:2.0), Akali(i:2.0), Veigar(i:2.0)
+[15:06:45] MOVE Board -> Board: Ornn (i:2.0) <-> Vazio | Rew: +0.02
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 7 | renda base +3 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+[15:06:47] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 3 | renda base +3 | juros +0 | sequência +0 | vitória +0
+[15:06:50] COMPROU: Karma (Custo 1 | i:2.0) | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 2 | renda base +3 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+
+[15:06:51] --- FIM DO ROUND 1-4 | GOLD: 6 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +4 base, +0 juros, +0 sequência, +0 vitória (total: +4)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Orn|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+[Kar|1*|i:2.0]   [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_TearOfTheGoddess, TFT_Item_NegatronCloak, TFT_Item_NeedlesslyLargeRod, TFT_Item_GiantsBelt
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[15:06:51] 🛒 LOJA: Varus(i:2.0), Kobuko(i:2.0), Sejuani(i:4.0), Rakan(i:2.0), Cascalho(i:2.0)
+[15:06:54] MOVE Bench -> Board: Karma (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 6 | renda base +4 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+[15:06:56] MOVE Board -> Board: Karma (i:2.0) <-> Vazio | Rew: -0.02
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 6 | renda base +4 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+[15:06:59] MOVE Board -> Board: Karma (i:2.0) <-> Vazio | Rew: +0.02
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 6 | renda base +4 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+
+[15:07:01] --- FIM DO ROUND 2-1 | GOLD: 12 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +0 juros, +0 sequência, +1 vitória (total: +6)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Orn|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Kar|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+✅ posicionamento parece consistente
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_TearOfTheGoddess, TFT_Item_NegatronCloak, TFT_Item_NeedlesslyLargeRod, TFT_Item_GiantsBelt
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[15:07:01] 🛒 LOJA: Diana(i:6.0), Warwick(i:4.0), Sejuani(i:4.0), Elise(i:4.0), Alistar(i:4.0)
+[15:07:04] CRAFT_AND_EQUIP: TFT_Item_TearOfTheGoddess + TFT_Item_NegatronCloak -> Karma (i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 12 | renda base +5 | juros +0 | sequência +0 | vitória +1
+    ITEM AUDIT: op=craft_and_equip | selecionado=TFT_Item_AdaptiveHelm | receita=TFT_Item_TearOfTheGoddess + TFT_Item_NegatronCloak | alvo={'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'champion_id': 'DA_Karma18', 'name': 'Karma', 'star': 1, 'location': 'board', 'slot': 23, 'items_after': ['TFT_Item_AdaptiveHelm']} | fit=12.480 | força_estimada=0.623 | reward_atribuição=0.001
+    COMPONENTES ['TFT_Item_TearOfTheGoddess', 'TFT_Item_NegatronCloak', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_GiantsBelt'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_GiantsBelt'] | BAG [] -> [] | EQUIPADOS [] -> [{'location': 'board', 'slot': 23, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm']}]
+[15:07:06] CRAFT_AND_EQUIP: TFT_Item_GiantsBelt + TFT_Item_NeedlesslyLargeRod -> Karma (i:2.0) | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 12 | renda base +5 | juros +0 | sequência +0 | vitória +1
+    ITEM AUDIT: op=craft_and_equip | selecionado=TFT_Item_Morellonomicon | receita=TFT_Item_GiantsBelt + TFT_Item_NeedlesslyLargeRod | alvo={'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'champion_id': 'DA_Karma18', 'name': 'Karma', 'star': 1, 'location': 'board', 'slot': 23, 'items_after': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']} | fit=11.160 | força_estimada=0.422 | reward_atribuição=-0.001
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_GiantsBelt'] -> [] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 23, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm']}] -> [{'location': 'board', 'slot': 23, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+[15:07:08] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 8 | renda base +5 | juros +0 | sequência +0 | vitória +1
+
+[15:07:11] --- FIM DO ROUND 2-2 | GOLD: 15 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +0 juros, +1 sequência, +1 vitória (total: +7)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Orn|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Kar|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+✅ posicionamento parece consistente
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  BOARD slot 23 · Karma: TFT_Item_AdaptiveHelm, TFT_Item_Morellonomicon
+[15:07:11] 🛒 LOJA: Varus(i:2.0), Master Yi(i:6.0), Grompe(i:4.0), Shen(i:4.0), Yunara(i:4.0)
+[15:07:13] MOVE Board -> Board: Ornn (i:2.0) <-> Vazio | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 15 | renda base +5 | juros +0 | sequência +1 | vitória +1
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+[15:07:16] MOVE Board -> Board: Ornn (i:2.0) <-> Karma (i:2.0) | Rew: -0.03
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 15 | renda base +5 | juros +0 | sequência +1 | vitória +1
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES [] -> [] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 23, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 0, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+[15:07:19] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 15 | renda base +5 | juros +0 | sequência +1 | vitória +1
+
+[15:07:21] --- FIM DO ROUND 2-3 | GOLD: 23 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +1 juros, +1 sequência, +1 vitória (total: +8)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+ [Kar|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Orn|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  BOARD slot 0 · Karma: TFT_Item_AdaptiveHelm, TFT_Item_Morellonomicon
+[15:07:21] 🛒 LOJA: Aronguejo(i:4.0), Kayle(i:4.0), Teemo(i:4.0), Kog'Maw(i:6.0), Ornn(i:2.0)
+[15:07:23] MOVE Board -> Board: Karma (i:2.0) <-> Vazio | Rew: +0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 23 | renda base +5 | juros +1 | sequência +1 | vitória +1
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES [] -> [] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 0, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 11, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+[15:07:26] MOVE Board -> Board: Karma (i:2.0) <-> Ornn (i:2.0) | Rew: +0.02
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 23 | renda base +5 | juros +1 | sequência +1 | vitória +1
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES [] -> [] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 11, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 23, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+
+[15:07:29] --- FIM DO ROUND 2-4 | GOLD: 31 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +2 juros, +1 sequência, +0 vitória (total: +8)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]        [Orn|F|1*|i:2.0]       [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Kar|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+✅ posicionamento parece consistente
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  BOARD slot 23 · Karma: TFT_Item_AdaptiveHelm, TFT_Item_Morellonomicon
+[15:07:29] 🛒 LOJA: Shen(i:4.0), Grompe(i:4.0), Alistar(i:4.0), Elise(i:4.0), Vi(i:6.0)
+[15:07:32] MOVE Board -> Board: Ornn (i:2.0) <-> Vazio | Rew: -0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 31 | renda base +5 | juros +2 | sequência +1 | vitória +0
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+[15:07:34] MOVE Board -> Board: Ornn (i:2.0) <-> Karma (i:2.0) | Rew: -0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 31 | renda base +5 | juros +2 | sequência +1 | vitória +0
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES [] -> [] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 23, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 15, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+[15:07:36] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 31 | renda base +5 | juros +2 | sequência +1 | vitória +0
+
+[15:07:39] --- FIM DO ROUND 2-5 | GOLD: 41 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +3 juros, +1 sequência, +1 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Kar|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Orn|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  BOARD slot 15 · Karma: TFT_Item_AdaptiveHelm, TFT_Item_Morellonomicon
+[15:07:39] 🛒 LOJA: Kog'Maw(i:6.0), Yunara(i:4.0), Akali(i:2.0), Cassiopeia(i:6.0), Elise(i:4.0)
+[15:07:41] MOVE Board -> Board: Karma (i:2.0) <-> Vazio | Rew: -0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 41 | renda base +5 | juros +3 | sequência +1 | vitória +1
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES [] -> [] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 15, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 12, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+[15:07:44] MOVE Board -> Board: Karma (i:2.0) <-> Ornn (i:2.0) | Rew: +0.02
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 41 | renda base +5 | juros +3 | sequência +1 | vitória +1
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES [] -> [] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 12, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 23, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+
+[15:07:47] --- FIM DO ROUND 2-6 | GOLD: 50 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +4 juros, +0 sequência, +0 vitória (total: +9)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]        [Orn|F|1*|i:2.0]       [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Kar|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+✅ posicionamento parece consistente
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  BOARD slot 23 · Karma: TFT_Item_AdaptiveHelm, TFT_Item_Morellonomicon
+[15:07:47] 🛒 LOJA: Rek'Sai(i:2.0), Cascalho(i:2.0), Caitlyn(i:4.0), Kayle(i:4.0), Lobo Trevoguari(i:4.0)
+[15:07:49] MOVE Board -> Board: Ornn (i:2.0) <-> Vazio | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 50 | renda base +5 | juros +4 | sequência +0 | vitória +0
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+[15:07:51] MOVE Board -> Board: Ornn (i:2.0) <-> Karma (i:2.0) | Rew: -0.03
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 50 | renda base +5 | juros +4 | sequência +0 | vitória +0
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES [] -> [] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 23, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 1, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+
+[15:07:54] --- FIM DO ROUND 2-7 | GOLD: 60 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Kar|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Orn|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_BFSword, TFT_Item_SparringGloves
+  Itens na bag: nenhum
+  BOARD slot 1 · Karma: TFT_Item_AdaptiveHelm, TFT_Item_Morellonomicon
+[15:07:54] 🛒 LOJA: Ornn(i:2.0), Kobuko(i:2.0), Aronguejo(i:4.0), Master Yi(i:6.0), Alistar(i:4.0)
+[15:07:57] MOVE Board -> Board: Karma (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 60 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_BFSword', 'TFT_Item_SparringGloves'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_BFSword', 'TFT_Item_SparringGloves'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 1, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+[15:07:59] MOVE Board -> Board: Ornn (i:2.0) <-> Vazio | Rew: +0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 60 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+
+[15:08:02] --- FIM DO ROUND 3-1 | GOLD: 71 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +1 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+ [Orn|F|1*|i:2.0]       [ . ]        [Kar|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_BFSword, TFT_Item_SparringGloves
+  Itens na bag: nenhum
+  BOARD slot 2 · Karma: TFT_Item_AdaptiveHelm, TFT_Item_Morellonomicon
+[15:08:02] 🛒 LOJA: Ezreal(i:8.0), Mamãe Bicuda(i:6.0), Elise(i:4.0), Kayle(i:4.0), Cascalho(i:2.0)
+[15:08:05] MOVE Board -> Board: Karma (i:2.0) <-> Vazio | Rew: +0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 71 | renda base +5 | juros +5 | sequência +0 | vitória +1
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_BFSword', 'TFT_Item_SparringGloves'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_BFSword', 'TFT_Item_SparringGloves'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 11, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+[15:08:07] CRAFT_AND_EQUIP: TFT_Item_SparringGloves + TFT_Item_BFSword -> Ornn (i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 71 | renda base +5 | juros +5 | sequência +0 | vitória +1
+    ITEM AUDIT: op=craft_and_equip | selecionado=TFT_Item_InfinityEdge | receita=TFT_Item_SparringGloves + TFT_Item_BFSword | alvo={'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'champion_id': 'DA_18_Ornn', 'name': 'Ornn', 'star': 1, 'location': 'board', 'slot': 0, 'items_after': ['TFT_Item_InfinityEdge']} | fit=9.795 | força_estimada=0.598 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_BFSword', 'TFT_Item_SparringGloves'] -> ['TFT_Item_NeedlesslyLargeRod'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 11, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 0, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 11, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+[15:08:10] BUY XP                       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 67 | renda base +5 | juros +5 | sequência +0 | vitória +1
+
+[15:08:13] --- FIM DO ROUND 3-2 | GOLD: 77 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+ [Orn|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]        [Kar|C|1*|i:2.0]       [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod
+  Itens na bag: nenhum
+  BOARD slot 0 · Ornn: TFT_Item_InfinityEdge
+  BOARD slot 11 · Karma: TFT_Item_AdaptiveHelm, TFT_Item_Morellonomicon
+[15:08:13] 🛒 LOJA: Rengar(i:6.0), Hecarim(i:6.0), Vi(i:6.0), Azir(i:6.0), Alistar(i:4.0)
+[15:08:15] MOVE Board -> Board: Karma (i:2.0) <-> Ornn (i:2.0) | Rew: -0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 77 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod'] -> ['TFT_Item_NeedlesslyLargeRod'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 0, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 11, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 0, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 11, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}]
+[15:08:18] MOVE Board -> Board: Ornn (i:2.0) <-> Vazio | Rew: -0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 77 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod'] -> ['TFT_Item_NeedlesslyLargeRod'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 0, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 11, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}] -> [{'location': 'board', 'slot': 0, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 15, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}]
+[15:08:19] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 77 | renda base +5 | juros +5 | sequência +0 | vitória +0
+
+[15:08:23] --- FIM DO ROUND 3-3 | GOLD: 88 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +1 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+ [Kar|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Orn|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod
+  Itens na bag: nenhum
+  BOARD slot 0 · Karma: TFT_Item_AdaptiveHelm, TFT_Item_Morellonomicon
+  BOARD slot 15 · Ornn: TFT_Item_InfinityEdge
+[15:08:23] 🛒 LOJA: Aronguejo(i:4.0), Camille(i:2.0), Warwick(i:4.0), Varus(i:2.0), Karma(i:2.0)
+[15:08:25] MOVE Board -> Board: Ornn (i:2.0) <-> Karma (i:2.0) | Rew: +0.02
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 88 | renda base +5 | juros +5 | sequência +0 | vitória +1
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod'] -> ['TFT_Item_NeedlesslyLargeRod'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 0, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 15, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}] -> [{'location': 'board', 'slot': 0, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 15, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+[15:08:28] MOVE Board -> Board: Karma (i:2.0) <-> Vazio | Rew: -0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 88 | renda base +5 | juros +5 | sequência +0 | vitória +1
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod'] -> ['TFT_Item_NeedlesslyLargeRod'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 0, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 15, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 0, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 1, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+[15:08:30] MOVE Board -> Board: Karma (i:2.0) <-> Ornn (i:2.0) | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 88 | renda base +5 | juros +5 | sequência +0 | vitória +1
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod'] -> ['TFT_Item_NeedlesslyLargeRod'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 0, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 1, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 0, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 1, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}]
+
+[15:08:33] --- FIM DO ROUND 3-4 | GOLD: 98 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+ [Kar|C|1*|i:2.0]  [Orn|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod
+  Itens na bag: nenhum
+  BOARD slot 0 · Karma: TFT_Item_AdaptiveHelm, TFT_Item_Morellonomicon
+  BOARD slot 1 · Ornn: TFT_Item_InfinityEdge
+[15:08:33] 🛒 LOJA: Yunara(i:4.0), Shen(i:4.0), Yunara(i:4.0), Camille(i:2.0), Camille(i:2.0)
+[15:08:36] MOVE Board -> Board: Ornn (i:2.0) <-> Vazio | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 98 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod'] -> ['TFT_Item_NeedlesslyLargeRod'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 0, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 1, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}] -> [{'location': 'board', 'slot': 0, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}]
+[15:08:38] MOVE Board -> Board: Ornn (i:2.0) <-> Karma (i:2.0) | Rew: +0.02
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 98 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod'] -> ['TFT_Item_NeedlesslyLargeRod'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 0, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}] -> [{'location': 'board', 'slot': 0, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+[15:08:40] MOVE Board -> Board: Karma (i:2.0) <-> Vazio | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 98 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod'] -> ['TFT_Item_NeedlesslyLargeRod'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 0, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 0, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 23, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+
+[15:08:43] --- FIM DO ROUND 3-5 | GOLD: 108 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+ [Orn|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Kar|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+✅ posicionamento parece consistente
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod
+  Itens na bag: nenhum
+  BOARD slot 0 · Ornn: TFT_Item_InfinityEdge
+  BOARD slot 23 · Karma: TFT_Item_AdaptiveHelm, TFT_Item_Morellonomicon
+[15:08:43] 🛒 LOJA: Nidalee(i:8.0), Xayah(i:2.0), Shen(i:4.0), Sejuani(i:4.0), Shen(i:4.0)
+[15:08:46] MOVE Board -> Board: Karma (i:2.0) <-> Ornn (i:2.0) | Rew: -0.03
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 108 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod'] -> ['TFT_Item_NeedlesslyLargeRod'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 0, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 23, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 0, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 23, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}]
+[15:08:48] MOVE Board -> Board: Ornn (i:2.0) <-> Vazio | Rew: +0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 108 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod'] -> ['TFT_Item_NeedlesslyLargeRod'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 0, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 23, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}] -> [{'location': 'board', 'slot': 0, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}]
+
+[15:08:51] --- FIM DO ROUND 3-6 | GOLD: 119 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +1 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+ [Kar|C|1*|i:2.0]       [ . ]        [Orn|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod
+  Itens na bag: nenhum
+  BOARD slot 0 · Karma: TFT_Item_AdaptiveHelm, TFT_Item_Morellonomicon
+  BOARD slot 2 · Ornn: TFT_Item_InfinityEdge
+[15:08:51] 🛒 LOJA: LeBlanc(i:4.0), Teemo(i:4.0), Nidalee(i:8.0), Elise(i:4.0), Caitlyn(i:4.0)
+[15:08:53] MOVE Board -> Board: Karma (i:2.0) <-> Vazio | Rew: +0.02
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 119 | renda base +5 | juros +5 | sequência +0 | vitória +1
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod'] -> ['TFT_Item_NeedlesslyLargeRod'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 0, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 23, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+[15:08:56] MOVE Board -> Board: Karma (i:2.0) <-> Vazio | Rew: -0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 119 | renda base +5 | juros +5 | sequência +0 | vitória +1
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod'] -> ['TFT_Item_NeedlesslyLargeRod'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 23, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 11, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+
+[15:08:59] --- FIM DO ROUND 3-7 | GOLD: 129 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Orn|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]        [Kar|C|1*|i:2.0]       [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_RecurveBow, TFT_Item_BFSword
+  Itens na bag: nenhum
+  BOARD slot 2 · Ornn: TFT_Item_InfinityEdge
+  BOARD slot 11 · Karma: TFT_Item_AdaptiveHelm, TFT_Item_Morellonomicon
+[15:08:59] 🛒 LOJA: Warwick(i:4.0), Tristana(i:6.0), Tristana(i:6.0), Rammus(i:6.0), Azir(i:6.0)
+[15:09:01] MOVE Board -> Board: Karma (i:2.0) <-> Ornn (i:2.0) | Rew: -0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 129 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 11, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 11, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}]
+[15:09:04] MOVE Board -> Board: Ornn (i:2.0) <-> Vazio | Rew: -0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 129 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 11, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 15, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}]
+[15:09:06] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 129 | renda base +5 | juros +5 | sequência +0 | vitória +0
+
+[15:09:09] --- FIM DO ROUND 4-1 | GOLD: 141 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +1 vitória (total: +12)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Kar|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Orn|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_RecurveBow, TFT_Item_BFSword
+  Itens na bag: nenhum
+  BOARD slot 2 · Karma: TFT_Item_AdaptiveHelm, TFT_Item_Morellonomicon
+  BOARD slot 15 · Ornn: TFT_Item_InfinityEdge
+[15:09:09] 🛒 LOJA: Warwick(i:4.0), Sejuani(i:4.0), Master Yi(i:6.0), Akali(i:2.0), Kobuko(i:2.0)
+[15:09:12] MOVE Board -> Board: Ornn (i:2.0) <-> Karma (i:2.0) | Rew: +0.02
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 141 | renda base +5 | juros +5 | sequência +1 | vitória +1
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 15, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 15, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+[15:09:14] MOVE Board -> Board: Karma (i:2.0) <-> Vazio | Rew: +0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 141 | renda base +5 | juros +5 | sequência +1 | vitória +1
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 15, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+
+[15:09:17] --- FIM DO ROUND 4-2 | GOLD: 151 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Orn|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]        [Kar|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_RecurveBow, TFT_Item_BFSword
+  Itens na bag: nenhum
+  BOARD slot 2 · Ornn: TFT_Item_InfinityEdge
+  BOARD slot 8 · Karma: TFT_Item_AdaptiveHelm, TFT_Item_Morellonomicon
+[15:09:17] 🛒 LOJA: Shen(i:4.0), Karma(i:2.0), Rammus(i:6.0), Rakan(i:2.0), Cascalho(i:2.0)
+[15:09:20] MOVE Board -> Board: Karma (i:2.0) <-> Ornn (i:2.0) | Rew: -0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 151 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}]
+[15:09:22] MOVE Board -> Board: Ornn (i:2.0) <-> Vazio | Rew: -0.02
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 151 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 23, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}]
+
+[15:09:26] --- FIM DO ROUND 4-3 | GOLD: 162 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Kar|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Orn|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_RecurveBow, TFT_Item_BFSword
+  Itens na bag: nenhum
+  BOARD slot 2 · Karma: TFT_Item_AdaptiveHelm, TFT_Item_Morellonomicon
+  BOARD slot 23 · Ornn: TFT_Item_InfinityEdge
+[15:09:26] 🛒 LOJA: Warwick(i:4.0), Alistar(i:4.0), Elise(i:4.0), Leona(i:2.0), Warwick(i:4.0)
+[15:09:28] MOVE Board -> Board: Ornn (i:2.0) <-> Vazio | Rew: +0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 162 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 23, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}] -> [{'location': 'board', 'slot': 0, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 2, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+[15:09:31] MOVE Board -> Board: Ornn (i:2.0) <-> Vazio | Rew: +0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 162 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 0, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 2, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 1, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 2, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+
+[15:09:34] --- FIM DO ROUND 4-4 | GOLD: 173 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]        [Orn|F|1*|i:2.0]  [Kar|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_RecurveBow, TFT_Item_BFSword
+  Itens na bag: nenhum
+  BOARD slot 1 · Ornn: TFT_Item_InfinityEdge
+  BOARD slot 2 · Karma: TFT_Item_AdaptiveHelm, TFT_Item_Morellonomicon
+[15:09:34] 🛒 LOJA: Rengar(i:6.0), Malphite(i:8.0), Diana(i:6.0), Veigar(i:2.0), Tristana(i:6.0)
+[15:09:36] MOVE Board -> Board: Ornn (i:2.0) <-> Vazio | Rew: -0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 173 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 1, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 2, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 12, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}]
+[15:09:39] MOVE Board -> Board: Ornn (i:2.0) <-> Vazio | Rew: -0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 173 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 12, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 20, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}]
+
+[15:09:42] --- FIM DO ROUND 4-5 | GOLD: 184 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +1 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Kar|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]        [Orn|F|1*|i:2.0] 
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_RecurveBow, TFT_Item_BFSword
+  Itens na bag: nenhum
+  BOARD slot 2 · Karma: TFT_Item_AdaptiveHelm, TFT_Item_Morellonomicon
+  BOARD slot 20 · Ornn: TFT_Item_InfinityEdge
+[15:09:42] 🛒 LOJA: Kayle(i:4.0), Sejuani(i:4.0), Karma(i:2.0), Rubrivirim(i:2.0), Hecarim(i:6.0)
+[15:09:44] MOVE Board -> Board: Ornn (i:2.0) <-> Karma (i:2.0) | Rew: +0.02
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 184 | renda base +5 | juros +5 | sequência +0 | vitória +1
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 20, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 20, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+[15:09:46] MOVE Board -> Board: Karma (i:2.0) <-> Vazio | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 184 | renda base +5 | juros +5 | sequência +0 | vitória +1
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 20, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 12, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+[15:09:48] MOVE Board -> Board: Karma (i:2.0) <-> Vazio | Rew: +0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 184 | renda base +5 | juros +5 | sequência +0 | vitória +1
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 12, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+
+[15:09:51] --- FIM DO ROUND 4-6 | GOLD: 194 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Orn|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]        [Kar|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_RecurveBow, TFT_Item_BFSword
+  Itens na bag: nenhum
+  BOARD slot 2 · Ornn: TFT_Item_InfinityEdge
+  BOARD slot 9 · Karma: TFT_Item_AdaptiveHelm, TFT_Item_Morellonomicon
+[15:09:51] 🛒 LOJA: Cassiopeia(i:6.0), Rengar(i:6.0), Veigar(i:2.0), Leona(i:2.0), LeBlanc(i:4.0)
+[15:09:53] MOVE Board -> Board: Karma (i:2.0) <-> Ornn (i:2.0) | Rew: -0.02
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 194 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}]
+[15:09:56] MOVE Board -> Board: Ornn (i:2.0) <-> Vazio | Rew: -0.02
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 194 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 9, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}]
+
+[15:09:59] --- FIM DO ROUND 4-7 | GOLD: 204 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Kar|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Orn|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_RecurveBow, TFT_Item_BFSword, TFT_Item_ChainVest, TFT_Item_NeedlesslyLargeRod, TFT_Item_GiantsBelt
+  Itens na bag: nenhum
+  BOARD slot 2 · Karma: TFT_Item_AdaptiveHelm, TFT_Item_Morellonomicon
+  BOARD slot 21 · Ornn: TFT_Item_InfinityEdge
+[15:09:59] 🛒 LOJA: LeBlanc(i:4.0), Lobo Trevoguari(i:4.0), Sett(i:8.0), Kha'Zix(i:6.0), Lobo Trevoguari(i:4.0)
+[15:10:01] MOVE Board -> Board: Ornn (i:2.0) <-> Karma (i:2.0) | Rew: +0.03
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 204 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword', 'TFT_Item_ChainVest', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_GiantsBelt'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword', 'TFT_Item_ChainVest', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_GiantsBelt'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+[15:10:03] MOVE Board -> Board: Karma (i:2.0) <-> Vazio | Rew: -0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 204 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword', 'TFT_Item_ChainVest', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_GiantsBelt'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword', 'TFT_Item_ChainVest', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_GiantsBelt'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 1, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}]
+[15:10:06] MOVE Board -> Board: Karma (i:2.0) <-> Vazio | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 204 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword', 'TFT_Item_ChainVest', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_GiantsBelt'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword', 'TFT_Item_ChainVest', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_GiantsBelt'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 1, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 13, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+
+[15:10:08] --- FIM DO ROUND 5-1 | GOLD: 214 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Orn|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]        [Kar|C|1*|i:2.0] 
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_RecurveBow, TFT_Item_BFSword, TFT_Item_ChainVest, TFT_Item_NeedlesslyLargeRod, TFT_Item_GiantsBelt
+  Itens na bag: nenhum
+  BOARD slot 2 · Ornn: TFT_Item_InfinityEdge
+  BOARD slot 13 · Karma: TFT_Item_AdaptiveHelm, TFT_Item_Morellonomicon
+[15:10:08] 🛒 LOJA: Ahri(i:8.0), Xayah(i:2.0), Diana(i:6.0), Leona(i:2.0), Elise(i:4.0)
+[15:10:10] MOVE Board -> Board: Karma (i:2.0) <-> Vazio | Rew: +0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 214 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword', 'TFT_Item_ChainVest', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_GiantsBelt'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword', 'TFT_Item_ChainVest', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_GiantsBelt'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 13, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 23, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+[15:10:13] MOVE Board -> Board: Karma (i:2.0) <-> Vazio | Rew: -0.02
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 214 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword', 'TFT_Item_ChainVest', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_GiantsBelt'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword', 'TFT_Item_ChainVest', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_GiantsBelt'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 23, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 0, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}]
+[15:10:15] MOVE Board -> Board: Karma (i:2.0) <-> Vazio | Rew: +0.02
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 214 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword', 'TFT_Item_ChainVest', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_GiantsBelt'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword', 'TFT_Item_ChainVest', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_GiantsBelt'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 0, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 10, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+
+[15:10:17] --- FIM DO ROUND 5-2 | GOLD: 225 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Orn|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]        [Kar|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_RecurveBow, TFT_Item_BFSword, TFT_Item_ChainVest, TFT_Item_NeedlesslyLargeRod, TFT_Item_GiantsBelt
+  Itens na bag: nenhum
+  BOARD slot 2 · Ornn: TFT_Item_InfinityEdge
+  BOARD slot 10 · Karma: TFT_Item_AdaptiveHelm, TFT_Item_Morellonomicon
+[15:10:17] 🛒 LOJA: Krugue(i:6.0), Karma(i:2.0), Cassiopeia(i:6.0), Shen(i:4.0), Akali(i:2.0)
+[15:10:19] MOVE Board -> Board: Karma (i:2.0) <-> Vazio | Rew: -0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 225 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword', 'TFT_Item_ChainVest', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_GiantsBelt'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword', 'TFT_Item_ChainVest', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_GiantsBelt'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 10, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 11, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+[15:10:21] MOVE Board -> Board: Karma (i:2.0) <-> Ornn (i:2.0) | Rew: -0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 225 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword', 'TFT_Item_ChainVest', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_GiantsBelt'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword', 'TFT_Item_ChainVest', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_GiantsBelt'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 11, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 11, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}]
+[15:10:24] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 225 | renda base +5 | juros +5 | sequência +1 | vitória +0
+
+[15:10:26] --- FIM DO ROUND 5-3 | GOLD: 236 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Kar|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]        [Orn|F|1*|i:2.0]       [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_RecurveBow, TFT_Item_BFSword, TFT_Item_ChainVest, TFT_Item_NeedlesslyLargeRod, TFT_Item_GiantsBelt
+  Itens na bag: nenhum
+  BOARD slot 2 · Karma: TFT_Item_AdaptiveHelm, TFT_Item_Morellonomicon
+  BOARD slot 11 · Ornn: TFT_Item_InfinityEdge
+[15:10:26] 🛒 LOJA: Cascalho(i:2.0), Shen(i:4.0), Cascalho(i:2.0), Xayah(i:2.0), Lobo Trevoguari(i:4.0)
+[15:10:28] MOVE Board -> Board: Ornn (i:2.0) <-> Vazio | Rew: -0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 236 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword', 'TFT_Item_ChainVest', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_GiantsBelt'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword', 'TFT_Item_ChainVest', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_GiantsBelt'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 11, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 15, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}]
+[15:10:31] MOVE Board -> Board: Ornn (i:2.0) <-> Karma (i:2.0) | Rew: +0.02
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 236 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword', 'TFT_Item_ChainVest', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_GiantsBelt'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword', 'TFT_Item_ChainVest', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_GiantsBelt'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 15, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 15, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+[15:10:33] MOVE Board -> Board: Karma (i:2.0) <-> Vazio | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 236 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword', 'TFT_Item_ChainVest', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_GiantsBelt'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword', 'TFT_Item_ChainVest', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_GiantsBelt'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 15, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 14, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}]
+
+[15:10:35] --- FIM DO ROUND 5-4 | GOLD: 247 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]        [Orn|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Kar|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+✅ posicionamento parece consistente
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_NeedlesslyLargeRod, TFT_Item_RecurveBow, TFT_Item_NegatronCloak, TFT_Item_RecurveBow, TFT_Item_BFSword, TFT_Item_ChainVest, TFT_Item_NeedlesslyLargeRod, TFT_Item_GiantsBelt
+  Itens na bag: nenhum
+  BOARD slot 2 · Ornn: TFT_Item_InfinityEdge
+  BOARD slot 14 · Karma: TFT_Item_AdaptiveHelm, TFT_Item_Morellonomicon
+[15:10:35] 🛒 LOJA: Leona(i:2.0), Lillia(i:8.0), Yunara(i:4.0), Ornn(i:2.0), Warwick(i:4.0)
+[15:10:38] MOVE Board -> Board: Karma (i:2.0) <-> Ornn (i:2.0) | Rew: -0.02
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 247 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    FIT UNIDADE: Karma | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword', 'TFT_Item_ChainVest', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_GiantsBelt'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword', 'TFT_Item_ChainVest', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_GiantsBelt'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}, {'location': 'board', 'slot': 14, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 14, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}]
+[15:10:40] MOVE Board -> Board: Ornn (i:2.0) <-> Vazio | Rew: +0.02
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 247 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    FIT UNIDADE: Ornn | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword', 'TFT_Item_ChainVest', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_GiantsBelt'] -> ['TFT_Item_NeedlesslyLargeRod', 'TFT_Item_RecurveBow', 'TFT_Item_NegatronCloak', 'TFT_Item_RecurveBow', 'TFT_Item_BFSword', 'TFT_Item_ChainVest', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_GiantsBelt'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 14, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}] -> [{'location': 'board', 'slot': 2, 'champion_id': 'DA_Karma18', 'uuid': 'f712c9f5-96de-4ff5-93b8-5cad16b3cb05', 'items': ['TFT_Item_AdaptiveHelm', 'TFT_Item_Morellonomicon']}, {'location': 'board', 'slot': 8, 'champion_id': 'DA_18_Ornn', 'uuid': 'ba82e61e-9068-4e02-b710-5419c194d2ff', 'items': ['TFT_Item_InfinityEdge']}]
+[15:10:43] ELIMINADO · colocação final #5 · HP 0.0
+
+[15:10:43] --- FIM DO ROUND 5-5 | GOLD: 247 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[15:10:43] 🛒 LOJA: None, None, None, None, None
+[15:10:45] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 247 | renda base +5 | juros +5 | sequência +1 | vitória +0
+
+[15:10:54] --- FIM DO ROUND 5-6 | GOLD: 247 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[15:10:54] 🛒 LOJA: None, None, None, None, None
+[15:10:55] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 247 | renda base +5 | juros +5 | sequência +1 | vitória +0
+
+[15:11:01] --- FIM DO ROUND 5-7 | GOLD: 247 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[15:11:01] 🛒 LOJA: None, None, None, None, None
+[15:11:02] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 247 | renda base +5 | juros +5 | sequência +1 | vitória +0
+
+[15:11:09] --- FIM DO ROUND 6-1 | GOLD: 247 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[15:11:09] 🛒 LOJA: None, None, None, None, None
+[15:11:11] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 247 | renda base +5 | juros +5 | sequência +1 | vitória +0
+
+[15:11:17] --- FIM DO ROUND 6-2 | GOLD: 247 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[15:11:17] 🛒 LOJA: None, None, None, None, None
+[15:11:18] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 247 | renda base +5 | juros +5 | sequência +1 | vitória +0
+
+[15:11:25] --- FIM DO ROUND 6-3 | GOLD: 247 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[15:11:25] 🛒 LOJA: None, None, None, None, None
+[15:11:27] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 247 | renda base +5 | juros +5 | sequência +1 | vitória +0
+
+[15:11:34] --- FIM DO ROUND 6-4 | GOLD: 247 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[15:11:34] 🛒 LOJA: None, None, None, None, None
+[15:11:35] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 247 | renda base +5 | juros +5 | sequência +1 | vitória +0
+
+[15:11:42] --- FIM DO ROUND 6-5 | GOLD: 247 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[15:11:42] 🛒 LOJA: None, None, None, None, None
+[15:11:44] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 247 | renda base +5 | juros +5 | sequência +1 | vitória +0
+
+[15:11:51] --- FIM DO ROUND 6-6 | GOLD: 247 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[15:11:51] 🛒 LOJA: None, None, None, None, None
+[15:11:52] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 247 | renda base +5 | juros +5 | sequência +1 | vitória +0
+
+[15:11:58] --- FIM DO ROUND 6-7 | GOLD: 247 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[15:11:58] 🛒 LOJA: None, None, None, None, None
+[15:11:59] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 247 | renda base +5 | juros +5 | sequência +1 | vitória +0
+
+[15:12:06] --- FIM DO ROUND 7-1 | GOLD: 247 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[15:12:06] 🛒 LOJA: None, None, None, None, None
+[15:12:07] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 247 | renda base +5 | juros +5 | sequência +1 | vitória +0
+
+[15:12:14] --- FIM DO ROUND 7-2 | GOLD: 247 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[15:12:14] 🛒 LOJA: None, None, None, None, None
+
+========================================
+ GAME OVER - RELATÓRIO FINAL
+========================================
+  VENCEDOR DA PARTIDA: JOGADOR 3
+  COLOCAÇÃO FINAL: #5
+  HP final: 0.0 | Ouro final: 247 | Nível: 6
+  Vitórias: 9 | Derrotas: 9
