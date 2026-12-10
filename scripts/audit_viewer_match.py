@@ -3250,13 +3250,21 @@ class _ReplayableSQLiteTableRecords:
         self.database_path = Path(database_path)
         self.method_name = method_name
         self.errors: list[str] = []
+        self._integrity_verified = False
 
     def __bool__(self) -> bool:
         return self.database_path.is_file()
 
-    def __iter__(self):
+    def _open_reader(self):
         from viewer.sqlite_audit_reader import ViewerSQLiteAuditReader
-        with ViewerSQLiteAuditReader(self.database_path) as reader:
+        reader = ViewerSQLiteAuditReader(
+            self.database_path, verify_integrity=not self._integrity_verified
+        )
+        self._integrity_verified = True
+        return reader
+
+    def __iter__(self):
+        with self._open_reader() as reader:
             yield from getattr(reader, self.method_name)()
 
 
@@ -3277,7 +3285,7 @@ class _ReplayableSQLiteEvaluatorContextRecords(_ReplayableSQLiteTableRecords):
         validator = _DiskBackedDecisionSequenceValidation() if not self._verified else None
         count = 0
         try:
-            with ViewerSQLiteAuditReader(self.database_path) as reader:
+            with self._open_reader() as reader:
                 for record in reader.iter_decision_context():
                     if validator is not None:
                         validator.add(record)
