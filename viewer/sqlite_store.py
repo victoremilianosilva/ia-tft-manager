@@ -350,6 +350,45 @@ class ViewerSQLiteStore:
                 for table in tables
             }
 
+    def get_metadata(self, key: str, default: Any = None) -> Any:
+        with self._lock:
+            self._ensure_open()
+            row = self._connection.execute(
+                "SELECT value_json FROM session_metadata WHERE key = ?", (str(key),)
+            ).fetchone()
+        return default if row is None else json.loads(row[0])
+
+    def count_decision_context(self, player_id: int | None = None) -> int:
+        with self._lock:
+            self._ensure_open()
+            if player_id is None:
+                row = self._connection.execute(
+                    "SELECT COUNT(*) FROM decision_context WHERE match_id = ?",
+                    (self.match_id,),
+                ).fetchone()
+            else:
+                row = self._connection.execute(
+                    """
+                    SELECT COUNT(*) FROM decision_context
+                    WHERE match_id = ? AND player_id = ?
+                    """,
+                    (self.match_id, int(player_id)),
+                ).fetchone()
+        return int(row[0])
+
+    def read_last_decision_context(self, player_id: int) -> dict[str, Any] | None:
+        with self._lock:
+            self._ensure_open()
+            row = self._connection.execute(
+                """
+                SELECT payload_json FROM decision_context
+                WHERE match_id = ? AND player_id = ?
+                ORDER BY decision_sequence DESC, id DESC LIMIT 1
+                """,
+                (self.match_id, int(player_id)),
+            ).fetchone()
+        return None if row is None else json.loads(row[0])
+
     def read_player_events(self, player_id: int, *, limit: int = 250) -> list[dict[str, Any]]:
         with self._lock:
             self._ensure_open()
