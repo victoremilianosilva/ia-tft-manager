@@ -4541,7 +4541,7 @@ def _run_main() -> int:
             planner_controller_audit = build_planner_controller_coverage_audit(
                 decision_trace_audit,
                 composition_report,
-                composition_artifact_found=diagnostics_path.is_file(),
+                composition_artifact_found=(use_sqlite_composition or diagnostics_path.is_file()),
                 parse_errors=composition_errors,
                 progress_callback=lambda count: resource_monitor.progress(
                     planner_controller_stage, count
@@ -4786,11 +4786,15 @@ def _run_main() -> int:
         from viewer.coverage_audit import (
             build_artifact_coverage_audit,
             format_artifact_coverage_markdown,
+            build_sqlite_session_coverage_audit,
+            format_sqlite_session_coverage_markdown,
         )
     except ImportError:
         from coverage_audit import (
             build_artifact_coverage_audit,
             format_artifact_coverage_markdown,
+            build_sqlite_session_coverage_audit,
+            format_sqlite_session_coverage_markdown,
         )
     repository_root = Path(__file__).resolve().parents[1]
     coverage_code_inputs = [
@@ -4827,12 +4831,21 @@ def _run_main() -> int:
             "artifact_coverage_v1", coverage_checkpoint_inputs
         )
         if coverage_audit is None:
-            coverage_audit = build_artifact_coverage_audit(
-                session_root,
-                progress_callback=lambda count: resource_monitor.progress(
-                    coverage_stage, count
-                ),
-            )
+            if (session_root / "viewer_session.sqlite3").is_file():
+                coverage_audit = build_sqlite_session_coverage_audit(
+                    session_root,
+                    player_log_paths=tft_files,
+                    progress_callback=lambda count: resource_monitor.progress(
+                        coverage_stage, count
+                    ),
+                )
+            else:
+                coverage_audit = build_artifact_coverage_audit(
+                    session_root,
+                    progress_callback=lambda count: resource_monitor.progress(
+                        coverage_stage, count
+                    ),
+                )
             checkpoint_store.save_json(
                 "artifact_coverage_v1", coverage_checkpoint_inputs, coverage_audit
             )
@@ -4857,7 +4870,9 @@ def _run_main() -> int:
         "coverage_json_storage": "internal_only",
     }
     markdown_documents["audit_cobertura_artefatos.md"] = (
-        format_artifact_coverage_markdown(coverage_audit)
+        format_sqlite_session_coverage_markdown(coverage_audit)
+        if coverage_audit.get("source") == "viewer_session.sqlite3"
+        else format_artifact_coverage_markdown(coverage_audit)
     )
     if not coverage_audit["complete"]:
         report["issues"].append({
