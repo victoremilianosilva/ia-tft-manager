@@ -31,13 +31,19 @@ def close_temporary_sqlite_connections() -> None:
     """Close every registered disposable SQLite connection and report failures."""
     with _TEMP_SQLITE_CONNECTIONS_LOCK:
         connections = list(_TEMP_SQLITE_CONNECTIONS)
-        _TEMP_SQLITE_CONNECTIONS.clear()
     errors = []
+    failed_ids = set()
     for connection in connections:
         try:
             connection.close()
         except Exception as exc:
             errors.append(exc)
+            failed_ids.add(id(connection))
+    with _TEMP_SQLITE_CONNECTIONS_LOCK:
+        _TEMP_SQLITE_CONNECTIONS[:] = [
+            connection for connection in _TEMP_SQLITE_CONNECTIONS
+            if id(connection) in failed_ids
+        ]
     if errors:
         raise ExceptionGroup(
             "Falha ao fechar conexões SQLite temporárias da auditoria.",
@@ -850,14 +856,13 @@ class DiskBackedJsonEntries:
     def close(self) -> None:
         if self._closed:
             return
-        self._closed = True
         # Closing the SQLite connection must precede deleting its database.
-        # The finally block still attempts cleanup, but any failure is surfaced
-        # to the deterministic owner instead of being silently discarded.
+        # Keep the instance retryable if Windows temporarily denies cleanup.
         try:
             self._connection.close()
         finally:
             self._temporary.cleanup()
+        self._closed = True
 
     def __enter__(self) -> "DiskBackedJsonEntries":
         if self._closed:
