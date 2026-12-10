@@ -204,7 +204,7 @@ class PlayerJsonLogWriter:
         initial_snapshot: dict | None = None, flush_interval_steps: int = 50,
         max_tft_bytes: int | None = None, max_tft_records: int | None = None,
         max_json_bytes: int | None = None, max_json_records: int | None = None,
-        sqlite_store=None,
+        sqlite_store=None, retain_memory: bool = True,
     ):
         self.session_dir = Path(session_dir)
         self.session_dir.mkdir(parents=True, exist_ok=True)
@@ -217,6 +217,7 @@ class PlayerJsonLogWriter:
         self.max_tft_records = max(1, int(max_tft_records or os.environ.get("TFT_VIEWER_TFT_MAX_RECORDS", (2**63 - 1))))
         # Legacy limits remain accepted for callers but new sessions never partition logs.
         self.sqlite_store = sqlite_store
+        self._retain_memory = bool(retain_memory)
         self._flushed_sequence = [0] * 8
         self._persisted_sequence = [0] * 8
         self._sequence = [0] * 8
@@ -1827,6 +1828,8 @@ class PlayerJsonLogWriter:
                     self._persisted_sequence[player_id] = max(
                         int(entry.get("sequence_id", 0)) for entry in structured
                     )
+            if not self._retain_memory:
+                entries.clear()
             self._dirty.discard(player_id)
 
     def close(self):
