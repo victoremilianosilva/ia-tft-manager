@@ -26,7 +26,6 @@ from viewer.composition_diagnostics_widget import CompositionDiagnosticsWidget
 from viewer.shadow_projection import shadow_diagnostics, shadow_lineup_entries, shadow_status_text
 from viewer.partitioned_artifacts import (
     read_last_partitioned_jsonl_record, read_partitioned_json_document,
-    write_session_artifact_manifest,
 )
 
 APP_STYLE = """
@@ -568,6 +567,34 @@ class DecisionContextPanel(QWidget):
             self.status.setText("Contexto de inferência indisponível: nenhuma sessão gravada ativa.")
             self.payload.clear()
             return
+        store = getattr(session, "_sqlite_store", None)
+        if store is not None:
+            try:
+                record = store.read_last_decision_context(self._player_id)
+                record_count = store.count_decision_context()
+                termination = store.get_metadata("termination_status", "running")
+                finished = bool(store.get_metadata("finished", False))
+            except (OSError, ValueError, TypeError, sqlite3.Error, RuntimeError) as exc:
+                self.status.setText(f"Falha lendo o contexto de inferência do SQLite: {exc}")
+                self.payload.clear()
+                return
+            if record is None:
+                self.status.setText(f"Não há decisões registradas para o jogador {self._player_id + 1}.")
+                self.payload.clear()
+                return
+            completion = (
+                "finalizado" if finished or termination == "completed"
+                else str(termination or "em andamento")
+            )
+            self.status.setText(
+                f"Jogador {self._player_id + 1} · round {record.get('round', '—')} · "
+                f"sequência {record.get('player_decision_sequence', '—')} · "
+                f"{record_count} decisões no stream · {completion}"
+            )
+            self.payload.setPlainText(json.dumps(record, ensure_ascii=False, indent=2))
+            return
+
+        # Compatibility for archived sessions recorded before the SQLite migration.
         manifest = Path(session_dir) / "decision_context.manifest.json"
         if not manifest.is_file():
             self.status.setText("Nenhuma decisão de inferência foi persistida nesta sessão.")
