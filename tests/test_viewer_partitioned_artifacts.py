@@ -1,5 +1,6 @@
 import json
 import subprocess
+import sqlite3
 import threading
 from pathlib import Path
 
@@ -154,6 +155,8 @@ def test_player_log_writer_partitions_oversized_tft_output(tmp_path):
     catalog = tmp_path / "catalog.json"
     catalog.write_text("[]", encoding="utf-8")
     output = tmp_path / "match"
+    from viewer.sqlite_store import ViewerSQLiteStore
+    store = ViewerSQLiteStore(output / "viewer_session.sqlite3", match_id="match-partition-test")
     writer = PlayerJsonLogWriter(
         output,
         match_id="match-partition-test",
@@ -166,6 +169,7 @@ def test_player_log_writer_partitions_oversized_tft_output(tmp_path):
         max_tft_records=2,
         max_json_bytes=1024,
         max_json_records=2,
+        sqlite_store=store,
     )
     timestamp, timestamp_iso = writer._timestamp()
     for index in range(5):
@@ -176,16 +180,19 @@ def test_player_log_writer_partitions_oversized_tft_output(tmp_path):
             tag="test", data={"index": index},
         )
     writer.close()
+    store.close()
 
     base = output / "player_1_log.tft"
-    manifest = json.loads((output / "player_1_log.tft.manifest.json").read_text(encoding="utf-8"))
-    assert len(manifest["parts"]) > 1
     reconstructed = read_partitioned_text(base)
     assert "event-0-" in reconstructed and "event-4-" in reconstructed
-    assert manifest["metadata"]["match_id"] == "match-partition-test"
-    json_manifest = json.loads((output / "player_1_log.json.manifest.json").read_text(encoding="utf-8"))
-    assert len(json_manifest["parts"]) > 1
-    assert read_partitioned_json_document(output / "player_1_log.json")["match_id"] == "match-partition-test"
+    assert not (output / "player_1_log.tft.manifest.json").exists()
+    assert not list(output.glob("player_*_log.json"))
+    assert not list(output.glob("*.jsonl"))
+    assert not list(output.glob("*.part-*"))
+    with sqlite3.connect(output / "viewer_session.sqlite3") as connection:
+        assert connection.execute(
+            "SELECT COUNT(*) FROM player_events WHERE player_id = 0"
+        ).fetchone()[0] == 6
 
 
 def test_consolidated_quality_audit_preserves_sources_and_excludes_old_comparisons():
