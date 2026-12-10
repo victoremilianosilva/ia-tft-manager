@@ -763,6 +763,37 @@ def test_disk_backed_entry_slice_reads_only_the_requested_range(tmp_path, monkey
     entries.close()
 
 
+def test_disk_backed_entries_close_all_releases_every_temporary_database(tmp_path):
+    from viewer.partitioned_artifacts import DiskBackedJsonEntries
+
+    first = DiskBackedJsonEntries()
+    second = DiskBackedJsonEntries()
+    first_path = Path(first._temporary.name)
+    second_path = Path(second._temporary.name)
+    first.append({"sequence_id": 1, "value": "first"})
+    second.append({"sequence_id": 2, "value": "second"})
+
+    DiskBackedJsonEntries.close_all()
+
+    assert not first_path.exists()
+    assert not second_path.exists()
+    first.close()
+    second.close()
+    with pytest.raises(sqlite3.ProgrammingError):
+        first.append({"sequence_id": 3})
+
+
+def test_disk_backed_entries_context_manager_releases_sqlite_before_directory(tmp_path):
+    from viewer.partitioned_artifacts import DiskBackedJsonEntries
+
+    with DiskBackedJsonEntries() as entries:
+        temporary_path = Path(entries._temporary.name)
+        entries.append({"sequence_id": 1, "value": "managed"})
+        assert list(entries) == [{"sequence_id": 1, "value": "managed"}]
+
+    assert not temporary_path.exists()
+
+
 def test_legacy_text_audit_keeps_unbounded_evidence_disk_backed(tmp_path):
     from viewer.partitioned_artifacts import DiskBackedJsonEntries
 
