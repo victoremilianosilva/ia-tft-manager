@@ -3884,30 +3884,46 @@ def _run_main() -> int:
               "input_inventory": {
                   "text_logs_discovered": len(tft_files),
                   "structured_sidecars_discovered": len(json_files),
-                  "metadata_manifest_found": (session_root / "metadata.json").is_file(),
+                  "metadata_manifest_found": (session_root / "viewer_session.sqlite3").is_file() or (session_root / "metadata.json").is_file(),
               }}
     metadata_path = session_root / "metadata.json"
-    if metadata_path.is_file():
+    sqlite_metadata_path = session_root / "viewer_session.sqlite3"
+    raw_metadata = None
+    if sqlite_metadata_path.is_file():
+        from viewer.sqlite_audit_reader import ViewerSQLiteAuditReader
+        with ViewerSQLiteAuditReader(sqlite_metadata_path) as metadata_reader:
+            raw_metadata = dict(metadata_reader.session_metadata)
+        metadata_stat = sqlite_metadata_path.stat()
+        _SQLITE_INTEGRITY_VERIFICATION_CACHE[str(sqlite_metadata_path.resolve())] = (
+            int(metadata_stat.st_size), int(metadata_stat.st_mtime_ns),
+            int(metadata_stat.st_ctime_ns),
+        )
+    elif metadata_path.is_file():
+        # Historical sessions only: new Viewer sessions keep metadata in SQLite.
         try:
             raw_metadata = json.loads(metadata_path.read_text(encoding="utf-8-sig"))
-            if isinstance(raw_metadata, dict):
-                report["session_metadata"] = {
-                    key: raw_metadata.get(key) for key in (
-                        "match_id", "seed", "engine", "deterministic", "created_at",
-                        "checkpoint_sha256", "checkpoint_path", "policy_class", "observation_dim",
-                        "observation_carrier_dim", "observation_carrier_shape",
-                        "checkpoint_observation_carrier_dim", "observation_carrier_dimension_status",
-                        "policy_input_dimensions_verified", "policy_input_dimensions",
-                        "policy_input_dimensions_source", "action_dims", "log_format", "termination_status",
-                        "termination_reason", "termination_timestamp", "last_round",
-                        "last_stage", "last_step", "alive_player_ids",
-                    ) if raw_metadata.get(key) is not None
-                }
-                report["session_metadata"].update(
-                    _resolve_policy_input_dimensions_from_checkpoint(report["session_metadata"])
-                )
         except (OSError, json.JSONDecodeError):
-            report.setdefault("notes", []).append("metadata.json indisponível ou inválido.")
+            report.setdefault("notes", []).append("metadata.json legado indisponível ou inválido.")
+    if isinstance(raw_metadata, dict):
+        report["session_metadata"] = {
+            key: raw_metadata.get(key) for key in (
+                "match_id", "seed", "engine", "deterministic", "created_at",
+                "checkpoint_sha256", "checkpoint_path", "policy_class", "observation_dim",
+                "observation_carrier_dim", "observation_carrier_shape",
+                "checkpoint_observation_carrier_dim", "observation_carrier_dimension_status",
+                "policy_input_dimensions_verified", "policy_input_dimensions",
+                "policy_input_dimensions_source", "action_dims", "log_format", "termination_status",
+                "termination_reason", "termination_timestamp", "last_round",
+                "last_stage", "last_step", "alive_player_ids",
+            ) if raw_metadata.get(key) is not None
+        }
+        report["session_metadata"].update(
+            _resolve_policy_input_dimensions_from_checkpoint(report["session_metadata"])
+        )
+    elif not sqlite_metadata_path.is_file() and not metadata_path.is_file():
+        report.setdefault("notes", []).append(
+            "Metadados de sessão ausentes: SQLite e metadata.json legado não encontrados."
+        )
     try:
         from viewer.audit_runtime import AuditCheckpointStore, AuditResourceMonitor, artifact_checkpoint_inputs
     except ImportError:
