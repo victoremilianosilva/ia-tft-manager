@@ -16,6 +16,11 @@ def test_viewer_sqlite_store_persists_all_structured_artifact_families(tmp_path)
         "stage": 1, "event_type": "match_started", "timestamp": "t0",
         "tag": "round_msg", "payload": {"gold": 10},
     }])
+    store.append_session_events([{
+        "sequence_id": 1, "step": 0, "round": 1, "stage": 1,
+        "event_type": "match_started", "timestamp": "t0",
+        "payload": {"seed": 17},
+    }])
     store.append_decision_context([{
         "player_id": 0, "decision_sequence": 7, "player_decision_sequence": 2,
         "engine_match_id": 3, "engine_instance_id": "engine-a",
@@ -33,6 +38,7 @@ def test_viewer_sqlite_store_persists_all_structured_artifact_families(tmp_path)
     assert store.integrity_check() == "ok"
     assert store.counts() == {
         "player_events": 1,
+        "session_events": 1,
         "decision_context": 1,
         "composition_diagnostics": 1,
         "strategic_direction_pivots": 1,
@@ -46,6 +52,10 @@ def test_viewer_sqlite_store_persists_all_structured_artifact_families(tmp_path)
         ).fetchall())
         assert json.loads(metadata["seed"]) == 17
         assert json.loads(metadata["schema_version"]) == 1
+        session_event = json.loads(connection.execute(
+            "SELECT payload_json FROM session_events"
+        ).fetchone()[0])
+        assert session_event["payload"]["seed"] == 17
         event = json.loads(connection.execute(
             "SELECT payload_json FROM player_events"
         ).fetchone()[0])
