@@ -821,7 +821,7 @@ class ViewerSession:
             return
         pending_records = []
         for raw_line in lines[self._composition_diagnostics_written:]:
-            line = str(raw_line).rstrip("\\r\\n")
+            line = str(raw_line).rstrip("\r\n")
             try:
                 record = json.loads(line)
             except (TypeError, json.JSONDecodeError) as exc:
