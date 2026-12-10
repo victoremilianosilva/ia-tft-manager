@@ -3857,7 +3857,7 @@ def _run_main() -> int:
         parser.error(str(exc))
     if not tft_files and not json_files:
         parser.error(f"nenhum player_*_log.tft ou player_*_log.json encontrado em: {source}")
-    default_out = session_root / "audit"
+    default_out = session_root / ".audit_internal"
     try:
         from viewer.partitioned_artifacts import DiskBackedJsonEntries
     except ImportError:
@@ -4056,7 +4056,7 @@ def _run_main() -> int:
     report["players_seen"] = sorted(report["players_seen"], key=lambda x: int(x) if x.isdigit() else 9999)
     report["summary"] = issue_summary
     out_dir = args.out_dir or default_out
-    markdown_dir = args.markdown_dir or out_dir
+    markdown_dir = args.markdown_dir or (session_root / "audit")
     out_dir.mkdir(parents=True, exist_ok=True)
     markdown_dir.mkdir(parents=True, exist_ok=True)
 
@@ -5041,7 +5041,7 @@ def main() -> int:
         status_args, _ = status_parser.parse_known_args()
         source = status_args.input
         default_root = source if source.is_dir() else source.parent
-        output_root = status_args.out_dir or (default_root / "audit")
+        output_root = status_args.out_dir or (default_root / ".audit_internal")
         output_root.mkdir(parents=True, exist_ok=True)
         status_path = output_root / "audit_execution_status.json"
         telemetry_path = output_root / "audit_resource_metrics.json"
