@@ -1377,7 +1377,7 @@ def test_replayable_context_stream_recomputes_v2_sequence_integrity_for_legacy_m
 
 
 
-def test_player_log_writer_defaults_to_single_file_and_keeps_explicit_partition_overrides(tmp_path, monkeypatch):
+def test_player_log_writer_keeps_legacy_limits_but_never_partitions_or_writes_json(tmp_path, monkeypatch):
     from viewer.player_logs import PlayerJsonLogWriter
 
     catalog = tmp_path / "units.json"
@@ -1399,6 +1399,10 @@ def test_player_log_writer_defaults_to_single_file_and_keeps_explicit_partition_
     assert writer.max_json_bytes > 2 * 1024 * 1024 * 1024
     assert writer.max_json_records > 2_000_000
     writer.close()
+    default_dir = tmp_path / "default-single-file"
+    assert len(list(default_dir.glob("player_*_log.tft"))) == 8
+    assert not list(default_dir.glob("*.json"))
+    assert not list(default_dir.glob("*.part-*"))
 
     monkeypatch.setenv("TFT_VIEWER_TFT_MAX_BYTES", "4096")
     monkeypatch.setenv("TFT_VIEWER_TFT_MAX_RECORDS", "12")
@@ -1417,3 +1421,7 @@ def test_player_log_writer_defaults_to_single_file_and_keeps_explicit_partition_
     assert overridden.max_json_bytes == 8192
     assert overridden.max_json_records == 24
     overridden.close()
+    override_dir = tmp_path / "explicit-partition"
+    assert len(list(override_dir.glob("player_*_log.tft"))) == 8
+    assert not list(override_dir.glob("*.json"))
+    assert not list(override_dir.glob("*.part-*"))
