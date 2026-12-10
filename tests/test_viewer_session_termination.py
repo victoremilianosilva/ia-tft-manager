@@ -149,6 +149,26 @@ def test_close_flushes_structured_diagnostics_into_sqlite(tmp_path, monkeypatch)
 
 
 
+def test_player_history_reader_loads_closed_sqlite_session(tmp_path):
+    session = ViewerSession()
+    session._session_dir = tmp_path
+    session.match_id = "history-read-test"
+    store = ViewerSQLiteStore(
+        tmp_path / "viewer_session.sqlite3", match_id=session.match_id
+    )
+    store.append_player_events([{
+        "player_id": 2, "sequence_id": 9, "step": 8, "round": 4,
+        "stage": 2, "event_type": "action", "timestamp": "t9",
+        "tag": "action", "text": "BUY",
+        "payload": {"action_name": "BUY"},
+    }])
+    store.close()
+
+    entries = session.read_player_log_entries(2, limit=10)
+    assert len(entries) == 1
+    assert entries[0]["payload"]["action_name"] == "BUY"
+
+
 def test_snapshot_for_event_normalizes_nested_native_numpy_arrays():
     session = ViewerSession()
     session.public_state = {
