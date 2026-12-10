@@ -27,15 +27,16 @@ struct StrategicCycleAuditContext {
 class StrategicDirectionPivotAuditRecorder {
 public:
     struct Snapshot {
-        static constexpr std::uint32_t kVersion = 1;
+        static constexpr std::uint32_t kVersion = 2;
         std::uint32_t version{kVersion};
         std::map<std::int32_t, std::uint64_t> sequences;
         std::map<std::int32_t, std::string> last_fingerprints;
+        std::vector<std::string> pending_records;
     };
 
     [[nodiscard]] Snapshot capture_snapshot() const {
         std::lock_guard<std::mutex> lock(mutex_);
-        return Snapshot{Snapshot::kVersion, sequences_, last_fingerprints_};
+        return Snapshot{Snapshot::kVersion, sequences_, last_fingerprints_, records_};
     }
 
     [[nodiscard]] static bool validate_snapshot(const Snapshot& snapshot) noexcept {
@@ -54,9 +55,11 @@ public:
         if (!validate_snapshot(snapshot)) return false;
         auto sequences = snapshot.sequences;
         auto fingerprints = snapshot.last_fingerprints;
+        auto records = snapshot.pending_records;
         std::lock_guard<std::mutex> lock(mutex_);
         sequences_.swap(sequences);
         last_fingerprints_.swap(fingerprints);
+        records_.swap(records);
         return true;
     }
 
