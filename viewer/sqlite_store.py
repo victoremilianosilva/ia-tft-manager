@@ -140,6 +140,22 @@ class ViewerSQLiteStore:
                     raw_payload TEXT
                 );
 
+                CREATE UNIQUE INDEX IF NOT EXISTS uq_session_events_sequence
+                    ON session_events(match_id, sequence_id);
+                CREATE UNIQUE INDEX IF NOT EXISTS uq_decision_context_player_sequence
+                    ON decision_context(match_id, engine_instance_id, engine_match_id, player_id, player_decision_sequence)
+                    WHERE engine_instance_id IS NOT NULL AND engine_match_id IS NOT NULL
+                      AND player_id IS NOT NULL AND player_decision_sequence IS NOT NULL;
+                CREATE UNIQUE INDEX IF NOT EXISTS uq_decision_context_global_sequence
+                    ON decision_context(match_id, decision_sequence)
+                    WHERE decision_sequence IS NOT NULL;
+                CREATE UNIQUE INDEX IF NOT EXISTS uq_composition_diagnostic_identity
+                    ON composition_diagnostics(match_id, engine_match_id, player_id, sequence)
+                    WHERE engine_match_id IS NOT NULL AND player_id IS NOT NULL AND sequence IS NOT NULL;
+                CREATE UNIQUE INDEX IF NOT EXISTS uq_strategic_pivot_identity
+                    ON strategic_direction_pivots(match_id, player_id, sequence)
+                    WHERE player_id IS NOT NULL AND sequence IS NOT NULL;
+
                 CREATE INDEX IF NOT EXISTS idx_player_events_player_sequence
                     ON player_events(match_id, player_id, sequence_id);
                 CREATE INDEX IF NOT EXISTS idx_session_events_sequence
@@ -221,7 +237,7 @@ class ViewerSQLiteStore:
             with self._connection:
                 self._connection.executemany(
                     """
-                    INSERT INTO session_events(
+                    INSERT OR IGNORE INTO session_events(
                         match_id, sequence_id, step, round, stage, event_type,
                         timestamp, payload_json
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -246,7 +262,7 @@ class ViewerSQLiteStore:
             with self._connection:
                 self._connection.executemany(
                     """
-                    INSERT INTO decision_context(
+                    INSERT OR IGNORE INTO decision_context(
                         match_id, player_id, decision_sequence, player_decision_sequence,
                         engine_match_id, engine_instance_id, round, stage, timestamp, payload_json
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -275,7 +291,7 @@ class ViewerSQLiteStore:
             with self._connection:
                 self._connection.executemany(
                     """
-                    INSERT INTO composition_diagnostics(
+                    INSERT OR IGNORE INTO composition_diagnostics(
                         match_id, engine_match_id, player_id, round, sequence,
                         timestamp, payload_json, raw_payload
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -296,7 +312,7 @@ class ViewerSQLiteStore:
             with self._connection:
                 self._connection.executemany(
                     """
-                    INSERT INTO strategic_direction_pivots(
+                    INSERT OR IGNORE INTO strategic_direction_pivots(
                         match_id, player_id, round, sequence, payload_json
                     ) VALUES (?, ?, ?, ?, ?)
                     """,
