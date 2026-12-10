@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from viewer.partitioned_artifacts import write_partitioned_text, write_partitioned_json_document
+
 
 ACTION_NAMES = {
     0: "BUY", 1: "REROLL", 2: "BUY_XP", 3: "MOVE_BENCH",
@@ -204,6 +204,7 @@ class PlayerJsonLogWriter:
         initial_snapshot: dict | None = None, flush_interval_steps: int = 50,
         max_tft_bytes: int | None = None, max_tft_records: int | None = None,
         max_json_bytes: int | None = None, max_json_records: int | None = None,
+        sqlite_store=None,
     ):
         self.session_dir = Path(session_dir)
         self.session_dir.mkdir(parents=True, exist_ok=True)
@@ -214,8 +215,10 @@ class PlayerJsonLogWriter:
         self.flush_interval_steps = max(1, int(flush_interval_steps))
         self.max_tft_bytes = max(1024, int(max_tft_bytes or os.environ.get("TFT_VIEWER_TFT_MAX_BYTES", (2**63 - 1))))
         self.max_tft_records = max(1, int(max_tft_records or os.environ.get("TFT_VIEWER_TFT_MAX_RECORDS", (2**63 - 1))))
-        self.max_json_bytes = max(1024, int(max_json_bytes or os.environ.get("TFT_VIEWER_JSON_MAX_BYTES", (2**63 - 1))))
-        self.max_json_records = max(1, int(max_json_records or os.environ.get("TFT_VIEWER_JSON_MAX_RECORDS", (2**63 - 1))))
+        # Legacy limits remain accepted for callers but new sessions never partition logs.
+        self.sqlite_store = sqlite_store
+        self._flushed_sequence = [0] * 8
+        self._persisted_sequence = [0] * 8
         self._sequence = [0] * 8
         self._pass_logged = [False] * 8
         self._dirty = set(range(8))
@@ -245,6 +248,7 @@ class PlayerJsonLogWriter:
                 "entries": [],
             })
             self.paths.append(self.session_dir / f"player_{player_number}_log.tft")
+            # Kept as a compatibility attribute only; no JSON sidecar is written.
             self.json_paths.append(self.session_dir / f"player_{player_number}_log.json")
         snapshot = initial_snapshot or {}
         initial_round = int(snapshot.get("round", 1) or 1)
@@ -1787,37 +1791,42 @@ class PlayerJsonLogWriter:
     def flush(self, *, force: bool = False):
         if self._closed:
             return
-        # force means flush every pending change now; it must not mean
-        # rewrite all eight historical logs. Rewriting clean player documents
-        # repeatedly serializes and re-hashes their complete history even when
-        # that player produced no new event in this Engine step.
-        selected = sorted(self._dirty)
-        for player_id in selected:
+        # Append only newly generated text lines. A session always has exactly
+        # one readable .tft file per player; structured events go to SQLite.
+        for player_id in sorted(self._dirty):
             path = self.paths[player_id]
-            document = self.documents[player_id]
-            write_partitioned_text(
-                path,
-                self._render_legacy_header(player_id),
-                self._render_legacy_records(player_id),
-                max_bytes=self.max_tft_bytes,
-                max_records=self.max_tft_records,
-                metadata={
-                    "match_id": self.match_id,
-                    "player_id": player_id,
-                    "checkpoint_sha256": self.checkpoint_sha256,
-                    "seed": self.seed,
-                    "deterministic": self.deterministic,
-                },
-            )
-            # Persist the machine-readable sidecar too, partitioning it when it grows.
-            json_path = self.json_paths[player_id]
-            document["updated_at"] = datetime.now(timezone.utc).isoformat()
-            write_partitioned_json_document(
-                json_path,
-                document,
-                max_bytes=self.max_json_bytes,
-                max_records=self.max_json_records,
-            )
+            if not path.exists():
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with path.open("w", encoding="utf-8", newline="") as stream:
+                    stream.write(self._render_legacy_header(player_id))
+                    if not self._render_legacy_header(player_id).endswith("\n"):
+                        stream.write("\n")
+
+            entries = self.documents[player_id]["entries"]
+            pending = [
+                entry for entry in entries
+                if int(entry.get("sequence_id", 0)) > self._flushed_sequence[player_id]
+            ]
+            if pending:
+                with path.open("a", encoding="utf-8", newline="") as stream:
+                    for entry in pending:
+                        line = str(entry.get("text", ""))
+                        stream.write(line if line.endswith("\n") else line + "\n")
+                    stream.flush()
+                self._flushed_sequence[player_id] = max(
+                    int(entry.get("sequence_id", 0)) for entry in pending
+                )
+
+            if self.sqlite_store is not None:
+                structured = [
+                    entry for entry in entries
+                    if int(entry.get("sequence_id", 0)) > self._persisted_sequence[player_id]
+                ]
+                if structured:
+                    self.sqlite_store.append_player_events(structured)
+                    self._persisted_sequence[player_id] = max(
+                        int(entry.get("sequence_id", 0)) for entry in structured
+                    )
             self._dirty.discard(player_id)
 
     def close(self):
