@@ -1,6 +1,7 @@
 """Generate a compact, local-only Markdown audit bundle for one Viewer session."""
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -34,6 +35,14 @@ def _read_json_if_valid(path: Path | None) -> dict | None:
     return value if isinstance(value, dict) else None
 
 
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def _write_audit_bundle_manifest(audit_dir: Path) -> dict:
     files = []
     for path in sorted(audit_dir.rglob("*")):
@@ -50,14 +59,15 @@ def _write_audit_bundle_manifest(audit_dir: Path) -> dict:
         files.append({
             "path": relative,
             "size_bytes": stat.st_size,
+            "sha256": _sha256_file(path),
             "modified_ns": stat.st_mtime_ns,
         })
     if not files:
         raise ValueError("A auditoria não produziu arquivos para exportação.")
     manifest = {
-        "schema_version": 3,
+        "schema_version": 4,
         "format": "tft_viewer_local_audit_bundle",
-        "integrity": "structural_metadata_only",
+        "integrity": "sha256_per_file_excluding_manifest",
         "file_count": len(files),
         "total_bytes": sum(item["size_bytes"] for item in files),
         "files": files,
@@ -68,13 +78,13 @@ def _write_audit_bundle_manifest(audit_dir: Path) -> dict:
         f"- Versão do formato: {manifest['schema_version']}",
         f"- Arquivos: {manifest['file_count']}",
         f"- Tamanho total: {manifest['total_bytes']} bytes",
-        "- Integridade: metadados estruturais (sem hash de conteúdo)",
+        "- Integridade: SHA-256 por arquivo Markdown (manifesto excluído para evitar autorreferência)",
         "",
-        "| Arquivo | Bytes | Modificado (ns) |",
-        "|---|---:|---:|",
+        "| Arquivo | Bytes | SHA-256 | Modificado (ns) |",
+        "|---|---:|---|---:|",
     ]
     lines.extend(
-        f"| {item['path']} | {item['size_bytes']} | {item['modified_ns']} |"
+        f"| {item['path']} | {item['size_bytes']} | {item['sha256']} | {item['modified_ns']} |"
         for item in files
     )
     target = audit_dir / "audit_bundle_manifest.md"
