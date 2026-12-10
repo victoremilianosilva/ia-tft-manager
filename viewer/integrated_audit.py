@@ -396,7 +396,7 @@ class _IntegratedCorrelationCheckpoint:
                 (snapshots["groups"], {"groups"}),
                 (snapshots["sequences"], {"global_sequences", "seen_payloads"}),
             ):
-                with sqlite3.connect(str(path)) as connection:
+                with closing(sqlite3.connect(str(path))) as connection:
                     integrity = connection.execute("PRAGMA quick_check").fetchone()
                     tables = {
                         row[0] for row in connection.execute(
@@ -647,7 +647,7 @@ def build_integrated_audit_index(
             database_path=checkpoint.work_groups_path,
             delete_database_on_close=True,
         )
-        sequence_db = sqlite3.connect(str(checkpoint.work_sequences_path))
+        sequence_db = connect_temporary_sqlite(checkpoint.work_sequences_path)
     else:
         groups = _DiskBackedAuditGroups()
         sequence_db = connect_temporary_sqlite()
