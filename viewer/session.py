@@ -819,20 +819,21 @@ class ViewerSession:
         lines = self.lobby.get_composition_diagnostics_jsonl()
         if self._composition_diagnostics_written >= len(lines):
             return
+        pending_records = []
         for raw_line in lines[self._composition_diagnostics_written:]:
             line = str(raw_line).rstrip("\\r\\n")
             try:
                 record = json.loads(line)
             except (TypeError, json.JSONDecodeError) as exc:
-                self._sqlite_store.append_composition_diagnostics(
-                    {"parse_error": str(exc), "raw_line": line}, raw_payload=line
-                )
+                pending_records.append((
+                    {"parse_error": str(exc), "raw_line": line}, line
+                ))
                 continue
             if not isinstance(record, dict):
-                self._sqlite_store.append_composition_diagnostics(
+                pending_records.append((
                     {"parse_error": "native diagnostic is not a JSON object", "raw_line": line},
-                    raw_payload=line,
-                )
+                    line,
+                ))
                 continue
             timestamp_ms = record.get("timestamp_unix_ms")
             timestamp = None
@@ -867,7 +868,8 @@ class ViewerSession:
             }
             if timestamp is not None:
                 record["timestamp"] = timestamp
-            self._sqlite_store.append_composition_diagnostics(record)
+            pending_records.append((record, None))
+        self._sqlite_store.append_composition_diagnostics_batch(pending_records)
         self._composition_diagnostics_written = len(lines)
 
     def _persist_strategic_pivot_diagnostics(self):
