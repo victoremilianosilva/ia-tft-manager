@@ -21,7 +21,8 @@ class ViewerSQLiteAuditReader:
     """Validated read-only snapshot reader with bounded-memory record iterators."""
 
     def __init__(self, path: str | Path, *, require_completed: bool = True,
-                 expected_match_id: str | None = None, batch_size: int = 512):
+                 expected_match_id: str | None = None, batch_size: int = 512,
+                 verify_integrity: bool = True):
         self.path = Path(path).expanduser().resolve()
         if not self.path.is_file():
             raise FileNotFoundError(f"Banco SQLite da sessão não encontrado: {self.path}")
@@ -34,16 +35,20 @@ class ViewerSQLiteAuditReader:
         self._closed = False
         try:
             self._validate(require_completed=require_completed,
-                           expected_match_id=expected_match_id)
+                           expected_match_id=expected_match_id,
+                           verify_integrity=verify_integrity)
         except BaseException:
             self.connection.close()
             self._closed = True
             raise
 
     def _validate(self, *, require_completed: bool,
-                  expected_match_id: str | None) -> None:
-        integrity = self.connection.execute("PRAGMA integrity_check").fetchone()[0]
-        if integrity != "ok":
+                  expected_match_id: str | None, verify_integrity: bool) -> None:
+        integrity = (
+            self.connection.execute("PRAGMA integrity_check").fetchone()[0]
+            if verify_integrity else "not_rechecked_read_only_snapshot"
+        )
+        if verify_integrity and integrity != "ok":
             raise ValueError(f"SQLite integrity_check falhou: {integrity}")
         tables = {
             row[0] for row in self.connection.execute(
