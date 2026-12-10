@@ -670,7 +670,7 @@ class DiskBackedJsonEntries:
     reaches the normal cleanup path.
     """
 
-    _instances = weakref.WeakSet()
+    _instances = weakref.WeakValueDictionary()
     _instances_lock = threading.RLock()
 
     def __init__(self):
@@ -696,7 +696,7 @@ class DiskBackedJsonEntries:
     def close_all(cls) -> None:
         """Close every live temporary entry store and surface cleanup failures."""
         with cls._instances_lock:
-            instances = list(cls._instances)
+            instances = list(cls._instances.values())
         errors = []
         for instance in instances:
             try:
