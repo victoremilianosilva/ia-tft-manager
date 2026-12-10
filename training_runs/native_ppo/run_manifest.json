@@ -1308,15 +1308,15 @@
       "sha256": "9ea318568ed0597699a3aaa4193c00d703f52abf10569a29d182dafbbc2de5c3"
     }
   },
-  "created_at": "2026-12-09T17:32:57.186119+00:00",
+  "created_at": "2026-12-10T12:25:31.414267+00:00",
   "engine": {
-    "artifact_sha256": "4b900c63474a3e4224a052fe9bdc8b3e61db17d21fa999f40da981d1ae74eff9",
+    "artifact_sha256": "f3a833e79521f65e4b37d0c64d96bcc990a65819415ae00688c1f38a2d7e9189",
     "module": "tft_engine"
   },
-  "identity_sha256": "0ba2b31f7e820aac97f22ba6501f1abda134c687a56cff39d0260c654b43cf46",
+  "identity_sha256": "05532b227e2c0a85b6132a71f11241fdf9a038c2628560998b82b0c8e0d657ca",
   "initial_policy_state_sha256": "cbef0039e0e66cbbe1770dc57827467b30bda85ec0fe7e6a6f07990eb2680daa",
   "manifest_id": "tft.ppo.native-training-run",
-  "manifest_sha256": "eeeb05b89a0aac07a0f6351e75e00efa09f4d0911af1a8c083c5e6a59d815ac1",
+  "manifest_sha256": "44910f23ab6b3bcbdc842e16fc57501e0d0316ec60c93d4a16dc798b95a9a05c",
   "manifest_version": 1,
   "policy": {
     "action_dimensions": [
@@ -1930,9 +1930,9 @@
   },
   "seed": 42,
   "source": {
-    "revision": "375728d8a156e2afc22c21bf11bbba1c5a81d43c",
-    "tracked_diff_sha256": "728c75de4725238a9a9a5322b25efdc81af9565147c7d8d2cf843e28b6d1f7d1",
-    "tree_oid": "e2fde442a3339e250384c52526fdfc9b4ffc6e28",
+    "revision": "627e163362f8fb01121ea258875ec35bbc5afae2",
+    "tracked_diff_sha256": "0623b3175875976923f23a3de255a80093984e6324a304389b1ce438966d9674",
+    "tree_oid": "0a7315c4142ab3468017032e259120587fde8db2",
     "working_tree_dirty": true
   },
   "training_config": {
