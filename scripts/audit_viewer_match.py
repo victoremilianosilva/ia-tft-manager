@@ -3243,26 +3243,51 @@ def split_markdown_into_three_parts(markdown: str) -> list[str]:
     return parts
 
 
+class _ReplayableSQLiteTableRecords:
+    """Re-open a read-only SQLite stream for each audit consumer."""
+
+    def __init__(self, database_path: Path, method_name: str):
+        self.database_path = Path(database_path)
+        self.method_name = method_name
+
+    def __bool__(self) -> bool:
+        return self.database_path.is_file()
+
+    def __iter__(self):
+        from viewer.sqlite_audit_reader import ViewerSQLiteAuditReader
+        with ViewerSQLiteAuditReader(self.database_path) as reader:
+            yield from getattr(reader, self.method_name)()
+
+
 def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
     """Validate and summarize the exact inference-context stream without loading it all."""
-    from viewer.partitioned_artifacts import (
-        find_orphaned_jsonl_parts, iter_partitioned_jsonl,
-        recover_partitioned_jsonl,
-    )
-
+    sqlite_path = session_root / "viewer_session.sqlite3"
     manifest_path = session_root / "decision_context.manifest.json"
-    if not manifest_path.is_file():
-        return None
-    manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
-    orphaned_parts = find_orphaned_jsonl_parts(manifest_path)
-    has_uncommitted_tail = any(
-        (session_root / part["path"]).stat().st_size != int(part["size_bytes"])
-        for part in manifest_data.get("parts", [])
-        if (session_root / part["path"]).is_file()
-    )
-    if orphaned_parts or has_uncommitted_tail:
-        manifest_data = recover_partitioned_jsonl(manifest_path)
+    if sqlite_path.is_file():
+        records = _ReplayableSQLiteTableRecords(sqlite_path, "iter_decision_context")
+        source_name = sqlite_path.name
+        orphaned_parts = []
+    else:
+        # Historical sessions remain readable; newly recorded sessions must
+        # use SQLite and never reconstruct/import JSONL sidecars.
+        from viewer.partitioned_artifacts import (
+            find_orphaned_jsonl_parts, iter_partitioned_jsonl,
+            recover_partitioned_jsonl,
+        )
+        if not manifest_path.is_file():
+            return None
+        manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
         orphaned_parts = find_orphaned_jsonl_parts(manifest_path)
+        has_uncommitted_tail = any(
+            (session_root / part["path"]).stat().st_size != int(part["size_bytes"])
+            for part in manifest_data.get("parts", [])
+            if (session_root / part["path"]).is_file()
+        )
+        if orphaned_parts or has_uncommitted_tail:
+            manifest_data = recover_partitioned_jsonl(manifest_path)
+            orphaned_parts = find_orphaned_jsonl_parts(manifest_path)
+        records = iter_partitioned_jsonl(manifest_path, verify=False)
+        source_name = manifest_path.name
     records_by_player = {}
     producers = Counter()
     namespaces = Counter()
@@ -3271,7 +3296,7 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
     viewer_only_context_count = 0
     missing_input_fields = Counter()
     total = 0
-    for record in iter_partitioned_jsonl(manifest_path, verify=False):
+    for record in records:
         total += 1
         player = str(record.get("player_id", "unknown"))
         state = records_by_player.setdefault(player, {
@@ -3328,7 +3353,7 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
             "semantic_hash_count": len(state["semantic_hashes"]),
         }
     metrics = {
-        "manifest": manifest_path.name,
+        "source": source_name,
         "record_count": total,
         "players": player_summary,
         "producer_counts": dict(producers),
@@ -3393,8 +3418,10 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
         lines.append("- Todos os registros contêm observação, máscaras e estado semântico.")
     lines.extend([
         "",
-        "O payload completo, sem resumo ou arredondamento, está nos arquivos "
-        "decision_context.part-*.jsonl; o manifesto lista a ordem e os hashes.",
+        ("O payload completo, sem resumo ou arredondamento, está no SQLite da sessão."
+         if source_name == "viewer_session.sqlite3" else
+         "O payload completo, sem resumo ou arredondamento, está nos arquivos "
+         "decision_context.part-*.jsonl; o manifesto lista a ordem e os hashes."),
         "",
     ])
     return metrics, "\n".join(lines)
@@ -3446,7 +3473,10 @@ class _ReplayableEvaluatorContextRecords:
 
 
 def load_action_evaluator_context_records(session_root: Path):
-    """Return a replayable stream; callers can make multiple passes without a list."""
+    """Return a replayable SQLite stream, with a legacy JSONL fallback."""
+    sqlite_path = session_root / "viewer_session.sqlite3"
+    if sqlite_path.is_file():
+        return _ReplayableSQLiteTableRecords(sqlite_path, "iter_decision_context")
     manifest_path = session_root / "decision_context.manifest.json"
     if not manifest_path.is_file():
         return []
@@ -3852,14 +3882,20 @@ def _run_main() -> int:
         from audit_runtime import AuditCheckpointStore, artifact_checkpoint_inputs
 
     diagnostics_path = session_root / "composition_diagnostics.jsonl"
+    sqlite_path = session_root / "viewer_session.sqlite3"
+    use_sqlite_composition = sqlite_path.is_file()
+    composition_source = sqlite_path if use_sqlite_composition else diagnostics_path
     composition_checkpoint_inputs = [
-        *artifact_checkpoint_inputs(diagnostics_path),
+        *artifact_checkpoint_inputs(composition_source),
         *audit_code_inputs,
     ]
     composition_stage = resource_monitor.start("composition_diagnostics", composition_checkpoint_inputs)
     composition_stage["checkpoint_dir"] = str(checkpoint_store.root)
-    if diagnostics_path.is_file():
-        composition_records = ReplayableDiagnosticRecords(diagnostics_path)
+    if use_sqlite_composition or diagnostics_path.is_file():
+        composition_records = (
+            _ReplayableSQLiteTableRecords(sqlite_path, "iter_composition_diagnostics")
+            if use_sqlite_composition else ReplayableDiagnosticRecords(diagnostics_path)
+        )
         cached_composition_report = checkpoint_store.load_json(
             "composition_diagnostics", composition_checkpoint_inputs
         )
@@ -3877,7 +3913,7 @@ def _run_main() -> int:
     else:
         composition_records = ()
         composition_errors = [
-            "Arquivo composition_diagnostics.jsonl não encontrado na pasta da sessão."
+            ("SQLite sem registros de composition_diagnostics." if use_sqlite_composition else "Arquivo composition_diagnostics.jsonl não encontrado na pasta da sessão.")
         ]
         composition_report = audit_diagnostic_records(composition_records, composition_errors)
         composition_stage["checkpoint_hit"] = False
@@ -3888,8 +3924,8 @@ def _run_main() -> int:
     # Legacy Composition-vs-PPO comparison is intentionally not emitted as a
     # primary report. Raw diagnostic records remain available for correlation.
     report["composition_intelligence_metrics"] = {
-        "source_file": str(diagnostics_path),
-        "source_found": diagnostics_path.is_file(),
+        "source_file": str(composition_source),
+        "source_found": use_sqlite_composition or diagnostics_path.is_file(),
         "snapshots": composition_report["record_count"],
         "unique_reviews": composition_report["unique_review_count"],
         "unique_unit_intentions": composition_report["unique_intent_count"],
@@ -3913,12 +3949,15 @@ def _run_main() -> int:
         )
 
     strategic_cycle_path = session_root / "strategic_direction_pivot.jsonl"
+    sqlite_path = session_root / "viewer_session.sqlite3"
+    use_sqlite_pivots = sqlite_path.is_file()
+    strategic_source = sqlite_path if use_sqlite_pivots else strategic_cycle_path
     strategic_checkpoint_inputs = [
-        *artifact_checkpoint_inputs(strategic_cycle_path),
+        *artifact_checkpoint_inputs(strategic_source),
         *audit_code_inputs,
     ]
     strategic_stage = resource_monitor.start("strategic_direction_pivot", strategic_checkpoint_inputs)
-    if strategic_cycle_path.is_file():
+    if use_sqlite_pivots or strategic_cycle_path.is_file():
         cached_strategic_report = checkpoint_store.load_json(
             "strategic_direction_pivot", strategic_checkpoint_inputs
         )
@@ -3928,8 +3967,10 @@ def _run_main() -> int:
             strategic_stage["checkpoint_hit"] = True
         else:
             strategic_cycle_errors = []
-            strategic_cycle_records = iter_direction_pivot_jsonl(
-                strategic_cycle_path, strategic_cycle_errors
+            strategic_cycle_records = (
+                _ReplayableSQLiteTableRecords(sqlite_path, "iter_strategic_pivots")
+                if use_sqlite_pivots else
+                iter_direction_pivot_jsonl(strategic_cycle_path, strategic_cycle_errors)
             )
             strategic_cycle_report = audit_direction_pivot_records(
                 strategic_cycle_records, strategic_cycle_errors
@@ -3951,8 +3992,8 @@ def _run_main() -> int:
         ) + "\n"
     )
     report["strategic_direction_pivot_metrics"] = {
-        "source_file": str(strategic_cycle_path),
-        "source_found": strategic_cycle_path.is_file(),
+        "source_file": str(strategic_source),
+        "source_found": use_sqlite_pivots or strategic_cycle_path.is_file(),
         "data_status": strategic_cycle_report["data_status"],
         "snapshots": strategic_cycle_report["record_count"],
         "phase_counts": strategic_cycle_report["phase_counts"],
