@@ -1569,9 +1569,8 @@ int main(int argc, char** argv) {
                 "Sequencia do segundo jogador nao foi isolada no produtor real.");
         require(!std::filesystem::exists(strategic_audit_path),
                 "O recorder nativo ainda criou um sidecar JSONL.");
-        require(!std::getline(strategic_audit_stream, strategic_audit_line),
-                "Snapshots repetidos/inalterados foram gravados indevidamente.");
-        strategic_audit_stream.close();
+        require(strategic_audit_records[0].find("\"phase\"") != std::string::npos,
+                "O primeiro snapshot estrategico nao foi preservado no buffer.");
 
         // Reset starts a fresh match/session sequence without carrying the
         // previous player's machine or recorder state forward.
