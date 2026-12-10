@@ -33,15 +33,6 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         markdown_dir = Path(command[command.index("--markdown-dir") + 1])
         out_dir.mkdir(parents=True, exist_ok=True)
         markdown_dir.mkdir(parents=True, exist_ok=True)
-        (out_dir / "audit_report.json").write_text(
-            json.dumps({
-                "execution_status": {
-                    "status": "completed", "complete": True, "exit_code": 0
-                },
-                "summary": {"CRITICAL": 0, "HIGH": 1},
-            }),
-            encoding="utf-8",
-        )
         (out_dir / "audit_execution_status.json").write_text(
             json.dumps({"status": "completed", "complete": True, "exit_code": 0}),
             encoding="utf-8",
@@ -147,15 +138,6 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         def incomplete_auditor(command, **_kwargs):
             out_dir = Path(command[command.index("--out-dir") + 1])
             out_dir.mkdir(parents=True, exist_ok=True)
-            (out_dir / "audit_report.json").write_text(
-                json.dumps({
-                    "execution_status": {
-                        "status": "incomplete", "complete": False,
-                        "error": "ValueError: broken stage",
-                    }
-                }),
-                encoding="utf-8",
-            )
             (out_dir / "audit_execution_status.json").write_text(
                 json.dumps({
                     "status": "incomplete", "complete": False,
@@ -190,7 +172,7 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         trace_path = next((self.session / "audit_generation_diagnostics").rglob("generation_trace.md"))
         trace = trace_path.read_text(encoding="utf-8")
         self.assertIn("validate_subprocess", trace)
-        self.assertIn("partial_report.md", trace)
+        self.assertIn("execution_status.md", trace)
         self.assertIn("resource_metrics.md", trace)
         stderr_path = trace_path.parent / "evidence" / "stderr.md"
         self.assertIn("ValueError: broken stage", stderr_path.read_text(encoding="utf-8"))
@@ -247,13 +229,12 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         trace_data = (trace.root / "generation_trace.md").read_text(encoding="utf-8")
         self.assertIn("Etapa de auditoria em execução: integrated_correlation", trace_data)
 
-    def test_blocks_bundle_when_report_does_not_confirm_complete_audit(self):
+    def test_blocks_bundle_when_status_does_not_confirm_complete_audit(self):
         def incomplete_auditor(command, **_kwargs):
             out_dir = Path(command[command.index("--out-dir") + 1])
             out_dir.mkdir(parents=True, exist_ok=True)
-            (out_dir / "audit_report.json").write_text(
-                json.dumps({"execution_status": {"status": "running", "complete": False}}),
-                encoding="utf-8",
+            (out_dir / "audit_execution_status.json").write_text(
+                json.dumps({"status": "running", "complete": False}), encoding="utf-8"
             )
             return SimpleNamespace(returncode=0, stdout="", stderr="")
 
