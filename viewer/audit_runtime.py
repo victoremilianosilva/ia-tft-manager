@@ -391,9 +391,11 @@ class AuditCheckpointStore:
 
     SCHEMA_VERSION = 1
 
-    def __init__(self, root: str | Path) -> None:
+    def __init__(self, root: str | Path, *, enabled: bool = True) -> None:
         self.root = Path(root)
-        self.root.mkdir(parents=True, exist_ok=True)
+        self.enabled = bool(enabled)
+        if self.enabled:
+            self.root.mkdir(parents=True, exist_ok=True)
         # A single audit repeatedly fingerprints the same immutable session
         # inputs while checkpointing each completed player. Cache only by a
         # complete stat signature; any observed file replacement or mutation
@@ -421,6 +423,7 @@ class AuditCheckpointStore:
         """Return cumulative per-instance SHA-256 cache telemetry."""
         return {
             **self._fingerprint_metrics,
+            "enabled": self.enabled,
             "cached_file_count": len(self._fingerprint_cache),
             "files": {
                 path: dict(metrics)
@@ -482,6 +485,8 @@ class AuditCheckpointStore:
     def save_json(
         self, stage: str, inputs: Iterable[str | Path], output: dict[str, Any]
     ) -> Path:
+        if not self.enabled:
+            return self.root
         fingerprints = self._fingerprints(inputs)
         output_path = self.root / f"{self._checkpoint_path(stage).stem}.output.json"
         output_size, output_digest = self._atomic_write_json(output_path, output)
@@ -508,6 +513,8 @@ class AuditCheckpointStore:
         *,
         disk_backed_arrays: dict[tuple[str, ...], Callable[[], Any]] | None = None,
     ) -> dict[str, Any] | None:
+        if not self.enabled:
+            return None
         checkpoint_path = self._checkpoint_path(stage)
         if not checkpoint_path.is_file():
             return None
