@@ -129,6 +129,13 @@ class ViewerSQLiteAuditReader:
             (self.match_id, int(player_id)),
         )
 
+    def iter_session_events(self) -> Iterator[dict[str, Any]]:
+        return self._iter_payloads(
+            """SELECT payload_json FROM session_events
+               WHERE match_id=? ORDER BY sequence_id, id""",
+            (self.match_id,),
+        )
+
     def iter_decision_context(self) -> Iterator[dict[str, Any]]:
         return self._iter_payloads(
             """SELECT payload_json FROM decision_context
