@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sqlite3
 import sys
 import traceback
 from pathlib import Path
@@ -20,13 +21,11 @@ from PySide6.QtWidgets import (
 )
 
 from viewer.session import ViewerSession, unit_label, ACTION_NAMES, ROOT
+from viewer.sqlite_store import ViewerSQLiteStore
 from viewer.composition_plan import summarize_planned_traits, suggest_initial_positions, is_position_misplaced
 from viewer.composition_diagnostics_widget import CompositionDiagnosticsWidget
 from viewer.shadow_projection import shadow_diagnostics, shadow_lineup_entries, shadow_status_text
-from viewer.partitioned_artifacts import (
-    read_last_partitioned_jsonl_record, read_partitioned_json_document,
-    write_session_artifact_manifest,
-)
+from viewer.partitioned_artifacts import read_last_partitioned_jsonl_record
 
 APP_STYLE = """
 QMainWindow, QWidget { background: #0b1020; color: #e5e7eb; font-family: 'Segoe UI'; font-size: 10pt; }
@@ -567,6 +566,69 @@ class DecisionContextPanel(QWidget):
             self.status.setText("Contexto de inferência indisponível: nenhuma sessão gravada ativa.")
             self.payload.clear()
             return
+        store = getattr(session, "_sqlite_store", None)
+        if store is not None:
+            try:
+                record = store.read_last_decision_context(self._player_id)
+                record_count = store.count_decision_context()
+                termination = store.get_metadata("termination_status", "running")
+                finished = bool(store.get_metadata("finished", False))
+            except (OSError, ValueError, TypeError, sqlite3.Error, RuntimeError) as exc:
+                self.status.setText(f"Falha lendo o contexto de inferência do SQLite: {exc}")
+                self.payload.clear()
+                return
+            if record is None:
+                self.status.setText(f"Não há decisões registradas para o jogador {self._player_id + 1}.")
+                self.payload.clear()
+                return
+            completion = (
+                "finalizado" if finished or termination == "completed"
+                else str(termination or "em andamento")
+            )
+            self.status.setText(
+                f"Jogador {self._player_id + 1} · round {record.get('round', '—')} · "
+                f"sequência {record.get('player_decision_sequence', '—')} · "
+                f"{record_count} decisões no stream · {completion}"
+            )
+            self.payload.setPlainText(json.dumps(record, ensure_ascii=False, indent=2))
+            return
+
+        database = Path(session_dir) / "viewer_session.sqlite3"
+        if database.is_file():
+            try:
+                record = ViewerSQLiteStore.read_last_decision_context_from_path(
+                    database, session.match_id, self._player_id
+                )
+                record_count = ViewerSQLiteStore.count_decision_context_from_path(
+                    database, session.match_id
+                )
+                termination = ViewerSQLiteStore.get_metadata_from_path(
+                    database, "termination_status", "running"
+                )
+                finished = bool(ViewerSQLiteStore.get_metadata_from_path(
+                    database, "finished", False
+                ))
+            except (OSError, ValueError, TypeError, sqlite3.Error) as exc:
+                self.status.setText(f"Falha lendo o contexto de inferência do SQLite: {exc}")
+                self.payload.clear()
+                return
+            if record is None:
+                self.status.setText(f"Não há decisões registradas para o jogador {self._player_id + 1}.")
+                self.payload.clear()
+                return
+            completion = (
+                "finalizado" if finished or termination == "completed"
+                else str(termination or "em andamento")
+            )
+            self.status.setText(
+                f"Jogador {self._player_id + 1} · round {record.get('round', '—')} · "
+                f"sequência {record.get('player_decision_sequence', '—')} · "
+                f"{record_count} decisões no stream · {completion}"
+            )
+            self.payload.setPlainText(json.dumps(record, ensure_ascii=False, indent=2))
+            return
+
+        # Compatibility for archived sessions recorded before the SQLite migration.
         manifest = Path(session_dir) / "decision_context.manifest.json"
         if not manifest.is_file():
             self.status.setText("Nenhuma decisão de inferência foi persistida nesta sessão.")
@@ -1206,24 +1268,21 @@ class ViewerWindow(QMainWindow):
         details.addTab(diagnostic_view, "Diagnóstico da política")
         player_log_view = QPlainTextEdit()
         player_log_view.setReadOnly(True)
-        log_path = (self.session._session_dir / f"player_{player_id + 1}_log.json") if self.session._session_dir else None
-        log_text = "Ainda não há arquivo de log individual para esta sessão. Ative 'Salvar logs JSON por jogador' antes de iniciar para registrar o histórico."
-        if log_path and log_path.exists():
-            try:
-                log_document = read_partitioned_json_document(log_path)
-                entries = log_document.get("entries", [])
-                lines = []
-                for entry in entries[-250:]:
-                    timestamp = entry.get("timestamp_iso") or entry.get("timestamp") or ""
-                    event_type = entry.get("event_type") or entry.get("tag") or "evento"
-                    message = entry.get("text") or ""
-                    lines.append(f"[{timestamp}] {event_type}\n{message}")
-                    payload = entry.get("payload")
-                    if payload:
-                        lines.append(json.dumps(payload, ensure_ascii=False, indent=2))
-                log_text = "\n\n".join(lines) if lines else "O log individual existe, mas ainda não contém eventos."
-            except (OSError, ValueError, TypeError) as exc:
-                log_text = f"Não foi possível ler o log individual: {exc}"
+        log_text = "Ainda não há histórico persistido para este jogador nesta sessão."
+        try:
+            entries = self.session.read_player_log_entries(player_id, limit=250)
+            lines = []
+            for entry in entries:
+                timestamp = entry.get("timestamp_iso") or entry.get("timestamp") or ""
+                event_type = entry.get("event_type") or entry.get("tag") or "evento"
+                message = entry.get("text") or ""
+                lines.append(f"[{timestamp}] {event_type}\n{message}")
+                payload = entry.get("payload")
+                if payload:
+                    lines.append(json.dumps(payload, ensure_ascii=False, indent=2))
+            log_text = "\n\n".join(lines) if lines else log_text
+        except (OSError, ValueError, TypeError, sqlite3.Error) as exc:
+            log_text = f"Não foi possível ler o histórico do jogador: {exc}"
         player_log_view.setPlainText(log_text)
         details.addTab(player_log_view, "Log do jogador")
         outer.addWidget(details, 1)
@@ -1644,7 +1703,7 @@ class ViewerWindow(QMainWindow):
         self.events_log.appendPlainText(message)
 
     def _refresh_log_view(self):
-        # Human-readable live audit summary. New sessions persist independent JSON logs per player;
+        # Human-readable live audit summary. New sessions persist structured player events in SQLite;
         # live_events is the in-memory stream used by these filters.
         if not hasattr(self, "events_log"):
             return
@@ -1653,7 +1712,7 @@ class ViewerWindow(QMainWindow):
         round_filter = self.log_round_filter.currentText() if hasattr(self, "log_round_filter") else "Todos os rounds"
         severity_filter = self.log_severity_filter.currentText() if hasattr(self, "log_severity_filter") else "Todas as gravidades"
         # Live audit remains in memory; each seat's human-readable history is
-        # independently persisted as player_N_log.json by ViewerSession.
+        # persisted as a .tft timeline and its structured events are in SQLite.
         events = (self.session.replay_events[:] if self.session.replay_mode
                   else self.session.live_events[:])
         available_rounds = sorted({int(e.get("round", 0)) for e in events})

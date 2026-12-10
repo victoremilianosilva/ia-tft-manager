@@ -1,4 +1,4 @@
-"""Per-player legacy-style TFT text logs, with structured entries kept in memory.
+"""Per-player legacy-style TFT text logs with structured events persisted to SQLite.
 
 The persisted .tft files are readable UTF-8 timelines matching the old observer.
 The native audit snapshot does not expose the old impact helper, so i: uses the
@@ -13,7 +13,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from viewer.partitioned_artifacts import write_partitioned_text, write_partitioned_json_document
+from viewer.sqlite_store import ViewerSQLiteStore
+
+
 
 ACTION_NAMES = {
     0: "BUY", 1: "REROLL", 2: "BUY_XP", 3: "MOVE_BENCH",
@@ -204,6 +206,7 @@ class PlayerJsonLogWriter:
         initial_snapshot: dict | None = None, flush_interval_steps: int = 50,
         max_tft_bytes: int | None = None, max_tft_records: int | None = None,
         max_json_bytes: int | None = None, max_json_records: int | None = None,
+        sqlite_store=None, retain_memory: bool = True,
     ):
         self.session_dir = Path(session_dir)
         self.session_dir.mkdir(parents=True, exist_ok=True)
@@ -214,8 +217,14 @@ class PlayerJsonLogWriter:
         self.flush_interval_steps = max(1, int(flush_interval_steps))
         self.max_tft_bytes = max(1024, int(max_tft_bytes or os.environ.get("TFT_VIEWER_TFT_MAX_BYTES", (2**63 - 1))))
         self.max_tft_records = max(1, int(max_tft_records or os.environ.get("TFT_VIEWER_TFT_MAX_RECORDS", (2**63 - 1))))
+        # Legacy JSON limits remain visible for compatibility only; no JSON
+        # sidecars are written by this writer anymore.
         self.max_json_bytes = max(1024, int(max_json_bytes or os.environ.get("TFT_VIEWER_JSON_MAX_BYTES", (2**63 - 1))))
         self.max_json_records = max(1, int(max_json_records or os.environ.get("TFT_VIEWER_JSON_MAX_RECORDS", (2**63 - 1))))
+        self.sqlite_store = sqlite_store
+        self._retain_memory = bool(retain_memory)
+        self._flushed_sequence = [0] * 8
+        self._persisted_sequence = [0] * 8
         self._sequence = [0] * 8
         self._pass_logged = [False] * 8
         self._dirty = set(range(8))
@@ -245,7 +254,6 @@ class PlayerJsonLogWriter:
                 "entries": [],
             })
             self.paths.append(self.session_dir / f"player_{player_number}_log.tft")
-            self.json_paths.append(self.session_dir / f"player_{player_number}_log.json")
         snapshot = initial_snapshot or {}
         initial_round = int(snapshot.get("round", 1) or 1)
         stage, round_in_stage = _round_coordinates(initial_round)
@@ -448,7 +456,7 @@ class PlayerJsonLogWriter:
                 "status": "present" if legacy_strategy_present else "unavailable",
                 "source": "native StrategyInfo audit compatibility fields" if legacy_strategy_present else None,
                 "authority": "compatibility_only_not_canonical_strategy_state",
-                "canonical_shadow_source": "composition_diagnostics.jsonl",
+                "canonical_shadow_source": "composition_diagnostics SQLite table",
             },
             "shadow_composition": _jsonable(audit.get("shadow_composition", {
                 "status": "unavailable",
@@ -1755,19 +1763,28 @@ class PlayerJsonLogWriter:
             f"  Vitórias: {wins if wins is not None else '?'} | Derrotas: {losses if losses is not None else '?'}\n"
         )
 
-    def _render_legacy_header(self, player_id: int) -> str:
-        document = self.documents[player_id]
+    @staticmethod
+    def _legacy_header_text(
+        player_id: int, match_id: str, seed: int, deterministic: bool,
+        checkpoint_sha256: str,
+    ) -> str:
         header = [
             "=" * 58,
-            f"TFT AI LOG · {document['player_label'].upper()}",
-            f"Partida: {self.match_id}",
-            f"Seed: {self.seed} | Política: {'determinística' if self.deterministic else 'estocástica'}",
-            f"Checkpoint SHA-256: {self.checkpoint_sha256}",
+            f"TFT AI LOG · PLAYER {int(player_id) + 1}",
+            f"Partida: {match_id}",
+            f"Seed: {seed} | Política: {'determinística' if deterministic else 'estocástica'}",
+            f"Checkpoint SHA-256: {checkpoint_sha256}",
             "Impacto (i): custo × estrelas × 2 (contribuição nativa da engine)",
             "=" * 58,
             "",
         ]
         return "\n".join(header)
+
+    def _render_legacy_header(self, player_id: int) -> str:
+        return self._legacy_header_text(
+            player_id, self.match_id, self.seed, self.deterministic,
+            self.checkpoint_sha256,
+        )
 
     def _render_legacy_records(self, player_id: int) -> list[tuple[int, str]]:
         records = []
@@ -1787,37 +1804,77 @@ class PlayerJsonLogWriter:
     def flush(self, *, force: bool = False):
         if self._closed:
             return
-        # force means flush every pending change now; it must not mean
-        # rewrite all eight historical logs. Rewriting clean player documents
-        # repeatedly serializes and re-hashes their complete history even when
-        # that player produced no new event in this Engine step.
         selected = sorted(self._dirty)
+        pending_by_player: dict[int, list[dict]] = {}
+        all_structured: list[dict] = []
+
+        # Commit the structured evidence first. The readable .tft files are
+        # append-only projections of the same event records; committing SQLite
+        # first ensures a failed text append cannot discard structured evidence.
+        if self.sqlite_store is not None:
+            for player_id in selected:
+                entries = self.documents[player_id]["entries"]
+                structured = [
+                    entry for entry in entries
+                    if int(entry.get("sequence_id", 0)) > self._persisted_sequence[player_id]
+                ]
+                if structured:
+                    pending_by_player[player_id] = structured
+                    all_structured.extend(structured)
+            if all_structured:
+                self.sqlite_store.append_player_events(all_structured)
+                for player_id, events in pending_by_player.items():
+                    self._persisted_sequence[player_id] = max(
+                        int(entry.get("sequence_id", 0)) for entry in events
+                    )
+
+        # The human-readable timelines are append-only and never partitioned.
+        # Roll back a partial append on an I/O exception so a retry cannot
+        # duplicate partial lines.
         for player_id in selected:
             path = self.paths[player_id]
-            document = self.documents[player_id]
-            write_partitioned_text(
-                path,
-                self._render_legacy_header(player_id),
-                self._render_legacy_records(player_id),
-                max_bytes=self.max_tft_bytes,
-                max_records=self.max_tft_records,
-                metadata={
-                    "match_id": self.match_id,
-                    "player_id": player_id,
-                    "checkpoint_sha256": self.checkpoint_sha256,
-                    "seed": self.seed,
-                    "deterministic": self.deterministic,
-                },
-            )
-            # Persist the machine-readable sidecar too, partitioning it when it grows.
-            json_path = self.json_paths[player_id]
-            document["updated_at"] = datetime.now(timezone.utc).isoformat()
-            write_partitioned_json_document(
-                json_path,
-                document,
-                max_bytes=self.max_json_bytes,
-                max_records=self.max_json_records,
-            )
+            if not path.exists():
+                path.parent.mkdir(parents=True, exist_ok=True)
+                header = self._render_legacy_header(player_id)
+                try:
+                    with path.open("w", encoding="utf-8", newline="") as stream:
+                        stream.write(header)
+                        if not header.endswith("\n"):
+                            stream.write("\n")
+                        stream.flush()
+                except Exception:
+                    try:
+                        path.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                    raise
+
+            entries = self.documents[player_id]["entries"]
+            pending_text = [
+                entry for entry in entries
+                if int(entry.get("sequence_id", 0)) > self._flushed_sequence[player_id]
+            ]
+            if pending_text:
+                committed_size = path.stat().st_size
+                try:
+                    with path.open("a", encoding="utf-8", newline="") as stream:
+                        for entry in pending_text:
+                            line = str(entry.get("text", ""))
+                            stream.write(line if line.endswith("\n") else line + "\n")
+                        stream.flush()
+                except Exception:
+                    try:
+                        with path.open("r+b") as stream:
+                            stream.truncate(committed_size)
+                    except OSError:
+                        pass
+                    raise
+                self._flushed_sequence[player_id] = max(
+                    int(entry.get("sequence_id", 0)) for entry in pending_text
+                )
+
+            if not self._retain_memory:
+                entries.clear()
             self._dirty.discard(player_id)
 
     def close(self):
@@ -1825,3 +1882,55 @@ class PlayerJsonLogWriter:
             return
         self.flush(force=True)
         self._closed = True
+
+
+
+def recover_tft_logs_from_sqlite(session_dir: str | Path) -> list[Path]:
+    """Rebuild the eight readable .tft projections from a consistent session DB."""
+    directory = Path(session_dir).expanduser().resolve()
+    database = directory / "viewer_session.sqlite3"
+    if not database.is_file():
+        raise FileNotFoundError(f"SQLite da sessão não encontrado: {database}")
+    match_id = ViewerSQLiteStore.get_metadata_from_path(database, "match_id")
+    if not isinstance(match_id, str) or not match_id:
+        raise ValueError("SQLite sem match_id válido em session_metadata.")
+    seed = ViewerSQLiteStore.get_metadata_from_path(database, "seed", 0)
+    deterministic = bool(ViewerSQLiteStore.get_metadata_from_path(
+        database, "deterministic", False
+    ))
+    checkpoint_sha256 = str(ViewerSQLiteStore.get_metadata_from_path(
+        database, "checkpoint_sha256", ""
+    ))
+
+    import sqlite3
+
+    connection = sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=5.0)
+    try:
+        integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
+        if integrity != "ok":
+            raise ValueError(f"SQLite da sessão não passou no integrity_check: {integrity}")
+    finally:
+        connection.close()
+
+    directory.mkdir(parents=True, exist_ok=True)
+    recovered = []
+    for player_id in range(8):
+        events = ViewerSQLiteStore.read_player_events_from_path(
+            database, match_id, player_id, limit=2**63 - 1
+        )
+        content = PlayerJsonLogWriter._legacy_header_text(
+            player_id, match_id, int(seed or 0), deterministic, checkpoint_sha256
+        )
+        for event in events:
+            line = str(event.get("text") or "")
+            if line:
+                content += line if line.endswith("\n") else line + "\n"
+        target = directory / f"player_{player_id + 1}_log.tft"
+        temporary = target.with_name(target.name + ".tmp")
+        try:
+            temporary.write_text(content, encoding="utf-8", newline="")
+            os.replace(temporary, target)
+        finally:
+            temporary.unlink(missing_ok=True)
+        recovered.append(target)
+    return recovered

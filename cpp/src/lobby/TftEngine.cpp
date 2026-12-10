@@ -12,6 +12,7 @@
 #include <fstream>
 #include <filesystem>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <limits>
 #include <unordered_map>
@@ -6935,7 +6936,8 @@ ResetResult TFTEngine::reset(
     for (auto& evidence : impl_->strategic_board_contribution_evidence) evidence.clear();
     for (auto& evidence : impl_->pending_combat_prediction_evidence) evidence.reset();
     impl_->pending_combat_prediction_events.clear();
-    if (!impl_->strategic_audit_path.empty()) {
+    if (!impl_->strategic_audit_path.empty() &&
+        impl_->strategic_audit_path.rfind("memory://", 0) != 0) {
         std::error_code remove_error;
         std::filesystem::remove(impl_->strategic_audit_path, remove_error);
     }
@@ -8263,7 +8265,7 @@ void TFTEngine::set_strategic_direction_pivot_audit_path(const std::string& path
     impl_->strategic_audit_path = path;
     impl_->strategic_external_active_identity.fill(std::string{});
     impl_->strategic_external_active_version.fill(0);
-    if (!path.empty()) {
+    if (!path.empty() && path.rfind("memory://", 0) != 0) {
         std::error_code remove_error;
         std::filesystem::remove(path, remove_error);
     }
@@ -8315,6 +8317,46 @@ std::vector<std::string> TFTEngine::get_composition_diagnostics_jsonl() const {
     std::vector<std::string> result;
     result.reserve(ordered.size());
     for (const auto& snapshot : ordered) result.push_back(snapshot.dump());
+    return result;
+}
+
+void TFTEngine::clear_composition_diagnostics() {
+    if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
+    impl_->ensure_open();
+    for (auto& player : impl_->composition_intelligence_players)
+        player.snapshots.clear();
+}
+
+std::vector<std::string> TFTEngine::get_strategic_direction_pivot_audit_records() const {
+    if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
+    impl_->ensure_open();
+    std::vector<std::string> result;
+    for (const auto& runtime : impl_->strategic_runtimes) {
+        if (!runtime) continue;
+        auto records = runtime->get_audit_records();
+        result.insert(result.end(), records.begin(), records.end());
+    }
+    return result;
+}
+
+void TFTEngine::clear_strategic_direction_pivot_audit_records() {
+    if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
+    impl_->ensure_open();
+    for (auto& runtime : impl_->strategic_runtimes)
+        if (runtime) runtime->clear_audit_records();
+}
+
+std::vector<std::string> TFTEngine::drain_strategic_direction_pivot_audit_records() {
+    if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
+    impl_->ensure_open();
+    std::vector<std::string> result;
+    for (auto& runtime : impl_->strategic_runtimes) {
+        if (!runtime) continue;
+        auto records = runtime->drain_audit_records();
+        result.insert(result.end(),
+            std::make_move_iterator(records.begin()),
+            std::make_move_iterator(records.end()));
+    }
     return result;
 }
 

@@ -1,5 +1,6 @@
 import json
 import subprocess
+import sqlite3
 import threading
 from pathlib import Path
 
@@ -148,12 +149,14 @@ def test_jsonl_manifest_detects_missing_or_corrupted_part(tmp_path):
         read_partitioned_jsonl(tmp_path / "decision_context.manifest.json")
 
 
-def test_player_log_writer_partitions_oversized_tft_output(tmp_path):
+def test_player_log_writer_keeps_one_unpartitioned_tft_and_sqlite_events(tmp_path):
     from viewer.player_logs import PlayerJsonLogWriter
 
     catalog = tmp_path / "catalog.json"
     catalog.write_text("[]", encoding="utf-8")
     output = tmp_path / "match"
+    from viewer.sqlite_store import ViewerSQLiteStore
+    store = ViewerSQLiteStore(output / "viewer_session.sqlite3", match_id="match-partition-test")
     writer = PlayerJsonLogWriter(
         output,
         match_id="match-partition-test",
@@ -166,6 +169,7 @@ def test_player_log_writer_partitions_oversized_tft_output(tmp_path):
         max_tft_records=2,
         max_json_bytes=1024,
         max_json_records=2,
+        sqlite_store=store,
     )
     timestamp, timestamp_iso = writer._timestamp()
     for index in range(5):
@@ -176,16 +180,19 @@ def test_player_log_writer_partitions_oversized_tft_output(tmp_path):
             tag="test", data={"index": index},
         )
     writer.close()
+    store.close()
 
     base = output / "player_1_log.tft"
-    manifest = json.loads((output / "player_1_log.tft.manifest.json").read_text(encoding="utf-8"))
-    assert len(manifest["parts"]) > 1
     reconstructed = read_partitioned_text(base)
     assert "event-0-" in reconstructed and "event-4-" in reconstructed
-    assert manifest["metadata"]["match_id"] == "match-partition-test"
-    json_manifest = json.loads((output / "player_1_log.json.manifest.json").read_text(encoding="utf-8"))
-    assert len(json_manifest["parts"]) > 1
-    assert read_partitioned_json_document(output / "player_1_log.json")["match_id"] == "match-partition-test"
+    assert not (output / "player_1_log.tft.manifest.json").exists()
+    assert not list(output.glob("player_*_log.json"))
+    assert not list(output.glob("*.jsonl"))
+    assert not list(output.glob("*.part-*"))
+    with sqlite3.connect(output / "viewer_session.sqlite3") as connection:
+        assert connection.execute(
+            "SELECT COUNT(*) FROM player_events WHERE player_id = 0"
+        ).fetchone()[0] == 6
 
 
 def test_consolidated_quality_audit_preserves_sources_and_excludes_old_comparisons():
@@ -526,9 +533,10 @@ def test_publication_validator_requires_every_manifest_file_in_git_tree(tmp_path
         validate_session_artifact_publication(manifest_path, missing)
 
 
-def test_gitignore_keeps_generated_viewer_json_local_and_markdown_versionable():
+def test_gitignore_keeps_tft_and_markdown_versionable_and_sqlite_local():
     repo_root = Path(__file__).resolve().parents[1]
     versionable = [
+        "viewer/sessions/match-test/player_1_log.tft",
         "viewer/sessions/match-test/audit/audit_report.md",
         "viewer/sessions/match-test/audit/audit_action_evaluator_por_decisao.md",
         "artifacts/training_trace.jsonl",
@@ -540,6 +548,9 @@ def test_gitignore_keeps_generated_viewer_json_local_and_markdown_versionable():
         "viewer/sessions/match-test/composition_diagnostics.jsonl",
         "viewer/sessions/match-test/strategic_direction_pivot.jsonl",
         "logs/player_1_log.json",
+        "viewer/sessions/match-test/viewer_session.sqlite3",
+        "viewer/sessions/match-test/viewer_session.sqlite3-wal",
+        "viewer/sessions/match-test/viewer_session.sqlite3-shm",
     ]
     for relative in versionable:
         result = subprocess.run(
@@ -1366,7 +1377,7 @@ def test_replayable_context_stream_recomputes_v2_sequence_integrity_for_legacy_m
 
 
 
-def test_player_log_writer_defaults_to_single_file_and_keeps_explicit_partition_overrides(tmp_path, monkeypatch):
+def test_player_log_writer_keeps_legacy_limits_but_never_partitions_or_writes_json(tmp_path, monkeypatch):
     from viewer.player_logs import PlayerJsonLogWriter
 
     catalog = tmp_path / "units.json"
@@ -1388,6 +1399,10 @@ def test_player_log_writer_defaults_to_single_file_and_keeps_explicit_partition_
     assert writer.max_json_bytes > 2 * 1024 * 1024 * 1024
     assert writer.max_json_records > 2_000_000
     writer.close()
+    default_dir = tmp_path / "default-single-file"
+    assert len(list(default_dir.glob("player_*_log.tft"))) == 8
+    assert not list(default_dir.glob("*.json"))
+    assert not list(default_dir.glob("*.part-*"))
 
     monkeypatch.setenv("TFT_VIEWER_TFT_MAX_BYTES", "4096")
     monkeypatch.setenv("TFT_VIEWER_TFT_MAX_RECORDS", "12")
@@ -1406,3 +1421,7 @@ def test_player_log_writer_defaults_to_single_file_and_keeps_explicit_partition_
     assert overridden.max_json_bytes == 8192
     assert overridden.max_json_records == 24
     overridden.close()
+    override_dir = tmp_path / "explicit-partition"
+    assert len(list(override_dir.glob("player_*_log.tft"))) == 8
+    assert not list(override_dir.glob("*.json"))
+    assert not list(override_dir.glob("*.part-*"))

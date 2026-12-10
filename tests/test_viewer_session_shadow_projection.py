@@ -1,12 +1,32 @@
 import pytest
 
 import json
+import sqlite3
 
+from viewer.sqlite_store import ViewerSQLiteStore
 from viewer.session import (
     ViewerSession, _validate_semantic_checkpoint_payload,
     _shadow_evaluator_context_for_decision,
 )
 from semantic_observation import build_semantic_state_checkpoint_contract
+
+def _attach_store(session, directory, match_id="viewer-session"):
+    session._session_dir = directory
+    session.match_id = match_id
+    session._sqlite_store = ViewerSQLiteStore(
+        directory / "viewer_session.sqlite3", match_id=match_id
+    )
+
+
+def _read_composition_records(directory):
+    with sqlite3.connect(directory / "viewer_session.sqlite3") as connection:
+        return [
+            json.loads(row[0]) for row in connection.execute(
+                "SELECT payload_json FROM composition_diagnostics ORDER BY id"
+            )
+        ]
+
+
 
 
 
@@ -105,8 +125,7 @@ def test_viewer_diagnostic_sidecar_resets_cursor_for_new_engine_episode(tmp_path
     lobby = NativeLobby()
     session = ViewerSession()
     session.lobby = lobby
-    session._session_dir = tmp_path
-    session.match_id = "viewer-session"
+    _attach_store(session, tmp_path)
 
     lobby.lines = [
         json.dumps({
@@ -128,10 +147,7 @@ def test_viewer_diagnostic_sidecar_resets_cursor_for_new_engine_episode(tmp_path
     ]
     session._persist_composition_diagnostics()
 
-    records = [
-        json.loads(line)
-        for line in (tmp_path / "composition_diagnostics.jsonl").read_text().splitlines()
-    ]
+    records = _read_composition_records(tmp_path)
     assert [record["engine_match_id"] for record in records] == [1, 2]
     assert [record["sequence"] for record in records] == [1, 1]
 
@@ -159,8 +175,7 @@ def test_viewer_close_resets_diagnostic_cursor_for_new_engine_with_same_episode_
     old_dir = tmp_path / "old"
     old_dir.mkdir()
     session.lobby = NativeLobby("old-engine")
-    session._session_dir = old_dir
-    session.match_id = "old-session"
+    _attach_store(session, old_dir, "old-session")
     session._persist_composition_diagnostics()
     assert session._composition_diagnostics_written == 1
 
@@ -171,14 +186,10 @@ def test_viewer_close_resets_diagnostic_cursor_for_new_engine_with_same_episode_
     new_dir = tmp_path / "new"
     new_dir.mkdir()
     session.lobby = NativeLobby("new-engine")
-    session._session_dir = new_dir
-    session.match_id = "new-session"
+    _attach_store(session, new_dir, "new-session")
     session._persist_composition_diagnostics()
 
-    records = [
-        json.loads(line)
-        for line in (new_dir / "composition_diagnostics.jsonl").read_text().splitlines()
-    ]
+    records = _read_composition_records(new_dir)
     assert len(records) == 1
     assert records[0]["composition_id"] == "new-engine"
 
@@ -366,11 +377,10 @@ def test_persisted_diagnostic_identity_requires_engine_episode_id(tmp_path):
 
     session = ViewerSession()
     session.lobby = NativeLobby()
-    session._session_dir = tmp_path
-    session.match_id = "viewer-session"
+    _attach_store(session, tmp_path)
     session._persist_composition_diagnostics()
 
-    record = json.loads((tmp_path / "composition_diagnostics.jsonl").read_text().strip())
+    record = _read_composition_records(tmp_path)[0]
     assert record["correlation"]["identity_complete"] is False
 
 
@@ -464,11 +474,10 @@ def test_persisted_diagnostic_identity_requires_complete_non_boolean_positive_id
 
     session = ViewerSession()
     session.lobby = NativeLobby()
-    session._session_dir = tmp_path
-    session.match_id = "viewer-session"
+    _attach_store(session, tmp_path)
     session._persist_composition_diagnostics()
 
-    record = json.loads((tmp_path / "composition_diagnostics.jsonl").read_text().strip())
+    record = _read_composition_records(tmp_path)[0]
     assert record["correlation"]["identity_complete"] is expected
     assert record["correlation"]["timestamp_available"] is False
 
@@ -490,9 +499,8 @@ def test_persisted_diagnostic_identity_is_incomplete_without_viewer_session_iden
 
     session = ViewerSession()
     session.lobby = NativeLobby()
-    session._session_dir = tmp_path
-    session.match_id = ""
+    _attach_store(session, tmp_path, "")
     session._persist_composition_diagnostics()
 
-    record = json.loads((tmp_path / "composition_diagnostics.jsonl").read_text().strip())
+    record = _read_composition_records(tmp_path)[0]
     assert record["correlation"]["identity_complete"] is False

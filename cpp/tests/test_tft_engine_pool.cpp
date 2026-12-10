@@ -1553,26 +1553,24 @@ int main(int argc, char** argv) {
         require(strategic_runtime_engine.set_unit_for_testing(
                     1, true, 0, strategic_fixture->api_name, 1),
                 "Nao foi possivel gerar snapshot estrategico para o segundo jogador.");
-        std::ifstream strategic_audit_stream(strategic_audit_path);
-        require(strategic_audit_stream.is_open(),
-                "Runtime estrategico nao criou o sidecar configurado.");
-        std::string strategic_audit_line;
-        require(static_cast<bool>(std::getline(strategic_audit_stream, strategic_audit_line)) &&
-                    strategic_audit_line.find("\"phase\"") != std::string::npos &&
-                    strategic_audit_line.find("\"state_ownership\":\"native_canonical\"") != std::string::npos &&
-                    strategic_audit_line.find("\"action_execution_enabled\":false") != std::string::npos &&
-                    strategic_audit_line.find("\"player_id\":0") != std::string::npos,
-                "Sidecar nao identifica o ownership nativo canonico e a ausencia de execucao de acoes.");
-        require(static_cast<bool>(std::getline(strategic_audit_stream, strategic_audit_line)) &&
-                    strategic_audit_line.find("\"sequence\":2") != std::string::npos,
+        const auto strategic_audit_records =
+            strategic_runtime_engine.get_strategic_direction_pivot_audit_records();
+        require(strategic_audit_records.size() == 3,
+                "Runtime estrategico nao reteve os tres registros no buffer SQLite.");
+        require(strategic_audit_records[0].find("\"phase\"") != std::string::npos &&
+                    strategic_audit_records[0].find("\"state_ownership\":\"native_canonical\"") != std::string::npos &&
+                    strategic_audit_records[0].find("\"action_execution_enabled\":false") != std::string::npos &&
+                    strategic_audit_records[0].find("\"player_id\":0") != std::string::npos,
+                "Registro nao identifica o ownership nativo canonico e a ausencia de execucao de acoes.");
+        require(strategic_audit_records[1].find("\"sequence\":2") != std::string::npos,
                 "Atualizacao sucessiva do produtor real nao gerou o segundo evento da sequencia.");
-        require(static_cast<bool>(std::getline(strategic_audit_stream, strategic_audit_line)) &&
-                    strategic_audit_line.find("\"player_id\":1") != std::string::npos &&
-                    strategic_audit_line.find("\"sequence\":1") != std::string::npos,
+        require(strategic_audit_records[2].find("\"player_id\":1") != std::string::npos &&
+                    strategic_audit_records[2].find("\"sequence\":1") != std::string::npos,
                 "Sequencia do segundo jogador nao foi isolada no produtor real.");
-        require(!std::getline(strategic_audit_stream, strategic_audit_line),
-                "Snapshots repetidos/inalterados foram gravados indevidamente.");
-        strategic_audit_stream.close();
+        require(!std::filesystem::exists(strategic_audit_path),
+                "O recorder nativo ainda criou um sidecar JSONL.");
+        require(strategic_audit_records[0].find("\"phase\"") != std::string::npos,
+                "O primeiro snapshot estrategico nao foi preservado no buffer.");
 
         // Reset starts a fresh match/session sequence without carrying the
         // previous player's machine or recorder state forward.
@@ -1580,18 +1578,18 @@ int main(int argc, char** argv) {
         require(strategic_runtime_engine.set_unit_for_testing(
                     0, true, 0, strategic_fixture->api_name, 1),
                 "Nao foi possivel iniciar a sessao estrategica seguinte.");
-        {
-            std::ifstream next_session_stream(strategic_audit_path);
-            require(next_session_stream.is_open() &&
-                        static_cast<bool>(std::getline(next_session_stream, strategic_audit_line)) &&
-                        strategic_audit_line.find("\"sequence\":1") != std::string::npos,
-                    "Reset de partida nao reiniciou a sequencia do sidecar.");
-        }
-        std::filesystem::remove(strategic_audit_path, strategic_remove_error);
+        const auto next_session_records =
+            strategic_runtime_engine.get_strategic_direction_pivot_audit_records();
+        require(next_session_records.size() == 1 &&
+                    next_session_records.front().find("\"sequence\":1") != std::string::npos,
+                "Reset de partida nao reiniciou a sequencia do buffer SQLite.");
+        require(!std::filesystem::exists(strategic_audit_path),
+                "Reset recriou um sidecar JSONL.");
+
 
         // The native direction owner must refresh even when the optional
-        // Composition Intelligence/Viewer pipeline is disabled and no sidecar
-        // is configured.
+        // Composition Intelligence/Viewer pipeline is disabled and no SQLite
+        // capture sink is configured.
 #ifdef _WIN32
         _putenv_s("TFT_COMPOSITION_INTELLIGENCE_SHADOW", "0");
 #else

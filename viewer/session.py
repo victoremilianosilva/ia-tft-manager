@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 import os
 import hashlib
 import uuid
@@ -19,10 +20,8 @@ from policy import TFTPolicy, ACTION_DIMS
 from unit_intent_comparison import compare_ppo_action_intents
 from cpp_lobby_env import CppTFTLobbyWrapper
 from viewer.player_logs import PlayerJsonLogWriter, _jsonable
-from viewer.partitioned_artifacts import (
-    PartitionedJsonlWriter, read_partitioned_text, read_partitioned_json_document,
-    write_session_artifact_manifest, finalize_partitioned_raw_jsonl,
-)
+from viewer.partitioned_artifacts import read_partitioned_text, read_partitioned_json_document
+from viewer.sqlite_store import ViewerSQLiteStore, SQLiteBatchWriter
 from checkpoint_contract import (
     validate_checkpoint_lineage_contract,
     validate_native_ppo_input_contract,
@@ -456,10 +455,13 @@ class ViewerSession:
         self.started = False
         self.finished = False
         self._player_log_writer: PlayerJsonLogWriter | None = None
-        self._decision_context_writer: PartitionedJsonlWriter | None = None
+        self._decision_context_writer: SQLiteBatchWriter | None = None
+        self._session_event_writer: SQLiteBatchWriter | None = None
+        self._sqlite_store: ViewerSQLiteStore | None = None
         self._session_dir: Path | None = None
         self._composition_diagnostics_written = 0
         self._composition_diagnostics_episode_id: int | None = None
+        self._strategic_pivot_diagnostics_written = 0
         self._metadata_path: Path | None = None
         self._sequence = 0
         self._rng = torch.Generator(device="cpu")
@@ -520,14 +522,8 @@ class ViewerSession:
                 "type": type(error).__name__,
                 "message": str(error),
             }
-        if self._metadata_path is not None and self._metadata_path.is_file():
-            metadata = json.loads(self._metadata_path.read_text(encoding="utf-8"))
-            metadata.update(terminal)
-            temporary = self._metadata_path.with_name(self._metadata_path.name + ".tmp")
-            temporary.write_text(
-                json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8"
-            )
-            os.replace(temporary, self._metadata_path)
+        if self._sqlite_store is not None:
+            self._sqlite_store.set_metadata(terminal)
         self._termination_recorded = True
         self._termination_status = status
         try:
@@ -646,17 +642,18 @@ class ViewerSession:
             session_dir = out / f"match-{datetime.now().strftime('%Y%m%d-%H%M%S')}-{self.match_id[:8]}"
             session_dir.mkdir(parents=True, exist_ok=False)
             self._session_dir = session_dir
-            self._composition_diagnostics_written = 0
-            self.lobby.set_strategic_direction_pivot_audit_path(
-                session_dir / "strategic_direction_pivot.jsonl"
+            self._sqlite_store = ViewerSQLiteStore(
+                session_dir / "viewer_session.sqlite3", match_id=self.match_id
             )
+            self._composition_diagnostics_written = 0
+            self._composition_diagnostics_episode_id = None
+            self._strategic_pivot_diagnostics_written = 0
+            # The native recorder keeps a drainable in-memory queue; Python
+            # persists its records into the same SQLite session database.
+            self.lobby.set_strategic_direction_pivot_audit_path("memory://sqlite")
             self._persist_composition_diagnostics()
-            self._metadata_path = session_dir / "metadata.json"
             log_files = [f"player_{player_id + 1}_log.tft" for player_id in range(8)]
-            structured_log_files = [f"player_{player_id + 1}_log.json" for player_id in range(8)]
-            self._metadata_path.write_text(json.dumps({
-                "schema_version": 1,
-                "match_id": self.match_id,
+            self._sqlite_store.set_metadata({
                 "checkpoint_path": str(path),
                 "checkpoint_sha256": digest,
                 "seed": int(seed),
@@ -680,44 +677,30 @@ class ViewerSession:
                 "policy_input_dimensions": self.policy_input_dimensions,
                 "policy_input_dimensions_source": self.policy_input_dimensions_source,
                 "action_dims": list(ACTION_DIMS),
-                "log_format": "structured JSON sidecar plus legacy UTF-8 TFT text log, one pair per player",
+                "log_format": "one UTF-8 .tft timeline per player; structured artifacts in SQLite",
                 "composition_diagnostics": {
                     "mode": os.environ.get("TFT_COMPOSITION_DIAGNOSTICS_MODE", "off"),
                     "intelligence_enabled": os.environ.get("TFT_COMPOSITION_INTELLIGENCE_ENABLED") == "1",
-                    "file": "composition_diagnostics.jsonl",
+                    "storage": "composition_diagnostics table",
                     "schema_version": 1,
                     "correlation_envelope_version": 1,
                     "match_id_source": "ViewerSession.match_id",
                 },
                 "strategic_direction_pivot_audit": {
-                    "file": "strategic_direction_pivot.jsonl",
+                    "storage": "strategic_direction_pivots table",
                     "schema_version": 1,
                     "producer": "TFTEngine UnifiedStrategicShadowRuntime",
                     "shadow_only": True,
                 },
                 "player_log_files": log_files,
-                "structured_player_log_files": structured_log_files,
-                "player_log_partition_manifests": [
-                    f"player_{player_id + 1}_log.tft.manifest.json" for player_id in range(8)
-                ],
-                "structured_player_log_partition_manifests": [
-                    f"player_{player_id + 1}_log.json.manifest.json" for player_id in range(8)
-                ],
-                "structured_player_log_max_part_bytes": int(os.environ.get("TFT_VIEWER_JSON_MAX_BYTES", 5 * 1024 * 1024)),
-                "structured_player_log_max_records_per_part": int(os.environ.get("TFT_VIEWER_JSON_MAX_RECORDS", 2000)),
-                "decision_context_file": "decision_context.jsonl",
-                "decision_context_manifest": "decision_context.manifest.json",
-                "artifact_manifest": "viewer_artifacts.manifest.json",
-                "player_log_max_part_bytes": int(os.environ.get("TFT_VIEWER_TFT_MAX_BYTES", 5 * 1024 * 1024)),
-                "player_log_max_records_per_part": int(os.environ.get("TFT_VIEWER_TFT_MAX_RECORDS", 2000)),
-                "decision_context_max_part_bytes": int(os.environ.get("TFT_VIEWER_CONTEXT_MAX_BYTES", 2 * 1024 * 1024)),
-                "decision_context_max_records_per_part": int(os.environ.get("TFT_VIEWER_CONTEXT_MAX_RECORDS", 1000)),
+                "decision_context_storage": "decision_context table",
+                "artifact_storage": "viewer_session.sqlite3",
                 "decision_audit_fields": [
                     "state_before/state_after", "action_masks_before/action_masks_after",
                     "policy_diagnostics", "reward_components", "economic_diagnostics",
                     "unit UUIDs", "strategy/composition snapshots",
                 ],
-            }, ensure_ascii=False, indent=2), encoding="utf-8")
+            })
             self._player_log_writer = PlayerJsonLogWriter(
                 session_dir,
                 match_id=self.match_id,
@@ -726,18 +709,15 @@ class ViewerSession:
                 deterministic=bool(deterministic),
                 catalog_path=CATALOG,
                 initial_snapshot=self._snapshot_for_event(),
+                flush_interval_steps=1,
+                sqlite_store=self._sqlite_store,
+                retain_memory=False,
             )
-            self._decision_context_writer = PartitionedJsonlWriter(
-                session_dir / "decision_context.jsonl",
-                max_bytes=int(os.environ.get("TFT_VIEWER_CONTEXT_MAX_BYTES", 2 * 1024 * 1024)),
-                max_records=int(os.environ.get("TFT_VIEWER_CONTEXT_MAX_RECORDS", 1000)),
-                metadata={
-                    "match_id": self.match_id,
-                    "checkpoint_sha256": digest,
-                    "policy_class": "TFTPolicy",
-                    "capture_point": "immediately_before/after_policy_inference",
-                    "record_kind": "exact_policy_input_and_output",
-                },
+            self._decision_context_writer = SQLiteBatchWriter(
+                self._sqlite_store, "decision_context", batch_size=256
+            )
+            self._session_event_writer = SQLiteBatchWriter(
+                self._sqlite_store, "session_events", batch_size=128
             )
         self._emit("match_started", {
             "checkpoint_sha256": digest, "seed": int(seed),
@@ -832,10 +812,11 @@ class ViewerSession:
                 }
             )
         self._persist_composition_diagnostics()
+        self._persist_strategic_pivot_diagnostics()
         return self.audit_snapshot
 
     def _persist_composition_diagnostics(self):
-        if self.lobby is None or self._session_dir is None:
+        if self.lobby is None or self._session_dir is None or self._sqlite_store is None:
             return
         metadata = self.lobby.get_snapshot_metadata()
         episode_id = int(metadata.get("episode_id", -1))
@@ -843,60 +824,126 @@ class ViewerSession:
             self._composition_diagnostics_written = 0
             self._composition_diagnostics_episode_id = episode_id
         lines = self.lobby.get_composition_diagnostics_jsonl()
-        if self._composition_diagnostics_written >= len(lines):
+        acknowledge = getattr(self.lobby, "clear_composition_diagnostics", None)
+        can_acknowledge = callable(acknowledge)
+        pending_lines = lines if can_acknowledge else lines[self._composition_diagnostics_written:]
+        if not pending_lines:
             return
-        path = self._session_dir / "composition_diagnostics.jsonl"
-        with path.open("a", encoding="utf-8") as stream:
-            for raw_line in lines[self._composition_diagnostics_written:]:
-                line = str(raw_line).rstrip("\r\n")
+
+        pending_records = []
+        for raw_line in pending_lines:
+            line = str(raw_line).rstrip("\r\n")
+            try:
+                record = json.loads(line)
+            except (TypeError, json.JSONDecodeError) as exc:
+                pending_records.append((
+                    {"parse_error": str(exc), "raw_line": line}, line
+                ))
+                continue
+            if not isinstance(record, dict):
+                pending_records.append((
+                    {"parse_error": "native diagnostic is not a JSON object", "raw_line": line},
+                    line,
+                ))
+                continue
+            timestamp_ms = record.get("timestamp_unix_ms")
+            timestamp = None
+            if isinstance(timestamp_ms, (int, float)) and not isinstance(timestamp_ms, bool):
                 try:
-                    record = json.loads(line)
-                except (TypeError, json.JSONDecodeError):
-                    # Preserve malformed native bytes; offline audit reports them.
-                    stream.write(line + "\n")
-                    continue
-                if not isinstance(record, dict):
-                    stream.write(line + "\n")
-                    continue
-                timestamp_ms = record.get("timestamp_unix_ms")
-                timestamp = None
-                if isinstance(timestamp_ms, (int, float)) and not isinstance(timestamp_ms, bool):
-                    try:
-                        timestamp = datetime.fromtimestamp(
-                            float(timestamp_ms) / 1000.0, tz=timezone.utc
-                        ).isoformat()
-                    except (OverflowError, OSError, ValueError):
-                        timestamp = None
-                player_id = record.get("player_id")
-                round_number = record.get("round")
-                sequence = record.get("sequence")
+                    timestamp = datetime.fromtimestamp(
+                        float(timestamp_ms) / 1000.0, tz=timezone.utc
+                    ).isoformat()
+                except (OverflowError, OSError, ValueError):
+                    timestamp = None
+            record["match_id"] = self.match_id
+            record["correlation"] = {
+                "schema_version": 1,
+                "match_id": self.match_id,
+                "match_id_source": "ViewerSession.match_id",
+                "engine_match_id": record.get("engine_match_id"),
+                "player_id": record.get("player_id"),
+                "round": record.get("round"),
+                "timestamp_unix_ms": timestamp_ms,
+                "timestamp": timestamp,
+                "sequence_id": record.get("sequence"),
+                "composition_id": record.get("composition_id"),
+                "composition_version": record.get("composition_version"),
+                "identity_complete": (
+                    type(record.get("player_id")) is int and record.get("player_id") >= 0
+                    and type(record.get("round")) is int and record.get("round") >= 1
+                    and type(record.get("sequence")) is int and record.get("sequence") > 0
+                    and type(record.get("engine_match_id")) is int
+                    and record.get("engine_match_id") > 0 and bool(self.match_id)
+                ),
+                "timestamp_available": timestamp is not None,
+            }
+            if timestamp is not None:
+                record["timestamp"] = timestamp
+            pending_records.append((record, None))
+
+        # Native diagnostics are acknowledged only after their complete batch
+        # (including malformed-record evidence) has committed to SQLite.
+        self._sqlite_store.append_composition_diagnostics_batch(pending_records)
+        if can_acknowledge:
+            acknowledge()
+            self._composition_diagnostics_written = 0
+        else:
+            self._composition_diagnostics_written = len(lines)
+
+    def _persist_strategic_pivot_diagnostics(self):
+        if self.lobby is None or self._sqlite_store is None:
+            return
+        get_records = getattr(self.lobby, "get_strategic_direction_pivot_audit_records", None)
+        clear_records = getattr(
+            self.lobby, "clear_strategic_direction_pivot_audit_records", None
+        )
+        if not callable(get_records) or not callable(clear_records):
+            return
+        raw_records = get_records()
+        records = []
+        for raw in raw_records:
+            try:
+                record = json.loads(str(raw))
+            except (TypeError, json.JSONDecodeError) as exc:
+                self._sqlite_store.record_persistence_error(
+                    "strategic_direction_pivot", str(exc), raw_payload=str(raw)
+                )
+                continue
+            if isinstance(record, dict):
                 record["match_id"] = self.match_id
-                record["correlation"] = {
-                    "schema_version": 1,
-                    "match_id": self.match_id,
-                    "match_id_source": "ViewerSession.match_id",
-                    "engine_match_id": record.get("engine_match_id"),
-                    "player_id": player_id,
-                    "round": round_number,
-                    "timestamp_unix_ms": timestamp_ms,
-                    "timestamp": timestamp,
-                    "sequence_id": sequence,
-                    "composition_id": record.get("composition_id"),
-                    "composition_version": record.get("composition_version"),
-                    "identity_complete": (
-                        type(player_id) is int and player_id >= 0
-                        and type(round_number) is int and round_number >= 1
-                        and type(sequence) is int and sequence > 0
-                        and type(record.get("engine_match_id")) is int
-                        and record.get("engine_match_id") > 0
-                        and bool(self.match_id)
-                    ),
-                    "timestamp_available": timestamp is not None,
-                }
-                if timestamp is not None:
-                    record["timestamp"] = timestamp
-                stream.write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n")
-        self._composition_diagnostics_written = len(lines)
+                records.append(record)
+        if records:
+            self._sqlite_store.append_strategic_pivots(records)
+            self._strategic_pivot_diagnostics_written += len(records)
+        # Acknowledge native records only after every valid record and any
+        # serialization errors have been durably committed to SQLite.
+        clear_records()
+
+    def read_player_log_entries(self, player_id: int, *, limit: int = 250) -> list[dict]:
+        """Read the latest structured timeline entries from SQLite, with legacy fallback."""
+        if self._sqlite_store is not None:
+            return self._sqlite_store.read_player_events(player_id, limit=limit)
+        if self._session_dir is None:
+            return []
+        database = self._session_dir / "viewer_session.sqlite3"
+        if database.is_file():
+            try:
+                entries = ViewerSQLiteStore.read_player_events_from_path(
+                    database, self.match_id, player_id, limit=limit
+                )
+                if entries:
+                    return entries
+            except (OSError, sqlite3.Error, ValueError, TypeError):
+                pass
+        # Read-only compatibility for historical sessions created before SQLite.
+        legacy = self._session_dir / f"player_{player_id + 1}_log.json"
+        if legacy.is_file():
+            try:
+                document = read_partitioned_json_document(legacy)
+                return list(document.get("entries", []))[-max(1, int(limit)):]
+            except (OSError, ValueError, TypeError):
+                pass
+        return []
 
     def _snapshot_for_event(self):
         # Native public/audit snapshots may contain NumPy arrays. Keep the
@@ -926,6 +973,8 @@ class ViewerSession:
             "payload": _jsonable(payload),
         }
         self.live_events.append(event)
+        if self._session_event_writer is not None:
+            self._session_event_writer.append(event)
         if len(self.live_events) > 5000:
             del self.live_events[:1000]
         return event
@@ -1315,6 +1364,8 @@ class ViewerSession:
                     self._round_action_counts[player_id] += 1
                     if action[0] == 6:
                         self._passed_players.add(player_id)
+        if self._decision_context_writer is not None:
+            self._decision_context_writer.flush()
         self._emit("decision_batch", {
             "before": before,
             "players": [
@@ -1503,6 +1554,8 @@ class ViewerSession:
             })
             self._persist_composition_diagnostics()
             self._flush_close_log()
+        elif self._session_event_writer is not None:
+            self._session_event_writer.flush()
         return after
 
     def _flush_close_log(self):
@@ -1512,14 +1565,23 @@ class ViewerSession:
         if self._decision_context_writer is not None:
             self._decision_context_writer.close()
             self._decision_context_writer = None
-        if self._session_dir is not None:
-            for sidecar_name in ("composition_diagnostics.jsonl", "strategic_direction_pivot.jsonl"):
-                finalize_partitioned_raw_jsonl(
-                    self._session_dir / sidecar_name,
-                    max_bytes=int(os.environ.get("TFT_VIEWER_SHADOW_MAX_BYTES", 2 * 1024 * 1024)),
-                    max_records=int(os.environ.get("TFT_VIEWER_SHADOW_MAX_RECORDS", 2000)),
-                )
-            write_session_artifact_manifest(self._session_dir)
+        if self._session_event_writer is not None:
+            self._session_event_writer.close()
+            self._session_event_writer = None
+        self._persist_composition_diagnostics()
+        self._persist_strategic_pivot_diagnostics()
+        if self._sqlite_store is not None:
+            self._sqlite_store.set_metadata({
+                "last_step": int(self.step_count),
+                "last_round": self.public_state.get("round"),
+                "last_stage": self.public_state.get("stage"),
+                "finished": bool(self.finished),
+                "record_counts": self._sqlite_store.counts(),
+                "integrity_check": self._sqlite_store.integrity_check(),
+                "closed_at": datetime.now(timezone.utc).isoformat(),
+            })
+            self._sqlite_store.close()
+            self._sqlite_store = None
 
     def load_replay(self, path: str | Path):
         source = Path(path).expanduser().resolve()
@@ -1634,15 +1696,13 @@ class ViewerSession:
         self.masks = None
         self.started = False
         self.finished = False
-        self._metadata_path = (
-            session_dir / "metadata.json"
-            if preserve_session_reference and session_dir is not None else None
-        )
+        self._metadata_path = None
         self._session_dir = session_dir if preserve_session_reference else None
         self._termination_recorded = termination_recorded if preserve_session_reference else False
         self._termination_status = termination_status if preserve_session_reference else "not_started"
         self._composition_diagnostics_written = 0
         self._composition_diagnostics_episode_id = None
+        self._strategic_pivot_diagnostics_written = 0
         self._sequence = 0
         self.replay_events = []
         self.live_events = []

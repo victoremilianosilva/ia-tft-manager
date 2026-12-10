@@ -38,17 +38,11 @@ int main() {
     assert(recorder.append(player_one, input, result));
     assert(recorder.append(player_two, input, result));
 
-    std::ifstream stream(output);
-    assert(stream.good());
-    std::string line;
-    nlohmann::json first, second, third;
-    assert(static_cast<bool>(std::getline(stream, line)));
-    first = nlohmann::json::parse(line);
-    assert(static_cast<bool>(std::getline(stream, line)));
-    second = nlohmann::json::parse(line);
-    assert(static_cast<bool>(std::getline(stream, line)));
-    third = nlohmann::json::parse(line);
-    assert(!std::getline(stream, line));
+    const auto records = recorder.drain_records();
+    assert(records.size() == 3);
+    const auto first = nlohmann::json::parse(records[0]);
+    const auto second = nlohmann::json::parse(records[1]);
+    const auto third = nlohmann::json::parse(records[2]);
 
     assert(first.at("schema_version") == 2);
     assert(first.at("match_id") == 77);
@@ -81,10 +75,9 @@ int main() {
     assert(!runtime_result.action_execution_enabled);
     assert(duplicate_runtime_result.canonical_state_owner);
     assert(!duplicate_runtime_result.action_execution_enabled);
-    std::ifstream runtime_stream(runtime_output);
-    assert(runtime_stream.good());
-    assert(static_cast<bool>(std::getline(runtime_stream, line)));
-    const auto runtime_record = nlohmann::json::parse(line);
+    auto runtime_records = runtime.drain_audit_records();
+    assert(runtime_records.size() == 1);
+    const auto runtime_record = nlohmann::json::parse(runtime_records.front());
     assert(runtime_record.at("match_id") == 88);
     assert(runtime_record.at("player_id") == 3);
     assert(runtime_record.at("phase") == "NO_EVIDENCE");
@@ -94,11 +87,11 @@ int main() {
     runtime.reset_machine();
     runtime_input.exploration.gold_available = 25;
     (void)runtime.refresh(runtime_context, runtime_input);
-    assert(static_cast<bool>(std::getline(runtime_stream, line)));
-    const auto resynchronized_record = nlohmann::json::parse(line);
+    runtime_records = runtime.drain_audit_records();
+    assert(runtime_records.size() == 1);
+    const auto resynchronized_record = nlohmann::json::parse(runtime_records.front());
     assert(resynchronized_record.at("sequence") == 2);
     assert(resynchronized_record.at("observed_context").at("gold_available") == 25);
-    assert(!std::getline(runtime_stream, line));
 
     // Repeated live observations must not advance pivot hysteresis, even
     // when the producer's emission sequence changes.
@@ -204,21 +197,13 @@ int main() {
     assert(pivot_commitment.composition_direction == "composition-next");
     assert(pivot_commitment.selected_round == 4);
 
-    {
-        std::ifstream pivot_stream(pivot_runtime_path);
-        std::size_t pivot_records = 0;
-        while (std::getline(pivot_stream, line)) ++pivot_records;
-        assert(pivot_records == 4);
-    }
+    const auto pivot_records = pivot_runtime.drain_audit_records();
+    assert(pivot_records.size() == 4);
 
-    // A failed append is contained and does not escape into the caller.
-    StrategicDirectionPivotAuditRecorder failing(root);
-    assert(!failing.append(player_one, input, result));
-
-    // Close readers before removing their files. This is required on Windows,
-    // where open file handles can prevent directory cleanup.
-    stream.close();
-    runtime_stream.close();
+    // An empty output/sink disables optional audit capture without affecting
+    // the canonical strategic state machine.
+    StrategicDirectionPivotAuditRecorder disabled({});
+    assert(!disabled.append(player_one, input, result));
 
     std::error_code cleanup_error;
     std::filesystem::remove_all(root, cleanup_error);

@@ -1,7 +1,8 @@
 #pragma once
 
-// Best-effort, read-only JSONL recorder for the native canonical strategic cycle.
-// It observes value snapshots only; it never calls back into or mutates the planner.
+// Best-effort, read-only in-memory recorder for the native canonical strategic cycle.
+// The Viewer drains these value snapshots into its session SQLite store; this recorder
+// never calls back into or mutates the planner.
 
 #include "strategy/UnifiedStrategicStateMachine.hpp"
 
@@ -9,11 +10,11 @@
 
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <map>
 #include <mutex>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace tft::strategy {
 
@@ -26,15 +27,16 @@ struct StrategicCycleAuditContext {
 class StrategicDirectionPivotAuditRecorder {
 public:
     struct Snapshot {
-        static constexpr std::uint32_t kVersion = 1;
+        static constexpr std::uint32_t kVersion = 2;
         std::uint32_t version{kVersion};
         std::map<std::int32_t, std::uint64_t> sequences;
         std::map<std::int32_t, std::string> last_fingerprints;
+        std::vector<std::string> pending_records;
     };
 
     [[nodiscard]] Snapshot capture_snapshot() const {
         std::lock_guard<std::mutex> lock(mutex_);
-        return Snapshot{Snapshot::kVersion, sequences_, last_fingerprints_};
+        return Snapshot{Snapshot::kVersion, sequences_, last_fingerprints_, records_};
     }
 
     [[nodiscard]] static bool validate_snapshot(const Snapshot& snapshot) noexcept {
@@ -46,6 +48,8 @@ public:
                 fingerprint == snapshot.last_fingerprints.end() ||
                 fingerprint->second.empty()) return false;
         }
+        for (const auto& record : snapshot.pending_records)
+            if (record.empty()) return false;
         return true;
     }
 
@@ -53,22 +57,24 @@ public:
         if (!validate_snapshot(snapshot)) return false;
         auto sequences = snapshot.sequences;
         auto fingerprints = snapshot.last_fingerprints;
+        auto records = snapshot.pending_records;
         std::lock_guard<std::mutex> lock(mutex_);
         sequences_.swap(sequences);
         last_fingerprints_.swap(fingerprints);
+        records_.swap(records);
         return true;
     }
 
     explicit StrategicDirectionPivotAuditRecorder(std::filesystem::path output)
         : output_(std::move(output)) {}
 
-    // Returns false on invalid context or any I/O/serialization failure.
+    // Returns false on invalid context, duplicate evidence or serialization failure.
     // All failures are contained so callers can safely invoke this from the native runtime.
     bool append(const StrategicCycleAuditContext& context,
                 const StrategicCycleInput& input,
                 const StrategicCycleResult& result) noexcept {
         try {
-            // No sidecar means no audit serialization or file work. The
+            // An empty sink token disables optional audit serialization. The
             // state machine is still updated by its caller independently.
             if (output_.empty()) return false;
             if (context.player_id < 0 || context.match_id == 0) return false;
@@ -98,13 +104,8 @@ public:
             const auto previous = last_fingerprints_.find(context.player_id);
             if (previous != last_fingerprints_.end() && previous->second == fingerprint)
                 return false;
-            if (!output_.parent_path().empty())
-                std::filesystem::create_directories(output_.parent_path());
-            std::ofstream stream(output_, std::ios::out | std::ios::app);
-            if (!stream.is_open()) return false;
-            stream << record.dump() << '\n';
-            stream.flush();
-            if (!stream.good()) return false;
+            // Persisted by the Viewer through its session SQLite store.
+            records_.push_back(record.dump());
             sequences_[context.player_id] = next_sequence;
             last_fingerprints_[context.player_id] = fingerprint;
             return true;
@@ -115,11 +116,29 @@ public:
 
     const std::filesystem::path& output_path() const noexcept { return output_; }
 
+    std::vector<std::string> get_records() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return records_;
+    }
+
+    void clear_records() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        records_.clear();
+    }
+
+    std::vector<std::string> drain_records() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        std::vector<std::string> result;
+        result.swap(records_);
+        return result;
+    }
+
     void reset_session() noexcept {
         try {
             std::lock_guard<std::mutex> lock(mutex_);
             sequences_.clear();
             last_fingerprints_.clear();
+            records_.clear();
         } catch (...) {
         }
     }
@@ -376,6 +395,7 @@ private:
     mutable std::mutex mutex_;
     std::map<std::int32_t, std::uint64_t> sequences_;
     std::map<std::int32_t, std::string> last_fingerprints_;
+    std::vector<std::string> records_;
 };
 
 } // namespace tft::strategy
