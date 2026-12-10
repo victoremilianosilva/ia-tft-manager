@@ -14,15 +14,8 @@ def test_policy_has_shared_gru_memory_for_actor_and_critic():
 
 
 
-def test_gru_compile_is_opt_in_and_preserves_checkpoint_parameter_contract(monkeypatch):
+def test_gru_compile_defaults_on_and_preserves_checkpoint_parameter_contract(monkeypatch):
     monkeypatch.delenv("TFT_GRU_COMPILE", raising=False)
-    eager_policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=32)
-    assert eager_policy.recurrent_compile_enabled is False
-
-    expected_keys = set(eager_policy.state_dict())
-    assert "recurrent_cell.weight_ih" in expected_keys
-    assert "recurrent_cell.weight_hh" in expected_keys
-
     compile_calls = []
 
     def fake_compile(function, **kwargs):
@@ -30,13 +23,13 @@ def test_gru_compile_is_opt_in_and_preserves_checkpoint_parameter_contract(monke
         return function
 
     monkeypatch.setattr(torch, "compile", fake_compile)
-    monkeypatch.setenv("TFT_GRU_COMPILE", "1")
-    monkeypatch.setenv("TFT_GRU_COMPILE_MODE", "reduce-overhead")
     compiled_policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=32)
-
     assert compiled_policy.recurrent_compile_enabled is True
-    assert compile_calls == [{"mode": "reduce-overhead"}]
-    assert set(compiled_policy.state_dict()) == expected_keys
+    assert compile_calls == [{"mode": "default"}]
+
+    expected_keys = set(compiled_policy.state_dict())
+    assert "recurrent_cell.weight_ih" in expected_keys
+    assert "recurrent_cell.weight_hh" in expected_keys
 
     inputs = torch.randn(2, 32, requires_grad=True)
     hidden = torch.zeros(2, 32, requires_grad=True)
@@ -46,6 +39,11 @@ def test_gru_compile_is_opt_in_and_preserves_checkpoint_parameter_contract(monke
     output.square().mean().backward()
     assert inputs.grad is not None and torch.isfinite(inputs.grad).all()
     assert hidden.grad is not None and torch.isfinite(hidden.grad).all()
+
+    monkeypatch.setenv("TFT_GRU_COMPILE", "0")
+    eager_policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=32)
+    assert eager_policy.recurrent_compile_enabled is False
+    assert set(eager_policy.state_dict()) == expected_keys
 
 
 def test_gru_compile_rejects_invalid_environment_values(monkeypatch):
