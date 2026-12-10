@@ -1796,17 +1796,46 @@ class PlayerJsonLogWriter:
         pending_by_player: dict[int, list[dict]] = {}
         all_structured: list[dict] = []
 
-        # The human-readable timelines are append-only. Roll back a partial
-        # append on an I/O exception so a retry cannot duplicate partial lines.
+        # Commit the structured evidence first. The readable .tft files are
+        # append-only projections of the same event records and can be rebuilt
+        # from SQLite if the process stops between the two writes.
+        if self.sqlite_store is not None:
+            for player_id in selected:
+                entries = self.documents[player_id]["entries"]
+                structured = [
+                    entry for entry in entries
+                    if int(entry.get("sequence_id", 0)) > self._persisted_sequence[player_id]
+                ]
+                if structured:
+                    pending_by_player[player_id] = structured
+                    all_structured.extend(structured)
+            if all_structured:
+                self.sqlite_store.append_player_events(all_structured)
+                for player_id, events in pending_by_player.items():
+                    self._persisted_sequence[player_id] = max(
+                        int(entry.get("sequence_id", 0)) for entry in events
+                    )
+
+        # The human-readable timelines are append-only and never partitioned.
+        # Roll back a partial append on an I/O exception so a retry cannot
+        # duplicate partial lines.
         for player_id in selected:
             path = self.paths[player_id]
             if not path.exists():
                 path.parent.mkdir(parents=True, exist_ok=True)
                 header = self._render_legacy_header(player_id)
-                with path.open("w", encoding="utf-8", newline="") as stream:
-                    stream.write(header)
-                    if not header.endswith("\n"):
-                        stream.write("\n")
+                try:
+                    with path.open("w", encoding="utf-8", newline="") as stream:
+                        stream.write(header)
+                        if not header.endswith("\n"):
+                            stream.write("\n")
+                        stream.flush()
+                except Exception:
+                    try:
+                        path.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                    raise
 
             entries = self.documents[player_id]["entries"]
             pending_text = [
@@ -1832,25 +1861,6 @@ class PlayerJsonLogWriter:
                     int(entry.get("sequence_id", 0)) for entry in pending_text
                 )
 
-            if self.sqlite_store is not None:
-                structured = [
-                    entry for entry in entries
-                    if int(entry.get("sequence_id", 0)) > self._persisted_sequence[player_id]
-                ]
-                if structured:
-                    pending_by_player[player_id] = structured
-                    all_structured.extend(structured)
-
-        # One SQLite transaction for all eight seats in this Viewer step.
-        if self.sqlite_store is not None and all_structured:
-            self.sqlite_store.append_player_events(all_structured)
-            for player_id, events in pending_by_player.items():
-                self._persisted_sequence[player_id] = max(
-                    int(entry.get("sequence_id", 0)) for entry in events
-                )
-
-        for player_id in selected:
-            entries = self.documents[player_id]["entries"]
             if not self._retain_memory:
                 entries.clear()
             self._dirty.discard(player_id)
