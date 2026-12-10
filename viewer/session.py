@@ -824,10 +824,14 @@ class ViewerSession:
             self._composition_diagnostics_written = 0
             self._composition_diagnostics_episode_id = episode_id
         lines = self.lobby.get_composition_diagnostics_jsonl()
-        if self._composition_diagnostics_written >= len(lines):
+        acknowledge = getattr(self.lobby, "clear_composition_diagnostics", None)
+        can_acknowledge = callable(acknowledge)
+        pending_lines = lines if can_acknowledge else lines[self._composition_diagnostics_written:]
+        if not pending_lines:
             return
+
         pending_records = []
-        for raw_line in lines[self._composition_diagnostics_written:]:
+        for raw_line in pending_lines:
             line = str(raw_line).rstrip("\r\n")
             try:
                 record = json.loads(line)
@@ -876,8 +880,15 @@ class ViewerSession:
             if timestamp is not None:
                 record["timestamp"] = timestamp
             pending_records.append((record, None))
+
+        # Native diagnostics are acknowledged only after their complete batch
+        # (including malformed-record evidence) has committed to SQLite.
         self._sqlite_store.append_composition_diagnostics_batch(pending_records)
-        self._composition_diagnostics_written = len(lines)
+        if can_acknowledge:
+            acknowledge()
+            self._composition_diagnostics_written = 0
+        else:
+            self._composition_diagnostics_written = len(lines)
 
     def _persist_strategic_pivot_diagnostics(self):
         if self.lobby is None or self._sqlite_store is None:
