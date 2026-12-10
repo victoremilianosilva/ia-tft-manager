@@ -4,7 +4,7 @@ import json
 import sqlite3
 
 from viewer.sqlite_store import ViewerSQLiteStore
-from viewer.player_logs import PlayerJsonLogWriter
+from viewer.player_logs import PlayerJsonLogWriter, recover_tft_logs_from_sqlite
 
 
 def test_viewer_sqlite_store_persists_all_structured_artifact_families(tmp_path):
@@ -139,3 +139,40 @@ def test_player_log_writer_outputs_only_eight_plain_tft_files_and_persists_event
     assert reopened[0]["event_type"] == "match_started"
     for path in tft_files:
         assert path.read_text(encoding="utf-8").startswith("=" * 58)
+
+
+
+def test_tft_logs_can_be_recovered_from_sqlite_after_interruption(tmp_path):
+    output = tmp_path / "interrupted-session"
+    store = ViewerSQLiteStore(output / "viewer_session.sqlite3", match_id="recover-me")
+    store.set_metadata({
+        "seed": 7, "deterministic": True, "checkpoint_sha256": "checkpoint-sha",
+    })
+    store.append_player_events([
+        {
+            "player_id": player_id, "sequence_id": 1, "step": 1, "round": 1,
+            "stage": 1, "event_type": "action", "timestamp": "t1",
+            "tag": "action", "text": f"recovered-player-{player_id + 1}",
+            "payload": {"action": player_id},
+        }
+        for player_id in range(8)
+    ])
+    store.close()
+
+    # Simulate a process interruption after the database commit but before the
+    # text projections were appended.
+    for player_id in range(8):
+        (output / f"player_{player_id + 1}_log.tft").write_text(
+            "partial write", encoding="utf-8"
+        )
+
+    recovered = recover_tft_logs_from_sqlite(output)
+    assert len(recovered) == 8
+    for player_id, path in enumerate(recovered):
+        text = path.read_text(encoding="utf-8")
+        assert f"PLAYER {player_id + 1}" in text
+        assert f"recovered-player-{player_id + 1}" in text
+        assert "partial write" not in text
+    assert not list(output.glob("*.tmp"))
+    assert not list(output.glob("*.json"))
+    assert not list(output.glob("*.jsonl"))
