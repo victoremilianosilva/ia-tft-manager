@@ -764,7 +764,10 @@ def test_disk_backed_entry_slice_reads_only_the_requested_range(tmp_path, monkey
 
 
 def test_disk_backed_entries_close_all_releases_every_temporary_database(tmp_path):
-    from viewer.partitioned_artifacts import DiskBackedJsonEntries
+    from viewer.partitioned_artifacts import (
+        DiskBackedJsonEntries, close_all_temporary_audit_stores,
+        connect_temporary_sqlite,
+    )
 
     first = DiskBackedJsonEntries()
     second = DiskBackedJsonEntries()
@@ -772,8 +775,10 @@ def test_disk_backed_entries_close_all_releases_every_temporary_database(tmp_pat
     second_path = Path(second._temporary.name)
     first.append({"sequence_id": 1, "value": "first"})
     second.append({"sequence_id": 2, "value": "second"})
+    raw_connection = connect_temporary_sqlite()
+    raw_connection.execute("CREATE TABLE temporary_probe (value INTEGER)")
 
-    DiskBackedJsonEntries.close_all()
+    close_all_temporary_audit_stores()
 
     assert not first_path.exists()
     assert not second_path.exists()
@@ -781,6 +786,8 @@ def test_disk_backed_entries_close_all_releases_every_temporary_database(tmp_pat
     second.close()
     with pytest.raises(sqlite3.ProgrammingError):
         first.append({"sequence_id": 3})
+    with pytest.raises(sqlite3.ProgrammingError):
+        raw_connection.execute("SELECT 1")
 
 
 def test_disk_backed_entries_context_manager_releases_sqlite_before_directory(tmp_path):
