@@ -707,6 +707,7 @@ class ViewerSession:
                 deterministic=bool(deterministic),
                 catalog_path=CATALOG,
                 initial_snapshot=self._snapshot_for_event(),
+                flush_interval_steps=1,
                 sqlite_store=self._sqlite_store,
                 retain_memory=False,
             )
@@ -1319,6 +1320,8 @@ class ViewerSession:
                     self._round_action_counts[player_id] += 1
                     if action[0] == 6:
                         self._passed_players.add(player_id)
+        if self._decision_context_writer is not None:
+            self._decision_context_writer.flush()
         self._emit("decision_batch", {
             "before": before,
             "players": [
