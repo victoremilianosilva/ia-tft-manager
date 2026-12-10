@@ -1513,6 +1513,12 @@ class CppTFTLobbyWrapper:
     def get_composition_diagnostics_jsonl(self):
         return list(self._engine.get_composition_diagnostics_jsonl())
 
+    def get_strategic_direction_pivot_audit_records(self):
+        return list(self._engine.get_strategic_direction_pivot_audit_records())
+
+    def clear_strategic_direction_pivot_audit_records(self):
+        self._engine.clear_strategic_direction_pivot_audit_records()
+
     def drain_strategic_direction_pivot_audit_records(self):
         return list(self._engine.drain_strategic_direction_pivot_audit_records())
 
