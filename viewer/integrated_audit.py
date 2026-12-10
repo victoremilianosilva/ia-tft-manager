@@ -15,6 +15,11 @@ import tempfile
 import uuid
 from pathlib import Path
 
+try:
+    from viewer.partitioned_artifacts import connect_temporary_sqlite
+except ImportError:
+    from partitioned_artifacts import connect_temporary_sqlite
+
 
 def _new_disk_backed_records():
     try:
@@ -645,7 +650,7 @@ def build_integrated_audit_index(
         sequence_db = sqlite3.connect(str(checkpoint.work_sequences_path))
     else:
         groups = _DiskBackedAuditGroups()
-        sequence_db = sqlite3.connect("")
+        sequence_db = connect_temporary_sqlite()
     # This database is a disposable audit workspace, not a durable user store.
     # Keep hot indexes in cache and avoid fsync-heavy journaling; source artifacts
     # remain the recovery boundary and audit checkpoints are committed by phase.
@@ -1648,7 +1653,7 @@ def build_action_evaluator_decision_audit(
     # Identity indexes live in SQLite: unique action/context keys can scale
     # with the match, so keeping them in Python dictionaries would reintroduce
     # an unbounded in-memory correlation structure.
-    reconciliation_db = sqlite3.connect("")
+    reconciliation_db = connect_temporary_sqlite()
     reconciliation_db.execute("PRAGMA temp_store=FILE")
     reconciliation_db.execute(
         "CREATE TABLE action_identity (identity_key TEXT PRIMARY KEY, "
@@ -2416,7 +2421,7 @@ def build_economic_controller_decision_audit(
             return None
         return tuple(str(value) for value in values)
 
-    composition_index_db = sqlite3.connect("")
+    composition_index_db = connect_temporary_sqlite()
     composition_index_db.execute("PRAGMA temp_store=FILE")
     composition_index_db.execute(
         "CREATE TABLE composition_identity (identity_key TEXT PRIMARY KEY, "
@@ -3250,7 +3255,7 @@ def build_strategic_planner_decision_audit(
             return None
         return tuple(str(value) for value in values)
 
-    action_index_db = sqlite3.connect("")
+    action_index_db = connect_temporary_sqlite()
     action_index_db.execute("PRAGMA temp_store=FILE")
     action_index_db.execute(
         "CREATE TABLE action_identity (identity_key TEXT PRIMARY KEY, "
