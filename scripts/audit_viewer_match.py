@@ -4961,7 +4961,7 @@ def _run_main() -> int:
     # compact execution envelope; domain findings remain Markdown documents.
     try:
         print(general_md)
-        print("\\nRelatórios Markdown salvos em:")
+        print("\nRelatórios Markdown salvos em:")
         for filename in written_reports:
             print(f"- {markdown_dir / filename}")
     except (BrokenPipeError, OSError):
@@ -5052,11 +5052,6 @@ def main() -> int:
             "complete": False,
         }
         _write_json_report(status_path, running_status)
-        _write_json_report(report_path, {
-            "schema_version": 1,
-            "execution_status": running_status,
-            "resource_metrics": {"complete": False, "stages": []},
-        })
     except SystemExit:
         raise
     except Exception:
