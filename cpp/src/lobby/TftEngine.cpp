@@ -8320,6 +8320,25 @@ std::vector<std::string> TFTEngine::get_composition_diagnostics_jsonl() const {
     return result;
 }
 
+std::vector<std::string> TFTEngine::get_strategic_direction_pivot_audit_records() const {
+    if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
+    impl_->ensure_open();
+    std::vector<std::string> result;
+    for (const auto& runtime : impl_->strategic_runtimes) {
+        if (!runtime) continue;
+        auto records = runtime->get_audit_records();
+        result.insert(result.end(), records.begin(), records.end());
+    }
+    return result;
+}
+
+void TFTEngine::clear_strategic_direction_pivot_audit_records() {
+    if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
+    impl_->ensure_open();
+    for (auto& runtime : impl_->strategic_runtimes)
+        if (runtime) runtime->clear_audit_records();
+}
+
 std::vector<std::string> TFTEngine::drain_strategic_direction_pivot_audit_records() {
     if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
     impl_->ensure_open();
