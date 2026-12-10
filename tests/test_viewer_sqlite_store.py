@@ -115,10 +115,12 @@ def test_player_log_writer_outputs_only_eight_plain_tft_files_and_persists_event
         catalog_path=catalog,
         initial_snapshot={},
         sqlite_store=store,
+        retain_memory=False,
         max_tft_bytes=1024,
         max_tft_records=1,
     )
     writer.close()
+    assert all(not document["entries"] for document in writer.documents)
     store.close()
 
     tft_files = sorted(output.glob("player_*_log.tft"))
