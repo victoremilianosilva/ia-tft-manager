@@ -456,7 +456,7 @@ class PlayerJsonLogWriter:
                 "status": "present" if legacy_strategy_present else "unavailable",
                 "source": "native StrategyInfo audit compatibility fields" if legacy_strategy_present else None,
                 "authority": "compatibility_only_not_canonical_strategy_state",
-                "canonical_shadow_source": "composition_diagnostics.jsonl",
+                "canonical_shadow_source": "composition_diagnostics SQLite table",
             },
             "shadow_composition": _jsonable(audit.get("shadow_composition", {
                 "status": "unavailable",
