@@ -206,22 +206,31 @@ class ViewerSQLiteStore:
     def append_composition_diagnostics(
         self, record: Mapping[str, Any], *, raw_payload: str | None = None
     ) -> None:
+        self.append_composition_diagnostics_batch([(record, raw_payload)])
+
+    def append_composition_diagnostics_batch(
+        self, records: Iterable[tuple[Mapping[str, Any], str | None]]
+    ) -> int:
+        rows = [(
+            self.match_id, record.get("engine_match_id"), record.get("player_id"),
+            record.get("round"), record.get("sequence"), record.get("timestamp"),
+            _json(dict(record)), raw_payload,
+        ) for record, raw_payload in records]
+        if not rows:
+            return 0
         with self._lock:
             self._ensure_open()
             with self._connection:
-                self._connection.execute(
+                self._connection.executemany(
                     """
                     INSERT INTO composition_diagnostics(
                         match_id, engine_match_id, player_id, round, sequence,
                         timestamp, payload_json, raw_payload
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     """,
-                    (
-                        self.match_id, record.get("engine_match_id"), record.get("player_id"),
-                        record.get("round"), record.get("sequence"), record.get("timestamp"),
-                        _json(dict(record)), raw_payload,
-                    ),
+                    rows,
                 )
+        return len(rows)
 
     def append_strategic_pivots(self, records: Iterable[Mapping[str, Any]]) -> int:
         rows = [(
