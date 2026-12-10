@@ -13,6 +13,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from viewer.sqlite_store import ViewerSQLiteStore
+
 
 
 ACTION_NAMES = {
@@ -1763,19 +1765,28 @@ class PlayerJsonLogWriter:
             f"  Vitórias: {wins if wins is not None else '?'} | Derrotas: {losses if losses is not None else '?'}\n"
         )
 
-    def _render_legacy_header(self, player_id: int) -> str:
-        document = self.documents[player_id]
+    @staticmethod
+    def _legacy_header_text(
+        player_id: int, match_id: str, seed: int, deterministic: bool,
+        checkpoint_sha256: str,
+    ) -> str:
         header = [
             "=" * 58,
-            f"TFT AI LOG · {document['player_label'].upper()}",
-            f"Partida: {self.match_id}",
-            f"Seed: {self.seed} | Política: {'determinística' if self.deterministic else 'estocástica'}",
-            f"Checkpoint SHA-256: {self.checkpoint_sha256}",
+            f"TFT AI LOG · PLAYER {int(player_id) + 1}",
+            f"Partida: {match_id}",
+            f"Seed: {seed} | Política: {'determinística' if deterministic else 'estocástica'}",
+            f"Checkpoint SHA-256: {checkpoint_sha256}",
             "Impacto (i): custo × estrelas × 2 (contribuição nativa da engine)",
             "=" * 58,
             "",
         ]
         return "\n".join(header)
+
+    def _render_legacy_header(self, player_id: int) -> str:
+        return self._legacy_header_text(
+            player_id, self.match_id, self.seed, self.deterministic,
+            self.checkpoint_sha256,
+        )
 
     def _render_legacy_records(self, player_id: int) -> list[tuple[int, str]]:
         records = []
@@ -1873,3 +1884,56 @@ class PlayerJsonLogWriter:
             return
         self.flush(force=True)
         self._closed = True
+
+
+
+def recover_tft_logs_from_sqlite(session_dir: str | Path) -> list[Path]:
+    """Rebuild the eight readable .tft projections from a consistent session DB."""
+    directory = Path(session_dir).expanduser()
+    database = directory / "viewer_session.sqlite3"
+    if not database.is_file():
+        raise FileNotFoundError(f"SQLite da sessão não encontrado: {database}")
+    match_id = ViewerSQLiteStore.get_metadata_from_path(database, "match_id")
+    if not isinstance(match_id, str) or not match_id:
+        raise ValueError("SQLite sem match_id válido em session_metadata.")
+    seed = ViewerSQLiteStore.get_metadata_from_path(database, "seed", 0)
+    deterministic = bool(ViewerSQLiteStore.get_metadata_from_path(
+        database, "deterministic", False
+    ))
+    checkpoint_sha256 = str(ViewerSQLiteStore.get_metadata_from_path(
+        database, "checkpoint_sha256", ""
+    ))
+
+    import sqlite3
+
+    connection = sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=5.0)
+    try:
+        integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
+        if integrity != "ok":
+            raise ValueError(f"SQLite da sessão não passou no integrity_check: {integrity}")
+    finally:
+        connection.close()
+
+    directory.mkdir(parents=True, exist_ok=True)
+    recovered = []
+    for player_id in range(8):
+        events = ViewerSQLiteStore.read_player_events_from_path(
+            database, match_id, player_id, limit=2**63 - 1
+        )
+        content = PlayerJsonLogWriter._legacy_header_text(
+            player_id, match_id, int(seed or 0), deterministic, checkpoint_sha256
+        )
+        content += "\n"
+        for event in events:
+            line = str(event.get("text") or "")
+            if line:
+                content += line if line.endswith("\n") else line + "\n"
+        target = directory / f"player_{player_id + 1}_log.tft"
+        temporary = target.with_name(target.name + ".tmp")
+        try:
+            temporary.write_text(content, encoding="utf-8", newline="")
+            os.replace(temporary, target)
+        finally:
+            temporary.unlink(missing_ok=True)
+        recovered.append(target)
+    return recovered
