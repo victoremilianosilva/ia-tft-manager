@@ -567,7 +567,6 @@ class Trainer:
             raise ValueError("rollout_steps deve corresponder à configuração registrada no manifesto.")
         if rollout_steps <= 0:
             raise ValueError("rollout_steps deve ser > 0.")
-                total_updates = int(total_updates)
         if total_updates <= 0:
             raise ValueError("total_updates deve ser > 0.")
         start = self.start_update
