@@ -3072,9 +3072,13 @@ def audit_session_inputs(
     except ImportError:
         from partitioned_artifacts import DiskBackedJsonEntries
     json_by_player = {_player_log_key(path): path for path in json_files}
-    sqlite_path = (tft_files[0].parent / "viewer_session.sqlite3") if tft_files else None
+    sqlite_path = next(
+        (parent / "viewer_session.sqlite3" for parent in tft_files[0].parents
+         if (parent / "viewer_session.sqlite3").is_file()),
+        None,
+    ) if tft_files else None
     sqlite_reader = None
-    if sqlite_path is not None and sqlite_path.is_file():
+    if sqlite_path is not None:
         from viewer.sqlite_audit_reader import ViewerSQLiteAuditReader
         sqlite_reader = ViewerSQLiteAuditReader(sqlite_path)
     processed_json = set(json_files) if sqlite_reader is not None else set()
