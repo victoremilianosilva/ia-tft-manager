@@ -434,15 +434,16 @@ void test_board_swap_history_masks_a_displaced_unit_cycle() {
     state.economy.gold = 0;
     state.economy.level = 2;
     state.board[0] = make_unit("lillia");
-    state.board[22] = make_unit("rakan");
+    state.board[23] = make_unit("rakan");
 
     const auto lillia = state.board[0]->identity;
-    const auto rakan = state.board[22]->identity;
+    const auto rakan = state.board[23]->identity;
     AntiLoopEngine anti_loop;
     anti_loop.register_move("board_swap", 0, 23, rakan, lillia);
     anti_loop.register_move("board_move", 0, 22, lillia);
     anti_loop.register_move("board_swap", 22, 23, lillia, rakan);
-    anti_loop.register_move("board_move", 23, 0, lillia);
+    anti_loop.register_move("board_swap", 23, 22, lillia, rakan);
+    anti_loop.register_move("board_move", 22, 0, lillia);
 
     ActionMaskEngine engine;
     const auto masks = engine.generate_masks(state, anti_loop);

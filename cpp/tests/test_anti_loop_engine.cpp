@@ -89,8 +89,9 @@ void test_board_swap_tracks_displaced_unit_in_oscillation_history() {
     engine.register_move("board_swap", 0, 23, rakan, lillia);
     engine.register_move("board_move", 0, 22, lillia);
     engine.register_move("board_swap", 22, 23, lillia, rakan);
-    engine.register_move("board_move", 23, 0, lillia);
-    assert(engine.is_oscillating(lillia, 0, 23, std::string{"board_move"}));
+    engine.register_move("board_swap", 23, 22, lillia, rakan);
+    engine.register_move("board_move", 22, 0, lillia);
+    assert(engine.is_oscillating(lillia, 0, 23, std::string{"board_swap"}));
 }
 
 void test_detects_repeated_position_oscillation() {
