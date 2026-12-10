@@ -207,7 +207,9 @@ def test_termination_fallback_normalizes_nested_native_numpy_arrays(tmp_path, mo
     session._snapshot_for_event = unavailable_snapshot
     session._record_termination("failed", "step_error", RuntimeError("step failed"))
 
-    metadata = json.loads(session._metadata_path.read_text(encoding="utf-8"))
+    metadata = _read_metadata(tmp_path)
+    assert metadata["termination_status"] == "failed"
+    assert metadata["termination_reason"] == "step_error"
     assert metadata["last_state"]["public_state"]["players"][1]["native_values"] == [4, 5]
     assert metadata["last_state"]["audit_snapshot"]["players"][0]["native_mask"] == [True, False]
 
