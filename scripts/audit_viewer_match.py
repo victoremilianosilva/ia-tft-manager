@@ -4203,7 +4203,7 @@ def _run_main() -> int:
     resource_monitor.finish(strategic_stage, records_processed=strategic_cycle_report["record_count"])
     markdown_documents["audit_direcao_pivot.md"] = (
         format_direction_pivot_audit(
-            strategic_cycle_report, source_found=strategic_cycle_path.is_file()
+            strategic_cycle_report, source_found=(use_sqlite_pivots or strategic_cycle_path.is_file())
         ) + "\n"
     )
     report["strategic_direction_pivot_metrics"] = {
@@ -4219,9 +4219,9 @@ def _run_main() -> int:
         "duplicate_sequences": strategic_cycle_report["duplicate_sequences"],
         "parse_errors": strategic_cycle_report["parse_errors"],
     }
-    if not strategic_cycle_path.is_file():
+    if not (use_sqlite_pivots or strategic_cycle_path.is_file()):
         report.setdefault("notes", []).append(
-            "A sessão não contém strategic_direction_pivot.jsonl; "
+            "A sessão não contém eventos strategic_direction_pivot no SQLite nem strategic_direction_pivot.jsonl; "
             "a auditoria final foi gerada, mas os eventos da máquina unificada "
             "ainda não são produzidos pelo runtime desta sessão."
         )
