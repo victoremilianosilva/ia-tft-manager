@@ -159,8 +159,8 @@ public:
         const UnitPriorityContext& context) const {
         UnitPrioritySnapshot out;
         if (!active) {
-            out.stale = true;
-            out.stale_reason = "no active composition";
+            out.stale = false;
+            out.stale_reason.clear();
             return out;
         }
         out.composition_id = active->candidate.composition_id;

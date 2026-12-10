@@ -72,6 +72,7 @@ struct LineupPlan {
     std::int32_t player_id{-1};
     std::uint32_t round{0};
     std::uint64_t sequence{0};
+    std::string status_reason;
 };
 class LineupPlanner {
 public:
@@ -86,7 +87,13 @@ public:
         out.sequence = context.sequence;
         out.level = context.level;
         out.board_capacity = context.board_capacity;
-        if (!active) { out.stale = true; out.stale_reason = "no active composition"; return out; }
+        if (!active) {
+            out.stale = false;
+            out.stale_reason.clear();
+            out.status = "not_evaluated";
+            out.status_reason = "no_active_composition";
+            return out;
+        }
         out.composition_id = active->candidate.composition_id;
         out.composition_version = active->version;
         if (priorities.stale || priorities.composition_id != active->candidate.composition_id ||

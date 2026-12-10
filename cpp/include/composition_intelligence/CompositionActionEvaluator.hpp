@@ -41,6 +41,8 @@ struct CompositionActionEvaluation {
     std::int32_t projected_next_round_income{-1};
     std::int32_t observed_economic_posture{-1};
     std::vector<std::string> evidence_rejected;
+    std::string status{"available"};
+    std::string status_reason;
 };
 
 // Shadow-only bridge: enriches and filters diagnostic candidates, then delegates
@@ -59,7 +61,11 @@ public:
         CompositionActionEvaluation out;
         out.evaluation.recommended_action = strategy::StrategicActionKind::Hold;
         out.evaluation.shadow_only = true;
-        if (!active) return stale(std::move(out), "no active composition");
+        if (!active) {
+            out.status = "not_evaluated";
+            out.status_reason = "no_active_composition";
+            return out;
+        }
         out.composition_id = active->candidate.composition_id;
         out.composition_version = active->version;
         if (priorities.stale ||
@@ -225,7 +231,9 @@ private:
     }
     static CompositionActionEvaluation stale(CompositionActionEvaluation out, std::string reason) {
         out.stale = true;
-        out.stale_reason = std::move(reason);
+        out.stale_reason = reason;
+        out.status = "stale";
+        out.status_reason = std::move(reason);
         out.evaluation.recommended_action = strategy::StrategicActionKind::Hold;
         out.evaluation.recommended_champion_id = -1;
         out.evaluation.reason = strategy::StrategicReason::InsufficientEvidence;

@@ -22,7 +22,7 @@ struct CompositionOutcomeObservation {
 // Read-only, append-only diagnostic record. It is a Viewer/export contract,
 // not a runtime controller and never feeds decisions back into the engine.
 struct CompositionDiagnosticSnapshot {
-    std::uint32_t schema_version{2};
+    std::uint32_t schema_version{3};
     std::uint64_t sequence{0};
     std::uint64_t match_id{0};
     std::int32_t player_id{-1};
@@ -31,6 +31,8 @@ struct CompositionDiagnosticSnapshot {
     std::uint64_t composition_version{0};
     bool stale{false};
     std::string stale_reason;
+    std::string availability_status{"available"};
+    std::string availability_reason;
     nlohmann::json payload;
 
     nlohmann::json to_json() const {
@@ -44,6 +46,8 @@ struct CompositionDiagnosticSnapshot {
             {"composition_version", composition_version},
             {"stale", stale},
             {"stale_reason", stale_reason},
+            {"availability_status", availability_status},
+            {"availability_reason", availability_reason},
             {"classification", {
                 {"observed", {"source_metadata", "economic_evidence", "board_evidence", "item_evidence",
                               "owned_units", "round", "outcome_observation"}},
@@ -130,6 +134,17 @@ public:
         else if (actions.stale) out.stale_reason = actions.stale_reason;
         else if (out.stale) out.stale_reason = "diagnostic component identity/version mismatch";
 
+        if (out.stale) {
+            out.availability_status = "stale";
+            out.availability_reason = out.stale_reason;
+        } else if (!active) {
+            out.availability_status = "not_evaluated";
+            out.availability_reason = "no_active_composition";
+        } else {
+            out.availability_status = "available";
+            out.availability_reason.clear();
+        }
+
         if (active) {
             out.composition_id = active->candidate.composition_id;
             out.composition_version = active->version;
@@ -181,6 +196,10 @@ public:
             };
         } else p["published_transition"] = nullptr;
 
+        p["unit_priority_status"] = !active ? "not_evaluated" :
+            (priorities.stale ? "stale" : "available");
+        p["unit_priority_status_reason"] = !active ? "no_active_composition" :
+            (priorities.stale ? priorities.stale_reason : "");
         p["unit_priority_evidence_consumption"] = {
             {"consumed", priorities.evidence_consumed},
             {"rejected", priorities.evidence_rejected}
@@ -226,7 +245,8 @@ public:
             {"selected_board", lineup_json(lineup)},
             {"entries", lineup.entries}, {"exits", lineup.exits},
             {"deferred_target_ids", lineup.deferred_target_ids},
-            {"bridge_ids", lineup.bridge_ids}, {"status", lineup.status}
+            {"bridge_ids", lineup.bridge_ids}, {"status", lineup.status},
+            {"status_reason", lineup.status_reason}
         };
         p["lineup_plan"]["target_states"] = nlohmann::json::array();
         for (const auto& target : lineup.target_states) {
@@ -245,6 +265,7 @@ public:
         }
         p["evidence"] = evidence_json(evidence);
         p["action_recommendation"] = {
+            {"status", actions.status}, {"status_reason", actions.status_reason},
             {"stale", actions.stale}, {"stale_reason", actions.stale_reason},
             {"recommended_action", static_cast<int>(actions.evaluation.recommended_action)},
             {"recommended_champion_id", actions.evaluation.recommended_champion_id},
