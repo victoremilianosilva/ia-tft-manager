@@ -147,8 +147,8 @@ class ViewerSQLiteStore:
                     WHERE engine_instance_id IS NOT NULL AND engine_match_id IS NOT NULL
                       AND player_id IS NOT NULL AND player_decision_sequence IS NOT NULL;
                 CREATE UNIQUE INDEX IF NOT EXISTS uq_decision_context_global_sequence
-                    ON decision_context(match_id, decision_sequence)
-                    WHERE decision_sequence IS NOT NULL;
+                    ON decision_context(match_id, engine_match_id, decision_sequence)
+                    WHERE engine_match_id IS NOT NULL AND decision_sequence IS NOT NULL;
                 CREATE UNIQUE INDEX IF NOT EXISTS uq_composition_diagnostic_identity
                     ON composition_diagnostics(match_id, engine_match_id, player_id, sequence)
                     WHERE engine_match_id IS NOT NULL AND player_id IS NOT NULL AND sequence IS NOT NULL;
