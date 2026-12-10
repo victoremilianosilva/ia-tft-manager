@@ -299,9 +299,13 @@ def _sale_funds_next_action(actions, sale_index: int, sale_round: str,
 def audit_purchase_sequences(entries: list[dict], player: str, report: dict) -> None:
     """Correlate buys/sells and count comp-core sales only after the comp decision."""
     try:
-        from viewer.partitioned_artifacts import DiskBackedJsonEntries
+        from viewer.partitioned_artifacts import (
+            DiskBackedJsonEntries, close_all_temporary_audit_stores,
+        )
     except ImportError:
-        from partitioned_artifacts import DiskBackedJsonEntries
+        from partitioned_artifacts import (
+            DiskBackedJsonEntries, close_all_temporary_audit_stores,
+        )
     actions = DiskBackedJsonEntries()
     for entry in _ordered_entries(entries):
         if not isinstance(entry, dict) or entry.get("event_type") not in ("action", "round_finished"):
@@ -5012,9 +5016,7 @@ def _run_main() -> int:
     # execution-status outputs have been persisted. The registry also covers
     # nested audit records and temporary stores created on exceptional paths.
     cleanup_stage = resource_monitor.start("temporary_store_cleanup")
-    DiskBackedJsonEntries.close_all()
-    from viewer.partitioned_artifacts import close_temporary_sqlite_connections
-    close_temporary_sqlite_connections()
+    close_all_temporary_audit_stores()
     integrated_groups = (
         report.get("integrated_audit_index", {}).get("groups")
         if isinstance(report.get("integrated_audit_index"), dict) else None
@@ -5065,16 +5067,11 @@ def main() -> int:
         original_traceback = traceback.format_exc()
         cleanup_error = None
         try:
-            from viewer.partitioned_artifacts import (
-                DiskBackedJsonEntries, close_temporary_sqlite_connections,
-            )
+            from viewer.partitioned_artifacts import close_all_temporary_audit_stores
         except ImportError:
-            from partitioned_artifacts import (
-                DiskBackedJsonEntries, close_temporary_sqlite_connections,
-            )
+            from partitioned_artifacts import close_all_temporary_audit_stores
         try:
-            DiskBackedJsonEntries.close_all()
-            close_temporary_sqlite_connections()
+            close_all_temporary_audit_stores()
         except BaseException as cleanup_exc:
             cleanup_error = {
                 "type": type(cleanup_exc).__name__,
