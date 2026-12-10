@@ -3260,6 +3260,45 @@ class _ReplayableSQLiteTableRecords:
             yield from getattr(reader, self.method_name)()
 
 
+class _ReplayableSQLiteEvaluatorContextRecords(_ReplayableSQLiteTableRecords):
+    """Preserve the legacy evaluator filter and sequence validation on SQLite."""
+
+    def __init__(self, database_path: Path):
+        super().__init__(database_path, "iter_decision_context")
+        self._count: int | None = None
+        self._verified = False
+        self.sequence_validation = None
+        self.global_sequence_validation = None
+
+    def __iter__(self):
+        from viewer.partitioned_artifacts import _DiskBackedDecisionSequenceValidation
+        from viewer.sqlite_audit_reader import ViewerSQLiteAuditReader
+
+        validator = _DiskBackedDecisionSequenceValidation() if not self._verified else None
+        count = 0
+        try:
+            with ViewerSQLiteAuditReader(self.database_path) as reader:
+                for record in reader.iter_decision_context():
+                    if validator is not None:
+                        validator.add(record)
+                    if record.get("record_type") == "policy_decision_context":
+                        count += 1
+                        yield record
+            if validator is not None:
+                self.sequence_validation = validator.result()
+                self.global_sequence_validation = validator.global_result()
+            self._verified = True
+            self._count = count
+        finally:
+            if validator is not None:
+                validator.close()
+
+    def __len__(self) -> int:
+        if self._count is None:
+            self._count = sum(1 for _ in self)
+        return self._count
+
+
 def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
     """Validate and summarize the exact inference-context stream without loading it all."""
     sqlite_path = session_root / "viewer_session.sqlite3"
@@ -3382,7 +3421,11 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
         f"- Lacunas de sequência por jogador: {gap_count}.",
         f"- Sequências duplicadas: {sum(values['player_sequence_duplicates'] for values in player_summary.values())}.",
         f"- Sequências fora de ordem: {sum(values['player_sequence_out_of_order'] for values in player_summary.values())}.",
-        ("- Integridade do SQLite: PRAGMA integrity_check = ok; consultas feitas em modo read-only."\n         if source_name == "viewer_session.sqlite3" else\n         "- Integridade dos artefatos: SHA-256 e contagens verificados."),
+        (
+            "- Integridade do SQLite: PRAGMA integrity_check = ok; consultas feitas em modo read-only."
+            if source_name == "viewer_session.sqlite3"
+            else "- Integridade dos artefatos: SHA-256 e contagens verificados."
+        ),
         f"- Partes órfãs de gravações interrompidas: {len(orphaned_parts)}.",
         "",
         "## Decisões por jogador",
@@ -3478,7 +3521,7 @@ def load_action_evaluator_context_records(session_root: Path):
     """Return a replayable SQLite stream, with a legacy JSONL fallback."""
     sqlite_path = session_root / "viewer_session.sqlite3"
     if sqlite_path.is_file():
-        return _ReplayableSQLiteTableRecords(sqlite_path, "iter_decision_context")
+        return _ReplayableSQLiteEvaluatorContextRecords(sqlite_path)
     manifest_path = session_root / "decision_context.manifest.json"
     if not manifest_path.is_file():
         return []
