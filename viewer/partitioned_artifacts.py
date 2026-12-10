@@ -690,7 +690,7 @@ class DiskBackedJsonEntries:
         self._count = 0
         self._decision_sorted = False
         with self._instances_lock:
-            self._instances.add(self)
+            type(self)._instances[id(self)] = self
 
     @classmethod
     def close_all(cls) -> None:
