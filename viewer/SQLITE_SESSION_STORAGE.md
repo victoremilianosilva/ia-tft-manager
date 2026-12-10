@@ -33,6 +33,13 @@ JSON is used only as the SQLite payload encoding for nested values. It is not em
 - Composition diagnostics are inserted in batches; native strategic pivot records remain queued in the C++ engine until the SQLite transaction succeeds, then are acknowledged.
 - `.tft` files are append-only and are never rewritten or partitioned. A failed partial append is rolled back to the prior file length before propagating the error.
 - Session termination metadata and final counts/integrity status are stored in SQLite.
+- If the process stops after the SQLite commit but before all text projections are appended, rebuild the eight `.tft` files from the durable event payloads:
+
+```bash
+python scripts/recover_viewer_tft_logs.py path/to/session
+```
+
+The recovery command verifies SQLite integrity and atomically replaces each `.tft` projection from its player's ordered event records.
 - Closing the session flushes pending batches, runs `PRAGMA integrity_check`, checkpoints/truncates the WAL and closes the database. WAL/SHM files are transient and ignored by Git.
 
 The Viewer is the only producer. This persistence is not part of PPO training and does not add TensorBoard reads/writes or training-loop collection.
