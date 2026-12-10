@@ -229,7 +229,6 @@ class _GenerationTrace:
         *,
         stdout: str,
         stderr: str,
-        report_source: Path | None,
         status_source: Path | None,
         telemetry_source: Path | None,
     ) -> dict:
@@ -237,7 +236,6 @@ class _GenerationTrace:
         evidence.mkdir(parents=True, exist_ok=True)
         copied = {}
         for label, source in (
-            ("partial_report", report_source),
             ("execution_status", status_source),
             ("resource_metrics", telemetry_source),
         ):
@@ -246,26 +244,10 @@ class _GenerationTrace:
                 continue
             target = evidence / f"{label}.md"
             lines = [f"# Evidência: {label.replace('_', ' ')}", ""]
-            if label == "partial_report":
-                execution = document.get("execution_status") or {}
-                summary = document.get("summary") or {}
-                lines.extend([
-                    f"- Estado: {execution.get('status', 'indisponível')}",
-                    f"- Completa: {execution.get('complete', 'indisponível')}",
-                    f"- Exit code: {execution.get('exit_code', 'indisponível')}",
-                    f"- Entradas lidas: {document.get('entries_read', 'indisponível')}",
-                    f"- Arquivos de log: {len(document.get('log_files', []))}",
-                    f"- Achados: {len(document.get('issues', [])) if isinstance(document.get('issues'), list) else 'indisponível'}",
-                    "",
-                    "## Resumo por severidade",
-                    "",
-                ])
-                lines.extend(f"- {key}: {value}" for key, value in summary.items())
-                error = execution.get("error")
-                if error:
-                    lines.extend(["", "## Erro", "", str(error)])
-            elif label == "execution_status":
+            if label == "execution_status":
                 lines.extend(f"- {key}: {value}" for key, value in document.items())
+                if document.get("error"):
+                    lines.extend(["", "## Erro", "", str(document["error"])])
             else:
                 stages = document.get("stages", [])
                 lines.extend([
@@ -366,31 +348,24 @@ class _GenerationTrace:
 def _execution_failure_reason(
     *,
     returncode: int,
-    report: dict | None,
     execution_status: dict | None,
     telemetry: dict | None,
 ) -> str:
     if returncode != 0:
-        status_error = (execution_status or {}).get("error")
-        report_error = ((report or {}).get("execution_status") or {}).get("error")
-        detail = status_error or report_error
+        detail = (execution_status or {}).get("error")
         return (
             f"Processo auditor terminou com código {returncode}"
-            + (f": {detail}" if detail else ". Consulte stderr.log e o checkpoint parcial.")
+            + (f": {detail}" if detail else ". Consulte stderr e o diagnóstico da execução.")
         )
-    status = (report or {}).get("execution_status")
-    if not isinstance(status, dict):
-        return "audit_report.json não contém um objeto execution_status."
     if not isinstance(execution_status, dict):
         return "audit_execution_status.json ausente ou inválido."
-    for source_name, source_status in (("audit_report.json", status), ("audit_execution_status.json", execution_status)):
-        if source_status.get("status") != "completed":
-            return (
-                f"{source_name}: status deveria ser 'completed', "
-                f"mas recebeu {source_status.get('status')!r}."
-            )
-        if source_status.get("complete") is not True:
-            return f"{source_name}: complete deveria ser true."
+    if execution_status.get("status") != "completed":
+        return (
+            "audit_execution_status.json: status deveria ser 'completed', "
+            f"mas recebeu {execution_status.get('status')!r}."
+        )
+    if execution_status.get("complete") is not True:
+        return "audit_execution_status.json: complete deveria ser true."
     stages = (telemetry or {}).get("stages", [])
     failed = [
         stage for stage in stages
@@ -571,7 +546,6 @@ def generate_complete_audit(
                     working_directory=str(ROOT),
                     internal_output=str(internal_dir),
                 )
-                report_source = internal_dir / "audit_report.json"
                 status_source = internal_dir / "audit_execution_status.json"
                 telemetry_source = internal_dir / "audit_resource_metrics.json"
                 completed = _run_audit_subprocess(
@@ -581,32 +555,26 @@ def generate_complete_audit(
                     trace=trace,
                     notify=notify,
                 )
-                report = _read_json_if_valid(report_source)
                 execution_status = _read_json_if_valid(status_source)
                 telemetry = _read_json_if_valid(telemetry_source)
-                if telemetry is None and isinstance(report, dict):
-                    telemetry = report.get("resource_metrics")
                 trace.set_phase(
                     "validate_subprocess",
-                    "Validando código de saída, relatório, status e telemetria.",
+                    "Validando código de saída, status e telemetria.",
                     returncode=completed.returncode,
-                    report_exists=report_source.is_file(),
                     status_exists=status_source.is_file(),
                     telemetry_exists=telemetry_source.is_file(),
-                    report_json_valid=report is not None,
                 )
                 coverage_source = internal_dir / "artifact_coverage.json"
 
-                if completed.returncode != 0 or report is None:
+                if completed.returncode != 0 or execution_status is None:
                     reason = (
                         f"Processo auditor terminou com código {completed.returncode}."
                         if completed.returncode != 0
-                        else "O auditor não produziu um audit_report.json válido."
+                        else "O auditor não produziu audit_execution_status.json válido."
                     )
                     trace.attach_process_evidence(
                         stdout=completed.stdout or "",
                         stderr=completed.stderr or "",
-                        report_source=report_source if report_source.exists() else None,
                         status_source=status_source,
                         telemetry_source=telemetry_source,
                     )
@@ -614,35 +582,38 @@ def generate_complete_audit(
 
                 reason = _execution_failure_reason(
                     returncode=completed.returncode,
-                    report=report,
                     execution_status=execution_status,
                     telemetry=telemetry,
                 )
-                status = report.get("execution_status")
                 if reason != "Auditoria não confirmou conclusão integral.":
                     trace.attach_process_evidence(
                         stdout=completed.stdout or "",
                         stderr=completed.stderr or "",
-                        report_source=report_source,
                         status_source=status_source,
                         telemetry_source=telemetry_source,
                     )
                     raise RuntimeError(
-                        "O relatório estruturado não confirmou conclusão integral da auditoria. "
+                        "O envelope de execução não confirmou conclusão integral da auditoria. "
                         + reason
                     )
-                if not isinstance(status, dict) or status.get("exit_code", 0) != 0:
+                if execution_status.get("exit_code", 0) != 0:
                     trace.attach_process_evidence(
                         stdout=completed.stdout or "",
                         stderr=completed.stderr or "",
-                        report_source=report_source,
                         status_source=status_source,
                         telemetry_source=telemetry_source,
                     )
                     raise RuntimeError(
                         "A auditoria foi concluída com achados que mantêm o modo estrito bloqueado. "
-                        f"exit_code={status.get('exit_code') if isinstance(status, dict) else None}."
+                        f"exit_code={execution_status.get('exit_code')}."
                     )
+                report = {
+                    "execution_status": execution_status,
+                    "summary": execution_status.get("summary", {}),
+                    "entries_read": execution_status.get("entries_read", 0),
+                    "players_seen": execution_status.get("players_seen", []),
+                }
+
 
             trace.set_phase("validate_deliverables", "Validando entregáveis obrigatórios.")
             missing = [

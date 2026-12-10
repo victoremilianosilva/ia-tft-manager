@@ -3857,7 +3857,7 @@ def _run_main() -> int:
         parser.error(str(exc))
     if not tft_files and not json_files:
         parser.error(f"nenhum player_*_log.tft ou player_*_log.json encontrado em: {source}")
-    default_out = session_root / "audit"
+    default_out = session_root / ".audit_internal"
     try:
         from viewer.partitioned_artifacts import DiskBackedJsonEntries
     except ImportError:
@@ -4056,10 +4056,9 @@ def _run_main() -> int:
     report["players_seen"] = sorted(report["players_seen"], key=lambda x: int(x) if x.isdigit() else 9999)
     report["summary"] = issue_summary
     out_dir = args.out_dir or default_out
-    markdown_dir = args.markdown_dir or out_dir
+    markdown_dir = args.markdown_dir or (session_root / "audit")
     out_dir.mkdir(parents=True, exist_ok=True)
     markdown_dir.mkdir(parents=True, exist_ok=True)
-    json_path = out_dir / "audit_report.json"
 
     # Structured data is an internal processing artifact. The Viewer passes a
     # temporary out-dir, so no JSON file is left in the user's session/audit folder.
@@ -4203,7 +4202,7 @@ def _run_main() -> int:
     resource_monitor.finish(strategic_stage, records_processed=strategic_cycle_report["record_count"])
     markdown_documents["audit_direcao_pivot.md"] = (
         format_direction_pivot_audit(
-            strategic_cycle_report, source_found=strategic_cycle_path.is_file()
+            strategic_cycle_report, source_found=(use_sqlite_pivots or strategic_cycle_path.is_file())
         ) + "\n"
     )
     report["strategic_direction_pivot_metrics"] = {
@@ -4219,9 +4218,9 @@ def _run_main() -> int:
         "duplicate_sequences": strategic_cycle_report["duplicate_sequences"],
         "parse_errors": strategic_cycle_report["parse_errors"],
     }
-    if not strategic_cycle_path.is_file():
+    if not (use_sqlite_pivots or strategic_cycle_path.is_file()):
         report.setdefault("notes", []).append(
-            "A sessão não contém strategic_direction_pivot.jsonl; "
+            "A sessão não contém eventos strategic_direction_pivot no SQLite nem strategic_direction_pivot.jsonl; "
             "a auditoria final foi gerada, mas os eventos da máquina unificada "
             "ainda não são produzidos pelo runtime desta sessão."
         )
@@ -4541,7 +4540,7 @@ def _run_main() -> int:
             planner_controller_audit = build_planner_controller_coverage_audit(
                 decision_trace_audit,
                 composition_report,
-                composition_artifact_found=diagnostics_path.is_file(),
+                composition_artifact_found=(use_sqlite_composition or diagnostics_path.is_file()),
                 parse_errors=composition_errors,
                 progress_callback=lambda count: resource_monitor.progress(
                     planner_controller_stage, count
@@ -4786,11 +4785,15 @@ def _run_main() -> int:
         from viewer.coverage_audit import (
             build_artifact_coverage_audit,
             format_artifact_coverage_markdown,
+            build_sqlite_session_coverage_audit,
+            format_sqlite_session_coverage_markdown,
         )
     except ImportError:
         from coverage_audit import (
             build_artifact_coverage_audit,
             format_artifact_coverage_markdown,
+            build_sqlite_session_coverage_audit,
+            format_sqlite_session_coverage_markdown,
         )
     repository_root = Path(__file__).resolve().parents[1]
     coverage_code_inputs = [
@@ -4827,12 +4830,21 @@ def _run_main() -> int:
             "artifact_coverage_v1", coverage_checkpoint_inputs
         )
         if coverage_audit is None:
-            coverage_audit = build_artifact_coverage_audit(
-                session_root,
-                progress_callback=lambda count: resource_monitor.progress(
-                    coverage_stage, count
-                ),
-            )
+            if (session_root / "viewer_session.sqlite3").is_file():
+                coverage_audit = build_sqlite_session_coverage_audit(
+                    session_root,
+                    player_log_paths=tft_files,
+                    progress_callback=lambda count: resource_monitor.progress(
+                        coverage_stage, count
+                    ),
+                )
+            else:
+                coverage_audit = build_artifact_coverage_audit(
+                    session_root,
+                    progress_callback=lambda count: resource_monitor.progress(
+                        coverage_stage, count
+                    ),
+                )
             checkpoint_store.save_json(
                 "artifact_coverage_v1", coverage_checkpoint_inputs, coverage_audit
             )
@@ -4857,7 +4869,9 @@ def _run_main() -> int:
         "coverage_json_storage": "internal_only",
     }
     markdown_documents["audit_cobertura_artefatos.md"] = (
-        format_artifact_coverage_markdown(coverage_audit)
+        format_sqlite_session_coverage_markdown(coverage_audit)
+        if coverage_audit.get("source") == "viewer_session.sqlite3"
+        else format_artifact_coverage_markdown(coverage_audit)
     )
     if not coverage_audit["complete"]:
         report["issues"].append({
@@ -4908,6 +4922,26 @@ def _run_main() -> int:
     # per-decision evaluator chapter and its exact correlations are published.
     markdown_stage = resource_monitor.start("markdown_consolidation")
     quality_documents = build_consolidated_quality_audit(markdown_documents)
+    # Canonical domain reports remain independently navigable; the consolidated
+    # chapters are an additional handoff, not a replacement for these sources.
+    canonical_report_names = (
+        "audit_sessao_integrado.md",
+        "audit_action_evaluator_por_decisao.md",
+        "audit_strategic_planner.md",
+        "audit_economia.md",
+        "audit_direcao_pivot.md",
+        "audit_composition_intelligence.md",
+        "audit_eventos_sessao.md",
+        "audit_contexto_ia.md",
+        "audit_trilha_decisao_ppo.md",
+        "audit_planner_controller_cobertura.md",
+        "audit_cobertura_artefatos.md",
+    )
+    quality_documents.update({
+        name: markdown_documents[name]
+        for name in canonical_report_names
+        if isinstance(markdown_documents.get(name), str)
+    })
     # Keep the coverage chapter both in the navigable consolidated report and
     # as a standalone artifact that the Viewer can persist beside the reports.
     quality_documents["audit_cobertura_artefatos.md"] = (
@@ -4943,22 +4977,29 @@ def _run_main() -> int:
         "exit_code": exit_code,
     }
 
-    # Print before publishing the final JSON so a broken output pipe cannot
-    # leave a report marked complete when the wrapper records a failed run.
+    # Print only the Markdown deliverables. The subprocess boundary uses a
+    # compact execution envelope; domain findings remain Markdown documents.
     try:
         print(general_md)
         print("\nRelatórios Markdown salvos em:")
         for filename in written_reports:
             print(f"- {markdown_dir / filename}")
-        print(f"\nDados estruturados temporários: {json_path}")
     except (BrokenPipeError, OSError):
         pass
 
-    # The report is the final publication step. If any earlier stage fails,
-    # main() leaves the incomplete stub in place instead of rewriting a huge
-    # previous report in memory.
-    publication_stage = resource_monitor.start("report_publication")
-    _write_json_report(json_path, dict(report))
+    publication_stage = resource_monitor.start("execution_status_publication")
+    status_path = out_dir / "audit_execution_status.json"
+    _write_json_report(status_path, {
+        "schema_version": 1,
+        "status": "completed",
+        "complete": True,
+        "exit_code": exit_code,
+        "summary": dict(report.get("summary", {})),
+        "entries_read": int(report.get("entries_read", 0) or 0),
+        "players_seen": list(report.get("players_seen", [])),
+        "markdown_reports": written_reports,
+        "resource_metrics": report.get("resource_metrics", {}),
+    })
     resource_monitor.finish(publication_stage, records_processed=1)
 
     # Release temporary stores only after every output has been persisted.
@@ -5012,7 +5053,6 @@ def _run_main() -> int:
 def main() -> int:
     """Run the audit with an external fail-closed execution status."""
     status_path = None
-    report_path = None
     telemetry_path = None
     try:
         status_parser = argparse.ArgumentParser(add_help=False)
@@ -5021,30 +5061,23 @@ def main() -> int:
         status_args, _ = status_parser.parse_known_args()
         source = status_args.input
         default_root = source if source.is_dir() else source.parent
-        output_root = status_args.out_dir or (default_root / "audit")
+        output_root = status_args.out_dir or (default_root / ".audit_internal")
         output_root.mkdir(parents=True, exist_ok=True)
+        (output_root / "audit_report.json").unlink(missing_ok=True)
         status_path = output_root / "audit_execution_status.json"
-        report_path = output_root / "audit_report.json"
         telemetry_path = output_root / "audit_resource_metrics.json"
         telemetry_path.unlink(missing_ok=True)
         running_status = {
             "schema_version": 1,
             "status": "running",
             "complete": False,
-            "report_path": str(report_path),
         }
         _write_json_report(status_path, running_status)
-        _write_json_report(report_path, {
-            "schema_version": 1,
-            "execution_status": running_status,
-            "resource_metrics": {"complete": False, "stages": []},
-        })
     except SystemExit:
         raise
     except Exception:
         # The actual parser remains authoritative; status setup must not mask it.
         status_path = None
-        report_path = None
 
     try:
         exit_code = _run_main()
@@ -5054,35 +5087,13 @@ def main() -> int:
             "status": "incomplete",
             "complete": False,
             "error": f"{type(exc).__name__}: {exc}",
-            "report_path": str(report_path) if report_path else None,
         }
         if status_path is not None:
             try:
                 _write_json_report(status_path, failure)
             except OSError:
                 pass
-        if report_path is not None:
-            resource_metrics = {"complete": False, "stages": []}
-            if telemetry_path is not None and telemetry_path.is_file():
-                try:
-                    resource_metrics = json.loads(
-                        telemetry_path.read_text(encoding="utf-8")
-                    )
-                    resource_metrics["complete"] = False
-                    for stage in resource_metrics.get("stages", []):
-                        if stage.get("status") == "running":
-                            stage["status"] = "incomplete"
-                            stage["error"] = failure["error"]
-                except (OSError, ValueError, TypeError):
-                    resource_metrics = {"complete": False, "stages": []}
-            try:
-                _write_json_report(report_path, {
-                    "schema_version": 1,
-                    "execution_status": failure,
-                    "resource_metrics": resource_metrics,
-                })
-            except OSError:
-                pass
+
         raise
 
     completion = {
@@ -5090,9 +5101,15 @@ def main() -> int:
         "status": "completed",
         "complete": True,
         "exit_code": exit_code,
-        "report_path": str(report_path) if report_path else None,
     }
     if status_path is not None:
+        previous = {}
+        try:
+            previous = json.loads(status_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError):
+            pass
+        if isinstance(previous, dict):
+            completion = {**previous, **completion}
         _write_json_report(status_path, completion)
     return exit_code
 

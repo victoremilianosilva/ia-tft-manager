@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections import Counter
 import ast
 import json
+import re
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -539,6 +540,224 @@ def build_artifact_coverage_audit(
         "artifact_matrix": artifact_rows,
         "artifacts": artifacts,
     }
+
+
+def build_sqlite_session_coverage_audit(
+    session_root: str | Path, *, player_log_paths: Iterable[str | Path] = (),
+    progress_callback=None,
+) -> dict[str, Any]:
+    """Profile canonical Viewer SQLite evidence without reading JSONL sidecars."""
+    from collections import defaultdict
+    try:
+        from viewer.sqlite_audit_reader import ViewerSQLiteAuditReader
+    except ImportError:
+        from sqlite_audit_reader import ViewerSQLiteAuditReader
+
+    root = Path(session_root)
+    database = root / "viewer_session.sqlite3"
+    if not database.is_file():
+        raise FileNotFoundError(f"SQLite canônico da sessão ausente: {database}")
+
+    log_numbers = set()
+    for value in player_log_paths:
+        match = re.fullmatch(r"player_(\d+)_log\.tft", Path(value).name, re.IGNORECASE)
+        if match:
+            log_numbers.add(int(match.group(1)))
+
+    field_profiles = defaultdict(lambda: defaultdict(lambda: {
+        "count": 0, "null_count": 0, "types": Counter(),
+    }))
+    player_intervals = defaultdict(lambda: {
+        "event_count": 0, "min_sequence": None, "max_sequence": None,
+        "min_step": None, "max_step": None, "min_round": None, "max_round": None,
+    })
+    with ViewerSQLiteAuditReader(database) as reader:
+        table_counts = reader.counts()
+        sqlite_player_ids = set(reader.player_ids())
+        metadata = dict(reader.session_metadata)
+        iterators = {
+            "player_events": (
+                record for player_id in sorted(sqlite_player_ids)
+                for record in reader.iter_player_events(player_id)
+            ),
+            "session_events": reader.iter_session_events(),
+            "decision_context": reader.iter_decision_context(),
+            "composition_diagnostics": reader.iter_composition_diagnostics(),
+            "strategic_direction_pivots": reader.iter_strategic_pivots(),
+            "persistence_errors": reader.iter_persistence_errors(),
+        }
+        total_records = 0
+        for table_name, records in iterators.items():
+            count = 0
+            for record in records:
+                count += 1
+                total_records += 1
+                for path, value_type, is_null in _walk_fields(record):
+                    profile = field_profiles[table_name][path]
+                    profile["count"] += 1
+                    profile["null_count"] += int(is_null)
+                    profile["types"][value_type] += 1
+                if table_name == "player_events":
+                    player_number = record.get("player_number")
+                    if type(player_number) is not int:
+                        player_id = record.get("player_id")
+                        player_number = player_id + 1 if type(player_id) is int else None
+                    if type(player_number) is int:
+                        interval = player_intervals[player_number]
+                        interval["event_count"] += 1
+                        for source_key, minimum_key, maximum_key in (
+                            ("sequence_id", "min_sequence", "max_sequence"),
+                            ("step", "min_step", "max_step"),
+                            ("round", "min_round", "max_round"),
+                        ):
+                            value = record.get(source_key)
+                            if type(value) is int:
+                                interval[minimum_key] = value if interval[minimum_key] is None else min(interval[minimum_key], value)
+                                interval[maximum_key] = value if interval[maximum_key] is None else max(interval[maximum_key], value)
+                if callable(progress_callback) and total_records % 256 == 0:
+                    progress_callback(total_records)
+            table_counts[table_name] = count
+
+    expected_players = set(range(1, 9))
+    missing_text_logs = sorted(expected_players - log_numbers)
+    extra_text_logs = sorted(log_numbers - expected_players)
+    sqlite_player_numbers = {player_id + 1 for player_id in sqlite_player_ids}
+    missing_sqlite_players = sorted(expected_players - sqlite_player_numbers)
+    extra_sqlite_players = sorted(sqlite_player_numbers - expected_players)
+    table_reports = {}
+    for table_name, fields in sorted(field_profiles.items()):
+        table_reports[table_name] = {
+            "record_count": table_counts.get(table_name, 0),
+            "field_count": len(fields),
+            "fields": {
+                path: {
+                    "count": profile["count"],
+                    "null_count": profile["null_count"],
+                    "types": dict(sorted(profile["types"].items())),
+                }
+                for path, profile in sorted(fields.items())
+            },
+        }
+    complete = not (missing_text_logs or extra_text_logs or missing_sqlite_players or extra_sqlite_players)
+    return {
+        "schema_version": 2,
+        "status": "complete" if complete else "incomplete",
+        "complete": complete,
+        "source": "viewer_session.sqlite3",
+        "session_metadata": {
+            key: metadata.get(key) for key in (
+                "match_id", "schema_version", "termination_status", "termination_reason",
+                "created_at", "seed", "engine",
+            ) if metadata.get(key) is not None
+        },
+        "summary": {
+            "expected_player_count": 8,
+            "text_log_player_count": len(log_numbers),
+            "sqlite_player_count": len(sqlite_player_numbers),
+            "player_event_count": table_counts.get("player_events", 0),
+            "table_count": len(table_counts),
+            "record_count": total_records,
+            "field_path_count": sum(len(value) for value in field_profiles.values()),
+            "missing_text_log_players": len(missing_text_logs),
+            "extra_text_log_players": len(extra_text_logs),
+            "missing_sqlite_players": len(missing_sqlite_players),
+            "extra_sqlite_players": len(extra_sqlite_players),
+            "player_event_count": table_counts.get("player_events", 0),
+        },
+        "players": {
+            "expected": sorted(expected_players),
+            "text_logs_present": sorted(log_numbers),
+            "sqlite_events_present": sorted(sqlite_player_numbers),
+            "missing_text_logs": missing_text_logs,
+            "extra_text_logs": extra_text_logs,
+            "missing_sqlite_players": missing_sqlite_players,
+            "extra_sqlite_players": extra_sqlite_players,
+            "event_intervals": {str(player): values for player, values in sorted(player_intervals.items())},
+        },
+        "tables": {
+            name: {"record_count": count, **table_reports.get(name, {"field_count": 0, "fields": {}})}
+            for name, count in sorted(table_counts.items())
+        },
+        "field_level_analysis_proven": False,
+        "interpretation": (
+            "A presença e o perfil dos campos são comprovados pela leitura do SQLite. "
+            "O perfil não prova, isoladamente, que cada campo influenciou uma decisão ou achado."
+        ),
+    }
+
+
+def format_sqlite_session_coverage_markdown(audit: dict[str, Any]) -> str:
+    summary = audit["summary"]
+    players = audit["players"]
+    lines = [
+        "# Cobertura da evidência SQLite da sessão",
+        "",
+        f"- Estado da cobertura: **{audit['status']}**.",
+        f"- Match ID: {audit.get('session_metadata', {}).get('match_id', 'indisponível')}.",
+        f"- Jogadores esperados: {summary['expected_player_count']}.",
+        f"- Arquivos .tft encontrados: {summary['text_log_player_count']}.",
+        f"- Jogadores com eventos SQLite: {summary['sqlite_player_count']}.",
+        f"- Registros estruturados perfilados: {summary['record_count']}.",
+        f"- Caminhos de campos observados: {summary['field_path_count']}.",
+        "",
+        "## Cobertura por jogador",
+        "",
+        "| Jogador | .tft | Eventos SQLite | Estado |",
+        "|---:|---|---|---|",
+    ]
+    text_players = set(players["text_logs_present"])
+    sqlite_players = set(players["sqlite_events_present"])
+    for player in players["expected"]:
+        has_text = player in text_players
+        has_sqlite = player in sqlite_players
+        interval = players.get("event_intervals", {}).get(str(player), {})
+        sequence_range = (
+            f"{interval.get('min_sequence')}–{interval.get('max_sequence')}"
+            if interval.get("min_sequence") is not None else "—"
+        )
+        round_range = (
+            f"{interval.get('min_round')}–{interval.get('max_round')}"
+            if interval.get("min_round") is not None else "—"
+        )
+        status = "completo" if has_text and has_sqlite else "lacuna"
+        lines.append(
+            f"| {player} | {'sim' if has_text else 'não'} | "
+            f"{interval.get('event_count', 0)} | {sequence_range} | {round_range} | {status} |"
+        )
+    for key, label in (
+        ("missing_text_logs", "Logs .tft ausentes"),
+        ("missing_sqlite_players", "Jogadores sem eventos SQLite"),
+        ("extra_text_logs", "Logs .tft fora do intervalo esperado"),
+        ("extra_sqlite_players", "IDs SQLite fora do intervalo esperado"),
+    ):
+        values = players[key]
+        lines.append(f"- {label}: {', '.join(map(str, values)) if values else 'nenhum'}.")
+    lines.extend([
+        "",
+        "## Cobertura por tabela e campos observados",
+        "",
+        "| Tabela | Registros | Caminhos de campo |",
+        "|---|---:|---:|",
+    ])
+    for name, table in audit["tables"].items():
+        lines.append(f"| {name} | {table['record_count']} | {table['field_count']} |")
+    for name, table in audit["tables"].items():
+        if not table["fields"]:
+            continue
+        lines.extend(["", f"### {name}", "", "| Campo | Ocorrências | Nulos | Tipos |", "|---|---:|---:|---|"])
+        for field, profile in table["fields"].items():
+            types = ", ".join(f"{kind}: {count}" for kind, count in profile["types"].items())
+            lines.append(f"| {field} | {profile['count']} | {profile['null_count']} | {types} |")
+    lines.extend([
+        "",
+        "## Limites de interpretação",
+        "",
+        audit["interpretation"],
+        "A ausência de um campo não é convertida em zero; campos ausentes permanecem lacunas explícitas.",
+        "A cobertura temporal e semântica deve ser interpretada em conjunto com os relatórios por domínio e os oito .tft originais.",
+        "",
+    ])
+    return "\n".join(lines)
 
 
 def format_artifact_coverage_markdown(audit: dict[str, Any]) -> str:
