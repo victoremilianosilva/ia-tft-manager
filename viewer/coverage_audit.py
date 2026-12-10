@@ -548,7 +548,10 @@ def build_sqlite_session_coverage_audit(
 ) -> dict[str, Any]:
     """Profile canonical Viewer SQLite evidence without reading JSONL sidecars."""
     from collections import defaultdict
-    from viewer.sqlite_audit_reader import ViewerSQLiteAuditReader
+    try:
+        from viewer.sqlite_audit_reader import ViewerSQLiteAuditReader
+    except ImportError:
+        from sqlite_audit_reader import ViewerSQLiteAuditReader
 
     root = Path(session_root)
     database = root / "viewer_session.sqlite3"
