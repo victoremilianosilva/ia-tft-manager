@@ -6493,6 +6493,16 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                 std::optional<decision::UnitIdentity>{std::move(source_identity)};
             const std::string move_type = this->board[target_index]
                 ? "board_swap" : "board_move";
+            std::optional<decision::UnitIdentity> displaced_unit_identity;
+            if (move_type == "board_swap" && this->board[target_index]) {
+                decision::UnitIdentity displaced_identity;
+                displaced_identity.uuid = this->board[target_index]->uuid;
+                displaced_identity.id = this->board[target_index]->champion_internal_id;
+                displaced_identity.textual_id = this->board[target_index]->champion_id;
+                displaced_identity.star = static_cast<std::uint8_t>(
+                    std::clamp(this->board[target_index]->star, 1, 3));
+                displaced_unit_identity = std::move(displaced_identity);
+            }
             if (!move_allowed) {
                 anti_loop_blocked = true;
                 (void)anti_loop.block_move(move_type, source, target, unit_identity);
@@ -6500,7 +6510,8 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                     block_reason.empty() ? "cycle" : block_reason
                 );
             } else {
-                (void)anti_loop.register_move(move_type, source, target, unit_identity);
+                (void)anti_loop.register_move(
+                    move_type, source, target, unit_identity, displaced_unit_identity);
                 if (this->board[source_index]) affected_unit_uuids.push_back(this->board[source_index]->uuid);
                 if (this->board[target_index]) affected_unit_uuids.push_back(this->board[target_index]->uuid);
                 if (move_type == "board_swap") {
