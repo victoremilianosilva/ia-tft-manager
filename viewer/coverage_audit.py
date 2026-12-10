@@ -658,6 +658,7 @@ def build_sqlite_session_coverage_audit(
             "extra_text_log_players": len(extra_text_logs),
             "missing_sqlite_players": len(missing_sqlite_players),
             "extra_sqlite_players": len(extra_sqlite_players),
+            "player_event_count": table_counts.get("player_events", 0),
         },
         "players": {
             "expected": sorted(expected_players),
@@ -667,6 +668,7 @@ def build_sqlite_session_coverage_audit(
             "extra_text_logs": extra_text_logs,
             "missing_sqlite_players": missing_sqlite_players,
             "extra_sqlite_players": extra_sqlite_players,
+            "event_intervals": {str(player): values for player, values in sorted(player_intervals.items())},
         },
         "tables": {
             name: {"record_count": count, **table_reports.get(name, {"field_count": 0, "fields": {}})}
