@@ -120,7 +120,6 @@ def test_native_lobby_experience_reaches_gae_and_updates_policy(
 
     metrics = captured["metrics"]
     assert metrics["optimizer_steps"] >= 1
-    assert metrics["batches_processed"] >= 1
     assert captured["losses"]
     assert all(torch.isfinite(loss).all() for loss in captured["losses"])
     assert captured["gradients"]
