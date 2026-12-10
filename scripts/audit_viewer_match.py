@@ -3249,6 +3249,7 @@ class _ReplayableSQLiteTableRecords:
     def __init__(self, database_path: Path, method_name: str):
         self.database_path = Path(database_path)
         self.method_name = method_name
+        self.errors: list[str] = []
 
     def __bool__(self) -> bool:
         return self.database_path.is_file()
@@ -3353,7 +3354,7 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
             "semantic_hash_count": len(state["semantic_hashes"]),
         }
     metrics = {
-        "source": source_name,
+        "manifest": source_name,
         "record_count": total,
         "players": player_summary,
         "producer_counts": dict(producers),
@@ -3370,6 +3371,7 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
             values["player_sequence_out_of_order"] for values in player_summary.values()
         ),
         "integrity_verified": True,
+        "integrity_method": "PRAGMA integrity_check" if source_name == "viewer_session.sqlite3" else "partition_manifest",
         "orphaned_parts": orphaned_parts,
     }
     lines = [
