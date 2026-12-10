@@ -564,6 +564,10 @@ def build_sqlite_session_coverage_audit(
     field_profiles = defaultdict(lambda: defaultdict(lambda: {
         "count": 0, "null_count": 0, "types": Counter(),
     }))
+    player_intervals = defaultdict(lambda: {
+        "event_count": 0, "min_sequence": None, "max_sequence": None,
+        "min_step": None, "max_step": None, "min_round": None, "max_round": None,
+    })
     with ViewerSQLiteAuditReader(database) as reader:
         table_counts = reader.counts()
         sqlite_player_ids = set(reader.player_ids())
