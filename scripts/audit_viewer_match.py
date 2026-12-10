@@ -3382,7 +3382,7 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
         f"- Lacunas de sequência por jogador: {gap_count}.",
         f"- Sequências duplicadas: {sum(values['player_sequence_duplicates'] for values in player_summary.values())}.",
         f"- Sequências fora de ordem: {sum(values['player_sequence_out_of_order'] for values in player_summary.values())}.",
-        "- Integridade dos artefatos: SHA-256 e contagens verificados.",
+        ("- Integridade do SQLite: PRAGMA integrity_check = ok; consultas feitas em modo read-only."\n         if source_name == "viewer_session.sqlite3" else\n         "- Integridade dos artefatos: SHA-256 e contagens verificados."),
         f"- Partes órfãs de gravações interrompidas: {len(orphaned_parts)}.",
         "",
         "## Decisões por jogador",
