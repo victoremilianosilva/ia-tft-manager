@@ -254,8 +254,6 @@ class PlayerJsonLogWriter:
                 "entries": [],
             })
             self.paths.append(self.session_dir / f"player_{player_number}_log.tft")
-            # Kept as a compatibility attribute only; no JSON sidecar is written.
-            self.json_paths.append(self.session_dir / f"player_{player_number}_log.json")
         snapshot = initial_snapshot or {}
         initial_round = int(snapshot.get("round", 1) or 1)
         stage, round_in_stage = _round_coordinates(initial_round)
