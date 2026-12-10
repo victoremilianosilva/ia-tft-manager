@@ -15,6 +15,36 @@ from pathlib import Path
 from typing import Any, Iterable
 
 
+_TEMP_SQLITE_CONNECTIONS: list[sqlite3.Connection] = []
+_TEMP_SQLITE_CONNECTIONS_LOCK = threading.RLock()
+
+
+def connect_temporary_sqlite() -> sqlite3.Connection:
+    """Open a disposable SQLite database registered for guaranteed process cleanup."""
+    connection = sqlite3.connect("")
+    with _TEMP_SQLITE_CONNECTIONS_LOCK:
+        _TEMP_SQLITE_CONNECTIONS.append(connection)
+    return connection
+
+
+def close_temporary_sqlite_connections() -> None:
+    """Close every registered disposable SQLite connection and report failures."""
+    with _TEMP_SQLITE_CONNECTIONS_LOCK:
+        connections = list(_TEMP_SQLITE_CONNECTIONS)
+        _TEMP_SQLITE_CONNECTIONS.clear()
+    errors = []
+    for connection in connections:
+        try:
+            connection.close()
+        except Exception as exc:
+            errors.append(exc)
+    if errors:
+        raise ExceptionGroup(
+            "Falha ao fechar conexões SQLite temporárias da auditoria.",
+            errors,
+        )
+
+
 
 
 
