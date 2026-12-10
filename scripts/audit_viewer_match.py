@@ -56,11 +56,15 @@ def add_issue(report: dict, severity: str, code: str, player: str, rnd: str,
 def deduplicate_issues_disk_backed(issues, progress_callback=None):
     """Deduplicate findings on disk while preserving first-seen order and exact counts."""
     try:
-        from viewer.partitioned_artifacts import DiskBackedJsonEntries
+        from viewer.partitioned_artifacts import (
+            DiskBackedJsonEntries, connect_temporary_sqlite,
+        )
     except ImportError:
-        from partitioned_artifacts import DiskBackedJsonEntries
+        from partitioned_artifacts import (
+            DiskBackedJsonEntries, connect_temporary_sqlite,
+        )
     unique = DiskBackedJsonEntries()
-    connection = sqlite3.connect("")
+    connection = connect_temporary_sqlite()
     connection.execute(
         "CREATE TABLE issue_identity (identity_key TEXT PRIMARY KEY) WITHOUT ROWID"
     )
@@ -5009,6 +5013,8 @@ def _run_main() -> int:
     # nested audit records and temporary stores created on exceptional paths.
     cleanup_stage = resource_monitor.start("temporary_store_cleanup")
     DiskBackedJsonEntries.close_all()
+    from viewer.partitioned_artifacts import close_temporary_sqlite_connections
+    close_temporary_sqlite_connections()
     integrated_groups = (
         report.get("integrated_audit_index", {}).get("groups")
         if isinstance(report.get("integrated_audit_index"), dict) else None
@@ -5059,11 +5065,16 @@ def main() -> int:
         original_traceback = traceback.format_exc()
         cleanup_error = None
         try:
-            from viewer.partitioned_artifacts import DiskBackedJsonEntries
+            from viewer.partitioned_artifacts import (
+                DiskBackedJsonEntries, close_temporary_sqlite_connections,
+            )
         except ImportError:
-            from partitioned_artifacts import DiskBackedJsonEntries
+            from partitioned_artifacts import (
+                DiskBackedJsonEntries, close_temporary_sqlite_connections,
+            )
         try:
             DiskBackedJsonEntries.close_all()
+            close_temporary_sqlite_connections()
         except BaseException as cleanup_exc:
             cleanup_error = {
                 "type": type(cleanup_exc).__name__,
