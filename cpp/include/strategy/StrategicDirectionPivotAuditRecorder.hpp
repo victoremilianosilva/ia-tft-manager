@@ -1,7 +1,8 @@
 #pragma once
 
-// Best-effort, read-only JSONL recorder for the native canonical strategic cycle.
-// It observes value snapshots only; it never calls back into or mutates the planner.
+// Best-effort, read-only in-memory recorder for the native canonical strategic cycle.
+// The Viewer drains these value snapshots into its session SQLite store; this recorder
+// never calls back into or mutates the planner.
 
 #include "strategy/UnifiedStrategicStateMachine.hpp"
 
@@ -9,7 +10,6 @@
 
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <map>
 #include <mutex>
 #include <string>
@@ -63,13 +63,13 @@ public:
     explicit StrategicDirectionPivotAuditRecorder(std::filesystem::path output)
         : output_(std::move(output)) {}
 
-    // Returns false on invalid context or any I/O/serialization failure.
+    // Returns false on invalid context, duplicate evidence or serialization failure.
     // All failures are contained so callers can safely invoke this from the native runtime.
     bool append(const StrategicCycleAuditContext& context,
                 const StrategicCycleInput& input,
                 const StrategicCycleResult& result) noexcept {
         try {
-            // No sidecar means no audit serialization or file work. The
+            // An empty sink token disables optional audit serialization. The
             // state machine is still updated by its caller independently.
             if (output_.empty()) return false;
             if (context.player_id < 0 || context.match_id == 0) return false;
