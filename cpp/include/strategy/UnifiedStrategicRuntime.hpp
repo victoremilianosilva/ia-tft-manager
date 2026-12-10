@@ -95,6 +95,14 @@ public:
 
     const UnifiedStrategicStateMachine& machine() const noexcept { return machine_; }
 
+    std::vector<std::string> get_audit_records() const {
+        return recorder_.get_records();
+    }
+
+    void clear_audit_records() {
+        recorder_.clear_records();
+    }
+
     std::vector<std::string> drain_audit_records() {
         return recorder_.drain_records();
     }
