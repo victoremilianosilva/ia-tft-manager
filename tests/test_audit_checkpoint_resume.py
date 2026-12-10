@@ -225,7 +225,7 @@ def test_checkpoint_json_writer_streams_utf8_with_matching_size_and_digest(tmp_p
     assert digest == hashlib.sha256(encoded).hexdigest()
     assert json.loads(encoded.decode("utf-8")) == payload
 
-def test_main_failure_keeps_report_and_execution_status_incomplete(tmp_path, monkeypatch):
+def test_main_failure_keeps_execution_status_incomplete_without_report_json(tmp_path, monkeypatch):
     import sys
     import pytest
 
@@ -241,14 +241,14 @@ def test_main_failure_keeps_report_and_execution_status_incomplete(tmp_path, mon
     with pytest.raises(RuntimeError, match="simulated audit interruption"):
         audit.main()
 
-    output = source / "audit"
-    report = json.loads((output / "audit_report.json").read_text(encoding="utf-8"))
+    output = source / ".audit_internal"
     status = json.loads((output / "audit_execution_status.json").read_text(encoding="utf-8"))
-    assert report["execution_status"]["status"] == "incomplete"
-    assert report["execution_status"]["complete"] is False
-    assert report["resource_metrics"]["complete"] is False
     assert status["status"] == "incomplete"
     assert status["complete"] is False
+    assert status["error"] == "RuntimeError: simulated audit interruption"
+    assert not (output / "audit_report.json").exists()
+    assert not (source / "audit" / "audit_report.json").exists()
+
 
 def test_checkpoint_load_spills_large_timeline_arrays_directly_to_sqlite(tmp_path):
     from viewer.partitioned_artifacts import DiskBackedJsonEntries
