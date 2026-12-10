@@ -768,8 +768,12 @@ def main():
             traced_current_before, _ = tracemalloc.get_traced_memory()
             tracemalloc.reset_peak()
             try:
+                if trainer.device.type == "cuda":
+                    torch.cuda.synchronize(trainer.device)
                 train_start = time.perf_counter()
                 trainer.train(total_updates=args.updates, rollout_steps=args.rollout_steps)
+                if trainer.device.type == "cuda":
+                    torch.cuda.synchronize(trainer.device)
                 train_ms = (time.perf_counter() - train_start) * 1000.0
                 cpu_ms_run = (time.process_time() - cpu_before_run) * 1000.0
                 memory_after_run = process_memory()
