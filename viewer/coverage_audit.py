@@ -653,7 +653,8 @@ def build_sqlite_session_coverage_audit(
         "summary": {
             "expected_player_count": 8,
             "text_log_player_count": len(log_numbers),
-            "sqlite_player_count": len(sqlite_player_numbers),\n            "player_event_count": table_counts.get("player_events", 0),
+            "sqlite_player_count": len(sqlite_player_numbers),
+            "player_event_count": table_counts.get("player_events", 0),
             "table_count": len(table_counts),
             "record_count": total_records,
             "field_path_count": sum(len(value) for value in field_profiles.values()),
