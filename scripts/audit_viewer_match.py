@@ -2883,7 +2883,11 @@ def markdown_full_report(report: dict) -> str:
         # Keep the issue-to-decision lookup on disk. A Python dict duplicated
         # every large decision payload while the replayable timeline was already
         # available in SQLite-backed storage.
-        decision_lookup = sqlite3.connect("")
+        try:
+            from viewer.partitioned_artifacts import connect_temporary_sqlite
+        except ImportError:
+            from partitioned_artifacts import connect_temporary_sqlite
+        decision_lookup = connect_temporary_sqlite()
         decision_lookup.execute("PRAGMA temp_store=FILE")
         decision_lookup.execute(
             "CREATE TABLE decisions (identity_key TEXT PRIMARY KEY, payload TEXT NOT NULL) WITHOUT ROWID"
