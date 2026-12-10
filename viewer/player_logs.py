@@ -1,4 +1,4 @@
-"""Per-player legacy-style TFT text logs, with structured entries kept in memory.
+"""Per-player legacy-style TFT text logs with structured events persisted to SQLite.
 
 The persisted .tft files are readable UTF-8 timelines matching the old observer.
 The native audit snapshot does not expose the old impact helper, so i: uses the
