@@ -409,65 +409,70 @@ def install_instrumentation(profiler):
     wrap_if(TFTPolicy, "_candidate_features", "policy.candidate_features")
     wrap_if(TFTPolicy, "_item_state_features", "policy.item_state_features")
     wrap_if(TFTPolicy, "_critic_value", "policy.critic_value")
-    # Measure each GRUCell forward and its local autograd backward node.
-    # Tensor hooks bracket the node: output-gradient arrival starts the timer;
-    # completion of gradients for differentiable inputs stops it. This keeps
-    # recurrent BPTT separate from encoder/head/optimizer backward work.
-    original_gru_forward = torch.nn.GRUCell.forward
-
-    def profiled_gru_forward(self, input, hx=None):
-        forward_metric = (
-            "policy.gru_cell_forward_autograd"
-            if torch.is_grad_enabled()
-            else "policy.gru_cell_forward_no_grad"
-        )
-        output = profiler.measure(
-            forward_metric, original_gru_forward, self, input, hx
-        )
-        # Preserve the historical aggregate metric for existing comparisons.
-        profiler.samples["policy.gru_cell"].append(
-            profiler.samples[forward_metric][-1]
-        )
-        profiler.calls["policy.gru_cell"] += 1
-        if not torch.is_grad_enabled() or not output.requires_grad:
+    # Compiling GRUCell.forward together with profiler tensor hooks would introduce
+    # graph breaks and distort the compiled path. In compile mode, use inclusive
+    # policy/PPO timings instead of per-node hook instrumentation.
+    if os.environ.get("TFT_GRU_COMPILE", "0").strip().lower() not in {"1", "true", "yes", "on"}:
+        # Measure each GRUCell forward and its local autograd backward node.
+        # Tensor hooks bracket the node: output-gradient arrival starts the timer;
+        # completion of gradients for differentiable inputs stops it. This keeps
+        # recurrent BPTT separate from encoder/head/optimizer backward work.
+        original_gru_forward = torch.nn.GRUCell.forward
+    
+        def profiled_gru_forward(self, input, hx=None):
+            forward_metric = (
+                "policy.gru_cell_forward_autograd"
+                if torch.is_grad_enabled()
+                else "policy.gru_cell_forward_no_grad"
+            )
+            output = profiler.measure(
+                forward_metric, original_gru_forward, self, input, hx
+            )
+            # Preserve the historical aggregate metric for existing comparisons.
+            profiler.samples["policy.gru_cell"].append(
+                profiler.samples[forward_metric][-1]
+            )
+            profiler.calls["policy.gru_cell"] += 1
+            if not torch.is_grad_enabled() or not output.requires_grad:
+                return output
+    
+            differentiable_inputs = []
+            for tensor in (input, hx):
+                if (
+                    tensor is not None
+                    and getattr(tensor, "requires_grad", False)
+                    and all(tensor is not existing for existing in differentiable_inputs)
+                ):
+                    differentiable_inputs.append(tensor)
+            if not differentiable_inputs:
+                return output
+    
+            backward_state = {"started_at": None, "pending_inputs": len(differentiable_inputs)}
+    
+            def start_backward(gradient):
+                backward_state["started_at"] = time.perf_counter()
+                return gradient
+    
+            def finish_backward(gradient):
+                backward_state["pending_inputs"] -= 1
+                if (
+                    backward_state["pending_inputs"] == 0
+                    and backward_state["started_at"] is not None
+                ):
+                    elapsed_ms = (
+                        time.perf_counter() - backward_state["started_at"]
+                    ) * 1000.0
+                    profiler.samples["policy.gru_cell_backward"].append(elapsed_ms)
+                    profiler.calls["policy.gru_cell_backward"] += 1
+                return gradient
+    
+            output.register_hook(start_backward)
+            for tensor in differentiable_inputs:
+                tensor.register_hook(finish_backward)
             return output
-
-        differentiable_inputs = []
-        for tensor in (input, hx):
-            if (
-                tensor is not None
-                and getattr(tensor, "requires_grad", False)
-                and all(tensor is not existing for existing in differentiable_inputs)
-            ):
-                differentiable_inputs.append(tensor)
-        if not differentiable_inputs:
-            return output
-
-        backward_state = {"started_at": None, "pending_inputs": len(differentiable_inputs)}
-
-        def start_backward(gradient):
-            backward_state["started_at"] = time.perf_counter()
-            return gradient
-
-        def finish_backward(gradient):
-            backward_state["pending_inputs"] -= 1
-            if (
-                backward_state["pending_inputs"] == 0
-                and backward_state["started_at"] is not None
-            ):
-                elapsed_ms = (
-                    time.perf_counter() - backward_state["started_at"]
-                ) * 1000.0
-                profiler.samples["policy.gru_cell_backward"].append(elapsed_ms)
-                profiler.calls["policy.gru_cell_backward"] += 1
-            return gradient
-
-        output.register_hook(start_backward)
-        for tensor in differentiable_inputs:
-            tensor.register_hook(finish_backward)
-        return output
-
-    torch.nn.GRUCell.forward = profiled_gru_forward
+    
+        torch.nn.GRUCell.forward = profiled_gru_forward
+    
     wrap_if(TemporalAttributionLedger, "observe_rollout_transition",
             "audit.temporal_attribution")
     wrap_if(ActionEfficiencyAuditor, "observe", "audit.action_efficiency")
@@ -619,7 +624,19 @@ def main():
     parser.add_argument("--rollout-steps", type=int, default=16)
     parser.add_argument("--batch-size", type=int, default=256)
     parser.add_argument("--ppo-epochs", type=int, default=4)
+    parser.add_argument("--device", choices=("cpu", "cuda", "auto"), default="cpu",
+                        help="Execution device; use cuda on the NVIDIA gaming PC.")
+    parser.add_argument("--no-compile-gru", action="store_true",
+                        help="Disable the default torch.compile path and profile eager GRUCell.")
+    parser.add_argument("--gru-compile-mode",
+                        choices=("default", "reduce-overhead", "max-autotune",
+                                 "max-autotune-no-cudagraphs"),
+                        default="default")
     args = parser.parse_args()
+
+    # Set before policy import/construction and before profiler instrumentation.
+    os.environ["TFT_GRU_COMPILE"] = "0" if args.no_compile_gru else "1"
+    os.environ["TFT_GRU_COMPILE_MODE"] = args.gru_compile_mode
 
     if not 0 <= args.seed <= 0xFFFFFFFF or args.seed + args.repeats - 1 > 0xFFFFFFFF:
         parser.error("--seed and repeat-derived seeds must fit uint32")
@@ -677,7 +694,9 @@ def main():
                 "TFT_PPO_TARGET_KL": "0.02",
                 "TFT_PPO_GAMMA": "0.99",
                 "TFT_PPO_GAE_LAMBDA": "0.95",
-                "TFT_PPO_DEVICE": "cpu",
+                "TFT_PPO_DEVICE": args.device,
+                "TFT_GRU_COMPILE": "0" if args.no_compile_gru else "1",
+                "TFT_GRU_COMPILE_MODE": args.gru_compile_mode,
                 "TFT_LOBBY_WORKERS": "0",
                 "TFT_CHECKPOINT_PATH": str(run_dir / "native_ppo_checkpoint.pt"),
                 "TFT_RUN_MANIFEST_PATH": str(run_dir / "run_manifest.json"),
@@ -705,7 +724,7 @@ def main():
                 "ppo_epochs": args.ppo_epochs,
                 "rollout_steps": args.rollout_steps,
                 "num_lobbies": lobby_count,
-                "device": "cpu",
+                "device": args.device,
                 "total_updates": args.updates,
                 "gamma": 0.99,
                 "gae_lambda": 0.95,
@@ -749,8 +768,12 @@ def main():
             traced_current_before, _ = tracemalloc.get_traced_memory()
             tracemalloc.reset_peak()
             try:
+                if trainer.device.type == "cuda":
+                    torch.cuda.synchronize(trainer.device)
                 train_start = time.perf_counter()
                 trainer.train(total_updates=args.updates, rollout_steps=args.rollout_steps)
+                if trainer.device.type == "cuda":
+                    torch.cuda.synchronize(trainer.device)
                 train_ms = (time.perf_counter() - train_start) * 1000.0
                 cpu_ms_run = (time.process_time() - cpu_before_run) * 1000.0
                 memory_after_run = process_memory()
@@ -795,6 +818,17 @@ def main():
             decision_count = lobby_count * 8 * step_count
             native_heap_before = memory_before_run.get("native_heap_used_bytes")
             native_heap_after = memory_after_run.get("native_heap_used_bytes")
+            recurrent_profile = profiler.recurrent_report()
+            recurrent_profile["implementation"] = (
+                "eager" if args.no_compile_gru else "torch.compile"
+            )
+            if not args.no_compile_gru:
+                recurrent_profile["note"] = (
+                    "GRUCell runs through torch.compile. Per-node tensor-hook timing is "
+                    "disabled to avoid graph breaks and measurement distortion; compare "
+                    "inclusive policy.evaluate_actions and ppo.update timings."
+                )
+
             reports.append({
                 "repeat": repeat_index,
                 "seed": run_seed,
@@ -874,8 +908,11 @@ def main():
                     ],
                 },
                 "run_dir": str(run_dir),
+                "device": str(trainer.device),
+                "gru_compile_enabled": bool(trainer.policy.recurrent_compile_enabled),
+                "gru_compile_mode": args.gru_compile_mode if not args.no_compile_gru else None,
                 "timings": profiler.report(),
-                "recurrent_profile": profiler.recurrent_report(),
+                "recurrent_profile": recurrent_profile,
                 "counters": profiler.counter_report(),
             })
 
@@ -900,6 +937,12 @@ def main():
             "runner_image_os": os.environ.get("ImageOS"),
             "runner_image_version": os.environ.get("ImageVersion"),
             "torch": __import__("torch").__version__,
+            "torch_cuda_version": __import__("torch").version.cuda,
+            "cuda_available": bool(__import__("torch").cuda.is_available()),
+            "cuda_device_name": (
+                __import__("torch").cuda.get_device_name(0)
+                if __import__("torch").cuda.is_available() else None
+            ),
             "numpy": __import__("numpy").__version__,
         },
         "configuration": {
@@ -912,7 +955,9 @@ def main():
             "rollout_steps": args.rollout_steps,
             "batch_size": args.batch_size,
             "ppo_epochs": args.ppo_epochs,
-            "device": "cpu",
+            "device": args.device,
+            "gru_compile_enabled": not bool(args.no_compile_gru),
+            "gru_compile_mode": args.gru_compile_mode if not args.no_compile_gru else None,
             "ppo_enabled": True,
             "semantic_batch_enabled": True,
             "profiling_feature_flag": "NativeCallProxy enables aggregated and per-lobby strategic profile metrics for benchmark runs only",
@@ -936,8 +981,8 @@ def main():
             "native.strategic_profile.capture/before/after are native Engine timings enabled per engine only by the benchmark's NativeCallProxy; candidate_evaluations and trait_recalculations are native counters",
             "rollout.recurrent_batches includes lazy generator consumption by PPO; interpret it alongside ppo.update_total and do not sum inclusive timings",
             "policy.encode, policy.gru_cell, policy.gru_cell_backward, policy.candidate_features, policy.item_state_features and policy.critic_value isolate major policy sub-stages; parent timings are inclusive and must not be summed",
-            "policy.gru_cell remains the aggregate forward metric; recurrent_profile splits forward by grad mode and reports per-node GRUCell backward separately",
-            "policy.gru_cell_backward brackets each GRUCell autograd node with tensor hooks; it excludes encoder/head/optimizer backward and adds instrumentation overhead",
+            "eager runs instrument each GRUCell forward/backward node; compiled runs disable those hooks to avoid graph breaks and use inclusive policy/PPO timings",
+            "torch.compile is enabled by default; use --no-compile-gru or TFT_GRU_COMPILE=0 to opt out; the first invocation includes lazy compilation cost, so warm-up must be excluded or reported separately when comparing steady-state throughput",
             "audit.temporal_attribution and audit.action_efficiency isolate Python audit consumers; native carrier extraction inside binding calls remains included in binding timings",
             "wrapper.step is inclusive and contains binding calls; do not sum inclusive timing rows",
             "native_heap_used_bytes is a glibc mallinfo2 live-heap sample, not a count of every Engine allocation",

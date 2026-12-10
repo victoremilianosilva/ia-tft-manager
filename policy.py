@@ -1,5 +1,6 @@
 from collections.abc import Mapping
 import copy
+import os
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -281,6 +282,7 @@ class TFTPolicy(nn.Module):
         # deliberately independent from Evaluator/StrategicPlanner outputs.
         self.recurrent_hidden_size = int(hidden_size)
         self.recurrent_cell = nn.GRUCell(hidden_size, hidden_size)
+        self.recurrent_compile_enabled = self._configure_recurrent_compile()
         self.value_head = nn.Linear(hidden_size + CRITIC_MASK_EMBED_DIM, 1)
 
         # Native semantic state is an independent, versioned side input. A
@@ -310,6 +312,47 @@ class TFTPolicy(nn.Module):
         # New policies start with neutral categorical-intent influence. Legacy
         # checkpoints project their scalar weights into these columns on warm start.
         nn.init.zeros_(self.semantic_encoder[0].weight[:, -SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES:])
+
+
+    @staticmethod
+    def _read_recurrent_compile_flag():
+        raw = os.environ.get("TFT_GRU_COMPILE", "1").strip().lower()
+        if raw in {"1", "true", "yes", "on"}:
+            return True
+        if raw in {"0", "false", "no", "off", ""}:
+            return False
+        raise ValueError(
+            "TFT_GRU_COMPILE must be one of 1/0, true/false, yes/no or on/off."
+        )
+
+    def _configure_recurrent_compile(self):
+        """Optionally compile only the GRUCell without changing its parameters or state-dict keys."""
+        enabled = self._read_recurrent_compile_flag()
+        mode = os.environ.get("TFT_GRU_COMPILE_MODE", "default").strip().lower()
+        supported_modes = {
+            "default",
+            "reduce-overhead",
+            "max-autotune",
+            "max-autotune-no-cudagraphs",
+        }
+        if mode not in supported_modes:
+            raise ValueError(
+                "TFT_GRU_COMPILE_MODE must be one of: "
+                + ", ".join(sorted(supported_modes))
+            )
+        if not enabled:
+            return False
+
+        compile_module = getattr(self.recurrent_cell, "compile", None)
+        if not callable(compile_module):
+            raise RuntimeError(
+                "TFT_GRU_COMPILE=1 requires a PyTorch version exposing nn.Module.compile()."
+            )
+        # Module.compile installs a lazy compiled call path in-place. The GRUCell
+        # module and its parameter names remain unchanged, so checkpoints/optimizers
+        # retain the exact eager state-dict contract. Compilation happens on first use.
+        compile_module(mode=mode)
+        return True
 
     def encode(self, obs, semantic_state=None, semantic_entities=None):
         """Encode only the identity-bound native semantic-state v8 projection."""
