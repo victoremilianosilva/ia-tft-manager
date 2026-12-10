@@ -12,6 +12,7 @@ Exemplos:
 from __future__ import annotations
 
 import argparse
+import faulthandler
 import hashlib
 import json
 import os
@@ -20,6 +21,7 @@ import sqlite3
 import sys
 import tempfile
 import time
+import traceback
 from collections import Counter, defaultdict, deque
 from pathlib import Path
 from typing import Any
@@ -5002,49 +5004,17 @@ def _run_main() -> int:
     })
     resource_monitor.finish(publication_stage, records_processed=1)
 
-    # Release temporary stores only after every output has been persisted.
+    # Release every disk-backed report store only after all Markdown and
+    # execution-status outputs have been persisted. The registry also covers
+    # nested audit records and temporary stores created on exceptional paths.
     cleanup_stage = resource_monitor.start("temporary_store_cleanup")
-    report["decision_timeline"].close()
-    report["round_outcome_timeline"].close()
-    report["issues"].close()
-    text_timeline_store = report.get("text_decision_timeline")
-    if callable(getattr(text_timeline_store, "close", None)):
-        text_timeline_store.close()
-    for text_metrics in report.get("text_log_metrics", {}).values():
-        for key in ("gold_observations", "rounds", "composition_change_events"):
-            disk_records = text_metrics.get(key)
-            if callable(getattr(disk_records, "close", None)):
-                disk_records.close()
-    for metric_name, fields in (
-        ("purchase_sequence_metrics", ("purchase_records", "sale_review_records", "sale_potential_records")),
-        ("xp_stabilization_metrics", ("xp_purchase_records", "review_windows")),
-        ("team_progression_metrics", ("purchase_records",)),
-    ):
-        for player_metrics in report.get(metric_name, {}).values():
-            for key in fields:
-                disk_records = player_metrics.get(key)
-                if callable(getattr(disk_records, "close", None)):
-                    disk_records.close()
+    DiskBackedJsonEntries.close_all()
     integrated_groups = (
         report.get("integrated_audit_index", {}).get("groups")
         if isinstance(report.get("integrated_audit_index"), dict) else None
     )
     if callable(getattr(integrated_groups, "close", None)):
-        try:
-            integrated_groups.close()
-        except Exception:
-            pass
-    for audit_name in (
-        "action_evaluator_decision_audit",
-        "economic_controller_decision_audit",
-        "strategic_planner_decision_audit",
-    ):
-        audit_records = report.get(audit_name, {}).get("records")
-        if callable(getattr(audit_records, "close", None)):
-            try:
-                audit_records.close()
-            except Exception:
-                pass
+        integrated_groups.close()
     resource_monitor.finish(cleanup_stage, records_processed=1)
     return exit_code
 
@@ -5052,6 +5022,10 @@ def _run_main() -> int:
 
 def main() -> int:
     """Run the audit with an external fail-closed execution status."""
+    try:
+        faulthandler.enable(all_threads=True)
+    except (OSError, RuntimeError):
+        pass
     status_path = None
     telemetry_path = None
     try:
@@ -5082,12 +5056,34 @@ def main() -> int:
     try:
         exit_code = _run_main()
     except BaseException as exc:
+        original_traceback = traceback.format_exc()
+        cleanup_error = None
+        try:
+            from viewer.partitioned_artifacts import DiskBackedJsonEntries
+        except ImportError:
+            from partitioned_artifacts import DiskBackedJsonEntries
+        try:
+            DiskBackedJsonEntries.close_all()
+        except BaseException as cleanup_exc:
+            cleanup_error = {
+                "type": type(cleanup_exc).__name__,
+                "message": str(cleanup_exc),
+                "traceback": traceback.format_exc(),
+            }
+            print(
+                "Falha adicional ao fechar armazenamentos SQLite temporários:\n"
+                + cleanup_error["traceback"],
+                file=sys.stderr,
+            )
         failure = {
             "schema_version": 1,
             "status": "incomplete",
             "complete": False,
             "error": f"{type(exc).__name__}: {exc}",
+            "traceback": original_traceback,
         }
+        if cleanup_error is not None:
+            failure["cleanup_error"] = cleanup_error
         if status_path is not None:
             try:
                 _write_json_report(status_path, failure)
