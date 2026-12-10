@@ -455,6 +455,7 @@ class ViewerSession:
         self.finished = False
         self._player_log_writer: PlayerJsonLogWriter | None = None
         self._decision_context_writer: SQLiteBatchWriter | None = None
+        self._session_event_writer: SQLiteBatchWriter | None = None
         self._sqlite_store: ViewerSQLiteStore | None = None
         self._session_dir: Path | None = None
         self._composition_diagnostics_written = 0
@@ -714,6 +715,9 @@ class ViewerSession:
             self._decision_context_writer = SQLiteBatchWriter(
                 self._sqlite_store, "decision_context", batch_size=256
             )
+            self._session_event_writer = SQLiteBatchWriter(
+                self._sqlite_store, "session_events", batch_size=128
+            )
         self._emit("match_started", {
             "checkpoint_sha256": digest, "seed": int(seed),
             "mode": "deterministic" if deterministic else "stochastic",
@@ -931,6 +935,8 @@ class ViewerSession:
             "payload": _jsonable(payload),
         }
         self.live_events.append(event)
+        if self._session_event_writer is not None:
+            self._session_event_writer.append(event)
         if len(self.live_events) > 5000:
             del self.live_events[:1000]
         return event
@@ -1510,6 +1516,8 @@ class ViewerSession:
             })
             self._persist_composition_diagnostics()
             self._flush_close_log()
+        elif self._session_event_writer is not None:
+            self._session_event_writer.flush()
         return after
 
     def _flush_close_log(self):
@@ -1519,6 +1527,9 @@ class ViewerSession:
         if self._decision_context_writer is not None:
             self._decision_context_writer.close()
             self._decision_context_writer = None
+        if self._session_event_writer is not None:
+            self._session_event_writer.close()
+            self._session_event_writer = None
         self._persist_composition_diagnostics()
         self._persist_strategic_pivot_diagnostics()
         if self._sqlite_store is not None:
