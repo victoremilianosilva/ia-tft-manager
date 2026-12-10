@@ -1923,7 +1923,6 @@ def recover_tft_logs_from_sqlite(session_dir: str | Path) -> list[Path]:
         content = PlayerJsonLogWriter._legacy_header_text(
             player_id, match_id, int(seed or 0), deterministic, checkpoint_sha256
         )
-        content += "\n"
         for event in events:
             line = str(event.get("text") or "")
             if line:
