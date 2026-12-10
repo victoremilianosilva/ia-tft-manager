@@ -299,13 +299,9 @@ def _sale_funds_next_action(actions, sale_index: int, sale_round: str,
 def audit_purchase_sequences(entries: list[dict], player: str, report: dict) -> None:
     """Correlate buys/sells and count comp-core sales only after the comp decision."""
     try:
-        from viewer.partitioned_artifacts import (
-            DiskBackedJsonEntries, close_all_temporary_audit_stores,
-        )
+        from viewer.partitioned_artifacts import DiskBackedJsonEntries
     except ImportError:
-        from partitioned_artifacts import (
-            DiskBackedJsonEntries, close_all_temporary_audit_stores,
-        )
+        from partitioned_artifacts import DiskBackedJsonEntries
     actions = DiskBackedJsonEntries()
     for entry in _ordered_entries(entries):
         if not isinstance(entry, dict) or entry.get("event_type") not in ("action", "round_finished"):
@@ -3869,9 +3865,13 @@ def _run_main() -> int:
         parser.error(f"nenhum player_*_log.tft ou player_*_log.json encontrado em: {source}")
     default_out = session_root / ".audit_internal"
     try:
-        from viewer.partitioned_artifacts import DiskBackedJsonEntries
+        from viewer.partitioned_artifacts import (
+            DiskBackedJsonEntries, close_all_temporary_audit_stores,
+        )
     except ImportError:
-        from partitioned_artifacts import DiskBackedJsonEntries
+        from partitioned_artifacts import (
+            DiskBackedJsonEntries, close_all_temporary_audit_stores,
+        )
 
     def ensure_disk_backed_timelines(target_report: dict) -> None:
         for timeline_name in ("decision_timeline", "round_outcome_timeline", "text_decision_timeline"):
