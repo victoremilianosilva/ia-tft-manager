@@ -708,6 +708,7 @@ class ViewerSession:
                 catalog_path=CATALOG,
                 initial_snapshot=self._snapshot_for_event(),
                 sqlite_store=self._sqlite_store,
+                retain_memory=False,
             )
             self._decision_context_writer = SQLiteBatchWriter(
                 self._sqlite_store, "decision_context", batch_size=256
