@@ -94,6 +94,10 @@ public:
 
     const UnifiedStrategicStateMachine& machine() const noexcept { return machine_; }
 
+    std::vector<std::string> drain_audit_records() {
+        return recorder_.drain_records();
+    }
+
 private:
     static nlohmann::json composition_fingerprint(
         const composition_intelligence::CompositionCandidate& candidate
