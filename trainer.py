@@ -503,6 +503,55 @@ class Trainer:
             # Restore after setup so initialization does not shift PPO RNG streams.
             restore_training_rng_state(checkpoint["rng_state"])
 
+    def _actions_to_native_batch(self, actions, action_indices):
+        """Shape the already-exported policy indices as one contiguous native lobby carrier."""
+        values = action_indices
+        expected_shape = (self.num_agents, self.ACTION_DIM)
+        if not isinstance(values, np.ndarray) or values.shape != expected_shape:
+            raise ValueError(
+                f"Native PPO actions must have shape {expected_shape}; "
+                f"received {getattr(values, 'shape', None)}."
+            )
+        if values.dtype != np.int64:
+            raise TypeError("Native PPO action carrier must preserve int64 policy indices.")
+        if not values.flags.c_contiguous:
+            values = np.ascontiguousarray(values)
+        TFTPolicy._validate_canonical_action_parameters(actions)
+        return values.reshape(
+            self.num_envs, self.PLAYERS_PER_LOBBY, self.ACTION_DIM
+        )
+
+    # 📊 REWARDS → FLAT
+    # ================================================================
+
+    def _flatten_native_agent_vector(
+        self,
+        values,
+        name,
+        *,
+        dtype,
+    ):
+        """Flatten a validated native [lobby, player] carrier without copying."""
+        if not isinstance(values, np.ndarray):
+            raise TypeError(f"{name} must remain a native NumPy carrier.")
+        if values.dtype != np.dtype(dtype):
+            raise TypeError(
+                f"{name} must preserve native dtype {np.dtype(dtype)}; received {values.dtype}."
+            )
+
+        expected_shape = (self.num_envs, self.PLAYERS_PER_LOBBY)
+        if values.shape != expected_shape:
+            raise ValueError(
+                f"{name} has shape {values.shape}; expected {expected_shape}."
+            )
+        if not values.flags.c_contiguous:
+            raise ValueError(f"{name} native carrier must be C-contiguous.")
+
+        flattened = values.reshape(self.num_agents)
+        if not np.shares_memory(flattened, values):
+            raise RuntimeError(f"{name} flattening unexpectedly copied the native carrier.")
+        return flattened
+
     def _save_checkpoint(self, update):
         """Atomically publish the latest resumable native PPO checkpoint."""
         target = Path(self.config.checkpoint_path).expanduser().resolve()
