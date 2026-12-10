@@ -146,7 +146,16 @@ void hold_is_a_valid_zero_cost_baseline() {
 }
 }
 
+void no_active_composition_is_not_evaluated_not_stale() {
+    const auto result = CompositionActionEvaluator{}.evaluate(
+        std::nullopt, UnitPrioritySnapshot{}, LineupPlan{}, StrategicSharedContext{}, {});
+    assert(!result.stale);
+    assert(result.status == "not_evaluated");
+    assert(result.status_reason == "no_active_composition");
+}
+
 int main() {
+    no_active_composition_is_not_evaluated_not_stale();
     stale_snapshots_are_rejected();
     buy_requires_seek_or_upgrade_and_target_membership();
     sell_candidate_is_not_automatic_and_restricted_sale_is_rejected();

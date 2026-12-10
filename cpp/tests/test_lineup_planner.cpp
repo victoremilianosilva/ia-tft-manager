@@ -169,7 +169,16 @@ void stale_snapshot_is_rejected() {
     assert(r.stale && r.selected_board.empty());
 }
 }
+void no_active_composition_is_not_stale_or_planned() {
+    const auto result = LineupPlanner{}.plan(
+        std::nullopt, UnitPrioritySnapshot{}, LineupPlannerContext{});
+    assert(!result.stale);
+    assert(result.status == "not_evaluated");
+    assert(result.status_reason == "no_active_composition");
+}
+
 int main() {
+    no_active_composition_is_not_stale_or_planned();
     capacity_and_missing_units_are_separated_from_endgame();
     owned_target_can_be_deferred_by_capacity();
     pivot_keeps_bridge_only_as_temporary_capacity_fill();
