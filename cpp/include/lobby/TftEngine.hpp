@@ -1082,6 +1082,8 @@ public:
     // Input/output are JSON strings to keep catalog types out of the public API.
     std::string adapt_opgg_compositions_json(const std::string& catalog_json) const;
     std::vector<std::string> get_composition_diagnostics_jsonl() const;
+    std::vector<std::string> get_strategic_direction_pivot_audit_records() const;
+    void clear_strategic_direction_pivot_audit_records();
     std::vector<std::string> drain_strategic_direction_pivot_audit_records();
 
     // Configures the optional session sidecar for unified strategic Shadow events.
