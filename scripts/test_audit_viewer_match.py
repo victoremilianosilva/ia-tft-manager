@@ -1,4 +1,5 @@
 import json
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -6,6 +7,7 @@ from pathlib import Path
 from scripts import audit_viewer_match as audit
 from viewer.player_logs import PlayerJsonLogWriter, _mask_audit
 from viewer.audit_report_io import load_audit_report
+from viewer.sqlite_store import ViewerSQLiteStore
 
 
 
@@ -58,15 +60,28 @@ class UnifiedAuditRegressionTests(unittest.TestCase):
         self.assertEqual(result["legal_shop_slots"], [0, 2])
         self.assertIn({"id": 1, "name": "REROLL"}, result["legal_action_types"])
 
-    def test_writer_persists_structured_json_sidecars(self):
+    def test_writer_persists_structured_events_in_sqlite(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
+            store = ViewerSQLiteStore(root / "viewer_session.sqlite3", match_id="test-match")
             writer = PlayerJsonLogWriter(root, match_id="test-match", checkpoint_sha256="abc",
-                seed=7, deterministic=True, catalog_path=root / "missing-catalog.json")
+                seed=7, deterministic=True, catalog_path=root / "missing-catalog.json",
+                sqlite_store=store)
             writer.close()
-            doc = json.loads((root / "player_1_log.json").read_text(encoding="utf-8"))
-            self.assertEqual(doc["schema_version"], 2)
-            self.assertEqual(doc["match_id"], "test-match")
+            store.close()
+            with sqlite3.connect(root / "viewer_session.sqlite3") as connection:
+                metadata = dict(connection.execute(
+                    "SELECT key, value_json FROM session_metadata"
+                ).fetchall())
+                events = [
+                    json.loads(row[0]) for row in connection.execute(
+                        "SELECT payload_json FROM player_events WHERE player_id = 0"
+                    )
+                ]
+            self.assertEqual(json.loads(metadata["schema_version"]), 1)
+            self.assertEqual(json.loads(metadata["match_id"]), "test-match")
+            self.assertEqual(len(events), 1)
+            self.assertFalse((root / "player_1_log.json").exists())
             self.assertTrue((root / "player_1_log.tft").is_file())
             snapshot = writer._player_snapshot(
                 {"positioning_score": 0.7, "board_quality_score": 0.7,
