@@ -19,9 +19,9 @@ _TEMP_SQLITE_CONNECTIONS: list[sqlite3.Connection] = []
 _TEMP_SQLITE_CONNECTIONS_LOCK = threading.RLock()
 
 
-def connect_temporary_sqlite() -> sqlite3.Connection:
+def connect_temporary_sqlite(database: str | Path = "") -> sqlite3.Connection:
     """Open a disposable SQLite database registered for guaranteed process cleanup."""
-    connection = sqlite3.connect("")
+    connection = sqlite3.connect(str(database))
     with _TEMP_SQLITE_CONNECTIONS_LOCK:
         _TEMP_SQLITE_CONNECTIONS.append(connection)
     return connection
