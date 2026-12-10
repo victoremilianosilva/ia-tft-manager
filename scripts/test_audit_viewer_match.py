@@ -26,6 +26,47 @@ class UnifiedAuditRegressionTests(unittest.TestCase):
             self.assertIsInstance(parsed, dict)
             self.assertEqual(len(parsed["entries"]), 1)
 
+    def test_session_audit_uses_sqlite_player_events_without_json_sidecars(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            store = ViewerSQLiteStore(root / "viewer_session.sqlite3", match_id="sqlite-player-events")
+            store.set_metadata({"termination_status": "completed", "finished": True})
+            store.append_player_events([{
+                "schema_version": 1, "match_id": "sqlite-player-events",
+                "player_id": 0, "player_number": 1, "sequence_id": 1,
+                "step": 0, "round": 1, "stage": 1, "round_in_stage": 1,
+                "event_type": "match_started", "timestamp": "10:00:00",
+                "timestamp_iso": "2026-12-10T10:00:00+00:00", "tag": "round_msg",
+                "text": "--- INÍCIO DA PARTIDA ---",
+                "payload": {"state": {"board": [], "bench": []}},
+            }])
+            store.close()
+            text_log = root / "player_1_log.tft"
+            text_log.write_text("", encoding="utf-8")
+            report = {
+                "issues": [], "players_seen": set(), "log_files": [],
+                "purchase_sequence_metrics": {}, "economic_action_metrics": {},
+                "composition_direction_metrics": {}, "strategic_planner_metrics": {},
+                "board_quality_metrics": {}, "team_progression_metrics": {},
+                "decision_audit_metrics": {}, "decision_timeline": [],
+                "round_outcome_timeline": [], "entries_read": 0,
+                "diagnostics_missing": 0, "notes": [], "mask_note_added": False,
+            }
+
+            audit.audit_session_inputs([text_log], [], report, 20, 10)
+
+            self.assertEqual(report["entries_read"], 1)
+            self.assertIn("1", report["players_seen"])
+            self.assertEqual(
+                report["elimination_filter"]["Jogador 1"]["entries_total"], 1
+            )
+            self.assertFalse(any("sidecar estruturado inválido" in note for note in report["notes"]))
+
+            for metrics in report.get("text_log_metrics", {}).values():
+                timeline = metrics.get("timeline")
+                if callable(getattr(timeline, "close", None)):
+                    timeline.close()
+
     def test_nested_board_supported(self):
         state = {"board": [[unit("A"), None], [None, unit("B")]], "bench": []}
         self.assertEqual([audit.unit_name(u) for _, _, u in audit.iter_units(state)], ["A", "B"])

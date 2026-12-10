@@ -3072,38 +3072,86 @@ def audit_session_inputs(
     except ImportError:
         from partitioned_artifacts import DiskBackedJsonEntries
     json_by_player = {_player_log_key(path): path for path in json_files}
-    processed_json = set()
+    sqlite_path = next(
+        (parent / "viewer_session.sqlite3" for parent in tft_files[0].parents
+         if (parent / "viewer_session.sqlite3").is_file()),
+        None,
+    ) if tft_files else None
+    sqlite_reader = None
+    if sqlite_path is not None:
+        from viewer.sqlite_audit_reader import ViewerSQLiteAuditReader
+        stat = sqlite_path.stat()
+        signature = (int(stat.st_size), int(stat.st_mtime_ns), int(stat.st_ctime_ns))
+        cache_key = str(sqlite_path.resolve())
+        already_verified = _SQLITE_INTEGRITY_VERIFICATION_CACHE.get(cache_key) == signature
+        sqlite_reader = ViewerSQLiteAuditReader(
+            sqlite_path, verify_integrity=not already_verified
+        )
+        _SQLITE_INTEGRITY_VERIFICATION_CACHE[cache_key] = signature
+    processed_json = set(json_files) if sqlite_reader is not None else set()
     player_index = 0
     for text_path in tft_files:
         player_index += 1
         if player_index <= start_after:
             continue
         player_key = _player_log_key(text_path)
-        sidecar = json_by_player.get(player_key)
-        profile_inputs = [text_path, *([sidecar] if sidecar is not None else [])]
+        sidecar = json_by_player.get(player_key) if sqlite_reader is None else None
+        profile_inputs = [text_path]
+        if sidecar is not None:
+            profile_inputs.append(sidecar)
+        if sqlite_reader is not None:
+            profile_inputs.append(sqlite_path)
         profile_started = time.perf_counter()
         profile_entries_before = int(report.get("entries_read", 0) or 0)
         profile_bytes = sum(
             path.stat().st_size for path in profile_inputs if path.is_file()
         )
         text_doc = read_json(text_path) if _looks_like_json_document(text_path) else None
+        structured_available = False
         if sidecar is not None:
             doc = read_json(sidecar)
             if doc:
                 audit_json(sidecar, doc, report, loop_window, comp_window)
                 processed_json.add(sidecar)
+                structured_available = True
             else:
                 report.setdefault("notes", []).append(
                     f"{sidecar.name}: sidecar estruturado inválido; análise estruturada indisponível."
                 )
+        elif sqlite_reader is not None:
+            player_id = int(player_key) - 1 if str(player_key).isdigit() else None
+            entries = DiskBackedJsonEntries()
+            if player_id is not None:
+                entries.extend(sqlite_reader.iter_player_events(player_id))
+            if len(entries):
+                doc = {
+                    "schema_version": 2,
+                    "match_id": sqlite_reader.match_id,
+                    "player_id": player_id,
+                    "player_number": player_id + 1,
+                    "entries": entries,
+                }
+                try:
+                    audit_json(sqlite_path, doc, report, loop_window, comp_window)
+                    structured_available = True
+                finally:
+                    final_entries = doc.get("entries")
+                    if callable(getattr(final_entries, "close", None)):
+                        final_entries.close()
+            else:
+                entries.close()
+                report.setdefault("notes", []).append(
+                    f"{text_path.name}: nenhum player_event no SQLite para o jogador {player_key}."
+                )
         elif text_doc:
             audit_json(text_path, text_doc, report, loop_window, comp_window)
+            structured_available = True
 
-        # Keep text-only context even when the structured sidecar is available.
+        # Keep text-only context even when structured SQLite evidence is available.
         if not text_doc:
             timeline_start = len(report.setdefault("decision_timeline", []))
             player_metrics = report.get("elimination_filter", {}).get(f"Jogador {player_key}", {})
-            max_active_actions = player_metrics.get("active_action_count") if sidecar is not None else None
+            max_active_actions = player_metrics.get("active_action_count") if structured_available else None
             audit_text(text_path, report, max_actions=max_active_actions)
             timeline = report["decision_timeline"]
             if len(timeline) > timeline_start:
@@ -3176,6 +3224,8 @@ def audit_session_inputs(
         })
         if callable(on_player_complete):
             on_player_complete(player_index)
+    if sqlite_reader is not None:
+        sqlite_reader.close()
     return player_index
 
 
@@ -3243,26 +3293,192 @@ def split_markdown_into_three_parts(markdown: str) -> list[str]:
     return parts
 
 
+_SQLITE_INTEGRITY_VERIFICATION_CACHE: dict[str, tuple[int, int, int]] = {}
+
+
+class _ReplayableSQLiteTableRecords:
+    """Re-open a read-only SQLite stream for each audit consumer."""
+
+    def __init__(self, database_path: Path, method_name: str):
+        self.database_path = Path(database_path)
+        self.method_name = method_name
+        self.errors: list[str] = []
+
+    def __bool__(self) -> bool:
+        return self.database_path.is_file()
+
+    def _open_reader(self):
+        from viewer.sqlite_audit_reader import ViewerSQLiteAuditReader
+        stat = self.database_path.stat()
+        signature = (int(stat.st_size), int(stat.st_mtime_ns), int(stat.st_ctime_ns))
+        key = str(self.database_path.resolve())
+        verified = _SQLITE_INTEGRITY_VERIFICATION_CACHE.get(key) == signature
+        reader = ViewerSQLiteAuditReader(
+            self.database_path, verify_integrity=not verified
+        )
+        _SQLITE_INTEGRITY_VERIFICATION_CACHE[key] = signature
+        return reader
+
+    def __iter__(self):
+        with self._open_reader() as reader:
+            yield from getattr(reader, self.method_name)()
+
+
+class _ReplayableSQLiteEvaluatorContextRecords(_ReplayableSQLiteTableRecords):
+    """Preserve the legacy evaluator filter and sequence validation on SQLite."""
+
+    def __init__(self, database_path: Path):
+        super().__init__(database_path, "iter_decision_context")
+        self._count: int | None = None
+        self._verified = False
+        self.sequence_validation = None
+        self.global_sequence_validation = None
+
+    def __iter__(self):
+        from viewer.partitioned_artifacts import _DiskBackedDecisionSequenceValidation
+        from viewer.sqlite_audit_reader import ViewerSQLiteAuditReader
+
+        validator = _DiskBackedDecisionSequenceValidation() if not self._verified else None
+        count = 0
+        try:
+            with self._open_reader() as reader:
+                for record in reader.iter_decision_context():
+                    if validator is not None:
+                        validator.add(record)
+                    if record.get("record_type") == "policy_decision_context":
+                        count += 1
+                        yield record
+            if validator is not None:
+                self.sequence_validation = validator.result()
+                self.global_sequence_validation = validator.global_result()
+            self._verified = True
+            self._count = count
+        finally:
+            if validator is not None:
+                validator.close()
+
+    def __len__(self) -> int:
+        if self._count is None:
+            self._count = sum(1 for _ in self)
+        return self._count
+
+
+def build_sqlite_session_events_audit(session_root: Path) -> tuple[dict, str] | None:
+    """Summarize session-wide event ordering and durable Viewer persistence failures."""
+    database_path = session_root / "viewer_session.sqlite3"
+    if not database_path.is_file():
+        return None
+
+    event_records = _ReplayableSQLiteTableRecords(database_path, "iter_session_events")
+    event_types = Counter()
+    previous_sequence = None
+    first_sequence = None
+    last_sequence = None
+    gaps = duplicates = out_of_order = total = 0
+    for record in event_records:
+        total += 1
+        event_types[str(record.get("event_type") or "not_provided")] += 1
+        sequence = record.get("sequence_id")
+        if type(sequence) is not int:
+            continue
+        if first_sequence is None:
+            first_sequence = sequence
+        if previous_sequence is not None:
+            if sequence == previous_sequence:
+                duplicates += 1
+            elif sequence < previous_sequence:
+                out_of_order += 1
+            elif sequence > previous_sequence + 1:
+                gaps += sequence - previous_sequence - 1
+        previous_sequence = sequence
+        last_sequence = sequence
+
+    persistence_records = _ReplayableSQLiteTableRecords(database_path, "iter_persistence_errors")
+    persistence_by_type = Counter()
+    persistence_samples = []
+    persistence_total = 0
+    for record in persistence_records:
+        persistence_total += 1
+        artifact_type = str(record.get("artifact_type") or "unknown")
+        persistence_by_type[artifact_type] += 1
+        if len(persistence_samples) < 20:
+            persistence_samples.append({
+                "artifact_type": artifact_type,
+                "source_sequence": record.get("source_sequence"),
+                "error": str(record.get("error") or ""),
+            })
+
+    metrics = {
+        "session_event_count": total,
+        "event_type_counts": dict(event_types),
+        "first_sequence": first_sequence,
+        "last_sequence": last_sequence,
+        "sequence_gap_count": gaps,
+        "sequence_duplicate_count": duplicates,
+        "sequence_out_of_order_count": out_of_order,
+        "persistence_error_count": persistence_total,
+        "persistence_errors_by_artifact": dict(persistence_by_type),
+        "persistence_error_samples": persistence_samples,
+    }
+    lines = [
+        "# Eventos globais e integridade da persistência do Viewer",
+        "",
+        f"- Eventos globais registrados: {total}.",
+        f"- Intervalo de sequência: {first_sequence if first_sequence is not None else 'indisponível'}–{last_sequence if last_sequence is not None else 'indisponível'}.",
+        f"- Lacunas de sequência: {gaps}; duplicadas adjacentes: {duplicates}; fora de ordem: {out_of_order}.",
+        f"- Falhas de persistência registradas: {persistence_total}.",
+        "",
+        "## Tipos de eventos",
+        "",
+        "| Tipo | Registros |",
+        "|---|---:|",
+    ]
+    lines.extend(f"| {kind} | {count} |" for kind, count in sorted(event_types.items()))
+    lines.extend(["", "## Falhas de persistência por artefato", "", "| Artefato | Falhas |", "|---|---:|"])
+    lines.extend(
+        f"| {kind} | {count} |"
+        for kind, count in sorted(persistence_by_type.items())
+    )
+    if persistence_samples:
+        lines.extend(["", "### Amostras de falhas", ""])
+        for item in persistence_samples:
+            message = item["error"].replace("|", "\\|").replace("\n", " ")
+            lines.append(
+                f"- **{item['artifact_type']}** · sequência {item['source_sequence']}: {message}"
+            )
+    lines.append("")
+    return metrics, "\n".join(lines)
+
+
 def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
     """Validate and summarize the exact inference-context stream without loading it all."""
-    from viewer.partitioned_artifacts import (
-        find_orphaned_jsonl_parts, iter_partitioned_jsonl,
-        recover_partitioned_jsonl,
-    )
-
+    sqlite_path = session_root / "viewer_session.sqlite3"
     manifest_path = session_root / "decision_context.manifest.json"
-    if not manifest_path.is_file():
-        return None
-    manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
-    orphaned_parts = find_orphaned_jsonl_parts(manifest_path)
-    has_uncommitted_tail = any(
-        (session_root / part["path"]).stat().st_size != int(part["size_bytes"])
-        for part in manifest_data.get("parts", [])
-        if (session_root / part["path"]).is_file()
-    )
-    if orphaned_parts or has_uncommitted_tail:
-        manifest_data = recover_partitioned_jsonl(manifest_path)
+    if sqlite_path.is_file():
+        records = _ReplayableSQLiteTableRecords(sqlite_path, "iter_decision_context")
+        source_name = sqlite_path.name
+        orphaned_parts = []
+    else:
+        # Historical sessions remain readable; newly recorded sessions must
+        # use SQLite and never reconstruct/import JSONL sidecars.
+        from viewer.partitioned_artifacts import (
+            find_orphaned_jsonl_parts, iter_partitioned_jsonl,
+            recover_partitioned_jsonl,
+        )
+        if not manifest_path.is_file():
+            return None
+        manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
         orphaned_parts = find_orphaned_jsonl_parts(manifest_path)
+        has_uncommitted_tail = any(
+            (session_root / part["path"]).stat().st_size != int(part["size_bytes"])
+            for part in manifest_data.get("parts", [])
+            if (session_root / part["path"]).is_file()
+        )
+        if orphaned_parts or has_uncommitted_tail:
+            manifest_data = recover_partitioned_jsonl(manifest_path)
+            orphaned_parts = find_orphaned_jsonl_parts(manifest_path)
+        records = iter_partitioned_jsonl(manifest_path, verify=False)
+        source_name = manifest_path.name
     records_by_player = {}
     producers = Counter()
     namespaces = Counter()
@@ -3271,7 +3487,7 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
     viewer_only_context_count = 0
     missing_input_fields = Counter()
     total = 0
-    for record in iter_partitioned_jsonl(manifest_path, verify=False):
+    for record in records:
         total += 1
         player = str(record.get("player_id", "unknown"))
         state = records_by_player.setdefault(player, {
@@ -3328,7 +3544,7 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
             "semantic_hash_count": len(state["semantic_hashes"]),
         }
     metrics = {
-        "manifest": manifest_path.name,
+        "manifest": source_name,
         "record_count": total,
         "players": player_summary,
         "producer_counts": dict(producers),
@@ -3345,6 +3561,7 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
             values["player_sequence_out_of_order"] for values in player_summary.values()
         ),
         "integrity_verified": True,
+        "integrity_method": "PRAGMA integrity_check" if source_name == "viewer_session.sqlite3" else "partition_manifest",
         "orphaned_parts": orphaned_parts,
     }
     lines = [
@@ -3355,7 +3572,11 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
         f"- Lacunas de sequência por jogador: {gap_count}.",
         f"- Sequências duplicadas: {sum(values['player_sequence_duplicates'] for values in player_summary.values())}.",
         f"- Sequências fora de ordem: {sum(values['player_sequence_out_of_order'] for values in player_summary.values())}.",
-        "- Integridade dos artefatos: SHA-256 e contagens verificados.",
+        (
+            "- Integridade do SQLite: PRAGMA integrity_check = ok; consultas feitas em modo read-only."
+            if source_name == "viewer_session.sqlite3"
+            else "- Integridade dos artefatos: SHA-256 e contagens verificados."
+        ),
         f"- Partes órfãs de gravações interrompidas: {len(orphaned_parts)}.",
         "",
         "## Decisões por jogador",
@@ -3393,8 +3614,10 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
         lines.append("- Todos os registros contêm observação, máscaras e estado semântico.")
     lines.extend([
         "",
-        "O payload completo, sem resumo ou arredondamento, está nos arquivos "
-        "decision_context.part-*.jsonl; o manifesto lista a ordem e os hashes.",
+        ("O payload completo, sem resumo ou arredondamento, está no SQLite da sessão."
+         if source_name == "viewer_session.sqlite3" else
+         "O payload completo, sem resumo ou arredondamento, está nos arquivos "
+         "decision_context.part-*.jsonl; o manifesto lista a ordem e os hashes."),
         "",
     ])
     return metrics, "\n".join(lines)
@@ -3446,7 +3669,10 @@ class _ReplayableEvaluatorContextRecords:
 
 
 def load_action_evaluator_context_records(session_root: Path):
-    """Return a replayable stream; callers can make multiple passes without a list."""
+    """Return a replayable SQLite stream, with a legacy JSONL fallback."""
+    sqlite_path = session_root / "viewer_session.sqlite3"
+    if sqlite_path.is_file():
+        return _ReplayableSQLiteEvaluatorContextRecords(sqlite_path)
     manifest_path = session_root / "decision_context.manifest.json"
     if not manifest_path.is_file():
         return []
@@ -3661,30 +3887,46 @@ def _run_main() -> int:
               "input_inventory": {
                   "text_logs_discovered": len(tft_files),
                   "structured_sidecars_discovered": len(json_files),
-                  "metadata_manifest_found": (session_root / "metadata.json").is_file(),
+                  "metadata_manifest_found": (session_root / "viewer_session.sqlite3").is_file() or (session_root / "metadata.json").is_file(),
               }}
     metadata_path = session_root / "metadata.json"
-    if metadata_path.is_file():
+    sqlite_metadata_path = session_root / "viewer_session.sqlite3"
+    raw_metadata = None
+    if sqlite_metadata_path.is_file():
+        from viewer.sqlite_audit_reader import ViewerSQLiteAuditReader
+        with ViewerSQLiteAuditReader(sqlite_metadata_path) as metadata_reader:
+            raw_metadata = dict(metadata_reader.session_metadata)
+        metadata_stat = sqlite_metadata_path.stat()
+        _SQLITE_INTEGRITY_VERIFICATION_CACHE[str(sqlite_metadata_path.resolve())] = (
+            int(metadata_stat.st_size), int(metadata_stat.st_mtime_ns),
+            int(metadata_stat.st_ctime_ns),
+        )
+    elif metadata_path.is_file():
+        # Historical sessions only: new Viewer sessions keep metadata in SQLite.
         try:
             raw_metadata = json.loads(metadata_path.read_text(encoding="utf-8-sig"))
-            if isinstance(raw_metadata, dict):
-                report["session_metadata"] = {
-                    key: raw_metadata.get(key) for key in (
-                        "match_id", "seed", "engine", "deterministic", "created_at",
-                        "checkpoint_sha256", "checkpoint_path", "policy_class", "observation_dim",
-                        "observation_carrier_dim", "observation_carrier_shape",
-                        "checkpoint_observation_carrier_dim", "observation_carrier_dimension_status",
-                        "policy_input_dimensions_verified", "policy_input_dimensions",
-                        "policy_input_dimensions_source", "action_dims", "log_format", "termination_status",
-                        "termination_reason", "termination_timestamp", "last_round",
-                        "last_stage", "last_step", "alive_player_ids",
-                    ) if raw_metadata.get(key) is not None
-                }
-                report["session_metadata"].update(
-                    _resolve_policy_input_dimensions_from_checkpoint(report["session_metadata"])
-                )
         except (OSError, json.JSONDecodeError):
-            report.setdefault("notes", []).append("metadata.json indisponível ou inválido.")
+            report.setdefault("notes", []).append("metadata.json legado indisponível ou inválido.")
+    if isinstance(raw_metadata, dict):
+        report["session_metadata"] = {
+            key: raw_metadata.get(key) for key in (
+                "match_id", "seed", "engine", "deterministic", "created_at",
+                "checkpoint_sha256", "checkpoint_path", "policy_class", "observation_dim",
+                "observation_carrier_dim", "observation_carrier_shape",
+                "checkpoint_observation_carrier_dim", "observation_carrier_dimension_status",
+                "policy_input_dimensions_verified", "policy_input_dimensions",
+                "policy_input_dimensions_source", "action_dims", "log_format", "termination_status",
+                "termination_reason", "termination_timestamp", "last_round",
+                "last_stage", "last_step", "alive_player_ids",
+            ) if raw_metadata.get(key) is not None
+        }
+        report["session_metadata"].update(
+            _resolve_policy_input_dimensions_from_checkpoint(report["session_metadata"])
+        )
+    elif not sqlite_metadata_path.is_file() and not metadata_path.is_file():
+        report.setdefault("notes", []).append(
+            "Metadados de sessão ausentes: SQLite e metadata.json legado não encontrados."
+        )
     try:
         from viewer.audit_runtime import AuditCheckpointStore, AuditResourceMonitor, artifact_checkpoint_inputs
     except ImportError:
@@ -3696,7 +3938,10 @@ def _run_main() -> int:
         max_memory_bytes=memory_budget_bytes,
         telemetry_path=(args.out_dir or default_out) / "audit_resource_metrics.json",
     )
-    checkpoint_store = AuditCheckpointStore(args.checkpoint_dir or ((args.out_dir or default_out) / ".checkpoints"))
+    checkpoint_store = AuditCheckpointStore(
+        args.checkpoint_dir or ((args.out_dir or default_out) / ".checkpoints"),
+        enabled=not (session_root / "viewer_session.sqlite3").is_file(),
+    )
     repository_root = Path(__file__).resolve().parents[1]
     audit_code_inputs = [
         Path(__file__).resolve(),
@@ -3852,14 +4097,20 @@ def _run_main() -> int:
         from audit_runtime import AuditCheckpointStore, artifact_checkpoint_inputs
 
     diagnostics_path = session_root / "composition_diagnostics.jsonl"
+    sqlite_path = session_root / "viewer_session.sqlite3"
+    use_sqlite_composition = sqlite_path.is_file()
+    composition_source = sqlite_path if use_sqlite_composition else diagnostics_path
     composition_checkpoint_inputs = [
-        *artifact_checkpoint_inputs(diagnostics_path),
+        *artifact_checkpoint_inputs(composition_source),
         *audit_code_inputs,
     ]
     composition_stage = resource_monitor.start("composition_diagnostics", composition_checkpoint_inputs)
     composition_stage["checkpoint_dir"] = str(checkpoint_store.root)
-    if diagnostics_path.is_file():
-        composition_records = ReplayableDiagnosticRecords(diagnostics_path)
+    if use_sqlite_composition or diagnostics_path.is_file():
+        composition_records = (
+            _ReplayableSQLiteTableRecords(sqlite_path, "iter_composition_diagnostics")
+            if use_sqlite_composition else ReplayableDiagnosticRecords(diagnostics_path)
+        )
         cached_composition_report = checkpoint_store.load_json(
             "composition_diagnostics", composition_checkpoint_inputs
         )
@@ -3877,7 +4128,7 @@ def _run_main() -> int:
     else:
         composition_records = ()
         composition_errors = [
-            "Arquivo composition_diagnostics.jsonl não encontrado na pasta da sessão."
+            ("SQLite sem registros de composition_diagnostics." if use_sqlite_composition else "Arquivo composition_diagnostics.jsonl não encontrado na pasta da sessão.")
         ]
         composition_report = audit_diagnostic_records(composition_records, composition_errors)
         composition_stage["checkpoint_hit"] = False
@@ -3888,8 +4139,8 @@ def _run_main() -> int:
     # Legacy Composition-vs-PPO comparison is intentionally not emitted as a
     # primary report. Raw diagnostic records remain available for correlation.
     report["composition_intelligence_metrics"] = {
-        "source_file": str(diagnostics_path),
-        "source_found": diagnostics_path.is_file(),
+        "source_file": str(composition_source),
+        "source_found": use_sqlite_composition or diagnostics_path.is_file(),
         "snapshots": composition_report["record_count"],
         "unique_reviews": composition_report["unique_review_count"],
         "unique_unit_intentions": composition_report["unique_intent_count"],
@@ -3913,12 +4164,15 @@ def _run_main() -> int:
         )
 
     strategic_cycle_path = session_root / "strategic_direction_pivot.jsonl"
+    sqlite_path = session_root / "viewer_session.sqlite3"
+    use_sqlite_pivots = sqlite_path.is_file()
+    strategic_source = sqlite_path if use_sqlite_pivots else strategic_cycle_path
     strategic_checkpoint_inputs = [
-        *artifact_checkpoint_inputs(strategic_cycle_path),
+        *artifact_checkpoint_inputs(strategic_source),
         *audit_code_inputs,
     ]
     strategic_stage = resource_monitor.start("strategic_direction_pivot", strategic_checkpoint_inputs)
-    if strategic_cycle_path.is_file():
+    if use_sqlite_pivots or strategic_cycle_path.is_file():
         cached_strategic_report = checkpoint_store.load_json(
             "strategic_direction_pivot", strategic_checkpoint_inputs
         )
@@ -3928,8 +4182,10 @@ def _run_main() -> int:
             strategic_stage["checkpoint_hit"] = True
         else:
             strategic_cycle_errors = []
-            strategic_cycle_records = iter_direction_pivot_jsonl(
-                strategic_cycle_path, strategic_cycle_errors
+            strategic_cycle_records = (
+                _ReplayableSQLiteTableRecords(sqlite_path, "iter_strategic_pivots")
+                if use_sqlite_pivots else
+                iter_direction_pivot_jsonl(strategic_cycle_path, strategic_cycle_errors)
             )
             strategic_cycle_report = audit_direction_pivot_records(
                 strategic_cycle_records, strategic_cycle_errors
@@ -3951,8 +4207,8 @@ def _run_main() -> int:
         ) + "\n"
     )
     report["strategic_direction_pivot_metrics"] = {
-        "source_file": str(strategic_cycle_path),
-        "source_found": strategic_cycle_path.is_file(),
+        "source_file": str(strategic_source),
+        "source_found": use_sqlite_pivots or strategic_cycle_path.is_file(),
         "data_status": strategic_cycle_report["data_status"],
         "snapshots": strategic_cycle_report["record_count"],
         "phase_counts": strategic_cycle_report["phase_counts"],
@@ -4123,6 +4379,19 @@ def _run_main() -> int:
         report.setdefault("notes", []).append(
             "A sessão não contém decision_context.manifest.json; contexto exato da inferência indisponível."
         )
+
+    session_event_audit = build_sqlite_session_events_audit(session_root)
+    if session_event_audit is not None:
+        session_event_metrics, session_event_markdown = session_event_audit
+        report["session_event_metrics"] = session_event_metrics
+        markdown_documents["audit_eventos_sessao.md"] = session_event_markdown
+        for failure in session_event_metrics["persistence_error_samples"]:
+            add_issue(
+                report, "HIGH", "VIEWER_PERSISTENCE_ERROR", "Sessão", "?",
+                failure.get("source_sequence"),
+                "O Viewer registrou falha ao persistir evidência estruturada.",
+                failure,
+            )
 
     checkpoint_match_key = re.sub(
         r"[^A-Za-z0-9_.-]+", "_", str(session_match_id or "unknown")

@@ -94,9 +94,13 @@ class _GenerationTrace:
         diagnostics_root.mkdir(parents=True, exist_ok=True)
         # Remove JSON traces from older audit versions; these are audit-owned,
         # not Viewer player/session logs.
-        for legacy_json in diagnostics_root.rglob("*.json"):
-            if legacy_json.is_file() and not legacy_json.is_symlink():
-                legacy_json.unlink()
+        for legacy_artifact in diagnostics_root.rglob("*"):
+            if (
+                legacy_artifact.is_file()
+                and not legacy_artifact.is_symlink()
+                and legacy_artifact.suffix.casefold() != ".md"
+            ):
+                legacy_artifact.unlink()
         self.latest = diagnostics_root / "latest.md"
         self.started_at = datetime.now(timezone.utc).isoformat()
         self.started_clock = time.perf_counter()
@@ -287,8 +291,12 @@ class _GenerationTrace:
             }
         for label, value in (("stdout", stdout), ("stderr", stderr)):
             if value:
-                target = evidence / f"{label}.log"
-                target.write_text(value[-_CAPTURE_LIMIT:], encoding="utf-8", errors="replace")
+                target = evidence / f"{label}.md"
+                captured = value[-_CAPTURE_LIMIT:]
+                target.write_text(
+                    f"# {label.upper()}\n\n```text\n{captured}\n```\n",
+                    encoding="utf-8", errors="replace",
+                )
                 copied[label] = {
                     "path": target.relative_to(self.root).as_posix(),
                     "size_bytes": target.stat().st_size,
@@ -302,7 +310,9 @@ class _GenerationTrace:
         evidence_root = self.root / "evidence" / "staging"
         copied = []
         for source in sorted(staging_dir.rglob("*")):
-            if source.is_symlink() or not source.is_file() or source.name.endswith((".tmp", ".temp")):
+            if (source.is_symlink() or not source.is_file()
+                    or source.suffix.casefold() != ".md"
+                    or source.name.endswith((".tmp", ".temp"))):
                 continue
             relative = source.relative_to(staging_dir)
             target = evidence_root / relative
@@ -318,8 +328,13 @@ class _GenerationTrace:
     def attach_pipeline_traceback(self, formatted_traceback: str) -> None:
         evidence = self.root / "evidence"
         evidence.mkdir(parents=True, exist_ok=True)
-        target = evidence / "pipeline_traceback.log"
-        target.write_text(formatted_traceback[-_CAPTURE_LIMIT:], encoding="utf-8", errors="replace")
+        target = evidence / "pipeline_traceback.md"
+        target.write_text(
+            "# Pipeline traceback\n\n```text\n"
+            + formatted_traceback[-_CAPTURE_LIMIT:]
+            + "\n```\n",
+            encoding="utf-8", errors="replace",
+        )
         self.evidence["pipeline_traceback"] = {
             "path": target.relative_to(self.root).as_posix(),
             "size_bytes": target.stat().st_size,
