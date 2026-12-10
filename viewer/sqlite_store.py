@@ -7,6 +7,7 @@ created by the live-session path.
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 import threading
 from pathlib import Path
@@ -15,9 +16,24 @@ from typing import Any, Iterable, Mapping
 SCHEMA_VERSION = 1
 
 
+def _normalize_json(value: Any) -> Any:
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, Mapping):
+        return {str(key): _normalize_json(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_normalize_json(item) for item in value]
+    if hasattr(value, "tolist"):
+        return _normalize_json(value.tolist())
+    if hasattr(value, "item"):
+        return _normalize_json(value.item())
+    return value
+
+
 def _json(value: Any) -> str:
     return json.dumps(
-        value, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+        _normalize_json(value), ensure_ascii=False,
+        separators=(",", ":"), allow_nan=False
     )
 
 
