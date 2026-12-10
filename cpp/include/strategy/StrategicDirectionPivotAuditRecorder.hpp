@@ -111,6 +111,16 @@ public:
 
     const std::filesystem::path& output_path() const noexcept { return output_; }
 
+    std::vector<std::string> get_records() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return records_;
+    }
+
+    void clear_records() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        records_.clear();
+    }
+
     std::vector<std::string> drain_records() {
         std::lock_guard<std::mutex> lock(mutex_);
         std::vector<std::string> result;
