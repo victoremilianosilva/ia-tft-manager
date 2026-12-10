@@ -3080,11 +3080,14 @@ def audit_session_inputs(
     sqlite_reader = None
     if sqlite_path is not None:
         from viewer.sqlite_audit_reader import ViewerSQLiteAuditReader
-        sqlite_reader = ViewerSQLiteAuditReader(sqlite_path)
         stat = sqlite_path.stat()
-        _SQLITE_INTEGRITY_VERIFICATION_CACHE[str(sqlite_path.resolve())] = (
-            int(stat.st_size), int(stat.st_mtime_ns), int(stat.st_ctime_ns)
+        signature = (int(stat.st_size), int(stat.st_mtime_ns), int(stat.st_ctime_ns))
+        cache_key = str(sqlite_path.resolve())
+        already_verified = _SQLITE_INTEGRITY_VERIFICATION_CACHE.get(cache_key) == signature
+        sqlite_reader = ViewerSQLiteAuditReader(
+            sqlite_path, verify_integrity=not already_verified
         )
+        _SQLITE_INTEGRITY_VERIFICATION_CACHE[cache_key] = signature
     processed_json = set(json_files) if sqlite_reader is not None else set()
     player_index = 0
     for text_path in tft_files:
