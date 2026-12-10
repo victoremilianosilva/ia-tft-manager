@@ -84,6 +84,18 @@ class ViewerSQLiteStore:
                     PRIMARY KEY (match_id, player_id, sequence_id)
                 );
 
+                CREATE TABLE IF NOT EXISTS session_events (
+                    id INTEGER PRIMARY KEY,
+                    match_id TEXT NOT NULL,
+                    sequence_id INTEGER NOT NULL,
+                    step INTEGER,
+                    round INTEGER,
+                    stage INTEGER,
+                    event_type TEXT,
+                    timestamp TEXT,
+                    payload_json TEXT NOT NULL
+                );
+
                 CREATE TABLE IF NOT EXISTS decision_context (
                     id INTEGER PRIMARY KEY,
                     match_id TEXT NOT NULL,
@@ -130,6 +142,8 @@ class ViewerSQLiteStore:
 
                 CREATE INDEX IF NOT EXISTS idx_player_events_player_sequence
                     ON player_events(match_id, player_id, sequence_id);
+                CREATE INDEX IF NOT EXISTS idx_session_events_sequence
+                    ON session_events(match_id, sequence_id);
                 CREATE INDEX IF NOT EXISTS idx_decision_context_identity
                     ON decision_context(match_id, engine_match_id, player_id, player_decision_sequence);
                 CREATE INDEX IF NOT EXISTS idx_decision_context_global_sequence
@@ -189,6 +203,28 @@ class ViewerSQLiteStore:
                         step=excluded.step, round=excluded.round, stage=excluded.stage,
                         event_type=excluded.event_type, timestamp=excluded.timestamp,
                         tag=excluded.tag, payload_json=excluded.payload_json
+                    """,
+                    rows,
+                )
+        return len(rows)
+
+    def append_session_events(self, records: Iterable[Mapping[str, Any]]) -> int:
+        rows = [(
+            self.match_id, record.get("sequence_id"), record.get("step"),
+            record.get("round"), record.get("stage"), record.get("event_type"),
+            record.get("timestamp"), _json(dict(record)),
+        ) for record in records]
+        if not rows:
+            return 0
+        with self._lock:
+            self._ensure_open()
+            with self._connection:
+                self._connection.executemany(
+                    """
+                    INSERT INTO session_events(
+                        match_id, sequence_id, step, round, stage, event_type,
+                        timestamp, payload_json
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     rows,
                 )
@@ -286,7 +322,7 @@ class ViewerSQLiteStore:
 
     def counts(self) -> dict[str, int]:
         tables = (
-            "player_events", "decision_context", "composition_diagnostics",
+            "player_events", "session_events", "decision_context", "composition_diagnostics",
             "strategic_direction_pivots", "persistence_errors",
         )
         with self._lock:
@@ -318,7 +354,7 @@ class SQLiteBatchWriter:
     """Small buffered adapter matching the append/close protocol used by Viewer."""
 
     def __init__(self, store: ViewerSQLiteStore, record_type: str, *, batch_size: int = 256):
-        if record_type != "decision_context":
+        if record_type not in {"decision_context", "session_events"}:
             raise ValueError(f"Unsupported SQLite batch record type: {record_type}")
         self.store = store
         self.record_type = record_type
@@ -338,7 +374,10 @@ class SQLiteBatchWriter:
             return
         pending, self._buffer = self._buffer, []
         try:
-            self.store.append_decision_context(pending)
+            if self.record_type == "decision_context":
+                self.store.append_decision_context(pending)
+            else:
+                self.store.append_session_events(pending)
         except Exception:
             self._buffer = pending + self._buffer
             raise
