@@ -9,6 +9,7 @@ import sqlite3
 import tempfile
 import threading
 import time
+import weakref
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
@@ -632,18 +633,51 @@ def find_orphaned_json_document_parts(base_path: str | Path) -> list[str]:
 
 
 class DiskBackedJsonEntries:
-    """Replayable JSON entries stored in temporary SQLite, not a Python list."""
+    """Replayable JSON entries stored in temporary SQLite, not a Python list.
+
+    Every instance is registered so the audit entry point can deterministically
+    close stores even when an intermediate analysis raises before its owner
+    reaches the normal cleanup path.
+    """
+
+    _instances = weakref.WeakSet()
+    _instances_lock = threading.RLock()
 
     def __init__(self):
-        self._temporary = tempfile.TemporaryDirectory(prefix="tft-player-entries-")
-        self._connection = sqlite3.connect(str(Path(self._temporary.name) / "entries.sqlite3"))
-        self._connection.execute(
-            "CREATE TABLE entries (ordinal INTEGER PRIMARY KEY, player_key TEXT NOT NULL, "
-            "sequence_key INTEGER, step_key INTEGER, payload TEXT NOT NULL)"
-        )
-        self._count = 0
         self._closed = False
+        self._temporary = tempfile.TemporaryDirectory(prefix="tft-player-entries-")
+        try:
+            self._connection = sqlite3.connect(
+                str(Path(self._temporary.name) / "entries.sqlite3")
+            )
+            self._connection.execute(
+                "CREATE TABLE entries (ordinal INTEGER PRIMARY KEY, player_key TEXT NOT NULL, "
+                "sequence_key INTEGER, step_key INTEGER, payload TEXT NOT NULL)"
+            )
+        except BaseException:
+            self._temporary.cleanup()
+            raise
+        self._count = 0
         self._decision_sorted = False
+        with self._instances_lock:
+            self._instances.add(self)
+
+    @classmethod
+    def close_all(cls) -> None:
+        """Close every live temporary entry store and surface cleanup failures."""
+        with cls._instances_lock:
+            instances = list(cls._instances)
+        errors = []
+        for instance in instances:
+            try:
+                instance.close()
+            except Exception as exc:
+                errors.append(exc)
+        if errors:
+            raise ExceptionGroup(
+                "Falha ao fechar um ou mais armazenamentos SQLite temporários da auditoria.",
+                errors,
+            )
 
     @staticmethod
     def _number(value: Any) -> int:
@@ -728,8 +762,11 @@ class DiskBackedJsonEntries:
             if self._decision_sorted else "ordinal"
         )
         cursor = self._connection.execute(f"SELECT payload FROM entries ORDER BY {order}")
-        for (payload,) in cursor:
-            yield json.loads(payload)
+        try:
+            for (payload,) in cursor:
+                yield json.loads(payload)
+        finally:
+            cursor.close()
 
     def __getitem__(self, index: int):
         if isinstance(index, slice):
@@ -766,8 +803,11 @@ class DiskBackedJsonEntries:
         cursor = self._connection.execute(
             "SELECT payload FROM entries ORDER BY sequence_key, step_key, ordinal"
         )
-        for (payload,) in cursor:
-            yield json.loads(payload)
+        try:
+            for (payload,) in cursor:
+                yield json.loads(payload)
+        finally:
+            cursor.close()
 
     def sort_decisions(self) -> None:
         """Switch iteration to the same player/step/sequence ordering as the audit."""
@@ -781,10 +821,25 @@ class DiskBackedJsonEntries:
         if self._closed:
             return
         self._closed = True
-        self._connection.close()
-        self._temporary.cleanup()
+        # Closing the SQLite connection must precede deleting its database.
+        # The finally block still attempts cleanup, but any failure is surfaced
+        # to the deterministic owner instead of being silently discarded.
+        try:
+            self._connection.close()
+        finally:
+            self._temporary.cleanup()
+
+    def __enter__(self) -> "DiskBackedJsonEntries":
+        if self._closed:
+            raise RuntimeError("DiskBackedJsonEntries já foi fechado.")
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        self.close()
 
     def __del__(self):
+        # Best-effort fallback only. The audit entry point calls close_all()
+        # before process exit so cleanup errors remain observable.
         try:
             self.close()
         except Exception:
