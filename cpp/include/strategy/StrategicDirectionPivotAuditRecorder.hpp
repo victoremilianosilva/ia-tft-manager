@@ -48,6 +48,8 @@ public:
                 fingerprint == snapshot.last_fingerprints.end() ||
                 fingerprint->second.empty()) return false;
         }
+        for (const auto& record : snapshot.pending_records)
+            if (record.empty()) return false;
         return true;
     }
 
