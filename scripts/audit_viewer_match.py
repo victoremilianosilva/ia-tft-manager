@@ -4959,7 +4959,9 @@ def _run_main() -> int:
     # Keep the coverage chapter both in the navigable consolidated report and
     # as a standalone artifact that the Viewer can persist beside the reports.
     quality_documents["audit_cobertura_artefatos.md"] = (
-        format_artifact_coverage_markdown(coverage_audit)
+        format_sqlite_session_coverage_markdown(coverage_audit)
+        if coverage_audit.get("source") == "viewer_session.sqlite3"
+        else format_artifact_coverage_markdown(coverage_audit)
     )
     markdown_documents.clear()
     markdown_documents.update(quality_documents)
