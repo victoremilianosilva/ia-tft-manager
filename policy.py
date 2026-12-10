@@ -316,7 +316,7 @@ class TFTPolicy(nn.Module):
 
     @staticmethod
     def _read_recurrent_compile_flag():
-        raw = os.environ.get("TFT_GRU_COMPILE", "0").strip().lower()
+        raw = os.environ.get("TFT_GRU_COMPILE", "1").strip().lower()
         if raw in {"1", "true", "yes", "on"}:
             return True
         if raw in {"0", "false", "no", "off", ""}:
