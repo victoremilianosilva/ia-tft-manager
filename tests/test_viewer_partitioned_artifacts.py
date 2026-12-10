@@ -533,9 +533,10 @@ def test_publication_validator_requires_every_manifest_file_in_git_tree(tmp_path
         validate_session_artifact_publication(manifest_path, missing)
 
 
-def test_gitignore_keeps_generated_viewer_json_local_and_markdown_versionable():
+def test_gitignore_keeps_tft_and_markdown_versionable_and_sqlite_local():
     repo_root = Path(__file__).resolve().parents[1]
     versionable = [
+        "viewer/sessions/match-test/player_1_log.tft",
         "viewer/sessions/match-test/audit/audit_report.md",
         "viewer/sessions/match-test/audit/audit_action_evaluator_por_decisao.md",
         "artifacts/training_trace.jsonl",
@@ -547,6 +548,9 @@ def test_gitignore_keeps_generated_viewer_json_local_and_markdown_versionable():
         "viewer/sessions/match-test/composition_diagnostics.jsonl",
         "viewer/sessions/match-test/strategic_direction_pivot.jsonl",
         "logs/player_1_log.json",
+        "viewer/sessions/match-test/viewer_session.sqlite3",
+        "viewer/sessions/match-test/viewer_session.sqlite3-wal",
+        "viewer/sessions/match-test/viewer_session.sqlite3-shm",
     ]
     for relative in versionable:
         result = subprocess.run(
