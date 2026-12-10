@@ -229,52 +229,15 @@ class PPOTrainer:
             + self.vf_coef * v_loss
         )
 
-        # ============================================================
-        # METRICS
-        # ============================================================
-
+        # Approximate KL is retained because target_kl controls PPO early stopping.
+        # All other former outputs were diagnostic-only and are intentionally
+        # excluded from the training hot path.
         with torch.no_grad():
-
-            # --------------------------------------------------------
-            # Approximate KL
-            # --------------------------------------------------------
-
-            # Estimador não negativo: E[(r - 1) - log(r)].
-            # Mais estável que mean(old_logprob - new_logprob), que pode
-            # ficar negativo por ruído amostral e mascarar divergência.
             approx_kl = (
                 (ratio - 1.0) - logratio
             ).mean().clamp_min(0.0)
 
-            # --------------------------------------------------------
-            # Clip fraction
-            # --------------------------------------------------------
-
-            clip_fraction = (
-                (
-                    torch.abs(
-                        ratio - 1.0
-                    ) > self.clip_coef
-                )
-                .float()
-                .mean()
-            )
-
-            # --------------------------------------------------------
-            # Ratio médio
-            # --------------------------------------------------------
-
-            batch_ratio = ratio.mean()
-
-        return (
-            loss,
-            pg_loss.detach(),
-            v_loss.detach(),
-            entropy_loss.detach(),
-            approx_kl.detach(),
-            clip_fraction.detach(),
-            batch_ratio.detach()
-        )
+        return loss, approx_kl
 
     # =================================================================
     # UPDATE
@@ -341,15 +304,7 @@ class PPOTrainer:
                 # COMPUTE LOSS
                 # ====================================================
 
-                (
-                    loss,
-                    pg_loss,
-                    v_loss,
-                    entropy_loss,
-                    approx_kl,
-                    clip_fraction,
-                    batch_ratio
-                ) = self.compute_loss(
+                loss, approx_kl = self.compute_loss(
 
                     batch["obs"],
                     batch["actions"],
