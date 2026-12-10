@@ -38,11 +38,14 @@ def test_gru_compile_is_opt_in_and_preserves_checkpoint_parameter_contract(monke
     assert compile_calls == [{"mode": "reduce-overhead"}]
     assert set(compiled_policy.state_dict()) == expected_keys
 
-    inputs = torch.randn(2, 32)
-    hidden = torch.zeros(2, 32)
+    inputs = torch.randn(2, 32, requires_grad=True)
+    hidden = torch.zeros(2, 32, requires_grad=True)
     output = compiled_policy.recurrent_cell(inputs, hidden)
     assert output.shape == (2, 32)
     assert torch.isfinite(output).all()
+    output.square().mean().backward()
+    assert inputs.grad is not None and torch.isfinite(inputs.grad).all()
+    assert hidden.grad is not None and torch.isfinite(hidden.grad).all()
 
 
 def test_gru_compile_rejects_invalid_environment_values(monkeypatch):
