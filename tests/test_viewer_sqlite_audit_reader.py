@@ -19,6 +19,10 @@ def _session(path):
         {"player_id": 0, "sequence_id": 1, "step": 1, "event_type": "action",
          "payload": {"action_name": "REROLL"}},
     ])
+    store.append_session_events([
+        {"sequence_id": 2, "step": 2, "event_type": "round_end", "round": 1},
+        {"sequence_id": 1, "step": 1, "event_type": "match_started", "round": 1},
+    ])
     store.append_decision_context([
         {"player_id": 0, "decision_sequence": 2, "player_decision_sequence": 2,
          "engine_match_id": 17, "engine_instance_id": "engine-a",
@@ -47,13 +51,14 @@ def test_reader_validates_completed_session_and_streams_all_evidence(tmp_path):
         assert reader.integrity == "ok"
         assert reader.counts() == {
             "player_events": 2,
-            "session_events": 0,
+            "session_events": 2,
             "decision_context": 2,
             "composition_diagnostics": 1,
             "strategic_direction_pivots": 1,
             "persistence_errors": 1,
         }
         assert reader.player_ids() == [0]
+        assert [row["sequence_id"] for row in reader.iter_session_events()] == [1, 2]
         assert [row["sequence_id"] for row in reader.iter_player_events(0)] == [1, 2]
         assert [row["player_decision_sequence"] for row in reader.iter_decision_context()] == [1, 2]
         assert [row["sequence"] for row in reader.iter_composition_diagnostics()] == [1]
