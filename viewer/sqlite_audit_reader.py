@@ -137,7 +137,7 @@ class ViewerSQLiteAuditReader:
     def iter_session_events(self) -> Iterator[dict[str, Any]]:
         return self._iter_payloads(
             """SELECT payload_json FROM session_events
-               WHERE match_id=? ORDER BY sequence_id, id""",
+               WHERE match_id=? ORDER BY id""",
             (self.match_id,),
         )
 
