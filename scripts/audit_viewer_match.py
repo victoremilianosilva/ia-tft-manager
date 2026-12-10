@@ -3286,6 +3286,9 @@ def split_markdown_into_three_parts(markdown: str) -> list[str]:
     return parts
 
 
+_SQLITE_INTEGRITY_VERIFICATION_CACHE: dict[str, tuple[int, int, int]] = {}
+
+
 class _ReplayableSQLiteTableRecords:
     """Re-open a read-only SQLite stream for each audit consumer."""
 
@@ -3293,17 +3296,20 @@ class _ReplayableSQLiteTableRecords:
         self.database_path = Path(database_path)
         self.method_name = method_name
         self.errors: list[str] = []
-        self._integrity_verified = False
 
     def __bool__(self) -> bool:
         return self.database_path.is_file()
 
     def _open_reader(self):
         from viewer.sqlite_audit_reader import ViewerSQLiteAuditReader
+        stat = self.database_path.stat()
+        signature = (int(stat.st_size), int(stat.st_mtime_ns), int(stat.st_ctime_ns))
+        key = str(self.database_path.resolve())
+        verified = _SQLITE_INTEGRITY_VERIFICATION_CACHE.get(key) == signature
         reader = ViewerSQLiteAuditReader(
-            self.database_path, verify_integrity=not self._integrity_verified
+            self.database_path, verify_integrity=not verified
         )
-        self._integrity_verified = True
+        _SQLITE_INTEGRITY_VERIFICATION_CACHE[key] = signature
         return reader
 
     def __iter__(self):
@@ -3348,6 +3354,93 @@ class _ReplayableSQLiteEvaluatorContextRecords(_ReplayableSQLiteTableRecords):
         if self._count is None:
             self._count = sum(1 for _ in self)
         return self._count
+
+
+def build_sqlite_session_events_audit(session_root: Path) -> tuple[dict, str] | None:
+    """Summarize session-wide event ordering and durable Viewer persistence failures."""
+    database_path = session_root / "viewer_session.sqlite3"
+    if not database_path.is_file():
+        return None
+
+    event_records = _ReplayableSQLiteTableRecords(database_path, "iter_session_events")
+    event_types = Counter()
+    previous_sequence = None
+    first_sequence = None
+    last_sequence = None
+    gaps = duplicates = out_of_order = total = 0
+    for record in event_records:
+        total += 1
+        event_types[str(record.get("event_type") or "not_provided")] += 1
+        sequence = record.get("sequence_id")
+        if type(sequence) is not int:
+            continue
+        if first_sequence is None:
+            first_sequence = sequence
+        if previous_sequence is not None:
+            if sequence == previous_sequence:
+                duplicates += 1
+            elif sequence < previous_sequence:
+                out_of_order += 1
+            elif sequence > previous_sequence + 1:
+                gaps += sequence - previous_sequence - 1
+        previous_sequence = sequence
+        last_sequence = sequence
+
+    persistence_records = _ReplayableSQLiteTableRecords(database_path, "iter_persistence_errors")
+    persistence_by_type = Counter()
+    persistence_samples = []
+    persistence_total = 0
+    for record in persistence_records:
+        persistence_total += 1
+        artifact_type = str(record.get("artifact_type") or "unknown")
+        persistence_by_type[artifact_type] += 1
+        if len(persistence_samples) < 20:
+            persistence_samples.append({
+                "artifact_type": artifact_type,
+                "source_sequence": record.get("source_sequence"),
+                "error": str(record.get("error") or ""),
+            })
+
+    metrics = {
+        "session_event_count": total,
+        "event_type_counts": dict(event_types),
+        "first_sequence": first_sequence,
+        "last_sequence": last_sequence,
+        "sequence_gap_count": gaps,
+        "sequence_duplicate_count": duplicates,
+        "sequence_out_of_order_count": out_of_order,
+        "persistence_error_count": persistence_total,
+        "persistence_errors_by_artifact": dict(persistence_by_type),
+        "persistence_error_samples": persistence_samples,
+    }
+    lines = [
+        "# Eventos globais e integridade da persistência do Viewer",
+        "",
+        f"- Eventos globais registrados: {total}.",
+        f"- Intervalo de sequência: {first_sequence if first_sequence is not None else 'indisponível'}–{last_sequence if last_sequence is not None else 'indisponível'}.",
+        f"- Lacunas de sequência: {gaps}; duplicadas adjacentes: {duplicates}; fora de ordem: {out_of_order}.",
+        f"- Falhas de persistência registradas: {persistence_total}.",
+        "",
+        "## Tipos de eventos",
+        "",
+        "| Tipo | Registros |",
+        "|---|---:|",
+    ]
+    lines.extend(f"| {kind} | {count} |" for kind, count in sorted(event_types.items()))
+    lines.extend(["", "## Falhas de persistência por artefato", "", "| Artefato | Falhas |", "|---|---:|"])
+    lines.extend(
+        f"| {kind} | {count} |"
+        for kind, count in sorted(persistence_by_type.items())
+    )
+    if persistence_samples:
+        lines.extend(["", "### Amostras de falhas", ""])
+        for item in persistence_samples:
+            message = item["error"].replace("|", "\\|").replace("\\n", " ")
+            lines.append(
+                f"- **{item['artifact_type']}** · sequência {item['source_sequence']}: {message}"
+            )
+    lines.append("")
+    return metrics, "\\n".join(lines)
 
 
 def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
@@ -4260,6 +4353,19 @@ def _run_main() -> int:
         report.setdefault("notes", []).append(
             "A sessão não contém decision_context.manifest.json; contexto exato da inferência indisponível."
         )
+
+    session_event_audit = build_sqlite_session_events_audit(session_root)
+    if session_event_audit is not None:
+        session_event_metrics, session_event_markdown = session_event_audit
+        report["session_event_metrics"] = session_event_metrics
+        markdown_documents["audit_eventos_sessao.md"] = session_event_markdown
+        for failure in session_event_metrics["persistence_error_samples"]:
+            add_issue(
+                report, "HIGH", "VIEWER_PERSISTENCE_ERROR", "Sessão", "?",
+                failure.get("source_sequence"),
+                "O Viewer registrou falha ao persistir evidência estruturada.",
+                failure,
+            )
 
     checkpoint_match_key = re.sub(
         r"[^A-Za-z0-9_.-]+", "_", str(session_match_id or "unknown")
