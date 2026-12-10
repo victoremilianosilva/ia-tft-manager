@@ -64,6 +64,9 @@ def test_viewer_sqlite_store_persists_all_structured_artifact_families(tmp_path)
     live_entries = store.read_player_events(0, limit=10)
     assert len(live_entries) == 1
     assert live_entries[0]["payload"]["gold"] == 10
+    last_context = store.read_last_decision_context(0)
+    assert last_context["decision_sequence"] == 7
+    assert store.count_decision_context() == 1
     assert store.counts() == {
         "player_events": 1,
         "session_events": 1,
@@ -93,6 +96,9 @@ def test_viewer_sqlite_store_persists_all_structured_artifact_families(tmp_path)
         ).fetchone()[0])
         assert context["policy_input"]["observation"] == [0.1, 0.2]
         assert connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    assert ViewerSQLiteStore.read_last_decision_context_from_path(path, "match-sqlite", 0)["decision_sequence"] == 7
+    assert ViewerSQLiteStore.count_decision_context_from_path(path, "match-sqlite") == 1
+    assert ViewerSQLiteStore.get_metadata_from_path(path, "match_id") == "match-sqlite"
 
 
 def test_player_log_writer_outputs_only_eight_plain_tft_files_and_persists_events(tmp_path):
