@@ -350,6 +350,40 @@ class ViewerSQLiteStore:
                 for table in tables
             }
 
+    def read_player_events(self, player_id: int, *, limit: int = 250) -> list[dict[str, Any]]:
+        with self._lock:
+            self._ensure_open()
+            rows = self._connection.execute(
+                """
+                SELECT payload_json FROM player_events
+                WHERE match_id = ? AND player_id = ?
+                ORDER BY sequence_id DESC LIMIT ?
+                """,
+                (self.match_id, int(player_id), max(1, int(limit))),
+            ).fetchall()
+        return [json.loads(row[0]) for row in reversed(rows)]
+
+    @staticmethod
+    def read_player_events_from_path(
+        path: str | Path, match_id: str, player_id: int, *, limit: int = 250
+    ) -> list[dict[str, Any]]:
+        database = Path(path).expanduser().resolve()
+        connection = sqlite3.connect(
+            f"file:{database.as_posix()}?mode=ro", uri=True, timeout=5.0
+        )
+        try:
+            rows = connection.execute(
+                """
+                SELECT payload_json FROM player_events
+                WHERE match_id = ? AND player_id = ?
+                ORDER BY sequence_id DESC LIMIT ?
+                """,
+                (str(match_id), int(player_id), max(1, int(limit))),
+            ).fetchall()
+            return [json.loads(row[0]) for row in reversed(rows)]
+        finally:
+            connection.close()
+
     def integrity_check(self) -> str:
         with self._lock:
             self._ensure_open()
