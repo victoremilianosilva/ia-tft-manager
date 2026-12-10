@@ -3435,12 +3435,12 @@ def build_sqlite_session_events_audit(session_root: Path) -> tuple[dict, str] | 
     if persistence_samples:
         lines.extend(["", "### Amostras de falhas", ""])
         for item in persistence_samples:
-            message = item["error"].replace("|", "\\|").replace("\\n", " ")
+            message = item["error"].replace("|", "\\|").replace("\n", " ")
             lines.append(
                 f"- **{item['artifact_type']}** · sequência {item['source_sequence']}: {message}"
             )
     lines.append("")
-    return metrics, "\\n".join(lines)
+    return metrics, "\n".join(lines)
 
 
 def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
