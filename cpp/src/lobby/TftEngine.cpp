@@ -8320,6 +8320,13 @@ std::vector<std::string> TFTEngine::get_composition_diagnostics_jsonl() const {
     return result;
 }
 
+void TFTEngine::clear_composition_diagnostics() {
+    if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
+    impl_->ensure_open();
+    for (auto& player : impl_->composition_intelligence_players)
+        player.snapshots.clear();
+}
+
 std::vector<std::string> TFTEngine::get_strategic_direction_pivot_audit_records() const {
     if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
     impl_->ensure_open();
