@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from viewer.session import ViewerSession, unit_label, ACTION_NAMES, ROOT
+from viewer.sqlite_store import ViewerSQLiteStore
 from viewer.composition_plan import summarize_planned_traits, suggest_initial_positions, is_position_misplaced
 from viewer.composition_diagnostics_widget import CompositionDiagnosticsWidget
 from viewer.shadow_projection import shadow_diagnostics, shadow_lineup_entries, shadow_status_text
@@ -575,6 +576,41 @@ class DecisionContextPanel(QWidget):
                 termination = store.get_metadata("termination_status", "running")
                 finished = bool(store.get_metadata("finished", False))
             except (OSError, ValueError, TypeError, sqlite3.Error, RuntimeError) as exc:
+                self.status.setText(f"Falha lendo o contexto de inferência do SQLite: {exc}")
+                self.payload.clear()
+                return
+            if record is None:
+                self.status.setText(f"Não há decisões registradas para o jogador {self._player_id + 1}.")
+                self.payload.clear()
+                return
+            completion = (
+                "finalizado" if finished or termination == "completed"
+                else str(termination or "em andamento")
+            )
+            self.status.setText(
+                f"Jogador {self._player_id + 1} · round {record.get('round', '—')} · "
+                f"sequência {record.get('player_decision_sequence', '—')} · "
+                f"{record_count} decisões no stream · {completion}"
+            )
+            self.payload.setPlainText(json.dumps(record, ensure_ascii=False, indent=2))
+            return
+
+        database = Path(session_dir) / "viewer_session.sqlite3"
+        if database.is_file():
+            try:
+                record = ViewerSQLiteStore.read_last_decision_context_from_path(
+                    database, session.match_id, self._player_id
+                )
+                record_count = ViewerSQLiteStore.count_decision_context_from_path(
+                    database, session.match_id
+                )
+                termination = ViewerSQLiteStore.get_metadata_from_path(
+                    database, "termination_status", "running"
+                )
+                finished = bool(ViewerSQLiteStore.get_metadata_from_path(
+                    database, "finished", False
+                ))
+            except (OSError, ValueError, TypeError, sqlite3.Error) as exc:
                 self.status.setText(f"Falha lendo o contexto de inferência do SQLite: {exc}")
                 self.payload.clear()
                 return
