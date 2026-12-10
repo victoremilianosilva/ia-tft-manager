@@ -499,7 +499,7 @@ class Trainer:
             self.training_run_manifest = existing_manifest
         else:
             write_training_run_manifest(manifest_path, self.training_run_manifest)
-                        if checkpoint is not None:
+        if checkpoint is not None:
             # Restore after setup so initialization does not shift PPO RNG streams.
             restore_training_rng_state(checkpoint["rng_state"])
 
