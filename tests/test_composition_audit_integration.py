@@ -61,8 +61,8 @@ def test_session_audit_generates_composition_reports_in_audit_directory(tmp_path
     assert "PASS" in chapters
     assert not (audit_dir / "audit_composition_vs_ppo.md").exists()
     assert not (audit_dir / "audit_integrado.md").exists()
-    report = json.loads((audit_dir / "audit_report.json").read_text(encoding="utf-8"))
-    index = report["integrated_audit_index"]
-    assert index["composition_envelope_missing_count"] == 1
-    assert index["groups"][0]["ppo_action_count"] == 1
-    assert index["groups"][0]["composition_snapshot_count"] == 0
+    integrated = (audit_dir / "audit_sessao_integrado.md").read_text(encoding="utf-8")
+    assert "Envelopes de composição incompletos: 1" in integrated
+    assert "| Ações PPO observadas | 1 | sim |" in integrated
+    assert not (audit_dir / "audit_report.json").exists()
+    assert not (session / ".audit_internal" / "audit_report.json").exists()
