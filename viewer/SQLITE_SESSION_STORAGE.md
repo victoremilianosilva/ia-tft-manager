@@ -30,7 +30,7 @@ JSON is used only as the SQLite payload encoding for nested values. It is not em
 - SQLite uses WAL mode, a 30-second busy timeout and `synchronous=FULL`.
 - Player events are committed for all dirty players in one SQLite transaction per Viewer step before appending their human-readable `.tft` projections. If the text append fails, the structured evidence remains durable and the append can be retried.
 - Decision contexts are buffered and flushed as one batch after the eight-player inference batch.
-- Composition diagnostics are inserted in batches; native strategic pivot records remain queued in the C++ engine until the SQLite transaction succeeds, then are acknowledged.
+- Composition diagnostics are inserted in batches; both composition and strategic-pivot queues are released/acknowledged in the C++ engine only after their SQLite transaction succeeds.
 - `.tft` files are append-only and are never rewritten or partitioned. A failed partial append is rolled back to the prior file length before propagating the error.
 - Session termination metadata and final counts/integrity status are stored in SQLite.
 - If the process stops after the SQLite commit but before all text projections are appended, rebuild the eight `.tft` files from the durable event payloads:
