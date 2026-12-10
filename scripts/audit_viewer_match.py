@@ -2104,6 +2104,23 @@ def audit_text(path: Path, report: dict, max_actions: int | None = None) -> None
             DiskBackedJsonEntries, find_orphaned_partition_files,
             iter_partitioned_text_lines,
         )
+        raw_position_warnings = Counter()
+        raw_board_section = False
+        for raw_line in iter_partitioned_text_lines(path):
+            if "FIM DO ROUND" in raw_line:
+                raw_board_section = False
+            if "--- CONFIGURAÇÃO DO TABULEIRO ---" in raw_line:
+                raw_board_section = True
+            elif (
+                "--- ITENS ---" in raw_line
+                or "--- ESTADO DO BANCO ---" in raw_line
+                or "🛒 LOJA:" in raw_line
+                or "LOJA:" in raw_line
+            ):
+                raw_board_section = False
+            elif raw_board_section and "⚠️" in raw_line:
+                warning = raw_line.split("⚠️", 1)[1].strip().casefold()
+                raw_position_warnings[warning] += 1
         log_lines = iter_partitioned_text_lines(path)
         orphaned_parts = find_orphaned_partition_files(path)
         if orphaned_parts:
@@ -2138,7 +2155,9 @@ def audit_text(path: Path, report: dict, max_actions: int | None = None) -> None
         "rounds": DiskBackedJsonEntries(),
         "composition_changes": 0,
         "composition_change_events": DiskBackedJsonEntries(),
-        "position_warnings": Counter(), "item_snapshots": 0, "item_nonempty_snapshots": 0,
+        "position_warnings": Counter(), "position_warnings_raw": raw_position_warnings,
+        "active_action_limit": max_actions,
+        "item_snapshots": 0, "item_nonempty_snapshots": 0,
         "shop_snapshots": 0, "shop_offers": 0, "buy_costs": 0,
         "strategies_seen": Counter(), "reward_sum": 0.0,
         "timeline": DiskBackedJsonEntries(),
@@ -2302,6 +2321,14 @@ def audit_text(path: Path, report: dict, max_actions: int | None = None) -> None
     metrics.pop("reward_sum", None)
     metrics["strategies_seen"] = dict(metrics["strategies_seen"])
     metrics["position_warnings"] = dict(metrics["position_warnings"])
+    metrics["position_warnings_raw"] = dict(metrics["position_warnings_raw"])
+    metrics["position_warning_occurrences_raw"] = sum(metrics["position_warnings_raw"].values())
+    metrics["position_warning_occurrences_active"] = sum(metrics["position_warnings"].values())
+    metrics["position_warning_occurrences_outside_active_window"] = max(
+        0,
+        metrics["position_warning_occurrences_raw"]
+        - metrics["position_warning_occurrences_active"],
+    )
     report.setdefault("decision_timeline", []).extend(metrics["timeline"])
     # Corroborate movement oscillations with a fixed-size sliding window.
     # Text labels are not unit identity; these remain review candidates.
@@ -2424,6 +2451,25 @@ def markdown_report(report: dict) -> str:
         f"- Achados: **{len(report['issues'])}**",
         f"- CRITICAL: {counts['CRITICAL']} | HIGH: {counts['HIGH']} | MEDIUM: {counts['MEDIUM']} | LOW: {counts['LOW']}", "",
     ]
+    if report.get("text_log_metrics"):
+        raw_warnings = sum(
+            metrics.get("position_warning_occurrences_raw", 0)
+            for metrics in report["text_log_metrics"].values()
+        )
+        active_warnings = sum(
+            metrics.get("position_warning_occurrences_active", 0)
+            for metrics in report["text_log_metrics"].values()
+        )
+        lines += [
+            "### Reconciliação dos avisos de posicionamento",
+            "",
+            f"- Avisos nos logs completos: **{raw_warnings}**",
+            f"- Avisos dentro do trecho de ações ativas auditado: **{active_warnings}**",
+            f"- Avisos fora do limite de ações ativas: **{max(0, raw_warnings - active_warnings)}**",
+            "",
+            "Os achados TEXT_POSITION_WARNING consideram o trecho ativo delimitado pelas ações registradas no SQLite. Avisos posteriores continuam contabilizados como evidência textual, mas não são tratados como decisões da política.",
+            "",
+        ]
     metadata = report.get("session_metadata") or {}
     if metadata:
         lines += [
@@ -2513,7 +2559,7 @@ def markdown_report(report: dict) -> str:
     if report.get("text_log_metrics"):
         lines += ["## Reconstrução de decisões dos logs legados", "",
                   "Esta seção usa o que está explícito em cada linha de ação. HP, nível, máscara legal e canais separados de recompensa não são inferidos quando o log não os registra.", "",
-                  "| Jogador | Ações | Compras | Vendas | XP | Rerolls | Passes | Movimentos | Δ recompensa média | Mudanças comp/foco | Warnings posicionamento |",
+                  "| Jogador | Ações | Compras | Vendas | XP | Rerolls | Passes | Movimentos | Δ recompensa média | Mudanças comp/foco | Warnings ativos/total |",
                   "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
         for player, metrics in sorted(report["text_log_metrics"].items()):
             counts = metrics.get("action_counts", {})
@@ -2521,7 +2567,7 @@ def markdown_report(report: dict) -> str:
                 f"| {player} | {metrics.get('actions', 0)} | {counts.get('BUY', 0)} | {counts.get('SELL', 0)} | "
                 f"{counts.get('BUY_XP', 0)} | {counts.get('REROLL', 0)} | {counts.get('PASS', 0)} | "
                 f"{counts.get('MOVE_BENCH', 0) + counts.get('MOVE_BOARD', 0)} | {metrics.get('mean_reward', 0):.4f} | "
-                f"{metrics.get('composition_changes', 0)} | {sum(metrics.get('position_warnings', {}).values())} |"
+                f"{metrics.get('composition_changes', 0)} | {metrics.get('position_warning_occurrences_active', sum(metrics.get('position_warnings', {}).values()))}/{metrics.get('position_warning_occurrences_raw', sum(metrics.get('position_warnings', {}).values()))} |"
             )
             lines.append(f"- {player} — ações por estratégia: " + ", ".join(f"{k}: {v}" for k, v in sorted(metrics.get("strategy_action_counts", {}).items())))
             lines.append(f"- {player} — recompensas por ação: " + ", ".join(f"{k}: média {v.get('mean', 0):.4f} (n={v.get('count', 0)})" for k, v in sorted(metrics.get("reward_by_action", {}).items())))
@@ -2544,7 +2590,7 @@ def markdown_report(report: dict) -> str:
         lines += [
             "### Evidência adicional dos logs do Viewer",
             "",
-            "| Jogador | Rounds observados | Snapshots de loja | Ofertas vistas | Snapshots de itens | Itens não vazios | Observações de ouro | Transições comp/foco | Warnings de posição |",
+            "| Jogador | Rounds observados | Snapshots de loja | Ofertas vistas | Snapshots de itens | Itens não vazios | Observações de ouro | Transições comp/foco | Warnings ativos/totais |",
             "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
         ]
         for player, metrics in sorted(report["text_log_metrics"].items()):
@@ -2552,7 +2598,7 @@ def markdown_report(report: dict) -> str:
                 f"| {player} | {len(metrics.get('rounds', []))} | {metrics.get('shop_snapshots', 0)} | "
                 f"{metrics.get('shop_offers', 0)} | {metrics.get('item_snapshots', 0)} | "
                 f"{metrics.get('item_nonempty_snapshots', 0)} | {len(metrics.get('gold_observations', []))} | "
-                f"{metrics.get('composition_changes', 0)} | {sum(metrics.get('position_warnings', {}).values())} |"
+                f"{metrics.get('composition_changes', 0)} | {metrics.get('position_warning_occurrences_active', sum(metrics.get('position_warnings', {}).values()))}/{metrics.get('position_warning_occurrences_raw', sum(metrics.get('position_warnings', {}).values()))} |"
             )
         lines += [
             "",
