@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sqlite3
 import sys
 import traceback
 from pathlib import Path
@@ -1206,24 +1207,21 @@ class ViewerWindow(QMainWindow):
         details.addTab(diagnostic_view, "Diagnóstico da política")
         player_log_view = QPlainTextEdit()
         player_log_view.setReadOnly(True)
-        log_path = (self.session._session_dir / f"player_{player_id + 1}_log.json") if self.session._session_dir else None
-        log_text = "Ainda não há arquivo de log individual para esta sessão. Ative 'Salvar logs JSON por jogador' antes de iniciar para registrar o histórico."
-        if log_path and log_path.exists():
-            try:
-                log_document = read_partitioned_json_document(log_path)
-                entries = log_document.get("entries", [])
-                lines = []
-                for entry in entries[-250:]:
-                    timestamp = entry.get("timestamp_iso") or entry.get("timestamp") or ""
-                    event_type = entry.get("event_type") or entry.get("tag") or "evento"
-                    message = entry.get("text") or ""
-                    lines.append(f"[{timestamp}] {event_type}\n{message}")
-                    payload = entry.get("payload")
-                    if payload:
-                        lines.append(json.dumps(payload, ensure_ascii=False, indent=2))
-                log_text = "\n\n".join(lines) if lines else "O log individual existe, mas ainda não contém eventos."
-            except (OSError, ValueError, TypeError) as exc:
-                log_text = f"Não foi possível ler o log individual: {exc}"
+        log_text = "Ainda não há histórico persistido para este jogador nesta sessão."
+        try:
+            entries = self.session.read_player_log_entries(player_id, limit=250)
+            lines = []
+            for entry in entries:
+                timestamp = entry.get("timestamp_iso") or entry.get("timestamp") or ""
+                event_type = entry.get("event_type") or entry.get("tag") or "evento"
+                message = entry.get("text") or ""
+                lines.append(f"[{timestamp}] {event_type}\n{message}")
+                payload = entry.get("payload")
+                if payload:
+                    lines.append(json.dumps(payload, ensure_ascii=False, indent=2))
+            log_text = "\n\n".join(lines) if lines else log_text
+        except (OSError, ValueError, TypeError, sqlite3.Error) as exc:
+            log_text = f"Não foi possível ler o histórico do jogador: {exc}"
         player_log_view.setPlainText(log_text)
         details.addTab(player_log_view, "Log do jogador")
         outer.addWidget(details, 1)
@@ -1644,7 +1642,7 @@ class ViewerWindow(QMainWindow):
         self.events_log.appendPlainText(message)
 
     def _refresh_log_view(self):
-        # Human-readable live audit summary. New sessions persist independent JSON logs per player;
+        # Human-readable live audit summary. New sessions persist structured player events in SQLite;
         # live_events is the in-memory stream used by these filters.
         if not hasattr(self, "events_log"):
             return
@@ -1653,7 +1651,7 @@ class ViewerWindow(QMainWindow):
         round_filter = self.log_round_filter.currentText() if hasattr(self, "log_round_filter") else "Todos os rounds"
         severity_filter = self.log_severity_filter.currentText() if hasattr(self, "log_severity_filter") else "Todas as gravidades"
         # Live audit remains in memory; each seat's human-readable history is
-        # independently persisted as player_N_log.json by ViewerSession.
+        # persisted as a .tft timeline and its structured events are in SQLite.
         events = (self.session.replay_events[:] if self.session.replay_mode
                   else self.session.live_events[:])
         available_rounds = sorted({int(e.get("round", 0)) for e in events})
