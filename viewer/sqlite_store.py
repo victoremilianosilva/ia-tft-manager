@@ -403,6 +403,60 @@ class ViewerSQLiteStore:
         return [json.loads(row[0]) for row in reversed(rows)]
 
     @staticmethod
+    def read_last_decision_context_from_path(
+        path: str | Path, match_id: str, player_id: int
+    ) -> dict[str, Any] | None:
+        database = Path(path).expanduser().resolve()
+        connection = sqlite3.connect(
+            f"file:{database.as_posix()}?mode=ro", uri=True, timeout=5.0
+        )
+        try:
+            row = connection.execute(
+                """
+                SELECT payload_json FROM decision_context
+                WHERE match_id = ? AND player_id = ?
+                ORDER BY decision_sequence DESC, id DESC LIMIT 1
+                """,
+                (str(match_id), int(player_id)),
+            ).fetchone()
+            return None if row is None else json.loads(row[0])
+        finally:
+            connection.close()
+
+    @staticmethod
+    def count_decision_context_from_path(
+        path: str | Path, match_id: str
+    ) -> int:
+        database = Path(path).expanduser().resolve()
+        connection = sqlite3.connect(
+            f"file:{database.as_posix()}?mode=ro", uri=True, timeout=5.0
+        )
+        try:
+            row = connection.execute(
+                "SELECT COUNT(*) FROM decision_context WHERE match_id = ?",
+                (str(match_id),),
+            ).fetchone()
+            return int(row[0])
+        finally:
+            connection.close()
+
+    @staticmethod
+    def get_metadata_from_path(
+        path: str | Path, key: str, default: Any = None
+    ) -> Any:
+        database = Path(path).expanduser().resolve()
+        connection = sqlite3.connect(
+            f"file:{database.as_posix()}?mode=ro", uri=True, timeout=5.0
+        )
+        try:
+            row = connection.execute(
+                "SELECT value_json FROM session_metadata WHERE key = ?", (str(key),)
+            ).fetchone()
+            return default if row is None else json.loads(row[0])
+        finally:
+            connection.close()
+
+    @staticmethod
     def read_player_events_from_path(
         path: str | Path, match_id: str, player_id: int, *, limit: int = 250
     ) -> list[dict[str, Any]]:
