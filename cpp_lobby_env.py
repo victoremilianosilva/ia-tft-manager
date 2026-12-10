@@ -1513,8 +1513,11 @@ class CppTFTLobbyWrapper:
     def get_composition_diagnostics_jsonl(self):
         return list(self._engine.get_composition_diagnostics_jsonl())
 
+    def drain_strategic_direction_pivot_audit_records(self):
+        return list(self._engine.drain_strategic_direction_pivot_audit_records())
+
     def set_strategic_direction_pivot_audit_path(self, path):
-        """Configure the session-local unified strategic Shadow JSONL sidecar."""
+        """Enable the in-memory strategic Shadow recorder drained into session SQLite."""
         self._engine.set_strategic_direction_pivot_audit_path(str(path))
 
     def get_audit_snapshot(self):
