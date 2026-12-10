@@ -13,6 +13,48 @@ def test_policy_has_shared_gru_memory_for_actor_and_critic():
     assert policy.recurrent_cell.hidden_size == 32
 
 
+
+def test_gru_compile_is_opt_in_and_preserves_checkpoint_parameter_contract(monkeypatch):
+    monkeypatch.delenv("TFT_GRU_COMPILE", raising=False)
+    eager_policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=32)
+    assert eager_policy.recurrent_compile_enabled is False
+
+    expected_keys = set(eager_policy.state_dict())
+    assert "recurrent_cell.weight_ih" in expected_keys
+    assert "recurrent_cell.weight_hh" in expected_keys
+
+    compile_calls = []
+
+    def fake_compile(function, **kwargs):
+        compile_calls.append(kwargs)
+        return function
+
+    monkeypatch.setattr(torch, "compile", fake_compile)
+    monkeypatch.setenv("TFT_GRU_COMPILE", "1")
+    monkeypatch.setenv("TFT_GRU_COMPILE_MODE", "reduce-overhead")
+    compiled_policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=32)
+
+    assert compiled_policy.recurrent_compile_enabled is True
+    assert compile_calls == [{"mode": "reduce-overhead"}]
+    assert set(compiled_policy.state_dict()) == expected_keys
+
+    inputs = torch.randn(2, 32)
+    hidden = torch.zeros(2, 32)
+    output = compiled_policy.recurrent_cell(inputs, hidden)
+    assert output.shape == (2, 32)
+    assert torch.isfinite(output).all()
+
+
+def test_gru_compile_rejects_invalid_environment_values(monkeypatch):
+    monkeypatch.setenv("TFT_GRU_COMPILE", "sometimes")
+    try:
+        TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=32)
+    except ValueError as exc:
+        assert "TFT_GRU_COMPILE" in str(exc)
+    else:
+        raise AssertionError("invalid TFT_GRU_COMPILE value must fail fast")
+
+
 def test_gru_backpropagates_credit_through_previous_decision():
     torch.manual_seed(19)
     policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=32)
