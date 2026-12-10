@@ -1,7 +1,9 @@
-"""Regression tests for per-player TFT logs and structured JSON sidecars."""
+"""Regression tests for per-player TFT logs and SQLite structured evidence."""
 import json
+import sqlite3
 
 from viewer.player_logs import PlayerJsonLogWriter, _reward_audit_for_player, _reward_audit_components
+from viewer.sqlite_store import ViewerSQLiteStore
 from scripts.audit_viewer_match import audit_economic_actions
 
 
@@ -135,6 +137,7 @@ def test_writes_only_tft_logs_per_player_and_keeps_structured_diagnostics_in_mem
     # Only player 1 gets the unit; other players' state remains independent.
     actions = [[3, 0, 0, 0, 0, 0] for _ in range(8)]
 
+    store = ViewerSQLiteStore(tmp_path / "match-test" / "viewer_session.sqlite3", match_id="match-test")
     writer = PlayerJsonLogWriter(
         tmp_path / "match-test",
         match_id="match-test",
@@ -143,6 +146,7 @@ def test_writes_only_tft_logs_per_player_and_keeps_structured_diagnostics_in_mem
         deterministic=True,
         catalog_path=catalog,
         initial_snapshot=before,
+        sqlite_store=store,
     )
     writer.record_step(
         before=before,
@@ -191,17 +195,22 @@ def test_writes_only_tft_logs_per_player_and_keeps_structured_diagnostics_in_mem
         finished=False,
     )
     writer.close()
+    store.close()
 
     output_dir = tmp_path / "match-test"
     paths = sorted(output_dir.glob("player_*_log.tft"))
     assert len(paths) == 8
-    json_paths = sorted(output_dir.glob("player_*_log.json"))
-    assert len(json_paths) == 8
-    player1_json = json.loads((output_dir / "player_1_log.json").read_text(encoding="utf-8"))
-    assert player1_json["schema_version"] == 2
-    assert player1_json["player_id"] == 0
-    assert any(entry["event_type"] == "action" for entry in player1_json["entries"])
-    round_entry = next(entry for entry in player1_json["entries"] if entry["event_type"] == "round_finished")
+    assert not list(output_dir.glob("player_*_log.json"))
+    assert not list(output_dir.glob("*.jsonl"))
+    assert not list(output_dir.glob("*.manifest.json"))
+    with sqlite3.connect(output_dir / "viewer_session.sqlite3") as connection:
+        player1_events = [
+            json.loads(row[0]) for row in connection.execute(
+                "SELECT payload_json FROM player_events WHERE player_id = 0 ORDER BY sequence_id"
+            )
+        ]
+    assert any(entry["event_type"] == "action" for entry in player1_events)
+    round_entry = next(entry for entry in player1_events if entry["event_type"] == "round_finished")
     combat_evidence = round_entry["payload"]["combat_evidence"]
     assert combat_evidence["damage_event_count"] == 1
     assert combat_evidence["unit_damage_summary"][0]["unit_uuid"] == "unit-briar-uuid"
@@ -213,8 +222,8 @@ def test_writes_only_tft_logs_per_player_and_keeps_structured_diagnostics_in_mem
     assert "--- INÍCIO DA PARTIDA" in player1_log_text
     assert "MOVE Bench -> Board" in player1_log_text
 
-    # The same structured diagnostics are persisted in the JSON sidecar and
-    # remain available in memory for compatibility with existing consumers.
+    # The structured diagnostics are persisted in SQLite and retained in memory
+    # for the current Viewer widgets.
     player1 = writer.documents[0]
     assert player1["log_format"] == "tft_player_log"
     assert player1["player_id"] == 0
@@ -487,6 +496,10 @@ def test_force_flush_rewrites_only_dirty_player_logs(tmp_path):
 
     catalog = tmp_path / "units.json"
     catalog.write_text("[]", encoding="utf-8")
+    store = ViewerSQLiteStore(
+        tmp_path / "match-dirty-flush" / "viewer_session.sqlite3",
+        match_id="match-dirty-flush",
+    )
     writer = PlayerJsonLogWriter(
         tmp_path / "match-dirty-flush",
         match_id="match-dirty-flush",
@@ -495,35 +508,34 @@ def test_force_flush_rewrites_only_dirty_player_logs(tmp_path):
         deterministic=True,
         catalog_path=catalog,
         initial_snapshot=_snapshot(),
+        sqlite_store=store,
     )
 
     try:
         # Simulate one player's new event while the other seven persisted
         # documents remain unchanged.
         writer.documents[0]["entries"].append({
+            "player_id": 0,
             "sequence_id": 2,
             "step": 1,
             "text": "new player event",
         })
         writer._dirty.add(0)
 
-        with patch("viewer.player_logs.write_partitioned_text") as write_text, patch(
-            "viewer.player_logs.write_partitioned_json_document"
-        ) as write_json:
+        with patch.object(store, "append_player_events", wraps=store.append_player_events) as persist:
             writer.flush(force=True)
 
-            assert write_text.call_count == 1
-            assert write_json.call_count == 1
-            assert write_text.call_args.args[0] == writer.paths[0]
-            assert write_json.call_args.args[0] == writer.json_paths[0]
+            assert persist.call_count == 1
+            assert persist.call_args.args[0][0]["player_id"] == 0
+            assert "new player event" in writer.paths[0].read_text(encoding="utf-8")
 
-            # A forced flush with no pending changes is a no-op. In particular,
-            # it must not reserialize the other seven players' full histories.
+            # A forced flush with no pending changes is a no-op and does not
+            # rewrite any historical player timeline or duplicate DB events.
             writer.flush(force=True)
-            assert write_text.call_count == 1
-            assert write_json.call_count == 1
+            assert persist.call_count == 1
     finally:
         writer.close()
+        store.close()
 
 
 
