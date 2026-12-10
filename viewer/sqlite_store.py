@@ -408,7 +408,7 @@ class ViewerSQLiteStore:
     ) -> dict[str, Any] | None:
         database = Path(path).expanduser().resolve()
         connection = sqlite3.connect(
-            f"file:{database.as_posix()}?mode=ro", uri=True, timeout=5.0
+            database.as_uri() + "?mode=ro", uri=True, timeout=5.0
         )
         try:
             row = connection.execute(
@@ -429,7 +429,7 @@ class ViewerSQLiteStore:
     ) -> int:
         database = Path(path).expanduser().resolve()
         connection = sqlite3.connect(
-            f"file:{database.as_posix()}?mode=ro", uri=True, timeout=5.0
+            database.as_uri() + "?mode=ro", uri=True, timeout=5.0
         )
         try:
             row = connection.execute(
@@ -446,7 +446,7 @@ class ViewerSQLiteStore:
     ) -> Any:
         database = Path(path).expanduser().resolve()
         connection = sqlite3.connect(
-            f"file:{database.as_posix()}?mode=ro", uri=True, timeout=5.0
+            database.as_uri() + "?mode=ro", uri=True, timeout=5.0
         )
         try:
             row = connection.execute(
@@ -462,7 +462,7 @@ class ViewerSQLiteStore:
     ) -> list[dict[str, Any]]:
         database = Path(path).expanduser().resolve()
         connection = sqlite3.connect(
-            f"file:{database.as_posix()}?mode=ro", uri=True, timeout=5.0
+            database.as_uri() + "?mode=ro", uri=True, timeout=5.0
         )
         try:
             rows = connection.execute(
