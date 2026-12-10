@@ -590,6 +590,23 @@ def build_sqlite_session_coverage_audit(
                     profile["count"] += 1
                     profile["null_count"] += int(is_null)
                     profile["types"][value_type] += 1
+                if table_name == "player_events":
+                    player_number = record.get("player_number")
+                    if type(player_number) is not int:
+                        player_id = record.get("player_id")
+                        player_number = player_id + 1 if type(player_id) is int else None
+                    if type(player_number) is int:
+                        interval = player_intervals[player_number]
+                        interval["event_count"] += 1
+                        for source_key, minimum_key, maximum_key in (
+                            ("sequence_id", "min_sequence", "max_sequence"),
+                            ("step", "min_step", "max_step"),
+                            ("round", "min_round", "max_round"),
+                        ):
+                            value = record.get(source_key)
+                            if type(value) is int:
+                                interval[minimum_key] = value if interval[minimum_key] is None else min(interval[minimum_key], value)
+                                interval[maximum_key] = value if interval[maximum_key] is None else max(interval[maximum_key], value)
                 if callable(progress_callback) and total_records % 256 == 0:
                     progress_callback(total_records)
             table_counts[table_name] = count
@@ -629,7 +646,7 @@ def build_sqlite_session_coverage_audit(
         "summary": {
             "expected_player_count": 8,
             "text_log_player_count": len(log_numbers),
-            "sqlite_player_count": len(sqlite_player_numbers),
+            "sqlite_player_count": len(sqlite_player_numbers),\n            "player_event_count": table_counts.get("player_events", 0),
             "table_count": len(table_counts),
             "record_count": total_records,
             "field_path_count": sum(len(value) for value in field_profiles.values()),
@@ -683,8 +700,20 @@ def format_sqlite_session_coverage_markdown(audit: dict[str, Any]) -> str:
     for player in players["expected"]:
         has_text = player in text_players
         has_sqlite = player in sqlite_players
+        interval = players.get("event_intervals", {}).get(str(player), {})
+        sequence_range = (
+            f"{interval.get('min_sequence')}–{interval.get('max_sequence')}"
+            if interval.get("min_sequence") is not None else "—"
+        )
+        round_range = (
+            f"{interval.get('min_round')}–{interval.get('max_round')}"
+            if interval.get("min_round") is not None else "—"
+        )
         status = "completo" if has_text and has_sqlite else "lacuna"
-        lines.append(f"| {player} | {'sim' if has_text else 'não'} | {'sim' if has_sqlite else 'não'} | {status} |")
+        lines.append(
+            f"| {player} | {'sim' if has_text else 'não'} | "
+            f"{interval.get('event_count', 0)} | {sequence_range} | {round_range} | {status} |"
+        )
     for key, label in (
         ("missing_text_logs", "Logs .tft ausentes"),
         ("missing_sqlite_players", "Jogadores sem eventos SQLite"),
