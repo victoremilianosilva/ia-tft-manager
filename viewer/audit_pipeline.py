@@ -229,7 +229,6 @@ class _GenerationTrace:
         *,
         stdout: str,
         stderr: str,
-        report_source: Path | None,
         status_source: Path | None,
         telemetry_source: Path | None,
     ) -> dict:
@@ -245,26 +244,10 @@ class _GenerationTrace:
                 continue
             target = evidence / f"{label}.md"
             lines = [f"# Evidência: {label.replace('_', ' ')}", ""]
-            if label == "partial_report":
-                execution = document.get("execution_status") or {}
-                summary = document.get("summary") or {}
-                lines.extend([
-                    f"- Estado: {execution.get('status', 'indisponível')}",
-                    f"- Completa: {execution.get('complete', 'indisponível')}",
-                    f"- Exit code: {execution.get('exit_code', 'indisponível')}",
-                    f"- Entradas lidas: {document.get('entries_read', 'indisponível')}",
-                    f"- Arquivos de log: {len(document.get('log_files', []))}",
-                    f"- Achados: {len(document.get('issues', [])) if isinstance(document.get('issues'), list) else 'indisponível'}",
-                    "",
-                    "## Resumo por severidade",
-                    "",
-                ])
-                lines.extend(f"- {key}: {value}" for key, value in summary.items())
-                error = execution.get("error")
-                if error:
-                    lines.extend(["", "## Erro", "", str(error)])
-            elif label == "execution_status":
+            if label == "execution_status":
                 lines.extend(f"- {key}: {value}" for key, value in document.items())
+                if document.get("error"):
+                    lines.extend(["", "## Erro", "", str(document["error"])])
             else:
                 stages = document.get("stages", [])
                 lines.extend([
