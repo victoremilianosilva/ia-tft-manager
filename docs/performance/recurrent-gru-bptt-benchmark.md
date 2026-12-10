@@ -53,10 +53,28 @@ independentes do tamanho do rollout para permitir observar a curva de custo.
 
 Para medir o efeito real no PPO, execute também
 `scripts/profile_training_pipeline.py` com configuração, seed, máquina,
-checkpoint e número de atualizações idênticos entre revisões. Use suas métricas
-`policy.gru_cell`, `policy.evaluate_actions`, `policy.encode`,
-`ppo.compute_loss` e `ppo.update_total` para verificar se o custo isolado
-aparece como gargalo no caminho real.
+checkpoint e número de atualizações idênticos entre revisões. O relatório agora
+separa:
+
+- `recurrent_profile.gru_cell_forward_autograd`: forward recorrente com
+  autograd habilitado (caminho usado no replay/otimização);
+- `recurrent_profile.gru_cell_forward_no_grad`: forward sem autograd;
+- `recurrent_profile.gru_cell_backward`: tempo local do backward de cada
+  GRUCell, medido entre a chegada do gradiente de saída e a conclusão dos
+  gradientes das entradas diferenciáveis;
+- `recurrent_profile.backward_share_pct`: participação do backward no total
+  medido de forward autograd + backward da GRUCell.
+
+A métrica histórica `timings.policy.gru_cell` continua disponível como soma
+dos forwards, para não quebrar comparações anteriores. Cruze o perfil recorrente
+com `policy.evaluate_actions`, `policy.encode`, `ppo.compute_loss` e
+`ppo.update_total`. Os tempos de GRUCell são inclusivos por nó e não devem ser
+somados novamente aos tempos dos métodos-pai.
+
+O backward por nó não representa todo o backward do PPO: encoder, cabeças,
+clipping e optimizer permanecem fora dessa métrica. Os hooks também adicionam
+overhead; compare somente execuções feitas com a mesma instrumentação,
+configuração, seed e máquina.
 
 Este benchmark é diagnóstico, não altera a arquitetura nem recomenda reduzir
 hidden size, truncar BPTT ou mudar a semântica da memória. Qualquer otimização

@@ -19,7 +19,7 @@ _CONFIG_ENV_KEYS = (
     "TFT_PPO_MAX_GRAD_NORM", "TFT_PPO_TARGET_KL", "TFT_PPO_BATCH_SIZE",
     "TFT_PPO_EPOCHS", "TFT_ROLLOUT_STEPS", "TFT_NUM_LOBBIES",
     "TFT_TOTAL_UPDATES", "TFT_PPO_GAMMA", "TFT_PPO_GAE_LAMBDA",
-    "TFT_TRAIN_SEED", "TFT_CHECKPOINT_PATH", "TFT_TRAIN_LOG_DIR",
+    "TFT_TRAIN_SEED", "TFT_CHECKPOINT_PATH",
     "TFT_RUN_MANIFEST_PATH", "TFT_COMPOSITION_INTELLIGENCE_ENABLED",
 )
 
@@ -62,7 +62,6 @@ def main(argv: list[str] | None = None) -> int:
     output_dir.mkdir(parents=True, exist_ok=True)
 
     checkpoint_path = output_dir / "native_ppo_checkpoint.pt"
-    log_dir = output_dir / "tensorboard"
     manifest_path = output_dir / "run_manifest.json"
 
     # This entrypoint always starts a new native lineage. It never imports old
@@ -88,7 +87,6 @@ def main(argv: list[str] | None = None) -> int:
     os.environ["TFT_PPO_TARGET_KL"] = str(args.target_kl)
     os.environ["TFT_TRAIN_SEED"] = str(args.seed)
     os.environ["TFT_CHECKPOINT_PATH"] = str(checkpoint_path)
-    os.environ["TFT_TRAIN_LOG_DIR"] = str(log_dir)
     os.environ["TFT_RUN_MANIFEST_PATH"] = str(manifest_path)
 
     from trainer import Trainer
@@ -154,7 +152,6 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Manifesto:  {manifest_path}")
     print(f"Artefato:   {artifact_manifest_path}")
     print(f"SHA-256:    {checkpoint_sha256}")
-    print(f"TensorBoard: {log_dir}")
     return 0
 
 

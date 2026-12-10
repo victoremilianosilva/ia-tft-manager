@@ -2,9 +2,6 @@ import math
 
 import torch
 import torch.nn.functional as F
-from torch.utils.tensorboard import SummaryWriter
-
-
 def exponential_schedule_value(progress, initial, final, decay_rate=2.0):
     """Exponential decay normalized to reach `initial` at 0 and `final` at 1."""
     values = (progress, initial, final, decay_rate)
@@ -25,7 +22,7 @@ class PPOTrainer:
         self,
         policy,
         optimizer,
-        writer,
+        writer=None,
         clip_coef=0.2,
         ent_coef=0.02,
         vf_coef=0.5,
@@ -81,12 +78,8 @@ class PPOTrainer:
         if float(ent_coef) < 0.0:
             raise ValueError("ent_coef deve ser >= 0.")
 
-        # ============================================================
-        # TENSORBOARD
-        # ============================================================
+        # Legacy `writer` argument is accepted but intentionally ignored.
 
-        self.writer = writer
-        self.update_step = 0
 
     # =================================================================
     # PPO LOSS
@@ -236,52 +229,15 @@ class PPOTrainer:
             + self.vf_coef * v_loss
         )
 
-        # ============================================================
-        # METRICS
-        # ============================================================
-
+        # Approximate KL is retained because target_kl controls PPO early stopping.
+        # All other former outputs were diagnostic-only and are intentionally
+        # excluded from the training hot path.
         with torch.no_grad():
-
-            # --------------------------------------------------------
-            # Approximate KL
-            # --------------------------------------------------------
-
-            # Estimador não negativo: E[(r - 1) - log(r)].
-            # Mais estável que mean(old_logprob - new_logprob), que pode
-            # ficar negativo por ruído amostral e mascarar divergência.
             approx_kl = (
                 (ratio - 1.0) - logratio
             ).mean().clamp_min(0.0)
 
-            # --------------------------------------------------------
-            # Clip fraction
-            # --------------------------------------------------------
-
-            clip_fraction = (
-                (
-                    torch.abs(
-                        ratio - 1.0
-                    ) > self.clip_coef
-                )
-                .float()
-                .mean()
-            )
-
-            # --------------------------------------------------------
-            # Ratio médio
-            # --------------------------------------------------------
-
-            batch_ratio = ratio.mean()
-
-        return (
-            loss,
-            pg_loss.detach(),
-            v_loss.detach(),
-            entropy_loss.detach(),
-            approx_kl.detach(),
-            clip_fraction.detach(),
-            batch_ratio.detach()
-        )
+        return loss, approx_kl
 
     # =================================================================
     # UPDATE
@@ -328,30 +284,9 @@ class PPOTrainer:
 
         rollout.normalize_advantages()
         # ============================================================
-        # MÉTRICAS
-        # ============================================================
-
-        mean_loss = 0.0
-        mean_pg = 0.0
-        mean_v = 0.0
-        mean_entropy = 0.0
-        mean_kl = 0.0
-        mean_clipfrac = 0.0
-        mean_ratio = 0.0
-        max_kl = 0.0
-        early_stop_kl = 0.0
-        early_stop_triggered = False
-        epochs_started = 0
-
-        total_batches = 0
-        attempted_batches = 0
         optimizer_steps = 0
-        grad_norm_sum = 0.0
-        grad_norm_max = 0.0
-
         stop_early = False
 
-        # ============================================================
         # PPO EPOCHS
         # ============================================================
 
@@ -359,27 +294,17 @@ class PPOTrainer:
 
             if stop_early:
                 break
-            epochs_started = epoch + 1
 
             for batch in rollout.get_recurrent_batches(
                 batch_size=batch_size,
                 sequence_length=16,
             ):
-                attempted_batches += 1
 
                 # ====================================================
                 # COMPUTE LOSS
                 # ====================================================
 
-                (
-                    loss,
-                    pg_loss,
-                    v_loss,
-                    entropy_loss,
-                    approx_kl,
-                    clip_fraction,
-                    batch_ratio
-                ) = self.compute_loss(
+                loss, approx_kl = self.compute_loss(
 
                     batch["obs"],
                     batch["actions"],
@@ -398,7 +323,6 @@ class PPOTrainer:
                     loss_mask=batch["loss_mask"],
                 )
 
-                max_kl = max(max_kl, float(approx_kl.item()))
 
                 # ====================================================
                 # KL EARLY STOP — ANTES DO OPTIMIZER STEP
@@ -407,8 +331,6 @@ class PPOTrainer:
                 # A checagem ocorre após avaliar a policy atual e antes do backward.
                 if self.target_kl is not None and approx_kl.item() > self.target_kl:
                     stop_early = True
-                    early_stop_triggered = True
-                    early_stop_kl = float(approx_kl.item())
                     print(
                         f"🛑 PPO Early Stop | KL={approx_kl.item():.5f} "
                         f"> {self.target_kl:.5f}; minibatch ignorado"
@@ -447,186 +369,15 @@ class PPOTrainer:
                     self.policy.parameters(),
                     self.max_grad_norm,
                 )
-                grad_norm_value = float(grad_norm.detach().item())
-                grad_norm_sum += grad_norm_value
-                grad_norm_max = max(grad_norm_max, grad_norm_value)
 
                 self.optimizer.step()
                 optimizer_steps += 1
 
                 # ====================================================
-                # MÉTRICAS
-                # ====================================================
 
-                mean_loss += loss.item()
-                mean_pg += pg_loss.item()
-                mean_v += v_loss.item()
-                mean_entropy += entropy_loss.item()
-                mean_kl += approx_kl.item()
-                mean_clipfrac += clip_fraction.item()
-
-                # ====================================================
-                # CORREÇÃO:
-                #
-                # O valor retornado pelo batch agora é chamado
-                # batch_ratio, enquanto mean_ratio continua sendo
-                # apenas o acumulador.
-                # ====================================================
-
-                mean_ratio += batch_ratio.item()
-
-                total_batches += 1
-
-
-        # ============================================================
-        # TENSORBOARD
-        # ============================================================
-
-        if total_batches > 0:
-
-            mean_loss /= total_batches
-            mean_pg /= total_batches
-            mean_v /= total_batches
-            mean_entropy /= total_batches
-            mean_kl /= total_batches
-            mean_clipfrac /= total_batches
-            mean_ratio /= total_batches
-
-            # --------------------------------------------------------
-            # LOSS
-            # --------------------------------------------------------
-
-            self.writer.add_scalar(
-                "loss/total",
-                mean_loss,
-                self.update_step
-            )
-
-            self.writer.add_scalar(
-                "loss/policy",
-                mean_pg,
-                self.update_step
-            )
-
-            self.writer.add_scalar(
-                "loss/value",
-                mean_v,
-                self.update_step
-            )
-
-            self.writer.add_scalar(
-                "loss/entropy",
-                mean_entropy,
-                self.update_step
-            )
-
-            # --------------------------------------------------------
-            # PPO
-            # --------------------------------------------------------
-
-            self.writer.add_scalar(
-                "ppo/approx_kl",
-                mean_kl,
-                self.update_step
-            )
-
-            self.writer.add_scalar(
-                "ppo/clip_fraction",
-                mean_clipfrac,
-                self.update_step
-            )
-
-            self.writer.add_scalar(
-                "ppo/mean_ratio",
-                mean_ratio,
-                self.update_step
-            )
-
-            self.writer.add_scalar("ppo/approx_kl_max", max_kl, self.update_step)
-            if self.target_kl is not None:
-                self.writer.add_scalar("ppo/target_kl", float(self.target_kl), self.update_step)
-            self.writer.add_scalar("ppo/attempted_batches", attempted_batches, self.update_step)
-            self.writer.add_scalar("ppo/optimizer_steps", optimizer_steps, self.update_step)
-            self.writer.add_scalar("ppo/grad_norm_mean", grad_norm_sum / max(1, optimizer_steps), self.update_step)
-            self.writer.add_scalar("ppo/grad_norm_max", grad_norm_max, self.update_step)
-            self.writer.add_scalar("ppo/early_stop_rate", float(early_stop_triggered), self.update_step)
-            self.writer.add_scalar("ppo/early_stop", float(early_stop_triggered), self.update_step)
-            self.writer.add_scalar("ppo/early_stop_kl", early_stop_kl, self.update_step)
-            self.writer.add_scalar("ppo/batches_processed", total_batches, self.update_step)
-            self.writer.add_scalar("ppo/epochs_started", epochs_started, self.update_step)
-
-            # --------------------------------------------------------
-            # SELF-PLAY / ROLLOUT
-            # --------------------------------------------------------
-
-            valid_mask = rollout.trajectory_valid[:rollout.ptr]
-
-            valid_rewards = (
-                rollout.rewards[:rollout.ptr][valid_mask]
-            )
-
-            valid_dones = (
-                rollout.dones[:rollout.ptr][valid_mask]
-            )
-
-            valid_transitions = int(
-                valid_mask.sum().item()
-            )
-
-            self.writer.add_scalar(
-                "rollout/num_agents",
-                rollout.num_envs,
-                self.update_step
-            )
-
-            self.writer.add_scalar(
-                "rollout/transitions",
-                valid_transitions,
-                self.update_step
-            )
-
-            self.writer.add_scalar(
-                "rollout/mean_reward",
-                valid_rewards.mean().item(),
-                self.update_step
-            )
-
-            self.writer.add_scalar(
-                "rollout/mean_done",
-                valid_dones.mean().item(),
-                self.update_step
-            )
-
-            # --------------------------------------------------------
-            # TRAINING
-            # --------------------------------------------------------
-
-            self.writer.add_scalar(
-                "training/epochs",
-                epochs,
-                self.update_step
-            )
-
-            self.writer.add_scalar(
-                "training/batch_size",
-                batch_size,
-                self.update_step
-            )
 
         # ============================================================
         # UPDATE COUNTER
         # ============================================================
 
-        self.update_step += 1
-        return {
-            "approx_kl_mean": mean_kl,
-            "approx_kl_max": max_kl,
-            "early_stop": early_stop_triggered,
-            "early_stop_kl": early_stop_kl,
-            "batches_processed": total_batches,
-            "attempted_batches": attempted_batches,
-            "optimizer_steps": optimizer_steps,
-            "grad_norm_mean": grad_norm_sum / max(1, optimizer_steps),
-            "grad_norm_max": grad_norm_max,
-            "epochs_started": epochs_started,
-        }
+        return {"optimizer_steps": optimizer_steps}

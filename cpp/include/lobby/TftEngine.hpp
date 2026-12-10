@@ -1156,6 +1156,7 @@ public:
 
     std::array<AntiLoopMetrics, kPlayersPerLobby>
     get_anti_loop_metrics() const;
+    void set_anti_loop_metrics_enabled(bool enabled);
     StrategicProfileCaptureMetrics get_strategic_profile_capture_metrics() const;
     void reset_strategic_profile_capture_metrics();
     void set_strategic_profile_metrics_enabled(bool enabled);
