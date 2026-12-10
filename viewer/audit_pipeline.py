@@ -237,7 +237,6 @@ class _GenerationTrace:
         evidence.mkdir(parents=True, exist_ok=True)
         copied = {}
         for label, source in (
-            ("partial_report", report_source),
             ("execution_status", status_source),
             ("resource_metrics", telemetry_source),
         ):
@@ -577,7 +576,7 @@ def generate_complete_audit(
                 telemetry = _read_json_if_valid(telemetry_source)
                 trace.set_phase(
                     "validate_subprocess",
-                    "Validando código de saída, relatório, status e telemetria.",
+                    "Validando código de saída, status e telemetria.",
                     returncode=completed.returncode,
                     status_exists=status_source.is_file(),
                     telemetry_exists=telemetry_source.is_file(),
