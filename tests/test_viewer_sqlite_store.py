@@ -61,6 +61,9 @@ def test_viewer_sqlite_store_persists_all_structured_artifact_families(tmp_path)
         "transition": {"reason": "validated"},
     }])
     assert store.integrity_check() == "ok"
+    live_entries = store.read_player_events(0, limit=10)
+    assert len(live_entries) == 1
+    assert live_entries[0]["payload"]["gold"] == 10
     assert store.counts() == {
         "player_events": 1,
         "session_events": 1,
@@ -115,10 +118,16 @@ def test_player_log_writer_outputs_only_eight_plain_tft_files_and_persists_event
     tft_files = sorted(output.glob("player_*_log.tft"))
     assert len(tft_files) == 8
     assert not list(output.glob("player_*_log.json"))
+    assert not list(output.glob("*.json"))
     assert not list(output.glob("*.manifest.json"))
     assert not list(output.glob("*.jsonl"))
     assert not list(output.glob("*.part-*"))
     with sqlite3.connect(output / "viewer_session.sqlite3") as connection:
         assert connection.execute("SELECT COUNT(*) FROM player_events").fetchone()[0] == 8
+    reopened = ViewerSQLiteStore.read_player_events_from_path(
+        output / "viewer_session.sqlite3", "match-tft", 0, limit=10
+    )
+    assert len(reopened) == 1
+    assert reopened[0]["event_type"] == "match_started"
     for path in tft_files:
         assert path.read_text(encoding="utf-8").startswith("=" * 58)
