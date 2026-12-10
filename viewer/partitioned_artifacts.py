@@ -32,6 +32,7 @@ def close_temporary_sqlite_connections() -> None:
     with _TEMP_SQLITE_CONNECTIONS_LOCK:
         connections = list(_TEMP_SQLITE_CONNECTIONS)
     errors = []
+    processed_ids = {id(connection) for connection in connections}
     failed_ids = set()
     for connection in connections:
         try:
@@ -42,7 +43,7 @@ def close_temporary_sqlite_connections() -> None:
     with _TEMP_SQLITE_CONNECTIONS_LOCK:
         _TEMP_SQLITE_CONNECTIONS[:] = [
             connection for connection in _TEMP_SQLITE_CONNECTIONS
-            if id(connection) in failed_ids
+            if id(connection) not in processed_ids or id(connection) in failed_ids
         ]
     if errors:
         raise ExceptionGroup(
