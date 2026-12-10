@@ -182,6 +182,35 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         self.assertFalse((self.session / "audit" / "audit_bundle_manifest.md").exists())
 
 
+    def test_process_evidence_preserves_complete_output_and_metadata(self):
+        from viewer.audit_pipeline import _CAPTURE_LIMIT
+
+        trace = _GenerationTrace(self.session)
+        complete_stderr = "begin-" + ("diagnostic-" * (_CAPTURE_LIMIT // 8)) + "-end"
+        trace.attach_process_evidence(
+            stdout="",
+            stderr=complete_stderr,
+            status_source=None,
+            telemetry_source=None,
+            process_metadata={
+                "pid": 123,
+                "returncode": 1,
+                "duration_seconds": 12.5,
+                "stdout_chars": 0,
+                "stderr_chars": len(complete_stderr),
+                "working_directory": str(self.session),
+                "command": ["python", "audit.py"],
+            },
+        )
+
+        stderr_path = trace.root / "evidence" / "stderr.md"
+        process_path = trace.root / "evidence" / "process.md"
+        captured = stderr_path.read_text(encoding="utf-8")
+        self.assertIn("begin-", captured)
+        self.assertIn("-end", captured)
+        self.assertEqual(captured.count("diagnostic-"), complete_stderr.count("diagnostic-"))
+        self.assertIn("pid: 123", process_path.read_text(encoding="utf-8"))
+
     def test_subprocess_reports_live_stage_progress_from_resource_telemetry(self):
         import time
 
@@ -225,6 +254,10 @@ class CompleteAuditPipelineTests(unittest.TestCase):
             )
 
         self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.metadata["returncode"], 0)
+        self.assertEqual(result.metadata["stdout_chars"], len("stdout"))
+        self.assertEqual(result.metadata["stderr_chars"], len("stderr"))
+        self.assertGreaterEqual(result.metadata["duration_seconds"], 0)
         self.assertTrue(any("integrated_correlation" in message for message in messages))
         trace_data = (trace.root / "generation_trace.md").read_text(encoding="utf-8")
         self.assertIn("Etapa de auditoria em execução: integrated_correlation", trace_data)

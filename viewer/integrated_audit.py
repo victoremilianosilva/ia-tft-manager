@@ -14,6 +14,49 @@ import sqlite3
 import tempfile
 import uuid
 from pathlib import Path
+from functools import wraps
+
+try:
+    from viewer import partitioned_artifacts as _partitioned_artifacts
+    from viewer.partitioned_artifacts import connect_temporary_sqlite
+except ImportError:
+    import partitioned_artifacts as _partitioned_artifacts
+    from partitioned_artifacts import connect_temporary_sqlite
+
+
+def _close_temporary_sqlite_connections_on_exit(function):
+    """Scope disposable SQLite handles to one integrated-audit invocation."""
+    @wraps(function)
+    def wrapped(*args, **kwargs):
+        registry = _partitioned_artifacts._TEMP_SQLITE_CONNECTIONS
+        lock = _partitioned_artifacts._TEMP_SQLITE_CONNECTIONS_LOCK
+        with lock:
+            existing_ids = {id(connection) for connection in registry}
+        try:
+            return function(*args, **kwargs)
+        finally:
+            with lock:
+                owned = [
+                    connection for connection in registry
+                    if id(connection) not in existing_ids
+                ]
+                owned_ids = {id(connection) for connection in owned}
+                registry[:] = [
+                    connection for connection in registry
+                    if id(connection) not in owned_ids
+                ]
+            errors = []
+            for connection in owned:
+                try:
+                    connection.close()
+                except Exception as exc:
+                    errors.append(exc)
+            if errors:
+                raise ExceptionGroup(
+                    "Falha ao fechar conexões SQLite da auditoria integrada.",
+                    errors,
+                )
+    return wrapped
 
 
 def _new_disk_backed_records():
@@ -391,7 +434,7 @@ class _IntegratedCorrelationCheckpoint:
                 (snapshots["groups"], {"groups"}),
                 (snapshots["sequences"], {"global_sequences", "seen_payloads"}),
             ):
-                with sqlite3.connect(str(path)) as connection:
+                with closing(sqlite3.connect(str(path))) as connection:
                     integrity = connection.execute("PRAGMA quick_check").fetchone()
                     tables = {
                         row[0] for row in connection.execute(
@@ -599,6 +642,7 @@ def _recommendations(record: dict) -> dict[str, Any]:
     return result
 
 
+@_close_temporary_sqlite_connections_on_exit
 def build_integrated_audit_index(
     decision_timeline: Iterable[dict],
     outcome_timeline: Iterable[dict],
@@ -642,10 +686,10 @@ def build_integrated_audit_index(
             database_path=checkpoint.work_groups_path,
             delete_database_on_close=True,
         )
-        sequence_db = sqlite3.connect(str(checkpoint.work_sequences_path))
+        sequence_db = connect_temporary_sqlite(checkpoint.work_sequences_path)
     else:
         groups = _DiskBackedAuditGroups()
-        sequence_db = sqlite3.connect("")
+        sequence_db = connect_temporary_sqlite()
     # This database is a disposable audit workspace, not a durable user store.
     # Keep hot indexes in cache and avoid fsync-heavy journaling; source artifacts
     # remain the recovery boundary and audit checkpoints are committed by phase.
@@ -1648,7 +1692,7 @@ def build_action_evaluator_decision_audit(
     # Identity indexes live in SQLite: unique action/context keys can scale
     # with the match, so keeping them in Python dictionaries would reintroduce
     # an unbounded in-memory correlation structure.
-    reconciliation_db = sqlite3.connect("")
+    reconciliation_db = connect_temporary_sqlite()
     reconciliation_db.execute("PRAGMA temp_store=FILE")
     reconciliation_db.execute(
         "CREATE TABLE action_identity (identity_key TEXT PRIMARY KEY, "
@@ -2416,7 +2460,7 @@ def build_economic_controller_decision_audit(
             return None
         return tuple(str(value) for value in values)
 
-    composition_index_db = sqlite3.connect("")
+    composition_index_db = connect_temporary_sqlite()
     composition_index_db.execute("PRAGMA temp_store=FILE")
     composition_index_db.execute(
         "CREATE TABLE composition_identity (identity_key TEXT PRIMARY KEY, "
@@ -3250,7 +3294,7 @@ def build_strategic_planner_decision_audit(
             return None
         return tuple(str(value) for value in values)
 
-    action_index_db = sqlite3.connect("")
+    action_index_db = connect_temporary_sqlite()
     action_index_db.execute("PRAGMA temp_store=FILE")
     action_index_db.execute(
         "CREATE TABLE action_identity (identity_key TEXT PRIMARY KEY, "

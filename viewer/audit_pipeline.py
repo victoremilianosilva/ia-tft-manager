@@ -231,6 +231,7 @@ class _GenerationTrace:
         stderr: str,
         status_source: Path | None,
         telemetry_source: Path | None,
+        process_metadata: dict | None = None,
     ) -> dict:
         evidence = self.root / "evidence"
         evidence.mkdir(parents=True, exist_ok=True)
@@ -274,16 +275,34 @@ class _GenerationTrace:
         for label, value in (("stdout", stdout), ("stderr", stderr)):
             if value:
                 target = evidence / f"{label}.md"
-                captured = value[-_CAPTURE_LIMIT:]
+                # communicate() already drained the complete pipe; preserve the
+                # complete stream here instead of keeping only a trailing slice.
                 target.write_text(
-                    f"# {label.upper()}\n\n```text\n{captured}\n```\n",
+                    f"# {label.upper()}\n\n```text\n{value}\n```\n",
                     encoding="utf-8", errors="replace",
                 )
                 copied[label] = {
                     "path": target.relative_to(self.root).as_posix(),
                     "size_bytes": target.stat().st_size,
-                    "truncated": len(value) > _CAPTURE_LIMIT,
+                    "truncated": False,
                 }
+        if process_metadata:
+            target = evidence / "process.md"
+            lines = ["# Processo auditor", ""]
+            for key in (
+                "pid", "returncode", "duration_seconds", "stdout_chars",
+                "stderr_chars", "working_directory",
+            ):
+                if key in process_metadata:
+                    lines.append(f"- {key}: {process_metadata[key]}")
+            command = process_metadata.get("command")
+            if command:
+                lines.extend(["", "## Comando", "", "```text", " ".join(map(str, command)), "```"])
+            target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            copied["process"] = {
+                "path": target.relative_to(self.root).as_posix(),
+                "size_bytes": target.stat().st_size,
+            }
         self.evidence.update(copied)
         self.persist({"status": "running", "evidence_captured": True})
         return copied
@@ -313,14 +332,14 @@ class _GenerationTrace:
         target = evidence / "pipeline_traceback.md"
         target.write_text(
             "# Pipeline traceback\n\n```text\n"
-            + formatted_traceback[-_CAPTURE_LIMIT:]
+            + formatted_traceback
             + "\n```\n",
             encoding="utf-8", errors="replace",
         )
         self.evidence["pipeline_traceback"] = {
             "path": target.relative_to(self.root).as_posix(),
             "size_bytes": target.stat().st_size,
-            "truncated": len(formatted_traceback) > _CAPTURE_LIMIT,
+            "truncated": False,
         }
         self.persist({"status": "running", "pipeline_traceback_captured": True})
 
@@ -392,7 +411,8 @@ def _run_audit_subprocess(
     trace: _GenerationTrace,
     notify: Callable[[str], None],
 ):
-    """Drain subprocess pipes concurrently while polling durable stage telemetry."""
+    """Drain complete subprocess output while polling durable stage telemetry."""
+    started_at = time.monotonic()
     process = subprocess.Popen(
         command,
         cwd=cwd,
@@ -411,6 +431,7 @@ def _run_audit_subprocess(
             result["stderr"] = stderr or ""
         except BaseException as exc:
             result["error"] = exc
+            result["traceback"] = traceback.format_exc()
 
     reader = threading.Thread(target=_communicate, name="viewer-audit-output-reader")
     reader.start()
@@ -421,17 +442,34 @@ def _run_audit_subprocess(
         reader.join(timeout=0.5)
     reader.join()
     if "error" in result:
-        raise RuntimeError(f"Falha ao coletar stdout/stderr do auditor: {result['error']}") from result["error"]
+        detail = str(result["error"])
+        error_traceback = str(result.get("traceback", ""))
+        raise RuntimeError(
+            "Falha ao coletar stdout/stderr do auditor: "
+            + detail + ("\n" + error_traceback if error_traceback else "")
+        ) from result["error"]
     final_telemetry = _read_json_if_valid(telemetry_path)
     if final_telemetry is not None:
         trace.update_audit_progress(final_telemetry, notify)
+    stdout = str(result.get("stdout", ""))
+    stderr = str(result.get("stderr", ""))
+    metadata = {
+        "pid": getattr(process, "pid", None),
+        "returncode": process.returncode,
+        "duration_seconds": round(time.monotonic() - started_at, 3),
+        "stdout_chars": len(stdout),
+        "stderr_chars": len(stderr),
+        "working_directory": str(cwd),
+        "command": list(command),
+    }
     return type(
         "AuditProcessResult",
         (),
         {
             "returncode": process.returncode,
-            "stdout": str(result.get("stdout", "")),
-            "stderr": str(result.get("stderr", "")),
+            "stdout": stdout,
+            "stderr": stderr,
+            "metadata": metadata,
         },
     )()
 
@@ -577,6 +615,7 @@ def generate_complete_audit(
                         stderr=completed.stderr or "",
                         status_source=status_source,
                         telemetry_source=telemetry_source,
+                        process_metadata=getattr(completed, "metadata", None),
                     )
                     raise RuntimeError(reason)
 
@@ -591,6 +630,7 @@ def generate_complete_audit(
                         stderr=completed.stderr or "",
                         status_source=status_source,
                         telemetry_source=telemetry_source,
+                        process_metadata=getattr(completed, "metadata", None),
                     )
                     raise RuntimeError(
                         "O envelope de execução não confirmou conclusão integral da auditoria. "
@@ -602,6 +642,7 @@ def generate_complete_audit(
                         stderr=completed.stderr or "",
                         status_source=status_source,
                         telemetry_source=telemetry_source,
+                        process_metadata=getattr(completed, "metadata", None),
                     )
                     raise RuntimeError(
                         "A auditoria foi concluída com achados que mantêm o modo estrito bloqueado. "

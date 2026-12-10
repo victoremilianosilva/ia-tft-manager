@@ -7,6 +7,11 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from typing import Any, Iterable
+
+try:
+    from viewer.partitioned_artifacts import connect_temporary_sqlite
+except ImportError:
+    from partitioned_artifacts import connect_temporary_sqlite
 import json
 import sqlite3
 from datetime import datetime
@@ -157,7 +162,7 @@ def build_end_to_end_decision_trace(
     Composition snapshots require exact engine/player/round/global-sequence/
     composition identity. Outcomes are temporal follow-up observations only.
     """
-    db = sqlite3.connect("")
+    db = connect_temporary_sqlite()
     db.execute("PRAGMA temp_store=FILE")
     db.execute("CREATE TABLE actions(k TEXT PRIMARY KEY, payload TEXT NOT NULL)")
     db.execute("CREATE TABLE compositions(k TEXT NOT NULL, payload TEXT NOT NULL)")
