@@ -1,0 +1,89 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+
+from viewer.sqlite_store import ViewerSQLiteStore
+from viewer.player_logs import PlayerJsonLogWriter
+
+
+def test_viewer_sqlite_store_persists_all_structured_artifact_families(tmp_path):
+    path = tmp_path / "viewer_session.sqlite3"
+    store = ViewerSQLiteStore(path, match_id="match-sqlite")
+    store.set_metadata({"seed": 17, "termination_status": "running"})
+    store.append_player_events([{
+        "player_id": 0, "sequence_id": 1, "step": 0, "round": 1,
+        "stage": 1, "event_type": "match_started", "timestamp": "t0",
+        "tag": "round_msg", "payload": {"gold": 10},
+    }])
+    store.append_decision_context([{
+        "player_id": 0, "decision_sequence": 7, "player_decision_sequence": 2,
+        "engine_match_id": 3, "engine_instance_id": "engine-a",
+        "round": 2, "stage": 1, "timestamp": "t1",
+        "policy_input": {"observation": [0.1, 0.2]},
+    }])
+    store.append_composition_diagnostics({
+        "engine_match_id": 3, "player_id": 0, "round": 2,
+        "sequence": 4, "composition_id": "comp-a",
+    })
+    store.append_strategic_pivots([{
+        "player_id": 0, "round": 2, "sequence": 1,
+        "transition": {"reason": "validated"},
+    }])
+    assert store.integrity_check() == "ok"
+    assert store.counts() == {
+        "player_events": 1,
+        "decision_context": 1,
+        "composition_diagnostics": 1,
+        "strategic_direction_pivots": 1,
+        "persistence_errors": 0,
+    }
+    store.close()
+
+    with sqlite3.connect(path) as connection:
+        metadata = dict(connection.execute(
+            "SELECT key, value_json FROM session_metadata"
+        ).fetchall())
+        assert json.loads(metadata["seed"]) == 17
+        assert json.loads(metadata["schema_version"]) == 1
+        event = json.loads(connection.execute(
+            "SELECT payload_json FROM player_events"
+        ).fetchone()[0])
+        assert event["payload"]["gold"] == 10
+        context = json.loads(connection.execute(
+            "SELECT payload_json FROM decision_context"
+        ).fetchone()[0])
+        assert context["policy_input"]["observation"] == [0.1, 0.2]
+        assert connection.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+
+
+def test_player_log_writer_outputs_only_eight_plain_tft_files_and_persists_events(tmp_path):
+    catalog = tmp_path / "units.json"
+    catalog.write_text("[]", encoding="utf-8")
+    output = tmp_path / "session"
+    store = ViewerSQLiteStore(output / "viewer_session.sqlite3", match_id="match-tft")
+    writer = PlayerJsonLogWriter(
+        output,
+        match_id="match-tft",
+        checkpoint_sha256="abc",
+        seed=1,
+        deterministic=True,
+        catalog_path=catalog,
+        initial_snapshot={},
+        sqlite_store=store,
+        max_tft_bytes=1024,
+        max_tft_records=1,
+    )
+    writer.close()
+    store.close()
+
+    tft_files = sorted(output.glob("player_*_log.tft"))
+    assert len(tft_files) == 8
+    assert not list(output.glob("player_*_log.json"))
+    assert not list(output.glob("*.manifest.json"))
+    assert not list(output.glob("*.jsonl"))
+    assert not list(output.glob("*.part-*"))
+    with sqlite3.connect(output / "viewer_session.sqlite3") as connection:
+        assert connection.execute("SELECT COUNT(*) FROM player_events").fetchone()[0] == 8
+    for path in tft_files:
+        assert path.read_text(encoding="utf-8").startswith("=" * 58)
