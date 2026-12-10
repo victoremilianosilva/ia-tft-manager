@@ -630,6 +630,7 @@ def generate_complete_audit(
                         stderr=completed.stderr or "",
                         status_source=status_source,
                         telemetry_source=telemetry_source,
+                        process_metadata=getattr(completed, "metadata", None),
                     )
                     raise RuntimeError(
                         "O envelope de execução não confirmou conclusão integral da auditoria. "
@@ -641,6 +642,7 @@ def generate_complete_audit(
                         stderr=completed.stderr or "",
                         status_source=status_source,
                         telemetry_source=telemetry_source,
+                        process_metadata=getattr(completed, "metadata", None),
                     )
                     raise RuntimeError(
                         "A auditoria foi concluída com achados que mantêm o modo estrito bloqueado. "
