@@ -1797,8 +1797,8 @@ class PlayerJsonLogWriter:
         all_structured: list[dict] = []
 
         # Commit the structured evidence first. The readable .tft files are
-        # append-only projections of the same event records and can be rebuilt
-        # from SQLite if the process stops between the two writes.
+        # append-only projections of the same event records; committing SQLite
+        # first ensures a failed text append cannot discard structured evidence.
         if self.sqlite_store is not None:
             for player_id in selected:
                 entries = self.documents[player_id]["entries"]
