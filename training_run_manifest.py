@@ -24,11 +24,7 @@ from checkpoint_contract import (
     build_checkpoint_lineage_contract,
     build_training_resume_contract,
 )
-from semantic_observation import (
-    SEMANTIC_ENTITY_SLOTS,
-    SEMANTIC_INTENT_CLASSES,
-    build_policy_input_dimension_contract,
-)
+from semantic_observation import build_policy_input_dimension_contract
 
 
 def state_dict_sha256(state_dict: Any) -> str:
