@@ -217,8 +217,10 @@ public:
             const double pool_score = a.pool_known
                 ? std::min(0.50, a.pool_remaining * 0.025) : 0.0;
             const double synergy_score = synergy_owned ? 1.5 :
-                (synergy_reachable && !a.shop_units.empty() ? 0.75 : 0.0);
-            const double shop_score = std::min(0.5, a.shop_units.size() * 0.25);
+                (synergy_reachable && !a.shop_synergy_units.empty() ? 0.75 : 0.0);
+            const auto actionable_shop_count =
+                a.shop_synergy_units.size() + (a.shop_pair ? 1U : 0U);
+            const double shop_score = std::min(0.5, actionable_shop_count * 0.25);
             const double carry_score = a.carry ? 1.0 : 0.0;
             const double core_score = a.core ? 0.75 : 0.0;
             const double board_score = std::min(0.5, a.board_value * 0.1);
