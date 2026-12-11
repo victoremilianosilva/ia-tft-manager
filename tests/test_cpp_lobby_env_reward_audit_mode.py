@@ -1,6 +1,20 @@
 """The expensive reward provenance ledger is enabled only by Viewer callers."""
 
 import os
+import sys
+import types
+
+# These tests exercise wrapper construction and inject a fake native engine;
+# they must also run in the audit-only CI job, which intentionally has no C++
+# extension installed.
+try:
+    import tft_engine  # noqa: F401
+except ImportError:
+    native_stub = types.ModuleType("tft_engine")
+    native_stub.TFTLobby = object
+    native_stub.LobbyBatchManager = object
+    native_stub.NativeSemanticCatalog = object
+    sys.modules["tft_engine"] = native_stub
 
 import cpp_lobby_env
 from cpp_lobby_env import CppTFTLobbyWrapper
