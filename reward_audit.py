@@ -157,7 +157,8 @@ def _native_unit_progression_components(
             or upgraded_unit_removed or sale_restricted or bench_capacity_relieved):
             raise ValueError("Unavailable unit progression evidence must be neutral.")
         return result
-    if not handler_applied or action_type not in (0, 5) or champion_id < 0:
+    if (not handler_applied or action_type not in (0, 5) or champion_id < 0
+        or (bench_capacity_relieved and action_type != 5)):
         raise ValueError("Unit progression evidence requires a successful BUY or SELL.")
     equivalent_before = before[1] + 3 * before[2] + 9 * before[3]
     equivalent_after = after[1] + 3 * after[2] + 9 * after[3]
