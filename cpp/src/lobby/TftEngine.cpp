@@ -4126,7 +4126,7 @@ struct TFTEngine::Impl {
                 // the active composition or issues an XP action.
                 ci::CompositionTargetLevelEvidence target_level_evidence;
                 target_level_evidence.round = round_id;
-                target_level_evidence.stage = stage;
+                target_level_evidence.stage = current_stage;
                 target_level_evidence.current_level = economy.level;
                 target_level_evidence.gold = economy.gold;
                 target_level_evidence.hp = static_cast<double>(player.hp);
