@@ -254,6 +254,7 @@ inline Projection project_player(
                 target_level_evidence.stage != snapshot.stage ||
                 target_level_evidence.current_level != state.level ||
                 target_level_evidence.gold != state.gold ||
+                !std::isfinite(target_level_evidence.hp) ||
                 std::abs(target_level_evidence.hp - state.hp) > 1e-6 ||
                 !std::isfinite(target_level_evidence.board_strength) ||
                 target_level_evidence.main_carry_cost < 1 ||
