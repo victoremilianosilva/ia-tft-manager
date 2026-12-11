@@ -1,25 +1,36 @@
-# Native semantic projection v8
+# Native semantic projection v9
 
 ## Contract
 
-The production decision path consumes `tft.ppo.semantic-native-state.v8` from C++. The semantic projector reads only the player, strategy, unit and item facts required by v8; it does not serialize audit events, combat logs, shared-pool diagnostics or anti-loop history into the policy carrier.
+The production decision path consumes `tft.ppo.semantic-native-state.v9` from C++. The semantic projector reads only the player, strategy, unit and item facts required by v8; it does not serialize audit events, combat logs, shared-pool diagnostics or anti-loop history into the policy carrier.
 
 The native batch keeps two distinct ownership paths:
 
 - **Hot PPO projection:** contiguous numeric/ID carriers, semantic hashes, compact per-player identity rows, and a per-lobby `NativeDecisionIdentityBatch`. Item blocks are views whose NumPy base is the numeric carrier itself. None of these objects owns or pins `NativeDecisionBatch` or an `AuditSnapshot`.
 - **Cold audit context:** the complete immutable `NativeAuditSnapshotHandle`, exposed only through explicit inspection APIs such as `native_context()`, `lobby_result()` and `action_context()`. It retains all public fields, event history, provenance and diagnostics.
 
-Full audit capture is now explicit at the decision boundary. Direct `TFTEngine::reset/step`, standalone wrappers and Viewer retain the compatible default `capture_audit_snapshot=true`. The Trainer configures `LobbyVectorEnv(capture_audit_snapshot=False)`; its batch manager passes that choice through reset, step and terminal auto-reset, so PPO never allocates or pins a full `AuditSnapshot`. The semantic carrier and compact transition facts are still published from the same exact decision boundary. No public audit field or contract is removed: callers that request audit capture receive the complete v7 snapshot unchanged.
+Full audit capture is now explicit at the decision boundary. Direct `TFTEngine::reset/step`, standalone wrappers and Viewer retain the compatible default `capture_audit_snapshot=true`. The Trainer configures `LobbyVectorEnv(capture_audit_snapshot=False)`; its batch manager passes that choice through reset, step and terminal auto-reset, so PPO never allocates or pins a full `AuditSnapshot`. The semantic carrier and compact transition facts are still published from the same exact decision boundary. No public audit field or contract is removed: callers that request audit capture receive the complete v8 snapshot unchanged.
 
-Within an immutable `NativeDecisionBatch`, the v8 projection is memoized by the pair of semantic contract hash and validated champion-catalog fingerprint. The fingerprint is part of the key because two catalog mappings can share a contract version while assigning different champion IDs. Repeated `semantic_projection()` and `ppo_input()` requests for the same batch/catalog reuse the same read-only numeric carrier, ID arrays, hashes and identity sidecars. A change to either key component triggers a fresh projection. This cache is batch-scoped (not process-global), so its lifetime is bounded by the batch and it cannot leak state across decisions.
+Within an immutable `NativeDecisionBatch`, the v9 projection is memoized by the pair of semantic contract hash and validated champion-catalog fingerprint. The fingerprint is part of the key because two catalog mappings can share a contract version while assigning different champion IDs. Repeated `semantic_projection()` and `ppo_input()` requests for the same batch/catalog reuse the same read-only numeric carrier, ID arrays, hashes and identity sidecars. A change to either key component triggers a fresh projection. This cache is batch-scoped (not process-global), so its lifetime is bounded by the batch and it cannot leak state across decisions.
 
-The v8 numeric carrier is contiguous `float32` with shape `[lobby_count, 8, 7958]`. Its layout remains:
+The v9 numeric carrier is contiguous `float32` with shape `[lobby_count, 8, 7960]`. Its layout remains:
 
-- 70 global features;
+- 72 global features;
 - 42 entity slots × 45 features (28 board, 9 bench, 5 shop);
 - 5,998 item/anvil features.
 
-Champion IDs are transported separately as contiguous `int64` with shape `[lobby_count, 8, 42]`. Trait IDs are transported separately as contiguous `int64` with shape `[lobby_count, 8, 42, 10]`; the normalized trait values remain in the v8 numeric carrier for checkpoint and feature-layout compatibility.
+The two new global features are `composition_target_level_available` and
+`composition_target_level / 10`. They are nonzero only when a selected
+composition target-level plan is attached to the active composition and its
+same-snapshot evidence is complete. A stale plan remains visible in audit
+provenance but is masked from PPO. The semantic identity hash also binds the
+plan version, composition identity, selection round, previous target level,
+revision rationale, evidence-current flag, evidence availability mask, and
+factual evidence values. A selected but stale plan remains auditable while both
+PPO features are zero until same-snapshot evidence is complete. Evaluator recommendations and
+economic-controller posture labels are not part of this feature.
+
+Champion IDs are transported separately as contiguous `int64` with shape `[lobby_count, 8, 42]`. Trait IDs are transported separately as contiguous `int64` with shape `[lobby_count, 8, 42, 10]`; the normalized trait values remain in the v9 numeric carrier for checkpoint and feature-layout compatibility.
 
 ## Item views and ownership
 
@@ -34,7 +45,7 @@ The native binding exposes six named item feature blocks as read-only NumPy view
 | `recipe_target_fit` | `[100, 37]` |
 | `anvil_options` | `[9, 11]` |
 
-The `anvil_state` view has shape `[3]` per player. Every block shares the numeric carrier allocation and retains it through its NumPy base owner. Because lobby/player rows are separated by the full 7958-feature row stride, these views are intentionally strided and are not globally C-contiguous. Their inner feature dimensions retain their canonical row-major strides. The Trainer validates dtype, shape, read-only status, exact strides and shared memory before flattening lobby/player dimensions; flattening must not introduce a copy.
+The `anvil_state` view has shape `[3]` per player. Every block shares the numeric carrier allocation and retains it through its NumPy base owner. Because lobby/player rows are separated by the full 7960-feature row stride, these views are intentionally strided and are not globally C-contiguous. Their inner feature dimensions retain their canonical row-major strides. The Trainer validates dtype, shape, read-only status, exact strides and shared memory before flattening lobby/player dimensions; flattening must not introduce a copy.
 
 The carrier is materialized once as `float32` for the Torch-facing contract. This does not claim that CPU→device transfer is zero-copy. Item-block views retain only this numeric allocation as their base; they do not retain the native batch or its cold audit snapshots.
 
@@ -45,7 +56,7 @@ The producer returns:
 - one compact per-lobby decision identity (engine instance, episode, snapshot sequence and player count) for Rollout correlation;
 - physical entity identity (42 occupancy flags, UUIDs and five shop-offer revisions);
 - item-state identity and item catalog fingerprint;
-- strategic-owner provenance;
+- strategic-owner provenance, including target-level plan evidence;
 - semantic SHA-256 hashes.
 
 The full audit context is not part of `tft.native-ppo-input` v2. That payload carries `decision_identities`, not `decision_contexts`; the full snapshot remains accessible through the cold native batch API. Rollout validates compact identity against semantic player identity and does not retain a full next-state snapshot.
@@ -57,7 +68,7 @@ Canonical JSON uses sorted object keys, compact separators and UTF-8 strings wit
 | Field family | Native producer | Hot PPO / Rollout consumer | Cold audit / diagnostic consumer |
 | --- | --- | --- | --- |
 | Engine/episode/snapshot/player sequences | TFTEngine decision boundary | Semantic identity rows; compact per-lobby decision identity | Full snapshot envelope and provenance |
-| HP, economy, placement, round/stage and board metrics | Native player facts | v8 numeric projection | Viewer and audit snapshot |
+| HP, economy, placement, round/stage and board metrics | Native player facts | v9 numeric projection | Viewer and audit snapshot |
 | Board, bench, shop, unit UUIDs, traits and champion IDs | Native unit/player facts | v8 entity projection, IDs and entity identity | Full player snapshot and diagnostics |
 | Strategy ownership, priorities, lineup and opportunity costs | Strategic owner snapshot | v8 features, semantic hash and provenance | Full strategic audit record |
 | Item inventory, components, recipes, target fit and anvil | Native item engine/player facts | v8 item features, item identity and catalog fingerprint | Full item ownership/audit record |
@@ -90,7 +101,7 @@ The contract remains v8. Numeric feature order, normalization, champion IDs, nor
 
 ## Issue #604 — audit boundary and implementation sequence
 
-`ResetResult` and `StepResult` publish an immutable semantic carrier at every decision boundary and hold the full audit snapshot through a separate `shared_ptr<const AuditSnapshot>` only when capture is requested. The semantic producer reads directly from `Impl` / `PlayerEnv`; it does not adapt a completed `AuditSnapshot`. `NativeDecisionBatch` retains the semantic carrier independently and consumes it for v8 projection. Direct Engine/Viewer APIs keep the audit-enabled default, while the Trainer explicitly disables audit capture across reset, step and terminal auto-reset. This removes the full audit construction and its inline storage from the PPO hot path without reducing the public audit contract. The parity tests compare Engine-produced reset/step carriers against the full audit projection for all eight players when capture is enabled, including hashes, item identity, numeric values and entity identity; separate tests assert that semantic-only captures preserve exact identity while omitting the audit owner.
+`ResetResult` and `StepResult` publish an immutable semantic carrier at every decision boundary and hold the full audit snapshot through a separate `shared_ptr<const AuditSnapshot>` only when capture is requested. The semantic producer reads directly from `Impl` / `PlayerEnv`; it does not adapt a completed `AuditSnapshot`. `NativeDecisionBatch` retains the semantic carrier independently and consumes it for v9 projection. Direct Engine/Viewer APIs keep the audit-enabled default, while the Trainer explicitly disables audit capture across reset, step and terminal auto-reset. This removes the full audit construction and its inline storage from the PPO hot path without reducing the public audit contract. The parity tests compare Engine-produced reset/step carriers against the full audit projection for all eight players when capture is enabled, including hashes, item identity, numeric values and entity identity; separate tests assert that semantic-only captures preserve exact identity while omitting the audit owner.
 
 **Stage 3 result in #604:** the PPO path no longer materializes full audit snapshots or inspection-only player/event mappings. The full snapshot is allocated only for callers that opt into audit capture; its v7 fields, temporal history, provenance, pool diagnostics and ownership remain unchanged. The native batch keeps compact identity and rollout event sidecars available in semantic-only mode. There is no deferred callback that reads a mutated Engine later, and no mid-match Engine serialization/resume mechanism.
 

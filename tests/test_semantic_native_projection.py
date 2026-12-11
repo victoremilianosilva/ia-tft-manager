@@ -82,7 +82,7 @@ def test_semantic_hash_canonical_json_cross_language_edge_fixture():
     )
 
 
-def test_native_semantic_v8_projection_matches_python_oracle_exactly():
+def test_native_semantic_v9_projection_matches_python_oracle_exactly():
     root = Path(__file__).resolve().parents[1]
     item_catalog = root / "data" / "itens.json"
     manager = _NativeLobbyBatchManager(1, 7310, "", str(item_catalog))
@@ -107,7 +107,7 @@ def test_native_semantic_v8_projection_matches_python_oracle_exactly():
         )
         native = ppo_payload["semantic_projection"]
         # NativeDecisionBatch is immutable: repeated requests with the same
-        # semantic catalog must reuse the exact v8 carrier and identity sidecars.
+        # semantic catalog must reuse the exact v9 carrier and identity sidecars.
         repeated_payload = env._last_native_batch.ppo_input(
             _native_catalog(catalog_map, contract)
         )
@@ -157,7 +157,7 @@ def test_native_semantic_v8_projection_matches_python_oracle_exactly():
             native["champion_ids"].reshape(8, -1), expected_champion_ids
         )
         expected_trait_ids = np.rint(
-            expected_numeric[:, 70 + np.arange(42)[:, None] * 45 + 29 + np.arange(10)[None, :]]
+            expected_numeric[:, 72 + np.arange(42)[:, None] * 45 + 29 + np.arange(10)[None, :]]
             * 65536
         ).astype(np.int64)
         np.testing.assert_array_equal(
@@ -173,7 +173,7 @@ def test_native_semantic_v8_projection_matches_python_oracle_exactly():
         assert native["contract_hash"] == contract["sha256"]
 
         # The six item tensors are independent typed views over the one
-        # contiguous v8 carrier, not copied per-block allocations.
+        # contiguous v9 carrier, not copied per-block allocations.
         item_blocks = native["item_blocks"]
         expected_shapes = {
             "components": (1, 8, 10),
@@ -189,22 +189,22 @@ def test_native_semantic_v8_projection_matches_python_oracle_exactly():
             block = item_blocks[name]
             assert block.shape == shape
             assert block.dtype == np.float32
-            # Player rows are separated by the full 7958-feature carrier
+            # Player rows are separated by the full 7960-feature carrier
             # stride; preserving that stride is required for correct zero-copy
             # views, so these blocks are intentionally not globally contiguous.
             assert not block.flags.c_contiguous
             assert not block.flags.writeable
             assert np.shares_memory(block, native["numeric"])
-        # Verify every typed block is an exact view of its canonical v8
+        # Verify every typed block is an exact view of its canonical v9
         # numeric carrier region, not merely a correctly-shaped alias.
         item_offsets = {
-            "components": (1960, 10),
-            "inventory": (1970, 9 * 17),
-            "recipes": (2123, 100 * 17),
-            "inventory_target_fit": (3823, 9 * 37),
-            "recipe_target_fit": (4156, 100 * 37),
-            "anvil_state": (7856, 3),
-            "anvil_options": (7859, 9 * 11),
+            "components": (1962, 10),
+            "inventory": (1972, 9 * 17),
+            "recipes": (2125, 100 * 17),
+            "inventory_target_fit": (3825, 9 * 37),
+            "recipe_target_fit": (4158, 100 * 37),
+            "anvil_state": (7858, 3),
+            "anvil_options": (7861, 9 * 11),
         }
         carrier = native["numeric"].reshape(8, -1)
         for name, (offset, width) in item_offsets.items():
@@ -351,7 +351,7 @@ def test_terminal_auto_reset_next_snapshot_uses_native_semantic_projection():
         )
         expected_numeric = np.asarray([row["numeric"] for row in oracle], dtype=np.float32)
         expected_trait_ids = np.rint(
-            expected_numeric[:, 70 + np.arange(42)[:, None] * 45 + 29 + np.arange(10)[None, :]]
+            expected_numeric[:, 72 + np.arange(42)[:, None] * 45 + 29 + np.arange(10)[None, :]]
             * 65536
         ).astype(np.int64)
         np.testing.assert_array_equal(
@@ -514,13 +514,13 @@ def test_native_semantic_projection_matches_oracle_for_item_inventory_and_shop_r
         # eight player rows, including inventory and target-fit features.
         carrier = native["numeric"].reshape(8, -1)
         offsets = {
-            "components": (1960, 10),
-            "inventory": (1970, 9 * 17),
-            "recipes": (2123, 100 * 17),
-            "inventory_target_fit": (3823, 9 * 37),
-            "recipe_target_fit": (4156, 100 * 37),
-            "anvil_state": (7856, 3),
-            "anvil_options": (7859, 9 * 11),
+            "components": (1962, 10),
+            "inventory": (1972, 9 * 17),
+            "recipes": (2125, 100 * 17),
+            "inventory_target_fit": (3825, 9 * 37),
+            "recipe_target_fit": (4158, 100 * 37),
+            "anvil_state": (7858, 3),
+            "anvil_options": (7861, 9 * 11),
         }
         for name, (offset, width) in offsets.items():
             block = native["item_blocks"][name]
@@ -698,7 +698,7 @@ def test_trainer_vector_path_omits_full_audit_snapshots_but_keeps_ppo_carriers()
         native_catalog = _native_catalog(catalog_map, contract)
         reset_payload = env.native_ppo_input(native_catalog)
         assert reset_payload["semantic_projection"]["contract_id"] == (
-            "tft.ppo.semantic-native-state.v8"
+            "tft.ppo.semantic-native-state.v9"
         )
         assert reset_payload["decision_identities"][0].engine_instance_id == (
             manager.engine_instance_ids[0]
@@ -716,7 +716,7 @@ def test_trainer_vector_path_omits_full_audit_snapshots_but_keeps_ppo_carriers()
         step_payload = env.native_ppo_input(native_catalog)
         assert step_payload["kind"] == "step"
         assert step_payload["semantic_projection"]["contract_id"] == (
-            "tft.ppo.semantic-native-state.v8"
+            "tft.ppo.semantic-native-state.v9"
         )
         event_carrier = step_payload["rollout_action_contexts"]
         assert len(event_carrier) == 1

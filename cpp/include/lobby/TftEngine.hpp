@@ -337,9 +337,39 @@ struct AuditUnitOpportunityCostSnapshot {
     std::string value_basis;
 };
 
+struct CompositionTargetLevelEvidenceSnapshot {
+    enum Field : std::uint32_t {
+        Round = 1u << 0,
+        Stage = 1u << 1,
+        CurrentLevel = 1u << 2,
+        Gold = 1u << 3,
+        Hp = 1u << 4,
+        BoardStrength = 1u << 5,
+        MainCarryCost = 1u << 6,
+        MainCarryAvailability = 1u << 7,
+        AvailableTargetUnits = 1u << 8,
+        TargetUnitCount = 1u << 9,
+        TargetUnitCostTotal = 1u << 10,
+    };
+    static constexpr std::uint32_t kAllFieldsMask = (1u << 11) - 1u;
+
+    std::uint32_t available_mask{0};
+    std::uint32_t round{0};
+    std::uint32_t stage{0};
+    std::int32_t current_level{0};
+    std::int32_t gold{0};
+    double hp{0.0};
+    double board_strength{0.0};
+    std::int32_t main_carry_cost{0};
+    bool main_carry_available{false};
+    std::uint32_t available_target_units{0};
+    std::uint32_t target_unit_count{0};
+    std::int32_t target_unit_cost_total{0};
+};
+
 struct AuditStrategicOwnerSnapshot {
     std::string contract_id{"tft.strategic-owner-observation"};
-    std::uint32_t contract_version{3};
+    std::uint32_t contract_version{4};
     std::string source_namespace{"tft.engine.strategic-owners"};
     std::string producer{"TFTEngine::get_audit_snapshot"};
     std::uint64_t episode_id{0};
@@ -349,6 +379,18 @@ struct AuditStrategicOwnerSnapshot {
     bool active_composition_valid{false};
     std::string active_composition_id;
     std::uint64_t active_composition_version{0};
+    bool composition_target_level_valid{false};
+    bool composition_target_level_evidence_current{false};
+    std::string composition_target_level_composition_id;
+    std::int32_t composition_target_level{0};
+    std::int32_t composition_target_level_previous{0};
+    std::string composition_target_level_revision_reason;
+    std::uint64_t composition_target_level_plan_version{0};
+    std::uint64_t composition_target_level_composition_version{0};
+    std::uint32_t composition_target_level_selected_round{0};
+    std::string composition_target_level_reason;
+    std::string composition_target_level_provenance;
+    CompositionTargetLevelEvidenceSnapshot composition_target_level_evidence;
     std::uint64_t active_source_sequence{0};
     std::vector<std::int32_t> active_unit_ids;
     std::vector<std::int32_t> active_core_unit_ids;
@@ -556,12 +598,12 @@ struct TemporalEvent {
     bool delayed{false};
 };
 
-// Compact immutable input for the PPO semantic-v8 projection. This deliberately
+// Compact immutable input for the PPO semantic-v9 projection. This deliberately
 // excludes audit-only history, combat/economy events, masks and diagnostics.
 // It is captured at the same decision boundary as AuditSnapshot.
 struct SemanticStrategicProjectionCarrier {
     std::string contract_id{"tft.strategic-owner-observation"};
-    std::uint32_t contract_version{3};
+    std::uint32_t contract_version{4};
     std::string producer{"TFTEngine::get_audit_snapshot"};
     std::string source_namespace{"tft.engine.strategic-owners"};
     std::uint64_t episode_id{0};
@@ -571,6 +613,19 @@ struct SemanticStrategicProjectionCarrier {
     bool active_composition_valid{false};
     std::string active_composition_id;
     std::uint64_t active_composition_version{0};
+    // Separate composition-development target; never an XP command.
+    bool composition_target_level_valid{false};
+    bool composition_target_level_evidence_current{false};
+    std::string composition_target_level_composition_id;
+    std::int32_t composition_target_level{0};
+    std::int32_t composition_target_level_previous{0};
+    std::string composition_target_level_revision_reason;
+    std::uint64_t composition_target_level_plan_version{0};
+    std::uint64_t composition_target_level_composition_version{0};
+    std::uint32_t composition_target_level_selected_round{0};
+    std::string composition_target_level_reason;
+    std::string composition_target_level_provenance;
+    CompositionTargetLevelEvidenceSnapshot composition_target_level_evidence;
     std::vector<std::int32_t> active_unit_ids;
     std::vector<std::int32_t> active_core_unit_ids;
     bool direction_valid{false};
@@ -672,7 +727,7 @@ struct AuditSnapshot {
     // seeds let a fresh PPO rollout validate delayed references across buffers.
     std::array<std::array<std::string, 2>, kPlayersPerLobby> temporal_causal_anchor_ids{};
     std::string contract_id{"tft.native-state-snapshot"};
-    std::uint32_t contract_version{7};
+    std::uint32_t contract_version{8};
     // Current native board-slot geometry: rectangular 4x7, not canonical hex.
     std::string board_geometry_id{"tft.board-grid.rectangular-4x7"};
     std::uint32_t board_geometry_version{1};
@@ -1095,7 +1150,7 @@ public:
 
     std::array<PlayerActionMasks, kPlayersPerLobby>
     get_action_masks() const;
-    // PPO semantic-v8 projection is captured directly from engine state and
+    // PPO semantic-v9 projection is captured directly from engine state and
     // never constructs an AuditSnapshot.
     SemanticProjectionCarrier get_semantic_projection() const;
     AuditSnapshot get_audit_snapshot() const;

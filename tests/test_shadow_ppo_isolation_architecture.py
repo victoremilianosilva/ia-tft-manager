@@ -100,14 +100,14 @@ class NativeStrategicPpoContractTests(unittest.TestCase):
         self.assertIn("recurrent_state=recurrent_state", self.trainer)
         self.assertNotIn("sample_semantic_state", self.trainer)
         self.assertNotIn("self.policy.evaluate_actions(", self.trainer)
-        self.assertIn("Native PPO rollout requires the semantic-state v8 contract", self.rollout)
+        self.assertIn("Native PPO rollout requires the semantic-state v9 contract", self.rollout)
         self.assertIn("semantic_state.get(\"contract_id\") != SEMANTIC_STATE_CONTRACT_ID", self.rollout)
         self.assertIn("self.semantic_numeric[self.ptr].copy_", self.rollout)
 
     def test_policy_uses_native_semantic_encoder(self):
         self.assertIn("self.semantic_encoder", self.policy)
         self.assertIn("self._semantic_entity_features", self.policy)
-        self.assertIn("TFTPolicy requires the native semantic-state v8 contract", self.policy)
+        self.assertIn("TFTPolicy requires the native semantic-state v9 contract", self.policy)
 
     def test_ppo_action_resolution_remains_read_only(self):
         self.assertIn("StrategicActionExecutor", self.engine)

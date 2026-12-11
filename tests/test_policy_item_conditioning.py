@@ -34,7 +34,7 @@ def _policy_with_native_item_state():
 def test_native_item_state_exposes_components_inventory_recipes_and_all_targets():
     policy, obs, semantic = _policy_with_native_item_state()
     item_state = semantic["items"]
-    entities = semantic["numeric"][:, 70:70 + 42 * 45].view(1, 42, 45)
+    entities = semantic["numeric"][:, 72:72 + 42 * 45].view(1, 42, 45)
 
     item_state["components"][0, 0] = 0.5
     item_state["anvil_options"][0, 0, 0] = 0.3

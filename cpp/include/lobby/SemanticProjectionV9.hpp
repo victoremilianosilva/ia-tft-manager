@@ -22,10 +22,10 @@
 #include "lobby/TftEngine.hpp"
 #include "lobby/SemanticSha256.hpp"
 
-namespace tft::semantic_v8 {
+namespace tft::semantic_v9 {
 
 using json = nlohmann::json;
-inline constexpr std::size_t kGlobalFeatures = 70;
+inline constexpr std::size_t kGlobalFeatures = 72;
 inline constexpr std::size_t kEntitySlots = 42;
 inline constexpr std::size_t kEntityFeatures = 45;
 inline constexpr std::size_t kTraitSlots = 10;
@@ -188,7 +188,7 @@ inline std::string item_catalog_fingerprint(const PlayerSnapshot& state) {
     return cache.emplace(std::move(key), fingerprint).first->second;
 }
 
-// Keep the v8 encoder independent from the audit transport type. Any native
+// Keep the v9 encoder independent from the audit transport type. Any native
 // projection source must expose only the fields consumed below; this lets the
 // Engine publish a compact carrier without changing the canonical encoder.
 template <typename Snapshot>
@@ -216,10 +216,60 @@ inline Projection project_player(
     if (state.player_id < 0 || strategic.player_id != state.player_id)
         throw std::runtime_error("semantic snapshot player identity mismatch");
     if (strategic.contract_id != "tft.strategic-owner-observation" ||
-        strategic.contract_version != 3 ||
+        strategic.contract_version != 4 ||
         strategic.producer != "TFTEngine::get_audit_snapshot" ||
         strategic.source_namespace != "tft.engine.strategic-owners")
         throw std::runtime_error("unsupported strategic owner snapshot contract");
+    const auto& target_level_evidence = strategic.composition_target_level_evidence;
+    if ((target_level_evidence.available_mask &
+         ~CompositionTargetLevelEvidenceSnapshot::kAllFieldsMask) != 0)
+        throw std::runtime_error("semantic target-level evidence mask contains unknown fields");
+    if (strategic.composition_target_level_evidence_current &&
+        !strategic.composition_target_level_valid)
+        throw std::runtime_error("semantic target-level evidence cannot be current without a selected plan");
+    if (strategic.composition_target_level_previous > 0 &&
+        strategic.composition_target_level_revision_reason.empty())
+        throw std::runtime_error("semantic target-level revision is missing its rationale");
+    if (strategic.composition_target_level_valid &&
+        strategic.composition_target_level_previous > 0 &&
+        strategic.composition_target_level_previous == strategic.composition_target_level)
+        throw std::runtime_error("semantic target-level revision did not change the target");
+    if (strategic.composition_target_level_valid) {
+        if (!strategic.active_composition_valid ||
+            strategic.composition_target_level < 1 ||
+            strategic.composition_target_level > 10 ||
+            strategic.composition_target_level_plan_version == 0 ||
+            strategic.composition_target_level_composition_version == 0 ||
+            strategic.composition_target_level_composition_version !=
+                strategic.active_composition_version ||
+            strategic.composition_target_level_composition_id != strategic.active_composition_id ||
+            strategic.composition_target_level_selected_round == 0 ||
+            strategic.composition_target_level_selected_round > snapshot.round ||
+            strategic.composition_target_level_reason.empty() ||
+            strategic.composition_target_level_provenance != "native.composition-target-level.v1")
+            throw std::runtime_error("semantic composition target-level plan is invalid or detached");
+        if (strategic.composition_target_level_evidence_current) {
+            if (target_level_evidence.available_mask !=
+                    CompositionTargetLevelEvidenceSnapshot::kAllFieldsMask ||
+                target_level_evidence.round != snapshot.round ||
+                target_level_evidence.stage != snapshot.stage ||
+                target_level_evidence.current_level != state.level ||
+                target_level_evidence.gold != state.gold ||
+                !std::isfinite(target_level_evidence.hp) ||
+                std::abs(target_level_evidence.hp - state.hp) > 1e-6 ||
+                !std::isfinite(target_level_evidence.board_strength) ||
+                target_level_evidence.main_carry_cost < 1 ||
+                target_level_evidence.main_carry_cost > 5 ||
+                !target_level_evidence.main_carry_available ||
+                target_level_evidence.target_unit_count == 0 ||
+                target_level_evidence.available_target_units >
+                    target_level_evidence.target_unit_count ||
+                target_level_evidence.target_unit_cost_total <= 0)
+                throw std::runtime_error("semantic target-level evidence is incomplete or detached");
+        }
+    } else if (strategic.composition_target_level != 0) {
+        throw std::runtime_error("semantic unavailable target level must not contain a numeric target");
+    }
 
     if (snapshot.engine_instance_id.empty() || snapshot.stage < 1 || snapshot.stage > 7 ||
         snapshot.round > 50 || state.hp < 0.0 || state.hp > 100.0 || state.damage_taken < 0.0 ||
@@ -440,7 +490,12 @@ inline Projection project_player(
     g.push_back(static_cast<double>(state.board_strategic_fit_score));
     g.push_back(static_cast<double>(state.board_unit_quality_score));
     g.push_back(static_cast<double>(state.board_trait_coherence_score));
-    if (g.size() != kGlobalFeatures) throw std::runtime_error("semantic global v8 layout mismatch");
+    const bool target_level_feature_valid = strategic.composition_target_level_valid &&
+        strategic.composition_target_level_evidence_current;
+    g.push_back(target_level_feature_valid ? 1.0 : 0.0);
+    g.push_back(target_level_feature_valid
+        ? static_cast<double>(strategic.composition_target_level) / 10.0 : 0.0);
+    if (g.size() != kGlobalFeatures) throw std::runtime_error("semantic global v9 layout mismatch");
 
     std::unordered_set<std::string> observed_uuids;
     observed_uuids.reserve(kEntitySlots);
@@ -589,9 +644,9 @@ inline Projection project_player(
     g.push_back(state.pending_anvil && state.pending_anvil_kind == 0 ? 1.0f : 0.0f);
     g.push_back(state.pending_anvil && state.pending_anvil_kind == 1 ? 1.0f : 0.0f);
     append(g, state.pending_anvil_option_features);
-    if (g.size() != 7958) throw std::runtime_error("semantic numeric v8 dimension mismatch");
+    if (g.size() != 7960) throw std::runtime_error("semantic numeric v9 dimension mismatch");
     if (!std::all_of(g.begin(), g.end(), [](double value) { return std::isfinite(value); }))
-        throw std::runtime_error("semantic v8 projection contains a non-finite value");
+        throw std::runtime_error("semantic v9 projection contains a non-finite value");
 
     result.item_catalog_sha256 = shared_item_catalog_fingerprint != nullptr
         ? *shared_item_catalog_fingerprint
@@ -622,6 +677,31 @@ inline Projection project_player(
         {"strategic_context_sequence", strategic.strategic_context_sequence},
         {"active_composition_id", strategic.active_composition_id},
         {"active_composition_version", strategic.active_composition_version},
+        {"composition_target_level_valid", strategic.composition_target_level_valid},
+        {"composition_target_level_evidence_current", strategic.composition_target_level_evidence_current},
+        {"composition_target_level_composition_id", strategic.composition_target_level_composition_id},
+        {"composition_target_level", strategic.composition_target_level},
+        {"composition_target_level_previous", strategic.composition_target_level_previous},
+        {"composition_target_level_revision_reason", strategic.composition_target_level_revision_reason},
+        {"composition_target_level_plan_version", strategic.composition_target_level_plan_version},
+        {"composition_target_level_composition_version", strategic.composition_target_level_composition_version},
+        {"composition_target_level_selected_round", strategic.composition_target_level_selected_round},
+        {"composition_target_level_reason", strategic.composition_target_level_reason},
+        {"composition_target_level_provenance", strategic.composition_target_level_provenance},
+        {"composition_target_level_evidence", {
+            {"available_mask", strategic.composition_target_level_evidence.available_mask},
+            {"round", strategic.composition_target_level_evidence.round},
+            {"stage", strategic.composition_target_level_evidence.stage},
+            {"current_level", strategic.composition_target_level_evidence.current_level},
+            {"gold", strategic.composition_target_level_evidence.gold},
+            {"hp", strategic.composition_target_level_evidence.hp},
+            {"board_strength", strategic.composition_target_level_evidence.board_strength},
+            {"main_carry_cost", strategic.composition_target_level_evidence.main_carry_cost},
+            {"main_carry_available", strategic.composition_target_level_evidence.main_carry_available},
+            {"available_target_units", strategic.composition_target_level_evidence.available_target_units},
+            {"target_unit_count", strategic.composition_target_level_evidence.target_unit_count},
+            {"target_unit_cost_total", strategic.composition_target_level_evidence.target_unit_cost_total}
+        }},
         {"direction_identity", strategic.direction_identity},
         {"pivot_candidate_identity", strategic.pivot_candidate_identity},
         {"pivot_target_composition_identity", strategic.pivot_target_composition_identity},
@@ -641,6 +721,10 @@ inline Projection project_player(
         {"strategic_refresh_failed", strategic.strategic_refresh_failed},
         {"strategic_refresh_failure_reason", strategic.strategic_refresh_failure_reason}
     };
+    // Keep the published identity and digest payload byte-for-byte aligned
+    // with the Python v9 oracle: strategic provenance belongs to identity
+    // as well as the explicit provenance digest section.
+    result.identity["strategic_owner_provenance"] = strategic_provenance;
     json hash_payload = {
         {"identity", result.identity},
         {"numeric", g},
@@ -652,4 +736,4 @@ inline Projection project_player(
     return result;
 }
 
-}  // namespace tft::semantic_v8
+}  // namespace tft::semantic_v9

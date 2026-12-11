@@ -263,7 +263,7 @@ class NativePPOInputBatch:
         if not isinstance(item_blocks, Mapping) or set(item_blocks) != set(expected_item_shapes):
             raise ValueError("Native semantic item block views are incomplete.")
         if numeric.dtype != np.float32 or numeric.shape != (lobby_count, PLAYERS_PER_LOBBY, SEMANTIC_NUMERIC_DIM):
-            raise ValueError("Native semantic item blocks require the canonical float32 v8 carrier.")
+            raise ValueError("Native semantic item blocks require the canonical float32 v9 carrier.")
         for name, expected_shape in expected_item_shapes.items():
             block = np.asarray(item_blocks[name])
             inner_shape = expected_shape[2:]
@@ -283,7 +283,7 @@ class NativePPOInputBatch:
                 or not np.shares_memory(flattened, numeric)
             ):
                 raise ValueError(
-                    f"Native semantic item block {name!r} must be a readonly strided view over the v8 carrier."
+                    f"Native semantic item block {name!r} must be a readonly strided view over the v9 carrier."
                 )
         expected_numeric = (agent_count, SEMANTIC_NUMERIC_DIM)
         expected_champions = (agent_count, SEMANTIC_ENTITY_SLOTS)
@@ -330,8 +330,8 @@ class NativePPOInputBatch:
                     hashes = values
         contract_id = projection.get("contract_id")
         contract_hash = projection.get("contract_hash")
-        if contract_id != "tft.ppo.semantic-native-state.v8":
-            raise ValueError("Native PPO requires semantic-state v8.")
+        if contract_id != "tft.ppo.semantic-native-state.v9":
+            raise ValueError("Native PPO requires semantic-state v9.")
         if not isinstance(contract_hash, str) or len(contract_hash) != 64:
             raise ValueError("Native semantic contract hash is missing or invalid.")
 
@@ -346,7 +346,7 @@ class NativePPOInputBatch:
         numeric_tensor = torch.as_tensor(numeric, dtype=torch.float32, device=device)
         champion_tensor = torch.as_tensor(champion_ids, dtype=torch.long, device=device)
         trait_tensor = torch.as_tensor(trait_ids, dtype=torch.long, device=device)
-        # The native blocks above are validated as immutable v8 views over
+        # The native blocks above are validated as immutable v9 views over
         # this carrier. Transfer the aggregate numeric buffer only once, then
         # expose the same regions as Torch views; moving each block separately
         # would duplicate host-to-device traffic and storage.
@@ -360,7 +360,7 @@ class NativePPOInputBatch:
             ].view((agent_count,) + inner_shape)
             item_offset += width
         if item_offset != SEMANTIC_NUMERIC_DIM:
-            raise RuntimeError("Native semantic item blocks do not cover the v8 item region.")
+            raise RuntimeError("Native semantic item blocks do not cover the v9 item region.")
         anvil_state = native_item_views["anvil_state"]
         item_state = {
             "trait_ids": trait_tensor,
@@ -408,7 +408,7 @@ def build_native_rollout_transition_metadata(
     if (
         decision_input.contract_id != next_input.contract_id
         or decision_input.contract_hash != next_input.contract_hash
-        or decision_input.contract_id != "tft.ppo.semantic-native-state.v8"
+        or decision_input.contract_id != "tft.ppo.semantic-native-state.v9"
     ):
         raise ValueError("Native rollout decision and next-state contracts must match.")
     lobby_count = len(next_input.decision_identities)

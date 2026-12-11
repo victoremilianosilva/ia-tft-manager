@@ -10,7 +10,10 @@ from checkpoint_contract import (
     build_checkpoint_lineage_contract,
     build_native_ppo_input_contract,
     validate_native_ppo_input_contract,
+    validate_native_ppo_input_warm_start_migration,
     validate_checkpoint_lineage_contract,
+    validate_checkpoint_lineage_warm_start_migration,
+    _canonical_hash,
     validate_checkpoint_lineage_integrity,
     build_training_resume_contract,
     validate_training_resume_contract,
@@ -131,7 +134,7 @@ def test_trainer_checkpoint_payload_uses_one_exact_contract_snapshot():
     from trainer import Trainer
 
     policy_state = {"policy.weight": torch.zeros((2, 3), dtype=torch.float32)}
-    semantic_contract = {"contract": {"contract_id": "semantic-v8"}, "sha256": "a" * 64}
+    semantic_contract = {"contract": {"contract_id": "semantic-v9"}, "sha256": "a" * 64}
     trainer = Trainer.__new__(Trainer)
     trainer.policy = SimpleNamespace(state_dict=lambda: policy_state)
     trainer.optimizer = SimpleNamespace(state_dict=lambda: {"optimizer": "state"})
@@ -179,10 +182,10 @@ def test_trainer_persists_lineage_for_periodic_and_final_checkpoints():
     assert "TFT_ALLOW_UNVERSIONED_CHECKPOINT_LINEAGE" not in source
     assert 'migrate_policy_state_dict(checkpoint["policy"], self.policy.state_dict())' in source
     assert 'migrate_optimizer_state_dict(checkpoint["optimizer"], self.policy)' in source
-    # Training-run provenance is strictly validated; manifest migration is
-    # intentionally forbidden so incompatible runs cannot be silently reused.
+    # Only the reviewed semantic v8 -> v9 migration may continue a run; all
+    # other training identity changes remain strict and are rejected.
     assert "validate_training_run_manifest_compatibility(" in source
-    assert "migrate_training_run_manifest(" not in source
+    assert "migrate_training_run_manifest_semantic_v8_to_v9(" in source
     assert "self.start_update = 1" in source
     assert "validate_checkpoint_lineage_contract(" in source
     assert '"native_ppo_input_contract": native_input_contract' in source
@@ -225,7 +228,7 @@ def test_trainer_persists_and_requires_training_resume_contract():
 
 
 
-def test_semantic_contract_change_rejects_legacy_checkpoint_without_warm_start():
+def test_semantic_v8_checkpoint_uses_only_the_explicit_v9_warm_start_path():
     from pathlib import Path
 
     source = (
@@ -234,6 +237,9 @@ def test_semantic_contract_change_rejects_legacy_checkpoint_without_warm_start()
     assert "TFT_ALLOW_SEMANTIC_STATE_WARM_START" not in source
     assert "TFT_WARM_START_OUTPUT_CHECKPOINT" not in source
     assert "validate_semantic_state_checkpoint_contract(" in source
+    assert "validate_semantic_state_warm_start_migration(" in source
+    assert "validate_checkpoint_lineage_warm_start_migration(" in source
+    assert "migrate_training_run_manifest_semantic_v8_to_v9(" in source
     assert '"semantic_state_contract"' in source
     assert 'migrate_policy_state_dict(checkpoint["policy"], self.policy.state_dict())' in source
     assert "Checkpoint não pertence à linhagem PPO nativa" in source
@@ -295,3 +301,73 @@ def test_training_resume_contract_declares_rng_and_environment_boundary_semantic
     assert contract['environment_resume']['mid_episode_engine_state'] == 'not_serialized'
     assert contract['temporal_attribution_ledger']['version'] == 2
     assert contract['temporal_attribution_ledger']['resume'] == 'discard_pending_sources_because_native_engine_state_is_not_serialized'
+
+
+
+def test_checkpoint_lineage_accepts_only_explicit_semantic_v8_to_v9_input_expansion():
+    saved_policy = {
+        "semantic_encoder.0.weight": torch.arange(12, dtype=torch.float32).reshape(3, 4),
+        "actor.weight": torch.zeros((2, 3), dtype=torch.float32),
+    }
+    current_policy = {
+        "semantic_encoder.0.weight": torch.zeros((3, 6), dtype=torch.float32),
+        "actor.weight": torch.zeros((2, 3), dtype=torch.float32),
+    }
+    action_mask = {"manifest_version": 1, "action_contract": {"id": "action-v1"}}
+    critic_mask = {"manifest_version": 1, "contract": {"id": "critic-mask-v1"}}
+    reward = {"contract_id": "reward-v1", "version": 1, "sha256": "a" * 64}
+    saved_semantic = {
+        "manifest_version": 1,
+        "contract": {
+            "contract_id": "tft.ppo.semantic-native-state.v8",
+            "version": 8,
+        },
+        "sha256": "old-semantic",
+    }
+    current_semantic = {
+        "manifest_version": 1,
+        "contract": {
+            "contract_id": "tft.ppo.semantic-native-state.v9",
+            "version": 9,
+        },
+        "sha256": "new-semantic",
+    }
+    saved_native = copy.deepcopy(build_native_ppo_input_contract())
+    saved_native["contract"]["semantic_state_contract"] = (
+        "tft.ppo.semantic-native-state.v8"
+    )
+    saved_native["contract"]["cold_audit_context"] = (
+        "tft.native-state-snapshot.v7.cold-api"
+    )
+    saved_native["sha256"] = _canonical_hash(saved_native["contract"])
+    validate_native_ppo_input_warm_start_migration(saved_native)
+
+    lineage = build_checkpoint_lineage_contract(
+        saved_policy, action_mask, critic_mask, saved_semantic, reward, saved_native
+    )
+    validate_checkpoint_lineage_warm_start_migration(
+        lineage,
+        saved_policy,
+        current_policy,
+        action_mask,
+        critic_mask,
+        saved_semantic,
+        current_semantic,
+        reward,
+        saved_native,
+    )
+
+    incompatible_policy = copy.deepcopy(current_policy)
+    incompatible_policy["semantic_encoder.0.weight"] = torch.zeros((3, 7))
+    with pytest.raises(ValueError, match="unapproved semantic migration shape"):
+        validate_checkpoint_lineage_warm_start_migration(
+            lineage,
+            saved_policy,
+            incompatible_policy,
+            action_mask,
+            critic_mask,
+            saved_semantic,
+            current_semantic,
+            reward,
+            saved_native,
+        )

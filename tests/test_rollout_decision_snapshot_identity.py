@@ -47,13 +47,13 @@ def _native_rollout_ppo_input(decision_sequence):
         for player_id in range(8)
     ]
     projection = {
-        "numeric": np.zeros((1, 8, 7958), dtype=np.float32),
+        "numeric": np.zeros((1, 8, 7960), dtype=np.float32),
         "champion_ids": np.zeros((1, 8, 42), dtype=np.int64),
         "trait_ids": np.zeros((1, 8, 42, 10), dtype=np.int64),
         "identities": identities,
         "hashes": ["a" * 64 for _ in range(8)],
         "entity_identity": [{} for _ in range(8)],
-        "contract_id": "tft.ppo.semantic-native-state.v8",
+        "contract_id": "tft.ppo.semantic-native-state.v9",
         "contract_hash": "b" * 64,
     }
     fields = (
@@ -65,7 +65,7 @@ def _native_rollout_ppo_input(decision_sequence):
         ("anvil_state", 3, (3,)),
         ("anvil_options", 9 * 11, (9, 11)),
     )
-    offset = 1960
+    offset = 1962
     blocks = {}
     for name, width, shape in fields:
         view = projection["numeric"][..., offset:offset + width].reshape((1, 8) + shape)

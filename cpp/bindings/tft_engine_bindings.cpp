@@ -21,7 +21,7 @@
 
 #include "lobby/TftEngine.hpp"
 #include "lobby/NativeWorkerPool.hpp"
-#include "lobby/SemanticProjectionV8.hpp"
+#include "lobby/SemanticProjectionV9.hpp"
 #include "lobby/NativeDecisionContext.hpp"
 #include "lobby/NativeSpatialContext.hpp"
 #include "strategy/PositioningEngine.hpp"
@@ -293,6 +293,36 @@ py::dict audit_player_snapshot_to_dict(
         strategic_state["active_composition_valid"] = strategic.active_composition_valid;
         strategic_state["active_composition_id"] = strategic.active_composition_id;
         strategic_state["active_composition_version"] = strategic.active_composition_version;
+        strategic_state["composition_target_level_valid"] = strategic.composition_target_level_valid;
+        strategic_state["composition_target_level_evidence_current"] =
+            strategic.composition_target_level_evidence_current;
+        strategic_state["composition_target_level_composition_id"] =
+            strategic.composition_target_level_composition_id;
+        strategic_state["composition_target_level"] = strategic.composition_target_level;
+        strategic_state["composition_target_level_previous"] = strategic.composition_target_level_previous;
+        strategic_state["composition_target_level_revision_reason"] =
+            strategic.composition_target_level_revision_reason;
+        strategic_state["composition_target_level_plan_version"] = strategic.composition_target_level_plan_version;
+        strategic_state["composition_target_level_composition_version"] = strategic.composition_target_level_composition_version;
+        strategic_state["composition_target_level_selected_round"] = strategic.composition_target_level_selected_round;
+        strategic_state["composition_target_level_reason"] = strategic.composition_target_level_reason;
+        strategic_state["composition_target_level_provenance"] =
+            strategic.composition_target_level_provenance;
+        py::dict composition_target_level_evidence;
+        const auto& target_level_evidence = strategic.composition_target_level_evidence;
+        composition_target_level_evidence["available_mask"] = target_level_evidence.available_mask;
+        composition_target_level_evidence["round"] = target_level_evidence.round;
+        composition_target_level_evidence["stage"] = target_level_evidence.stage;
+        composition_target_level_evidence["current_level"] = target_level_evidence.current_level;
+        composition_target_level_evidence["gold"] = target_level_evidence.gold;
+        composition_target_level_evidence["hp"] = target_level_evidence.hp;
+        composition_target_level_evidence["board_strength"] = target_level_evidence.board_strength;
+        composition_target_level_evidence["main_carry_cost"] = target_level_evidence.main_carry_cost;
+        composition_target_level_evidence["main_carry_available"] = target_level_evidence.main_carry_available;
+        composition_target_level_evidence["available_target_units"] = target_level_evidence.available_target_units;
+        composition_target_level_evidence["target_unit_count"] = target_level_evidence.target_unit_count;
+        composition_target_level_evidence["target_unit_cost_total"] = target_level_evidence.target_unit_cost_total;
+        strategic_state["composition_target_level_evidence"] = composition_target_level_evidence;
         strategic_state["active_source_sequence"] = strategic.active_source_sequence;
         strategic_state["active_unit_ids"] = strategic.active_unit_ids;
         strategic_state["active_core_unit_ids"] = strategic.active_core_unit_ids;
@@ -958,7 +988,7 @@ public:
           semantic_contract_hash_(semantic_contract_hash) {
         if (catalog_fingerprint_.size() != 64 || semantic_contract_hash_.size() != 64)
             throw std::invalid_argument("Native semantic catalog requires versioned SHA-256 identities.");
-        tft::semantic_v8::json canonical = tft::semantic_v8::json::object();
+        tft::semantic_v9::json canonical = tft::semantic_v9::json::object();
         for (const auto& [name, id] : catalog_)
             canonical[name] = id;
         const auto actual = tft::semantic::sha256_hex(canonical.dump(-1, ' ', false));
@@ -984,6 +1014,7 @@ struct NativeSemanticIdentityRow {
     std::int32_t player_id{-1};
     std::uint32_t round{0};
     std::int64_t lobby_index{0};
+    tft::semantic_v9::json strategic_owner_provenance;
 };
 
 class NativeSemanticIdentityRows {
@@ -1004,6 +1035,7 @@ public:
         result["player_id"] = row.player_id;
         result["round"] = row.round;
         result["lobby_index"] = row.lobby_index;
+        result["strategic_owner_provenance"] = py::module_::import("json").attr("loads")(row.strategic_owner_provenance.dump());
         return result;
     }
 private:
@@ -1050,7 +1082,7 @@ py::dict semantic_projection_from_native_carriers(
     const std::map<std::string, std::int32_t>& catalog,
     const std::string& contract_hash
 ) {
-    constexpr std::size_t numeric_dim = 7958;
+    constexpr std::size_t numeric_dim = 7960;
     const auto lobby_count = static_cast<py::ssize_t>(snapshot_count);
     if (lobby_count <= 0) throw py::value_error("semantic projection requires at least one native snapshot");
     py::array_t<float> numeric({lobby_count, static_cast<py::ssize_t>(tft::kPlayersPerLobby),
@@ -1087,7 +1119,7 @@ py::dict semantic_projection_from_native_carriers(
     const auto& item_catalog_source = snapshot_at(0);
     const auto& item_catalog_player = item_catalog_source.players[0];
     const auto shared_item_catalog_fingerprint =
-        tft::semantic_v8::item_catalog_fingerprint(item_catalog_player);
+        tft::semantic_v9::item_catalog_fingerprint(item_catalog_player);
     // Trait identities are catalog-static; share resolved IDs across every
     // player and lobby in this projection batch.
     std::unordered_map<std::string, std::uint32_t> shared_trait_ids;
@@ -1097,7 +1129,7 @@ py::dict semantic_projection_from_native_carriers(
         const auto& snapshot = snapshot_at(static_cast<std::size_t>(lobby_index));
 
         for (std::size_t player = 0; player < tft::kPlayersPerLobby; ++player) {
-            auto projected = tft::semantic_v8::project_player(
+            auto projected = tft::semantic_v9::project_player(
                 snapshot, static_cast<std::size_t>(lobby_index), player, catalog, numeric_scratch,
                 &catalog_internal_ids, &shared_item_catalog_fingerprint, &item_catalog_source,
                 &shared_trait_ids);
@@ -1122,7 +1154,8 @@ py::dict semantic_projection_from_native_carriers(
                 snapshot.player_decision_sequences[player],
                 snapshot.players[player].player_id,
                 snapshot.round,
-                static_cast<std::int64_t>(lobby_index)
+                static_cast<std::int64_t>(lobby_index),
+                projected.identity.at("strategic_owner_provenance")
             });
             entity_identity.push_back(NativeSemanticEntityIdentityRow{
                 projected.occupied,
@@ -1140,10 +1173,10 @@ py::dict semantic_projection_from_native_carriers(
     champion_ids.attr("setflags")(false);
     trait_ids.attr("setflags")(false);
 
-    // The flattened v8 carrier is the single allocation. Item-block views
+    // The flattened v9 carrier is the single allocation. Item-block views
     // retain this allocation directly, without pinning the batch or snapshots.
     py::object item_view_owner = numeric;
-    constexpr py::ssize_t global_offset = 70;
+    constexpr py::ssize_t global_offset = 72;
     constexpr py::ssize_t entity_width = 42 * 45;
     constexpr py::ssize_t item_offset = global_offset + entity_width;
     const auto make_item_view = [&](py::ssize_t offset,
@@ -1156,7 +1189,7 @@ py::dict semantic_projection_from_native_carriers(
             strides[i] = stride;
             stride *= shape[i];
         }
-        // The numeric carrier is row-major [lobby, player, 7958]. A feature
+        // The numeric carrier is row-major [lobby, player, 7960]. A feature
         // block is therefore a zero-copy strided view: each player row starts
         // at the next full semantic row, not immediately after the prior
         // player's slice. Claiming C-contiguity here would silently read
@@ -1190,7 +1223,7 @@ py::dict semantic_projection_from_native_carriers(
     item_cursor += 3;  // anvil state is exposed separately below
     add_item_block("anvil_options", {9, 11}, 9 * 11);
     if (item_cursor != static_cast<py::ssize_t>(numeric_dim))
-        throw std::runtime_error("native semantic item block offsets do not cover v8 carrier");
+        throw std::runtime_error("native semantic item block offsets do not cover v9 carrier");
     item_blocks["anvil_state"] = make_item_view(
         item_offset + 10 + 9 * 17 + 100 * 17 + 9 * 37 + 100 * 37,
         {lobby_count, static_cast<py::ssize_t>(tft::kPlayersPerLobby), 3}
@@ -1206,7 +1239,7 @@ py::dict semantic_projection_from_native_carriers(
     result["entity_identity"] = std::make_shared<NativeSemanticEntityIdentityRows>(std::move(entity_identity));
     if (item_catalog_hash.empty()) result["item_catalog_sha256"] = py::none();
     else result["item_catalog_sha256"] = item_catalog_hash;
-    result["contract_id"] = "tft.ppo.semantic-native-state.v8";
+    result["contract_id"] = "tft.ppo.semantic-native-state.v9";
     result["contract_hash"] = contract_hash;
     return result;
 }

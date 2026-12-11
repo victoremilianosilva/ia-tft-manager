@@ -414,7 +414,7 @@ class RolloutBuffer:
             not isinstance(semantic_state, Mapping)
             or semantic_state.get("contract_id") != SEMANTIC_STATE_CONTRACT_ID
         ):
-            raise ValueError("Native PPO rollout requires the semantic-state v8 contract.")
+            raise ValueError("Native PPO rollout requires the semantic-state v9 contract.")
         semantic_numeric = self._to_tensor(semantic_state.get("numeric"), dtype=torch.float32)
         semantic_champion_ids = self._to_tensor(semantic_state.get("champion_ids"), dtype=torch.long)
         if tuple(semantic_numeric.shape) != (self.num_envs, self.semantic_numeric_dim):
@@ -479,7 +479,7 @@ class RolloutBuffer:
                 ("next", native_metadata.get("next_contract_id"), native_metadata.get("next_contract_hash")),
             ):
                 if (
-                    contract_id != "tft.ppo.semantic-native-state.v8"
+                    contract_id != "tft.ppo.semantic-native-state.v9"
                     or not isinstance(contract_hash, str)
                     or len(contract_hash) != 64
                     or any(character not in "0123456789abcdef" for character in contract_hash.lower())

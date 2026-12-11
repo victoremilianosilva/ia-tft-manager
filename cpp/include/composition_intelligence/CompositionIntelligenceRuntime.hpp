@@ -1,6 +1,7 @@
 #pragma once
 
 #include "composition_intelligence/CompositionDiagnostics.hpp"
+#include "composition_intelligence/CompositionTargetLevelPlanner.hpp"
 
 #include <cstdint>
 #include <string>
@@ -14,9 +15,10 @@ namespace tft::composition_intelligence {
 class CompositionIntelligencePlayerRuntime {
 public:
     struct Snapshot {
-        static constexpr std::uint32_t kVersion = 1;
+        static constexpr std::uint32_t kVersion = 2;
         std::uint32_t version{kVersion};
         ActiveCompositionManager::Snapshot active;
+        CompositionTargetLevelPlan target_level_plan;
         TransitionManager::Snapshot transitions;
         CompositionDiagnosticRecorder::Snapshot recorder;
         std::vector<nlohmann::json> snapshots;
@@ -37,7 +39,7 @@ public:
 
     [[nodiscard]] Snapshot capture_snapshot() const {
         return Snapshot{Snapshot::kVersion, active.capture_snapshot(),
-            transitions.capture_snapshot(), recorder.capture_snapshot(), snapshots,
+            target_level_plan, transitions.capture_snapshot(), recorder.capture_snapshot(), snapshots,
             planner_evidence, unit_priorities, lineup, planner_outputs_valid,
             diagnostics_enabled_, debug_enabled_, match_id_, player_id_, round_,
             player_sequence_, next_stage_sequence_, last_snapshot_fingerprint_,
@@ -47,6 +49,7 @@ public:
     [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const {
         return snapshot.version == Snapshot::kVersion &&
             ActiveCompositionManager::validate_snapshot(snapshot.active) &&
+            validate_target_level_plan(snapshot.target_level_plan) &&
             TransitionManager::validate_snapshot(snapshot.transitions) &&
             CompositionDiagnosticRecorder::validate_snapshot(snapshot.recorder) &&
             snapshot.snapshots.size() <= kMaxDiagnosticSnapshots &&
@@ -63,6 +66,7 @@ public:
             !transitions.restore_snapshot(snapshot.transitions) ||
             !recorder.restore_snapshot(snapshot.recorder)) return false;
         snapshots.swap(diagnostic_snapshots);
+        target_level_plan = snapshot.target_level_plan;
         planner_evidence = snapshot.planner_evidence;
         unit_priorities = snapshot.unit_priorities;
         lineup = snapshot.lineup;
@@ -80,6 +84,9 @@ public:
     }
 
     ActiveCompositionManager active;
+    // Target level has its own lifecycle/version and never mutates the active
+    // composition or follows economic strategy changes implicitly.
+    CompositionTargetLevelPlan target_level_plan;
     TransitionManager transitions;
     CompositionDiagnosticRecorder recorder;
     std::vector<nlohmann::json> snapshots;
@@ -157,6 +164,7 @@ public:
 
     void reset() {
         active.reset();
+        target_level_plan = CompositionTargetLevelPlan{};
         transitions = TransitionManager{};
         recorder = CompositionDiagnosticRecorder{};
         snapshots.clear();
@@ -176,6 +184,18 @@ public:
     }
 
 private:
+    static bool validate_target_level_plan(const CompositionTargetLevelPlan& plan) {
+        if (plan.evidence_current && !plan.valid) return false;
+        if (plan.valid) {
+            return plan.target_level >= 1 && plan.target_level <= 10 &&
+                !plan.composition_id.empty() && plan.composition_version > 0 &&
+                plan.version > 0 && plan.selected_round > 0 &&
+                plan.evaluated_round >= plan.selected_round &&
+                !plan.provenance.empty();
+        }
+        return plan.target_level == 0;
+    }
+
     bool diagnostics_enabled_{true};
     bool debug_enabled_{false};
     std::uint64_t match_id_{0};

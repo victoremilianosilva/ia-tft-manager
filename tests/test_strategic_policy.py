@@ -41,7 +41,7 @@ def _policy_and_semantic(batch_size=2, hidden_size=16):
     policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=hidden_size)
     obs = torch.zeros(batch_size, 1, dtype=torch.float32)
     semantic = semantic_policy_state(batch_size)
-    entities = semantic["numeric"][:, 70:70 + 42 * 45].view(batch_size, 42, 45)
+    entities = semantic["numeric"][:, 72:72 + 42 * 45].view(batch_size, 42, 45)
     return policy, obs, semantic, entities
 
 

@@ -325,6 +325,130 @@ def validate_training_run_manifest_compatibility(
         )
 
 
+
+def migrate_training_run_manifest_semantic_v8_to_v9(
+    saved_manifest: Any,
+    current_manifest: dict[str, Any],
+) -> dict[str, Any]:
+    """Create an auditable run-manifest continuation for the reviewed v8 -> v9 input migration."""
+    _validate_training_run_manifest_integrity(saved_manifest, "saved")
+    _validate_training_run_manifest_integrity(current_manifest, "current")
+    saved_identity = _manifest_identity_payload(saved_manifest)
+    current_identity = _manifest_identity_payload(current_manifest)
+
+    old_contracts = saved_identity.get("contracts")
+    new_contracts = current_identity.get("contracts")
+    if not isinstance(old_contracts, dict) or not isinstance(new_contracts, dict):
+        raise ValueError("Training-run contracts are missing for semantic migration.")
+    old_semantic = old_contracts.get("semantic_state", {}).get("contract", {})
+    new_semantic = new_contracts.get("semantic_state", {}).get("contract", {})
+    if (
+        old_semantic.get("contract_id") != "tft.ppo.semantic-native-state.v8"
+        or old_semantic.get("version") != 8
+        or old_semantic.get("source", {}).get("contract_version") != 7
+        or old_semantic.get("strategic_owner_source", {}).get("contract_version") != 3
+        or new_semantic.get("contract_id") != "tft.ppo.semantic-native-state.v9"
+        or new_semantic.get("version") != 9
+        or new_semantic.get("source", {}).get("contract_version") != 8
+        or new_semantic.get("strategic_owner_source", {}).get("contract_version") != 4
+    ):
+        raise ValueError("Training-run semantic contracts are not an approved v8 -> v9 migration.")
+
+    old_policy = saved_identity.get("policy")
+    new_policy = current_identity.get("policy")
+    if not isinstance(old_policy, dict) or not isinstance(new_policy, dict):
+        raise ValueError("Training-run policy identity is missing.")
+    policy_without_semantic_shape = (
+        "semantic_encoder_input_dim",
+        "input_dimensions",
+        "state_dict_schema",
+        "state_dict_schema_sha256",
+    )
+    old_policy_core = copy.deepcopy(old_policy)
+    new_policy_core = copy.deepcopy(new_policy)
+    for key in policy_without_semantic_shape:
+        old_policy_core.pop(key, None)
+        new_policy_core.pop(key, None)
+    if old_policy_core != new_policy_core:
+        raise ValueError("Training-run policy architecture changed beyond semantic input width.")
+
+    old_schema = old_policy.get("state_dict_schema")
+    new_schema = new_policy.get("state_dict_schema")
+    if not isinstance(old_schema, list) or not isinstance(new_schema, list):
+        raise ValueError("Training-run policy state schema is missing.")
+    old_rows = {row.get("name"): row for row in old_schema if isinstance(row, dict)}
+    new_rows = {row.get("name"): row for row in new_schema if isinstance(row, dict)}
+    if set(old_rows) != set(new_rows) or len(old_rows) != len(old_schema) or len(new_rows) != len(new_schema):
+        raise ValueError("Training-run policy parameter keys changed during semantic migration.")
+    for name, old_row in old_rows.items():
+        new_row = new_rows[name]
+        if old_row == new_row:
+            continue
+        old_shape = old_row.get("shape")
+        new_shape = new_row.get("shape")
+        if not (
+            name == "semantic_encoder.0.weight"
+            and old_row.get("dtype") == new_row.get("dtype")
+            and isinstance(old_shape, list) and isinstance(new_shape, list)
+            and len(old_shape) == 2 and len(new_shape) == 2
+            and old_shape[0] == new_shape[0]
+            and old_shape[1] + 2 == new_shape[1]
+        ):
+            raise ValueError(f"Unapproved policy tensor schema change for {name}.")
+    if old_policy.get("semantic_encoder_input_dim", 0) + 2 != new_policy.get("semantic_encoder_input_dim"):
+        raise ValueError("Semantic encoder input expansion is not exactly two target-level columns.")
+
+    if set(old_contracts) != set(new_contracts):
+        raise ValueError("Training-run contract set changed during semantic migration.")
+    for key in set(old_contracts) - {"semantic_state", "checkpoint_lineage"}:
+        if old_contracts[key] != new_contracts[key]:
+            raise ValueError(f"Training-run contract {key} changed during semantic migration.")
+
+    # Reuse the normal strict identity comparison after normalizing only the
+    # two reviewed semantic contracts and the verified +2 policy input shape.
+    saved_normalized = copy.deepcopy(saved_identity)
+    current_normalized = copy.deepcopy(current_identity)
+    for normalized in (saved_normalized, current_normalized):
+        normalized.pop("source", None)
+        engine = normalized.get("engine")
+        if not isinstance(engine, dict) or not engine.get("module"):
+            raise ValueError("Training-run Engine identity is missing or invalid.")
+        normalized["engine"] = {"module": engine["module"]}
+        config = normalized.get("training_config")
+        if not isinstance(config, dict):
+            raise ValueError("Training-run configuration is missing.")
+        config.pop("checkpoint_path", None)
+        config.pop("total_updates", None)
+    saved_normalized["policy"] = copy.deepcopy(current_normalized["policy"])
+    saved_normalized["contracts"]["semantic_state"] = current_normalized["contracts"]["semantic_state"]
+    saved_normalized["contracts"]["checkpoint_lineage"] = current_normalized["contracts"]["checkpoint_lineage"]
+    if saved_normalized != current_normalized:
+        raise ValueError("Training-run identity contains changes outside the approved semantic migration.")
+
+    migrated = copy.deepcopy(current_manifest)
+    migrated["created_at"] = saved_manifest.get("created_at", migrated.get("created_at"))
+    migrated["initial_policy_state_sha256"] = saved_manifest.get(
+        "initial_policy_state_sha256", migrated.get("initial_policy_state_sha256")
+    )
+    migrated["checkpoint_migration"] = {
+        "contract_id": "tft.training-run-manifest-semantic-migration",
+        "version": 1,
+        "from_manifest_sha256": saved_manifest["manifest_sha256"],
+        "from_identity_sha256": saved_manifest["identity_sha256"],
+        "from_source": saved_manifest.get("source"),
+        "from_engine_identity": saved_identity.get("engine"),
+        "from_semantic_contract": "tft.ppo.semantic-native-state.v8",
+        "to_semantic_contract": "tft.ppo.semantic-native-state.v9",
+        "policy_migration": "preserve_existing_columns_append_two_zero_initialized_target_level_features",
+        "optimizer_migration": "preserve_adam_moments_with_the_same_semantic_column_mapping",
+    }
+    migrated["manifest_sha256"] = _canonical_hash({
+        key: value for key, value in migrated.items() if key != "manifest_sha256"
+    })
+    validate_training_run_manifest_compatibility(migrated, current_manifest)
+    return migrated
+
+
 def write_training_run_manifest(path: str | Path, manifest: dict[str, Any]) -> None:
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)

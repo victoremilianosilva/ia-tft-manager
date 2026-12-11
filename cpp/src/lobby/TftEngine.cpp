@@ -4120,6 +4120,80 @@ struct TFTEngine::Impl {
                     priorities.composition_version == active->version &&
                     lineup.composition_id == active->candidate.composition_id &&
                     lineup.composition_version == active->version;
+
+                // The target level is a separate, versioned composition-plan
+                // decision. It consumes only native game facts and never changes
+                // the active composition or issues an XP action.
+                ci::CompositionTargetLevelEvidence target_level_evidence;
+                target_level_evidence.round = round_id;
+                target_level_evidence.stage = current_stage;
+                target_level_evidence.current_level = economy.level;
+                target_level_evidence.gold = economy.gold;
+                target_level_evidence.hp = static_cast<double>(player.hp);
+                target_level_evidence.board_strength = board_evaluation(i).total_score;
+                if (active) {
+                    const auto& candidate = active->candidate;
+                    target_level_evidence.target_unit_count =
+                        static_cast<std::uint32_t>(candidate.units.size());
+                    const auto is_offered_in_current_shop = [&](std::int32_t champion_id) {
+                        if (!strategic_shop) return false;
+                        for (const auto& offer : strategic_shop->offers()) {
+                            if (offer && offer->champion_internal_id == champion_id) return true;
+                        }
+                        return false;
+                    };
+                    std::uint32_t available_target_units = 0;
+                    std::int32_t target_unit_cost_total = 0;
+                    bool availability_complete = true;
+                    bool target_unit_costs_complete = true;
+                    for (const auto& target_unit : candidate.units) {
+                        const bool owned = owned_evidence.count(target_unit.champion_id) > 0;
+                        const bool offered = is_offered_in_current_shop(target_unit.champion_id);
+                        if (owned || offered ||
+                            (pool && pool->available(target_unit.champion_id) > 0))
+                            ++available_target_units;
+                        else if (!pool)
+                            availability_complete = false;
+
+                        const auto* target_definition =
+                            catalog->find_by_id(target_unit.champion_id);
+                        if (!target_definition || target_definition->cost < 1 ||
+                            target_definition->cost > 5) {
+                            target_unit_costs_complete = false;
+                        } else {
+                            target_unit_cost_total += target_definition->cost;
+                        }
+                    }
+                    if (availability_complete)
+                        target_level_evidence.available_target_units = available_target_units;
+                    if (target_unit_costs_complete && target_unit_cost_total > 0)
+                        target_level_evidence.target_unit_cost_total = target_unit_cost_total;
+
+                    const auto* carry_definition =
+                        catalog->find_by_id(candidate.main_carry_id);
+                    if (carry_definition) {
+                        target_level_evidence.main_carry_cost = carry_definition->cost;
+                        const bool carry_owned =
+                            owned_evidence.count(candidate.main_carry_id) > 0;
+                        if (carry_owned || is_offered_in_current_shop(candidate.main_carry_id))
+                            target_level_evidence.main_carry_available = true;
+                        else if (pool)
+                            target_level_evidence.main_carry_available =
+                                pool->available(candidate.main_carry_id) > 0;
+                    }
+                }
+                const auto target_level_update = ci::CompositionTargetLevelPlanner::update(
+                    runtime.target_level_plan, active, target_level_evidence);
+                runtime.target_level_plan = target_level_update.plan;
+                if (composition_diagnostics_debug) {
+                    runtime.mark_stage(
+                        "composition_target_level",
+                        runtime.target_level_plan.valid &&
+                            runtime.target_level_plan.evidence_current ? "completed" : "unavailable",
+                        runtime.target_level_plan.reason,
+                        active);
+                }
+
                 if (composition_diagnostics_debug) runtime.mark_stage("lineup", lineup.stale ? "unavailable" : "completed",
                     lineup.stale ? lineup.stale_reason : lineup.status, active);
 
@@ -8786,6 +8860,107 @@ SemanticProjectionCarrier TFTEngine::capture_semantic_projection(
             }
         }
 
+        const auto& target_level_plan = planner_runtime.target_level_plan;
+        CompositionTargetLevelEvidenceSnapshot target_level_evidence_snapshot;
+        const auto& target_evidence = target_level_plan.evidence;
+        if (target_evidence.round) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::Round;
+            target_level_evidence_snapshot.round = *target_evidence.round;
+        }
+        if (target_evidence.stage) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::Stage;
+            target_level_evidence_snapshot.stage = *target_evidence.stage;
+        }
+        if (target_evidence.current_level) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::CurrentLevel;
+            target_level_evidence_snapshot.current_level = *target_evidence.current_level;
+        }
+        if (target_evidence.gold) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::Gold;
+            target_level_evidence_snapshot.gold = *target_evidence.gold;
+        }
+        if (target_evidence.hp) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::Hp;
+            target_level_evidence_snapshot.hp = *target_evidence.hp;
+        }
+        if (target_evidence.board_strength) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::BoardStrength;
+            target_level_evidence_snapshot.board_strength = *target_evidence.board_strength;
+        }
+        if (target_evidence.main_carry_cost) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::MainCarryCost;
+            target_level_evidence_snapshot.main_carry_cost = *target_evidence.main_carry_cost;
+        }
+        if (target_evidence.main_carry_available) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::MainCarryAvailability;
+            target_level_evidence_snapshot.main_carry_available =
+                *target_evidence.main_carry_available;
+        }
+        if (target_evidence.available_target_units) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::AvailableTargetUnits;
+            target_level_evidence_snapshot.available_target_units =
+                *target_evidence.available_target_units;
+        }
+        if (target_evidence.target_unit_count) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::TargetUnitCount;
+            target_level_evidence_snapshot.target_unit_count = *target_evidence.target_unit_count;
+        }
+        if (target_evidence.target_unit_cost_total) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::TargetUnitCostTotal;
+            target_level_evidence_snapshot.target_unit_cost_total =
+                *target_evidence.target_unit_cost_total;
+        }
+        strategic.composition_target_level_evidence = target_level_evidence_snapshot;
+
+        const bool target_plan_attached = active_composition &&
+            target_level_plan.composition_id == active_composition->candidate.composition_id &&
+            target_level_plan.composition_version == active_composition->version;
+        const bool target_plan_selected = target_plan_attached && target_level_plan.valid;
+        const bool target_plan_evidence_matches_snapshot =
+            target_evidence.round && *target_evidence.round == projection.round &&
+            target_evidence.stage && *target_evidence.stage == projection.stage &&
+            target_evidence.current_level &&
+                *target_evidence.current_level == source.economy.level &&
+            target_evidence.gold && *target_evidence.gold == source.economy.gold &&
+            target_evidence.hp &&
+                std::abs(*target_evidence.hp - static_cast<double>(source.info.hp)) <= 1e-6 &&
+            target_evidence.board_strength &&
+                std::abs(*target_evidence.board_strength - board_eval.total_score) <= 1e-6;
+        const bool target_plan_evidence_current =
+            target_plan_selected && target_level_plan.evidence_current &&
+            target_plan_evidence_matches_snapshot;
+        const auto assign_target_level_plan = [&](auto& carrier) {
+            carrier.composition_target_level_valid = target_plan_selected;
+            carrier.composition_target_level_evidence_current =
+                target_plan_evidence_current;
+            carrier.composition_target_level_composition_id =
+                target_level_plan.composition_id;
+            carrier.composition_target_level =
+                target_plan_selected ? target_level_plan.target_level : 0;
+            carrier.composition_target_level_previous = target_level_plan.previous_target_level;
+            carrier.composition_target_level_revision_reason = target_level_plan.revision_reason;
+            carrier.composition_target_level_plan_version = target_level_plan.version;
+            carrier.composition_target_level_composition_version =
+                target_level_plan.composition_version;
+            carrier.composition_target_level_selected_round =
+                target_level_plan.selected_round;
+            carrier.composition_target_level_reason = target_level_plan.reason;
+            carrier.composition_target_level_provenance = target_level_plan.provenance;
+            carrier.composition_target_level_evidence = target_level_evidence_snapshot;
+        };
+        assign_target_level_plan(strategic);
+
         const auto& commitment = impl_->strategic_planner_commitments[i];
         if (!commitment.composition_direction.empty()) {
             strategic.direction_valid = true;
@@ -9355,6 +9530,112 @@ AuditSnapshot TFTEngine::capture_audit_snapshot(
             if (semantic_strategic) semantic_strategic->active_core_unit_ids.push_back(unit.champion_id);
             }
         }
+
+        const auto& target_level_plan = planner_runtime.target_level_plan;
+        CompositionTargetLevelEvidenceSnapshot target_level_evidence_snapshot;
+        const auto& target_evidence = target_level_plan.evidence;
+        if (target_evidence.round) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::Round;
+            target_level_evidence_snapshot.round = *target_evidence.round;
+        }
+        if (target_evidence.stage) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::Stage;
+            target_level_evidence_snapshot.stage = *target_evidence.stage;
+        }
+        if (target_evidence.current_level) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::CurrentLevel;
+            target_level_evidence_snapshot.current_level = *target_evidence.current_level;
+        }
+        if (target_evidence.gold) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::Gold;
+            target_level_evidence_snapshot.gold = *target_evidence.gold;
+        }
+        if (target_evidence.hp) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::Hp;
+            target_level_evidence_snapshot.hp = *target_evidence.hp;
+        }
+        if (target_evidence.board_strength) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::BoardStrength;
+            target_level_evidence_snapshot.board_strength = *target_evidence.board_strength;
+        }
+        if (target_evidence.main_carry_cost) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::MainCarryCost;
+            target_level_evidence_snapshot.main_carry_cost = *target_evidence.main_carry_cost;
+        }
+        if (target_evidence.main_carry_available) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::MainCarryAvailability;
+            target_level_evidence_snapshot.main_carry_available =
+                *target_evidence.main_carry_available;
+        }
+        if (target_evidence.available_target_units) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::AvailableTargetUnits;
+            target_level_evidence_snapshot.available_target_units =
+                *target_evidence.available_target_units;
+        }
+        if (target_evidence.target_unit_count) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::TargetUnitCount;
+            target_level_evidence_snapshot.target_unit_count = *target_evidence.target_unit_count;
+        }
+        if (target_evidence.target_unit_cost_total) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::TargetUnitCostTotal;
+            target_level_evidence_snapshot.target_unit_cost_total =
+                *target_evidence.target_unit_cost_total;
+        }
+        strategic.composition_target_level_evidence = target_level_evidence_snapshot;
+        if (semantic_strategic)
+            semantic_strategic->composition_target_level_evidence =
+                target_level_evidence_snapshot;
+
+        const bool target_plan_attached = active_composition &&
+            target_level_plan.composition_id == active_composition->candidate.composition_id &&
+            target_level_plan.composition_version == active_composition->version;
+        const bool target_plan_selected = target_plan_attached && target_level_plan.valid;
+        const bool target_plan_evidence_matches_snapshot =
+            target_evidence.round && *target_evidence.round == snapshot.round &&
+            target_evidence.stage && *target_evidence.stage == snapshot.stage &&
+            target_evidence.current_level &&
+                *target_evidence.current_level == source.economy.level &&
+            target_evidence.gold && *target_evidence.gold == source.economy.gold &&
+            target_evidence.hp &&
+                std::abs(*target_evidence.hp - static_cast<double>(source.info.hp)) <= 1e-6 &&
+            target_evidence.board_strength &&
+                std::abs(*target_evidence.board_strength - board_eval.total_score) <= 1e-6;
+        const bool target_plan_evidence_current =
+            target_plan_selected && target_level_plan.evidence_current &&
+            target_plan_evidence_matches_snapshot;
+        const auto assign_target_level_plan = [&](auto& carrier) {
+            carrier.composition_target_level_valid = target_plan_selected;
+            carrier.composition_target_level_evidence_current =
+                target_plan_evidence_current;
+            carrier.composition_target_level_composition_id =
+                target_level_plan.composition_id;
+            carrier.composition_target_level =
+                target_plan_selected ? target_level_plan.target_level : 0;
+            carrier.composition_target_level_previous = target_level_plan.previous_target_level;
+            carrier.composition_target_level_revision_reason =
+                target_level_plan.revision_reason;
+            carrier.composition_target_level_plan_version = target_level_plan.version;
+            carrier.composition_target_level_composition_version =
+                target_level_plan.composition_version;
+            carrier.composition_target_level_selected_round =
+                target_level_plan.selected_round;
+            carrier.composition_target_level_reason = target_level_plan.reason;
+            carrier.composition_target_level_provenance = target_level_plan.provenance;
+            carrier.composition_target_level_evidence = target_level_evidence_snapshot;
+        };
+        assign_target_level_plan(strategic);
+        if (semantic_strategic) assign_target_level_plan(*semantic_strategic);
 
         const auto& commitment = impl_->strategic_planner_commitments[i];
         if (!commitment.composition_direction.empty()) {

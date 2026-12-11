@@ -18,7 +18,7 @@ int main(){
  if(r.source_slot==1&&r.target_slot==8&&r.kind==tft::SpatialRelationKind::FrontlineSupportsBackline)f=true;}
  assert(n&&f);auto bad=std::make_shared<tft::AuditSnapshot>(*s);bad->board_geometry_id="hex";
  tft::NativeSpatialContext y(bad,0);assert(y.availability()==tft::ContextAvailability::Incompatible&&y.relations().empty());
- auto invalid=std::make_shared<tft::AuditSnapshot>(*s);invalid->contract_version=8;
+ auto invalid=std::make_shared<tft::AuditSnapshot>(*s);invalid->contract_version=7;
  bool rejected=false;try{tft::NativeSpatialContext z(invalid,0);}catch(const std::invalid_argument&){rejected=true;}
  assert(rejected);
 

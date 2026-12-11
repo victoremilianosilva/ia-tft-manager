@@ -4,7 +4,7 @@ The wrapper intentionally contains no game rules. The C++ lobby owns the
 match state, the eight player environments, action execution, combat,
 rewards, the neutral observation carrier and masks. The observation array is
 only a [players, 1] batch/device carrier; PPO decision features must be built
-from the correlated native semantic-state v8 projection. Python keeps only the
+from the correlated native semantic-state v9 projection. Python keeps only the
 interface expected by LobbyVectorEnv/Trainer.
 """
 from __future__ import annotations
@@ -461,9 +461,7 @@ class CppTFTLobbyWrapper:
         if not isinstance(value, Mapping):
             raise RuntimeError("Snapshot nativo estruturado ausente ou inválido.")
         version = value.get("contract_version")
-        expected_snapshot_version = (
-            7 if value.get("temporal_contract_id") == "tft.engine.temporal-history" else 6
-        )
+        expected_snapshot_version = 8
         if (
             value.get("contract_id") != "tft.native-state-snapshot"
             or isinstance(version, bool)
@@ -930,7 +928,7 @@ class CppTFTLobbyWrapper:
                 strategic.get("contract_id") != "tft.strategic-owner-observation"
                 or isinstance(strategic_version, bool)
                 or not isinstance(strategic_version, int)
-                or strategic_version != 3
+                or strategic_version != 4
                 or strategic.get("producer") != "TFTEngine::get_audit_snapshot"
                 or strategic.get("source_namespace") != "tft.engine.strategic-owners"
             ):
@@ -952,11 +950,77 @@ class CppTFTLobbyWrapper:
             ):
                 raise RuntimeError("Strategic owner snapshot inválido em strategic_context_sequence.")
             valid_fields = (
-                "active_composition_valid", "direction_valid",
+                "active_composition_valid", "composition_target_level_valid",
+                "composition_target_level_evidence_current", "direction_valid",
                 "pivot_candidate_valid", "opportunity_cost_available",
             )
             if any(not isinstance(strategic.get(field), bool) for field in valid_fields):
                 raise RuntimeError("Validade dos strategic owners deve ser booleana.")
+            target_level_valid = strategic["composition_target_level_valid"]
+            target_level_evidence_current = strategic["composition_target_level_evidence_current"]
+            target_level = strategic.get("composition_target_level")
+            target_level_previous = strategic.get("composition_target_level_previous")
+            target_level_revision_reason = strategic.get("composition_target_level_revision_reason")
+            target_level_plan_version = strategic.get("composition_target_level_plan_version")
+            target_level_composition_version = strategic.get("composition_target_level_composition_version")
+            target_level_selected_round = strategic.get("composition_target_level_selected_round")
+            target_level_composition_id = strategic.get("composition_target_level_composition_id")
+            target_level_reason = strategic.get("composition_target_level_reason")
+            target_level_provenance = strategic.get("composition_target_level_provenance")
+            target_level_evidence = strategic.get("composition_target_level_evidence")
+            if (
+                isinstance(target_level, bool) or not isinstance(target_level, int)
+                or isinstance(target_level_previous, bool) or not isinstance(target_level_previous, int)
+                or not isinstance(target_level_revision_reason, str)
+                or isinstance(target_level_plan_version, bool) or not isinstance(target_level_plan_version, int)
+                or isinstance(target_level_composition_version, bool) or not isinstance(target_level_composition_version, int)
+                or isinstance(target_level_selected_round, bool) or not isinstance(target_level_selected_round, int)
+                or not isinstance(target_level_composition_id, str)
+                or not isinstance(target_level_reason, str)
+                or not isinstance(target_level_provenance, str)
+                or not isinstance(target_level_evidence, dict)
+            ):
+                raise RuntimeError("Plano de target level possui campos inválidos.")
+            evidence_mask = target_level_evidence.get("available_mask")
+            if (
+                isinstance(evidence_mask, bool) or not isinstance(evidence_mask, int)
+                or evidence_mask < 0 or evidence_mask & ~2047
+            ):
+                raise RuntimeError("Máscara de evidências do target level inválida.")
+            if target_level_previous > 0 and not target_level_revision_reason:
+                raise RuntimeError("Revisão do target level sem justificativa.")
+            if target_level_valid and target_level_previous > 0 and target_level_previous == target_level:
+                raise RuntimeError("Revisão do target level não alterou o nível.")
+            if target_level_valid:
+                if (
+                    not strategic["active_composition_valid"]
+                    or not 1 <= target_level <= 10
+                    or target_level_plan_version <= 0
+                    or target_level_composition_version != strategic.get("active_composition_version")
+                    or target_level_composition_id != strategic.get("active_composition_id")
+                    or target_level_selected_round <= 0
+                    or target_level_selected_round > value.get("round", 0)
+                    or not target_level_reason
+                    or target_level_provenance != "native.composition-target-level.v1"
+                ):
+                    raise RuntimeError("Plano de target level inválido ou desacoplado da composição ativa.")
+                if target_level_evidence_current:
+                    if (
+                        evidence_mask != 2047
+                        or target_level_evidence.get("round") != value.get("round")
+                        or target_level_evidence.get("stage") != value.get("stage")
+                        or target_level_evidence.get("current_level") != player.get("level")
+                        or target_level_evidence.get("gold") != player.get("gold")
+                        or abs(float(target_level_evidence.get("hp", -1.0)) - float(player.get("hp", -2.0))) > 1e-6
+                        or not target_level_evidence.get("main_carry_available")
+                        or not 1 <= target_level_evidence.get("main_carry_cost", 0) <= 5
+                        or target_level_evidence.get("target_unit_count", 0) <= 0
+                        or target_level_evidence.get("available_target_units", 0) > target_level_evidence.get("target_unit_count", 0)
+                        or target_level_evidence.get("target_unit_cost_total", 0) <= 0
+                    ):
+                        raise RuntimeError("Evidências atuais do target level não correspondem ao snapshot.")
+            elif target_level != 0 or target_level_evidence_current:
+                raise RuntimeError("Target level indisponível não pode publicar um valor ou evidência atual.")
             def validate_ids(field):
                 ids = strategic.get(field)
                 if (

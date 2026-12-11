@@ -354,15 +354,27 @@ if(BUILD_TESTING)
     target_link_libraries(test_semantic_sha256 PRIVATE nlohmann_json::nlohmann_json)
     add_test(NAME semantic_sha256 COMMAND test_semantic_sha256)
 
-    add_executable(test_semantic_projection_v8 tests/test_semantic_projection_v8.cpp)
-    configure_tft_module(test_semantic_projection_v8)
-    target_link_libraries(test_semantic_projection_v8 PRIVATE nlohmann_json::nlohmann_json)
-    enable_tft_test_assertions(test_semantic_projection_v8)
-    add_test(NAME semantic_projection_v8 COMMAND test_semantic_projection_v8)
+    add_executable(test_semantic_projection_v9 tests/test_semantic_projection_v9.cpp)
+    configure_tft_module(test_semantic_projection_v9)
+    target_link_libraries(test_semantic_projection_v9 PRIVATE nlohmann_json::nlohmann_json)
+    enable_tft_test_assertions(test_semantic_projection_v9)
+    add_test(NAME semantic_projection_v9 COMMAND test_semantic_projection_v9)
 
     # -----------------------------------------------------
     # Composition Intelligence (isolated shadow foundation)
     # -----------------------------------------------------
+
+    add_executable(
+        test_composition_target_level_planner
+        tests/test_composition_target_level_planner.cpp
+    )
+    configure_tft_module(test_composition_target_level_planner)
+    target_link_libraries(test_composition_target_level_planner PRIVATE nlohmann_json::nlohmann_json)
+    enable_tft_test_assertions(test_composition_target_level_planner)
+    add_test(
+        NAME composition_target_level_planner
+        COMMAND test_composition_target_level_planner
+    )
 
     add_executable(
         test_active_composition_manager

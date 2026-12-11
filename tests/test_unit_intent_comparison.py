@@ -147,6 +147,8 @@ def test_policy_warm_start_preserves_function_when_projecting_scalar_intents():
         SEMANTIC_ENTITY_SLOTS,
         SEMANTIC_ENTITY_FEATURES,
         SEMANTIC_GLOBAL_FEATURES,
+        SEMANTIC_V8_GLOBAL_FEATURES,
+        SEMANTIC_V8_ITEM_OFFSET,
         SEMANTIC_INTENT_CLASSES,
         SEMANTIC_INTENT_FEATURE_INDEX,
         SEMANTIC_ITEM_OFFSET,
@@ -155,7 +157,7 @@ def test_policy_warm_start_preserves_function_when_projecting_scalar_intents():
     )
 
     embedding_dim = SEMANTIC_ENTITY_SLOTS * (SEMANTIC_ID_EMBED_DIM + SEMANTIC_TRAIT_EMBED_DIM)
-    old_input_dim = SEMANTIC_ITEM_OFFSET + embedding_dim
+    old_input_dim = SEMANTIC_V8_ITEM_OFFSET + embedding_dim
     new_numeric_dim = SEMANTIC_ITEM_OFFSET - SEMANTIC_ENTITY_SLOTS
     new_input_dim = new_numeric_dim + embedding_dim + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
     old_weight = torch.arange(3 * old_input_dim, dtype=torch.float32).reshape(3, old_input_dim)
@@ -169,18 +171,25 @@ def test_policy_warm_start_preserves_function_when_projecting_scalar_intents():
     }
 
     migrated = migrate_policy_state_dict(saved, current)
-    intent_indices = [
-        SEMANTIC_GLOBAL_FEATURES + slot * SEMANTIC_ENTITY_FEATURES + SEMANTIC_INTENT_FEATURE_INDEX
+    old_intent_indices = [
+        SEMANTIC_V8_GLOBAL_FEATURES + slot * SEMANTIC_ENTITY_FEATURES + SEMANTIC_INTENT_FEATURE_INDEX
         for slot in range(SEMANTIC_ENTITY_SLOTS)
     ]
-    retained_indices = [index for index in range(SEMANTIC_ITEM_OFFSET) if index not in set(intent_indices)]
-    assert torch.equal(migrated["semantic_encoder.0.weight"][:, :new_numeric_dim], old_weight[:, retained_indices])
+    assert torch.equal(
+        migrated["semantic_encoder.0.weight"][:, :SEMANTIC_V8_GLOBAL_FEATURES],
+        old_weight[:, :SEMANTIC_V8_GLOBAL_FEATURES],
+    )
+    assert torch.count_nonzero(migrated["semantic_encoder.0.weight"][:, 70:72]) == 0
+    assert torch.equal(
+        migrated["semantic_encoder.0.weight"][:, 72],
+        old_weight[:, SEMANTIC_V8_GLOBAL_FEATURES],
+    )
     assert torch.equal(
         migrated["semantic_encoder.0.weight"][:, new_numeric_dim:new_numeric_dim + embedding_dim],
-        old_weight[:, SEMANTIC_ITEM_OFFSET:],
+        old_weight[:, SEMANTIC_V8_ITEM_OFFSET:],
     )
     categorical_offset = new_numeric_dim + embedding_dim
-    for slot, old_index in enumerate(intent_indices):
+    for slot, old_index in enumerate(old_intent_indices):
         for intent_code in range(SEMANTIC_INTENT_CLASSES):
             expected = old_weight[:, old_index] * (intent_code / 6.0)
             actual = migrated["semantic_encoder.0.weight"][:, categorical_offset + slot * SEMANTIC_INTENT_CLASSES + intent_code]
@@ -195,6 +204,8 @@ def test_adam_moments_are_projected_without_resetting_existing_history():
         SEMANTIC_ENTITY_SLOTS,
         SEMANTIC_ENTITY_FEATURES,
         SEMANTIC_GLOBAL_FEATURES,
+        SEMANTIC_V8_GLOBAL_FEATURES,
+        SEMANTIC_V8_ITEM_OFFSET,
         SEMANTIC_INTENT_CLASSES,
         SEMANTIC_INTENT_FEATURE_INDEX,
         SEMANTIC_ITEM_OFFSET,
@@ -203,7 +214,7 @@ def test_adam_moments_are_projected_without_resetting_existing_history():
     )
 
     embedding_dim = SEMANTIC_ENTITY_SLOTS * (SEMANTIC_ID_EMBED_DIM + SEMANTIC_TRAIT_EMBED_DIM)
-    old_input_dim = SEMANTIC_ITEM_OFFSET + embedding_dim
+    old_input_dim = SEMANTIC_V8_ITEM_OFFSET + embedding_dim
     new_numeric_dim = SEMANTIC_ITEM_OFFSET - SEMANTIC_ENTITY_SLOTS
     new_input_dim = new_numeric_dim + embedding_dim + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
 
@@ -230,12 +241,16 @@ def test_adam_moments_are_projected_without_resetting_existing_history():
     expanded_avg = migrated["state"][0]["exp_avg"]
     expanded_sq = migrated["state"][0]["exp_avg_sq"]
     intent_indices = [
-        SEMANTIC_GLOBAL_FEATURES + slot * SEMANTIC_ENTITY_FEATURES + SEMANTIC_INTENT_FEATURE_INDEX
+        SEMANTIC_V8_GLOBAL_FEATURES + slot * SEMANTIC_ENTITY_FEATURES + SEMANTIC_INTENT_FEATURE_INDEX
         for slot in range(SEMANTIC_ENTITY_SLOTS)
     ]
-    retained_indices = [index for index in range(SEMANTIC_ITEM_OFFSET) if index not in set(intent_indices)]
     assert tuple(expanded_avg.shape) == tuple(policy.semantic_encoder[0].weight.shape)
-    assert torch.equal(expanded_avg[:, :new_numeric_dim], old_moment[:, retained_indices])
+    assert torch.count_nonzero(expanded_avg[:, 70:72]) == 0
+    assert torch.all(expanded_avg[:, 72] == 0.25)
+    assert torch.equal(
+        expanded_avg[:, new_numeric_dim:new_numeric_dim + embedding_dim],
+        old_moment[:, SEMANTIC_V8_ITEM_OFFSET:],
+    )
     categorical_offset = new_numeric_dim + embedding_dim
     for slot, old_index in enumerate(intent_indices):
         for intent_code in range(SEMANTIC_INTENT_CLASSES):
@@ -263,7 +278,7 @@ def test_retired_global_strategy_labels_are_absent_from_active_ppo_path():
         "native_ppo_input.py",
         "cpp/src/lobby/TftEngine.cpp",
         "cpp/include/lobby/TftEngine.hpp",
-        "cpp/include/lobby/SemanticProjectionV8.hpp",
+        "cpp/include/lobby/SemanticProjectionV9.hpp",
         "cpp/bindings/tft_engine_bindings.cpp",
     )
     active_source = "\n".join(

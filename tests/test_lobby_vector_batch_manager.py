@@ -76,7 +76,7 @@ def test_native_decision_batch_exposes_one_aggregated_ppo_input_contract():
         assert payload["kind"] == "reset"
         assert np.shares_memory(payload["observations"], batch._last_native_batch.observations)
         assert np.shares_memory(payload["action_masks"], batch._last_native_batch.action_masks)
-        assert payload["semantic_projection"]["contract_id"] == "tft.ppo.semantic-native-state.v8"
+        assert payload["semantic_projection"]["contract_id"] == "tft.ppo.semantic-native-state.v9"
         # The PPO payload does not retain the full ActionContext mapping;
         # it exposes only the compact rollout carrier after a StepResult.
         assert "action_contexts" not in payload
@@ -595,7 +595,7 @@ def test_ppo_batch_keeps_inspection_mappings_unmaterialized_without_audit():
         reset_payload = env.native_ppo_input(catalog)
         assert reset_payload["kind"] == "reset"
         assert reset_payload["semantic_projection"]["contract_id"] == (
-            "tft.ppo.semantic-native-state.v8"
+            "tft.ppo.semantic-native-state.v9"
         )
 
         actions = np.ascontiguousarray([_actions(1)[0]], dtype=np.int64)

@@ -9,12 +9,12 @@
 #include <thread>
 #include <vector>
 
-#include "lobby/SemanticProjectionV8.hpp"
+#include "lobby/SemanticProjectionV9.hpp"
 
 int main() {
     using tft::AuditSnapshot;
-    using tft::semantic_v8::project_player;
-    using tft::semantic_v8::Projection;
+    using tft::semantic_v9::project_player;
+    using tft::semantic_v9::Projection;
 
     auto snapshot = std::make_unique<AuditSnapshot>();
     snapshot->engine_instance_id = "semantic-projection-test-engine";
@@ -26,6 +26,9 @@ int main() {
 
     auto& player = snapshot->players[0];
     player.player_id = 0;
+    player.hp = 87.5;
+    player.gold = 42;
+    player.level = 6;
     auto& strategic = player.strategic_state;
     strategic.player_id = 0;
     strategic.episode_id = snapshot->episode_id;
@@ -34,6 +37,28 @@ int main() {
     strategic.active_composition_valid = true;
     strategic.active_composition_id = "composition:test";
     strategic.active_composition_version = 4;
+    strategic.composition_target_level_valid = true;
+    strategic.composition_target_level_evidence_current = true;
+    strategic.composition_target_level_composition_id = "composition:test";
+    strategic.composition_target_level = 9;
+    strategic.composition_target_level_plan_version = 2;
+    strategic.composition_target_level_composition_version = 4;
+    strategic.composition_target_level_selected_round = 9;
+    strategic.composition_target_level_reason = "test_evidence_backed_target";
+    strategic.composition_target_level_provenance = "native.composition-target-level.v1";
+    strategic.composition_target_level_evidence.available_mask =
+        tft::CompositionTargetLevelEvidenceSnapshot::kAllFieldsMask;
+    strategic.composition_target_level_evidence.round = 12;
+    strategic.composition_target_level_evidence.stage = 3;
+    strategic.composition_target_level_evidence.current_level = 6;
+    strategic.composition_target_level_evidence.gold = 42;
+    strategic.composition_target_level_evidence.hp = 87.5;
+    strategic.composition_target_level_evidence.board_strength = 0.25;
+    strategic.composition_target_level_evidence.main_carry_cost = 5;
+    strategic.composition_target_level_evidence.main_carry_available = true;
+    strategic.composition_target_level_evidence.available_target_units = 2;
+    strategic.composition_target_level_evidence.target_unit_count = 2;
+    strategic.composition_target_level_evidence.target_unit_cost_total = 28;
     strategic.direction_valid = true;
     strategic.direction_identity = "direction:test";
     strategic.pivot_candidate_valid = true;
@@ -84,7 +109,7 @@ int main() {
     };
     const auto project_for_test = [&](const AuditSnapshot& input) {
         TestProjection result;
-        result.numeric.reserve(7958);
+        result.numeric.reserve(7960);
         static_cast<Projection&>(result) = project_player(input, 0, 0, catalog, result.numeric);
         return result;
     };
@@ -102,7 +127,7 @@ int main() {
         shared_catalog_ids.end());
     std::vector<double> indexed_numeric;
     const auto shared_item_fingerprint =
-        tft::semantic_v8::item_catalog_fingerprint(snapshot->players[0]);
+        tft::semantic_v9::item_catalog_fingerprint(snapshot->players[0]);
     const auto indexed_projection = project_player(
         *snapshot, 0, 0, catalog, indexed_numeric, &shared_catalog_ids,
         &shared_item_fingerprint, snapshot.get());
@@ -152,6 +177,18 @@ int main() {
             ts.active_composition_valid = ss.active_composition_valid;
             ts.active_composition_id = ss.active_composition_id;
             ts.active_composition_version = ss.active_composition_version;
+            ts.composition_target_level_valid = ss.composition_target_level_valid;
+            ts.composition_target_level_evidence_current = ss.composition_target_level_evidence_current;
+            ts.composition_target_level_composition_id = ss.composition_target_level_composition_id;
+            ts.composition_target_level = ss.composition_target_level;
+            ts.composition_target_level_previous = ss.composition_target_level_previous;
+            ts.composition_target_level_revision_reason = ss.composition_target_level_revision_reason;
+            ts.composition_target_level_plan_version = ss.composition_target_level_plan_version;
+            ts.composition_target_level_composition_version = ss.composition_target_level_composition_version;
+            ts.composition_target_level_selected_round = ss.composition_target_level_selected_round;
+            ts.composition_target_level_reason = ss.composition_target_level_reason;
+            ts.composition_target_level_provenance = ss.composition_target_level_provenance;
+            ts.composition_target_level_evidence = ss.composition_target_level_evidence;
             ts.active_unit_ids = ss.active_unit_ids;
             ts.active_core_unit_ids = ss.active_core_unit_ids;
             ts.direction_valid = ss.direction_valid;
@@ -232,7 +269,7 @@ int main() {
     };
     const auto carrier = carrier_for_test(*snapshot);
     std::vector<double> carrier_numeric;
-    carrier_numeric.reserve(7958);
+    carrier_numeric.reserve(7960);
     const auto carrier_projection = project_player(
         *carrier, 0, 0, catalog, carrier_numeric);
     assert(carrier_projection.sha256 == projection.sha256);
@@ -258,6 +295,18 @@ int main() {
     empty_player.strategic_state.active_composition_valid = false;
     empty_player.strategic_state.active_composition_id.clear();
     empty_player.strategic_state.active_composition_version = 0;
+    empty_player.strategic_state.composition_target_level_valid = false;
+    empty_player.strategic_state.composition_target_level_evidence_current = false;
+    empty_player.strategic_state.composition_target_level_composition_id.clear();
+    empty_player.strategic_state.composition_target_level = 0;
+    empty_player.strategic_state.composition_target_level_previous = 0;
+    empty_player.strategic_state.composition_target_level_revision_reason.clear();
+    empty_player.strategic_state.composition_target_level_plan_version = 0;
+    empty_player.strategic_state.composition_target_level_composition_version = 0;
+    empty_player.strategic_state.composition_target_level_selected_round = 0;
+    empty_player.strategic_state.composition_target_level_reason.clear();
+    empty_player.strategic_state.composition_target_level_provenance.clear();
+    empty_player.strategic_state.composition_target_level_evidence = {};
     empty_player.strategic_state.active_unit_ids.clear();
     empty_player.strategic_state.active_core_unit_ids.clear();
     empty_player.strategic_state.direction_valid = false;
@@ -305,7 +354,7 @@ int main() {
 
     const auto close = [](double actual, double expected) { return std::abs(actual - expected) < 1e-6; };
 
-    assert(projection.numeric.size() == 7958);
+    assert(projection.numeric.size() == 7960);
     assert(projection.champion_ids[0] == 8);
     assert(projection.occupied[0]);
     assert(projection.unit_uuids[0] == "physical-unit-7");
@@ -313,27 +362,29 @@ int main() {
     const auto trait_digest = tft::semantic::sha256_hex("Trait_Test");
     const auto expected_trait_id = static_cast<std::uint32_t>(
         std::stoul(trait_digest.substr(0, 8), nullptr, 16)) %
-        tft::semantic_v8::kTraitVocab + 1;
-    assert(tft::semantic_v8::trait_id("Trait_Test") == expected_trait_id);
-    assert(close(projection.numeric[76], 1.0));  // active unit
-    assert(close(projection.numeric[77], 1.0));  // active core
-    assert(close(projection.numeric[78], 1.0));  // direction reference
-    assert(close(projection.numeric[79], 1.0));  // pivot reference
-    assert(close(projection.numeric[109], 0.8)); // native unit priority
-    assert(close(projection.numeric[110], 0.5)); // native priority intent
-    assert(close(projection.numeric[111], 1.0)); // selected lineup
-    assert(close(projection.numeric[112], 1.0)); // lineup target
-    assert(close(projection.numeric[113], 0.5)); // opportunity cost value
-    assert(close(projection.numeric[114], 1.0)); // opportunity cost available
+        tft::semantic_v9::kTraitVocab + 1;
+    assert(tft::semantic_v9::trait_id("Trait_Test") == expected_trait_id);
+    assert(close(projection.numeric[70], 1.0));  // target-level validity
+    assert(close(projection.numeric[71], 0.9));  // target level 9 / 10
+    assert(close(projection.numeric[78], 1.0));  // active unit
+    assert(close(projection.numeric[79], 1.0));  // active core
+    assert(close(projection.numeric[80], 1.0));  // direction reference
+    assert(close(projection.numeric[81], 1.0));  // pivot reference
+    assert(close(projection.numeric[111], 0.8)); // native unit priority
+    assert(close(projection.numeric[112], 0.5)); // native priority intent
+    assert(close(projection.numeric[113], 1.0)); // selected lineup
+    assert(close(projection.numeric[114], 1.0)); // lineup target
+    assert(close(projection.numeric[115], 0.5)); // opportunity cost value
+    assert(close(projection.numeric[116], 1.0)); // opportunity cost available
 
-    // Every item feature block must land at its canonical v8 carrier offset.
-    assert(close(projection.numeric[1960], 0.15));
-    assert(close(projection.numeric[1970], 0.25));
-    assert(close(projection.numeric[2123], 0.35));
-    assert(close(projection.numeric[3823], 0.45));
-    assert(close(projection.numeric[4156], 0.55));
-    assert(close(projection.numeric[7856], 1.0)); // pending anvil
-    assert(close(projection.numeric[7859], 0.65)); // first anvil option
+    // Every item feature block must land at its canonical v9 carrier offset.
+    assert(close(projection.numeric[1962], 0.15));
+    assert(close(projection.numeric[1972], 0.25));
+    assert(close(projection.numeric[2125], 0.35));
+    assert(close(projection.numeric[3825], 0.45));
+    assert(close(projection.numeric[4158], 0.55));
+    assert(close(projection.numeric[7858], 1.0)); // pending anvil
+    assert(close(projection.numeric[7861], 0.65)); // first anvil option
 
     assert(!projection.item_catalog_sha256.empty());
     const auto original_item_catalog_hash = projection.item_catalog_sha256;
@@ -343,10 +394,18 @@ int main() {
     assert(changed_catalog_projection.item_catalog_sha256 != original_item_catalog_hash);
 
     const auto original_hash = projection.sha256;
+    auto stale_target_plan = std::make_unique<AuditSnapshot>(*snapshot);
+    stale_target_plan->players[0].strategic_state.composition_target_level_evidence_current = false;
+    stale_target_plan->players[0].strategic_state.composition_target_level_evidence.available_mask = 0;
+    const auto stale_target_projection = project_for_test(*stale_target_plan);
+    assert(close(stale_target_projection.numeric[70], 0.0));
+    assert(close(stale_target_projection.numeric[71], 0.0));
+    assert(stale_target_projection.sha256 != original_hash);
+
     auto changed = std::make_unique<AuditSnapshot>(*snapshot);
     changed->players[0].strategic_state.unit_priorities[0].priority = 60;
     const auto changed_projection = project_for_test(*changed);
-    assert(close(changed_projection.numeric[109], 0.6));
+    assert(close(changed_projection.numeric[111], 0.6));
     assert(changed_projection.sha256 != original_hash);
 
     auto changed_pivot = std::make_unique<AuditSnapshot>(*snapshot);
@@ -362,7 +421,7 @@ int main() {
     auto changed_item = std::make_unique<AuditSnapshot>(*snapshot);
     changed_item->players[0].item_inventory_features[0][0] = 0.75f;
     const auto changed_item_projection = project_for_test(*changed_item);
-    assert(close(changed_item_projection.numeric[1970], 0.75));
+    assert(close(changed_item_projection.numeric[1972], 0.75));
     assert(changed_item_projection.sha256 != original_hash);
 
     // Missing/unknown catalog identity is represented as unknown (ID 0), not
@@ -404,11 +463,11 @@ int main() {
     assert(boundary_carrier_numeric == boundary_projection.numeric);
     assert(boundary_carrier_projection.champion_ids == boundary_projection.champion_ids);
     assert(boundary_carrier_projection.trait_ids == boundary_projection.trait_ids);
-    assert(close(boundary_projection.numeric[93], 1.0));
-    assert(close(boundary_projection.numeric[94], 1.0));
     assert(close(boundary_projection.numeric[95], 1.0));
     assert(close(boundary_projection.numeric[96], 1.0));
     assert(close(boundary_projection.numeric[97], 1.0));
+    assert(close(boundary_projection.numeric[98], 1.0));
+    assert(close(boundary_projection.numeric[99], 1.0));
 
     const auto rejects = [&](const AuditSnapshot& invalid) {
         try {
@@ -450,16 +509,16 @@ int main() {
         workers.emplace_back([&, worker] {
             for (std::size_t lookup = 0; lookup < lookups_per_worker; ++lookup) {
                 concurrent_trait_ids[worker] =
-                    tft::semantic_v8::trait_id("Trait_Concurrent_Test");
+                    tft::semantic_v9::trait_id("Trait_Concurrent_Test");
                 concurrent_catalog_hashes[worker] =
-                    tft::semantic_v8::item_catalog_fingerprint(snapshot->players[0]);
+                    tft::semantic_v9::item_catalog_fingerprint(snapshot->players[0]);
             }
         });
     }
     for (auto& worker : workers) worker.join();
     for (std::size_t worker = 0; worker < worker_count; ++worker) {
         assert(concurrent_trait_ids[worker] ==
-            tft::semantic_v8::trait_id("Trait_Concurrent_Test"));
+            tft::semantic_v9::trait_id("Trait_Concurrent_Test"));
         assert(concurrent_catalog_hashes[worker] == original_item_catalog_hash);
     }
 

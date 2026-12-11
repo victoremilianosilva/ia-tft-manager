@@ -2,9 +2,9 @@ import pytest
 import torch
 
 from action_contract import MASK_SHAPES
-from policy import ACTION_DIMS, TFTPolicy
+from policy import ACTION_DIMS, TFTPolicy, _migrate_v8_onehot_encoder_tensor, migrate_optimizer_state_dict, migrate_policy_state_dict
 from semantic_fixtures import semantic_item_views, semantic_policy_state
-from semantic_observation import SEMANTIC_ENTITY_FEATURES, SEMANTIC_ENTITY_SLOTS, SEMANTIC_GLOBAL_FEATURES, SEMANTIC_ITEM_OFFSET, SEMANTIC_NUMERIC_DIM, SEMANTIC_TRAIT_VOCAB_SIZE
+from semantic_observation import SEMANTIC_ENTITY_FEATURES, SEMANTIC_ENTITY_SLOTS, SEMANTIC_GLOBAL_FEATURES, SEMANTIC_ITEM_OFFSET, SEMANTIC_NUMERIC_DIM, SEMANTIC_TRAIT_VOCAB_SIZE, SEMANTIC_V8_GLOBAL_FEATURES, SEMANTIC_V8_ITEM_OFFSET
 
 
 def _batch(batch_size=2):
@@ -28,7 +28,7 @@ def test_policy_rejects_semantic_state_from_another_contract_version():
     )
     incompatible = dict(semantic)
     incompatible["contract_id"] = "tft.ppo.semantic-native-state.v7"
-    with pytest.raises(ValueError, match="semantic-state v8 contract"):
+    with pytest.raises(ValueError, match="semantic-state v9 contract"):
         policy.get_value(obs, masks=masks, semantic_state=incompatible)
 
 
@@ -250,7 +250,7 @@ def test_native_policy_fails_closed_when_semantic_state_is_missing():
         obs_dim=obs.shape[-1], action_dims=list(ACTION_DIMS),
         hidden_size=32, semantic_vocab_size=64,
     )
-    with pytest.raises(ValueError, match="semantic_state v8"):
+    with pytest.raises(ValueError, match="semantic_state v9"):
         policy.get_value(obs, masks=masks)
     assert torch.isfinite(policy.get_value(obs, masks=masks, semantic_state=semantic)).all()
 
@@ -510,3 +510,138 @@ def test_ppo_replay_rejects_non_finite_semantic_inputs():
 
     with pytest.raises(ValueError, match="NaN or infinity"):
         policy.evaluate_actions(obs, actions, masks, semantic_state=semantic)
+
+
+
+def test_semantic_v8_policy_weights_migrate_to_v9_with_neutral_target_columns():
+    from semantic_observation import (
+        SEMANTIC_ENTITY_SLOTS,
+        SEMANTIC_ENTITY_FEATURES,
+        SEMANTIC_ID_EMBED_DIM,
+        SEMANTIC_TRAIT_EMBED_DIM,
+        SEMANTIC_INTENT_CLASSES,
+        SEMANTIC_INTENT_FEATURE_INDEX,
+    )
+
+    embedding_dim = (
+        SEMANTIC_ENTITY_SLOTS * SEMANTIC_ID_EMBED_DIM
+        + SEMANTIC_ENTITY_SLOTS * SEMANTIC_TRAIT_EMBED_DIM
+    )
+    old_intents = {
+        SEMANTIC_V8_GLOBAL_FEATURES
+        + slot * SEMANTIC_ENTITY_FEATURES
+        + SEMANTIC_INTENT_FEATURE_INDEX
+        for slot in range(SEMANTIC_ENTITY_SLOTS)
+    }
+    new_intents = {
+        SEMANTIC_GLOBAL_FEATURES
+        + slot * SEMANTIC_ENTITY_FEATURES
+        + SEMANTIC_INTENT_FEATURE_INDEX
+        for slot in range(SEMANTIC_ENTITY_SLOTS)
+    }
+    old_kept = [index for index in range(SEMANTIC_V8_ITEM_OFFSET) if index not in old_intents]
+    new_kept = [index for index in range(SEMANTIC_ITEM_OFFSET) if index not in new_intents]
+    old_input_dim = (
+        len(old_kept) + embedding_dim
+        + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
+    )
+    new_input_dim = (
+        len(new_kept) + embedding_dim
+        + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
+    )
+    saved = torch.arange(3 * old_input_dim, dtype=torch.float32).reshape(3, old_input_dim)
+    migrated = _migrate_v8_onehot_encoder_tensor(saved, (3, new_input_dim))
+    saved_state = {
+        "semantic_encoder.0.weight": saved,
+        "head.weight": torch.ones((2, 2), dtype=torch.float32),
+    }
+    current_state = {
+        "semantic_encoder.0.weight": torch.zeros((3, new_input_dim), dtype=torch.float32),
+        "head.weight": torch.zeros((2, 2), dtype=torch.float32),
+    }
+    migrated_state = migrate_policy_state_dict(saved_state, current_state)
+    torch.testing.assert_close(migrated_state["semantic_encoder.0.weight"], migrated)
+
+    torch.testing.assert_close(migrated[:, :SEMANTIC_V8_GLOBAL_FEATURES],
+                               saved[:, :SEMANTIC_V8_GLOBAL_FEATURES])
+    assert torch.count_nonzero(migrated[:, 70:72]) == 0
+    # The first entity feature follows the two new global target-level features.
+    torch.testing.assert_close(migrated[:, 72], saved[:, 70])
+    torch.testing.assert_close(
+        migrated[:, len(new_kept):len(new_kept) + embedding_dim],
+        saved[:, len(old_kept):len(old_kept) + embedding_dim],
+    )
+    torch.testing.assert_close(
+        migrated[:, len(new_kept) + embedding_dim:],
+        saved[:, len(old_kept) + embedding_dim:],
+    )
+
+
+
+def test_composition_target_level_features_reach_the_ppo_semantic_encoder():
+    obs, _, semantic = _batch(batch_size=1)
+    semantic["numeric"][:, 70] = 1.0
+    semantic["numeric"][:, 71] = 0.9
+    policy = TFTPolicy(
+        obs_dim=obs.shape[-1],
+        action_dims=list(ACTION_DIMS),
+        hidden_size=32,
+        semantic_vocab_size=64,
+    ).eval()
+    captured = []
+    handle = policy.semantic_encoder[0].register_forward_pre_hook(
+        lambda _module, args: captured.append(args[0].detach().clone())
+    )
+    with torch.no_grad():
+        policy.encode(obs, semantic_state=semantic)
+    handle.remove()
+
+    assert captured
+    torch.testing.assert_close(
+        captured[0][:, :SEMANTIC_GLOBAL_FEATURES],
+        semantic["numeric"][:, :SEMANTIC_GLOBAL_FEATURES],
+    )
+    torch.testing.assert_close(
+        captured[0][:, 70:72],
+        torch.tensor([[1.0, 0.9]], dtype=torch.float32),
+    )
+
+
+
+def test_semantic_v8_adam_moments_migrate_with_zero_target_level_columns():
+    from torch import nn
+    from semantic_observation import (
+        SEMANTIC_ENTITY_SLOTS,
+        SEMANTIC_ID_EMBED_DIM,
+        SEMANTIC_TRAIT_EMBED_DIM,
+        SEMANTIC_INTENT_CLASSES,
+    )
+
+    embedding_dim = (
+        SEMANTIC_ENTITY_SLOTS * SEMANTIC_ID_EMBED_DIM
+        + SEMANTIC_ENTITY_SLOTS * SEMANTIC_TRAIT_EMBED_DIM
+    )
+    old_kept_dim = SEMANTIC_V8_ITEM_OFFSET - SEMANTIC_ENTITY_SLOTS
+    new_kept_dim = SEMANTIC_ITEM_OFFSET - SEMANTIC_ENTITY_SLOTS
+    old_input_dim = old_kept_dim + embedding_dim + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
+    new_input_dim = new_kept_dim + embedding_dim + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
+
+    policy = nn.Module()
+    policy.semantic_encoder = nn.Sequential(nn.Linear(new_input_dim, 3))
+    optimizer = torch.optim.Adam(policy.parameters())
+    saved_optimizer = optimizer.state_dict()
+    weight_id = saved_optimizer["param_groups"][0]["params"][0]
+    saved_optimizer["state"][weight_id] = {
+        "step": torch.tensor(3.0),
+        "exp_avg": torch.ones((3, old_input_dim), dtype=torch.float32),
+        "exp_avg_sq": torch.full((3, old_input_dim), 4.0, dtype=torch.float32),
+    }
+
+    migrated = migrate_optimizer_state_dict(saved_optimizer, policy)
+    moments = migrated["state"][weight_id]
+    assert tuple(moments["exp_avg"].shape) == (3, new_input_dim)
+    assert tuple(moments["exp_avg_sq"].shape) == (3, new_input_dim)
+    assert torch.count_nonzero(moments["exp_avg"][:, 70:72]) == 0
+    assert torch.count_nonzero(moments["exp_avg_sq"][:, 70:72]) == 0
+    assert torch.all(moments["exp_avg"][:, 72] == 1.0)
+    assert torch.all(moments["exp_avg_sq"][:, 72] == 4.0)

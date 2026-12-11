@@ -16,6 +16,8 @@ from semantic_observation import (
     SEMANTIC_NUMERIC_DIM,
     SEMANTIC_GLOBAL_FEATURES,
     SEMANTIC_ITEM_OFFSET,
+    SEMANTIC_V8_GLOBAL_FEATURES,
+    SEMANTIC_V8_ITEM_OFFSET,
     SEMANTIC_ENTITY_SLOTS,
     SEMANTIC_ENTITY_FEATURES,
     SEMANTIC_ID_EMBED_DIM,
@@ -28,16 +30,46 @@ from semantic_observation import (
 )
 
 
+def _semantic_encoder_numeric_layout(global_features, item_offset):
+    intent_indices = tuple(
+        global_features + slot * SEMANTIC_ENTITY_FEATURES + SEMANTIC_INTENT_FEATURE_INDEX
+        for slot in range(SEMANTIC_ENTITY_SLOTS)
+    )
+    intent_set = set(intent_indices)
+    kept = [index for index in range(item_offset) if index not in intent_set]
+    return intent_indices, kept
+
+
+def _copy_v8_numeric_columns(source, migrated, old_kept, new_kept):
+    # v9 appends two global plan features immediately before entity slots.
+    # Global columns retain their indices; every entity/item-prefix column
+    # moves by +2. New target-level columns remain zero for old checkpoints.
+    new_positions = {feature_index: position for position, feature_index in enumerate(new_kept)}
+    for old_position, old_feature_index in enumerate(old_kept):
+        new_feature_index = (
+            old_feature_index
+            if old_feature_index < SEMANTIC_V8_GLOBAL_FEATURES
+            else old_feature_index + 2
+        )
+        migrated[:, new_positions[new_feature_index]] = source[:, old_position]
+
+
 def _migrate_scalar_intent_encoder_tensor(saved_tensor, current_shape, device=None, moment_power=1):
-    """Project the old normalized scalar intent columns into categorical one-hot columns."""
-    old_numeric_dim = SEMANTIC_ITEM_OFFSET
-    new_numeric_dim = old_numeric_dim - SEMANTIC_ENTITY_SLOTS
+    """Migrate legacy scalar intents and insert neutral v9 target-level columns."""
+    old_numeric_dim = SEMANTIC_V8_ITEM_OFFSET
+    new_numeric_dim = SEMANTIC_ITEM_OFFSET - SEMANTIC_ENTITY_SLOTS
     embedding_dim = (
         SEMANTIC_ENTITY_SLOTS * SEMANTIC_ID_EMBED_DIM
         + SEMANTIC_ENTITY_SLOTS * SEMANTIC_TRAIT_EMBED_DIM
     )
+    old_intents, old_kept = _semantic_encoder_numeric_layout(
+        SEMANTIC_V8_GLOBAL_FEATURES, old_numeric_dim
+    )
+    new_intents, new_kept = _semantic_encoder_numeric_layout(
+        SEMANTIC_GLOBAL_FEATURES, SEMANTIC_ITEM_OFFSET
+    )
     old_input_dim = old_numeric_dim + embedding_dim
-    new_input_dim = new_numeric_dim + embedding_dim + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
+    new_input_dim = len(new_kept) + embedding_dim + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
     if (
         saved_tensor.ndim != 2
         or tuple(saved_tensor.shape)[1] != old_input_dim
@@ -51,20 +83,11 @@ def _migrate_scalar_intent_encoder_tensor(saved_tensor, current_shape, device=No
     target_device = saved_tensor.device if device is None else device
     migrated = torch.zeros(tuple(current_shape), dtype=saved_tensor.dtype, device=target_device)
     source = saved_tensor.to(device=target_device)
-    intent_indices = tuple(
-        SEMANTIC_GLOBAL_FEATURES
-        + slot * SEMANTIC_ENTITY_FEATURES
-        + SEMANTIC_INTENT_FEATURE_INDEX
-        for slot in range(SEMANTIC_ENTITY_SLOTS)
-    )
-    intent_index_set = set(intent_indices)
-    retained_numeric_indices = [
-        index for index in range(old_numeric_dim) if index not in intent_index_set
-    ]
-    migrated[:, :new_numeric_dim] = source[:, retained_numeric_indices]
+    _copy_v8_numeric_columns(source, migrated, old_kept, new_kept)
+    new_numeric_dim = len(new_kept)
     migrated[:, new_numeric_dim:new_numeric_dim + embedding_dim] = source[:, old_numeric_dim:]
     categorical_offset = new_numeric_dim + embedding_dim
-    for slot, old_index in enumerate(intent_indices):
+    for slot, old_index in enumerate(old_intents):
         scalar_moment = source[:, old_index]
         for intent_code in range(SEMANTIC_INTENT_CLASSES):
             scale = (intent_code / 6.0) ** moment_power
@@ -74,12 +97,70 @@ def _migrate_scalar_intent_encoder_tensor(saved_tensor, current_shape, device=No
     return migrated
 
 
-def migrate_policy_state_dict(saved_state: Mapping, current_state: Mapping) -> dict:
-    """Migrate semantic v8 scalar intents to one-hot without resetting policy behavior.
+def _migrate_v8_onehot_encoder_tensor(saved_tensor, current_shape, device=None):
+    """Insert v9 target-level columns while preserving all v8 encoder weights."""
+    old_numeric_dim = SEMANTIC_V8_ITEM_OFFSET
+    embedding_dim = (
+        SEMANTIC_ENTITY_SLOTS * SEMANTIC_ID_EMBED_DIM
+        + SEMANTIC_ENTITY_SLOTS * SEMANTIC_TRAIT_EMBED_DIM
+    )
+    _, old_kept = _semantic_encoder_numeric_layout(
+        SEMANTIC_V8_GLOBAL_FEATURES, old_numeric_dim
+    )
+    _, new_kept = _semantic_encoder_numeric_layout(
+        SEMANTIC_GLOBAL_FEATURES, SEMANTIC_ITEM_OFFSET
+    )
+    old_numeric_kept_dim = len(old_kept)
+    new_numeric_kept_dim = len(new_kept)
+    categorical_dim = SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
+    old_input_dim = old_numeric_kept_dim + embedding_dim + categorical_dim
+    new_input_dim = new_numeric_kept_dim + embedding_dim + categorical_dim
+    if (
+        saved_tensor.ndim != 2
+        or tuple(saved_tensor.shape)[1] != old_input_dim
+        or tuple(current_shape)[1] != new_input_dim
+        or tuple(saved_tensor.shape)[0] != tuple(current_shape)[0]
+    ):
+        raise ValueError(
+            f"semantic v8 encoder tensor has incompatible shapes: "
+            f"saved={tuple(saved_tensor.shape)}, current={tuple(current_shape)}"
+        )
+    target_device = saved_tensor.device if device is None else device
+    migrated = torch.zeros(tuple(current_shape), dtype=saved_tensor.dtype, device=target_device)
+    source = saved_tensor.to(device=target_device)
+    _copy_v8_numeric_columns(source, migrated, old_kept, new_kept)
+    migrated[:, new_numeric_kept_dim:new_numeric_kept_dim + embedding_dim] = (
+        source[:, old_numeric_kept_dim:old_numeric_kept_dim + embedding_dim]
+    )
+    old_categorical_offset = old_numeric_kept_dim + embedding_dim
+    new_categorical_offset = new_numeric_kept_dim + embedding_dim
+    migrated[:, new_categorical_offset:] = source[:, old_categorical_offset:]
+    return migrated
 
-    Existing numeric and embedding columns are preserved. Each old scalar intent
-    weight is projected to seven class-specific columns using code/6, which exactly
-    preserves its contribution for every old intent code at migration time.
+
+def _migrate_semantic_encoder_tensor(saved_tensor, current_shape, device=None, moment_power=1):
+    old_v8_onehot_dim = (
+        SEMANTIC_V8_ITEM_OFFSET - SEMANTIC_ENTITY_SLOTS
+        + SEMANTIC_ENTITY_SLOTS * SEMANTIC_ID_EMBED_DIM
+        + SEMANTIC_ENTITY_SLOTS * SEMANTIC_TRAIT_EMBED_DIM
+        + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
+    )
+    if saved_tensor.ndim == 2 and tuple(saved_tensor.shape)[1] == old_v8_onehot_dim:
+        return _migrate_v8_onehot_encoder_tensor(
+            saved_tensor, current_shape, device=device
+        )
+    return _migrate_scalar_intent_encoder_tensor(
+        saved_tensor, current_shape, device=device, moment_power=moment_power
+    )
+
+
+def migrate_policy_state_dict(saved_state: Mapping, current_state: Mapping) -> dict:
+    """Migrate v8 semantic policy weights to v9 without resetting learned behavior.
+
+    Existing global/entity/item, champion and trait columns are preserved.
+    The two newly introduced target-level features start with zero influence.
+    Legacy scalar-intent checkpoints also retain the existing scalar-to-one-hot
+    projection, with the v9 feature offset applied explicitly.
     """
     if not isinstance(saved_state, Mapping) or not isinstance(current_state, Mapping):
         raise TypeError("policy checkpoint migration requires state-dict mappings")
@@ -99,7 +180,7 @@ def migrate_policy_state_dict(saved_state: Mapping, current_state: Mapping) -> d
             migrated[name] = saved_value
             continue
         if name == expanded_key:
-            migrated[name] = _migrate_scalar_intent_encoder_tensor(
+            migrated[name] = _migrate_semantic_encoder_tensor(
                 saved_value, current_value.shape, device=current_value.device
             )
             continue
@@ -111,7 +192,7 @@ def migrate_policy_state_dict(saved_state: Mapping, current_state: Mapping) -> d
 
 
 def migrate_optimizer_state_dict(saved_state: Mapping, policy: nn.Module) -> dict:
-    """Project Adam moments into categorical columns while preserving optimizer history."""
+    """Migrate Adam moments alongside semantic v8 -> v9 policy weights."""
     if not isinstance(saved_state, Mapping) or not isinstance(policy, nn.Module):
         raise TypeError("optimizer checkpoint migration requires a mapping and policy module")
     migrated = copy.deepcopy(saved_state)
@@ -136,11 +217,10 @@ def migrate_optimizer_state_dict(saved_state: Mapping, policy: nn.Module) -> dic
             if tuple(value.shape) == tuple(parameter.shape):
                 continue
             moment_power = 2 if state_name in {"exp_avg_sq", "max_exp_avg_sq"} else 1
-            parameter_state[state_name] = _migrate_scalar_intent_encoder_tensor(
+            parameter_state[state_name] = _migrate_semantic_encoder_tensor(
                 value, parameter.shape, device=parameter.device, moment_power=moment_power
             )
     return migrated
-
 
 class TFTPolicy(nn.Module):
   
@@ -155,7 +235,7 @@ class TFTPolicy(nn.Module):
         if isinstance(obs_dim, bool) or int(obs_dim) != 1 or obs_dim != 1:
             raise ValueError(
                 "Native PPO observations are a one-scalar carrier; "
-                "all decision features must come from semantic-state v8."
+                "all decision features must come from semantic-state v9."
             )
 
         self.obs_dim = 1
@@ -355,7 +435,7 @@ class TFTPolicy(nn.Module):
         return True
 
     def encode(self, obs, semantic_state=None, semantic_entities=None):
-        """Encode only the identity-bound native semantic-state v8 projection."""
+        """Encode only the identity-bound native semantic-state v9 projection."""
         if not isinstance(obs, torch.Tensor) or obs.ndim != 2 or obs.shape[-1] != 1:
             raise ValueError("Native PPO observations must be a [batch, 1] neutral carrier.")
         entities = (
@@ -448,7 +528,7 @@ class TFTPolicy(nn.Module):
             not isinstance(semantic_state, Mapping)
             or semantic_state.get("contract_id") != SEMANTIC_STATE_CONTRACT_ID
         ):
-            raise ValueError("TFTPolicy requires the native semantic-state v8 contract.")
+            raise ValueError("TFTPolicy requires the native semantic-state v9 contract.")
         if not isinstance(obs, torch.Tensor) or obs.ndim != 2 or obs.shape[-1] != 1:
             raise ValueError("Native PPO observations must be a [batch, 1] neutral carrier.")
         numeric = semantic_state.get("numeric")
@@ -483,7 +563,7 @@ class TFTPolicy(nn.Module):
         return features[:, :self.action_dims[2], :], features[:, self.action_dims[2]:, :]
 
     def _item_state_features(self, obs, semantic_state=None, semantic_entities=None):
-        """Return item/anvil tensors from the native semantic-state v8 carrier."""
+        """Return item/anvil tensors from the native semantic-state v9 carrier."""
         entities = (
             semantic_entities
             if semantic_entities is not None
@@ -636,7 +716,7 @@ class TFTPolicy(nn.Module):
             if obs is None:
                 raise ValueError("Policy requires observations or a NativePPOInputBatch.")
             if not isinstance(semantic_state, Mapping):
-                raise ValueError("Explicit policy tensors require native semantic_state v8.")
+                raise ValueError("Explicit policy tensors require native semantic_state v9.")
             return obs, masks, semantic_state
         if obs is not None or masks is not None or semantic_state is not None:
             raise ValueError("Pass native_input or explicit policy tensors, not both.")
@@ -875,7 +955,7 @@ class TFTPolicy(nn.Module):
             not isinstance(semantic_state, Mapping)
             or semantic_state.get("contract_id") != SEMANTIC_STATE_CONTRACT_ID
         ):
-            raise ValueError("TFTPolicy requires the native semantic-state v8 contract.")
+            raise ValueError("TFTPolicy requires the native semantic-state v9 contract.")
         numeric = semantic_state.get("numeric")
         if not isinstance(numeric, torch.Tensor) or tuple(numeric.shape) != (obs.shape[0], SEMANTIC_NUMERIC_DIM):
             raise ValueError("semantic numeric input is missing or misaligned")
@@ -895,7 +975,7 @@ class TFTPolicy(nn.Module):
             if not isinstance(value, torch.Tensor) or not value.is_floating_point():
                 continue
             # NativePPOInputBatch creates float32 item blocks as views wholly
-            # contained in this immutable v8 numeric carrier. Only those exact
+            # contained in this immutable v9 numeric carrier. Only those exact
             # aliases inherit its finiteness guarantee; another view into the
             # same underlying allocation must still be validated independently.
             if (
