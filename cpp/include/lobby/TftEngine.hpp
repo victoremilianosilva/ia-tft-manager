@@ -1144,7 +1144,7 @@ public:
 
     std::array<PlayerActionMasks, kPlayersPerLobby>
     get_action_masks() const;
-    // PPO semantic-v8 projection is captured directly from engine state and
+    // PPO semantic-v9 projection is captured directly from engine state and
     // never constructs an AuditSnapshot.
     SemanticProjectionCarrier get_semantic_projection() const;
     AuditSnapshot get_audit_snapshot() const;
