@@ -910,3 +910,43 @@ def test_native_item_numpy_views_preserve_v8_projection_and_validate_contract():
     out_of_range_metadata["native_player_state"]["item_component_features"] = out_of_range
     with pytest.raises(ValueError, match=r"outside \[0, 1\]"):
         project_native_player_state(out_of_range_metadata, catalog)
+
+
+
+def test_semantic_v9_projects_only_valid_composition_target_level():
+    metadata = _metadata()
+    strategic = metadata["native_player_state"]["strategic_state"]
+    strategic.update({
+        "composition_target_level_valid": True,
+        "composition_target_level": 9,
+        "composition_target_level_plan_version": 2,
+        "composition_target_level_composition_version": 3,
+        "composition_target_level_selected_round": 9,
+        "composition_target_level_reason": "five_cost_carry_level_9_with_healthy_horizon",
+    })
+    projected = project_native_player_state(metadata, {"TFT_TestChampion": 17})
+    assert projected["numeric"][70] == 1.0
+    assert projected["numeric"][71] == 0.9
+
+
+def test_semantic_v9_rejects_target_level_detached_from_active_composition():
+    metadata = _metadata()
+    strategic = metadata["native_player_state"]["strategic_state"]
+    strategic.update({
+        "composition_target_level_valid": True,
+        "composition_target_level": 9,
+        "composition_target_level_plan_version": 2,
+        "composition_target_level_composition_version": 2,
+        "composition_target_level_selected_round": 9,
+        "composition_target_level_reason": "five_cost_carry_level_9_with_healthy_horizon",
+    })
+    with pytest.raises(ValueError, match="detached from active composition"):
+        project_native_player_state(metadata, {"TFT_TestChampion": 17})
+
+
+def test_semantic_v9_rejects_numeric_target_when_target_evidence_is_unavailable():
+    metadata = _metadata()
+    strategic = metadata["native_player_state"]["strategic_state"]
+    strategic["composition_target_level"] = 8
+    with pytest.raises(ValueError, match="must not fabricate"):
+        project_native_player_state(metadata, {"TFT_TestChampion": 17})
