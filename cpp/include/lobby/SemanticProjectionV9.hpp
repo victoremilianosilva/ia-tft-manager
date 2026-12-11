@@ -721,6 +721,10 @@ inline Projection project_player(
         {"strategic_refresh_failed", strategic.strategic_refresh_failed},
         {"strategic_refresh_failure_reason", strategic.strategic_refresh_failure_reason}
     };
+    // Keep the published identity and digest payload byte-for-byte aligned
+    // with the Python v9 oracle: strategic provenance belongs to identity
+    // as well as the explicit provenance digest section.
+    result.identity["strategic_owner_provenance"] = strategic_provenance;
     json hash_payload = {
         {"identity", result.identity},
         {"numeric", g},
