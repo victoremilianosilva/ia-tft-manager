@@ -4,7 +4,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 
-def _shadow_evaluator_context_for_decision(player_context: Any) -> dict:
+def shadow_evaluator_context_for_decision(player_context: Any) -> dict:
     """Return the evaluator result correlated to this exact native decision state."""
     if not isinstance(player_context, Mapping):
         return {"status": "unavailable", "reason": "player_context_unavailable"}
@@ -68,7 +68,7 @@ def _shadow_evaluator_context_for_decision(player_context: Any) -> dict:
 
 
 
-def _shadow_auxiliary_supervision_for_decision(evaluator_context: Any) -> dict:
+def shadow_auxiliary_supervision_for_decision(evaluator_context: Any) -> dict:
     """Build an opt-in offline label only from a fully matched, resolved Shadow result.
 
     This is a dataset target, not an action override or PPO reward. The evaluator's
