@@ -124,7 +124,7 @@ def test_policy_actions_carries_memory_and_resets_on_native_episode_change():
             {"engine_instance_id": "engine-a", "episode_id": "episode-1", "player_id": 3},
         ],
         "hashes": ["a" * 64, "b" * 64],
-        "contract_id": "tft.ppo.semantic-native-state.v8",
+        "contract_id": "tft.ppo.semantic-native-state.v9",
         "contract_hash": "c" * 64,
     }
     policy = _RecurrentFakePolicy()
