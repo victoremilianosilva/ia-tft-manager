@@ -606,6 +606,7 @@ def test_semantic_v7_checkpoint_has_explicit_v8_warm_start_path():
     payload["contract_id"] = "tft.ppo.semantic-native-state.v7"
     payload["version"] = 7
     payload["source"]["contract_version"] = 5
+    payload["strategic_owner_source"]["contract_version"] = 3
     payload["global_features"] = payload["global_features"][:-16]
     payload["numeric_dimension"] -= 16
     payload["encoder"]["numeric_plus_embedding_input_dim"] -= 16
