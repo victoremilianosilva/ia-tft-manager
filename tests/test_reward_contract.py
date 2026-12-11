@@ -145,7 +145,8 @@ def test_active_engine_action_reward_routes_board_quality_to_ppo():
     assert "strategic_confidence" not in active_reward_path.lower()
     # The native board-quality formula is consumed by the effective PPO reward.
     assert "board_quality_shadow_reward" in source
-    assert "action_reward = board_quality_shadow + economic_reward.total + opportunity_cost.total;" in source
+    assert "action_reward = board_quality_shadow + economic_reward.total +" in source
+    assert "opportunity_cost.total + acquisition.total + item_assignment_reward;" in source
     assert "RewardManager::calculate_native_opportunity_cost_reward" in source
     assert "marginal_one_star_copy_opportunity_value" in source
     opportunity_path = source[source.index("const auto opportunity_cost ="):source.index("std::string status_reason =")]
@@ -587,3 +588,44 @@ def test_legacy_reward_helpers_are_removed_and_combat_uses_native_breakdown():
     assert "calculate_power_reward" not in bindings
     assert "calculate_total_reward" not in bindings
     assert '"tft.ppo.combat-native"' in (root / "reward_contract.py").read_text(encoding="utf-8")
+
+
+
+def test_native_acquisition_reward_reaches_ppo_gae_and_optimizer_inputs():
+    """Guard the complete scalar path: Engine -> StepResult -> Trainer -> GAE -> PPO."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    engine = (root / "cpp" / "src" / "lobby" / "TftEngine.cpp").read_text(encoding="utf-8")
+    trainer = (root / "trainer.py").read_text(encoding="utf-8")
+    rollout = (root / "rollout.py").read_text(encoding="utf-8")
+    ppo = (root / "ppo.py").read_text(encoding="utf-8")
+    header = (root / "cpp" / "include" / "lobby" / "TftEngine.hpp").read_text(encoding="utf-8")
+
+    # The component is part of the scalar action reward, not merely its audit event.
+    assert "opportunity_cost.total + acquisition.total + item_assignment_reward;" in engine
+    assert "transition.action_reward += static_cast<float>(strategic_coherence.total);" in engine
+    assert "action_rewards[i] = transition.action_reward;" in engine
+    assert "round_rewards[i] += transition.action_reward;" in engine
+    assert "result.rewards = round_rewards;" in engine
+    assert "double acquisition_reward{0.0};" in header
+
+    # Trainer consumes the native total reward carrier and inserts it into rollout.
+    reward_validation = trainer.index("validate_reward_batch_components(")
+    flatten = trainer.index('"rewards"', trainer.index("rewards_np ="))
+    rollout_add = trainer.index("rollout.add(", flatten)
+    assert reward_validation < flatten < rollout_add
+    assert "rewards_raw" in trainer
+    assert "self.rewards[self.ptr].copy_(rewards)" in rollout
+
+    # GAE uses the stored scalar reward to calculate advantages and returns;
+    # PPO then consumes both tensors in its value/policy loss.
+    gae_start = rollout.index("def compute_returns_and_advantages(")
+    gae_end = rollout.index("def normalize_advantages(", gae_start)
+    gae_impl = rollout[gae_start:gae_end]
+    assert "self.rewards[t]" in gae_impl
+    assert "delta =" in gae_impl and "self.advantages[t] = gae" in gae_impl
+    assert "torch.add(self.advantages, self.values, out=self.returns)" in gae_impl
+    assert 'batch["advantages"]' in ppo
+    assert 'batch["returns"]' in ppo
+    assert "self.compute_loss(" in ppo
