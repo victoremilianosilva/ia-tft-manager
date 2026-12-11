@@ -103,6 +103,8 @@ class FakeNativeLobby:
                         "composition_target_level_evidence_current": False,
                         "composition_target_level_composition_id": "",
                         "composition_target_level": 0,
+                        "composition_target_level_previous": 0,
+                        "composition_target_level_revision_reason": "",
                         "composition_target_level_plan_version": 0,
                         "composition_target_level_composition_version": 0,
                         "composition_target_level_selected_round": 0,
