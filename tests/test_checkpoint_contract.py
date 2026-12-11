@@ -134,7 +134,7 @@ def test_trainer_checkpoint_payload_uses_one_exact_contract_snapshot():
     from trainer import Trainer
 
     policy_state = {"policy.weight": torch.zeros((2, 3), dtype=torch.float32)}
-    semantic_contract = {"contract": {"contract_id": "semantic-v8"}, "sha256": "a" * 64}
+    semantic_contract = {"contract": {"contract_id": "semantic-v9"}, "sha256": "a" * 64}
     trainer = Trainer.__new__(Trainer)
     trainer.policy = SimpleNamespace(state_dict=lambda: policy_state)
     trainer.optimizer = SimpleNamespace(state_dict=lambda: {"optimizer": "state"})
@@ -182,10 +182,10 @@ def test_trainer_persists_lineage_for_periodic_and_final_checkpoints():
     assert "TFT_ALLOW_UNVERSIONED_CHECKPOINT_LINEAGE" not in source
     assert 'migrate_policy_state_dict(checkpoint["policy"], self.policy.state_dict())' in source
     assert 'migrate_optimizer_state_dict(checkpoint["optimizer"], self.policy)' in source
-    # Training-run provenance is strictly validated; manifest migration is
-    # intentionally forbidden so incompatible runs cannot be silently reused.
+    # Only the reviewed semantic v8 -> v9 migration may continue a run; all
+    # other training identity changes remain strict and are rejected.
     assert "validate_training_run_manifest_compatibility(" in source
-    assert "migrate_training_run_manifest(" not in source
+    assert "migrate_training_run_manifest_semantic_v8_to_v9(" in source
     assert "self.start_update = 1" in source
     assert "validate_checkpoint_lineage_contract(" in source
     assert '"native_ppo_input_contract": native_input_contract' in source
@@ -228,7 +228,7 @@ def test_trainer_persists_and_requires_training_resume_contract():
 
 
 
-def test_semantic_contract_change_rejects_legacy_checkpoint_without_warm_start():
+def test_semantic_v8_checkpoint_uses_only_the_explicit_v9_warm_start_path():
     from pathlib import Path
 
     source = (
@@ -237,6 +237,9 @@ def test_semantic_contract_change_rejects_legacy_checkpoint_without_warm_start()
     assert "TFT_ALLOW_SEMANTIC_STATE_WARM_START" not in source
     assert "TFT_WARM_START_OUTPUT_CHECKPOINT" not in source
     assert "validate_semantic_state_checkpoint_contract(" in source
+    assert "validate_semantic_state_warm_start_migration(" in source
+    assert "validate_checkpoint_lineage_warm_start_migration(" in source
+    assert "migrate_training_run_manifest_semantic_v8_to_v9(" in source
     assert '"semantic_state_contract"' in source
     assert 'migrate_policy_state_dict(checkpoint["policy"], self.policy.state_dict())' in source
     assert "Checkpoint não pertence à linhagem PPO nativa" in source
