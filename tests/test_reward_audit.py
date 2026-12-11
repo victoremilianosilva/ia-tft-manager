@@ -564,7 +564,7 @@ def test_unit_progression_audit_records_pair_and_upgrade_milestones():
         progress_before=1 / 9, progress_after=2 / 9,
         progress_delta=1 / 9, pair_formed=True, pair_broken=False,
         upgrade_completed=False, upgraded_unit_removed=False,
-        sale_restricted=False, sale_context_multiplier=1.0, reward=0.0,
+        sale_restricted=False, bench_capacity_relieved=False, sale_context_multiplier=1.0, reward=0.0,
     )
     assert pair["pair_formed"] is True
     assert pair["total"] == pytest.approx(0.0)
@@ -576,7 +576,7 @@ def test_unit_progression_audit_records_pair_and_upgrade_milestones():
         progress_before=2 / 9, progress_after=3 / 9,
         progress_delta=1 / 9, pair_formed=False, pair_broken=False,
         upgrade_completed=True, upgraded_unit_removed=False,
-        sale_restricted=False, sale_context_multiplier=1.0, reward=0.0,
+        sale_restricted=False, bench_capacity_relieved=False, sale_context_multiplier=1.0, reward=0.0,
     )
     assert upgrade["upgrade_completed"] is True
     assert upgrade["total"] == pytest.approx(0.0)
@@ -592,7 +592,7 @@ def test_unit_progression_audit_distinguishes_pair_loss_from_lone_copy_sale():
         progress_before=2 / 9, progress_after=1 / 9,
         progress_delta=-1 / 9, pair_formed=False, pair_broken=True,
         upgrade_completed=False, upgraded_unit_removed=False,
-        sale_restricted=True, sale_context_multiplier=1.25, reward=-0.00375,
+        sale_restricted=True, bench_capacity_relieved=False, sale_context_multiplier=1.25, reward=-0.00375,
     )
     assert pair_loss["total"] == pytest.approx(-0.00375)
 
@@ -603,7 +603,7 @@ def test_unit_progression_audit_distinguishes_pair_loss_from_lone_copy_sale():
         progress_before=1 / 9, progress_after=0.0,
         progress_delta=-1 / 9, pair_formed=False, pair_broken=False,
         upgrade_completed=False, upgraded_unit_removed=False,
-        sale_restricted=False, sale_context_multiplier=1.0, reward=0.0,
+        sale_restricted=False, bench_capacity_relieved=False, sale_context_multiplier=1.0, reward=0.0,
     )
     assert lone_sale["total"] == 0.0
 
@@ -636,7 +636,7 @@ def test_unit_progression_audit_rejects_tampered_star_counts_or_reward():
             progress_before=0.0, progress_after=2 / 9,
             progress_delta=2 / 9, pair_formed=True, pair_broken=False,
             upgrade_completed=False, upgraded_unit_removed=False,
-            sale_restricted=False, sale_context_multiplier=1.0, reward=0.001,
+            sale_restricted=False, bench_capacity_relieved=False, sale_context_multiplier=1.0, reward=0.001,
         )
 
 
