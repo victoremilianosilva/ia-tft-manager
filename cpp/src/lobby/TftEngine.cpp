@@ -6296,9 +6296,6 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             }
         }
 
-        if (type == 0 && opportunity_selected_candidate_available)
-            progression_champion_id = opportunity_selected_champion_id;
-
         const double board_quality_before = lobby.board_quality_score(player_id);
         const std::uint32_t board_quality_stage = lobby.stage;
         const double economic_xp_progress_before =
@@ -6346,6 +6343,9 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             }
 
             if (offer && free_slot < kBenchSlots) {
+                // Progression attribution follows the actual selected shop
+                // offer, independently of opportunity-cost evidence availability.
+                progression_champion_id = offer->champion_internal_id;
                 const auto* definition =
                     lobby.catalog->find_by_id(
                         offer->champion_internal_id
