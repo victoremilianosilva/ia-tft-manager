@@ -62,16 +62,18 @@ public:
 
         if (!active || active->version == 0 ||
             ActiveCompositionManager::validate(active->candidate).size() != 0) {
-            if (previous.valid) {
+            const std::string invalidation_reason = "active_composition_missing_or_invalidated";
+            if (previous.valid ||
+                (!previous.composition_id.empty() && previous.reason != invalidation_reason)) {
                 result.plan.valid = false;
                 result.plan.evidence_current = false;
                 result.plan.target_level = 0;
                 result.plan.version = previous.version + 1;
                 result.plan.evaluated_round = evidence.round.value_or(previous.evaluated_round);
-                result.plan.reason = "active_composition_missing_or_invalidated";
+                result.plan.reason = invalidation_reason;
                 result.plan.revision_reason = result.plan.reason;
                 result.changed = true;
-                result.invalidated = true;
+                result.invalidated = previous.valid;
             }
             return result;
         }
@@ -82,6 +84,13 @@ public:
             previous.composition_version == active->version;
 
         if (evidence.main_carry_available && !*evidence.main_carry_available) {
+            const std::string infeasible_reason =
+                "main_carry_unavailable_composition_plan_infeasible";
+            if (same_composition && !previous.valid && previous.reason == infeasible_reason) {
+                result.plan.evaluated_round = evidence.round.value_or(previous.evaluated_round);
+                result.plan.evidence = evidence;
+                return result;
+            }
             result.plan = previous;
             result.plan.valid = false;
             result.plan.evidence_current = false;
@@ -90,7 +99,7 @@ public:
             result.plan.composition_id = candidate.composition_id;
             result.plan.composition_version = active->version;
             result.plan.evaluated_round = evidence.round.value_or(previous.evaluated_round);
-            result.plan.reason = "main_carry_unavailable_composition_plan_infeasible";
+            result.plan.reason = infeasible_reason;
             result.plan.revision_reason = result.plan.reason;
             result.plan.evidence = evidence;
             result.changed = true;
