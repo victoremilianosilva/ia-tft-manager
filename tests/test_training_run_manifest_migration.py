@@ -5,6 +5,7 @@ import pytest
 from training_run_manifest import (
     _canonical_hash,
     validate_training_run_manifest_compatibility,
+    migrate_training_run_manifest_semantic_v8_to_v9,
 )
 
 
@@ -166,3 +167,63 @@ def test_manifest_integrity_is_checked_before_compatibility():
 
     with pytest.raises(ValueError, match="identity hash is invalid"):
         validate_training_run_manifest_compatibility(saved, current)
+
+
+
+def test_semantic_v8_to_v9_manifest_migration_preserves_run_provenance():
+    saved = _manifest()
+    current = copy.deepcopy(saved)
+
+    saved["policy"].update({
+        "implementation": "TFTPolicy",
+        "recurrent_memory": {"cell": "gru-cell-v1", "hidden_size": 64},
+        "observation_carrier_dim": 1,
+        "semantic_encoder_input_dim": 3556,
+        "input_dimensions": {"semantic_numeric": 7958, "encoder_input": 3556},
+        "hidden_size": 64,
+        "state_dict_schema": [
+            {"name": "semantic_encoder.0.weight", "shape": [256, 3556], "dtype": "torch.float32"},
+            {"name": "fusion.0.weight", "shape": [64, 256], "dtype": "torch.float32"},
+        ],
+        "state_dict_schema_sha256": "old-schema",
+    })
+    current["policy"] = copy.deepcopy(saved["policy"])
+    current["policy"]["semantic_encoder_input_dim"] = 3558
+    current["policy"]["input_dimensions"] = {
+        "semantic_numeric": 7960, "encoder_input": 3558
+    }
+    current["policy"]["state_dict_schema"][0]["shape"] = [256, 3558]
+    current["policy"]["state_dict_schema_sha256"] = "new-schema"
+
+    saved["contracts"]["semantic_state"] = {
+        "contract": {
+            "contract_id": "tft.ppo.semantic-native-state.v8",
+            "version": 8,
+            "source": {"contract_version": 7},
+            "strategic_owner_source": {"contract_version": 3},
+        },
+        "sha256": "old-semantic-hash",
+    }
+    current["contracts"]["semantic_state"] = {
+        "contract": {
+            "contract_id": "tft.ppo.semantic-native-state.v9",
+            "version": 9,
+            "source": {"contract_version": 8},
+            "strategic_owner_source": {"contract_version": 4},
+        },
+        "sha256": "new-semantic-hash",
+    }
+    saved["contracts"]["checkpoint_lineage"] = {"contract_id": "lineage-v8"}
+    current["contracts"]["checkpoint_lineage"] = {"contract_id": "lineage-v9"}
+    _rehash(saved)
+    _rehash(current)
+
+    migrated = migrate_training_run_manifest_semantic_v8_to_v9(saved, current)
+    assert migrated["checkpoint_migration"]["from_semantic_contract"] == (
+        "tft.ppo.semantic-native-state.v8"
+    )
+    assert migrated["checkpoint_migration"]["to_semantic_contract"] == (
+        "tft.ppo.semantic-native-state.v9"
+    )
+    assert migrated["initial_policy_state_sha256"] == saved["initial_policy_state_sha256"]
+    assert validate_training_run_manifest_compatibility(migrated, current) is None
