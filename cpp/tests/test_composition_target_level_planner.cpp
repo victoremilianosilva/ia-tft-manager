@@ -1,4 +1,5 @@
 #include "composition_intelligence/CompositionTargetLevelPlanner.hpp"
+#include "composition_intelligence/CompositionIntelligenceRuntime.hpp"
 
 #include <cassert>
 #include <cstdint>
@@ -131,6 +132,19 @@ int main() {
         CompositionTargetLevelPlan{}, active, unavailable_carry);
     assert(!no_carry.plan.valid);
     assert(no_carry.plan.reason == "main_carry_unavailable_or_availability_unknown");
+
+    CompositionIntelligencePlayerRuntime runtime;
+    assert(runtime.active.restore(active));
+    runtime.target_level_plan = initial.plan;
+    const auto runtime_snapshot = runtime.capture_snapshot();
+    assert(runtime_snapshot.version ==
+        CompositionIntelligencePlayerRuntime::Snapshot::kVersion);
+    runtime.reset();
+    assert(runtime.restore_snapshot(runtime_snapshot));
+    assert(runtime.active.current().has_value());
+    assert(runtime.target_level_plan.valid);
+    assert(runtime.target_level_plan.target_level == 9);
+    assert(runtime.target_level_plan.version == initial.plan.version);
 
     return 0;
 }
