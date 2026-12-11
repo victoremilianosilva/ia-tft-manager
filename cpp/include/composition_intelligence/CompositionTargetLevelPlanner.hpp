@@ -152,6 +152,8 @@ public:
         } else if (carry_cost == 4 && desired > required_level && severe_pressure) {
             desired = std::max(required_level, 7);
         }
+        // A plan cannot target a level the player has already surpassed.
+        desired = std::max(desired, *evidence.current_level);
         desired = std::clamp(desired, 1, 10);
 
         const bool target_changed = !same_composition ||
