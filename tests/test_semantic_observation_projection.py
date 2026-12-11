@@ -968,7 +968,7 @@ def test_semantic_v8_checkpoint_has_explicit_v9_target_level_warm_start():
     payload["strategic_owner_source"]["contract_version"] = 3
     payload["global_features"] = payload["global_features"][:-2]
     payload["numeric_dimension"] -= 2
-    payload["encoder"]["numeric_plus_embedding_input_dim"] -= 12
+    payload["encoder"]["numeric_plus_embedding_input_dim"] -= 2
     canonical = json.dumps(
         payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     ).encode("utf-8")
