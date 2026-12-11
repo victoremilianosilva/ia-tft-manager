@@ -868,6 +868,56 @@ def project_native_player_state(
     target_level_reason = strategic.get("composition_target_level_reason")
     if not isinstance(target_level_reason, str):
         raise TypeError("composition_target_level_reason must be a string")
+    target_level_evidence = strategic.get("composition_target_level_evidence")
+    if not isinstance(target_level_evidence, Mapping):
+        raise TypeError("composition_target_level_evidence must be a mapping")
+    target_evidence_mask = _non_negative_int(
+        target_level_evidence.get("available_mask"),
+        "composition_target_level_evidence.available_mask",
+    )
+    if target_evidence_mask & ~2047:
+        raise ValueError("composition target-level evidence contains unknown availability bits")
+    evidence_round = _non_negative_int(
+        target_level_evidence.get("round"), "composition_target_level_evidence.round"
+    )
+    evidence_stage = _non_negative_int(
+        target_level_evidence.get("stage"), "composition_target_level_evidence.stage"
+    )
+    evidence_level = _non_negative_int(
+        target_level_evidence.get("current_level"), "composition_target_level_evidence.current_level"
+    )
+    evidence_gold = _non_negative_int(
+        target_level_evidence.get("gold"), "composition_target_level_evidence.gold"
+    )
+    evidence_hp = target_level_evidence.get("hp")
+    evidence_board_strength = target_level_evidence.get("board_strength")
+    evidence_carry_cost = _non_negative_int(
+        target_level_evidence.get("main_carry_cost"),
+        "composition_target_level_evidence.main_carry_cost",
+    )
+    evidence_carry_available = target_level_evidence.get("main_carry_available")
+    evidence_available_units = _non_negative_int(
+        target_level_evidence.get("available_target_units"),
+        "composition_target_level_evidence.available_target_units",
+    )
+    evidence_unit_count = _non_negative_int(
+        target_level_evidence.get("target_unit_count"),
+        "composition_target_level_evidence.target_unit_count",
+    )
+    evidence_total_cost = _non_negative_int(
+        target_level_evidence.get("target_unit_cost_total"),
+        "composition_target_level_evidence.target_unit_cost_total",
+    )
+    if not isinstance(evidence_carry_available, bool):
+        raise TypeError("composition target-level carry availability must be boolean")
+    if (
+        isinstance(evidence_hp, bool) or not isinstance(evidence_hp, (int, float))
+        or not math.isfinite(float(evidence_hp))
+        or isinstance(evidence_board_strength, bool)
+        or not isinstance(evidence_board_strength, (int, float))
+        or not math.isfinite(float(evidence_board_strength))
+    ):
+        raise ValueError("composition target-level numeric evidence must be finite")
     if target_level_valid:
         if (
             not active_valid or not 1 <= target_level <= 10
@@ -875,8 +925,19 @@ def project_native_player_state(
             or target_level_composition_version != active_composition_version
             or target_level_selected_round <= 0
             or not target_level_reason
+            or target_evidence_mask != 2047
+            or evidence_round != round_number or evidence_stage != stage
+            or evidence_level != _non_negative_int(state.get("level"), "level")
+            or evidence_gold != _non_negative_int(state.get("gold"), "gold")
+            or abs(float(evidence_hp) - hp) > 1e-6
+            or not 0.0 <= float(evidence_hp) <= 100.0
+            or not 1 <= evidence_carry_cost <= 5
+            or not evidence_carry_available
+            or evidence_unit_count <= 0
+            or evidence_available_units > evidence_unit_count
+            or evidence_total_cost <= 0
         ):
-            raise ValueError("composition target-level plan is incomplete or detached from active composition")
+            raise ValueError("composition target-level plan or evidence is incomplete or detached from active composition")
     elif target_level != 0:
         raise ValueError("unavailable composition target level must not fabricate a numeric target")
 
@@ -1324,6 +1385,13 @@ def project_native_player_state(
                     "strategic_context_sequence": strategic_context_sequence,
                     "active_composition_id": strategic.get("active_composition_id"),
                     "active_composition_version": strategic.get("active_composition_version"),
+                    "composition_target_level_valid": target_level_valid,
+                    "composition_target_level": target_level,
+                    "composition_target_level_plan_version": target_level_plan_version,
+                    "composition_target_level_composition_version": target_level_composition_version,
+                    "composition_target_level_selected_round": target_level_selected_round,
+                    "composition_target_level_reason": target_level_reason,
+                    "composition_target_level_evidence": dict(target_level_evidence),
                     "direction_identity": strategic.get("direction_identity"),
                     "pivot_candidate_identity": strategic.get("pivot_candidate_identity"),
                     "pivot_target_composition_identity": strategic.get("pivot_target_composition_identity"),
@@ -1350,7 +1418,7 @@ def project_native_player_state(
     return {
         "numeric": numeric,
         "champion_ids": champion_ids,
-        # Physical slot identity is deliberately outside the v8 PPO hash/tensor.
+        # Physical slot identity is deliberately outside the v9 PPO hash/tensor.
         # It is audit/context metadata for the typed entity contract, not a policy feature.
         "entity_identity": {
             # Slot index is canonical: board 0-27, bench 28-36, shop 37-41.
