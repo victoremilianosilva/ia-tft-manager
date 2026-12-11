@@ -1521,7 +1521,7 @@ def semantic_batch_matches_snapshot_rows(
     metadata_rows: Sequence[Mapping],
     expected_contract: Mapping,
 ) -> bool:
-    """Return whether a cached v8 projection belongs to these exact snapshot revisions.
+    """Return whether a cached v9 projection belongs to these exact snapshot revisions.
 
     The native decision/player sequence numbers are the immutable snapshot revision.
     A producer that changes facts without advancing those sequences violates the native
@@ -1549,7 +1549,7 @@ def semantic_batch_matches_snapshot_rows(
             return False
         if (
             metadata.get("native_state_contract_id") != "tft.native-state-snapshot"
-            or metadata.get("native_state_contract_version") not in (6, 7)
+            or metadata.get("native_state_contract_version") != 8
             or any(metadata.get(field) != identity.get(field) for field in identity_fields)
         ):
             return False
@@ -1585,7 +1585,7 @@ def validate_semantic_batch_alignment(
         or expected_contract.get("contract", {}).get("contract_id") != SEMANTIC_STATE_CONTRACT_ID
         or expected_contract.get("contract", {}).get("version") != SEMANTIC_STATE_CONTRACT_VERSION
     ):
-        raise ValueError("semantic checkpoint contract is not the active v8 contract")
+        raise ValueError("semantic checkpoint contract is not the active v9 contract")
     if batch.get("contract_id") != expected_id or batch.get("contract_hash") != expected_hash:
         raise ValueError("semantic batch contract identity/hash diverges from the active checkpoint contract")
     row_count = len(metadata_rows)
