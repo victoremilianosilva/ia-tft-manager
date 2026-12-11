@@ -1591,6 +1591,7 @@ def semantic_batch_matches_snapshot_rows(
             metadata.get("native_state_contract_id") != "tft.native-state-snapshot"
             or metadata.get("native_state_contract_version") != 8
             or any(metadata.get(field) != identity.get(field) for field in identity_fields)
+            or not isinstance(identity.get("strategic_owner_provenance"), Mapping)
         ):
             return False
     return True
@@ -1647,7 +1648,10 @@ def validate_semantic_batch_alignment(
         if not isinstance(metadata, Mapping) or not isinstance(identity, Mapping):
             raise TypeError(f"semantic row {index} identity/metadata must be mappings")
         expected_identity = {field: metadata.get(field) for field in identity_fields}
-        if dict(identity) != expected_identity:
+        if (
+            any(identity.get(field) != value for field, value in expected_identity.items())
+            or not isinstance(identity.get("strategic_owner_provenance"), Mapping)
+        ):
             raise ValueError(f"semantic row {index} identity does not match its native snapshot")
         if not isinstance(digest, str) or len(digest) != 64 or any(
             char not in "0123456789abcdef" for char in digest
