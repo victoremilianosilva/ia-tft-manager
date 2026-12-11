@@ -224,6 +224,9 @@ inline Projection project_player(
     if ((target_level_evidence.available_mask &
          ~CompositionTargetLevelEvidenceSnapshot::kAllFieldsMask) != 0)
         throw std::runtime_error("semantic target-level evidence mask contains unknown fields");
+    if (strategic.composition_target_level_evidence_current &&
+        !strategic.composition_target_level_valid)
+        throw std::runtime_error("semantic target-level evidence cannot be current without a selected plan");
     if (strategic.composition_target_level_valid) {
         if (!strategic.active_composition_valid ||
             strategic.composition_target_level < 1 ||
@@ -232,25 +235,29 @@ inline Projection project_player(
             strategic.composition_target_level_composition_version == 0 ||
             strategic.composition_target_level_composition_version !=
                 strategic.active_composition_version ||
+            strategic.composition_target_level_composition_id != strategic.active_composition_id ||
             strategic.composition_target_level_selected_round == 0 ||
             strategic.composition_target_level_selected_round > snapshot.round ||
-            strategic.composition_target_level_reason.empty() ||
-            target_level_evidence.available_mask !=
-                CompositionTargetLevelEvidenceSnapshot::kAllFieldsMask ||
-            target_level_evidence.round != snapshot.round ||
-            target_level_evidence.stage != snapshot.stage ||
-            target_level_evidence.current_level != state.level ||
-            target_level_evidence.gold != state.gold ||
-            std::abs(target_level_evidence.hp - state.hp) > 1e-6 ||
-            !std::isfinite(target_level_evidence.board_strength) ||
-            target_level_evidence.main_carry_cost < 1 ||
-            target_level_evidence.main_carry_cost > 5 ||
-            !target_level_evidence.main_carry_available ||
-            target_level_evidence.target_unit_count == 0 ||
-            target_level_evidence.available_target_units >
-                target_level_evidence.target_unit_count ||
-            target_level_evidence.target_unit_cost_total <= 0)
-            throw std::runtime_error("semantic composition target-level plan or evidence is invalid or detached");
+            strategic.composition_target_level_reason.empty())
+            throw std::runtime_error("semantic composition target-level plan is invalid or detached");
+        if (strategic.composition_target_level_evidence_current) {
+            if (target_level_evidence.available_mask !=
+                    CompositionTargetLevelEvidenceSnapshot::kAllFieldsMask ||
+                target_level_evidence.round != snapshot.round ||
+                target_level_evidence.stage != snapshot.stage ||
+                target_level_evidence.current_level != state.level ||
+                target_level_evidence.gold != state.gold ||
+                std::abs(target_level_evidence.hp - state.hp) > 1e-6 ||
+                !std::isfinite(target_level_evidence.board_strength) ||
+                target_level_evidence.main_carry_cost < 1 ||
+                target_level_evidence.main_carry_cost > 5 ||
+                !target_level_evidence.main_carry_available ||
+                target_level_evidence.target_unit_count == 0 ||
+                target_level_evidence.available_target_units >
+                    target_level_evidence.target_unit_count ||
+                target_level_evidence.target_unit_cost_total <= 0)
+                throw std::runtime_error("semantic target-level evidence is incomplete or detached");
+        }
     } else if (strategic.composition_target_level != 0) {
         throw std::runtime_error("semantic unavailable target level must not contain a numeric target");
     }
@@ -474,8 +481,10 @@ inline Projection project_player(
     g.push_back(static_cast<double>(state.board_strategic_fit_score));
     g.push_back(static_cast<double>(state.board_unit_quality_score));
     g.push_back(static_cast<double>(state.board_trait_coherence_score));
-    g.push_back(strategic.composition_target_level_valid ? 1.0 : 0.0);
-    g.push_back(strategic.composition_target_level_valid
+    const bool target_level_feature_valid = strategic.composition_target_level_valid &&
+        strategic.composition_target_level_evidence_current;
+    g.push_back(target_level_feature_valid ? 1.0 : 0.0);
+    g.push_back(target_level_feature_valid
         ? static_cast<double>(strategic.composition_target_level) / 10.0 : 0.0);
     if (g.size() != kGlobalFeatures) throw std::runtime_error("semantic global v9 layout mismatch");
 
@@ -660,6 +669,8 @@ inline Projection project_player(
         {"active_composition_id", strategic.active_composition_id},
         {"active_composition_version", strategic.active_composition_version},
         {"composition_target_level_valid", strategic.composition_target_level_valid},
+        {"composition_target_level_evidence_current", strategic.composition_target_level_evidence_current},
+        {"composition_target_level_composition_id", strategic.composition_target_level_composition_id},
         {"composition_target_level", strategic.composition_target_level},
         {"composition_target_level_plan_version", strategic.composition_target_level_plan_version},
         {"composition_target_level_composition_version", strategic.composition_target_level_composition_version},
