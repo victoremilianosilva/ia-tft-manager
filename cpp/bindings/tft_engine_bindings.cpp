@@ -1487,6 +1487,22 @@ py::dict step_to_dict(
             item["acquisition_reward_synergy_contribution"] = event.acquisition_reward_synergy_contribution;
             item["acquisition_reward_effective_value"] = event.acquisition_reward_effective_value;
             item["acquisition_reward"] = event.acquisition_reward;
+            item["unit_progression_contract_id"] = event.unit_progression_contract_id;
+            item["unit_progression_contract_version"] = event.unit_progression_contract_version;
+            item["unit_progression_evidence_available"] = event.unit_progression_evidence_available;
+            item["unit_progression_champion_id"] = event.unit_progression_champion_id;
+            item["unit_progression_copies_before_by_star"] = py::cast(event.unit_progression_copies_before_by_star);
+            item["unit_progression_copies_after_by_star"] = py::cast(event.unit_progression_copies_after_by_star);
+            item["unit_progression_progress_before"] = event.unit_progression_progress_before;
+            item["unit_progression_progress_after"] = event.unit_progression_progress_after;
+            item["unit_progression_progress_delta"] = event.unit_progression_progress_delta;
+            item["unit_progression_pair_formed"] = event.unit_progression_pair_formed;
+            item["unit_progression_pair_broken"] = event.unit_progression_pair_broken;
+            item["unit_progression_upgrade_completed"] = event.unit_progression_upgrade_completed;
+            item["unit_progression_upgraded_unit_removed"] = event.unit_progression_upgraded_unit_removed;
+            item["unit_progression_sale_restricted"] = event.unit_progression_sale_restricted;
+            item["unit_progression_sale_context_multiplier"] = event.unit_progression_sale_context_multiplier;
+            item["unit_progression_reward"] = event.unit_progression_reward;
             action_outcome_events.append(std::move(item));
         }
         result["action_outcome_events"] = std::move(action_outcome_events);
@@ -2109,6 +2125,22 @@ public:
             x["acquisition_reward_synergy_contribution"]=e.acquisition_reward_synergy_contribution;
             x["acquisition_reward_effective_value"]=e.acquisition_reward_effective_value;
             x["acquisition_reward"]=e.acquisition_reward;
+            x["unit_progression_contract_id"]=e.unit_progression_contract_id;
+            x["unit_progression_contract_version"]=e.unit_progression_contract_version;
+            x["unit_progression_evidence_available"]=e.unit_progression_evidence_available;
+            x["unit_progression_champion_id"]=e.unit_progression_champion_id;
+            x["unit_progression_copies_before_by_star"]=py::cast(e.unit_progression_copies_before_by_star);
+            x["unit_progression_copies_after_by_star"]=py::cast(e.unit_progression_copies_after_by_star);
+            x["unit_progression_progress_before"]=e.unit_progression_progress_before;
+            x["unit_progression_progress_after"]=e.unit_progression_progress_after;
+            x["unit_progression_progress_delta"]=e.unit_progression_progress_delta;
+            x["unit_progression_pair_formed"]=e.unit_progression_pair_formed;
+            x["unit_progression_pair_broken"]=e.unit_progression_pair_broken;
+            x["unit_progression_upgrade_completed"]=e.unit_progression_upgrade_completed;
+            x["unit_progression_upgraded_unit_removed"]=e.unit_progression_upgraded_unit_removed;
+            x["unit_progression_sale_restricted"]=e.unit_progression_sale_restricted;
+            x["unit_progression_sale_context_multiplier"]=e.unit_progression_sale_context_multiplier;
+            x["unit_progression_reward"]=e.unit_progression_reward;
             outcomes.append(std::move(x));}
         d["action_outcome_events"]=std::move(outcomes);
         py::list temporal;
