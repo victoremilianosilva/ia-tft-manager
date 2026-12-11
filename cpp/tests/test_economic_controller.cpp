@@ -171,6 +171,7 @@ void stage_is_used_only_when_explicitly_available() {
     const auto without_stage = EconomicController{}.evaluate(missing_stage);
     assert(!contains(without_stage.evidence_used, "stage"));
     assert(contains(without_stage.evidence_missing, "stage"));
+    assert(without_stage.posture == EconomicPosture::StabilizeBoard);
 
     auto observed_stage = missing_stage;
     observed_stage.stage = 6;
@@ -178,6 +179,7 @@ void stage_is_used_only_when_explicitly_available() {
     const auto with_stage = EconomicController{}.evaluate(observed_stage);
     assert(contains(with_stage.evidence_used, "stage"));
     assert(!contains(with_stage.evidence_missing, "stage"));
+    assert(with_stage.posture == EconomicPosture::InvestExperience);
 
     observed_stage.stage = 8;
     const auto invalid_stage = EconomicController{}.evaluate(observed_stage);
