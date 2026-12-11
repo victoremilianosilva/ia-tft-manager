@@ -216,10 +216,25 @@ inline Projection project_player(
     if (state.player_id < 0 || strategic.player_id != state.player_id)
         throw std::runtime_error("semantic snapshot player identity mismatch");
     if (strategic.contract_id != "tft.strategic-owner-observation" ||
-        strategic.contract_version != 3 ||
+        strategic.contract_version != 4 ||
         strategic.producer != "TFTEngine::get_audit_snapshot" ||
         strategic.source_namespace != "tft.engine.strategic-owners")
         throw std::runtime_error("unsupported strategic owner snapshot contract");
+    if (strategic.composition_target_level_valid) {
+        if (!strategic.active_composition_valid ||
+            strategic.composition_target_level < 1 ||
+            strategic.composition_target_level > 10 ||
+            strategic.composition_target_level_plan_version == 0 ||
+            strategic.composition_target_level_composition_version == 0 ||
+            strategic.composition_target_level_composition_version !=
+                strategic.active_composition_version ||
+            strategic.composition_target_level_selected_round == 0 ||
+            strategic.composition_target_level_selected_round > snapshot.round ||
+            strategic.composition_target_level_reason.empty())
+            throw std::runtime_error("semantic composition target-level plan is invalid or detached");
+    } else if (strategic.composition_target_level != 0) {
+        throw std::runtime_error("semantic unavailable target level must not contain a numeric target");
+    }
 
     if (snapshot.engine_instance_id.empty() || snapshot.stage < 1 || snapshot.stage > 7 ||
         snapshot.round > 50 || state.hp < 0.0 || state.hp > 100.0 || state.damage_taken < 0.0 ||
