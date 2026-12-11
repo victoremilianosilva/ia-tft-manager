@@ -317,6 +317,11 @@ struct TFTEngine::Impl {
         double opportunity_forgone_value{0.0};
         double opportunity_margin{0.0};
         double opportunity_cost_reward{0.0};
+        bool acquisition_reward_evidence_available{false};
+        std::int32_t acquisition_champion_id{-1};
+        std::int32_t acquisition_shop_slot{-1};
+        double acquisition_selected_copy_value{0.0};
+        double acquisition_reward{0.0};
     };
 
     struct PlayerEnv {
@@ -6782,11 +6787,16 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                 opportunity_alternatives_considered > 0 &&
                 (opportunity_selected_value > 0.0 || opportunity_forgone_value > 0.0),
             success);
-        // The action carrier is decomposed into independently evidenced board,
-        // economy and residual copy-opportunity components. Direct gold/interest
-        // and realized board quality are not counted a second time.
+        const auto acquisition = RewardManager::calculate_native_acquisition_reward(
+            static_cast<std::int32_t>(type),
+            opportunity_selected_value,
+            opportunity_selected_candidate_available,
+            opportunity_selected_candidate_available,
+            success);
+        // Acquisition measures absolute copy-progress value. Opportunity cost
+        // remains a separate relative comparison against the best forgone offer.
         action_reward = board_quality_shadow + economic_reward.total +
-            opportunity_cost.total + item_assignment_reward;
+            opportunity_cost.total + acquisition.total + item_assignment_reward;
         std::string status_reason = "applied";
         if (!success) {
             if (board_capacity_violation) status_reason = "board_capacity_limit";
@@ -6854,7 +6864,12 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             opportunity_cost.selected_value,
             opportunity_cost.best_forgone_value,
             opportunity_cost.margin,
-            opportunity_cost.total
+            opportunity_cost.total,
+            acquisition.evidence_accepted,
+            acquisition.evidence_accepted ? opportunity_selected_champion_id : -1,
+            acquisition.evidence_accepted ? opportunity_selected_shop_slot : -1,
+            acquisition.selected_copy_value,
+            acquisition.total
         };
 }
 
@@ -7502,6 +7517,13 @@ StepResult TFTEngine::step(
         outcome.opportunity_cost_forgone_value = transition.opportunity_forgone_value;
         outcome.opportunity_cost_margin = transition.opportunity_margin;
         outcome.opportunity_cost_reward = transition.opportunity_cost_reward;
+        outcome.acquisition_reward_contract_id = "tft.ppo.acquisition-native";
+        outcome.acquisition_reward_contract_version = 1;
+        outcome.acquisition_reward_evidence_available = transition.acquisition_reward_evidence_available;
+        outcome.acquisition_reward_champion_id = transition.acquisition_champion_id;
+        outcome.acquisition_reward_shop_slot = transition.acquisition_shop_slot;
+        outcome.acquisition_reward_selected_copy_value = transition.acquisition_selected_copy_value;
+        outcome.acquisition_reward = transition.acquisition_reward;
         trace.handler_applied = transition.action_succeeded;
         trace.status_reason = !transition.acted
             ? (transition.status_reason.empty() ? "not_processed" : transition.status_reason)

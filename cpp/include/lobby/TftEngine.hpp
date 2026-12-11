@@ -958,6 +958,13 @@ struct ActionOutcomeEvent {
     double opportunity_cost_forgone_value{0.0};
     double opportunity_cost_margin{0.0};
     double opportunity_cost_reward{0.0};
+    std::string acquisition_reward_contract_id{"tft.ppo.acquisition-native"};
+    std::uint32_t acquisition_reward_contract_version{1};
+    bool acquisition_reward_evidence_available{false};
+    std::int32_t acquisition_reward_champion_id{-1};
+    std::int32_t acquisition_reward_shop_slot{-1};
+    double acquisition_reward_selected_copy_value{0.0};
+    double acquisition_reward{0.0};
 };
 
 struct StepResult {

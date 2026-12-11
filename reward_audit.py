@@ -13,6 +13,8 @@ BOARD_QUALITY_SHADOW_CONTRACT_ID = "tft.ppo.board-quality-shadow"
 BOARD_QUALITY_SHADOW_CONTRACT_VERSION = 1
 OPPORTUNITY_COST_CONTRACT_ID = "tft.ppo.opportunity-cost-native"
 OPPORTUNITY_COST_CONTRACT_VERSION = 1
+ACQUISITION_REWARD_CONTRACT_ID = "tft.ppo.acquisition-native"
+ACQUISITION_REWARD_CONTRACT_VERSION = 1
 
 
 def _board_quality_shadow_reward(
@@ -70,6 +72,28 @@ def _native_opportunity_cost_components(
         "margin": expected_margin,
         "total": expected_reward,
     }
+
+
+def _native_acquisition_reward_components(
+    *, action_type: int, evidence_available: bool, handler_applied: bool,
+    champion_id: int, shop_slot: int, selected_copy_value: float, reward: float,
+) -> dict[str, float]:
+    if not isinstance(evidence_available, bool) or not isinstance(handler_applied, bool):
+        raise ValueError("Acquisition evidence flags must be booleans.")
+    if not math.isfinite(float(selected_copy_value)) or not math.isfinite(float(reward)):
+        raise ValueError("Acquisition reward values must be finite.")
+    if not 0.0 <= selected_copy_value <= 1.0 or not 0.0 <= reward <= 0.01:
+        raise ValueError("Acquisition reward values are outside contract bounds.")
+    if not evidence_available:
+        if champion_id != -1 or shop_slot != -1 or abs(selected_copy_value) > 1e-9 or abs(reward) > 1e-9:
+            raise ValueError("Unavailable acquisition evidence must be neutral.")
+        return {"selected_copy_value": 0.0, "total": 0.0}
+    if action_type != 0 or not handler_applied or champion_id < 0 or not 0 <= shop_slot < 5 or selected_copy_value <= 0.0:
+        raise ValueError("Acquisition evidence requires a successful legal BUY candidate.")
+    expected = 0.01 * math.tanh(2.0 * selected_copy_value)
+    if abs(float(reward) - expected) > 1e-6:
+        raise ValueError("Acquisition reward diverges from the versioned formula.")
+    return {"selected_copy_value": float(selected_copy_value), "total": expected}
 
 
 def _strategic_coherence_components(traits_before, traits_after, evidence_available, board_changed, unproductive_pivot_confirmed, persistent_nonviable_confirmed):
@@ -617,6 +641,35 @@ class RewardAuditLedger:
                     f"Opportunity-cost reward sem contrato para player_id={player_id}."
                 )
 
+            acquisition_contract = action_event.get("acquisition_reward_contract_id", "")
+            acquisition_reward_value = 0.0
+            if acquisition_contract:
+                if acquisition_contract != ACQUISITION_REWARD_CONTRACT_ID or int(action_event.get("acquisition_reward_contract_version", 0)) != ACQUISITION_REWARD_CONTRACT_VERSION:
+                    raise RuntimeError(f"Acquisition reward contract inválido para player_id={player_id}.")
+                try:
+                    acquisition_components = _native_acquisition_reward_components(
+                        action_type=int(action_event.get("action_type", -1)),
+                        evidence_available=action_event.get("acquisition_reward_evidence_available"),
+                        handler_applied=action_event.get("handler_applied"),
+                        champion_id=int(action_event.get("acquisition_reward_champion_id", -1)),
+                        shop_slot=int(action_event.get("acquisition_reward_shop_slot", -1)),
+                        selected_copy_value=float(action_event.get("acquisition_reward_selected_copy_value", float("nan"))),
+                        reward=float(action_event.get("acquisition_reward", float("nan"))),
+                    )
+                except (TypeError, ValueError, OverflowError) as exc:
+                    raise RuntimeError(f"Acquisition reward evidence inválida para player_id={player_id}.") from exc
+                acquisition_reward_value = acquisition_components["total"]
+                acquisition_reward_record = {
+                    "contract_id": acquisition_contract, "contract_version": ACQUISITION_REWARD_CONTRACT_VERSION,
+                    "source": "native_physical_copy_progress", "evaluator_independent": True,
+                    "ppo_reward_applied": True, "evidence_available": action_event["acquisition_reward_evidence_available"],
+                    **acquisition_components, "champion_id": int(action_event.get("acquisition_reward_champion_id", -1)),
+                    "shop_slot": int(action_event.get("acquisition_reward_shop_slot", -1)),
+                    "causal_action_event_id": action_event["event_id"],
+                }
+            elif abs(float(action_event.get("acquisition_reward", 0.0))) > self._tolerance:
+                raise RuntimeError(f"Acquisition reward sem contrato para player_id={player_id}.")
+
             economic_contract = action_event.get("economic_reward_contract_id", "")
             if economic_contract:
                 if (
@@ -697,6 +750,7 @@ class RewardAuditLedger:
                 and abs(economic_reward_value) <= self._tolerance
                 and abs(strategic_reward_value) <= self._tolerance
                 and abs(opportunity_reward_value) <= self._tolerance
+                and abs(acquisition_reward_value) <= self._tolerance
                 and abs(item_assignment_reward_value) <= self._tolerance
                 and abs(action_efficiency_reward_value) <= self._tolerance
             ):
@@ -706,7 +760,7 @@ class RewardAuditLedger:
             expected_action_reward = (
                 board_quality_value + economic_reward_value
                 + strategic_reward_value + opportunity_reward_value
-                + item_assignment_reward_value + action_efficiency_reward_value
+                + acquisition_reward_value + item_assignment_reward_value + action_efficiency_reward_value
             )
             if abs(float(action[player_id]) - expected_action_reward) > self._tolerance:
                 raise RuntimeError(

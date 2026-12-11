@@ -1475,6 +1475,13 @@ py::dict step_to_dict(
             item["opportunity_cost_forgone_value"] = event.opportunity_cost_forgone_value;
             item["opportunity_cost_margin"] = event.opportunity_cost_margin;
             item["opportunity_cost_reward"] = event.opportunity_cost_reward;
+            item["acquisition_reward_contract_id"] = event.acquisition_reward_contract_id;
+            item["acquisition_reward_contract_version"] = event.acquisition_reward_contract_version;
+            item["acquisition_reward_evidence_available"] = event.acquisition_reward_evidence_available;
+            item["acquisition_reward_champion_id"] = event.acquisition_reward_champion_id;
+            item["acquisition_reward_shop_slot"] = event.acquisition_reward_shop_slot;
+            item["acquisition_reward_selected_copy_value"] = event.acquisition_reward_selected_copy_value;
+            item["acquisition_reward"] = event.acquisition_reward;
             action_outcome_events.append(std::move(item));
         }
         result["action_outcome_events"] = std::move(action_outcome_events);

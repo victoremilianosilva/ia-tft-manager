@@ -28,6 +28,14 @@ struct EconomicRewardBreakdown {
     double total{0.0};
 };
 
+struct AcquisitionRewardBreakdown {
+    static constexpr std::uint32_t kVersion = 1;
+    std::uint32_t version{kVersion};
+    double selected_copy_value{0.0};
+    double total{0.0};
+    bool evidence_accepted{false};
+};
+
 struct OpportunityCostRewardBreakdown {
     static constexpr std::uint32_t kVersion = 1;
     std::uint32_t version{kVersion};
@@ -256,6 +264,27 @@ public:
         result.total = std::clamp(
             0.012 * std::tanh(2.0 * (assignment_quality - 0.45) * stage_factor),
             -0.012, 0.012);
+        return result;
+    }
+
+    // Absolute value of a successful legal acquisition, independent of whether
+    // another shop offer exists. This is copy-progress potential only; relative
+    // choice quality remains a separate OpportunityCost reward.
+    static AcquisitionRewardBreakdown calculate_native_acquisition_reward(
+        std::int32_t action_type, double selected_copy_value,
+        bool selected_candidate_available, bool evidence_available,
+        bool action_succeeded
+    ) noexcept {
+        AcquisitionRewardBreakdown result{};
+        if (action_type != 0 || !action_succeeded || !evidence_available ||
+            !selected_candidate_available || !std::isfinite(selected_copy_value) ||
+            selected_copy_value <= 0.0 || selected_copy_value > 1.0) {
+            return result;
+        }
+        result.evidence_accepted = true;
+        result.selected_copy_value = selected_copy_value;
+        result.total = std::clamp(
+            0.01 * std::tanh(2.0 * selected_copy_value), 0.0, 0.01);
         return result;
     }
 

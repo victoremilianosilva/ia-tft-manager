@@ -188,6 +188,22 @@ int main() {
     require_close(opportunity_worse.total,
                   -0.01 * std::tanh(2.0 * (2.0 / 3.0)),
                   "choosing a lower-value legal copy opportunity is penalized");
+    const auto acquisition_first_copy = RewardManager::calculate_native_acquisition_reward(
+        0, 1.0 / 3.0, true, true, true);
+    require_close(acquisition_first_copy.evidence_accepted ? 1.0 : 0.0, 1.0,
+                  "acquisition reward accepts successful buy without alternative offers");
+    require_close(acquisition_first_copy.total, 0.01 * std::tanh(2.0 / 3.0),
+                  "first-copy acquisition reward is positive");
+    require_close(RewardManager::calculate_native_acquisition_reward(
+        0, 1.0 / 3.0, true, true, false).total, 0.0,
+        "failed buy has neutral acquisition reward");
+    require_close(RewardManager::calculate_native_acquisition_reward(
+        0, 1.0 / 3.0, false, false, true).total, 0.0,
+        "missing acquisition evidence is neutral");
+    require_close(RewardManager::calculate_native_acquisition_reward(
+        1, 1.0 / 3.0, true, true, true).total, 0.0,
+        "non-buy action has neutral acquisition reward");
+
     require_close(RewardManager::calculate_native_opportunity_cost_reward(
         0, 0.5, 0.5, 1, true, true, true).total,
         0.0, "equal alternatives are neutral");
