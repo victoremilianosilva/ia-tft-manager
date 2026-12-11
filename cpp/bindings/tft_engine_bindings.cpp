@@ -21,7 +21,7 @@
 
 #include "lobby/TftEngine.hpp"
 #include "lobby/NativeWorkerPool.hpp"
-#include "lobby/SemanticProjectionV8.hpp"
+#include "lobby/SemanticProjectionV9.hpp"
 #include "lobby/NativeDecisionContext.hpp"
 #include "lobby/NativeSpatialContext.hpp"
 #include "strategy/PositioningEngine.hpp"
