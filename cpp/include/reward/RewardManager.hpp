@@ -56,6 +56,7 @@ struct UnitProgressionRewardBreakdown {
     bool upgrade_completed{false};
     bool upgraded_unit_removed{false};
     bool sale_restricted{false};
+    bool bench_capacity_relieved{false};
     double sale_context_multiplier{1.0};
     double total{0.0};
     bool evidence_accepted{false};
@@ -303,6 +304,7 @@ public:
         const std::array<std::int32_t, 4>& copies_after_by_star,
         double sale_context_multiplier,
         bool sale_restricted,
+        bool bench_capacity_relieved,
         bool action_succeeded
     ) noexcept {
         UnitProgressionRewardBreakdown result{};
@@ -311,6 +313,7 @@ public:
         result.copies_after_by_star = copies_after_by_star;
         result.sale_context_multiplier = sale_context_multiplier;
         result.sale_restricted = sale_restricted;
+        result.bench_capacity_relieved = bench_capacity_relieved;
         if ((action_type != 0 && action_type != 5) || champion_id < 0 ||
             !action_succeeded || !std::isfinite(sale_context_multiplier) ||
             sale_context_multiplier < 0.5 || sale_context_multiplier > 1.5) {
@@ -365,6 +368,9 @@ public:
                 result.total = -0.002 * severity *
                     sale_context_multiplier * restriction_factor;
             }
+            // Freeing a genuinely full bench is an observable capacity benefit;
+            // ordinary sales are not rewarded merely for increasing gold.
+            if (bench_capacity_relieved) result.total += 0.001;
         }
         result.total = std::clamp(result.total, -0.01, 0.004);
         return result;
