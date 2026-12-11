@@ -120,10 +120,10 @@ def _native_unit_progression_components(
     progress_after: float, progress_delta: float, pair_formed: bool,
     pair_broken: bool, upgrade_completed: bool,
     upgraded_unit_removed: bool, sale_restricted: bool,
-    sale_context_multiplier: float, reward: float,
+    bench_capacity_relieved: bool, sale_context_multiplier: float, reward: float,
 ) -> dict[str, Any]:
     flags = (evidence_available, handler_applied, pair_formed, pair_broken,
-             upgrade_completed, upgraded_unit_removed, sale_restricted)
+             upgrade_completed, upgraded_unit_removed, sale_restricted, bench_capacity_relieved)
     if not all(isinstance(value, bool) for value in flags):
         raise ValueError("Unit progression evidence flags must be booleans.")
     before, after = list(copies_before_by_star), list(copies_after_by_star)
@@ -144,6 +144,7 @@ def _native_unit_progression_components(
         "progress_before": 0.0, "progress_after": 0.0, "progress_delta": 0.0,
         "pair_formed": False, "pair_broken": False, "upgrade_completed": False,
         "upgraded_unit_removed": False, "sale_restricted": False,
+        "bench_capacity_relieved": False,
         "sale_context_multiplier": 1.0, "total": 0.0,
         "copies_before_by_star": [0, 0, 0, 0],
         "copies_after_by_star": [0, 0, 0, 0], "champion_id": -1,
@@ -153,7 +154,7 @@ def _native_unit_progression_components(
             or any(abs(float(v)) > 1e-9 for v in (progress_before, progress_after, progress_delta, reward))
             or abs(float(sale_context_multiplier) - 1.0) > 1e-9
             or pair_formed or pair_broken or upgrade_completed
-            or upgraded_unit_removed or sale_restricted):
+            or upgraded_unit_removed or sale_restricted or bench_capacity_relieved):
             raise ValueError("Unavailable unit progression evidence must be neutral.")
         return result
     if not handler_applied or action_type not in (0, 5) or champion_id < 0:
@@ -187,7 +188,10 @@ def _native_unit_progression_components(
         if after[3] < before[3]:
             severity += 2.0
         if severity > 0.0:
-            expected_reward = min(0.004, max(-0.01, -0.002 * severity * sale_context_multiplier * (1.5 if sale_restricted else 1.0)))
+            expected_reward = -0.002 * severity * sale_context_multiplier * (1.5 if sale_restricted else 1.0)
+        if bench_capacity_relieved:
+            expected_reward += 0.001
+    expected_reward = min(0.004, max(-0.01, expected_reward))
     if abs(float(reward) - expected_reward) > 1e-6:
         raise ValueError("Unit progression reward diverges from the versioned formula.")
     return {
@@ -196,6 +200,7 @@ def _native_unit_progression_components(
         "pair_formed": expected_pair_formed, "pair_broken": expected_pair_broken,
         "upgrade_completed": expected_upgrade, "upgraded_unit_removed": expected_removed,
         "sale_restricted": sale_restricted,
+        "bench_capacity_relieved": bench_capacity_relieved,
         "sale_context_multiplier": float(sale_context_multiplier),
         "copies_before_by_star": before, "copies_after_by_star": after,
         "champion_id": int(champion_id), "total": expected_reward,
@@ -807,6 +812,7 @@ class RewardAuditLedger:
                         upgrade_completed=action_event.get("unit_progression_upgrade_completed"),
                         upgraded_unit_removed=action_event.get("unit_progression_upgraded_unit_removed"),
                         sale_restricted=action_event.get("unit_progression_sale_restricted"),
+                        bench_capacity_relieved=action_event.get("unit_progression_bench_capacity_relieved"),
                         sale_context_multiplier=float(action_event.get("unit_progression_sale_context_multiplier", float("nan"))),
                         reward=float(action_event.get("unit_progression_reward", float("nan"))),
                     )
