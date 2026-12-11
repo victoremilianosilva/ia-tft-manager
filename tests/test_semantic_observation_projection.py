@@ -967,6 +967,20 @@ def test_semantic_v9_rejects_target_level_detached_from_active_composition():
         "composition_target_level_composition_version": 2,
         "composition_target_level_selected_round": 9,
         "composition_target_level_reason": "five_cost_carry_level_9_with_healthy_horizon",
+        "composition_target_level_evidence": {
+            "available_mask": 2047,
+            "round": 12,
+            "stage": 3,
+            "current_level": 6,
+            "gold": 42,
+            "hp": 87.5,
+            "board_strength": 0.25,
+            "main_carry_cost": 5,
+            "main_carry_available": True,
+            "available_target_units": 2,
+            "target_unit_count": 2,
+            "target_unit_cost_total": 28,
+        },
     })
     with pytest.raises(ValueError, match="detached from active composition"):
         project_native_player_state(metadata, {"TFT_TestChampion": 17})
