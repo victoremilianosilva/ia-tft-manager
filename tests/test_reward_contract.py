@@ -674,7 +674,8 @@ def test_native_acquisition_reward_reaches_ppo_gae_and_optimizer_inputs():
     header = (root / "cpp" / "include" / "lobby" / "TftEngine.hpp").read_text(encoding="utf-8")
 
     # The component is part of the scalar action reward, not merely its audit event.
-    assert "opportunity_cost.total + acquisition.total + item_assignment_reward;" in engine
+    assert "opportunity_cost.total + acquisition.total + item_assignment_reward +" in engine
+    assert "unit_progression.total;" in engine
     assert "transition.action_reward += static_cast<float>(strategic_coherence.total);" in engine
     assert "action_rewards[i] = transition.action_reward;" in engine
     assert "round_rewards[i] += transition.action_reward;" in engine
