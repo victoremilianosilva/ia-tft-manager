@@ -90,6 +90,7 @@ int main() {
 
     // Evidence spread across board, bench and shop can complete a trait.
     DirectionDiscoveryInput spread;
+    spread.gold_available = 10; // Shop evidence is actionable only when affordable.
     spread.units = {
         unit(20, {"Arcanist"}, 1, true),
         unit(21, {"Arcanist"}, 1, false, true),
@@ -105,6 +106,43 @@ int main() {
         result.hypotheses.front().anchor.evidence.end(),
         StrategicAnchorEvidenceKind::ShopOffer) !=
         result.hypotheses.front().anchor.evidence.end());
+
+    // One owned unit plus a distinct, same-trait legal shop unit is
+    // enough to establish an actionable early direction; the shop unit is
+    // not miscounted as already owned.
+    DirectionDiscoveryInput shop_assisted;
+    shop_assisted.round = 2;
+    shop_assisted.gold_available = 10;
+    shop_assisted.units = {
+        unit(23, {"ShopStart"}, 1, true, false, false, false, false, 2.0, 2),
+        unit(24, {"ShopStart"}, 0, false, false, true, false, false, 0.0, 2)
+    };
+    result = discovery.evaluate(shop_assisted);
+    assert(result.status == DirectionDiscoveryStatus::HypothesesFound);
+    assert(result.hypotheses.front().anchor.direction == "ShopStart");
+    assert(result.hypotheses.front().supporting_unit_count == 1);
+    assert(result.hypotheses.front().synergy_owned_count == 1);
+    assert(result.hypotheses.front().synergy_reachable_count == 2);
+    assert(result.hypotheses.front().synergy_reachable);
+
+    // A legal same-champion shop copy can also make an owned singleton a
+    // concrete copy-progression anchor without inventing a second trait unit.
+    DirectionDiscoveryInput shop_pair;
+    shop_pair.gold_available = 10;
+    shop_pair.units = {
+        unit(25, {"CopyStart"}, 1, true, false, true, false, false, 1.0, 2)
+    };
+    result = discovery.evaluate(shop_pair);
+    assert(result.status == DirectionDiscoveryStatus::HypothesesFound);
+    assert(result.hypotheses.front().anchor.direction == "CopyStart");
+    assert(result.hypotheses.front().synergy_owned_count == 1);
+    assert(result.hypotheses.front().synergy_reachable_count == 1);
+
+    auto unaffordable_shop_pair = shop_pair;
+    unaffordable_shop_pair.gold_available = 1;
+    result = discovery.evaluate(unaffordable_shop_pair);
+    assert(result.status == DirectionDiscoveryStatus::InsufficientEvidence);
+    assert(result.hypotheses.empty());
 
     // One isolated unit is not enough, even if it is a 5-cost carry.
     DirectionDiscoveryInput isolated;

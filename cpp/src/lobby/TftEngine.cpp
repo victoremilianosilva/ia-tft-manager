@@ -1245,7 +1245,16 @@ struct TFTEngine::Impl {
              std::string(feature_enabled) == "true" ||
              std::string(feature_enabled) == "yes");
 
-        const char* diagnostics_mode = std::getenv("TFT_COMPOSITION_DIAGNOSTICS_MODE");
+        // Full composition diagnostics are an opt-in Viewer facility. Training
+        // must remain free of audit serialization even if a shell/user profile
+        // happens to export TFT_COMPOSITION_DIAGNOSTICS_MODE.
+        const char* viewer_diagnostics = std::getenv("TFT_VIEWER_DIAGNOSTICS");
+        const bool viewer_diagnostics_enabled = viewer_diagnostics &&
+            (std::string(viewer_diagnostics) == "1" ||
+             std::string(viewer_diagnostics) == "true" ||
+             std::string(viewer_diagnostics) == "yes");
+        const char* diagnostics_mode = viewer_diagnostics_enabled
+            ? std::getenv("TFT_COMPOSITION_DIAGNOSTICS_MODE") : nullptr;
         composition_diagnostics_mode = diagnostics_mode && *diagnostics_mode
             ? std::string(diagnostics_mode) : std::string("off");
         if (composition_diagnostics_mode == "audit" || composition_diagnostics_mode == "debug") {
@@ -2850,9 +2859,31 @@ struct TFTEngine::Impl {
                         planner_context.current_composition_direction;
                 }
                 strategy::StrategicPlanDecision planner_decision;
-                if (planner_context.current_composition_direction.empty()) {
+                const bool pending_initial_direction = !source_active &&
+                    !strategic_planner_commitments[i].composition_direction.empty();
+                if (pending_initial_direction) {
+                    // Persist the first evidence-backed direction until the
+                    // canonical ActiveCompositionManager publishes its owner.
+                    // Re-running InitialSelection on every action discarded the
+                    // local StrategicCommitment copy and made the target appear
+                    // to change with each transient shop/board snapshot.
+                    planner_decision.composition_decision =
+                        strategy::CompositionDecision::Keep;
+                    planner_decision.reason = strategy::StrategicReason::AnchorOpportunity;
+                    planner_decision.target_composition_direction =
+                        strategic_planner_commitments[i].composition_direction;
+                    planner_decision.confidence =
+                        strategic_planner_commitments[i].confidence;
+                    planner_decision.decision_path_reason =
+                        "pending_initial_direction_preserved_until_native_composition";
+                } else if (planner_context.current_composition_direction.empty()) {
                     planner_decision =
                         strategy::StrategicPlanner{}.evaluate(planner_context, planner_commitment);
+                    // StrategicPlanner mutates its commitment by reference. Keep
+                    // that selection in the per-player Engine-owned state; the
+                    // previous local copy was discarded at the end of this refresh.
+                    if (!planner_commitment.composition_direction.empty())
+                        strategic_planner_commitments[i] = planner_commitment;
                 } else {
                     planner_decision.target_composition_direction =
                         planner_context.current_composition_direction;

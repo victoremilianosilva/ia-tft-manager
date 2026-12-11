@@ -175,17 +175,46 @@ def test_planner_and_controller_lifecycle_separates_invocation_from_quality_and_
     assert record["planner"]["rejection_reason_counts"] == {
         "not_best_scoring_candidate": 1
     }
-    assert record["planner_lifecycle"]["consumed_by_ppo"] is True
-    assert record["planner_lifecycle"]["consumed"] is True
+    assert record["planner_lifecycle"]["consumed_by_ppo"] is False
+    assert record["planner_lifecycle"]["recommendation_consumed_by_ppo"] is False
+    assert record["planner_lifecycle"]["recommendation_excluded_from_policy_input"] is True
+    assert record["planner_lifecycle"]["composition_features_consumed_by_ppo"] is True
+    assert "unit_intent" in record["planner_lifecycle"]["composition_features_consumed_by_ppo_fields"]
+    assert record["planner_lifecycle"]["consumed"] is False
+    assert audit["planner"]["lifecycle_counts"]["consumed_by_ppo:False"] == 1
+    assert audit["planner"]["lifecycle_counts"]["composition_features_consumed_by_ppo:True"] == 1
 
     assert record["economic_controller_lifecycle"]["invoked"] is True
     assert record["economic_controller_lifecycle"]["emitted"] is True
     assert record["economic_controller"]["status"] == "insufficient_evidence"
     assert record["economic_controller"]["posture"] is None
     assert record["economic_controller"]["evidence_missing"] == ["progression_plan"]
-    assert "stage_missing_but_referenced_by_invest_experience_score_without_availability_guard" in record["economic_controller"]["evidence_usage_gaps"]
+    assert record["economic_controller"]["evidence_usage_gaps"] == []
+    assert record["economic_controller_lifecycle"]["posture_consumed_by_ppo"] is False
+    assert record["economic_controller_lifecycle"]["consumed_by_ppo"] is False
+    assert audit["economic_controller"]["lifecycle_counts"]["posture_consumed_by_ppo:False"] == 1
+    assert audit["economic_controller"]["lifecycle_counts"]["factual_evidence_consumed_by_ppo:True"] == 1
+    assert record["economic_controller_lifecycle"]["posture_excluded_from_policy_input"] is True
+    assert record["economic_controller_lifecycle"]["factual_evidence_consumed_by_ppo"] is True
     assert record["economic_controller"]["input_sources"]["projected_next_round_income"]["horizon_rounds"] == 1
-    assert record["economic_controller_lifecycle"]["consumed_by_ppo"] is True
+    assert record["economic_controller_lifecycle"]["consumed_by_ppo"] is False
+
+
+def test_observed_stage_is_recorded_as_controller_input_but_posture_stays_shadow_only():
+    composition = _composition()
+    decision = composition["economic_controller_decision"]["decision"]
+    decision["evidence_used"] = ["gold", "level", "stage"]
+    decision["evidence_missing"] = ["progression_plan"]
+    composition["economic_controller_decision"]["input"]["stage"] = 4
+    composition["economic_controller_decision"]["input"]["evidence_availability"]["stage"] = True
+    record = _first_record(_audit(_trace(composition)))
+
+    lifecycle = record["economic_controller_lifecycle"]
+    assert "stage" in lifecycle["consumed_by_ppo_fields"]
+    assert lifecycle["factual_evidence_consumed_by_ppo"] is True
+    assert lifecycle["posture_consumed_by_ppo"] is False
+    assert lifecycle["consumed_by_ppo"] is False
+    assert lifecycle["posture_excluded_from_policy_input"] is True
 
 
 def test_null_evidence_remains_missing_and_is_never_converted_to_zero():
@@ -213,6 +242,7 @@ def test_semantic_v8_delivery_decodes_factual_economy_and_unit_features():
     assert delivery["unit_features"]["lineup_selected_count"] == 1
     assert delivery["unit_features"]["opportunity_cost_available_count"] == 1
     assert "economic_controller.economic_posture" in delivery["recommendations_excluded"]
+    assert record["economic_controller_lifecycle"]["posture_consumed_by_ppo"] is False
     assert "projected_next_round_income" in delivery["not_delivered_fields"]
 
 
@@ -256,7 +286,7 @@ def test_coverage_and_quality_metrics_are_separate():
     assert audit["economic_controller"]["quality_counts"]["partial"] == 1, audit["economic_controller"]
     record = _first_record(audit)
     assert record["economic_controller_lifecycle"]["quality"] == "partial"
-    assert audit["economic_controller"]["evidence_usage_gap_counts"]["stage_missing_but_referenced_by_invest_experience_score_without_availability_guard"] == 1
+    assert audit["economic_controller"]["evidence_usage_gap_counts"] == {}
     assert audit["economic_controller"]["recommendation_state_counts"]["insufficient_or_invalid_evidence"] == 1
 
 

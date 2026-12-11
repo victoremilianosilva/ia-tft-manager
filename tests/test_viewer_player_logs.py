@@ -549,7 +549,8 @@ def test_native_reward_ledger_is_projected_to_the_matching_player_without_lobby_
             {
                 "player_id": player_id,
                 "components": {"action": 0.1, "combat": 0.2, "placement": 0.0,
-                               "opportunity_cost": 0.003, "total": 0.303},
+                               "opportunity_cost": 0.003, "acquisition": 0.005,
+                               "unit_progression": -0.002, "total": 0.306},
                 "economic_contextual_reward": {"total": 0.01},
                 "strategic_coherence_reward": {"total": 0.002},
                 "opportunity_cost_reward": {"total": 0.003},
@@ -576,4 +577,6 @@ def test_native_reward_ledger_is_projected_to_the_matching_player_without_lobby_
         "board_quality_shadow": -0.001,
         "item_assignment": 0.004,
         "action_efficiency": -0.002,
+        "acquisition": 0.005,
+        "unit_progression": -0.002,
     }

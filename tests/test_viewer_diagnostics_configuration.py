@@ -2,23 +2,34 @@
 
 import os
 
-from viewer.session import (
-    _configure_viewer_shadow_diagnostics,
-    _shadow_evaluator_context_for_decision,
-    _shadow_auxiliary_supervision_for_decision,
+from viewer.diagnostics_config import (
+    configure_viewer_shadow_diagnostics as _configure_viewer_shadow_diagnostics,
+    restore_viewer_shadow_diagnostics as _restore_viewer_shadow_diagnostics,
+)
+from viewer.shadow_diagnostics import (
+    shadow_evaluator_context_for_decision as _shadow_evaluator_context_for_decision,
+    shadow_auxiliary_supervision_for_decision as _shadow_auxiliary_supervision_for_decision,
 )
 
 
 def test_viewer_forces_shadow_engine_diagnostics(monkeypatch):
+    monkeypatch.setenv("TFT_VIEWER_DIAGNOSTICS", "0")
     monkeypatch.setenv("TFT_COMPOSITION_INTELLIGENCE_ENABLED", "0")
     monkeypatch.setenv("TFT_COMPOSITION_INTELLIGENCE_SHADOW", "0")
     monkeypatch.setenv("TFT_COMPOSITION_DIAGNOSTICS_MODE", "off")
 
-    _configure_viewer_shadow_diagnostics()
+    previous = _configure_viewer_shadow_diagnostics()
 
+    assert os.environ["TFT_VIEWER_DIAGNOSTICS"] == "1"
     assert os.environ["TFT_COMPOSITION_INTELLIGENCE_ENABLED"] == "1"
     assert os.environ["TFT_COMPOSITION_INTELLIGENCE_SHADOW"] == "1"
     assert __import__("os").environ["TFT_COMPOSITION_DIAGNOSTICS_MODE"] == "debug"
+
+    _restore_viewer_shadow_diagnostics(previous)
+    assert os.environ["TFT_VIEWER_DIAGNOSTICS"] == "0"
+    assert os.environ["TFT_COMPOSITION_INTELLIGENCE_ENABLED"] == "0"
+    assert os.environ["TFT_COMPOSITION_INTELLIGENCE_SHADOW"] == "0"
+    assert os.environ["TFT_COMPOSITION_DIAGNOSTICS_MODE"] == "off"
 
 
 def test_decision_context_captures_only_the_correlated_evaluator_result():

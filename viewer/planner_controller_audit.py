@@ -29,7 +29,7 @@ _GLOBAL_FIELDS = {
 }
 _ECONOMIC_FACTS = (
     "hp", "gold", "level", "xp", "xp_to_next", "win_streak",
-    "loss_streak", "interest_if_resolved_now", "projected_next_round_income",
+    "loss_streak", "interest_if_resolved_now", "stage", "projected_next_round_income",
     "estimated_incoming_damage", "elimination_risk", "progression_plan",
     "relative_board_power",
 )
@@ -332,15 +332,14 @@ def _controller_summary(composition: dict) -> dict:
     input_values = _mapping(direct.get("input"))
     input_availability = _mapping(input_values.get("evidence_availability"))
     usage_telemetry_gaps = []
-    if direct and "stage" not in _list(used):
-        if input_availability.get("stage") is False:
-            usage_telemetry_gaps.append(
-                "stage_missing_but_referenced_by_invest_experience_score_without_availability_guard"
-            )
-        else:
-            usage_telemetry_gaps.append(
-                "stage_affects_invest_experience_score_but_is_absent_from_evidence_used"
-            )
+    if direct and input_availability.get("stage") is False and "stage" in _list(used):
+        usage_telemetry_gaps.append(
+            "stage_used_without_explicit_availability"
+        )
+    elif direct and input_availability.get("stage") is True and "stage" not in _list(used):
+        usage_telemetry_gaps.append(
+            "stage_available_but_not_recorded_in_evidence_used"
+        )
     if not direct and not evidence and not recommended:
         status = "not_observable"
     elif recommended.get("quality") == "stale" or evidence_meta.get("quality_name") == "stale":
@@ -485,9 +484,15 @@ def build_planner_controller_coverage_audit(
         controller_stage["quality"] = controller_quality_value
         controller_stage["reason"] = controller.get("posture_reason") or controller_stage.get("reason")
         bridge_recommended = _mapping(bridge.get("recommended"))
+        planner_bridge_recommendation_fields = (
+            "strategic_direction", "composition_direction",
+            "recommended_direction", "composition_decision",
+        )
         planner_stage["consumed_by_context_bridge"] = (
-            bool(planner_stage.get("emitted") and bridge and (bridge.get("derived") or bridge_recommended))
-            if composition_present else None
+            bool(planner_stage.get("emitted") and any(
+                bridge_recommended.get(field) is not None
+                for field in planner_bridge_recommendation_fields
+            )) if composition_present else None
         )
         controller_stage["consumed_by_context_bridge"] = (
             bool(controller_stage.get("emitted") and (
@@ -513,16 +518,29 @@ def build_planner_controller_coverage_audit(
             for field, count in _mapping(planner_features.get("membership_flags")).items():
                 if count:
                     planner_consumed_fields.append(field + "_membership")
-        planner_stage["consumed_by_ppo_fields"] = planner_consumed_fields
-        planner_stage["consumed_by_ppo"] = (
-            bool(planner_stage.get("emitted") and planner_consumed_fields) if matched_carrier else None
+        # These features are emitted by Composition Intelligence (active
+        # composition membership, unit priorities/intents and lineup targets),
+        # not by StrategicPlanner's recommended direction/decision.
+        planner_stage["composition_features_consumed_by_ppo_fields"] = planner_consumed_fields
+        planner_stage["composition_features_consumed_by_ppo"] = (
+            bool(planner_consumed_fields) if matched_carrier else None
         )
+        planner_stage["recommendation_consumed_by_ppo"] = False if matched_carrier else None
+        planner_stage["recommendation_excluded_from_policy_input"] = (
+            "strategic_planner.recommended_direction" in
+            _list(policy_delivery.get("recommendations_excluded"))
+            and "strategic_planner.composition_decision" in
+            _list(policy_delivery.get("recommendations_excluded"))
+        )
+        planner_stage["consumed_by_ppo_fields"] = []
+        planner_stage["consumed_by_ppo"] = planner_stage["recommendation_consumed_by_ppo"]
 
         controller_field_map = {
             "hp": ("hp",),
             "gold": ("gold",),
             "level": ("level",),
             "win_loss_streaks": ("win_streak", "loss_streak"),
+            "stage": ("stage",),
         }
         delivered_fields = _mapping(policy_delivery.get("global_fields"))
         controller_consumed_fields = []
@@ -532,9 +550,18 @@ def build_planner_controller_coverage_audit(
                     if _mapping(delivered_fields.get(policy_field)).get("status") == "delivered_and_value_matched":
                         controller_consumed_fields.append(policy_field)
         controller_stage["consumed_by_ppo_fields"] = controller_consumed_fields
-        controller_stage["consumed_by_ppo"] = (
+        controller_stage["factual_evidence_consumed_by_ppo"] = (
             bool(controller_stage.get("emitted") and controller_consumed_fields) if matched_carrier else None
         )
+        # Economic posture is a shadow recommendation, not a semantic-v8 policy input.
+        # Do not conflate PPO receiving the facts used to score a posture with receiving
+        # or following that posture.
+        controller_stage["posture_consumed_by_ppo"] = False if matched_carrier else None
+        controller_stage["posture_excluded_from_policy_input"] = (
+            "economic_controller.economic_posture" in
+            _list(policy_delivery.get("recommendations_excluded"))
+        )
+        controller_stage["consumed_by_ppo"] = controller_stage["posture_consumed_by_ppo"]
         for stage in (planner_stage, controller_stage):
             stage["consumed"] = (
                 None if stage.get("invoked") is None and not composition_present
@@ -573,7 +600,10 @@ def build_planner_controller_coverage_audit(
             ("strategic_planner", planner_stage),
             ("economic_controller", controller_stage),
         ):
-            for field in ("invoked", "emitted", "persisted", "parsed", "consumed", "available"):
+            for field in ("invoked", "emitted", "persisted", "parsed", "consumed", "available",
+                          "consumed_by_ppo", "recommendation_excluded_from_policy_input",
+                          "composition_features_consumed_by_ppo",
+                          "factual_evidence_consumed_by_ppo", "posture_consumed_by_ppo"):
                 lifecycle_counts[producer][field + ":" + str(stage.get(field))] += 1
         delivery_counts[policy_delivery.get("carrier_status", "unknown")] += 1
         for field, details in _mapping(policy_delivery.get("global_fields")).items():
@@ -659,14 +689,18 @@ def format_planner_controller_coverage_audit(audit: dict) -> str:
         "## Entrega para a PPO",
         "",
         f"- Estados do carrier semântico: {audit.get('ppo_delivery_status_counts', {})}",
+        f"- Recomendação Strategic Planner → PPO: {_mapping(planner.get('lifecycle_counts')).get('consumed_by_ppo:False', 0)} não entregues diretamente",
+        f"- Features Composition Intelligence → PPO: {_mapping(planner.get('lifecycle_counts')).get('composition_features_consumed_by_ppo:True', 0)} decisões com features entregues",
+        f"- Postura Economic Controller → PPO: {_mapping(controller.get('lifecycle_counts')).get('posture_consumed_by_ppo:False', 0)} não entregues diretamente",
+        f"- Evidências econômicas factuais → PPO: {_mapping(controller.get('lifecycle_counts')).get('factual_evidence_consumed_by_ppo:True', 0)} decisões com fatos entregues",
         "",
         "| Campo factual | Contagem por status de entrega |",
         "|---|---|",
     ]
     delivery_counts = _mapping(audit.get("ppo_delivery_status_counts"))
     for field in (
-        "hp", "gold", "level", "xp", "win_streak", "loss_streak",
-        "gold_before_interest", "interest_if_resolved_now", "stage",
+        "hp", "gold", "level", "stage", "xp", "win_streak", "loss_streak",
+        "gold_before_interest", "interest_if_resolved_now",
     ):
         field_statuses = {
             key: value for key, value in delivery_counts.items()

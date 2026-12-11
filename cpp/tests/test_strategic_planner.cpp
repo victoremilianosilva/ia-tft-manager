@@ -185,6 +185,17 @@ int main() {
     decision = planner.evaluate(context, commitment);
     assert(decision.composition_decision == CompositionDecision::InitialSelection);
     assert(decision.target_composition_direction == "Warden");
+    assert(commitment.composition_direction == "Warden");
+    assert(commitment.selected_round == context.round);
+
+    // The persisted initial commitment is treated as the current direction on
+    // the next refresh, rather than selecting a fresh target from shop noise.
+    context.current_composition_direction = commitment.composition_direction;
+    context.current_direction_viable = true;
+    decision = planner.evaluate(context, commitment);
+    assert(decision.composition_decision == CompositionDecision::Keep);
+    assert(decision.target_composition_direction == "Warden");
+    assert(commitment.composition_direction == "Warden");
 
     // Invalid numeric candidates never become anchors.
     context.anchor_candidates.clear();

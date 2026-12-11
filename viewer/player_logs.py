@@ -80,7 +80,7 @@ def _reward_audit_components(player_record: dict | None) -> dict:
     values = player_record.get("components")
     result = {}
     if isinstance(values, dict):
-        for name in ("opportunity_cost",):
+        for name in ("opportunity_cost", "acquisition", "unit_progression"):
             value = values.get(name)
             if isinstance(value, (int, float)) and not isinstance(value, bool):
                 result[name] = float(value)
