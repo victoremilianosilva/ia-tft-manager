@@ -233,6 +233,72 @@ int main() {
         0, 1.0, 0.0, 1, true, true, true).total <= 0.01 ? 1.0 : 0.0,
         1.0, "opportunity reward is bounded");
 
+    const auto unit_pair_formed = RewardManager::calculate_native_unit_progression_reward(
+        0, 42, {0, 1, 0, 0}, {0, 2, 0, 0}, 1.0, false, true);
+    require_close(unit_pair_formed.evidence_accepted ? 1.0 : 0.0, 1.0,
+                  "unit progression accepts a successful native buy transition");
+    require_close(unit_pair_formed.progress_delta, 1.0 / 9.0,
+                  "unit progression records partial copy progress");
+    require_close(unit_pair_formed.pair_formed ? 1.0 : 0.0, 1.0,
+                  "second matching copy forms a measurable pair");
+    require_close(unit_pair_formed.total, 0.001,
+                  "pair formation receives one discrete progression bonus");
+
+    const auto unit_two_star_upgrade = RewardManager::calculate_native_unit_progression_reward(
+        0, 42, {0, 2, 0, 0}, {0, 0, 1, 0}, 1.0, false, true);
+    require_close(unit_two_star_upgrade.upgrade_completed ? 1.0 : 0.0, 1.0,
+                  "third one-star copy recognizes completed two-star upgrade");
+    require_close(unit_two_star_upgrade.total, 0.003,
+                  "completed star upgrade receives one milestone bonus");
+
+    const auto unit_three_star_upgrade = RewardManager::calculate_native_unit_progression_reward(
+        0, 42, {0, 0, 2, 0}, {0, 0, 0, 1}, 1.0, false, true);
+    require_close(unit_three_star_upgrade.upgrade_completed ? 1.0 : 0.0, 1.0,
+                  "three two-star copies recognize completed three-star upgrade");
+    require_close(unit_three_star_upgrade.total, 0.003,
+                  "three-star upgrade is credited once");
+
+    const auto mixed_star_progress = RewardManager::calculate_native_unit_progression_reward(
+        0, 42, {0, 2, 1, 0}, {0, 2, 1, 0}, 1.0, false, true);
+    require_close(mixed_star_progress.progress_before, 5.0 / 9.0,
+                  "mixed star tiers preserve their distinct physical copy values");
+    require_close(mixed_star_progress.total, 0.0,
+                  "unchanged mixed-star state is neutral and never double counted");
+
+    const auto broken_pair_sale = RewardManager::calculate_native_unit_progression_reward(
+        5, 42, {0, 2, 0, 0}, {0, 1, 0, 0}, 1.0, false, true);
+    require_close(broken_pair_sale.pair_broken ? 1.0 : 0.0, 1.0,
+                  "selling one copy that breaks a pair is detected");
+    require_close(broken_pair_sale.total, -0.002,
+                  "breaking a pair receives a bounded sale penalty");
+
+    const auto lone_copy_sale = RewardManager::calculate_native_unit_progression_reward(
+        5, 42, {0, 1, 0, 0}, {0, 0, 0, 0}, 1.0, false, true);
+    require_close(lone_copy_sale.total, 0.0,
+                  "selling a lone unpaired one-star copy is not penalized by raw count");
+
+    const auto upgraded_copy_sale = RewardManager::calculate_native_unit_progression_reward(
+        5, 42, {0, 0, 1, 0}, {0, 0, 0, 0}, 1.0, false, true);
+    require_close(upgraded_copy_sale.upgraded_unit_removed ? 1.0 : 0.0, 1.0,
+                  "selling an upgraded unit is distinguished from a redundant copy");
+    require_close(upgraded_copy_sale.total, -0.003,
+                  "removing an upgraded unit receives bounded preservation penalty");
+
+    const auto restricted_pair_sale = RewardManager::calculate_native_unit_progression_reward(
+        5, 42, {0, 2, 0, 0}, {0, 1, 0, 0}, 1.25, true, true);
+    require_close(restricted_pair_sale.total, -0.00375,
+                  "fresh strategic and equipped-item restrictions shape a real pair-loss penalty");
+
+    require_close(RewardManager::calculate_native_unit_progression_reward(
+        0, 42, {0, 1, 0, 0}, {0, 2, 0, 0}, 1.0, false, false).total,
+        0.0, "failed purchase cannot receive unit progression reward");
+    require_close(RewardManager::calculate_native_unit_progression_reward(
+        0, -1, {0, 1, 0, 0}, {0, 2, 0, 0}, 1.0, false, true).total,
+        0.0, "missing champion identity leaves progression neutral");
+    require_close(RewardManager::calculate_native_unit_progression_reward(
+        5, 42, {0, 2, 0, 0}, {0, 1, 0, 0}, 2.0, false, true).total,
+        0.0, "invalid strategic context multiplier leaves progression neutral");
+
     const auto copy_value_no_owned = tft::strategy::marginal_one_star_copy_opportunity_value(
         {0, 0, 0, 0}, 0);
     const auto copy_value_near_upgrade = tft::strategy::marginal_one_star_copy_opportunity_value(
