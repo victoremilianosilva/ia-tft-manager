@@ -669,6 +669,11 @@ class RewardAuditLedger:
                         champion_id=int(action_event.get("acquisition_reward_champion_id", -1)),
                         shop_slot=int(action_event.get("acquisition_reward_shop_slot", -1)),
                         selected_copy_value=float(action_event.get("acquisition_reward_selected_copy_value", float("nan"))),
+                        composition_fit=float(action_event.get("acquisition_reward_composition_fit", float("nan"))),
+                        intent_fit=float(action_event.get("acquisition_reward_intent_fit", float("nan"))),
+                        board_contribution=float(action_event.get("acquisition_reward_board_contribution", float("nan"))),
+                        synergy_contribution=float(action_event.get("acquisition_reward_synergy_contribution", float("nan"))),
+                        effective_value=float(action_event.get("acquisition_reward_effective_value", float("nan"))),
                         reward=float(action_event.get("acquisition_reward", float("nan"))),
                     )
                 except (TypeError, ValueError, OverflowError) as exc:

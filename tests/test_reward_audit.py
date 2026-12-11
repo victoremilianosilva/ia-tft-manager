@@ -75,6 +75,11 @@ def _inputs(*, action=None, combat=None, placement=None, combat_sequence=4,
             "acquisition_reward_champion_id": -1,
             "acquisition_reward_shop_slot": -1,
             "acquisition_reward_selected_copy_value": 0.0,
+            "acquisition_reward_composition_fit": 0.0,
+            "acquisition_reward_intent_fit": 0.0,
+            "acquisition_reward_board_contribution": 0.0,
+            "acquisition_reward_synergy_contribution": 0.0,
+            "acquisition_reward_effective_value": 0.0,
             "acquisition_reward": 0.0,
             "action_efficiency_contract_id": "tft.ppo.action-efficiency",
             "action_efficiency_contract_version": 1,
@@ -667,23 +672,43 @@ def test_reward_audit_rejects_tampered_board_quality_shadow():
 def test_native_acquisition_reward_is_independent_of_opportunity_alternatives():
     from reward_audit import _native_acquisition_reward_components
 
-    reward = 0.01 * np.tanh(2.0 / 3.0)
-    result = _native_acquisition_reward_components(
-        action_type=0, evidence_available=True, handler_applied=True,
-        champion_id=42, shop_slot=2, selected_copy_value=1.0 / 3.0,
-        reward=reward,
+    def validate(**overrides):
+        values = dict(
+            action_type=0, evidence_available=True, handler_applied=True,
+            champion_id=42, shop_slot=2, selected_copy_value=1.0 / 3.0,
+            composition_fit=0.0, intent_fit=0.0, board_contribution=0.0,
+            synergy_contribution=0.0, effective_value=7.0 / 60.0,
+            reward=0.01 * np.tanh(7.0 / 30.0),
+        )
+        values.update(overrides)
+        return _native_acquisition_reward_components(**values)
+
+    result = validate()
+    assert result["effective_value"] == pytest.approx(7.0 / 60.0)
+    assert result["total"] == pytest.approx(0.01 * np.tanh(7.0 / 30.0))
+
+    composition = validate(
+        composition_fit=1.0, effective_value=1.0 / 3.0,
+        reward=0.01 * np.tanh(2.0 / 3.0),
     )
-    assert result["total"] == pytest.approx(reward)
+    assert composition["effective_value"] == pytest.approx(1.0 / 3.0)
+
+    intent = validate(
+        intent_fit=1.0, effective_value=0.16,
+        reward=0.01 * np.tanh(0.32),
+    )
+    assert intent["effective_value"] == pytest.approx(0.16)
 
     neutral = _native_acquisition_reward_components(
         action_type=0, evidence_available=False, handler_applied=True,
-        champion_id=-1, shop_slot=-1, selected_copy_value=0.0, reward=0.0,
+        champion_id=-1, shop_slot=-1, selected_copy_value=0.0,
+        composition_fit=0.0, intent_fit=0.0, board_contribution=0.0,
+        synergy_contribution=0.0, effective_value=0.0, reward=0.0,
     )
     assert neutral["total"] == 0.0
 
     with pytest.raises(ValueError):
-        _native_acquisition_reward_components(
-            action_type=0, evidence_available=True, handler_applied=False,
-            champion_id=42, shop_slot=2, selected_copy_value=1.0 / 3.0,
-            reward=reward,
-        )
+        validate(handler_applied=False)
+
+    with pytest.raises(ValueError):
+        validate(intent_fit=1.0)  # Audit must reject a mismatched effective value.
