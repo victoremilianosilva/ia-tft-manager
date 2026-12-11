@@ -1924,7 +1924,7 @@ public:
                             && !e.unit_progression_upgrade_completed && !e.unit_progression_upgraded_unit_removed
                             && !e.unit_progression_sale_restricted
                             && std::abs(e.unit_progression_sale_context_multiplier - 1.0) <= 1e-12
-                            && std::abs(e.unit_progression_reward) <= 1e-12);
+                            && std::abs(e.unit_progression_reward) <= 1e-12));
                 if (e.source_player_decision_sequence >= e.outcome_player_decision_sequence
                     || e.outcome_player_decision_sequence != row.player_decision_sequences[player]
                     || e.event_id != expected_id || !e.preflight_accepted || !e.decision_advanced
