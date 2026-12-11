@@ -4135,13 +4135,22 @@ struct TFTEngine::Impl {
                     const auto& candidate = active->candidate;
                     target_level_evidence.target_unit_count =
                         static_cast<std::uint32_t>(candidate.units.size());
+                    const auto is_offered_in_current_shop = [&](std::int32_t champion_id) {
+                        if (!strategic_shop) return false;
+                        for (const auto& offer : strategic_shop->offers()) {
+                            if (offer && offer->champion_internal_id == champion_id) return true;
+                        }
+                        return false;
+                    };
                     std::uint32_t available_target_units = 0;
                     std::int32_t target_unit_cost_total = 0;
                     bool availability_complete = true;
                     bool target_unit_costs_complete = true;
                     for (const auto& target_unit : candidate.units) {
                         const bool owned = owned_evidence.count(target_unit.champion_id) > 0;
-                        if (owned || (pool && pool->available(target_unit.champion_id) > 0))
+                        const bool offered = is_offered_in_current_shop(target_unit.champion_id);
+                        if (owned || offered ||
+                            (pool && pool->available(target_unit.champion_id) > 0))
                             ++available_target_units;
                         else if (!pool)
                             availability_complete = false;
@@ -4166,7 +4175,7 @@ struct TFTEngine::Impl {
                         target_level_evidence.main_carry_cost = carry_definition->cost;
                         const bool carry_owned =
                             owned_evidence.count(candidate.main_carry_id) > 0;
-                        if (carry_owned)
+                        if (carry_owned || is_offered_in_current_shop(candidate.main_carry_id))
                             target_level_evidence.main_carry_available = true;
                         else if (pool)
                             target_level_evidence.main_carry_available =
