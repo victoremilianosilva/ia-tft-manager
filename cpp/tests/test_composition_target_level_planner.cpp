@@ -125,6 +125,14 @@ int main() {
     assert(!invalidated.plan.valid);
     assert(invalidated.plan.target_level == 0);
     assert(invalidated.plan.version == retained.plan.version + 1);
+    auto reactivated_evidence = healthy_evidence();
+    reactivated_evidence.round = 16;
+    const auto reactivated = CompositionTargetLevelPlanner::update(
+        invalidated.plan, active, reactivated_evidence);
+    assert(reactivated.plan.valid);
+    assert(reactivated.plan.target_level == 9);
+    assert(reactivated.plan.selected_round == 16);
+    assert(reactivated.plan.version == invalidated.plan.version + 1);
 
     const auto switched = CompositionTargetLevelPlanner::update(
         revised.plan, composition("comp-b", 2, 4, 7), healthy_evidence(4));
@@ -143,6 +151,10 @@ int main() {
         CompositionTargetLevelPlan{}, active, unavailable_carry);
     assert(!no_carry.plan.valid);
     assert(no_carry.plan.reason == "main_carry_unavailable_composition_plan_infeasible");
+    const auto repeated_no_carry = CompositionTargetLevelPlanner::update(
+        no_carry.plan, active, unavailable_carry);
+    assert(!repeated_no_carry.changed);
+    assert(repeated_no_carry.plan.version == no_carry.plan.version);
     const auto infeasible = CompositionTargetLevelPlanner::update(
         retained.plan, active, unavailable_carry);
     assert(infeasible.changed);
