@@ -578,6 +578,36 @@ def test_semantic_v8_policy_weights_migrate_to_v9_with_neutral_target_columns():
 
 
 
+def test_composition_target_level_features_reach_the_ppo_semantic_encoder():
+    obs, _, semantic = _batch(batch_size=1)
+    semantic["numeric"][:, 70] = 1.0
+    semantic["numeric"][:, 71] = 0.9
+    policy = TFTPolicy(
+        obs_dim=obs.shape[-1],
+        action_dims=list(ACTION_DIMS),
+        hidden_size=32,
+        semantic_vocab_size=64,
+    ).eval()
+    captured = []
+    handle = policy.semantic_encoder[0].register_forward_pre_hook(
+        lambda _module, args: captured.append(args[0].detach().clone())
+    )
+    with torch.no_grad():
+        policy.encode(obs, semantic_state=semantic)
+    handle.remove()
+
+    assert captured
+    torch.testing.assert_close(
+        captured[0][:, :SEMANTIC_GLOBAL_FEATURES],
+        semantic["numeric"][:, :SEMANTIC_GLOBAL_FEATURES],
+    )
+    torch.testing.assert_close(
+        captured[0][:, 70:72],
+        torch.tensor([[1.0, 0.9]], dtype=torch.float32),
+    )
+
+
+
 def test_semantic_v8_adam_moments_migrate_with_zero_target_level_columns():
     from torch import nn
     from semantic_observation import (
