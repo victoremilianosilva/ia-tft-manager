@@ -1026,3 +1026,24 @@ def test_semantic_v8_checkpoint_has_explicit_v9_target_level_warm_start():
     validate_semantic_state_warm_start_migration(historical, catalog)
     with pytest.raises(ValueError, match="incompatible"):
         validate_semantic_state_checkpoint_contract(historical, catalog)
+
+
+
+def test_stale_target_level_plan_remains_auditable_but_is_masked_from_ppo():
+    metadata = _metadata()
+    strategic = metadata["native_player_state"]["strategic_state"]
+    strategic.update({
+        "composition_target_level_valid": True,
+        "composition_target_level_evidence_current": False,
+        "composition_target_level_composition_id": "comp-a",
+        "composition_target_level": 9,
+        "composition_target_level_plan_version": 2,
+        "composition_target_level_composition_version": 3,
+        "composition_target_level_selected_round": 9,
+        "composition_target_level_reason": "missing_or_invalid_gold_evidence",
+        "composition_target_level_previous": 0,
+        "composition_target_level_revision_reason": "",
+    })
+    projected = project_native_player_state(metadata, {"TFT_TestChampion": 17})
+    assert projected["numeric"][70] == 0.0
+    assert projected["numeric"][71] == 0.0
