@@ -31,9 +31,15 @@ def shadow_evaluator_context_for_decision(player_context: Any) -> dict:
     identity = contextual.get("identity")
     # Baseline and Contextual Evaluator have independent freshness contracts.
     # A stale baseline must never invalidate a current contextual evaluation.
-    stale = bool(shadow.get("stale") or contextual.get("stale"))
     baseline = comparison.get("baseline")
     baseline = baseline if isinstance(baseline, Mapping) else None
+    # The aggregate Shadow flag may reflect a stale baseline projection. Keep
+    # baseline freshness independent: only propagate the aggregate stale bit
+    # when no stale baseline explains it; contextual freshness is authoritative.
+    aggregate_stale = bool(shadow.get("stale")) and not (
+        baseline is not None and baseline.get("stale")
+    )
+    stale = bool(contextual.get("stale") or aggregate_stale)
     diagnostic_identity = {
         "engine_match_id": shadow.get("engine_match_id"),
         "player_id": shadow.get("player_id"),
