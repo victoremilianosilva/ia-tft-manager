@@ -331,6 +331,148 @@ class RolloutBuffer:
             for name, (offset, width) in self._mask_offsets.items()
         }
 
+    def _store_hierarchical_decision(self, payload, episode_start):
+        present = payload is not None
+        if self._hierarchical_metadata_present is None:
+            self._hierarchical_metadata_present = present
+        elif self._hierarchical_metadata_present != present:
+            raise ValueError("A rollout cannot mix action-only and hierarchical decision rows.")
+
+        if not present:
+            self.composition_plan_identities[self.ptr] = [None] * self.num_envs
+            return
+
+        if not isinstance(payload, Mapping):
+            raise TypeError("hierarchical_decision must be a mapping.")
+        if (
+            payload.get("contract_id") != HIERARCHICAL_ROLLOUT_CONTRACT_ID
+            or payload.get("contract_version") != HIERARCHICAL_ROLLOUT_CONTRACT_VERSION
+        ):
+            raise ValueError("Unsupported hierarchical rollout decision contract.")
+
+        tensor_fields = {
+            "strategy_actions": (self.strategy_actions, torch.long),
+            "strategy_logprobs": (self.strategy_logprobs, torch.float32),
+            "strategy_masks": (self.strategy_masks, torch.bool),
+            "strategy_decision_valid": (self.strategy_decision_valid, torch.bool),
+            "active_strategies": (self.active_strategies, torch.long),
+            "composition_plan_versions": (self.composition_plan_versions, torch.long),
+            "target_levels": (self.target_levels, torch.long),
+            "plan_transition": (self.plan_transition, torch.bool),
+            "strategy_transition": (self.strategy_transition, torch.bool),
+        }
+        values = {}
+        for name, (storage, dtype) in tensor_fields.items():
+            if name not in payload:
+                raise ValueError(f"hierarchical_decision is missing {name}.")
+            value = self._to_tensor(payload[name], dtype=dtype)
+            expected_shape = (self.num_envs, *storage.shape[2:])
+            if tuple(value.shape) != expected_shape:
+                raise ValueError(
+                    f"hierarchical_decision.{name} must have shape {expected_shape}; "
+                    f"received {tuple(value.shape)}."
+                )
+            values[name] = value
+
+        strategy_actions = values["strategy_actions"]
+        strategy_logprobs = values["strategy_logprobs"]
+        strategy_masks = values["strategy_masks"]
+        decision_valid = values["strategy_decision_valid"]
+        active_strategies = values["active_strategies"]
+        plan_versions = values["composition_plan_versions"]
+        target_levels = values["target_levels"]
+        plan_transition = values["plan_transition"]
+        strategy_transition = values["strategy_transition"]
+
+        if not torch.isfinite(strategy_logprobs).all():
+            raise ValueError("hierarchical strategy log-probabilities must be finite.")
+        if bool((decision_valid & ~self.optimization_valid[self.ptr]).any()):
+            raise ValueError("Strategic decisions must belong to optimization-valid rollout rows.")
+        if bool(((strategy_actions < UNKNOWN_STRATEGY) | (strategy_actions >= len(STRATEGY_CHOICES))).any()):
+            raise ValueError("strategy_actions contains an unsupported strategy index.")
+        if bool(((active_strategies < UNKNOWN_STRATEGY) | (active_strategies >= len(STRATEGY_CHOICES))).any()):
+            raise ValueError("active_strategies contains an unsupported strategy index.")
+        if bool((plan_versions < UNKNOWN_PLAN_VERSION).any()):
+            raise ValueError("composition plan versions must be >= -1.")
+        if bool(((target_levels != UNKNOWN_TARGET_LEVEL) & ((target_levels < 1) | (target_levels > 10))).any()):
+            raise ValueError("target_levels must be unknown (-1) or between 1 and 10.")
+        if bool((strategy_transition & ~decision_valid).any()):
+            raise ValueError("strategy_transition requires a valid strategic decision.")
+
+        if bool(decision_valid.any()):
+            selected = strategy_actions[decision_valid]
+            selected_masks = strategy_masks[decision_valid]
+            if bool((selected < 0).any()) or bool((~selected_masks.gather(1, selected.unsqueeze(1)).squeeze(1)).any()):
+                raise ValueError("Every strategic action must be enabled by its strategy mask.")
+            if bool((~selected_masks.any(dim=1)).any()):
+                raise ValueError("A valid strategic decision must have at least one available strategy.")
+            if not torch.equal(active_strategies[decision_valid], selected):
+                raise ValueError("active_strategies must equal the selected strategy on decision rows.")
+        if bool((~decision_valid).any()):
+            if bool((strategy_actions[~decision_valid] != UNKNOWN_STRATEGY).any()):
+                raise ValueError("Non-decision rows must use the unknown strategy-action sentinel.")
+            if bool((strategy_logprobs[~decision_valid] != 0).any()):
+                raise ValueError("Non-decision rows must not carry a strategy log-probability.")
+            if bool(strategy_masks[~decision_valid].any()):
+                raise ValueError("Strategy masks are only valid on strategic decision rows.")
+
+        identities = payload.get("composition_plan_identities")
+        if (
+            not isinstance(identities, Sequence)
+            or isinstance(identities, (str, bytes))
+            or len(identities) != self.num_envs
+        ):
+            raise ValueError("composition_plan_identities must contain one identity per agent.")
+        normalized_identities = []
+        for index, identity in enumerate(identities):
+            if identity is not None and (
+                not isinstance(identity, str)
+                or len(identity) != 64
+                or any(character not in "0123456789abcdef" for character in identity.lower())
+            ):
+                raise ValueError("Composition plan identities must be SHA-256 hex strings or None.")
+            if identity is None and (
+                int(plan_versions[index].item()) != UNKNOWN_PLAN_VERSION
+                or int(target_levels[index].item()) != UNKNOWN_TARGET_LEVEL
+            ):
+                raise ValueError("Missing composition identity requires unknown version and target level.")
+            if identity is not None and int(plan_versions[index].item()) < 0:
+                raise ValueError("A known composition identity requires a non-negative plan version.")
+            if bool(plan_transition[index].item()) and identity is None:
+                raise ValueError("A plan transition requires a known composition plan identity.")
+            normalized_identities.append(identity.lower() if identity is not None else None)
+
+        if self.ptr > 0 and self._hierarchical_metadata_present:
+            for agent in range(self.num_envs):
+                if bool(episode_start[agent].item()):
+                    continue
+                previous_identity = self.composition_plan_identities[self.ptr - 1][agent]
+                previous_version = int(self.composition_plan_versions[self.ptr - 1, agent].item())
+                previous_target = int(self.target_levels[self.ptr - 1, agent].item())
+                current_plan_changed = (
+                    previous_identity != normalized_identities[agent]
+                    or previous_version != int(plan_versions[agent].item())
+                    or previous_target != int(target_levels[agent].item())
+                )
+                if current_plan_changed and not bool(plan_transition[agent].item()):
+                    raise ValueError("Composition plan changed without a plan_transition marker.")
+                if bool(plan_transition[agent].item()) and not current_plan_changed:
+                    raise ValueError("plan_transition was set without a composition plan revision.")
+
+                previous_strategy = int(self.active_strategies[self.ptr - 1, agent].item())
+                current_strategy = int(active_strategies[agent].item())
+                strategy_changed = previous_strategy != current_strategy
+                if strategy_changed and not bool(strategy_transition[agent].item()):
+                    raise ValueError("Active strategy changed without a strategy_transition marker.")
+                if bool(strategy_transition[agent].item()) and not strategy_changed:
+                    raise ValueError("strategy_transition was set without an active strategy change.")
+                if strategy_changed and not bool(decision_valid[agent].item()):
+                    raise ValueError("Active strategy may change only on a valid strategic decision row.")
+
+        for name, value in values.items():
+            getattr(self, name)[self.ptr].copy_(value)
+        self.composition_plan_identities[self.ptr] = normalized_identities
+
     # =================================================================
     # ADD
     # =================================================================
@@ -351,6 +493,7 @@ class RolloutBuffer:
         semantic_state_finite_validated=False,
         recurrent_state=None,
         episode_start=None,
+        hierarchical_decision=None,
     ): 
         """
         Adiciona uma transição de todos os agentes.
@@ -636,6 +779,7 @@ class RolloutBuffer:
         if tuple(episode_start.shape) != (self.num_envs,):
             raise ValueError("episode_start must have shape [num_agents]")
         self.episode_starts[self.ptr].copy_(episode_start)
+        self._store_hierarchical_decision(hierarchical_decision, episode_start)
 
         # ============================================================
         # MÁSCARAS
