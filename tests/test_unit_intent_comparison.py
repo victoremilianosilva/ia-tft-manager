@@ -175,11 +175,6 @@ def test_policy_warm_start_preserves_function_when_projecting_scalar_intents():
         SEMANTIC_V8_GLOBAL_FEATURES + slot * SEMANTIC_ENTITY_FEATURES + SEMANTIC_INTENT_FEATURE_INDEX
         for slot in range(SEMANTIC_ENTITY_SLOTS)
     ]
-    new_intent_indices = [
-        SEMANTIC_GLOBAL_FEATURES + slot * SEMANTIC_ENTITY_FEATURES + SEMANTIC_INTENT_FEATURE_INDEX
-        for slot in range(SEMANTIC_ENTITY_SLOTS)
-    ]
-    old_kept = [index for index in range(SEMANTIC_V8_ITEM_OFFSET) if index not in set(old_intent_indices)]
     assert torch.equal(
         migrated["semantic_encoder.0.weight"][:, :SEMANTIC_V8_GLOBAL_FEATURES],
         old_weight[:, :SEMANTIC_V8_GLOBAL_FEATURES],
@@ -246,10 +241,9 @@ def test_adam_moments_are_projected_without_resetting_existing_history():
     expanded_avg = migrated["state"][0]["exp_avg"]
     expanded_sq = migrated["state"][0]["exp_avg_sq"]
     intent_indices = [
-        SEMANTIC_GLOBAL_FEATURES + slot * SEMANTIC_ENTITY_FEATURES + SEMANTIC_INTENT_FEATURE_INDEX
+        SEMANTIC_V8_GLOBAL_FEATURES + slot * SEMANTIC_ENTITY_FEATURES + SEMANTIC_INTENT_FEATURE_INDEX
         for slot in range(SEMANTIC_ENTITY_SLOTS)
     ]
-    retained_indices = [index for index in range(SEMANTIC_ITEM_OFFSET) if index not in set(intent_indices)]
     assert tuple(expanded_avg.shape) == tuple(policy.semantic_encoder[0].weight.shape)
     assert torch.count_nonzero(expanded_avg[:, 70:72]) == 0
     assert torch.all(expanded_avg[:, 72] == 0.25)
