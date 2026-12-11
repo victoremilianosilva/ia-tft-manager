@@ -859,6 +859,17 @@ def project_native_player_state(
     target_level = _non_negative_int(
         strategic.get("composition_target_level"), "composition_target_level"
     )
+    target_level_previous = _non_negative_int(
+        strategic.get("composition_target_level_previous"),
+        "composition_target_level_previous",
+    )
+    target_level_revision_reason = strategic.get("composition_target_level_revision_reason")
+    if not isinstance(target_level_revision_reason, str):
+        raise TypeError("composition_target_level_revision_reason must be a string")
+    if target_level_previous > 0 and not target_level_revision_reason:
+        raise ValueError("previous target level requires a recorded revision reason")
+    if target_level_valid and target_level_previous > 0 and target_level_previous == target_level:
+        raise ValueError("target-level revision must change the selected level")
     target_level_plan_version = _non_negative_int(
         strategic.get("composition_target_level_plan_version"),
         "composition_target_level_plan_version",
@@ -1402,6 +1413,8 @@ def project_native_player_state(
                     "composition_target_level_evidence_current": target_level_evidence_current,
                     "composition_target_level_composition_id": target_level_composition_id,
                     "composition_target_level": target_level,
+                    "composition_target_level_previous": target_level_previous,
+                    "composition_target_level_revision_reason": target_level_revision_reason,
                     "composition_target_level_plan_version": target_level_plan_version,
                     "composition_target_level_composition_version": target_level_composition_version,
                     "composition_target_level_selected_round": target_level_selected_round,
