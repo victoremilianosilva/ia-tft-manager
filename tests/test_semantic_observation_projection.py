@@ -103,7 +103,7 @@ def _metadata():
     player["shop_offer_revisions"] = [0, 0, 0, 0, 0]
     player["strategic_state"] = {
         "contract_id": "tft.strategic-owner-observation",
-        "contract_version": 3,
+        "contract_version": 4,
         "source_namespace": "tft.engine.strategic-owners",
         "producer": "TFTEngine::get_audit_snapshot",
         "episode_id": 5,
@@ -162,7 +162,7 @@ def _metadata():
         "stage": 3,
         "round": 12,
         "native_state_contract_id": "tft.native-state-snapshot",
-        "native_state_contract_version": 7,
+        "native_state_contract_version": 8,
         "native_state_producer": "TFTEngine::get_audit_snapshot",
         "native_state_source_namespace": "tft.engine.observation-snapshot",
         "native_player_state": player,
