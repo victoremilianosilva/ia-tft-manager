@@ -124,6 +124,8 @@ int main() {
     assert(invalidated.invalidated);
     assert(!invalidated.plan.valid);
     assert(invalidated.plan.target_level == 0);
+    assert(invalidated.plan.previous_target_level == 9);
+    assert(!invalidated.plan.revision_reason.empty());
     assert(invalidated.plan.version == retained.plan.version + 1);
     auto reactivated_evidence = healthy_evidence();
     reactivated_evidence.round = 16;
@@ -161,6 +163,8 @@ int main() {
     assert(infeasible.invalidated);
     assert(!infeasible.plan.valid);
     assert(infeasible.plan.target_level == 0);
+    assert(infeasible.plan.previous_target_level == 9);
+    assert(!infeasible.plan.revision_reason.empty());
     assert(infeasible.plan.reason == "main_carry_unavailable_composition_plan_infeasible");
 
     auto expensive_but_underfunded = healthy_evidence();
