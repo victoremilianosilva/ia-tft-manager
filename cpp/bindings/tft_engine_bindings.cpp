@@ -294,6 +294,10 @@ py::dict audit_player_snapshot_to_dict(
         strategic_state["active_composition_id"] = strategic.active_composition_id;
         strategic_state["active_composition_version"] = strategic.active_composition_version;
         strategic_state["composition_target_level_valid"] = strategic.composition_target_level_valid;
+        strategic_state["composition_target_level_evidence_current"] =
+            strategic.composition_target_level_evidence_current;
+        strategic_state["composition_target_level_composition_id"] =
+            strategic.composition_target_level_composition_id;
         strategic_state["composition_target_level"] = strategic.composition_target_level;
         strategic_state["composition_target_level_plan_version"] = strategic.composition_target_level_plan_version;
         strategic_state["composition_target_level_composition_version"] = strategic.composition_target_level_composition_version;
