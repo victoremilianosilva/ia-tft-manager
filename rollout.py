@@ -455,11 +455,8 @@ class RolloutBuffer:
                 or any(character not in "0123456789abcdef" for character in identity.lower())
             ):
                 raise ValueError("Composition plan identities must be SHA-256 hex strings or None.")
-            if identity is None and (
-                int(plan_versions[index].item()) != UNKNOWN_PLAN_VERSION
-                or int(target_levels[index].item()) != UNKNOWN_TARGET_LEVEL
-            ):
-                raise ValueError("Missing composition identity requires unknown version and target level.")
+            if identity is None and int(plan_versions[index].item()) != UNKNOWN_PLAN_VERSION:
+                raise ValueError("Missing composition identity requires an unknown plan version.")
             if identity is not None and int(plan_versions[index].item()) < 0:
                 raise ValueError("A known composition identity requires a non-negative plan version.")
             normalized_identities.append(identity.lower() if identity is not None else None)
