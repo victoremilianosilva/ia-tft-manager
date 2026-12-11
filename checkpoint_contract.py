@@ -26,7 +26,7 @@ def build_native_ppo_input_contract() -> dict:
         "version": NATIVE_PPO_INPUT_CONTRACT_VERSION,
         "observation_transport": "native-contiguous-f32",
         "action_mask_transport": "native-packed-bool-v1",
-        "semantic_state_contract": "tft.ppo.semantic-native-state.v8",
+        "semantic_state_contract": "tft.ppo.semantic-native-state.v9",
         "auxiliary_contexts": [
             "tft.engine.action-context",
             "tft.native-decision-identity.v1",
