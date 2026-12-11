@@ -299,6 +299,9 @@ py::dict audit_player_snapshot_to_dict(
         strategic_state["composition_target_level_composition_id"] =
             strategic.composition_target_level_composition_id;
         strategic_state["composition_target_level"] = strategic.composition_target_level;
+        strategic_state["composition_target_level_previous"] = strategic.composition_target_level_previous;
+        strategic_state["composition_target_level_revision_reason"] =
+            strategic.composition_target_level_revision_reason;
         strategic_state["composition_target_level_plan_version"] = strategic.composition_target_level_plan_version;
         strategic_state["composition_target_level_composition_version"] = strategic.composition_target_level_composition_version;
         strategic_state["composition_target_level_selected_round"] = strategic.composition_target_level_selected_round;
