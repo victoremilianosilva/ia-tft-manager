@@ -2869,7 +2869,7 @@ struct TFTEngine::Impl {
                     // to change with each transient shop/board snapshot.
                     planner_decision.composition_decision =
                         strategy::CompositionDecision::Keep;
-                    planner_decision.reason = strategy::StrategicReason::BoardAdvantage;
+                    planner_decision.reason = strategy::StrategicReason::AnchorOpportunity;
                     planner_decision.target_composition_direction =
                         strategic_planner_commitments[i].composition_direction;
                     planner_decision.confidence =
