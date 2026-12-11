@@ -521,7 +521,7 @@ def test_reset_masks_are_taken_from_same_native_snapshot(monkeypatch):
 
 def test_step_masks_are_taken_from_same_native_snapshot(monkeypatch):
     monkeypatch.setattr(cpp_lobby_env, "_NativeTFTLobby", FakeNativeLobby)
-    lobby = cpp_lobby_env.CppTFTLobbyWrapper(seed=7)
+    lobby = cpp_lobby_env.CppTFTLobbyWrapper(seed=7, enable_reward_audit=True)
 
     try:
         lobby.reset()
