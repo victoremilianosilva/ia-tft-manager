@@ -280,6 +280,9 @@ class RolloutBuffer:
         self.active_strategies = torch.full_like(
             self.strategy_actions, UNKNOWN_STRATEGY
         )
+        self.previous_strategies = torch.full_like(
+            self.strategy_actions, UNKNOWN_STRATEGY
+        )
         self.composition_plan_versions = torch.full(
             (self.num_steps, self.num_envs), UNKNOWN_PLAN_VERSION,
             dtype=torch.long, device=self.device,
@@ -347,6 +350,7 @@ class RolloutBuffer:
             self.strategy_masks[self.ptr].zero_()
             self.strategy_decision_valid[self.ptr].zero_()
             self.active_strategies[self.ptr].fill_(UNKNOWN_STRATEGY)
+            self.previous_strategies[self.ptr].fill_(UNKNOWN_STRATEGY)
             self.composition_plan_versions[self.ptr].fill_(UNKNOWN_PLAN_VERSION)
             self.target_levels[self.ptr].fill_(UNKNOWN_TARGET_LEVEL)
             self.plan_transition[self.ptr].zero_()
@@ -368,6 +372,7 @@ class RolloutBuffer:
             "strategy_masks": (self.strategy_masks, torch.bool),
             "strategy_decision_valid": (self.strategy_decision_valid, torch.bool),
             "active_strategies": (self.active_strategies, torch.long),
+            "previous_strategies": (self.previous_strategies, torch.long),
             "composition_plan_versions": (self.composition_plan_versions, torch.long),
             "target_levels": (self.target_levels, torch.long),
             "plan_transition": (self.plan_transition, torch.bool),
@@ -391,6 +396,7 @@ class RolloutBuffer:
         strategy_masks = values["strategy_masks"]
         decision_valid = values["strategy_decision_valid"]
         active_strategies = values["active_strategies"]
+        previous_strategies = values["previous_strategies"]
         plan_versions = values["composition_plan_versions"]
         target_levels = values["target_levels"]
         plan_transition = values["plan_transition"]
@@ -404,12 +410,18 @@ class RolloutBuffer:
             raise ValueError("strategy_actions contains an unsupported strategy index.")
         if bool(((active_strategies < UNKNOWN_STRATEGY) | (active_strategies >= len(STRATEGY_CHOICES))).any()):
             raise ValueError("active_strategies contains an unsupported strategy index.")
+        if bool(((previous_strategies < UNKNOWN_STRATEGY) | (previous_strategies >= len(STRATEGY_CHOICES))).any()):
+            raise ValueError("previous_strategies contains an unsupported strategy index.")
         if bool((plan_versions < UNKNOWN_PLAN_VERSION).any()):
             raise ValueError("composition plan versions must be >= -1.")
         if bool(((target_levels != UNKNOWN_TARGET_LEVEL) & ((target_levels < 1) | (target_levels > 10))).any()):
             raise ValueError("target_levels must be unknown (-1) or between 1 and 10.")
         if bool((strategy_transition & ~decision_valid).any()):
             raise ValueError("strategy_transition requires a valid strategic decision.")
+        if not torch.equal(strategy_transition, previous_strategies != active_strategies):
+            raise ValueError("strategy_transition must exactly mark pre-decision to active-strategy changes.")
+        if bool((~decision_valid & (previous_strategies != active_strategies)).any()):
+            raise ValueError("Active strategy may change only on a valid strategic decision row.")
 
         if bool(decision_valid.any()):
             selected = strategy_actions[decision_valid]
@@ -478,12 +490,13 @@ class RolloutBuffer:
                     raise ValueError("Composition plan revisions must increase the plan version.")
 
                 previous_strategy = int(self.active_strategies[self.ptr - 1, agent].item())
+                decision_previous_strategy = int(previous_strategies[agent].item())
                 current_strategy = int(active_strategies[agent].item())
+                if decision_previous_strategy != previous_strategy:
+                    raise ValueError("previous_strategies does not match the preceding active strategy.")
                 strategy_changed = previous_strategy != current_strategy
-                if strategy_changed and not bool(strategy_transition[agent].item()):
-                    raise ValueError("Active strategy changed without a strategy_transition marker.")
-                if bool(strategy_transition[agent].item()) and not strategy_changed:
-                    raise ValueError("strategy_transition was set without an active strategy change.")
+                if strategy_changed != bool(strategy_transition[agent].item()):
+                    raise ValueError("Active strategy changes and strategy_transition markers are inconsistent.")
                 if strategy_changed and not bool(decision_valid[agent].item()):
                     raise ValueError("Active strategy may change only on a valid strategic decision row.")
 
