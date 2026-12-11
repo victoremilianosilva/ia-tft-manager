@@ -1146,10 +1146,10 @@ py::dict semantic_projection_from_native_carriers(
     champion_ids.attr("setflags")(false);
     trait_ids.attr("setflags")(false);
 
-    // The flattened v8 carrier is the single allocation. Item-block views
+    // The flattened v9 carrier is the single allocation. Item-block views
     // retain this allocation directly, without pinning the batch or snapshots.
     py::object item_view_owner = numeric;
-    constexpr py::ssize_t global_offset = 70;
+    constexpr py::ssize_t global_offset = 72;
     constexpr py::ssize_t entity_width = 42 * 45;
     constexpr py::ssize_t item_offset = global_offset + entity_width;
     const auto make_item_view = [&](py::ssize_t offset,
