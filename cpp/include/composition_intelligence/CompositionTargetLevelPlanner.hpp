@@ -81,6 +81,23 @@ public:
             previous.composition_id == candidate.composition_id &&
             previous.composition_version == active->version;
 
+        if (evidence.main_carry_available && !*evidence.main_carry_available) {
+            result.plan = previous;
+            result.plan.valid = false;
+            result.plan.evidence_current = false;
+            result.plan.target_level = 0;
+            result.plan.version = previous.version + 1;
+            result.plan.composition_id = candidate.composition_id;
+            result.plan.composition_version = active->version;
+            result.plan.evaluated_round = evidence.round.value_or(previous.evaluated_round);
+            result.plan.reason = "main_carry_unavailable_composition_plan_infeasible";
+            result.plan.revision_reason = result.plan.reason;
+            result.plan.evidence = evidence;
+            result.changed = true;
+            result.invalidated = previous.valid;
+            return result;
+        }
+
         const auto missing_reason = missing_evidence_reason(evidence);
         if (!missing_reason.empty()) {
             if (same_composition && previous.valid) {
@@ -155,7 +172,9 @@ public:
         result.plan.version = previous.version + 1;
         result.plan.composition_id = candidate.composition_id;
         result.plan.composition_version = active->version;
-        result.plan.selected_round = same_composition ? previous.selected_round : *evidence.round;
+        result.plan.selected_round =
+            same_composition && previous.selected_round > 0
+                ? previous.selected_round : *evidence.round;
         result.plan.evaluated_round = *evidence.round;
         result.plan.previous_target_level = same_composition ? previous.target_level : 0;
         result.plan.evidence = evidence;
@@ -194,8 +213,8 @@ private:
             return "missing_or_invalid_board_strength_evidence";
         if (!evidence.main_carry_cost || *evidence.main_carry_cost < 1 || *evidence.main_carry_cost > 5)
             return "missing_or_invalid_main_carry_cost_evidence";
-        if (!evidence.main_carry_available || !*evidence.main_carry_available)
-            return "main_carry_unavailable_or_availability_unknown";
+        if (!evidence.main_carry_available)
+            return "main_carry_availability_evidence_missing";
         if (!evidence.available_target_units || !evidence.target_unit_count ||
             *evidence.target_unit_count == 0 ||
             *evidence.available_target_units > *evidence.target_unit_count)
