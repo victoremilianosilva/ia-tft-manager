@@ -38,6 +38,8 @@ int main() {
     strategic.active_composition_id = "composition:test";
     strategic.active_composition_version = 4;
     strategic.composition_target_level_valid = true;
+    strategic.composition_target_level_evidence_current = true;
+    strategic.composition_target_level_composition_id = "composition:test";
     strategic.composition_target_level = 9;
     strategic.composition_target_level_plan_version = 2;
     strategic.composition_target_level_composition_version = 4;
@@ -175,6 +177,8 @@ int main() {
             ts.active_composition_id = ss.active_composition_id;
             ts.active_composition_version = ss.active_composition_version;
             ts.composition_target_level_valid = ss.composition_target_level_valid;
+            ts.composition_target_level_evidence_current = ss.composition_target_level_evidence_current;
+            ts.composition_target_level_composition_id = ss.composition_target_level_composition_id;
             ts.composition_target_level = ss.composition_target_level;
             ts.composition_target_level_plan_version = ss.composition_target_level_plan_version;
             ts.composition_target_level_composition_version = ss.composition_target_level_composition_version;
