@@ -469,13 +469,13 @@ def validate_semantic_state_warm_start_migration(
         and historical_payload.get("source", {}).get("contract_version") == 3
         and historical_owner_source.get("contract_version") == 2
     ):
-        # Reviewed v2 -> v8 migration: native snapshot v3 -> v7 adds capacity,
+        # Reviewed v2 -> v9 migration: native snapshot v3 -> v7 adds capacity,
         # temporal facts, board/bench item-target profiles and structured item/anvil blocks. The semantic
         # entity stride expands while historical identity remains bound.
         historical_payload["contract_id"] = expected["contract"]["contract_id"]
         historical_payload["version"] = expected["contract"]["version"]
         historical_source = dict(historical_payload.get("source", {}))
-        historical_source["contract_version"] = 7
+        historical_source["contract_version"] = expected["contract"]["source"]["contract_version"]
         historical_payload["source"] = historical_source
         historical_payload["global_features"] = expected["contract"]["global_features"]
         historical_payload["numeric_dimension"] = expected["contract"]["numeric_dimension"]
@@ -557,8 +557,8 @@ def validate_semantic_state_warm_start_migration(
         and historical_payload.get("source", {}).get("contract_version") == 5
         and historical_owner_source.get("contract_version") == 2
     ):
-        # Reviewed v6 -> v8 migration: preserve the v6 encoder/checkpoint lineage
-        # while adding v7 strategic context, v8 BoardEvaluation facts, v9 target-level plan features and owner v4.
+        # Reviewed v6 -> v9 migration: preserve the v6 encoder/checkpoint lineage
+        # while adding v7 strategic context, v8 BoardEvaluation facts and v9 target-level plan features and owner v4.
         historical_payload["contract_id"] = expected["contract"]["contract_id"]
         historical_payload["version"] = expected["contract"]["version"]
         historical_owner_source["contract_version"] = (
