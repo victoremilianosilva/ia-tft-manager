@@ -484,9 +484,15 @@ def build_planner_controller_coverage_audit(
         controller_stage["quality"] = controller_quality_value
         controller_stage["reason"] = controller.get("posture_reason") or controller_stage.get("reason")
         bridge_recommended = _mapping(bridge.get("recommended"))
+        planner_bridge_recommendation_fields = (
+            "strategic_direction", "composition_direction",
+            "recommended_direction", "composition_decision",
+        )
         planner_stage["consumed_by_context_bridge"] = (
-            bool(planner_stage.get("emitted") and bridge and (bridge.get("derived") or bridge_recommended))
-            if composition_present else None
+            bool(planner_stage.get("emitted") and any(
+                bridge_recommended.get(field) is not None
+                for field in planner_bridge_recommendation_fields
+            )) if composition_present else None
         )
         controller_stage["consumed_by_context_bridge"] = (
             bool(controller_stage.get("emitted") and (
