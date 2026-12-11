@@ -1,5 +1,6 @@
 #include "composition_intelligence/CompositionTargetLevelPlanner.hpp"
 #include "composition_intelligence/CompositionIntelligenceRuntime.hpp"
+#include "strategy/EconomicController.hpp"
 
 #include <cassert>
 #include <cstddef>
@@ -76,10 +77,37 @@ int main() {
     assert(retained.plan.version == initial.plan.version);
     assert(retained.plan.evidence_current);
 
-    // Economic posture is deliberately not an input to target-level planning.
-    std::string economic_strategy = "ACCUMULATE_RESOURCES";
-    economic_strategy = "EMERGENCY_INVESTMENT";
-    (void)economic_strategy;
+    // Change the actual shadow economic posture while holding composition
+    // evidence fixed. Target-level planning must remain unchanged.
+    strategy::StrategicSharedContext progression_context;
+    progression_context.alive = true;
+    progression_context.hp = 100.0;
+    progression_context.gold = 50;
+    progression_context.level = 4;
+    progression_context.stage = 6;
+    progression_context.xp_to_next = 4;
+    progression_context.relative_board_power = 0.6;
+    progression_context.evidence.hp = true;
+    progression_context.evidence.gold = true;
+    progression_context.evidence.level = true;
+    progression_context.evidence.stage = true;
+    progression_context.evidence.xp_to_next = true;
+    progression_context.evidence.relative_board_power = true;
+    const auto progression_posture =
+        strategy::EconomicController{}.evaluate(progression_context);
+    assert(progression_posture.posture == strategy::EconomicPosture::InvestExperience);
+
+    auto survival_context = progression_context;
+    survival_context.hp = 20.0;
+    survival_context.gold = 5;
+    survival_context.level = 2;
+    survival_context.stage = 1;
+    survival_context.xp_to_next = 2;
+    survival_context.relative_board_power = 0.1;
+    const auto survival_posture =
+        strategy::EconomicController{}.evaluate(survival_context);
+    assert(survival_posture.posture == strategy::EconomicPosture::EmergencyInvestment);
+
     const auto after_economic_strategy_change =
         CompositionTargetLevelPlanner::update(retained.plan, active, later_healthy);
     assert(!after_economic_strategy_change.changed);
