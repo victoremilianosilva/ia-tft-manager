@@ -58,7 +58,7 @@ SEMANTIC_DOMAIN_FEATURES = {
     ),
     "active_composition_and_core_units": (
         "active_composition_valid", "active_composition_member",
-        "active_composition_core_member", "composition_target_level_valid",
+        "active_composition_core_member", "composition_target_level_available",
         "composition_target_level/10",
     ),
     "strategic_direction_and_pivot_references": (
