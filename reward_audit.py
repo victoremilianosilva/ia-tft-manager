@@ -150,7 +150,8 @@ def _native_unit_progression_components(
     }
     if not evidence_available:
         if (champion_id != -1 or before != [0, 0, 0, 0] or after != [0, 0, 0, 0]
-            or any(abs(float(v)) > 1e-9 for v in numeric)
+            or any(abs(float(v)) > 1e-9 for v in (progress_before, progress_after, progress_delta, reward))
+            or abs(float(sale_context_multiplier) - 1.0) > 1e-9
             or pair_formed or pair_broken or upgrade_completed
             or upgraded_unit_removed or sale_restricted):
             raise ValueError("Unavailable unit progression evidence must be neutral.")
