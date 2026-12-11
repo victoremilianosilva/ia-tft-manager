@@ -964,6 +964,11 @@ struct ActionOutcomeEvent {
     std::int32_t acquisition_reward_champion_id{-1};
     std::int32_t acquisition_reward_shop_slot{-1};
     double acquisition_reward_selected_copy_value{0.0};
+    double acquisition_reward_composition_fit{0.0};
+    double acquisition_reward_intent_fit{0.0};
+    double acquisition_reward_board_contribution{0.0};
+    double acquisition_reward_synergy_contribution{0.0};
+    double acquisition_reward_effective_value{0.0};
     double acquisition_reward{0.0};
 };
 
