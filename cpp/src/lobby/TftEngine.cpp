@@ -8940,6 +8940,8 @@ SemanticProjectionCarrier TFTEngine::capture_semantic_projection(
                 target_level_plan.composition_id;
             carrier.composition_target_level =
                 target_plan_selected ? target_level_plan.target_level : 0;
+            carrier.composition_target_level_previous = target_level_plan.previous_target_level;
+            carrier.composition_target_level_revision_reason = target_level_plan.revision_reason;
             carrier.composition_target_level_plan_version = target_level_plan.version;
             carrier.composition_target_level_composition_version =
                 target_level_plan.composition_version;
