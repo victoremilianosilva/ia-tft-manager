@@ -29,7 +29,7 @@ _GLOBAL_FIELDS = {
 }
 _ECONOMIC_FACTS = (
     "hp", "gold", "level", "xp", "xp_to_next", "win_streak",
-    "loss_streak", "interest_if_resolved_now", "projected_next_round_income",
+    "loss_streak", "interest_if_resolved_now", "stage", "projected_next_round_income",
     "estimated_incoming_damage", "elimination_risk", "progression_plan",
     "relative_board_power",
 )
@@ -675,7 +675,7 @@ def format_planner_controller_coverage_audit(audit: dict) -> str:
     delivery_counts = _mapping(audit.get("ppo_delivery_status_counts"))
     for field in (
         "hp", "gold", "level", "stage", "xp", "win_streak", "loss_streak",
-        "gold_before_interest", "interest_if_resolved_now", "stage",
+        "gold_before_interest", "interest_if_resolved_now",
     ):
         field_statuses = {
             key: value for key, value in delivery_counts.items()
