@@ -885,6 +885,9 @@ def project_native_player_state(
     target_level_reason = strategic.get("composition_target_level_reason")
     if not isinstance(target_level_reason, str):
         raise TypeError("composition_target_level_reason must be a string")
+    target_level_provenance = strategic.get("composition_target_level_provenance")
+    if not isinstance(target_level_provenance, str):
+        raise TypeError("composition_target_level_provenance must be a string")
     target_level_evidence = strategic.get("composition_target_level_evidence")
     if not isinstance(target_level_evidence, Mapping):
         raise TypeError("composition_target_level_evidence must be a mapping")
@@ -946,6 +949,7 @@ def project_native_player_state(
             or target_level_selected_round <= 0
             or target_level_selected_round > round_number
             or not target_level_reason
+            or target_level_provenance != "native.composition-target-level.v1"
         ):
             raise ValueError("composition target-level plan is invalid or detached from active composition")
         if target_level_evidence_current and (
@@ -1419,6 +1423,7 @@ def project_native_player_state(
                     "composition_target_level_composition_version": target_level_composition_version,
                     "composition_target_level_selected_round": target_level_selected_round,
                     "composition_target_level_reason": target_level_reason,
+                    "composition_target_level_provenance": target_level_provenance,
                     "composition_target_level_evidence": dict(target_level_evidence),
                     "direction_identity": strategic.get("direction_identity"),
                     "pivot_candidate_identity": strategic.get("pivot_candidate_identity"),
