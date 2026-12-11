@@ -220,6 +220,10 @@ inline Projection project_player(
         strategic.producer != "TFTEngine::get_audit_snapshot" ||
         strategic.source_namespace != "tft.engine.strategic-owners")
         throw std::runtime_error("unsupported strategic owner snapshot contract");
+    const auto& target_level_evidence = strategic.composition_target_level_evidence;
+    if ((target_level_evidence.available_mask &
+         ~CompositionTargetLevelEvidenceSnapshot::kAllFieldsMask) != 0)
+        throw std::runtime_error("semantic target-level evidence mask contains unknown fields");
     if (strategic.composition_target_level_valid) {
         if (!strategic.active_composition_valid ||
             strategic.composition_target_level < 1 ||
@@ -230,8 +234,23 @@ inline Projection project_player(
                 strategic.active_composition_version ||
             strategic.composition_target_level_selected_round == 0 ||
             strategic.composition_target_level_selected_round > snapshot.round ||
-            strategic.composition_target_level_reason.empty())
-            throw std::runtime_error("semantic composition target-level plan is invalid or detached");
+            strategic.composition_target_level_reason.empty() ||
+            target_level_evidence.available_mask !=
+                CompositionTargetLevelEvidenceSnapshot::kAllFieldsMask ||
+            target_level_evidence.round != snapshot.round ||
+            target_level_evidence.stage != snapshot.stage ||
+            target_level_evidence.current_level != state.level ||
+            target_level_evidence.gold != state.gold ||
+            std::abs(target_level_evidence.hp - state.hp) > 1e-6 ||
+            !std::isfinite(target_level_evidence.board_strength) ||
+            target_level_evidence.main_carry_cost < 1 ||
+            target_level_evidence.main_carry_cost > 5 ||
+            !target_level_evidence.main_carry_available ||
+            target_level_evidence.target_unit_count == 0 ||
+            target_level_evidence.available_target_units >
+                target_level_evidence.target_unit_count ||
+            target_level_evidence.target_unit_cost_total <= 0)
+            throw std::runtime_error("semantic composition target-level plan or evidence is invalid or detached");
     } else if (strategic.composition_target_level != 0) {
         throw std::runtime_error("semantic unavailable target level must not contain a numeric target");
     }
