@@ -850,6 +850,12 @@ def project_native_player_state(
     target_level_valid = strategic.get("composition_target_level_valid")
     if not isinstance(target_level_valid, bool):
         raise TypeError("composition_target_level_valid must be boolean")
+    target_level_evidence_current = strategic.get("composition_target_level_evidence_current")
+    if not isinstance(target_level_evidence_current, bool):
+        raise TypeError("composition_target_level_evidence_current must be boolean")
+    target_level_composition_id = strategic.get("composition_target_level_composition_id")
+    if not isinstance(target_level_composition_id, str):
+        raise TypeError("composition_target_level_composition_id must be a string")
     target_level = _non_negative_int(
         strategic.get("composition_target_level"), "composition_target_level"
     )
@@ -918,14 +924,21 @@ def project_native_player_state(
         or not math.isfinite(float(evidence_board_strength))
     ):
         raise ValueError("composition target-level numeric evidence must be finite")
+    if target_level_evidence_current and not target_level_valid:
+        raise ValueError("target-level evidence cannot be current without a selected plan")
     if target_level_valid:
         if (
             not active_valid or not 1 <= target_level <= 10
             or target_level_plan_version <= 0
             or target_level_composition_version != active_composition_version
+            or target_level_composition_id != strategic.get("active_composition_id")
             or target_level_selected_round <= 0
+            or target_level_selected_round > round_number
             or not target_level_reason
-            or target_evidence_mask != 2047
+        ):
+            raise ValueError("composition target-level plan is invalid or detached from active composition")
+        if target_level_evidence_current and (
+            target_evidence_mask != 2047
             or evidence_round != round_number or evidence_stage != stage
             or evidence_level != _non_negative_int(state.get("level"), "level")
             or evidence_gold != _non_negative_int(state.get("gold"), "gold")
@@ -937,7 +950,7 @@ def project_native_player_state(
             or evidence_available_units > evidence_unit_count
             or evidence_total_cost <= 0
         ):
-            raise ValueError("composition target-level plan or evidence is incomplete or detached from active composition")
+            raise ValueError("composition target-level evidence is incomplete or detached from active game state")
     elif target_level != 0:
         raise ValueError("unavailable composition target level must not fabricate a numeric target")
 
@@ -985,8 +998,8 @@ def project_native_player_state(
         board_strategic_fit_score,
         board_unit_quality_score,
         board_trait_coherence_score,
-        float(target_level_valid),
-        target_level / 10.0 if target_level_valid else 0.0,
+        float(target_level_valid and target_level_evidence_current),
+        target_level / 10.0 if target_level_valid and target_level_evidence_current else 0.0,
     ]
 
     planner_valid = strategic.get("planner_outputs_valid")
@@ -1386,6 +1399,8 @@ def project_native_player_state(
                     "active_composition_id": strategic.get("active_composition_id"),
                     "active_composition_version": strategic.get("active_composition_version"),
                     "composition_target_level_valid": target_level_valid,
+                    "composition_target_level_evidence_current": target_level_evidence_current,
+                    "composition_target_level_composition_id": target_level_composition_id,
                     "composition_target_level": target_level,
                     "composition_target_level_plan_version": target_level_plan_version,
                     "composition_target_level_composition_version": target_level_composition_version,
