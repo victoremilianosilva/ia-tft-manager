@@ -82,7 +82,7 @@ def test_semantic_hash_canonical_json_cross_language_edge_fixture():
     )
 
 
-def test_native_semantic_v8_projection_matches_python_oracle_exactly():
+def test_native_semantic_v9_projection_matches_python_oracle_exactly():
     root = Path(__file__).resolve().parents[1]
     item_catalog = root / "data" / "itens.json"
     manager = _NativeLobbyBatchManager(1, 7310, "", str(item_catalog))
