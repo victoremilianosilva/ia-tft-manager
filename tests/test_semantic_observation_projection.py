@@ -714,6 +714,7 @@ def test_semantic_projection_cache_requires_exact_native_snapshot_revision():
         ("player_id", 3),
         ("round", 13),
         ("lobby_index", 1),
+        ("native_state_contract_version", 7),
         ("native_state_contract_version", 5),
     ):
         altered = dict(row, **{field: changed})
