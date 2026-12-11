@@ -679,6 +679,9 @@ def project_native_player_state(
         return result
 
     active_valid = strategic.get("active_composition_valid")
+    active_composition_version = _non_negative_int(
+        strategic.get("active_composition_version"), "active_composition_version"
+    )
     direction_valid = strategic.get("direction_valid")
     pivot_valid = strategic.get("pivot_candidate_valid")
     opportunity_available = strategic.get("opportunity_cost_available")
