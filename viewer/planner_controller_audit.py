@@ -543,7 +543,7 @@ def build_planner_controller_coverage_audit(
             "economic_controller.economic_posture" in
             _list(policy_delivery.get("recommendations_excluded"))
         )
-        controller_stage["consumed_by_ppo"] = controller_stage["factual_evidence_consumed_by_ppo"]
+        controller_stage["consumed_by_ppo"] = controller_stage["posture_consumed_by_ppo"]
         for stage in (planner_stage, controller_stage):
             stage["consumed"] = (
                 None if stage.get("invoked") is None and not composition_present
