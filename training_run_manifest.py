@@ -234,6 +234,36 @@ _RUN_MANIFEST_METADATA_KEYS = {
     "manifest_sha256",
     "checkpoint_migration",
 }
+
+
+def _manifest_identity_payload(manifest: dict[str, Any]) -> dict[str, Any]:
+    """Return only fields that define compatibility for a training run."""
+    if not isinstance(manifest, dict):
+        raise TypeError("Training-run manifest must be a mapping")
+    return {
+        key: value
+        for key, value in manifest.items()
+        if key not in _RUN_MANIFEST_METADATA_KEYS
+    }
+
+
+def _validate_training_run_manifest_integrity(
+    manifest: Any,
+    label: str,
+) -> None:
+    """Validate both identity and full-manifest hashes before trusting metadata."""
+    if not isinstance(manifest, dict):
+        raise TypeError(f"{label} training-run manifest is missing or invalid")
+    identity = _manifest_identity_payload(manifest)
+    expected_identity_hash = manifest.get("identity_sha256")
+    if not isinstance(expected_identity_hash, str) or expected_identity_hash != _canonical_hash(identity):
+        raise ValueError(f"{label} training-run manifest identity hash is invalid")
+    expected_manifest_hash = manifest.get("manifest_sha256")
+    manifest_payload = {
+        key: value for key, value in manifest.items() if key != "manifest_sha256"
+    }
+    if not isinstance(expected_manifest_hash, str) or expected_manifest_hash != _canonical_hash(manifest_payload):
+        raise ValueError(f"{label} training-run manifest hash is invalid")
 def validate_training_run_manifest_compatibility(
     saved_manifest: Any,
     current_manifest: dict[str, Any],
