@@ -84,13 +84,33 @@ def _unit_intent_audit(actions: torch.Tensor, semantic_state: Mapping[str, Any])
     return diagnostics, comparison
 
 
-def _configure_viewer_shadow_diagnostics() -> None:
-    """Enable full Shadow engine diagnostics before the native lobby is constructed."""
+_VIEWER_DIAGNOSTIC_ENV_KEYS = (
+    "TFT_VIEWER_DIAGNOSTICS",
+    "TFT_COMPOSITION_INTELLIGENCE_ENABLED",
+    "TFT_COMPOSITION_INTELLIGENCE_SHADOW",
+    "TFT_COMPOSITION_DIAGNOSTICS_MODE",
+)
+
+
+def _configure_viewer_shadow_diagnostics() -> dict[str, str | None]:
+    """Enable full Shadow diagnostics only while constructing a Viewer lobby."""
+    previous = {key: os.environ.get(key) for key in _VIEWER_DIAGNOSTIC_ENV_KEYS}
     os.environ["TFT_VIEWER_DIAGNOSTICS"] = "1"
     os.environ["TFT_COMPOSITION_INTELLIGENCE_ENABLED"] = "1"
     os.environ["TFT_COMPOSITION_INTELLIGENCE_SHADOW"] = "1"
     # Debug mode retains audit snapshots and per-stage execution/skip reasons.
     os.environ["TFT_COMPOSITION_DIAGNOSTICS_MODE"] = "debug"
+    return previous
+
+
+def _restore_viewer_shadow_diagnostics(previous: Mapping[str, str | None]) -> None:
+    """Prevent Viewer-only flags leaking into later training engines in this process."""
+    for key in _VIEWER_DIAGNOSTIC_ENV_KEYS:
+        value = previous.get(key)
+        if value is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = value
 
 
 def _shadow_evaluator_context_for_decision(player_context: Any) -> dict:
@@ -572,10 +592,13 @@ class ViewerSession:
                 except (OSError, subprocess.TimeoutExpired) as exc:
                     print(f"OP.GG meta refresh skipped: {exc}")
         # The native engine reads these flags during construction, not per step.
-        _configure_viewer_shadow_diagnostics()
-        self.lobby = CppTFTLobbyWrapper(
-            seed=int(seed), catalog_path=str(CATALOG), enable_reward_audit=True,
-        )
+        previous_diagnostic_env = _configure_viewer_shadow_diagnostics()
+        try:
+            self.lobby = CppTFTLobbyWrapper(
+                seed=int(seed), catalog_path=str(CATALOG), enable_reward_audit=True,
+            )
+        finally:
+            _restore_viewer_shadow_diagnostics(previous_diagnostic_env)
         self.obs = self.lobby.reset(seed=int(seed))
         self.champion_id_map = self.lobby.get_champion_id_map()
         self.semantic_state_contract = (
