@@ -65,7 +65,10 @@ def validate_hierarchical_rollout_checkpoint_contract(
         validate_hierarchical_rollout_contract(contract)
         return "current"
 
-    strategic_prefixes = ("strategy_head.", "strategic_head.", "strategy_value_head.")
+    strategic_prefixes = (
+        "strategy_head.", "strategic_head.", "strategy_value_head.",
+        "strategy_policy_head.", "strategic_policy_head.",
+    )
     if any(
         isinstance(name, str) and name.startswith(strategic_prefixes)
         for name in policy_state_dict
