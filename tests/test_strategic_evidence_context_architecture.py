@@ -93,7 +93,7 @@ for inherited in ("match_id", "player_id", "round", "timestamp_unix_ms", "sequen
 for inherited in ("match_id", "timestamp_unix_ms", "sequence"):
     assert inherited not in bridge_input, f"unused context bridge input field: {inherited}"
 assert "static PlannerEvidenceSnapshot combine(" not in evidence_header
-assert "std::uint32_t schema_version{2}" in diagnostics_header
+assert "std::uint32_t schema_version{3}" in diagnostics_header
 assert "std::uint64_t match_id{0}" in diagnostics_header
 assert "std::int32_t player_id{-1}" in diagnostics_header
 assert 'canonical.erase("timestamp_unix_ms")' in runtime_header

@@ -193,3 +193,20 @@ def test_composition_audit_consumes_replayable_stream_without_source_list(tmp_pa
     assert report["unique_review_count"] == 1
     assert report["observed_intent_counts"]
     assert len(list(records)) == 300
+
+
+def test_legacy_no_active_composition_is_not_counted_as_stale():
+    from viewer.composition_diagnostics import audit_diagnostic_records
+
+    report = audit_diagnostic_records([{
+        "schema_version": 2,
+        "player_id": 0,
+        "round": 1,
+        "stale": True,
+        "stale_reason": "no active composition",
+        "diagnostics": {},
+    }])
+    assert report["stale_count"] == 0
+    assert report["availability_status_counts"]["not_evaluated"] == 1
+    assert report["availability_reason_counts"]["no_active_composition"] == 1
+    assert report["schema_version_counts"]["2"] == 1

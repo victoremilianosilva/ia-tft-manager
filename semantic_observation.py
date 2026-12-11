@@ -37,6 +37,49 @@ SEMANTIC_ITEM_STATE_DIM = (
     + SEMANTIC_ANVIL_OPTIONS * SEMANTIC_ANVIL_OPTION_FEATURES
 )
 SEMANTIC_NUMERIC_DIM = SEMANTIC_ITEM_OFFSET + SEMANTIC_ITEM_STATE_DIM
+# Canonical feature groups used by the read-only Viewer delivery audit.
+# These names mirror the v8 projection contract below; they are not policy inputs.
+SEMANTIC_DOMAIN_FEATURES = {
+    "economy_and_progression": (
+        "gold/200", "level/10", "xp/10", "win_streak/10", "loss_streak/10",
+        "gold_before_interest/200", "interest_if_resolved_now/5",
+    ),
+    "board_bench_shop_and_unit_identity": (
+        "board_capacity/9", "bench_capacity/9", "occupied", "champion_id_valid",
+        "star/3", "cost/5",
+    ),
+    "items_inventory_and_target_fit": (
+        "item_state.components", "item_state.inventory", "item_state.recipes",
+        "item_state.inventory_target_fit", "item_state.recipe_target_fit",
+        "item_state.anvil_state", "item_state.anvil_options",
+    ),
+    "active_composition_and_core_units": (
+        "active_composition_valid", "active_composition_member",
+        "active_composition_core_member",
+    ),
+    "strategic_direction_and_pivot_references": (
+        "direction_valid", "pivot_candidate_valid", "direction_reference_member",
+        "pivot_reference_member",
+    ),
+    "unit_priorities_and_opportunity_costs": (
+        "planner_outputs_valid", "opportunity_cost_available",
+        "strategic_priority/100", "strategic_intent/6", "opportunity_cost/100",
+    ),
+    "lineup_selection_entry_exit_and_deferred_units": (
+        "lineup_selected", "lineup_target",
+    ),
+    "board_quality_and_positioning_evidence": (
+        "board_quality_score", "board_positional_score", "board_structural_score",
+        "board_exposed_carries/9", "board_frontline_count/9",
+        "board_isolated_frontline_count/9", "board_important_bench_units_unplayed/9",
+        "board_frontline_lane_count/7", "board_exposed_main_carries/9",
+        "board_fragile_frontline_count/9", "board_missing_frontline_count/9",
+        "board_missing_backline_count/9", "board_active_trait_count/28",
+        "board_strategic_fit_score", "board_unit_quality_score",
+        "board_trait_coherence_score",
+    ),
+}
+
 SEMANTIC_ID_EMBED_DIM = 16
 SEMANTIC_TRAIT_SLOTS = 10
 SEMANTIC_TRAIT_VOCAB_SIZE = 65536

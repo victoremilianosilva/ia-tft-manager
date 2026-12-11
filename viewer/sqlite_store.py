@@ -13,7 +13,7 @@ import threading
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def _normalize_json(value: Any) -> Any:
@@ -146,9 +146,7 @@ class ViewerSQLiteStore:
                     ON decision_context(match_id, engine_instance_id, engine_match_id, player_id, player_decision_sequence)
                     WHERE engine_instance_id IS NOT NULL AND engine_match_id IS NOT NULL
                       AND player_id IS NOT NULL AND player_decision_sequence IS NOT NULL;
-                CREATE UNIQUE INDEX IF NOT EXISTS uq_decision_context_global_sequence
-                    ON decision_context(match_id, engine_match_id, decision_sequence)
-                    WHERE engine_match_id IS NOT NULL AND decision_sequence IS NOT NULL;
+                DROP INDEX IF EXISTS uq_decision_context_global_sequence;
                 CREATE UNIQUE INDEX IF NOT EXISTS uq_composition_diagnostic_identity
                     ON composition_diagnostics(match_id, engine_match_id, player_id, sequence)
                     WHERE engine_match_id IS NOT NULL AND player_id IS NOT NULL AND sequence IS NOT NULL;
@@ -259,6 +257,7 @@ class ViewerSQLiteStore:
             return 0
         with self._lock:
             self._ensure_open()
+            before_changes = self._connection.total_changes
             with self._connection:
                 self._connection.executemany(
                     """
@@ -269,7 +268,7 @@ class ViewerSQLiteStore:
                     """,
                     rows,
                 )
-        return len(rows)
+            return self._connection.total_changes - before_changes
 
     def append_composition_diagnostics(
         self, record: Mapping[str, Any], *, raw_payload: str | None = None

@@ -2,6 +2,11 @@ from viewer.decision_trace_audit import (
     build_end_to_end_decision_trace,
     format_end_to_end_decision_trace,
 )
+from semantic_observation import (
+    SEMANTIC_NUMERIC_DIM,
+    SEMANTIC_STATE_CONTRACT_ID,
+    SEMANTIC_STATE_CONTRACT_VERSION,
+)
 
 
 def _context():
@@ -21,24 +26,74 @@ def _context():
             "status": "delivered",
             "recommendation_output_passed_to_policy": False,
         },
+        "policy_semantic_contract_id": SEMANTIC_STATE_CONTRACT_ID,
+        "policy_semantic_contract_version": SEMANTIC_STATE_CONTRACT_VERSION,
+        "policy_semantic_numeric_dim": SEMANTIC_NUMERIC_DIM,
         "native_player_state": {
-            "economy": {"gold": 20},
-            "board": [{"champion_id": 10}],
-            "items": ["item-a"],
-            "composition": {"composition_id": "comp-a"},
-            "strategic_state": {"direction": "Bruiser"},
-            "unit_priorities": [{"champion_id": 10}],
-            "lineup": {"planned_units": [10]},
-            "board_quality": {"score": 0.8},
+            "gold": 20, "level": 5, "xp": 2, "win_streak": 3, "loss_streak": 0,
+            "gold_before_interest": 20, "interest_if_resolved_now": 4,
+            "hp": 100, "damage_taken": 0,
+            "board": [{"occupied": True, "champion_id": 10}],
+            "bench": [], "shop": [],
+            "item_components": [], "item_inventory": [], "equipped_items": [],
+            "strategic_state": {
+                "active_composition_valid": True,
+                "active_composition_id": "comp-a",
+                "active_unit_ids": [10],
+                "active_core_unit_ids": [10],
+                "direction_valid": True,
+                "direction_identity": "Bruiser",
+                "direction_reference_unit_ids": [10],
+                "pivot_candidate_valid": False,
+                "pivot_candidate_identity": "",
+                "pivot_reference_unit_ids": [],
+                "pivot_target_composition_identity": "",
+                "planner_outputs_valid": True,
+                "unit_priorities": [{"champion_internal_id": 10, "priority": 80}],
+                "opportunity_cost_available": True,
+                "opportunity_costs": [{"champion_internal_id": 10, "value": 0.2}],
+                "lineup_selected_unit_ids": [10],
+                "lineup_entry_unit_ids": [],
+                "lineup_exit_unit_ids": [],
+                "lineup_deferred_unit_ids": [],
+            },
+            "board_quality_score": 0.8,
+            "board_positional_score": 0.8,
+            "board_structural_score": 0.8,
+            "board_exposed_carries": 0,
+            "board_frontline_count": 1,
+            "board_isolated_frontline_count": 0,
+            "board_important_bench_units_unplayed": 0,
+            "board_frontline_lane_count": 1,
+            "board_exposed_main_carries": 0,
+            "board_fragile_frontline_count": 0,
+            "board_missing_frontline_count": 0,
+            "board_missing_backline_count": 0,
+            "board_active_trait_count": 1,
+            "board_strategic_fit_score": 0.8,
+            "board_unit_quality_score": 0.8,
+            "board_trait_coherence_score": 0.8,
         },
         "native_provenance": {"producer": "native-engine", "contract_id": "state-v2"},
         "policy_input": {
             "observation": [0.1, 0.2],
             "action_masks": {"action": [True, False]},
-            "semantic_state": {"hashes": ["sha256:abc"], "numeric": [0.2]},
+            "semantic_state": {
+                "contract_id": SEMANTIC_STATE_CONTRACT_ID,
+                "contract_hash": "a" * 64,
+                "numeric": [0.0] * SEMANTIC_NUMERIC_DIM,
+                "hashes": ["sha256:abc"],
+            },
         },
         "policy_output": {"value": 0.3},
-        "shadow_evaluator_at_decision": {"status": "available"},
+        "shadow_evaluator_at_decision": {
+            "status": "available",
+            "diagnostic_identity": {
+                "engine_match_id": 42, "player_id": 0, "round": 3,
+                "sequence": 7, "player_sequence": 7, "global_sequence": 901,
+                "composition_id": "comp-a", "composition_version": 2,
+            },
+        },
     }
 
 
@@ -76,6 +131,11 @@ def _evaluator_record():
         "action_source": "policy",
         "evaluator_status": "available",
         "evaluator_identity": {"match_id": 42, "player_id": 0, "round": 3, "sequence": 101},
+        "diagnostic_identity": {
+            "engine_match_id": 42, "player_id": 0, "round": 3,
+            "sequence": 7, "player_sequence": 7, "global_sequence": 901,
+            "composition_id": "comp-a", "composition_version": 2,
+        },
         "evaluator_input_delivery": {"status": "delivered", "recommendation_output_passed_to_policy": False},
         "baseline": {"recommended_action": "BUY_UNIT"},
         "contextual": {"recommended_action": "BUY_UNIT"},
@@ -87,7 +147,7 @@ def test_trace_joins_exact_policy_context_action_composition_and_later_outcome()
     action = _action()
     composition = {
         "engine_match_id": 42, "player_id": 0, "round": 3,
-        "sequence": 101, "composition_id": "comp-a", "composition_version": 2,
+        "sequence": 901, "composition_id": "comp-a", "composition_version": 2,
         "diagnostics": {
             "composition_decision": {"decision": "KEEP"},
             "unit_intentions": [{"champion_id": 10}],
@@ -135,7 +195,7 @@ def test_trace_joins_exact_policy_context_action_composition_and_later_outcome()
 def test_trace_does_not_match_composition_by_round_or_nearby_sequence():
     composition = {
         "engine_match_id": 42, "player_id": 0, "round": 3,
-        "sequence": 102, "composition_id": "comp-a", "composition_version": 2,
+        "sequence": 902, "composition_id": "comp-a", "composition_version": 2,
     }
     audit = build_end_to_end_decision_trace(
         {"records": [_evaluator_record()]}, [_action()], [composition], [],
@@ -185,7 +245,7 @@ def test_trace_does_not_attach_ambiguous_action_or_downstream_outcome():
 def test_trace_classifies_stale_and_out_of_window_exact_composition_snapshots():
     stale = {
         "engine_match_id": 42, "player_id": 0, "round": 3,
-        "sequence": 101, "composition_id": "comp-a", "composition_version": 2,
+        "sequence": 901, "composition_id": "comp-a", "composition_version": 2,
         "stale": True,
     }
     stale_audit = build_end_to_end_decision_trace(
@@ -296,3 +356,46 @@ def test_trace_never_treats_legacy_player_sequence_as_exact_identity():
     trace = audit["records"][0]
     assert trace["status"]["action_context"] == "legacy_identity_unverified"
     assert trace["ppo"]["state_before"] is None
+
+
+def test_legacy_no_active_composition_is_not_reported_as_stale():
+    legacy = {
+        "engine_match_id": 42, "player_id": 0, "round": 3,
+        "sequence": 901, "composition_id": "", "composition_version": 0,
+        "stale": True, "stale_reason": "no active composition",
+    }
+    audit = build_end_to_end_decision_trace(
+        {"records": [_evaluator_record()]}, [_action()], [legacy], [],
+        decision_context_records=[_context()], match_id="session-a",
+    )
+    assert audit["records"][0]["status"]["composition"] == "not_evaluated"
+
+
+def test_eight_player_contexts_share_batch_sequence_without_cross_player_join():
+    actions = []
+    contexts = []
+    evaluators = []
+    for player_id in range(8):
+        action = _action()
+        action["player_id"] = player_id
+        actions.append(action)
+        context = _context()
+        context["player_id"] = player_id
+        context["shadow_evaluator_at_decision"]["diagnostic_identity"]["player_id"] = player_id
+        contexts.append(context)
+        evaluator = _evaluator_record()
+        evaluator["player_id"] = player_id
+        evaluator["evaluator_identity"]["player_id"] = player_id
+        evaluator["diagnostic_identity"]["player_id"] = player_id
+        evaluators.append(evaluator)
+
+    audit = build_end_to_end_decision_trace(
+        {"records": evaluators}, actions, [], [],
+        decision_context_records=contexts, match_id="session-a",
+    )
+    assert audit["decision_count"] == 8
+    assert all(
+        record["status"]["action_context"] == "matched"
+        and record["evaluator_evidence_delivery"]["context_record_status"] == "matched"
+        for record in audit["records"]
+    )

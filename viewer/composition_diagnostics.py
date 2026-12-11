@@ -119,6 +119,9 @@ def audit_diagnostic_records(
     version_regressions = 0
     stale_count = 0
     stale_reasons: Counter[str] = Counter()
+    availability_status_counts: Counter[str] = Counter()
+    availability_reason_counts: Counter[str] = Counter()
+    schema_version_counts: Counter[str] = Counter()
     intents: Counter[str] = Counter()
     observed_intents: Counter[str] = Counter()
     candidates: Counter[str] = Counter()
@@ -135,6 +138,8 @@ def audit_diagnostic_records(
         if not isinstance(record, dict):
             continue
         record_count += 1
+        schema_version = record.get("schema_version")
+        schema_version_counts["legacy" if schema_version is None else str(schema_version)] += 1
         player_id = record.get("player_id", -1)
         sequence = record.get("sequence")
         if type(sequence) is int:
@@ -159,9 +164,27 @@ def audit_diagnostic_records(
         # Preserve adjacency semantics: a missing version breaks the comparison chain.
         version_last_by_player[player_id] = version
 
-        if bool(record.get("stale")):
+        stale = bool(record.get("stale"))
+        stale_reason = str(record.get("stale_reason") or "").strip()
+        availability_status = str(record.get("availability_status") or "").strip().lower()
+        availability_reason = str(record.get("availability_reason") or "").strip()
+        legacy_no_active = stale and stale_reason.casefold() in {
+            "no active composition", "no_active_composition", "waiting for active composition"
+        }
+        if availability_status not in {"available", "stale", "not_evaluated"}:
+            if legacy_no_active:
+                availability_status = "not_evaluated"
+                availability_reason = "no_active_composition"
+            else:
+                availability_status = "stale" if stale else "available"
+        if not availability_reason:
+            availability_reason = stale_reason if availability_status == "stale" else ""
+        availability_status_counts[availability_status] += 1
+        if availability_status == "stale":
             stale_count += 1
-            stale_reasons[str(record.get("stale_reason") or "sem motivo informado")] += 1
+            stale_reasons[stale_reason or "sem motivo informado"] += 1
+        elif availability_status == "not_evaluated":
+            availability_reason_counts[availability_reason or "sem motivo informado"] += 1
 
         payload = record.get("diagnostics") or {}
         review_key = _snapshot_review_key(record)
@@ -266,6 +289,9 @@ def audit_diagnostic_records(
         "parse_errors": list(errors or []),
         "stale_count": stale_count,
         "stale_reasons": stale_reasons,
+        "availability_status_counts": availability_status_counts,
+        "availability_reason_counts": availability_reason_counts,
+        "schema_version_counts": schema_version_counts,
         "duplicate_sequences": duplicate_sequences,
         "out_of_order_sequences": player_out_of_order,
         "sequence_validation_scope": "per_player" if has_player_sequences else "global_stream_only",
@@ -294,6 +320,9 @@ def format_diagnostic_audit(records: list[dict[str, Any]], report: dict[str, Any
         f"- Revisões estratégicas únicas (jogador/round/versão/decisão/alvo): **{report['unique_review_count']}**",
         f"- Recomendações registradas: **{report['recommendation_count']}**",
         f"- Snapshots stale: **{report['stale_count']}**",
+        f"- Snapshots disponíveis: **{report.get('availability_status_counts', {}).get('available', 0)}**",
+        f"- Snapshots não avaliados: **{report.get('availability_status_counts', {}).get('not_evaluated', 0)}**",
+        f"- Schemas observados: **{dict(report.get('schema_version_counts', {}))}**",
         f"- Correlações posteriores: **{report['correlation_count']}**",
         f"- Escopo da validação de sequência: **{report.get('sequence_validation_scope', 'global_stream_only')}**",
         f"- Duplicações por jogador (player_sequence): **{report['duplicate_sequences'] or 'nenhuma'}**",

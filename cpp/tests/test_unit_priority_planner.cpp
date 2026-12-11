@@ -515,7 +515,8 @@ void unavailable_contribution_is_not_promoted_to_measured_evidence() {
 
 void missing_active_is_safe() {
     auto result = UnitPriorityPlanner{}.resolve(std::nullopt, {});
-    assert(result.stale && result.units.empty());
+    assert(!result.stale && result.units.empty());
+    assert(result.stale_reason.empty());
 }
 }
 int main() {

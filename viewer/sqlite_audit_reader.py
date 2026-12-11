@@ -10,7 +10,8 @@ import sqlite3
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+SUPPORTED_SCHEMA_VERSIONS = frozenset({1, 2})
 REQUIRED_TABLES = {
     "session_metadata", "player_events", "session_events", "decision_context",
     "composition_diagnostics", "strategic_direction_pivots", "persistence_errors",
@@ -60,9 +61,9 @@ class ViewerSQLiteAuditReader:
             raise ValueError(f"Schema SQLite incompleto; tabelas ausentes: {missing}")
         metadata = self.metadata()
         version = metadata.get("schema_version")
-        if version != SCHEMA_VERSION:
+        if version not in SUPPORTED_SCHEMA_VERSIONS:
             raise ValueError(
-                f"Versão SQLite incompatível: esperada {SCHEMA_VERSION}, recebida {version!r}"
+                f"Versão SQLite incompatível: esperada uma de {sorted(SUPPORTED_SCHEMA_VERSIONS)}, recebida {version!r}"
             )
         match_id = metadata.get("match_id")
         if not isinstance(match_id, str) or not match_id.strip():

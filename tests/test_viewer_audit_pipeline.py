@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import tempfile
 import unittest
@@ -53,7 +54,7 @@ class CompleteAuditPipelineTests(unittest.TestCase):
             (markdown_dir / name).write_text(f"generated:{name}", encoding="utf-8")
         return SimpleNamespace(returncode=0, stdout="done", stderr="")
 
-    def test_generates_compact_local_bundle_without_json_or_content_hashes(self):
+    def test_generates_compact_local_bundle_with_per_file_sha256(self):
         player_log = self.session / "player_1_log.json"
         player_log.write_text('{"player":1,"events":[]}', encoding="utf-8")
         legacy_cache = self.session / ".audit_internal"
@@ -87,11 +88,19 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         bundle_md = (audit_dir / "audit_bundle_manifest.md").read_text(encoding="utf-8")
         self.assertIn("audit_contexto_compacto_index.md", bundle_md)
         self.assertIn("audit_economia.md", bundle_md)
-        self.assertNotIn("sha256", bundle_md)
+        self.assertIn("SHA-256 por arquivo Markdown", bundle_md)
+        self.assertIn("Versão do formato: 4", bundle_md)
+        self.assertRegex(bundle_md, r"\| audit_contexto_compacto_index\.md \| \d+ \| [0-9a-f]{64} \|")
         self.assertEqual(result["file_count"], len([
             path for path in audit_dir.rglob("*") if path.is_file() and path.name != "audit_bundle_manifest.md"
         ]))
         self.assertTrue(all(path.suffix == ".md" for path in audit_dir.rglob("*") if path.is_file()))
+        for line in bundle_md.splitlines():
+            if not line.startswith("| ") or line.startswith("| Arquivo") or line.startswith("|---"):
+                continue
+            columns = [column.strip() for column in line.strip("|").split("|")]
+            if len(columns) == 4 and columns[2]:
+                assert hashlib.sha256((audit_dir / columns[0]).read_bytes()).hexdigest() == columns[2]
         diagnostics_root = self.session / "audit_generation_diagnostics"
         self.assertTrue(all(
             path.suffix in {".md", ".log"}

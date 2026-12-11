@@ -357,19 +357,22 @@ bool AntiLoopEngine::is_reverse_move(
 
     // Unrelated actions must not hide the latest relevant reverse candidate.
     const MoveRecord* last_ptr = nullptr;
+    const bool board_move_candidate =
+        move_type == "board_move" || move_type == "board_swap";
     for (auto it = history_.move_history.rbegin(); it != history_.move_history.rend(); ++it) {
         if (move_type == "board_swap" && it->move_type == "board_swap") {
             const bool same_pair = (it->source == source && it->target == target)
                 || (it->source == target && it->target == source);
             if (same_pair) { last_ptr = &*it; break; }
         }
-        const bool board_move_candidate =
-            move_type == "board_move" || move_type == "board_swap";
         const bool same_unit_move =
             board_move_candidate
                 ? (it->move_type == "board_move" || it->move_type == "board_swap")
                 : it->move_type == move_type;
-        if (it->unit == unit && same_unit_move) {
+        const bool unit_participated =
+            it->unit == unit
+            || (it->move_type == "board_swap" && it->displaced_unit == unit);
+        if (unit_participated && same_unit_move) {
             last_ptr = &*it;
             break;
         }
@@ -390,16 +393,20 @@ bool AntiLoopEngine::is_reverse_move(
         );
     }
 
-    if (last.unit != unit) {
+    const bool last_was_displaced =
+        last.unit != unit && last.displaced_unit == unit;
+    const auto last_source = last_was_displaced ? last.target : last.source;
+    const auto last_target = last_was_displaced ? last.source : last.target;
+    if (board_move_candidate &&
+        (last.move_type == "board_move" || last.move_type == "board_swap")) {
+        return last_source == target && last_target == source;
+    }
+
+    if (last.unit != unit || last.move_type != move_type) {
         return false;
     }
 
-    if (last.move_type != move_type) {
-        return false;
-    }
-
-    return last.source == target
-        && last.target == source;
+    return last.source == target && last.target == source;
 }
 
 bool AntiLoopEngine::is_oscillating(
@@ -417,24 +424,22 @@ bool AntiLoopEngine::is_oscillating(
     // seis registros e escondiam oscilações quando a política alternava peças.
     std::vector<std::pair<std::int32_t, std::int32_t>> relevant;
 
-    const bool candidate_is_swap =
-        move_type.has_value() && *move_type == "board_swap";
+    const bool candidate_is_board_move =
+        !move_type.has_value()
+        || *move_type == "board_move"
+        || *move_type == "board_swap";
+    if (!candidate_is_board_move) return false;
 
     for (const auto& move : history_.move_history) {
-        if (move.unit != unit) {
+        if (move.move_type != "board_move" && move.move_type != "board_swap") {
             continue;
         }
-
-        const bool include =
-            candidate_is_swap
-                ? (
-                    move.move_type == "board_swap"
-                    || move.move_type == "board_move"
-                )
-                : move.move_type == "board_move";
-
-        if (include) {
+        if (move.unit == unit) {
             relevant.emplace_back(move.source, move.target);
+        } else if (move.move_type == "board_swap" && move.displaced_unit == unit) {
+            // A swap moves both physical units: the displaced unit travels
+            // from the target slot back to the source slot.
+            relevant.emplace_back(move.target, move.source);
         }
     }
 
@@ -557,17 +562,22 @@ bool AntiLoopEngine::is_cycle_move(
     std::array<std::pair<std::int32_t, std::int32_t>, kRecentMoves> recent{};
     std::size_t recent_count = 0;
     for (const auto& move : history_.move_history) {
-        if (
-            (move.move_type == "board_move"
-                || move.move_type == "board_swap")
-            && move.unit == unit
-        ) {
+        if (move.move_type != "board_move" && move.move_type != "board_swap") {
+            continue;
+        }
+        std::optional<std::pair<std::int32_t, std::int32_t>> edge;
+        if (move.unit == unit) {
+            edge = std::pair{move.source, move.target};
+        } else if (move.move_type == "board_swap" && move.displaced_unit == unit) {
+            edge = std::pair{move.target, move.source};
+        }
+        if (edge.has_value()) {
             if (recent_count < kRecentMoves) {
-                recent[recent_count++] = {move.source, move.target};
+                recent[recent_count++] = *edge;
             } else {
                 for (std::size_t i = 1; i < kRecentMoves; ++i)
                     recent[i - 1] = recent[i];
-                recent[kRecentMoves - 1] = {move.source, move.target};
+                recent[kRecentMoves - 1] = *edge;
             }
         }
     }

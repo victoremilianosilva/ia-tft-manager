@@ -278,11 +278,21 @@ def test_same_composition_sequence_with_different_payload_is_preserved_and_flagg
 
 def test_unrecognized_source_schema_is_reported_as_incompatible():
     record = _composition()
-    record["schema_version"] = 2
+    record["schema_version"] = 4
     index = build_integrated_audit_index([], [], [record], match_id="match-a")
     assert index["incompatible_schemas"] == [
-        {"schema_version": 2, "sequence": 10, "player_id": 0}
+        {"schema_version": 4, "sequence": 10, "player_id": 0}
     ]
+
+
+def test_composition_diagnostics_schema_v1_v2_and_v3_are_supported():
+    records = [
+        dict(_composition(sequence=10), schema_version=1),
+        dict(_composition(sequence=11), schema_version=2),
+        dict(_composition(sequence=12), schema_version=3),
+    ]
+    index = build_integrated_audit_index([], [], records, match_id="match-a")
+    assert index["incompatible_schemas"] == []
 
 
 
@@ -739,7 +749,9 @@ def test_economic_controller_audit_separates_execution_evidence_quality_and_post
         evaluator = {
             "status": evaluator_status,
             "diagnostic_identity": {
-                "engine_match_id": 42, "player_id": 0, "round": 3, "sequence": sequence,
+                "engine_match_id": 42, "player_id": 0, "round": 3,
+                "sequence": sequence, "player_sequence": sequence,
+                "global_sequence": sequence + 1000,
                 "composition_id": "comp-a", "composition_version": 4,
             },
             "evaluator_identity": identity,
@@ -778,7 +790,7 @@ def test_economic_controller_audit_separates_execution_evidence_quality_and_post
             }
             compositions.append({
                 "match_id": 42, "engine_match_id": 42, "player_id": 0,
-                "round": 3, "sequence": sequence, "composition_id": "comp-a",
+                "round": 3, "sequence": sequence + 1000, "composition_id": "comp-a",
                 "composition_version": 4, "stale": stale,
                 "context_bridge": {
                     "metadata": {"quality": bridge_quality, "reason": "fixture"},
@@ -821,7 +833,7 @@ def test_economic_controller_audit_separates_execution_evidence_quality_and_post
     # A nearby sequence must never be joined to decision 24.
     compositions.append({
         "match_id": 42, "engine_match_id": 42, "player_id": 0,
-        "round": 3, "sequence": 25, "composition_id": "comp-a",
+        "round": 3, "sequence": 1025, "composition_id": "comp-a",
         "composition_version": 4,
         "context_bridge": {
             "metadata": {"quality": "valid"},
@@ -857,6 +869,7 @@ def test_economic_controller_audit_separates_execution_evidence_quality_and_post
     assert invalid["evidence_invalid"] == ["hp"]
     available = next(item for item in audit["records"] if item["player_decision_sequence"] == 20)
     assert available["posture"] == "INVEST_EXPERIENCE"
+    assert available["composition_identity_status"] == "matched"
     assert available["confidence_not_probability"] == 0.7
     not_evaluated = next(item for item in audit["records"] if item["player_decision_sequence"] == 24)
     assert not_evaluated["composition_identity_status"] == "not_found"

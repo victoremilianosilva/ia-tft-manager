@@ -73,6 +73,46 @@ def create_test_batch():
     return obs, masks, action_types
 
 
+def test_board_swap_cycle_mask_is_respected_by_recurrent_policy():
+    torch.manual_seed(20261210)
+    obs, masks, _ = create_test_batch()
+    obs = obs[:1]
+    masks = {name: value[:1].clone() for name, value in masks.items()}
+
+    # Simula a máscara nativa após a auditoria de um ciclo envolvendo duas unidades:
+    # a origem 0 só pode ir para 22; o destino 23 permanece bloqueado.
+    masks["type_mask"].zero_()
+    masks["type_mask"][0, 4] = True
+    masks["board_source_mask"].zero_()
+    masks["board_source_mask"][0, 0] = True
+    masks["board_target_mask"].zero_()
+    masks["board_target_mask"][0, 22] = True
+    masks["board_move_target_masks"].zero_()
+    masks["board_move_target_masks"][0, 0, 22] = True
+
+    policy = TFTPolicy(
+        obs_dim=1,
+        action_dims=Trainer.ACTION_DIMS,
+        hidden_size=32,
+    )
+    policy.eval()
+    semantic_state = _empty_semantic_state(1)
+
+    with torch.no_grad():
+        for _ in range(100):
+            actions, logprobs, _, values = policy.get_action_and_value(
+                obs,
+                masks=masks,
+                deterministic=False,
+                semantic_state=semantic_state,
+            )
+            assert actions[0, 0].item() == 4
+            assert actions[0, 4].item() == 0
+            assert actions[0, 5].item() == 22
+            assert torch.isfinite(logprobs).all()
+            assert torch.isfinite(values).all()
+
+
 def test_collection_and_evaluation_logprobs_match():
     torch.manual_seed(42)
 
