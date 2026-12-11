@@ -349,6 +349,12 @@ struct AuditStrategicOwnerSnapshot {
     bool active_composition_valid{false};
     std::string active_composition_id;
     std::uint64_t active_composition_version{0};
+    bool composition_target_level_valid{false};
+    std::int32_t composition_target_level{0};
+    std::uint64_t composition_target_level_plan_version{0};
+    std::uint64_t composition_target_level_composition_version{0};
+    std::uint32_t composition_target_level_selected_round{0};
+    std::string composition_target_level_reason;
     std::uint64_t active_source_sequence{0};
     std::vector<std::int32_t> active_unit_ids;
     std::vector<std::int32_t> active_core_unit_ids;
