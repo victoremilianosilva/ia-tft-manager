@@ -216,10 +216,10 @@ int main() {
     assert(cannot_target_below_current.plan.valid);
     assert(cannot_target_below_current.plan.target_level == 9);
 
-    auto contested = healthy_evidence();
-    contested.available_target_units = 1;
+    auto unavailable_targets = healthy_evidence();
+    unavailable_targets.available_target_units = 0;
     const auto availability_sensitive = CompositionTargetLevelPlanner::update(
-        CompositionTargetLevelPlan{}, active, contested);
+        CompositionTargetLevelPlan{}, active, unavailable_targets);
     assert(availability_sensitive.plan.valid);
     assert(availability_sensitive.plan.target_level == 8);
 
