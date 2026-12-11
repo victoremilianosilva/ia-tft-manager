@@ -223,7 +223,7 @@ def _native_player(player_id, sequence=1):
         "bench": [_empty_unit() for _ in range(9)],
         "shop": [_empty_unit() for _ in range(5)],
         "strategic_state": {
-            "contract_id": "tft.strategic-owner-observation", "contract_version": 3,
+            "contract_id": "tft.strategic-owner-observation", "contract_version": 4,
             "source_namespace": "tft.engine.strategic-owners",
             "producer": "TFTEngine::get_audit_snapshot",
             "episode_id": 1, "player_decision_sequence": sequence,
