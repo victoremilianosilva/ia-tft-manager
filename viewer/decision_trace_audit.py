@@ -269,6 +269,10 @@ def build_end_to_end_decision_trace(
     db.execute("CREATE TABLE actions(k TEXT PRIMARY KEY, payload TEXT NOT NULL)")
     db.execute("CREATE TABLE compositions(k TEXT NOT NULL, payload TEXT NOT NULL)")
     db.execute("CREATE INDEX compositions_key ON compositions(k)")
+    # Secondary identity index permits recognizing the explicit legacy sentinel
+    # "no active composition" without weakening exact joins for real compositions.
+    db.execute("CREATE TABLE compositions_by_decision(k TEXT NOT NULL, payload TEXT NOT NULL)")
+    db.execute("CREATE INDEX compositions_by_decision_key ON compositions_by_decision(k)")
     db.execute("CREATE TABLE outcomes(k TEXT NOT NULL, step INTEGER, payload TEXT NOT NULL)")
     db.execute("CREATE INDEX outcomes_key ON outcomes(k, step)")
     db.execute("CREATE TABLE action_refs(k TEXT NOT NULL, payload TEXT NOT NULL)")
@@ -305,8 +309,10 @@ def build_end_to_end_decision_trace(
         if pid is None or rnd is None or not isinstance(sequence, int) or engine_match is None:
             continue
         key = (str(engine_match), pid, rnd, sequence, composition_id, int(composition_version))
-        db.execute("INSERT INTO compositions(k,payload) VALUES (?,?)", (
-            encode(key), json.dumps(snapshot, ensure_ascii=False, default=str)
+        payload = json.dumps(snapshot, ensure_ascii=False, default=str)
+        db.execute("INSERT INTO compositions(k,payload) VALUES (?,?)", (encode(key), payload))
+        db.execute("INSERT INTO compositions_by_decision(k,payload) VALUES (?,?)", (
+            encode(key[:4]), payload
         ))
 
     for context in decision_context_records or ():
@@ -533,6 +539,22 @@ def build_end_to_end_decision_trace(
                     "SELECT payload FROM compositions WHERE k=?", (encode(comp_key),)
                 )
             ]
+            if not composition_matches:
+                # A no-active-composition snapshot intentionally has no composition
+                # identity. Correlate that sentinel by the full decision identity
+                # (engine/player/round/global sequence), never by round alone.
+                decision_rows = [
+                    json.loads(row[0]) for row in db.execute(
+                        "SELECT payload FROM compositions_by_decision WHERE k=?",
+                        (encode(comp_key[:4]),),
+                    )
+                ]
+                composition_matches = [
+                    item for item in decision_rows
+                    if not str(item.get("composition_id") or "").strip()
+                    and int(item.get("composition_version") or 0) == 0
+                    and _composition_availability(item) == "not_evaluated"
+                ]
             if len(composition_matches) > 1:
                 composition_status = "ambiguous"
             elif not composition_matches:
