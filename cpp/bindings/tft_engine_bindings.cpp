@@ -1035,7 +1035,7 @@ public:
         result["player_id"] = row.player_id;
         result["round"] = row.round;
         result["lobby_index"] = row.lobby_index;
-        result["strategic_owner_provenance"] = row.strategic_owner_provenance;
+        result["strategic_owner_provenance"] = py::module_::import("json").attr("loads")(row.strategic_owner_provenance.dump());
         return result;
     }
 private:
