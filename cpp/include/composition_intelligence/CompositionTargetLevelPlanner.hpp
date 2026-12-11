@@ -184,7 +184,7 @@ public:
         result.plan.composition_id = candidate.composition_id;
         result.plan.composition_version = active->version;
         result.plan.selected_round =
-            same_composition && previous.selected_round > 0
+            same_composition && previous.valid && previous.selected_round > 0
                 ? previous.selected_round : *evidence.round;
         result.plan.evaluated_round = *evidence.round;
         result.plan.previous_target_level = same_composition ? previous.target_level : 0;
