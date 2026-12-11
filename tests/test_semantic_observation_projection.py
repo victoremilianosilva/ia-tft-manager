@@ -681,6 +681,24 @@ def test_semantic_alignment_can_validate_binding_without_reprojecting(monkeypatc
     )
 
 
+def test_semantic_alignment_rejects_strategic_provenance_drift_without_reprojecting():
+    from copy import deepcopy
+
+    catalog = {"TFT_TestChampion": 17}
+    row = _metadata()
+    contract = build_semantic_state_checkpoint_contract(catalog)
+    batch = build_semantic_batch([row], catalog, contract=contract)
+    altered = deepcopy(row)
+    altered["native_player_state"]["strategic_state"]["active_composition_version"] += 1
+
+    assert not semantic_batch_matches_snapshot_rows(batch, [altered], contract)
+    with pytest.raises(ValueError, match="identity does not match its native snapshot"):
+        validate_semantic_batch_alignment(
+            batch, [altered], contract, catalog,
+            reproject=False, verify_catalog=False,
+        )
+
+
 def test_semantic_batch_reuses_precomputed_v9_contract(monkeypatch):
     import semantic_observation
 
