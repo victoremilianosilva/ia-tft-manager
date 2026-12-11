@@ -1,0 +1,250 @@
+import hashlib
+
+import torch
+
+from action_contract import ACTION_DIMS, MASK_SHAPES
+from hierarchical_rollout_contract import (
+    HIERARCHICAL_ROLLOUT_CONTRACT_ID,
+    HIERARCHICAL_ROLLOUT_CONTRACT_VERSION,
+    STRATEGY_CHOICES,
+    build_hierarchical_rollout_contract,
+    validate_hierarchical_rollout_checkpoint_contract,
+)
+from native_ppo_input import PackedActionMaskViews
+from ppo import PPOTrainer
+from rollout import RolloutBuffer
+from semantic_fixtures import semantic_policy_state
+
+
+def _plan_identity(label):
+    return hashlib.sha256(label.encode("utf-8")).hexdigest()
+
+
+def _masks(batch_size):
+    values = {
+        name: torch.zeros((batch_size, *shape), dtype=torch.bool)
+        for name, shape in MASK_SHAPES.items()
+    }
+    values["type_mask"][:, 6] = True
+    return PackedActionMaskViews(torch.cat(
+        [values[name].reshape(batch_size, -1) for name in MASK_SHAPES], dim=1
+    ))
+
+
+def _hierarchical_row(step):
+    batch = 2
+    strategy_actions = torch.full((batch,), -1, dtype=torch.long)
+    strategy_logprobs = torch.zeros(batch)
+    strategy_masks = torch.zeros(batch, len(STRATEGY_CHOICES), dtype=torch.bool)
+    decision_valid = torch.zeros(batch, dtype=torch.bool)
+    active = torch.tensor([0, 1], dtype=torch.long)
+    strategy_transition = torch.zeros(batch, dtype=torch.bool)
+
+    if step == 0:
+        strategy_actions[:] = torch.tensor([0, 1])
+        strategy_logprobs[:] = torch.tensor([-0.1, -0.2])
+        strategy_masks[:] = True
+        decision_valid[:] = True
+        strategy_transition[:] = True
+    elif step == 2:
+        strategy_actions[0] = 1
+        strategy_logprobs[0] = -0.3
+        strategy_masks[0] = True
+        decision_valid[0] = True
+        active[0] = 1
+        strategy_transition[0] = True
+    elif step == 4:
+        strategy_actions[1] = 2
+        strategy_logprobs[1] = -0.4
+        strategy_masks[1] = True
+        decision_valid[1] = True
+        active[1] = 2
+        strategy_transition[1] = True
+
+    plan_ids = [_plan_identity("composition-a"), _plan_identity("composition-b")]
+    plan_versions = torch.tensor([1, 1], dtype=torch.long)
+    target_levels = torch.tensor([8, 7], dtype=torch.long)
+    plan_transition = torch.zeros(batch, dtype=torch.bool)
+    if step == 0:
+        plan_transition[:] = True
+    if step >= 3:
+        plan_ids[1] = _plan_identity("composition-b-revised")
+        plan_versions[1] = 2
+        target_levels[1] = 8
+        if step == 3:
+            plan_transition[1] = True
+
+    return {
+        "contract_id": HIERARCHICAL_ROLLOUT_CONTRACT_ID,
+        "contract_version": HIERARCHICAL_ROLLOUT_CONTRACT_VERSION,
+        "strategy_actions": strategy_actions,
+        "strategy_logprobs": strategy_logprobs,
+        "strategy_masks": strategy_masks,
+        "strategy_decision_valid": decision_valid,
+        "active_strategies": active,
+        "composition_plan_identities": plan_ids,
+        "composition_plan_versions": plan_versions,
+        "target_levels": target_levels,
+        "plan_transition": plan_transition,
+        "strategy_transition": strategy_transition,
+    }
+
+
+def _make_rollout():
+    rollout = RolloutBuffer(
+        num_steps=5, num_envs=2, obs_dim=1, action_dim=len(ACTION_DIMS), device="cpu",
+        recurrent_hidden_size=16,
+    )
+    for step in range(5):
+        obs = torch.full((2, 1), float(step))
+        actions = torch.zeros((2, len(ACTION_DIMS)), dtype=torch.long)
+        actions[:, 0] = 6
+        rewards = torch.tensor([step + 1.0, 2.0 * (step + 1.0)])
+        dones = torch.zeros(2)
+        values = torch.zeros(2)
+        semantic = semantic_policy_state(2)
+        rollout.add(
+            obs, actions, torch.zeros(2), rewards, dones, values, _masks(2),
+            semantic_state=semantic,
+            trajectory_valid=torch.ones(2, dtype=torch.bool),
+            optimization_valid=torch.ones(2, dtype=torch.bool),
+            recurrent_state=torch.full((2, 16), float(step)),
+            episode_start=torch.tensor([step == 0, step == 0], dtype=torch.bool),
+            hierarchical_decision=_hierarchical_row(step),
+        )
+    return rollout
+
+
+def test_hierarchical_rollout_round_trips_through_contiguous_batches_without_padding():
+    rollout = _make_rollout()
+    batches = list(rollout.get_recurrent_batches(batch_size=4, sequence_length=2))
+
+    lengths = sorted(batch["obs"].shape[0] for batch in batches)
+    assert lengths == [1, 2, 2]
+    assert all(batch["loss_mask"].all() for batch in batches)
+
+    rows = {}
+    for batch in batches:
+        for time_index in range(batch["obs"].shape[0]):
+            for agent_index in range(batch["obs"].shape[1]):
+                step = int(batch["obs"][time_index, agent_index, 0].item())
+                identity = batch["composition_plan_identities"][time_index][agent_index]
+                rows[(step, agent_index)] = {
+                    "strategy": int(batch["active_strategies"][time_index, agent_index].item()),
+                    "decision": bool(batch["strategy_decision_valid"][time_index, agent_index].item()),
+                    "plan": identity,
+                    "version": int(batch["composition_plan_versions"][time_index, agent_index].item()),
+                    "target": int(batch["target_levels"][time_index, agent_index].item()),
+                    "strategy_transition": bool(batch["strategy_transition"][time_index, agent_index].item()),
+                    "plan_transition": bool(batch["plan_transition"][time_index, agent_index].item()),
+                    "mask": batch["strategy_masks"][time_index, agent_index].clone(),
+                }
+
+    assert len(rows) == 10
+    assert rows[(0, 0)]["strategy"] == 0
+    assert rows[(1, 0)]["strategy"] == 0
+    assert rows[(2, 0)]["strategy"] == 1
+    assert rows[(2, 0)]["decision"] is True
+    assert rows[(2, 0)]["strategy_transition"] is True
+    assert rows[(3, 1)]["plan"] == _plan_identity("composition-b-revised")
+    assert rows[(3, 1)]["version"] == 2
+    assert rows[(3, 1)]["target"] == 8
+    assert rows[(3, 1)]["plan_transition"] is True
+    assert rows[(4, 1)]["strategy"] == 2
+    assert rows[(4, 1)]["decision"] is True
+    assert rows[(4, 1)]["strategy_transition"] is True
+    assert rows[(4, 1)]["mask"].all()
+
+
+def test_strategy_segment_gae_attributes_rewards_until_next_strategy_decision():
+    rollout = _make_rollout()
+    rollout.compute_returns_and_advantages(
+        torch.zeros(2), torch.zeros(2), gamma=0.5, gae_lambda=0.5,
+        next_state_valid=torch.ones(2, dtype=torch.bool),
+    )
+
+    assert torch.isfinite(rollout.strategy_advantages).all()
+    assert rollout.strategy_advantages[0, 0] > rollout.strategy_advantages[2, 0]
+    assert rollout.strategy_advantages[1, 0] == 0
+    assert rollout.strategy_advantages[3, 0] == 0
+    assert rollout.strategy_advantages[4, 0] == 0
+    assert rollout.strategy_advantages[0, 1] > 0
+    assert rollout.strategy_advantages[4, 1] > 0
+    assert rollout.strategy_returns[0, 0] == rollout.strategy_advantages[0, 0]
+
+
+class _HierarchicalPolicy(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.action_bias = torch.nn.Parameter(torch.tensor(0.05))
+        self.strategy_bias = torch.nn.Parameter(torch.tensor(0.1))
+        self.value_bias = torch.nn.Parameter(torch.tensor(0.0))
+
+    def evaluate_actions(
+        self, obs, actions, masks, semantic_state=None, validate_semantic_finite=True,
+        recurrent_state=None, episode_start=None, return_recurrent_state=False,
+    ):
+        shape = obs.shape[:2] if obs.ndim == 3 else (obs.shape[0],)
+        logprobs = self.action_bias.expand(shape)
+        entropy = torch.ones(shape, device=obs.device)
+        values = self.value_bias.expand(shape)
+        return logprobs, entropy, values
+
+    def evaluate_strategy_actions(
+        self, obs, strategy_actions, strategy_masks, *, decision_valid,
+        active_strategies, composition_plan_versions, target_levels,
+        composition_plan_identities, semantic_state, recurrent_state, episode_start,
+    ):
+        shape = decision_valid.shape
+        return {
+            "logprobs": self.strategy_bias.expand(shape),
+            "entropy": torch.ones(shape, device=obs.device),
+        }
+
+
+def test_ppo_update_optimizes_sparse_strategic_decisions_with_separate_loss_mask():
+    rollout = _make_rollout()
+    rollout.compute_returns_and_advantages(
+        torch.zeros(2), torch.zeros(2), gamma=0.99, gae_lambda=0.95,
+        next_state_valid=torch.ones(2, dtype=torch.bool),
+    )
+    policy = _HierarchicalPolicy()
+    optimizer = torch.optim.Adam(policy.parameters(), lr=1e-3)
+    trainer = PPOTrainer(policy, optimizer, target_kl=None)
+
+    metrics = trainer.update(rollout, batch_size=4, epochs=1)
+
+    assert metrics["optimizer_steps"] > 0
+    assert policy.strategy_bias.grad is not None
+    assert torch.isfinite(policy.strategy_bias.grad)
+
+
+def test_rollout_rejects_strategy_choice_outside_its_mask():
+    rollout = RolloutBuffer(1, 2, 1, len(ACTION_DIMS), "cpu", recurrent_hidden_size=16)
+    payload = _hierarchical_row(0)
+    payload["strategy_masks"][0].zero_()
+    with torch.no_grad():
+        payload["strategy_masks"][0, 1] = True
+    actions = torch.zeros((2, len(ACTION_DIMS)), dtype=torch.long)
+    actions[:, 0] = 6
+    rollout.add(
+        torch.zeros(2, 1), actions, torch.zeros(2), torch.zeros(2), torch.zeros(2),
+        torch.zeros(2), _masks(2), semantic_state=semantic_policy_state(2),
+        trajectory_valid=torch.ones(2, dtype=torch.bool),
+        optimization_valid=torch.ones(2, dtype=torch.bool),
+        episode_start=torch.ones(2, dtype=torch.bool),
+        hierarchical_decision=payload,
+    )
+    assert rollout.ptr == 0
+
+
+def test_checkpoint_rollout_contract_explicitly_migrates_action_only_checkpoints():
+    assert validate_hierarchical_rollout_checkpoint_contract(None, {"actor.weight": torch.zeros(1)}) == "legacy_action_only"
+    contract = build_hierarchical_rollout_contract()
+    assert validate_hierarchical_rollout_checkpoint_contract(contract, {}) == "current"
+    try:
+        validate_hierarchical_rollout_checkpoint_contract(None, {"strategy_head.weight": torch.zeros(1)})
+    except ValueError as exc:
+        assert "missing hierarchical_rollout_contract" in str(exc)
+    else:
+        raise AssertionError("strategic checkpoints must declare the hierarchical rollout contract")
