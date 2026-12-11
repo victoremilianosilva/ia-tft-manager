@@ -124,13 +124,17 @@ public:
                 result.plan.evidence = evidence;
             } else {
                 result.plan = {};
-                result.plan.version = previous.version;
+                const bool plan_identity_changed = !same_composition ||
+                    previous.reason != missing_reason;
+                result.plan.version = previous.version +
+                    (plan_identity_changed ? 1u : 0u);
                 result.plan.composition_id = candidate.composition_id;
                 result.plan.composition_version = active->version;
                 result.plan.evaluated_round = evidence.round.value_or(0);
                 result.plan.reason = missing_reason;
                 result.plan.provenance = "native.composition-target-level.v1";
                 result.plan.evidence = evidence;
+                result.changed = plan_identity_changed;
             }
             return result;
         }
