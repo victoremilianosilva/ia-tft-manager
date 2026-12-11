@@ -187,7 +187,7 @@ def _native_unit_progression_components(
         if after[3] < before[3]:
             severity += 2.0
         if severity > 0.0:
-            expected_reward = -0.002 * severity * sale_context_multiplier * (1.5 if sale_restricted else 1.0)
+            expected_reward = min(0.004, max(-0.01, -0.002 * severity * sale_context_multiplier * (1.5 if sale_restricted else 1.0)))
     if abs(float(reward) - expected_reward) > 1e-6:
         raise ValueError("Unit progression reward diverges from the versioned formula.")
     return {
