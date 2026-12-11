@@ -241,22 +241,22 @@ int main() {
                   "unit progression records partial copy progress");
     require_close(unit_pair_formed.pair_formed ? 1.0 : 0.0, 1.0,
                   "second matching copy forms a measurable pair");
-    require_close(unit_pair_formed.total, 0.001,
-                  "pair formation receives one discrete progression bonus");
+    require_close(unit_pair_formed.total, 0.0,
+                  "pair formation is attributed without duplicating acquisition reward");
 
     const auto unit_two_star_upgrade = RewardManager::calculate_native_unit_progression_reward(
         0, 42, {0, 2, 0, 0}, {0, 0, 1, 0}, 1.0, false, true);
     require_close(unit_two_star_upgrade.upgrade_completed ? 1.0 : 0.0, 1.0,
                   "third one-star copy recognizes completed two-star upgrade");
-    require_close(unit_two_star_upgrade.total, 0.003,
-                  "completed star upgrade receives one milestone bonus");
+    require_close(unit_two_star_upgrade.total, 0.0,
+                  "completed star upgrade is attributed without duplicating acquisition reward");
 
     const auto unit_three_star_upgrade = RewardManager::calculate_native_unit_progression_reward(
         0, 42, {0, 0, 2, 0}, {0, 0, 0, 1}, 1.0, false, true);
     require_close(unit_three_star_upgrade.upgrade_completed ? 1.0 : 0.0, 1.0,
                   "three two-star copies recognize completed three-star upgrade");
-    require_close(unit_three_star_upgrade.total, 0.003,
-                  "three-star upgrade is credited once");
+    require_close(unit_three_star_upgrade.total, 0.0,
+                  "three-star upgrade attribution does not double-pay acquisition");
 
     const auto mixed_star_progress = RewardManager::calculate_native_unit_progression_reward(
         0, 42, {0, 2, 1, 0}, {0, 2, 1, 0}, 1.0, false, true);
