@@ -1,0 +1,136 @@
+#include "composition_intelligence/CompositionTargetLevelPlanner.hpp"
+
+#include <cassert>
+#include <cstdint>
+#include <optional>
+#include <string>
+
+using namespace tft::composition_intelligence;
+
+namespace {
+
+ActiveComposition composition(
+    std::string id,
+    std::uint64_t version,
+    std::int32_t carry_cost,
+    std::size_t target_board_size = 8
+) {
+    CompositionCandidate candidate;
+    candidate.composition_id = std::move(id);
+    candidate.set_id = "18";
+    candidate.patch = "test";
+    candidate.units = {
+        {1, UnitRole::MainCarry, true, 100},
+        {2, UnitRole::Frontline, true, 90}
+    };
+    candidate.main_carry_id = 1;
+    candidate.target_board_size = target_board_size;
+    candidate.source_score = 0.8;
+    (void)carry_cost; // Cost is a same-snapshot catalog fact, not candidate metadata.
+    return {candidate, version};
+}
+
+CompositionTargetLevelEvidence healthy_evidence(std::int32_t carry_cost = 5) {
+    CompositionTargetLevelEvidence evidence;
+    evidence.round = 12;
+    evidence.stage = 3;
+    evidence.current_level = 6;
+    evidence.gold = 52;
+    evidence.hp = 82.0;
+    evidence.board_strength = 0.45;
+    evidence.main_carry_cost = carry_cost;
+    evidence.main_carry_available = true;
+    evidence.available_target_units = 2;
+    evidence.target_unit_count = 2;
+    return evidence;
+}
+
+} // namespace
+
+int main() {
+    const auto active = composition("comp-a", 1, 5);
+    const auto initial = CompositionTargetLevelPlanner::update(
+        CompositionTargetLevelPlan{}, active, healthy_evidence());
+    assert(initial.changed);
+    assert(!initial.revised);
+    assert(initial.plan.valid);
+    assert(initial.plan.evidence_current);
+    assert(initial.plan.target_level == 9);
+    assert(initial.plan.version == 1);
+    assert(initial.plan.composition_id == "comp-a");
+    assert(initial.plan.composition_version == 1);
+    assert(initial.plan.selected_round == 12);
+    assert(initial.plan.reason == "five_cost_carry_level_9_with_healthy_horizon");
+
+    auto later_healthy = healthy_evidence();
+    later_healthy.round = 14;
+    const auto retained = CompositionTargetLevelPlanner::update(
+        initial.plan, active, later_healthy);
+    assert(!retained.changed);
+    assert(!retained.revised);
+    assert(retained.plan.target_level == 9);
+    assert(retained.plan.version == initial.plan.version);
+    assert(retained.plan.evidence_current);
+
+    auto pressure = healthy_evidence();
+    pressure.round = 35;
+    pressure.stage = 6;
+    pressure.hp = 28.0;
+    pressure.gold = 8;
+    pressure.board_strength = -0.2;
+    const auto revised = CompositionTargetLevelPlanner::update(
+        retained.plan, active, pressure);
+    assert(revised.changed);
+    assert(revised.revised);
+    assert(revised.plan.valid);
+    assert(revised.plan.target_level == 8);
+    assert(revised.plan.version == retained.plan.version + 1);
+    assert(revised.plan.previous_target_level == 9);
+    assert(revised.plan.selected_round == initial.plan.selected_round);
+    assert(revised.plan.revision_reason ==
+        "target_level_reduced_after_material_feasibility_pressure");
+
+    auto missing = healthy_evidence();
+    missing.main_carry_cost.reset();
+    const auto unavailable = CompositionTargetLevelPlanner::update(
+        CompositionTargetLevelPlan{}, active, missing);
+    assert(!unavailable.plan.valid);
+    assert(!unavailable.plan.evidence_current);
+    assert(unavailable.plan.target_level == 0);
+    assert(unavailable.plan.reason == "missing_or_invalid_main_carry_cost_evidence");
+
+    const auto stale = CompositionTargetLevelPlanner::update(
+        retained.plan, active, missing);
+    assert(stale.plan.valid);
+    assert(!stale.plan.evidence_current);
+    assert(stale.plan.target_level == 9);
+    assert(stale.plan.reason == "missing_or_invalid_main_carry_cost_evidence");
+
+    const auto invalidated = CompositionTargetLevelPlanner::update(
+        retained.plan, std::nullopt, healthy_evidence());
+    assert(invalidated.changed);
+    assert(invalidated.invalidated);
+    assert(!invalidated.plan.valid);
+    assert(invalidated.plan.target_level == 0);
+    assert(invalidated.plan.version == retained.plan.version + 1);
+
+    const auto switched = CompositionTargetLevelPlanner::update(
+        revised.plan, composition("comp-b", 2, 4, 7), healthy_evidence(4));
+    assert(switched.changed);
+    assert(!switched.revised);
+    assert(switched.plan.valid);
+    assert(switched.plan.target_level == 8);
+    assert(switched.plan.composition_id == "comp-b");
+    assert(switched.plan.composition_version == 2);
+    assert(switched.plan.selected_round == 12);
+    assert(switched.plan.version == revised.plan.version + 1);
+
+    auto unavailable_carry = healthy_evidence();
+    unavailable_carry.main_carry_available = false;
+    const auto no_carry = CompositionTargetLevelPlanner::update(
+        CompositionTargetLevelPlan{}, active, unavailable_carry);
+    assert(!no_carry.plan.valid);
+    assert(no_carry.plan.reason == "main_carry_unavailable_or_availability_unknown");
+
+    return 0;
+}
