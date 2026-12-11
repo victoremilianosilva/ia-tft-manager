@@ -28,7 +28,7 @@ def test_policy_rejects_semantic_state_from_another_contract_version():
     )
     incompatible = dict(semantic)
     incompatible["contract_id"] = "tft.ppo.semantic-native-state.v7"
-    with pytest.raises(ValueError, match="semantic-state v8 contract"):
+    with pytest.raises(ValueError, match="semantic-state v9 contract"):
         policy.get_value(obs, masks=masks, semantic_state=incompatible)
 
 
