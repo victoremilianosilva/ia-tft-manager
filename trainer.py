@@ -486,28 +486,40 @@ class Trainer:
         )
         manifest_path = Path(self.config.run_manifest_path)
         saved_run_manifest = None
-        saved_run_manifest = None
         if checkpoint is not None:
             saved_run_manifest = checkpoint.get("training_run_manifest")
             try:
-                validate_training_run_manifest_compatibility(
-                    saved_run_manifest, self.training_run_manifest
-                )
+                if semantic_schema_migration:
+                    self.training_run_manifest = migrate_training_run_manifest_semantic_v8_to_v9(
+                        saved_run_manifest, self.training_run_manifest
+                    )
+                else:
+                    validate_training_run_manifest_compatibility(
+                        saved_run_manifest, self.training_run_manifest
+                    )
+                    # Preserve the original run provenance for an exact-contract resume.
+                    self.training_run_manifest = saved_run_manifest
             except (TypeError, ValueError) as exc:
                 raise RuntimeError(
                     "Checkpoint incompatível com a identidade atual do treinamento. "
                     "Não é possível reaproveitá-lo; inicie uma nova execução "
                     "em um diretório de saída separado. O checkpoint original foi preservado."
                 ) from exc
-            # Preserve the original run provenance; compatibility validation
-            # never rewrites or migrates a checkpoint manifest.
-            self.training_run_manifest = saved_run_manifest
 
         if manifest_path.exists():
             import json as _json
             with manifest_path.open("r", encoding="utf-8") as source:
                 existing_manifest = _json.load(source)
             if (
+                semantic_schema_migration
+                and saved_run_manifest is not None
+                and existing_manifest.get("manifest_sha256")
+                    == saved_run_manifest.get("manifest_sha256")
+            ):
+                # Replace only the exact parent manifest from this checkpoint
+                # with the hash-bound migration record produced above.
+                write_training_run_manifest(manifest_path, self.training_run_manifest)
+            elif (
                 existing_manifest.get("identity_sha256")
                 != self.training_run_manifest.get("identity_sha256")
                 or (
@@ -520,7 +532,8 @@ class Trainer:
                     "O diretório de execução já contém um manifesto divergente. "
                     "Use um diretório de saída novo; não sobrescreva artefatos de treino."
                 )
-            self.training_run_manifest = existing_manifest
+            else:
+                self.training_run_manifest = existing_manifest
         else:
             write_training_run_manifest(manifest_path, self.training_run_manifest)
         if checkpoint is not None:
