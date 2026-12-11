@@ -183,7 +183,10 @@ def test_planner_and_controller_lifecycle_separates_invocation_from_quality_and_
     assert record["economic_controller"]["status"] == "insufficient_evidence"
     assert record["economic_controller"]["posture"] is None
     assert record["economic_controller"]["evidence_missing"] == ["progression_plan"]
-    assert "stage_missing_but_referenced_by_invest_experience_score_without_availability_guard" in record["economic_controller"]["evidence_usage_gaps"]
+    assert record["economic_controller"]["evidence_usage_gaps"] == []
+    assert record["economic_controller_lifecycle"]["posture_consumed_by_ppo"] is False
+    assert record["economic_controller_lifecycle"]["posture_excluded_from_policy_input"] is True
+    assert record["economic_controller_lifecycle"]["factual_evidence_consumed_by_ppo"] is True
     assert record["economic_controller"]["input_sources"]["projected_next_round_income"]["horizon_rounds"] == 1
     assert record["economic_controller_lifecycle"]["consumed_by_ppo"] is True
 
@@ -213,6 +216,7 @@ def test_semantic_v8_delivery_decodes_factual_economy_and_unit_features():
     assert delivery["unit_features"]["lineup_selected_count"] == 1
     assert delivery["unit_features"]["opportunity_cost_available_count"] == 1
     assert "economic_controller.economic_posture" in delivery["recommendations_excluded"]
+    assert record["economic_controller_lifecycle"]["posture_consumed_by_ppo"] is False
     assert "projected_next_round_income" in delivery["not_delivered_fields"]
 
 
