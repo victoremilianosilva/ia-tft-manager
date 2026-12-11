@@ -959,6 +959,8 @@ class CppTFTLobbyWrapper:
             target_level_valid = strategic["composition_target_level_valid"]
             target_level_evidence_current = strategic["composition_target_level_evidence_current"]
             target_level = strategic.get("composition_target_level")
+            target_level_previous = strategic.get("composition_target_level_previous")
+            target_level_revision_reason = strategic.get("composition_target_level_revision_reason")
             target_level_plan_version = strategic.get("composition_target_level_plan_version")
             target_level_composition_version = strategic.get("composition_target_level_composition_version")
             target_level_selected_round = strategic.get("composition_target_level_selected_round")
@@ -967,6 +969,8 @@ class CppTFTLobbyWrapper:
             target_level_evidence = strategic.get("composition_target_level_evidence")
             if (
                 isinstance(target_level, bool) or not isinstance(target_level, int)
+                or isinstance(target_level_previous, bool) or not isinstance(target_level_previous, int)
+                or not isinstance(target_level_revision_reason, str)
                 or isinstance(target_level_plan_version, bool) or not isinstance(target_level_plan_version, int)
                 or isinstance(target_level_composition_version, bool) or not isinstance(target_level_composition_version, int)
                 or isinstance(target_level_selected_round, bool) or not isinstance(target_level_selected_round, int)
@@ -981,6 +985,10 @@ class CppTFTLobbyWrapper:
                 or evidence_mask < 0 or evidence_mask & ~2047
             ):
                 raise RuntimeError("Máscara de evidências do target level inválida.")
+            if target_level_previous > 0 and not target_level_revision_reason:
+                raise RuntimeError("Revisão do target level sem justificativa.")
+            if target_level_valid and target_level_previous > 0 and target_level_previous == target_level:
+                raise RuntimeError("Revisão do target level não alterou o nível.")
             if target_level_valid:
                 if (
                     not strategic["active_composition_valid"]
