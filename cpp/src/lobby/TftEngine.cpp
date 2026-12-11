@@ -1245,7 +1245,16 @@ struct TFTEngine::Impl {
              std::string(feature_enabled) == "true" ||
              std::string(feature_enabled) == "yes");
 
-        const char* diagnostics_mode = std::getenv("TFT_COMPOSITION_DIAGNOSTICS_MODE");
+        // Full composition diagnostics are an opt-in Viewer facility. Training
+        // must remain free of audit serialization even if a shell/user profile
+        // happens to export TFT_COMPOSITION_DIAGNOSTICS_MODE.
+        const char* viewer_diagnostics = std::getenv("TFT_VIEWER_DIAGNOSTICS");
+        const bool viewer_diagnostics_enabled = viewer_diagnostics &&
+            (std::string(viewer_diagnostics) == "1" ||
+             std::string(viewer_diagnostics) == "true" ||
+             std::string(viewer_diagnostics) == "yes");
+        const char* diagnostics_mode = viewer_diagnostics_enabled
+            ? std::getenv("TFT_COMPOSITION_DIAGNOSTICS_MODE") : nullptr;
         composition_diagnostics_mode = diagnostics_mode && *diagnostics_mode
             ? std::string(diagnostics_mode) : std::string("off");
         if (composition_diagnostics_mode == "audit" || composition_diagnostics_mode == "debug") {
