@@ -81,6 +81,22 @@ def _inputs(*, action=None, combat=None, placement=None, combat_sequence=4,
             "acquisition_reward_synergy_contribution": 0.0,
             "acquisition_reward_effective_value": 0.0,
             "acquisition_reward": 0.0,
+            "unit_progression_contract_id": "tft.ppo.unit-progression-native",
+            "unit_progression_contract_version": 1,
+            "unit_progression_evidence_available": False,
+            "unit_progression_champion_id": -1,
+            "unit_progression_copies_before_by_star": [0, 0, 0, 0],
+            "unit_progression_copies_after_by_star": [0, 0, 0, 0],
+            "unit_progression_progress_before": 0.0,
+            "unit_progression_progress_after": 0.0,
+            "unit_progression_progress_delta": 0.0,
+            "unit_progression_pair_formed": False,
+            "unit_progression_pair_broken": False,
+            "unit_progression_upgrade_completed": False,
+            "unit_progression_upgraded_unit_removed": False,
+            "unit_progression_sale_restricted": False,
+            "unit_progression_sale_context_multiplier": 1.0,
+            "unit_progression_reward": 0.0,
             "action_efficiency_contract_id": "tft.ppo.action-efficiency",
             "action_efficiency_contract_version": 1,
             "action_efficiency_evidence_available": False,
@@ -535,6 +551,75 @@ def test_reward_audit_rejects_tampered_opportunity_cost_formula():
     })
     with pytest.raises(RuntimeError, match="Opportunity-cost evidence inválida"):
         _build(ledger, values)
+
+
+def test_unit_progression_audit_records_pair_and_upgrade_milestones():
+    from reward_audit import _native_unit_progression_components
+
+    pair = _native_unit_progression_components(
+        action_type=0, evidence_available=True, handler_applied=True,
+        champion_id=42, copies_before_by_star=[0, 1, 0, 0],
+        copies_after_by_star=[0, 2, 0, 0],
+        progress_before=1 / 9, progress_after=2 / 9,
+        progress_delta=1 / 9, pair_formed=True, pair_broken=False,
+        upgrade_completed=False, upgraded_unit_removed=False,
+        sale_restricted=False, sale_context_multiplier=1.0, reward=0.001,
+    )
+    assert pair["pair_formed"] is True
+    assert pair["total"] == pytest.approx(0.001)
+
+    upgrade = _native_unit_progression_components(
+        action_type=0, evidence_available=True, handler_applied=True,
+        champion_id=42, copies_before_by_star=[0, 2, 0, 0],
+        copies_after_by_star=[0, 0, 1, 0],
+        progress_before=2 / 9, progress_after=3 / 9,
+        progress_delta=1 / 9, pair_formed=False, pair_broken=False,
+        upgrade_completed=True, upgraded_unit_removed=False,
+        sale_restricted=False, sale_context_multiplier=1.0, reward=0.003,
+    )
+    assert upgrade["upgrade_completed"] is True
+    assert upgrade["total"] == pytest.approx(0.003)
+
+
+def test_unit_progression_audit_distinguishes_pair_loss_from_lone_copy_sale():
+    from reward_audit import _native_unit_progression_components
+
+    pair_loss = _native_unit_progression_components(
+        action_type=5, evidence_available=True, handler_applied=True,
+        champion_id=42, copies_before_by_star=[0, 2, 0, 0],
+        copies_after_by_star=[0, 1, 0, 0],
+        progress_before=2 / 9, progress_after=1 / 9,
+        progress_delta=-1 / 9, pair_formed=False, pair_broken=True,
+        upgrade_completed=False, upgraded_unit_removed=False,
+        sale_restricted=True, sale_context_multiplier=1.25, reward=-0.00375,
+    )
+    assert pair_loss["total"] == pytest.approx(-0.00375)
+
+    lone_sale = _native_unit_progression_components(
+        action_type=5, evidence_available=True, handler_applied=True,
+        champion_id=42, copies_before_by_star=[0, 1, 0, 0],
+        copies_after_by_star=[0, 0, 0, 0],
+        progress_before=1 / 9, progress_after=0.0,
+        progress_delta=-1 / 9, pair_formed=False, pair_broken=False,
+        upgrade_completed=False, upgraded_unit_removed=False,
+        sale_restricted=False, sale_context_multiplier=1.0, reward=0.0,
+    )
+    assert lone_sale["total"] == 0.0
+
+
+def test_unit_progression_audit_rejects_tampered_star_counts_or_reward():
+    from reward_audit import _native_unit_progression_components
+
+    with pytest.raises(ValueError, match="diverge from physical star counts"):
+        _native_unit_progression_components(
+            action_type=0, evidence_available=True, handler_applied=True,
+            champion_id=42, copies_before_by_star=[0, 1, 0, 0],
+            copies_after_by_star=[0, 2, 0, 0],
+            progress_before=0.0, progress_after=2 / 9,
+            progress_delta=2 / 9, pair_formed=True, pair_broken=False,
+            upgrade_completed=False, upgraded_unit_removed=False,
+            sale_restricted=False, sale_context_multiplier=1.0, reward=0.001,
+        )
 
 
 def test_reward_audit_records_board_quality_reward_applied_to_ppo():
