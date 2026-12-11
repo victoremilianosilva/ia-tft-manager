@@ -19,6 +19,10 @@ import torch
 from policy import TFTPolicy, ACTION_DIMS
 from unit_intent_comparison import compare_ppo_action_intents
 from cpp_lobby_env import CppTFTLobbyWrapper
+from viewer.diagnostics_config import (
+    configure_viewer_shadow_diagnostics as _configure_viewer_shadow_diagnostics,
+    restore_viewer_shadow_diagnostics as _restore_viewer_shadow_diagnostics,
+)
 from viewer.player_logs import PlayerJsonLogWriter, _jsonable
 from viewer.partitioned_artifacts import read_partitioned_text, read_partitioned_json_document
 from viewer.sqlite_store import ViewerSQLiteStore, SQLiteBatchWriter
@@ -84,33 +88,6 @@ def _unit_intent_audit(actions: torch.Tensor, semantic_state: Mapping[str, Any])
     return diagnostics, comparison
 
 
-_VIEWER_DIAGNOSTIC_ENV_KEYS = (
-    "TFT_VIEWER_DIAGNOSTICS",
-    "TFT_COMPOSITION_INTELLIGENCE_ENABLED",
-    "TFT_COMPOSITION_INTELLIGENCE_SHADOW",
-    "TFT_COMPOSITION_DIAGNOSTICS_MODE",
-)
-
-
-def _configure_viewer_shadow_diagnostics() -> dict[str, str | None]:
-    """Enable full Shadow diagnostics only while constructing a Viewer lobby."""
-    previous = {key: os.environ.get(key) for key in _VIEWER_DIAGNOSTIC_ENV_KEYS}
-    os.environ["TFT_VIEWER_DIAGNOSTICS"] = "1"
-    os.environ["TFT_COMPOSITION_INTELLIGENCE_ENABLED"] = "1"
-    os.environ["TFT_COMPOSITION_INTELLIGENCE_SHADOW"] = "1"
-    # Debug mode retains audit snapshots and per-stage execution/skip reasons.
-    os.environ["TFT_COMPOSITION_DIAGNOSTICS_MODE"] = "debug"
-    return previous
-
-
-def _restore_viewer_shadow_diagnostics(previous: Mapping[str, str | None]) -> None:
-    """Prevent Viewer-only flags leaking into later training engines in this process."""
-    for key in _VIEWER_DIAGNOSTIC_ENV_KEYS:
-        value = previous.get(key)
-        if value is None:
-            os.environ.pop(key, None)
-        else:
-            os.environ[key] = value
 
 
 def _shadow_evaluator_context_for_decision(player_context: Any) -> dict:
