@@ -10,6 +10,14 @@ from semantic_observation import (
     SEMANTIC_NUMERIC_DIM, SEMANTIC_ENTITY_SLOTS, SEMANTIC_TRAIT_SLOTS,
     SEMANTIC_STATE_CONTRACT_ID, semantic_item_state_tensors,
 )
+from hierarchical_rollout_contract import (
+    HIERARCHICAL_ROLLOUT_CONTRACT_ID,
+    HIERARCHICAL_ROLLOUT_CONTRACT_VERSION,
+    STRATEGY_CHOICES,
+    UNKNOWN_STRATEGY,
+    UNKNOWN_PLAN_VERSION,
+    UNKNOWN_TARGET_LEVEL,
+)
 
 
 class RolloutBuffer:
@@ -252,6 +260,44 @@ class RolloutBuffer:
             device=self.device,
         )
         self.optimization_valid = torch.zeros_like(self.trajectory_valid)
+
+        # Hierarchical decisions are sparse strategic events attached to the
+        # ordinary per-player action timeline. Strategy masks/log-probabilities
+        # are populated only at strategic decision rows; active strategy and
+        # composition-plan context are retained on every action row.
+        self.strategy_actions = torch.full(
+            (self.num_steps, self.num_envs), UNKNOWN_STRATEGY,
+            dtype=torch.long, device=self.device,
+        )
+        self.strategy_logprobs = torch.zeros(
+            (self.num_steps, self.num_envs), dtype=torch.float32, device=self.device
+        )
+        self.strategy_masks = torch.zeros(
+            (self.num_steps, self.num_envs, len(STRATEGY_CHOICES)),
+            dtype=torch.bool, device=self.device,
+        )
+        self.strategy_decision_valid = torch.zeros_like(self.trajectory_valid)
+        self.active_strategies = torch.full_like(
+            self.strategy_actions, UNKNOWN_STRATEGY
+        )
+        self.composition_plan_versions = torch.full(
+            (self.num_steps, self.num_envs), UNKNOWN_PLAN_VERSION,
+            dtype=torch.long, device=self.device,
+        )
+        self.target_levels = torch.full(
+            (self.num_steps, self.num_envs), UNKNOWN_TARGET_LEVEL,
+            dtype=torch.long, device=self.device,
+        )
+        self.plan_transition = torch.zeros_like(self.trajectory_valid)
+        self.strategy_transition = torch.zeros_like(self.trajectory_valid)
+        self.strategy_advantages = torch.zeros(
+            (self.num_steps, self.num_envs), dtype=torch.float32, device=self.device
+        )
+        self.strategy_returns = torch.zeros_like(self.strategy_advantages)
+        self.composition_plan_identities = [
+            [None for _ in range(self.num_envs)] for _ in range(self.num_steps)
+        ]
+        self._hierarchical_metadata_present = None
 
         # ============================================================
         # PACKED ACTION MASKS
