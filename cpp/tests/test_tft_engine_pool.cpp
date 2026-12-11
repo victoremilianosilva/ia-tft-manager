@@ -503,7 +503,7 @@ int main(int argc, char** argv) {
         require(identity_after_reset->engine_instance_id == engine_instance_before_reset,
                 "Reset alterou a identidade da instância da Engine.");
         // The PPO carrier is captured from Engine state at the same decision
-        // boundary as the complete audit snapshot. Verify byte-identical v8
+        // boundary as the complete audit snapshot. Verify byte-identical v9
         // projection for reset and step results, without an audit-to-carrier adapter.
         std::map<std::string, std::int32_t> semantic_catalog;
         for (const auto& champion : catalog.all())
@@ -520,17 +520,17 @@ int main(int argc, char** argv) {
                 const auto& decision_state = *result.native_decision_state;
                 require(static_cast<bool>(decision_state.audit_snapshot),
                         "Default decision capture must preserve the complete audit snapshot.");
-                const auto audit_projection = tft::semantic_v8::project_player(
+                const auto audit_projection = tft::semantic_v9::project_player(
                     *decision_state.audit_snapshot, 0, player, semantic_catalog, audit_numeric);
-                const auto native_projection = tft::semantic_v8::project_player(
+                const auto native_projection = tft::semantic_v9::project_player(
                     decision_state.semantic_projection, 0, player,
                     semantic_catalog, native_numeric);
                 require(audit_projection.sha256 == native_projection.sha256,
-                        "Carrier nativo divergiu do hash semântico v8 do AuditSnapshot.");
+                        "Carrier nativo divergiu do hash semântico v9 do AuditSnapshot.");
                 require(audit_projection.item_catalog_sha256 == native_projection.item_catalog_sha256,
                         "Carrier nativo divergiu do fingerprint do catálogo de itens.");
                 require(audit_numeric == native_numeric,
-                        "Carrier nativo divergiu dos valores numéricos semânticos v8.");
+                        "Carrier nativo divergiu dos valores numéricos semânticos v9.");
                 require(audit_projection.champion_ids == native_projection.champion_ids,
                         "Carrier nativo divergiu dos IDs de campeões semânticos.");
                 require(audit_projection.trait_ids == native_projection.trait_ids,
