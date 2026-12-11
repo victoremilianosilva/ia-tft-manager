@@ -95,6 +95,7 @@ def _inputs(*, action=None, combat=None, placement=None, combat_sequence=4,
             "unit_progression_upgrade_completed": False,
             "unit_progression_upgraded_unit_removed": False,
             "unit_progression_sale_restricted": False,
+            "unit_progression_bench_capacity_relieved": False,
             "unit_progression_sale_context_multiplier": 1.0,
             "unit_progression_reward": 0.0,
             "action_efficiency_contract_id": "tft.ppo.action-efficiency",
@@ -605,6 +606,23 @@ def test_unit_progression_audit_distinguishes_pair_loss_from_lone_copy_sale():
         sale_restricted=False, sale_context_multiplier=1.0, reward=0.0,
     )
     assert lone_sale["total"] == 0.0
+
+
+def test_unit_progression_audit_rewards_only_genuine_full_bench_relief():
+    from reward_audit import _native_unit_progression_components
+
+    result = _native_unit_progression_components(
+        action_type=5, evidence_available=True, handler_applied=True,
+        champion_id=42, copies_before_by_star=[0, 1, 0, 0],
+        copies_after_by_star=[0, 0, 0, 0],
+        progress_before=1 / 9, progress_after=0.0,
+        progress_delta=-1 / 9, pair_formed=False, pair_broken=False,
+        upgrade_completed=False, upgraded_unit_removed=False,
+        sale_restricted=False, bench_capacity_relieved=True,
+        sale_context_multiplier=1.0, reward=0.001,
+    )
+    assert result["bench_capacity_relieved"] is True
+    assert result["total"] == pytest.approx(0.001)
 
 
 def test_unit_progression_audit_rejects_tampered_star_counts_or_reward():
