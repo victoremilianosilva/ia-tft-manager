@@ -363,6 +363,7 @@ def _native_action_context(engine_id):
             "unit_progression_upgrade_completed": False,
             "unit_progression_upgraded_unit_removed": False,
             "unit_progression_sale_restricted": False,
+            "unit_progression_bench_capacity_relieved": False,
             "unit_progression_sale_context_multiplier": 1.0,
             "unit_progression_reward": 0.0,
         })
