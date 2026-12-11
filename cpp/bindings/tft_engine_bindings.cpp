@@ -1501,6 +1501,7 @@ py::dict step_to_dict(
             item["unit_progression_upgrade_completed"] = event.unit_progression_upgrade_completed;
             item["unit_progression_upgraded_unit_removed"] = event.unit_progression_upgraded_unit_removed;
             item["unit_progression_sale_restricted"] = event.unit_progression_sale_restricted;
+            item["unit_progression_bench_capacity_relieved"] = event.unit_progression_bench_capacity_relieved;
             item["unit_progression_sale_context_multiplier"] = event.unit_progression_sale_context_multiplier;
             item["unit_progression_reward"] = event.unit_progression_reward;
             action_outcome_events.append(std::move(item));
@@ -1882,10 +1883,12 @@ public:
                     if (progression_after[2] < progression_before[2]) severity += 1.5;
                     if (progression_after[3] < progression_before[3]) severity += 2.0;
                     if (severity > 0.0)
-                        expected_progression_reward = std::clamp(
-                            -0.002 * severity * e.unit_progression_sale_context_multiplier
-                                * (e.unit_progression_sale_restricted ? 1.5 : 1.0),
-                            -0.01, 0.004);
+                        expected_progression_reward = -0.002 * severity
+                            * e.unit_progression_sale_context_multiplier
+                            * (e.unit_progression_sale_restricted ? 1.5 : 1.0);
+                    if (e.unit_progression_bench_capacity_relieved)
+                        expected_progression_reward += 0.001;
+                    expected_progression_reward = std::clamp(expected_progression_reward, -0.01, 0.004);
                 }
                 const bool progression_contract_valid =
                     e.unit_progression_contract_id == "tft.ppo.unit-progression-native"
@@ -1902,6 +1905,7 @@ public:
                     && progression_counts_valid
                     && (e.unit_progression_evidence_available
                         ? (e.handler_applied && (e.action_type == 0 || e.action_type == 5)
+                            && (!e.unit_progression_bench_capacity_relieved || e.action_type == 5)
                             && e.unit_progression_champion_id >= 0
                             && std::abs(e.unit_progression_progress_before -
                                 progression_equivalent(progression_before) / 9.0) <= 1e-6
@@ -1923,6 +1927,7 @@ public:
                             && !e.unit_progression_pair_formed && !e.unit_progression_pair_broken
                             && !e.unit_progression_upgrade_completed && !e.unit_progression_upgraded_unit_removed
                             && !e.unit_progression_sale_restricted
+                            && !e.unit_progression_bench_capacity_relieved
                             && std::abs(e.unit_progression_sale_context_multiplier - 1.0) <= 1e-12
                             && std::abs(e.unit_progression_reward) <= 1e-12));
                 if (e.source_player_decision_sequence >= e.outcome_player_decision_sequence
@@ -2214,6 +2219,7 @@ public:
             x["unit_progression_upgrade_completed"]=e.unit_progression_upgrade_completed;
             x["unit_progression_upgraded_unit_removed"]=e.unit_progression_upgraded_unit_removed;
             x["unit_progression_sale_restricted"]=e.unit_progression_sale_restricted;
+            x["unit_progression_bench_capacity_relieved"]=e.unit_progression_bench_capacity_relieved;
             x["unit_progression_sale_context_multiplier"]=e.unit_progression_sale_context_multiplier;
             x["unit_progression_reward"]=e.unit_progression_reward;
             outcomes.append(std::move(x));}
