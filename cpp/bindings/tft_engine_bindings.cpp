@@ -1850,13 +1850,87 @@ public:
                             && e.action_efficiency_prior_repeats >= 2
                             && std::abs(e.action_efficiency_reward - expected_efficiency_reward) <= 1e-9)
                         : std::abs(e.action_efficiency_reward) <= 1e-12);
+                const auto progression_equivalent = [](const auto& counts) {
+                    return static_cast<double>(counts[1]) +
+                        3.0 * static_cast<double>(counts[2]) +
+                        9.0 * static_cast<double>(counts[3]);
+                };
+                bool progression_counts_valid = e.unit_progression_copies_before_by_star[0] == 0
+                    && e.unit_progression_copies_after_by_star[0] == 0;
+                for (std::size_t star = 1; star <= 3; ++star) {
+                    progression_counts_valid = progression_counts_valid
+                        && e.unit_progression_copies_before_by_star[star] >= 0
+                        && e.unit_progression_copies_before_by_star[star] <= 99
+                        && e.unit_progression_copies_after_by_star[star] >= 0
+                        && e.unit_progression_copies_after_by_star[star] <= 99;
+                }
+                const auto& progression_before = e.unit_progression_copies_before_by_star;
+                const auto& progression_after = e.unit_progression_copies_after_by_star;
+                const bool expected_pair_formed =
+                    (progression_before[1] % 3 == 1 && progression_after[1] % 3 == 2)
+                    || (progression_before[2] % 3 == 1 && progression_after[2] % 3 == 2);
+                const bool expected_pair_broken =
+                    (progression_before[1] % 3 == 2 && progression_after[1] % 3 == 1)
+                    || (progression_before[2] % 3 == 2 && progression_after[2] % 3 == 1);
+                const bool expected_upgrade = progression_after[2] > progression_before[2]
+                    || progression_after[3] > progression_before[3];
+                const bool expected_upgraded_removed = progression_after[2] < progression_before[2]
+                    || progression_after[3] < progression_before[3];
+                double expected_progression_reward = 0.0;
+                if (e.action_type == 5) {
+                    double severity = expected_pair_broken ? 1.0 : 0.0;
+                    if (progression_after[2] < progression_before[2]) severity += 1.5;
+                    if (progression_after[3] < progression_before[3]) severity += 2.0;
+                    if (severity > 0.0)
+                        expected_progression_reward = -0.002 * severity
+                            * e.unit_progression_sale_context_multiplier
+                            * (e.unit_progression_sale_restricted ? 1.5 : 1.0);
+                }
+                const bool progression_contract_valid =
+                    e.unit_progression_contract_id == "tft.ppo.unit-progression-native"
+                    && e.unit_progression_contract_version == 1
+                    && std::isfinite(e.unit_progression_progress_before)
+                    && std::isfinite(e.unit_progression_progress_after)
+                    && std::isfinite(e.unit_progression_progress_delta)
+                    && std::isfinite(e.unit_progression_sale_context_multiplier)
+                    && std::isfinite(e.unit_progression_reward)
+                    && e.unit_progression_sale_context_multiplier >= 0.5
+                    && e.unit_progression_sale_context_multiplier <= 1.5
+                    && e.unit_progression_reward >= -0.01
+                    && e.unit_progression_reward <= 0.004
+                    && progression_counts_valid
+                    && (e.unit_progression_evidence_available
+                        ? (e.handler_applied && (e.action_type == 0 || e.action_type == 5)
+                            && e.unit_progression_champion_id >= 0
+                            && std::abs(e.unit_progression_progress_before -
+                                progression_equivalent(progression_before) / 9.0) <= 1e-6
+                            && std::abs(e.unit_progression_progress_after -
+                                progression_equivalent(progression_after) / 9.0) <= 1e-6
+                            && std::abs(e.unit_progression_progress_delta -
+                                (e.unit_progression_progress_after - e.unit_progression_progress_before)) <= 1e-6
+                            && e.unit_progression_pair_formed == expected_pair_formed
+                            && e.unit_progression_pair_broken == expected_pair_broken
+                            && e.unit_progression_upgrade_completed == expected_upgrade
+                            && e.unit_progression_upgraded_unit_removed == expected_upgraded_removed
+                            && std::abs(e.unit_progression_reward - expected_progression_reward) <= 1e-6)
+                        : (e.unit_progression_champion_id == -1
+                            && e.unit_progression_copies_before_by_star == std::array<std::int32_t, 4>{}
+                            && e.unit_progression_copies_after_by_star == std::array<std::int32_t, 4>{}
+                            && std::abs(e.unit_progression_progress_before) <= 1e-12
+                            && std::abs(e.unit_progression_progress_after) <= 1e-12
+                            && std::abs(e.unit_progression_progress_delta) <= 1e-12
+                            && !e.unit_progression_pair_formed && !e.unit_progression_pair_broken
+                            && !e.unit_progression_upgrade_completed && !e.unit_progression_upgraded_unit_removed
+                            && !e.unit_progression_sale_restricted
+                            && std::abs(e.unit_progression_sale_context_multiplier - 1.0) <= 1e-12
+                            && std::abs(e.unit_progression_reward) <= 1e-12);
                 if (e.source_player_decision_sequence >= e.outcome_player_decision_sequence
                     || e.outcome_player_decision_sequence != row.player_decision_sequences[player]
                     || e.event_id != expected_id || !e.preflight_accepted || !e.decision_advanced
                     || e.normalized_action != e.requested_action || e.requested_action != trace.requested_action
                     || e.effective_action != trace.effective_action || e.handler_applied != trace.handler_applied
                     || e.status_reason.empty() || e.execution_status != expected_status
-                    || !efficiency_contract_valid
+                    || !efficiency_contract_valid || !progression_contract_valid
                     || !action_ids.insert(e.event_id).second)
                     throw std::runtime_error("Native rollout action outcome provenance is misaligned.");
                 outcome_players[player] = true;
