@@ -137,7 +137,7 @@ def test_production_rollout_rejects_missing_semantic_state():
             )),
         )
     except ValueError as exc:
-        assert "semantic-state v8 contract" in str(exc)
+        assert "semantic-state v9 contract" in str(exc)
     else:
         raise AssertionError("production rollout must reject a missing semantic state")
 
