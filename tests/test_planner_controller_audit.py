@@ -185,6 +185,7 @@ def test_planner_and_controller_lifecycle_separates_invocation_from_quality_and_
     assert record["economic_controller"]["evidence_missing"] == ["progression_plan"]
     assert record["economic_controller"]["evidence_usage_gaps"] == []
     assert record["economic_controller_lifecycle"]["posture_consumed_by_ppo"] is False
+    assert record["economic_controller_lifecycle"]["consumed_by_ppo"] is False
     assert record["economic_controller_lifecycle"]["posture_excluded_from_policy_input"] is True
     assert record["economic_controller_lifecycle"]["factual_evidence_consumed_by_ppo"] is True
     assert record["economic_controller"]["input_sources"]["projected_next_round_income"]["horizon_rounds"] == 1
@@ -204,6 +205,7 @@ def test_observed_stage_is_recorded_as_controller_input_but_posture_stays_shadow
     assert "stage" in lifecycle["consumed_by_ppo_fields"]
     assert lifecycle["factual_evidence_consumed_by_ppo"] is True
     assert lifecycle["posture_consumed_by_ppo"] is False
+    assert lifecycle["consumed_by_ppo"] is False
     assert lifecycle["posture_excluded_from_policy_input"] is True
 
 
