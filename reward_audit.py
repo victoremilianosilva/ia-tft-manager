@@ -176,13 +176,10 @@ def _native_unit_progression_components(
         or upgrade_completed != expected_upgrade
         or upgraded_unit_removed != expected_removed):
         raise ValueError("Unit progression facts diverge from physical star counts.")
+    # BUY value is owned by acquisition_reward; this contract records
+    # copy/merge milestones without paying for the same transition twice.
     expected_reward = 0.0
-    if action_type == 0:
-        if expected_upgrade:
-            expected_reward = 0.003
-        elif expected_pair_formed:
-            expected_reward = 0.001
-    else:
+    if action_type == 5:
         severity = (1.0 if expected_pair_broken else 0.0)
         if after[2] < before[2]:
             severity += 1.5
