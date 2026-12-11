@@ -373,6 +373,11 @@ class Trainer:
                 checkpoint["temporal_attribution_ledger"],
                 discard_pending_sources=True,
             )
+            if discarded_temporal_sources:
+                print(
+                    f"Descartando {len(discarded_temporal_sources)} fontes temporais pendentes "
+                    "no limite do checkpoint."
+                )
             saved_semantic_contract = checkpoint["semantic_state_contract"]
             saved_semantic_payload = (
                 saved_semantic_contract.get("contract", {})
