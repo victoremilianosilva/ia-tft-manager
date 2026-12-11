@@ -330,8 +330,8 @@ class NativePPOInputBatch:
                     hashes = values
         contract_id = projection.get("contract_id")
         contract_hash = projection.get("contract_hash")
-        if contract_id != "tft.ppo.semantic-native-state.v8":
-            raise ValueError("Native PPO requires semantic-state v8.")
+        if contract_id != "tft.ppo.semantic-native-state.v9":
+            raise ValueError("Native PPO requires semantic-state v9.")
         if not isinstance(contract_hash, str) or len(contract_hash) != 64:
             raise ValueError("Native semantic contract hash is missing or invalid.")
 
@@ -408,7 +408,7 @@ def build_native_rollout_transition_metadata(
     if (
         decision_input.contract_id != next_input.contract_id
         or decision_input.contract_hash != next_input.contract_hash
-        or decision_input.contract_id != "tft.ppo.semantic-native-state.v8"
+        or decision_input.contract_id != "tft.ppo.semantic-native-state.v9"
     ):
         raise ValueError("Native rollout decision and next-state contracts must match.")
     lobby_count = len(next_input.decision_identities)
