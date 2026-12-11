@@ -423,7 +423,7 @@ def validate_native_action_event_contexts(contexts, *, expected_lobbies: int) ->
                     if progression_after[3] < progression_before[3]:
                         severity += 2.0
                     if severity > 0.0:
-                        expected_progress_reward = min(-0.01, max(-0.01, -0.002 * severity * float(progression_numeric[3]) * (
+                        expected_progress_reward = min(0.004, max(-0.01, -0.002 * severity * float(progression_numeric[3]) * (
                             1.5 if progression_flags[4] else 1.0
                         )))
                 if (
