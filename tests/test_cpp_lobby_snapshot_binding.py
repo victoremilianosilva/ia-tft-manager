@@ -532,6 +532,7 @@ def test_step_masks_are_taken_from_same_native_snapshot(monkeypatch):
             "combat": 0.0,
             "opportunity_cost": 0.0,
             "acquisition": 0.0,
+            "unit_progression": 0.0,
             "placement": 0.0,
             "total": 0.0,
         }
