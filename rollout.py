@@ -333,12 +333,15 @@ class RolloutBuffer:
 
     def _store_hierarchical_decision(self, payload, episode_start):
         present = payload is not None
-        if self._hierarchical_metadata_present is None:
-            self._hierarchical_metadata_present = present
-        elif self._hierarchical_metadata_present != present:
+        if (
+            self._hierarchical_metadata_present is not None
+            and self._hierarchical_metadata_present != present
+        ):
             raise ValueError("A rollout cannot mix action-only and hierarchical decision rows.")
 
         if not present:
+            if self._hierarchical_metadata_present is None:
+                self._hierarchical_metadata_present = False
             self.strategy_actions[self.ptr].fill_(UNKNOWN_STRATEGY)
             self.strategy_logprobs[self.ptr].zero_()
             self.strategy_masks[self.ptr].zero_()
@@ -487,6 +490,8 @@ class RolloutBuffer:
         for name, value in values.items():
             getattr(self, name)[self.ptr].copy_(value)
         self.composition_plan_identities[self.ptr] = normalized_identities
+        if self._hierarchical_metadata_present is None:
+            self._hierarchical_metadata_present = True
 
     # =================================================================
     # ADD
@@ -1236,9 +1241,12 @@ class RolloutBuffer:
             strategic_advantages = self.strategy_advantages[:self.ptr][strategic_valid]
             strategic_mean = strategic_advantages.mean()
             strategic_std = strategic_advantages.std(unbiased=False)
-            self.strategy_advantages[:self.ptr][strategic_valid] = (
-                strategic_advantages - strategic_mean
-            ) / (strategic_std + eps)
+            # Sparse heads often have only one decision in a rollout. Keep its
+            # absolute credit instead of normalizing a singleton to zero.
+            if strategic_advantages.numel() > 1 and bool(strategic_std > eps):
+                self.strategy_advantages[:self.ptr][strategic_valid] = (
+                    strategic_advantages - strategic_mean
+                ) / (strategic_std + eps)
 
     # =================================================================
     # BATCHES
