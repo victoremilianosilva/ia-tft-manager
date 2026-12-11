@@ -87,9 +87,7 @@ def test_identical_training_identity_can_resume_without_migration():
     ("section", "mutate", "expected"),
     [
         ("policy", lambda value: value.update(action_dimensions=[9, 5, 9, 28, 28]), "policy"),
-        ("engine", lambda value: value.update(artifact_sha256="engine-b"), "engine"),
         ("contracts", lambda value: value["reward"].update(contract_id="reward-v2"), "contracts"),
-        ("source", lambda value: value.update(tree_oid="tree-b"), "source"),
         ("runtime", lambda value: value.update(torch="2.7"), "runtime"),
     ],
 )
@@ -105,6 +103,39 @@ def test_structural_or_runtime_identity_changes_reject_checkpoint(
     _rehash(current)
 
     with pytest.raises(ValueError, match=expected):
+        validate_training_run_manifest_compatibility(saved, current)
+
+
+def test_engine_binary_rebuild_can_resume_when_contracts_are_unchanged():
+    saved = _manifest()
+    current = copy.deepcopy(saved)
+    current["engine"]["artifact_sha256"] = "engine-rebuilt"
+    _rehash(current)
+
+    assert validate_training_run_manifest_compatibility(saved, current) is None
+
+
+def test_source_revision_and_worktree_changes_can_resume_when_contracts_are_unchanged():
+    saved = _manifest()
+    current = copy.deepcopy(saved)
+    current["source"].update(
+        revision="revision-b",
+        tree_oid="tree-b",
+        working_tree_dirty=True,
+        tracked_diff_sha256="different-source",
+    )
+    _rehash(current)
+
+    assert validate_training_run_manifest_compatibility(saved, current) is None
+
+
+def test_changing_native_engine_module_rejects_checkpoint_reuse():
+    saved = _manifest()
+    current = copy.deepcopy(saved)
+    current["engine"]["module"] = "different_native_engine"
+    _rehash(current)
+
+    with pytest.raises(ValueError, match="engine"):
         validate_training_run_manifest_compatibility(saved, current)
 
 
