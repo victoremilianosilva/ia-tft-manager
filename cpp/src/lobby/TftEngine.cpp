@@ -8838,6 +8838,21 @@ SemanticProjectionCarrier TFTEngine::capture_semantic_projection(
             }
         }
 
+        const auto& target_level_plan = planner_runtime.target_level_plan;
+        if (active_composition && target_level_plan.valid &&
+            target_level_plan.evidence_current &&
+            target_level_plan.composition_id == active_composition->candidate.composition_id &&
+            target_level_plan.composition_version == active_composition->version) {
+            strategic.composition_target_level_valid = true;
+            strategic.composition_target_level = target_level_plan.target_level;
+            strategic.composition_target_level_plan_version = target_level_plan.version;
+            strategic.composition_target_level_composition_version =
+                target_level_plan.composition_version;
+            strategic.composition_target_level_selected_round =
+                target_level_plan.selected_round;
+            strategic.composition_target_level_reason = target_level_plan.reason;
+        }
+
         const auto& commitment = impl_->strategic_planner_commitments[i];
         if (!commitment.composition_direction.empty()) {
             strategic.direction_valid = true;
