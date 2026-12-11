@@ -200,6 +200,10 @@ int main() {
         0, 1.0 / 3.0, 1.0, 0.0, 0.0, 0.0, true, true, true, true);
     require_close(composition_acquisition.effective_value, 1.0 / 3.0,
                   "active composition fit restores full copy-progress value");
+    const auto intent_context_acquisition = RewardManager::calculate_native_acquisition_reward(
+        0, 1.0 / 3.0, 0.0, 1.0, 0.0, 0.0, true, true, true, true);
+    require_close(intent_context_acquisition.effective_value, 0.16,
+                  "valid planner intent modifies acquisition value without gating the purchase");
     require_close(RewardManager::calculate_native_acquisition_reward(
         0, 1.0 / 3.0, 0.0, 0.0, 0.0, 0.0, false, true, true, false).total, 0.0,
         "failed buy has neutral acquisition reward");

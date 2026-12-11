@@ -76,46 +76,24 @@ def _native_opportunity_cost_components(
 
 def _native_acquisition_reward_components(
     *, action_type: int, evidence_available: bool, handler_applied: bool,
-    champion_id: int, shop_slot: int, selected_copy_value: float,
-    composition_fit: float, intent_fit: float, board_contribution: float, synergy_contribution: float,
-    effective_value: float, reward: float,
+    champion_id: int, shop_slot: int, selected_copy_value: float, reward: float,
 ) -> dict[str, float]:
     if not isinstance(evidence_available, bool) or not isinstance(handler_applied, bool):
         raise ValueError("Acquisition evidence flags must be booleans.")
-    values = (selected_copy_value, composition_fit, intent_fit, board_contribution,
-              synergy_contribution, effective_value, reward)
-    if not all(math.isfinite(float(value)) for value in values):
+    if not math.isfinite(float(selected_copy_value)) or not math.isfinite(float(reward)):
         raise ValueError("Acquisition reward values must be finite.")
-    if (not 0.0 <= selected_copy_value <= 1.0 or
-        not 0.0 <= composition_fit <= 1.0 or
-        not 0.0 <= intent_fit <= 1.0 or
-        not 0.0 <= board_contribution <= 1.0 or
-        not 0.0 <= synergy_contribution <= 1.0 or
-        not 0.0 <= effective_value <= 1.0 or not 0.0 <= reward <= 0.01):
+    if not 0.0 <= selected_copy_value <= 1.0 or not 0.0 <= reward <= 0.01:
         raise ValueError("Acquisition reward values are outside contract bounds.")
     if not evidence_available:
-        if (champion_id != -1 or shop_slot != -1 or any(abs(float(v)) > 1e-9
-            for v in (selected_copy_value, composition_fit, intent_fit, board_contribution,
-                      synergy_contribution, effective_value, reward))):
+        if champion_id != -1 or shop_slot != -1 or abs(selected_copy_value) > 1e-9 or abs(reward) > 1e-9:
             raise ValueError("Unavailable acquisition evidence must be neutral.")
-        return {"selected_copy_value": 0.0, "composition_fit": 0.0, "intent_fit": 0.0,
-                "board_contribution": 0.0, "synergy_contribution": 0.0,
-                "effective_value": 0.0, "total": 0.0}
+        return {"selected_copy_value": 0.0, "total": 0.0}
     if action_type != 0 or not handler_applied or champion_id < 0 or not 0 <= shop_slot < 5 or selected_copy_value <= 0.0:
         raise ValueError("Acquisition evidence requires a successful legal BUY candidate.")
-    strategic_quality = (0.40 * composition_fit + 0.20 * intent_fit +
-                         0.20 * board_contribution + 0.20 * synergy_contribution)
-    expected_effective = selected_copy_value * (0.35 + 0.65 * strategic_quality)
-    if abs(float(effective_value) - expected_effective) > 1e-6:
-        raise ValueError("Acquisition effective value diverges from native evidence.")
-    expected = 0.01 * math.tanh(2.0 * expected_effective)
+    expected = 0.01 * math.tanh(2.0 * selected_copy_value)
     if abs(float(reward) - expected) > 1e-6:
         raise ValueError("Acquisition reward diverges from the versioned formula.")
-    return {"selected_copy_value": float(selected_copy_value),
-            "composition_fit": float(composition_fit), "intent_fit": float(intent_fit),
-            "board_contribution": float(board_contribution),
-            "synergy_contribution": float(synergy_contribution),
-            "effective_value": expected_effective, "total": expected}
+    return {"selected_copy_value": float(selected_copy_value), "total": expected}
 
 
 def _strategic_coherence_components(traits_before, traits_after, evidence_available, board_changed, unproductive_pivot_confirmed, persistent_nonviable_confirmed):
@@ -676,11 +654,6 @@ class RewardAuditLedger:
                         champion_id=int(action_event.get("acquisition_reward_champion_id", -1)),
                         shop_slot=int(action_event.get("acquisition_reward_shop_slot", -1)),
                         selected_copy_value=float(action_event.get("acquisition_reward_selected_copy_value", float("nan"))),
-                        composition_fit=float(action_event.get("acquisition_reward_composition_fit", float("nan"))),
-                        intent_fit=float(action_event.get("acquisition_reward_intent_fit", float("nan"))),
-                        board_contribution=float(action_event.get("acquisition_reward_board_contribution", float("nan"))),
-                        synergy_contribution=float(action_event.get("acquisition_reward_synergy_contribution", float("nan"))),
-                        effective_value=float(action_event.get("acquisition_reward_effective_value", float("nan"))),
                         reward=float(action_event.get("acquisition_reward", float("nan"))),
                     )
                 except (TypeError, ValueError, OverflowError) as exc:

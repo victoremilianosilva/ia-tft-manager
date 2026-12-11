@@ -6807,7 +6807,8 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                     [&](const auto& unit) {
                         return unit.champion_id == opportunity_selected_champion_id;
                     });
-                if (priority != strategic_runtime.unit_priorities.units.end()) {
+                if (priority != strategic_runtime.unit_priorities.units.end() &&
+                    std::isfinite(priority->confidence) && priority->confidence >= 0.25) {
                     acquisition_strategic_evidence_available = true;
                     acquisition_composition_fit = priority->target_unit ? 1.0 : 0.0;
                     switch (priority->intent) {
