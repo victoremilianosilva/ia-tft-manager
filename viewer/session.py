@@ -573,7 +573,9 @@ class ViewerSession:
                     print(f"OP.GG meta refresh skipped: {exc}")
         # The native engine reads these flags during construction, not per step.
         _configure_viewer_shadow_diagnostics()
-        self.lobby = CppTFTLobbyWrapper(seed=int(seed), catalog_path=str(CATALOG))
+        self.lobby = CppTFTLobbyWrapper(
+            seed=int(seed), catalog_path=str(CATALOG), enable_reward_audit=True,
+        )
         self.obs = self.lobby.reset(seed=int(seed))
         self.champion_id_map = self.lobby.get_champion_id_map()
         self.semantic_state_contract = (
