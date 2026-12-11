@@ -43,6 +43,7 @@ CompositionTargetLevelEvidence healthy_evidence(std::int32_t carry_cost = 5) {
     evidence.main_carry_available = true;
     evidence.available_target_units = 2;
     evidence.target_unit_count = 2;
+    evidence.target_unit_cost_total = 28;
     return evidence;
 }
 
@@ -132,6 +133,21 @@ int main() {
         CompositionTargetLevelPlan{}, active, unavailable_carry);
     assert(!no_carry.plan.valid);
     assert(no_carry.plan.reason == "main_carry_unavailable_or_availability_unknown");
+
+    auto expensive_but_underfunded = healthy_evidence();
+    expensive_but_underfunded.gold = 42;
+    expensive_but_underfunded.hp = 58.0;
+    const auto cost_sensitive = CompositionTargetLevelPlanner::update(
+        CompositionTargetLevelPlan{}, active, expensive_but_underfunded);
+    assert(cost_sensitive.plan.valid);
+    assert(cost_sensitive.plan.target_level == 8);
+
+    auto contested = healthy_evidence();
+    contested.available_target_units = 1;
+    const auto availability_sensitive = CompositionTargetLevelPlanner::update(
+        CompositionTargetLevelPlan{}, active, contested);
+    assert(availability_sensitive.plan.valid);
+    assert(availability_sensitive.plan.target_level == 8);
 
     CompositionIntelligencePlayerRuntime runtime;
     assert(runtime.active.restore(active));
