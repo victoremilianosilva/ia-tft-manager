@@ -87,6 +87,8 @@ int main() {
     progression_context.stage = 6;
     progression_context.xp_to_next = 4;
     progression_context.relative_board_power = 0.6;
+    progression_context.progression_plan = tft::strategy::ProgressionPlan::LevelToEight;
+    progression_context.evidence.progression_plan = true;
     progression_context.evidence.hp = true;
     progression_context.evidence.gold = true;
     progression_context.evidence.level = true;
