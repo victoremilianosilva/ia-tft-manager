@@ -327,16 +327,18 @@ int main() {
         std::stoul(trait_digest.substr(0, 8), nullptr, 16)) %
         tft::semantic_v9::kTraitVocab + 1;
     assert(tft::semantic_v9::trait_id("Trait_Test") == expected_trait_id);
-    assert(close(projection.numeric[76], 1.0));  // active unit
-    assert(close(projection.numeric[77], 1.0));  // active core
-    assert(close(projection.numeric[78], 1.0));  // direction reference
-    assert(close(projection.numeric[79], 1.0));  // pivot reference
-    assert(close(projection.numeric[109], 0.8)); // native unit priority
-    assert(close(projection.numeric[110], 0.5)); // native priority intent
-    assert(close(projection.numeric[111], 1.0)); // selected lineup
-    assert(close(projection.numeric[112], 1.0)); // lineup target
-    assert(close(projection.numeric[113], 0.5)); // opportunity cost value
-    assert(close(projection.numeric[114], 1.0)); // opportunity cost available
+    assert(close(projection.numeric[70], 1.0));  // target-level validity
+    assert(close(projection.numeric[71], 0.9));  // target level 9 / 10
+    assert(close(projection.numeric[78], 1.0));  // active unit
+    assert(close(projection.numeric[79], 1.0));  // active core
+    assert(close(projection.numeric[80], 1.0));  // direction reference
+    assert(close(projection.numeric[81], 1.0));  // pivot reference
+    assert(close(projection.numeric[111], 0.8)); // native unit priority
+    assert(close(projection.numeric[112], 0.5)); // native priority intent
+    assert(close(projection.numeric[113], 1.0)); // selected lineup
+    assert(close(projection.numeric[114], 1.0)); // lineup target
+    assert(close(projection.numeric[115], 0.5)); // opportunity cost value
+    assert(close(projection.numeric[116], 1.0)); // opportunity cost available
 
     // Every item feature block must land at its canonical v9 carrier offset.
     assert(close(projection.numeric[1962], 0.15));
@@ -358,7 +360,7 @@ int main() {
     auto changed = std::make_unique<AuditSnapshot>(*snapshot);
     changed->players[0].strategic_state.unit_priorities[0].priority = 60;
     const auto changed_projection = project_for_test(*changed);
-    assert(close(changed_projection.numeric[109], 0.6));
+    assert(close(changed_projection.numeric[111], 0.6));
     assert(changed_projection.sha256 != original_hash);
 
     auto changed_pivot = std::make_unique<AuditSnapshot>(*snapshot);
@@ -416,11 +418,11 @@ int main() {
     assert(boundary_carrier_numeric == boundary_projection.numeric);
     assert(boundary_carrier_projection.champion_ids == boundary_projection.champion_ids);
     assert(boundary_carrier_projection.trait_ids == boundary_projection.trait_ids);
-    assert(close(boundary_projection.numeric[93], 1.0));
-    assert(close(boundary_projection.numeric[94], 1.0));
     assert(close(boundary_projection.numeric[95], 1.0));
     assert(close(boundary_projection.numeric[96], 1.0));
     assert(close(boundary_projection.numeric[97], 1.0));
+    assert(close(boundary_projection.numeric[98], 1.0));
+    assert(close(boundary_projection.numeric[99], 1.0));
 
     const auto rejects = [&](const AuditSnapshot& invalid) {
         try {
