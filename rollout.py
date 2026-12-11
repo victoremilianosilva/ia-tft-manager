@@ -1115,7 +1115,12 @@ class RolloutBuffer:
                 if t == self.num_steps - 1:
                     next_state_is_valid = next_state_valid
                 else:
-                    next_state_is_valid = self.trajectory_valid[t + 1]
+                    # A reset/auto-reset row belongs to a new episode even when
+                    # the Engine's per-player done bit is false (e.g. lobby reset).
+                    next_state_is_valid = (
+                        self.trajectory_valid[t + 1]
+                        & ~self.episode_starts[t + 1]
+                    )
 
                 bootstrap_mask = (
                     next_non_terminal * next_state_is_valid.to(dtype=torch.float32)
@@ -1175,6 +1180,10 @@ class RolloutBuffer:
                 valid_end = True
 
                 for step in range(start, boundary):
+                    if step > start and bool(self.episode_starts[step, agent].item()):
+                        end = step - 1
+                        valid_end = False
+                        break
                     if not bool(self.trajectory_valid[step, agent].item()):
                         end = step - 1
                         valid_end = False
