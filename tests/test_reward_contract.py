@@ -146,7 +146,10 @@ def test_active_engine_action_reward_routes_board_quality_to_ppo():
     # The native board-quality formula is consumed by the effective PPO reward.
     assert "board_quality_shadow_reward" in source
     assert "action_reward = board_quality_shadow + economic_reward.total +" in source
-    assert "opportunity_cost.total + acquisition.total + item_assignment_reward;" in source
+    assert "opportunity_cost.total + acquisition.total + item_assignment_reward +" in source
+    assert "unit_progression.total;" in source
+    assert "RewardManager::calculate_native_unit_progression_reward(" in source
+    assert '"tft.ppo.unit-progression-native"' in source
     assert "RewardManager::calculate_native_opportunity_cost_reward" in source
     assert "marginal_one_star_copy_opportunity_value" in source
     opportunity_path = source[source.index("const auto opportunity_cost ="):source.index("std::string status_reason =")]
@@ -157,6 +160,29 @@ def test_active_engine_action_reward_routes_board_quality_to_ppo():
     assert "const double old_synergy_score = lobby.synergy_score(player_id);" not in source
     assert "const double old_positioning_score = lobby.positioning_score(player_id);" not in source
 
+
+
+def test_unit_progression_reward_is_integrated_into_the_effective_ppo_path():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    engine = (root / "cpp" / "src" / "lobby" / "TftEngine.cpp").read_text(encoding="utf-8")
+    manager = (root / "cpp" / "include" / "reward" / "RewardManager.hpp").read_text(encoding="utf-8")
+    bindings = (root / "cpp" / "bindings" / "tft_engine_bindings.cpp").read_text(encoding="utf-8")
+    audit = (root / "reward_audit.py").read_text(encoding="utf-8")
+    trainer = (root / "trainer.py").read_text(encoding="utf-8")
+    rollout = (root / "rollout.py").read_text(encoding="utf-8")
+    ppo = (root / "ppo.py").read_text(encoding="utf-8")
+
+    assert "calculate_native_unit_progression_reward" in manager
+    assert "unit_progression.total" in engine
+    assert "unit_progression_reward" in engine
+    assert "unit_progression_copies_before_by_star" in bindings
+    assert "_native_unit_progression_components" in audit
+    assert "unit_progression_reward_value" in audit
+    assert "rollout.add(" in trainer
+    assert "self.rewards[self.ptr].copy_(rewards)" in rollout
+    assert 'batch["advantages"]' in ppo
 
 
 def test_economic_reward_uses_only_native_economy_and_shop_facts():
