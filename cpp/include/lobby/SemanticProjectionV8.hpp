@@ -22,10 +22,10 @@
 #include "lobby/TftEngine.hpp"
 #include "lobby/SemanticSha256.hpp"
 
-namespace tft::semantic_v8 {
+namespace tft::semantic_v9 {
 
 using json = nlohmann::json;
-inline constexpr std::size_t kGlobalFeatures = 70;
+inline constexpr std::size_t kGlobalFeatures = 72;
 inline constexpr std::size_t kEntitySlots = 42;
 inline constexpr std::size_t kEntityFeatures = 45;
 inline constexpr std::size_t kTraitSlots = 10;
@@ -440,7 +440,10 @@ inline Projection project_player(
     g.push_back(static_cast<double>(state.board_strategic_fit_score));
     g.push_back(static_cast<double>(state.board_unit_quality_score));
     g.push_back(static_cast<double>(state.board_trait_coherence_score));
-    if (g.size() != kGlobalFeatures) throw std::runtime_error("semantic global v8 layout mismatch");
+    g.push_back(strategic.composition_target_level_valid ? 1.0 : 0.0);
+    g.push_back(strategic.composition_target_level_valid
+        ? static_cast<double>(strategic.composition_target_level) / 10.0 : 0.0);
+    if (g.size() != kGlobalFeatures) throw std::runtime_error("semantic global v9 layout mismatch");
 
     std::unordered_set<std::string> observed_uuids;
     observed_uuids.reserve(kEntitySlots);
@@ -589,9 +592,9 @@ inline Projection project_player(
     g.push_back(state.pending_anvil && state.pending_anvil_kind == 0 ? 1.0f : 0.0f);
     g.push_back(state.pending_anvil && state.pending_anvil_kind == 1 ? 1.0f : 0.0f);
     append(g, state.pending_anvil_option_features);
-    if (g.size() != 7958) throw std::runtime_error("semantic numeric v8 dimension mismatch");
+    if (g.size() != 7960) throw std::runtime_error("semantic numeric v9 dimension mismatch");
     if (!std::all_of(g.begin(), g.end(), [](double value) { return std::isfinite(value); }))
-        throw std::runtime_error("semantic v8 projection contains a non-finite value");
+        throw std::runtime_error("semantic v9 projection contains a non-finite value");
 
     result.item_catalog_sha256 = shared_item_catalog_fingerprint != nullptr
         ? *shared_item_catalog_fingerprint
@@ -622,6 +625,12 @@ inline Projection project_player(
         {"strategic_context_sequence", strategic.strategic_context_sequence},
         {"active_composition_id", strategic.active_composition_id},
         {"active_composition_version", strategic.active_composition_version},
+        {"composition_target_level_valid", strategic.composition_target_level_valid},
+        {"composition_target_level", strategic.composition_target_level},
+        {"composition_target_level_plan_version", strategic.composition_target_level_plan_version},
+        {"composition_target_level_composition_version", strategic.composition_target_level_composition_version},
+        {"composition_target_level_selected_round", strategic.composition_target_level_selected_round},
+        {"composition_target_level_reason", strategic.composition_target_level_reason},
         {"direction_identity", strategic.direction_identity},
         {"pivot_candidate_identity", strategic.pivot_candidate_identity},
         {"pivot_target_composition_identity", strategic.pivot_target_composition_identity},
