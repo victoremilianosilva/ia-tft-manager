@@ -175,7 +175,11 @@ def test_planner_and_controller_lifecycle_separates_invocation_from_quality_and_
     assert record["planner"]["rejection_reason_counts"] == {
         "not_best_scoring_candidate": 1
     }
-    assert record["planner_lifecycle"]["consumed_by_ppo"] is True
+    assert record["planner_lifecycle"]["consumed_by_ppo"] is False
+    assert record["planner_lifecycle"]["recommendation_consumed_by_ppo"] is False
+    assert record["planner_lifecycle"]["recommendation_excluded_from_policy_input"] is True
+    assert record["planner_lifecycle"]["composition_features_consumed_by_ppo"] is True
+    assert "unit_intent" in record["planner_lifecycle"]["composition_features_consumed_by_ppo_fields"]
     assert record["planner_lifecycle"]["consumed"] is True
 
     assert record["economic_controller_lifecycle"]["invoked"] is True
