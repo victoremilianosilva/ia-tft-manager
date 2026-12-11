@@ -318,7 +318,7 @@ public:
             (bench_capacity_relieved && action_type != 5) ||
             !action_succeeded || !std::isfinite(sale_context_multiplier) ||
             sale_context_multiplier < 0.5 || sale_context_multiplier > 1.5) {
-            return result;
+            return UnitProgressionRewardBreakdown{};
         }
         for (std::size_t star = 1; star <= 3; ++star) {
             if (copies_before_by_star[star] < 0 || copies_after_by_star[star] < 0 ||
