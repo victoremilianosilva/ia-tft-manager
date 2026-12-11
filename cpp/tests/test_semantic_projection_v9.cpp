@@ -380,6 +380,14 @@ int main() {
     assert(changed_catalog_projection.item_catalog_sha256 != original_item_catalog_hash);
 
     const auto original_hash = projection.sha256;
+    auto stale_target_plan = std::make_unique<AuditSnapshot>(*snapshot);
+    stale_target_plan->players[0].strategic_state.composition_target_level_evidence_current = false;
+    stale_target_plan->players[0].strategic_state.composition_target_level_evidence.available_mask = 0;
+    const auto stale_target_projection = project_for_test(*stale_target_plan);
+    assert(close(stale_target_projection.numeric[70], 0.0));
+    assert(close(stale_target_projection.numeric[71], 0.0));
+    assert(stale_target_projection.sha256 != original_hash);
+
     auto changed = std::make_unique<AuditSnapshot>(*snapshot);
     changed->players[0].strategic_state.unit_priorities[0].priority = 60;
     const auto changed_projection = project_for_test(*changed);
