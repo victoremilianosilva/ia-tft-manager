@@ -109,6 +109,7 @@ class FakeNativeLobby:
                         "composition_target_level_composition_version": 0,
                         "composition_target_level_selected_round": 0,
                         "composition_target_level_reason": "",
+                        "composition_target_level_provenance": "native.composition-target-level.v1",
                         "composition_target_level_evidence": {
                             "available_mask": 0,
                             "round": 0,
