@@ -617,6 +617,8 @@ struct SemanticStrategicProjectionCarrier {
     bool composition_target_level_evidence_current{false};
     std::string composition_target_level_composition_id;
     std::int32_t composition_target_level{0};
+    std::int32_t composition_target_level_previous{0};
+    std::string composition_target_level_revision_reason;
     std::uint64_t composition_target_level_plan_version{0};
     std::uint64_t composition_target_level_composition_version{0};
     std::uint32_t composition_target_level_selected_round{0};
