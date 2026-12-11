@@ -32,6 +32,7 @@ def build_hierarchical_rollout_contract() -> dict:
         "strategy_decision_scope": "one-player-one-rollout-transition",
         "strategy_logprob_scope": "strategic-decision-rows-only",
         "active_strategy_scope": "every-action-row",
+        "previous_strategy_scope": "pre-decision-context-no-label-leakage",
         "composition_plan_identity": "sha256-hex-or-null",
         "composition_plan_version": "monotonic-per-player-episode",
         "target_level_unknown": UNKNOWN_TARGET_LEVEL,
