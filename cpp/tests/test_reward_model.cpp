@@ -300,10 +300,10 @@ int main() {
         0, 42, {0, 1, 0, 0}, {0, 2, 0, 0}, 1.0, false, false, false).total,
         0.0, "failed purchase cannot receive unit progression reward");
     require_close(RewardManager::calculate_native_unit_progression_reward(
-        0, -1, {0, 1, 0, 0}, {0, 2, 0, 0}, 1.0, false, true).total,
+        0, -1, {0, 1, 0, 0}, {0, 2, 0, 0}, 1.0, false, false, true).total,
         0.0, "missing champion identity leaves progression neutral");
     require_close(RewardManager::calculate_native_unit_progression_reward(
-        5, 42, {0, 2, 0, 0}, {0, 1, 0, 0}, 2.0, false, true).total,
+        5, 42, {0, 2, 0, 0}, {0, 1, 0, 0}, 2.0, false, false, true).total,
         0.0, "invalid strategic context multiplier leaves progression neutral");
 
     const auto copy_value_no_owned = tft::strategy::marginal_one_star_copy_opportunity_value(
