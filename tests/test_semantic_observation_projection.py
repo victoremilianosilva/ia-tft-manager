@@ -680,7 +680,7 @@ def test_semantic_alignment_can_validate_binding_without_reprojecting(monkeypatc
     )
 
 
-def test_semantic_batch_reuses_precomputed_v8_contract(monkeypatch):
+def test_semantic_batch_reuses_precomputed_v9_contract(monkeypatch):
     import semantic_observation
 
     catalog = {"TFT_TestChampion": 17}
