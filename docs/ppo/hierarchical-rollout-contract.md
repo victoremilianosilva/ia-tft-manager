@@ -50,7 +50,9 @@ The sampler keeps each player's timesteps contiguous and shuffles chunks, never
 individual transitions. Chunks of different final lengths are emitted separately;
 the current contract does not pad sequences, so no synthetic rows can enter a
 loss. `episode_start` remains the reset mask inside a chunk, and the stored
-pre-decision hidden state is the initial GRU state for that chunk.
+pre-decision hidden state is the initial GRU state for that chunk. Both action
+and strategic GAE stop at terminal, invalid, and explicit episode-start/auto-reset
+boundaries, even when the Engine's per-player done bit is false.
 
 ## PPO strategy-head interface
 
