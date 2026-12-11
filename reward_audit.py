@@ -788,8 +788,6 @@ class RewardAuditLedger:
                 raise RuntimeError(f"Acquisition reward sem contrato para player_id={player_id}.")
 
             progression_contract = action_event.get("unit_progression_contract_id", "")
-            if progression_contract != UNIT_PROGRESSION_CONTRACT_ID:
-                raise RuntimeError(f"Unit progression contract ausente para player_id={player_id}.")
             progression_reward_value = 0.0
             progression_reward_record = None
             if progression_contract:
