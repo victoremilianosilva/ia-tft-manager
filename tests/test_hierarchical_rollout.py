@@ -39,6 +39,10 @@ def _hierarchical_row(step):
     strategy_masks = torch.zeros(batch, len(STRATEGY_CHOICES), dtype=torch.bool)
     decision_valid = torch.zeros(batch, dtype=torch.bool)
     active = torch.tensor([0 if step < 2 else 1, 2 if step >= 4 else 1], dtype=torch.long)
+    previous = torch.tensor(
+        [-1, -1] if step == 0 else [0 if step < 2 else 1, 2 if step >= 5 else 1],
+        dtype=torch.long,
+    )
     strategy_transition = torch.zeros(batch, dtype=torch.bool)
 
     if step == 0:
@@ -83,6 +87,7 @@ def _hierarchical_row(step):
         "strategy_masks": strategy_masks,
         "strategy_decision_valid": decision_valid,
         "active_strategies": active,
+        "previous_strategies": previous,
         "composition_plan_identities": plan_ids,
         "composition_plan_versions": plan_versions,
         "target_levels": target_levels,
@@ -193,7 +198,7 @@ class _HierarchicalPolicy(torch.nn.Module):
 
     def evaluate_strategy_actions(
         self, obs, strategy_actions, strategy_masks, *, decision_valid,
-        active_strategies, composition_plan_versions, target_levels,
+        previous_strategies, composition_plan_versions, target_levels,
         composition_plan_identities, semantic_state, recurrent_state, episode_start,
     ):
         shape = decision_valid.shape
