@@ -314,13 +314,13 @@ def build_semantic_state_checkpoint_contract(catalog_map: Mapping[str, int]) -> 
         "version": SEMANTIC_STATE_CONTRACT_VERSION,
         "source": {
             "contract_id": "tft.native-state-snapshot",
-            "contract_version": 7,
+            "contract_version": 8,
             "producer": "TFTEngine::get_audit_snapshot",
             "source_namespace": "tft.engine.observation-snapshot",
         },
         "strategic_owner_source": {
             "contract_id": "tft.strategic-owner-observation",
-            "contract_version": 3,
+            "contract_version": 4,
             "producer": "TFTEngine::get_audit_snapshot",
             "source_namespace": "tft.engine.strategic-owners",
             "identity": ["episode_id", "player_id", "round", "player_decision_sequence"],
@@ -452,7 +452,7 @@ def validate_semantic_state_checkpoint_integrity(manifest: Mapping) -> None:
 def validate_semantic_state_warm_start_migration(
     manifest: Mapping, catalog_map: Mapping[str, int]
 ) -> None:
-    """Allow only reviewed semantic v2/v6/v7-to-v8 and owner v1/v2-to-v3 warm-starts."""
+    """Allow only reviewed semantic v2/v6/v7/v8-to-v9 and owner v1/v2/v3-to-v4 warm-starts."""
     validate_semantic_state_checkpoint_integrity(manifest)
     expected = build_semantic_state_checkpoint_contract(catalog_map)
     historical_payload = manifest.get("contract")
@@ -503,6 +503,30 @@ def validate_semantic_state_warm_start_migration(
             expected["contract"]["strategic_owner_source"]["contract_version"]
         )
         historical_payload["strategic_owner_source"] = historical_owner_source
+    elif (
+        historical_payload.get("contract_id") == "tft.ppo.semantic-native-state.v8"
+        and historical_payload.get("version") == 8
+        and historical_payload.get("source", {}).get("contract_version") == 7
+        and historical_owner_source.get("contract_version") == 3
+    ):
+        # Reviewed v8 -> v9 migration: append two composition target-level
+        # features before entity slots and advance the native/owner source schemas.
+        historical_payload["contract_id"] = expected["contract"]["contract_id"]
+        historical_payload["version"] = expected["contract"]["version"]
+        historical_source = dict(historical_payload.get("source", {}))
+        historical_source["contract_version"] = expected["contract"]["source"]["contract_version"]
+        historical_payload["source"] = historical_source
+        historical_owner_source["contract_version"] = (
+            expected["contract"]["strategic_owner_source"]["contract_version"]
+        )
+        historical_payload["strategic_owner_source"] = historical_owner_source
+        historical_payload["global_features"] = expected["contract"]["global_features"]
+        historical_payload["numeric_dimension"] = expected["contract"]["numeric_dimension"]
+        historical_encoder = dict(historical_payload.get("encoder", {}))
+        historical_encoder["numeric_plus_embedding_input_dim"] = (
+            expected["contract"]["encoder"]["numeric_plus_embedding_input_dim"]
+        )
+        historical_payload["encoder"] = historical_encoder
     elif (
         historical_payload.get("contract_id") == "tft.ppo.semantic-native-state.v7"
         and historical_payload.get("version") == 7
@@ -601,7 +625,7 @@ def project_native_player_state(
         raise ValueError("semantic projection requires Engine identity")
     for field in ("episode_id", "decision_sequence", "player_decision_sequence", "lobby_index"):
         _non_negative_int(metadata.get(field), f"metadata.{field}")
-    if metadata.get("native_state_contract_id") != "tft.native-state-snapshot" or metadata.get("native_state_contract_version") not in (6, 7):
+    if metadata.get("native_state_contract_id") != "tft.native-state-snapshot" or metadata.get("native_state_contract_version") != 8:
         raise ValueError("unsupported native state snapshot contract")
     if metadata.get("native_state_producer") != "TFTEngine::get_audit_snapshot":
         raise ValueError("unexpected native state producer")
@@ -616,7 +640,7 @@ def project_native_player_state(
         strategic.get("contract_id") != "tft.strategic-owner-observation"
         or isinstance(strategic_version, bool)
         or not isinstance(strategic_version, int)
-        or strategic_version != 3
+        or strategic_version != 4
         or strategic.get("producer") != "TFTEngine::get_audit_snapshot"
         or strategic.get("source_namespace") != "tft.engine.strategic-owners"
     ):
