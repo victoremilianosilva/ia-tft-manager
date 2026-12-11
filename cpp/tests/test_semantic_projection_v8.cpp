@@ -244,7 +244,7 @@ int main() {
     };
     const auto carrier = carrier_for_test(*snapshot);
     std::vector<double> carrier_numeric;
-    carrier_numeric.reserve(7958);
+    carrier_numeric.reserve(7960);
     const auto carrier_projection = project_player(
         *carrier, 0, 0, catalog, carrier_numeric);
     assert(carrier_projection.sha256 == projection.sha256);
@@ -317,7 +317,7 @@ int main() {
 
     const auto close = [](double actual, double expected) { return std::abs(actual - expected) < 1e-6; };
 
-    assert(projection.numeric.size() == 7958);
+    assert(projection.numeric.size() == 7960);
     assert(projection.champion_ids[0] == 8);
     assert(projection.occupied[0]);
     assert(projection.unit_uuids[0] == "physical-unit-7");
@@ -338,14 +338,14 @@ int main() {
     assert(close(projection.numeric[113], 0.5)); // opportunity cost value
     assert(close(projection.numeric[114], 1.0)); // opportunity cost available
 
-    // Every item feature block must land at its canonical v8 carrier offset.
-    assert(close(projection.numeric[1960], 0.15));
-    assert(close(projection.numeric[1970], 0.25));
-    assert(close(projection.numeric[2123], 0.35));
-    assert(close(projection.numeric[3823], 0.45));
-    assert(close(projection.numeric[4156], 0.55));
-    assert(close(projection.numeric[7856], 1.0)); // pending anvil
-    assert(close(projection.numeric[7859], 0.65)); // first anvil option
+    // Every item feature block must land at its canonical v9 carrier offset.
+    assert(close(projection.numeric[1962], 0.15));
+    assert(close(projection.numeric[1972], 0.25));
+    assert(close(projection.numeric[2125], 0.35));
+    assert(close(projection.numeric[3825], 0.45));
+    assert(close(projection.numeric[4158], 0.55));
+    assert(close(projection.numeric[7858], 1.0)); // pending anvil
+    assert(close(projection.numeric[7861], 0.65)); // first anvil option
 
     assert(!projection.item_catalog_sha256.empty());
     const auto original_item_catalog_hash = projection.item_catalog_sha256;
@@ -374,7 +374,7 @@ int main() {
     auto changed_item = std::make_unique<AuditSnapshot>(*snapshot);
     changed_item->players[0].item_inventory_features[0][0] = 0.75f;
     const auto changed_item_projection = project_for_test(*changed_item);
-    assert(close(changed_item_projection.numeric[1970], 0.75));
+    assert(close(changed_item_projection.numeric[1972], 0.75));
     assert(changed_item_projection.sha256 != original_hash);
 
     // Missing/unknown catalog identity is represented as unknown (ID 0), not
