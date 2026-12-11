@@ -339,6 +339,15 @@ class RolloutBuffer:
             raise ValueError("A rollout cannot mix action-only and hierarchical decision rows.")
 
         if not present:
+            self.strategy_actions[self.ptr].fill_(UNKNOWN_STRATEGY)
+            self.strategy_logprobs[self.ptr].zero_()
+            self.strategy_masks[self.ptr].zero_()
+            self.strategy_decision_valid[self.ptr].zero_()
+            self.active_strategies[self.ptr].fill_(UNKNOWN_STRATEGY)
+            self.composition_plan_versions[self.ptr].fill_(UNKNOWN_PLAN_VERSION)
+            self.target_levels[self.ptr].fill_(UNKNOWN_TARGET_LEVEL)
+            self.plan_transition[self.ptr].zero_()
+            self.strategy_transition[self.ptr].zero_()
             self.composition_plan_identities[self.ptr] = [None] * self.num_envs
             return
 
@@ -438,8 +447,6 @@ class RolloutBuffer:
                 raise ValueError("Missing composition identity requires unknown version and target level.")
             if identity is not None and int(plan_versions[index].item()) < 0:
                 raise ValueError("A known composition identity requires a non-negative plan version.")
-            if bool(plan_transition[index].item()) and identity is None:
-                raise ValueError("A plan transition requires a known composition plan identity.")
             normalized_identities.append(identity.lower() if identity is not None else None)
 
         if self.ptr > 0 and self._hierarchical_metadata_present:
@@ -454,10 +461,18 @@ class RolloutBuffer:
                     or previous_version != int(plan_versions[agent].item())
                     or previous_target != int(target_levels[agent].item())
                 )
+                current_plan_version = int(plan_versions[agent].item())
                 if current_plan_changed and not bool(plan_transition[agent].item()):
                     raise ValueError("Composition plan changed without a plan_transition marker.")
                 if bool(plan_transition[agent].item()) and not current_plan_changed:
                     raise ValueError("plan_transition was set without a composition plan revision.")
+                if (
+                    bool(plan_transition[agent].item())
+                    and current_plan_version >= 0
+                    and previous_version >= 0
+                    and current_plan_version <= previous_version
+                ):
+                    raise ValueError("Composition plan revisions must increase the plan version.")
 
                 previous_strategy = int(self.active_strategies[self.ptr - 1, agent].item())
                 current_strategy = int(active_strategies[agent].item())
@@ -1528,6 +1543,7 @@ class RolloutBuffer:
             self._native_metadata_records[index] = None
         self._temporal_source_indices.clear()
         self._recurrent_chunk_cache.clear()
+        self._hierarchical_metadata_present = None
         self.ptr = 0
 
         # ------------------------------------------------------------
@@ -1549,6 +1565,9 @@ class RolloutBuffer:
             "num_steps": self.num_steps,
             "trajectory_valid_count": int(self.trajectory_valid[:self.ptr].sum().item()),
             "optimization_valid_count": int(self.optimization_valid[:self.ptr].sum().item()),
+            "strategic_decision_count": int(self.strategy_decision_valid[:self.ptr].sum().item()),
+            "strategy_transition_count": int(self.strategy_transition[:self.ptr].sum().item()),
+            "plan_transition_count": int(self.plan_transition[:self.ptr].sum().item()),
             "num_agents": self.num_envs,
             "total_transitions": self.size(),
             "obs_dim": self.obs_dim,
