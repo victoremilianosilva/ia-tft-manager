@@ -2,9 +2,11 @@
 #include "composition_intelligence/CompositionIntelligenceRuntime.hpp"
 
 #include <cassert>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 
 using namespace tft::composition_intelligence;
 
