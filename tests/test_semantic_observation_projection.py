@@ -1048,3 +1048,46 @@ def test_stale_target_level_plan_remains_auditable_but_is_masked_from_ppo():
     projected = project_native_player_state(metadata, {"TFT_TestChampion": 17})
     assert projected["numeric"][70] == 0.0
     assert projected["numeric"][71] == 0.0
+
+
+
+def test_target_level_revision_rationale_is_bound_into_semantic_identity():
+    metadata = _metadata()
+    strategic = metadata["native_player_state"]["strategic_state"]
+    strategic.update({
+        "composition_target_level_valid": True,
+        "composition_target_level_evidence_current": True,
+        "composition_target_level_composition_id": "comp-a",
+        "composition_target_level": 8,
+        "composition_target_level_previous": 9,
+        "composition_target_level_revision_reason": "target_level_reduced_after_material_feasibility_pressure",
+        "composition_target_level_plan_version": 2,
+        "composition_target_level_composition_version": 3,
+        "composition_target_level_selected_round": 9,
+        "composition_target_level_reason": "target_level_reduced_after_material_feasibility_pressure",
+        "composition_target_level_provenance": "native.composition-target-level.v1",
+        "composition_target_level_evidence": {
+            "available_mask": 2047,
+            "round": 12,
+            "stage": 3,
+            "current_level": 6,
+            "gold": 42,
+            "hp": 87.5,
+            "board_strength": 0.25,
+            "main_carry_cost": 5,
+            "main_carry_available": True,
+            "available_target_units": 2,
+            "target_unit_count": 2,
+            "target_unit_cost_total": 28,
+        },
+    })
+    first = project_native_player_state(metadata, {"TFT_TestChampion": 17})
+    assert first["numeric"][70] == 1.0
+    assert first["numeric"][71] == 0.8
+    assert first["identity"]["strategic_owner_provenance"]["composition_target_level_previous"] == 9
+
+    strategic["composition_target_level_revision_reason"] = (
+        "target_level_reduced_after_late_stage_horizon_pressure"
+    )
+    second = project_native_player_state(metadata, {"TFT_TestChampion": 17})
+    assert second["sha256"] != first["sha256"]
