@@ -70,6 +70,7 @@ void progression_opportunity_uses_observed_stage_level_and_gold_without_a_legacy
     context.evidence.hp = true;
     context.evidence.gold = true;
     context.evidence.level = true;
+    context.evidence.stage = true;
     context.evidence.xp_to_next = true;
     context.evidence.relative_board_power = true;
     // No progression-plan producer is present in this cycle.
