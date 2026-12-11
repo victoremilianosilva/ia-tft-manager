@@ -189,19 +189,25 @@ int main() {
                   -0.01 * std::tanh(2.0 * (2.0 / 3.0)),
                   "choosing a lower-value legal copy opportunity is penalized");
     const auto acquisition_first_copy = RewardManager::calculate_native_acquisition_reward(
-        0, 1.0 / 3.0, true, true, true);
+        0, 1.0 / 3.0, 0.0, 0.0, 0.0, false, true, true, true);
     require_close(acquisition_first_copy.evidence_accepted ? 1.0 : 0.0, 1.0,
-                  "acquisition reward accepts successful buy without alternative offers");
-    require_close(acquisition_first_copy.total, 0.01 * std::tanh(2.0 / 3.0),
-                  "first-copy acquisition reward is positive");
+                  "acquisition reward accepts successful buy without planner evidence or alternatives");
+    require_close(acquisition_first_copy.effective_value, 7.0 / 60.0,
+                  "unrelated first copy receives only conservative base value");
+    require_close(acquisition_first_copy.total, 0.01 * std::tanh(7.0 / 30.0),
+                  "unrelated first-copy reward is reduced rather than gated");
+    const auto composition_acquisition = RewardManager::calculate_native_acquisition_reward(
+        0, 1.0 / 3.0, 1.0, 0.0, 0.0, true, true, true, true);
+    require_close(composition_acquisition.effective_value, 1.0 / 3.0,
+                  "active composition fit restores full copy-progress value");
     require_close(RewardManager::calculate_native_acquisition_reward(
-        0, 1.0 / 3.0, true, true, false).total, 0.0,
+        0, 1.0 / 3.0, 0.0, 0.0, 0.0, false, true, true, false).total, 0.0,
         "failed buy has neutral acquisition reward");
     require_close(RewardManager::calculate_native_acquisition_reward(
-        0, 1.0 / 3.0, false, false, true).total, 0.0,
+        0, 1.0 / 3.0, 0.0, 0.0, 0.0, false, false, false, true).total, 0.0,
         "missing acquisition evidence is neutral");
     require_close(RewardManager::calculate_native_acquisition_reward(
-        1, 1.0 / 3.0, true, true, true).total, 0.0,
+        1, 1.0 / 3.0, 0.0, 0.0, 0.0, false, true, true, true).total, 0.0,
         "non-buy action has neutral acquisition reward");
 
     require_close(RewardManager::calculate_native_opportunity_cost_reward(

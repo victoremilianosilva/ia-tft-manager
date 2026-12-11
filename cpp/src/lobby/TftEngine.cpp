@@ -321,6 +321,10 @@ struct TFTEngine::Impl {
         std::int32_t acquisition_champion_id{-1};
         std::int32_t acquisition_shop_slot{-1};
         double acquisition_selected_copy_value{0.0};
+        double acquisition_composition_fit{0.0};
+        double acquisition_board_contribution{0.0};
+        double acquisition_synergy_contribution{0.0};
+        double acquisition_effective_value{0.0};
         double acquisition_reward{0.0};
     };
 
@@ -6787,9 +6791,37 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                 opportunity_alternatives_considered > 0 &&
                 (opportunity_selected_value > 0.0 || opportunity_forgone_value > 0.0),
             success);
+        double acquisition_composition_fit = 0.0;
+        double acquisition_board_contribution = 0.0;
+        double acquisition_synergy_contribution = 0.0;
+        bool acquisition_strategic_evidence_available = false;
+        if (type == 0 && opportunity_selected_candidate_available) {
+            const auto& strategic_runtime = lobby.composition_intelligence_players[player_id];
+            if (strategic_runtime.planner_outputs_valid &&
+                !strategic_runtime.unit_priorities.stale) {
+                const auto priority = std::find_if(
+                    strategic_runtime.unit_priorities.units.begin(),
+                    strategic_runtime.unit_priorities.units.end(),
+                    [&](const auto& unit) {
+                        return unit.champion_id == opportunity_selected_champion_id;
+                    });
+                if (priority != strategic_runtime.unit_priorities.units.end()) {
+                    acquisition_strategic_evidence_available = true;
+                    acquisition_composition_fit = priority->target_unit ? 1.0 : 0.0;
+                    acquisition_board_contribution = std::clamp(
+                        priority->board_contribution, 0.0, 1.0);
+                    acquisition_synergy_contribution = std::clamp(
+                        priority->synergy_contribution, 0.0, 1.0);
+                }
+            }
+        }
         const auto acquisition = RewardManager::calculate_native_acquisition_reward(
             static_cast<std::int32_t>(type),
             opportunity_selected_value,
+            acquisition_composition_fit,
+            acquisition_board_contribution,
+            acquisition_synergy_contribution,
+            acquisition_strategic_evidence_available,
             opportunity_selected_candidate_available,
             opportunity_selected_candidate_available,
             success);
@@ -6869,6 +6901,10 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             acquisition.evidence_accepted ? opportunity_selected_champion_id : -1,
             acquisition.evidence_accepted ? opportunity_selected_shop_slot : -1,
             acquisition.selected_copy_value,
+            acquisition.composition_fit,
+            acquisition.board_contribution,
+            acquisition.synergy_contribution,
+            acquisition.effective_value,
             acquisition.total
         };
 }
@@ -7523,6 +7559,10 @@ StepResult TFTEngine::step(
         outcome.acquisition_reward_champion_id = transition.acquisition_champion_id;
         outcome.acquisition_reward_shop_slot = transition.acquisition_shop_slot;
         outcome.acquisition_reward_selected_copy_value = transition.acquisition_selected_copy_value;
+        outcome.acquisition_reward_composition_fit = transition.acquisition_composition_fit;
+        outcome.acquisition_reward_board_contribution = transition.acquisition_board_contribution;
+        outcome.acquisition_reward_synergy_contribution = transition.acquisition_synergy_contribution;
+        outcome.acquisition_reward_effective_value = transition.acquisition_effective_value;
         outcome.acquisition_reward = transition.acquisition_reward;
         trace.handler_applied = transition.action_succeeded;
         trace.status_reason = !transition.acted

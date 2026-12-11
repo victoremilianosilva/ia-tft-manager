@@ -75,6 +75,10 @@ def _inputs(*, action=None, combat=None, placement=None, combat_sequence=4,
             "acquisition_reward_champion_id": -1,
             "acquisition_reward_shop_slot": -1,
             "acquisition_reward_selected_copy_value": 0.0,
+            "acquisition_reward_composition_fit": 0.0,
+            "acquisition_reward_board_contribution": 0.0,
+            "acquisition_reward_synergy_contribution": 0.0,
+            "acquisition_reward_effective_value": 0.0,
             "acquisition_reward": 0.0,
             "action_efficiency_contract_id": "tft.ppo.action-efficiency",
             "action_efficiency_contract_version": 1,
@@ -667,17 +671,20 @@ def test_reward_audit_rejects_tampered_board_quality_shadow():
 def test_native_acquisition_reward_is_independent_of_opportunity_alternatives():
     from reward_audit import _native_acquisition_reward_components
 
-    reward = 0.01 * np.tanh(2.0 / 3.0)
+    reward = 0.01 * np.tanh(2.0 * (1.0 / 3.0) * 0.35)
     result = _native_acquisition_reward_components(
         action_type=0, evidence_available=True, handler_applied=True,
         champion_id=42, shop_slot=2, selected_copy_value=1.0 / 3.0,
-        reward=reward,
+        composition_fit=0.0, board_contribution=0.0, synergy_contribution=0.0,
+        effective_value=(1.0 / 3.0) * 0.35, reward=0.01 * np.tanh(2.0 * (1.0 / 3.0) * 0.35),
     )
     assert result["total"] == pytest.approx(reward)
 
     neutral = _native_acquisition_reward_components(
         action_type=0, evidence_available=False, handler_applied=True,
-        champion_id=-1, shop_slot=-1, selected_copy_value=0.0, reward=0.0,
+        champion_id=-1, shop_slot=-1, selected_copy_value=0.0,
+        composition_fit=0.0, board_contribution=0.0, synergy_contribution=0.0,
+        effective_value=0.0, reward=0.0,
     )
     assert neutral["total"] == 0.0
 
@@ -685,5 +692,6 @@ def test_native_acquisition_reward_is_independent_of_opportunity_alternatives():
         _native_acquisition_reward_components(
             action_type=0, evidence_available=True, handler_applied=False,
             champion_id=42, shop_slot=2, selected_copy_value=1.0 / 3.0,
-            reward=reward,
+            composition_fit=0.0, board_contribution=0.0, synergy_contribution=0.0,
+            effective_value=(1.0 / 3.0) * 0.35, reward=reward,
         )

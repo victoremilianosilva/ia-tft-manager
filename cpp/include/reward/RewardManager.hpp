@@ -32,6 +32,10 @@ struct AcquisitionRewardBreakdown {
     static constexpr std::uint32_t kVersion = 1;
     std::uint32_t version{kVersion};
     double selected_copy_value{0.0};
+    double composition_fit{0.0};
+    double board_contribution{0.0};
+    double synergy_contribution{0.0};
+    double effective_value{0.0};
     double total{0.0};
     bool evidence_accepted{false};
 };
@@ -267,24 +271,43 @@ public:
         return result;
     }
 
-    // Absolute value of a successful legal acquisition, independent of whether
-    // another shop offer exists. This is copy-progress potential only; relative
-    // choice quality remains a separate OpportunityCost reward.
+    // Absolute acquisition value combines physical copy progress with optional
+    // same-decision strategic evidence. Strategic evidence is a modifier, never
+    // a gate: PPO can discover useful acquisitions outside the current planner
+    // target, but an unrelated first copy receives only a conservative base.
+    // Relative choice quality remains owned by OpportunityCost.
     static AcquisitionRewardBreakdown calculate_native_acquisition_reward(
         std::int32_t action_type, double selected_copy_value,
+        double composition_fit, double board_contribution,
+        double synergy_contribution, bool strategic_evidence_available,
         bool selected_candidate_available, bool evidence_available,
         bool action_succeeded
     ) noexcept {
         AcquisitionRewardBreakdown result{};
         if (action_type != 0 || !action_succeeded || !evidence_available ||
             !selected_candidate_available || !std::isfinite(selected_copy_value) ||
-            selected_copy_value <= 0.0 || selected_copy_value > 1.0) {
+            !std::isfinite(composition_fit) || !std::isfinite(board_contribution) ||
+            !std::isfinite(synergy_contribution) || selected_copy_value <= 0.0 ||
+            selected_copy_value > 1.0 || composition_fit < 0.0 || composition_fit > 1.0 ||
+            board_contribution < 0.0 || board_contribution > 1.0 ||
+            synergy_contribution < 0.0 || synergy_contribution > 1.0 ||
+            (!strategic_evidence_available && (composition_fit != 0.0 ||
+                board_contribution != 0.0 || synergy_contribution != 0.0))) {
             return result;
         }
         result.evidence_accepted = true;
         result.selected_copy_value = selected_copy_value;
+        result.composition_fit = composition_fit;
+        result.board_contribution = board_contribution;
+        result.synergy_contribution = synergy_contribution;
+        const double strategic_quality = strategic_evidence_available
+            ? 0.50 * composition_fit + 0.25 * board_contribution +
+                0.25 * synergy_contribution
+            : 0.0;
+        result.effective_value = selected_copy_value *
+            (0.35 + 0.65 * strategic_quality);
         result.total = std::clamp(
-            0.01 * std::tanh(2.0 * selected_copy_value), 0.0, 0.01);
+            0.01 * std::tanh(2.0 * result.effective_value), 0.0, 0.01);
         return result;
     }
 
