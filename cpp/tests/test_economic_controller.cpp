@@ -152,6 +152,38 @@ void missing_damage_risk_income_and_progression_stay_explicitly_missing() {
     // HP is the only validated survival signal; unavailable projections do not add pressure.
     assert(result.survival_pressure > 0.0);
 }
+
+void stage_is_used_only_when_explicitly_available() {
+    StrategicSharedContext missing_stage;
+    missing_stage.alive = true;
+    missing_stage.stage = 7; // default-like payload must not count as evidence.
+    missing_stage.hp = 100.0;
+    missing_stage.gold = 50;
+    missing_stage.level = 4;
+    missing_stage.xp_to_next = 4;
+    missing_stage.relative_board_power = 0.6;
+    missing_stage.evidence.hp = true;
+    missing_stage.evidence.gold = true;
+    missing_stage.evidence.level = true;
+    missing_stage.evidence.xp_to_next = true;
+    missing_stage.evidence.relative_board_power = true;
+    const auto without_stage = EconomicController{}.evaluate(missing_stage);
+    assert(!contains(without_stage.evidence_used, "stage"));
+    assert(contains(without_stage.evidence_missing, "stage"));
+
+    auto observed_stage = missing_stage;
+    observed_stage.stage = 6;
+    observed_stage.evidence.stage = true;
+    const auto with_stage = EconomicController{}.evaluate(observed_stage);
+    assert(contains(with_stage.evidence_used, "stage"));
+    assert(!contains(with_stage.evidence_missing, "stage"));
+
+    observed_stage.stage = 8;
+    const auto invalid_stage = EconomicController{}.evaluate(observed_stage);
+    assert(!invalid_stage.sufficient_evidence);
+    assert(contains(invalid_stage.evidence_invalid, "stage"));
+}
+
 }
 
 int main() {
@@ -161,5 +193,6 @@ int main() {
     contradictory_and_out_of_range_evidence_is_rejected();
     incomplete_projection_evidence_stays_unknown();
     missing_damage_risk_income_and_progression_stay_explicitly_missing();
+    stage_is_used_only_when_explicitly_available();
     std::cout << "EconomicController tests passed\\n";
 }
