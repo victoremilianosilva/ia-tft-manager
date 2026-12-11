@@ -351,10 +351,10 @@ public:
             copies_after_by_star[3] < copies_before_by_star[3];
 
         if (action_type == 0) {
-            // The acquisition component already values the selected copy.
-            // This adds only the discrete transition milestone, once.
-            if (result.upgrade_completed) result.total = 0.003;
-            else if (result.pair_formed) result.total = 0.001;
+            // Acquisition owns the positive BUY value. This contract records
+            // partial/pair/upgrade facts for attribution but deliberately adds
+            // no second reward for the same purchased copy or merge.
+            result.total = 0.0;
         } else if (action_type == 5) {
             double severity = 0.0;
             if (result.pair_broken) severity += 1.0;
