@@ -4120,6 +4120,58 @@ struct TFTEngine::Impl {
                     priorities.composition_version == active->version &&
                     lineup.composition_id == active->candidate.composition_id &&
                     lineup.composition_version == active->version;
+
+                // The target level is a separate, versioned composition-plan
+                // decision. It consumes only native game facts and never changes
+                // the active composition or issues an XP action.
+                ci::CompositionTargetLevelEvidence target_level_evidence;
+                target_level_evidence.round = round_id;
+                target_level_evidence.stage = stage;
+                target_level_evidence.current_level = economy.level;
+                target_level_evidence.gold = economy.gold;
+                target_level_evidence.hp = static_cast<double>(player.hp);
+                target_level_evidence.board_strength = board_evaluation(i).total_score;
+                if (active) {
+                    const auto& candidate = active->candidate;
+                    target_level_evidence.target_unit_count =
+                        static_cast<std::uint32_t>(candidate.units.size());
+                    std::uint32_t available_target_units = 0;
+                    bool availability_complete = static_cast<bool>(pool);
+                    for (const auto& target_unit : candidate.units) {
+                        const bool owned = owned_evidence.count(target_unit.champion_id) > 0;
+                        if (owned || (pool && pool->available(target_unit.champion_id) > 0))
+                            ++available_target_units;
+                        else if (!pool)
+                            availability_complete = false;
+                    }
+                    if (availability_complete)
+                        target_level_evidence.available_target_units = available_target_units;
+
+                    const auto* carry_definition =
+                        catalog->find_by_id(candidate.main_carry_id);
+                    if (carry_definition) {
+                        target_level_evidence.main_carry_cost = carry_definition->cost;
+                        const bool carry_owned =
+                            owned_evidence.count(candidate.main_carry_id) > 0;
+                        if (carry_owned)
+                            target_level_evidence.main_carry_available = true;
+                        else if (pool)
+                            target_level_evidence.main_carry_available =
+                                pool->available(candidate.main_carry_id) > 0;
+                    }
+                }
+                const auto target_level_update = ci::CompositionTargetLevelPlanner::update(
+                    runtime.target_level_plan, active, target_level_evidence);
+                runtime.target_level_plan = target_level_update.plan;
+                if (composition_diagnostics_debug) {
+                    runtime.mark_stage(
+                        "composition_target_level",
+                        runtime.target_level_plan.valid &&
+                            runtime.target_level_plan.evidence_current ? "completed" : "unavailable",
+                        runtime.target_level_plan.reason,
+                        active);
+                }
+
                 if (composition_diagnostics_debug) runtime.mark_stage("lineup", lineup.stale ? "unavailable" : "completed",
                     lineup.stale ? lineup.stale_reason : lineup.status, active);
 
