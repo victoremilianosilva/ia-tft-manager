@@ -335,6 +335,7 @@ class Trainer:
         self.start_update = 1
         checkpoint_path = self.config.checkpoint_path
         checkpoint = None
+        semantic_schema_migration = False
         if os.path.exists(checkpoint_path):
             print(f"📂 Carregando checkpoint nativo: {checkpoint_path}")
             checkpoint = torch.load(checkpoint_path, map_location=self.device, weights_only=False)
@@ -372,21 +373,46 @@ class Trainer:
                 checkpoint["temporal_attribution_ledger"],
                 discard_pending_sources=True,
             )
-            if discarded_temporal_sources:
-                            validate_semantic_state_checkpoint_contract(
-                checkpoint["semantic_state_contract"], self.champion_id_map
+            saved_semantic_contract = checkpoint["semantic_state_contract"]
+            saved_semantic_payload = (
+                saved_semantic_contract.get("contract", {})
+                if isinstance(saved_semantic_contract, dict) else {}
             )
+            if saved_semantic_payload.get("contract_id") == "tft.ppo.semantic-native-state.v8":
+                validate_semantic_state_warm_start_migration(
+                    saved_semantic_contract, self.champion_id_map
+                )
+                semantic_schema_migration = True
+            else:
+                validate_semantic_state_checkpoint_contract(
+                    saved_semantic_contract, self.champion_id_map
+                )
+
             native_ppo_input_contract = checkpoint["native_ppo_input_contract"]
-            validate_native_ppo_input_contract(native_ppo_input_contract)
-            validate_checkpoint_lineage_contract(
-                checkpoint["checkpoint_contract"],
-                checkpoint["policy"],
-                checkpoint["action_mask_contract"],
-                checkpoint["critic_mask_input_contract"],
-                checkpoint["semantic_state_contract"],
-                checkpoint["reward_contract"],
-                native_ppo_input_contract,
-            )
+            if semantic_schema_migration:
+                validate_native_ppo_input_warm_start_migration(native_ppo_input_contract)
+                validate_checkpoint_lineage_warm_start_migration(
+                    checkpoint["checkpoint_contract"],
+                    checkpoint["policy"],
+                    self.policy.state_dict(),
+                    checkpoint["action_mask_contract"],
+                    checkpoint["critic_mask_input_contract"],
+                    saved_semantic_contract,
+                    self.semantic_state_contract,
+                    checkpoint["reward_contract"],
+                    native_ppo_input_contract,
+                )
+            else:
+                validate_native_ppo_input_contract(native_ppo_input_contract)
+                validate_checkpoint_lineage_contract(
+                    checkpoint["checkpoint_contract"],
+                    checkpoint["policy"],
+                    checkpoint["action_mask_contract"],
+                    checkpoint["critic_mask_input_contract"],
+                    saved_semantic_contract,
+                    checkpoint["reward_contract"],
+                    native_ppo_input_contract,
+                )
             if not validate_training_resume_contract(
                 checkpoint["training_resume_contract"], self.config.to_dict()
             ):
@@ -401,7 +427,10 @@ class Trainer:
 
             migrated_policy_state = migrate_policy_state_dict(checkpoint["policy"], self.policy.state_dict())
             self.policy.load_state_dict(migrated_policy_state, strict=True)
-            print("✅ Pesos nativos carregados com contratos semânticos exatos.")
+            if semantic_schema_migration:
+                print("✅ Checkpoint semântico v8 migrado explicitamente para v9; pesos e Adam preservados.")
+            else:
+                print("✅ Pesos nativos carregados com contratos semânticos exatos.")
         else:
             print("⚠️ Nenhum checkpoint nativo encontrado; iniciando do zero.")
 
