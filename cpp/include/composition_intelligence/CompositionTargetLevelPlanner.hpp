@@ -24,6 +24,7 @@ struct CompositionTargetLevelEvidence {
     std::optional<bool> main_carry_available;
     std::optional<std::uint32_t> available_target_units;
     std::optional<std::uint32_t> target_unit_count;
+    std::optional<std::int32_t> target_unit_cost_total;
 };
 
 struct CompositionTargetLevelPlan {
@@ -108,10 +109,17 @@ public:
         desired = std::max(desired, *evidence.current_level);
         desired = std::clamp(desired, 1, 10);
 
+        const bool expensive_composition = *evidence.target_unit_cost_total >= 28;
+        const double required_hp_for_level_nine = expensive_composition ? 60.0 : 55.0;
+        const std::int32_t required_gold_for_level_nine = expensive_composition ? 50 : 40;
+        const bool target_availability_supports_level_nine =
+            *evidence.available_target_units * 2 >= *evidence.target_unit_count;
         const bool healthy_horizon =
             *evidence.stage <= 4 && *evidence.round <= 28 &&
-            *evidence.hp >= 55.0 && *evidence.gold >= 40 &&
-            *evidence.board_strength >= 0.20;
+            *evidence.hp >= required_hp_for_level_nine &&
+            *evidence.gold >= required_gold_for_level_nine &&
+            *evidence.board_strength >= 0.20 &&
+            target_availability_supports_level_nine;
         const bool severe_pressure =
             *evidence.stage >= 6 || *evidence.hp < 35.0 ||
             *evidence.gold < 15 || *evidence.board_strength < -0.10;
@@ -192,6 +200,8 @@ private:
             *evidence.target_unit_count == 0 ||
             *evidence.available_target_units > *evidence.target_unit_count)
             return "missing_or_invalid_target_unit_availability_evidence";
+        if (!evidence.target_unit_cost_total || *evidence.target_unit_cost_total <= 0)
+            return "missing_or_invalid_target_unit_cost_evidence";
         return {};
     }
 };
