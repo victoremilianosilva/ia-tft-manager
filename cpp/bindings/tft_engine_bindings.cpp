@@ -1014,6 +1014,7 @@ struct NativeSemanticIdentityRow {
     std::int32_t player_id{-1};
     std::uint32_t round{0};
     std::int64_t lobby_index{0};
+    tft::semantic_v9::json strategic_owner_provenance;
 };
 
 class NativeSemanticIdentityRows {
@@ -1034,6 +1035,7 @@ public:
         result["player_id"] = row.player_id;
         result["round"] = row.round;
         result["lobby_index"] = row.lobby_index;
+        result["strategic_owner_provenance"] = row.strategic_owner_provenance;
         return result;
     }
 private:
@@ -1152,7 +1154,8 @@ py::dict semantic_projection_from_native_carriers(
                 snapshot.player_decision_sequences[player],
                 snapshot.players[player].player_id,
                 snapshot.round,
-                static_cast<std::int64_t>(lobby_index)
+                static_cast<std::int64_t>(lobby_index),
+                projected.identity.at("strategic_owner_provenance")
             });
             entity_identity.push_back(NativeSemanticEntityIdentityRow{
                 projected.occupied,
