@@ -1103,6 +1103,88 @@ class RolloutBuffer:
             # ========================================================
 
             torch.add(self.advantages, self.values, out=self.returns)
+            self._compute_strategy_returns_and_advantages(
+                next_value, next_done, gamma, gae_lambda, next_state_valid
+            )
+
+    def _compute_strategy_returns_and_advantages(
+        self, next_value, next_done, gamma, gae_lambda, next_state_valid
+    ):
+        """Compute segment-level GAE only at strategic decision boundaries.
+
+        A strategic action owns the action/reward interval up to the next
+        strategic decision, terminal transition, or rollout boundary. The
+        bootstrap at a later strategic decision uses that row's shared critic
+        value; terminal and invalid boundaries never bootstrap across episodes.
+        """
+        self.strategy_advantages[:self.ptr].zero_()
+        self.strategy_returns[:self.ptr].zero_()
+        if self.ptr <= 0 or not bool(self.strategy_decision_valid[:self.ptr].any()):
+            return
+
+        for agent in range(self.num_envs):
+            decisions = torch.nonzero(
+                self.strategy_decision_valid[:self.ptr, agent]
+                & self.trajectory_valid[:self.ptr, agent],
+                as_tuple=False,
+            ).flatten().tolist()
+            following_advantage = 0.0
+
+            for decision_position in range(len(decisions) - 1, -1, -1):
+                start = decisions[decision_position]
+                next_decision = (
+                    decisions[decision_position + 1]
+                    if decision_position + 1 < len(decisions) else None
+                )
+                boundary = next_decision if next_decision is not None else self.ptr
+                end = boundary - 1
+                terminal = False
+                valid_end = True
+
+                for step in range(start, boundary):
+                    if not bool(self.trajectory_valid[step, agent].item()):
+                        end = step - 1
+                        valid_end = False
+                        break
+                    end = step
+                    if bool(self.dones[step, agent].item()):
+                        terminal = True
+                        break
+
+                duration = max(1, end - start + 1)
+                discounted_reward = torch.zeros((), dtype=torch.float32, device=self.device)
+                for offset, step in enumerate(range(start, end + 1)):
+                    discounted_reward = discounted_reward + (float(gamma) ** offset) * self.rewards[step, agent]
+
+                has_next_decision = (
+                    next_decision is not None
+                    and not terminal
+                    and valid_end
+                    and end == next_decision - 1
+                )
+                if terminal or not valid_end:
+                    bootstrap = torch.zeros((), dtype=torch.float32, device=self.device)
+                elif has_next_decision:
+                    bootstrap = self.values[next_decision, agent]
+                elif end == self.ptr - 1 and not bool(next_done[agent].item()) and bool(next_state_valid[agent].item()):
+                    bootstrap = next_value[agent]
+                else:
+                    bootstrap = torch.zeros((), dtype=torch.float32, device=self.device)
+
+                discount = float(gamma) ** duration
+                delta = discounted_reward + discount * bootstrap - self.values[start, agent]
+                if has_next_decision:
+                    advantage = delta + ((float(gamma) * float(gae_lambda)) ** duration) * following_advantage
+                else:
+                    advantage = delta
+                self.strategy_advantages[start, agent] = advantage
+                self.strategy_returns[start, agent] = advantage + self.values[start, agent]
+                following_advantage = advantage
+
+                # A terminal/invalid boundary cuts temporal credit to decisions
+                # before this segment even when another episode follows in the buffer.
+                if terminal or not valid_end:
+                    following_advantage = 0.0
 
     # =================================================================
     # NORMALIZE ADVANTAGES
@@ -1133,6 +1215,15 @@ class RolloutBuffer:
         )
 
         self.advantages[:self.ptr][valid_mask] = normalized
+
+        strategic_valid = self.strategy_decision_valid[:self.ptr]
+        if strategic_valid.any():
+            strategic_advantages = self.strategy_advantages[:self.ptr][strategic_valid]
+            strategic_mean = strategic_advantages.mean()
+            strategic_std = strategic_advantages.std(unbiased=False)
+            self.strategy_advantages[:self.ptr][strategic_valid] = (
+                strategic_advantages - strategic_mean
+            ) / (strategic_std + eps)
 
     # =================================================================
     # BATCHES
