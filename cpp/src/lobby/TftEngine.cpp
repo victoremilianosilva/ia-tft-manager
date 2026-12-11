@@ -7671,6 +7671,22 @@ StepResult TFTEngine::step(
         outcome.acquisition_reward_synergy_contribution = transition.acquisition_synergy_contribution;
         outcome.acquisition_reward_effective_value = transition.acquisition_effective_value;
         outcome.acquisition_reward = transition.acquisition_reward;
+        outcome.unit_progression_contract_id = "tft.ppo.unit-progression-native";
+        outcome.unit_progression_contract_version = 1;
+        outcome.unit_progression_evidence_available = transition.unit_progression_evidence_available;
+        outcome.unit_progression_champion_id = transition.unit_progression_champion_id;
+        outcome.unit_progression_copies_before_by_star = transition.unit_progression_copies_before;
+        outcome.unit_progression_copies_after_by_star = transition.unit_progression_copies_after;
+        outcome.unit_progression_progress_before = transition.unit_progression_progress_before;
+        outcome.unit_progression_progress_after = transition.unit_progression_progress_after;
+        outcome.unit_progression_progress_delta = transition.unit_progression_progress_delta;
+        outcome.unit_progression_pair_formed = transition.unit_progression_pair_formed;
+        outcome.unit_progression_pair_broken = transition.unit_progression_pair_broken;
+        outcome.unit_progression_upgrade_completed = transition.unit_progression_upgrade_completed;
+        outcome.unit_progression_upgraded_unit_removed = transition.unit_progression_upgraded_unit_removed;
+        outcome.unit_progression_sale_restricted = transition.unit_progression_sale_restricted;
+        outcome.unit_progression_sale_context_multiplier = transition.unit_progression_sale_context_multiplier;
+        outcome.unit_progression_reward = transition.unit_progression_reward;
         trace.handler_applied = transition.action_succeeded;
         trace.status_reason = !transition.acted
             ? (transition.status_reason.empty() ? "not_processed" : transition.status_reason)
