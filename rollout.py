@@ -1411,6 +1411,7 @@ class RolloutBuffer:
                 )[batch_idx],
                 "strategy_decision_valid": self.strategy_decision_valid[:steps].reshape(total_transitions)[batch_idx],
                 "active_strategies": self.active_strategies[:steps].reshape(total_transitions)[batch_idx],
+                "previous_strategies": self.previous_strategies[:steps].reshape(total_transitions)[batch_idx],
                 "composition_plan_identities": [
                     self.composition_plan_identities[index // self.num_envs][index % self.num_envs]
                     for index in batch_idx.detach().cpu().tolist()
@@ -1511,6 +1512,7 @@ class RolloutBuffer:
                     "strategy_masks": sequence_tensor(self.strategy_masks),
                     "strategy_decision_valid": sequence_tensor(self.strategy_decision_valid),
                     "active_strategies": sequence_tensor(self.active_strategies),
+                    "previous_strategies": sequence_tensor(self.previous_strategies),
                     "composition_plan_identities": [
                         [
                             self.composition_plan_identities[int(starts[batch_index].item()) + time_index][int(agents[batch_index].item())]
