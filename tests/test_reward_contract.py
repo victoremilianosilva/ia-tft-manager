@@ -269,6 +269,35 @@ def test_native_reward_batch_components_reject_invalid_native_carriers():
         )
 
 
+def test_native_action_context_validates_unit_progression_milestones():
+    from reward_contract import validate_native_action_event_contexts
+
+    context = _native_action_context("engine-progression")
+    event = context["action_outcome_events"][0]
+    action = [0, 0, 0, 0, 0, 0]
+    context["action_traces"][0]["requested_action"] = action
+    context["action_traces"][0]["effective_action"] = action
+    event.update({
+        "action_type": 0,
+        "requested_action": action,
+        "normalized_action": action,
+        "effective_action": action,
+        "unit_progression_evidence_available": True,
+        "unit_progression_champion_id": 42,
+        "unit_progression_copies_before_by_star": [0, 1, 0, 0],
+        "unit_progression_copies_after_by_star": [0, 2, 0, 0],
+        "unit_progression_progress_before": 1 / 9,
+        "unit_progression_progress_after": 2 / 9,
+        "unit_progression_progress_delta": 1 / 9,
+        "unit_progression_pair_formed": True,
+    })
+    validate_native_action_event_contexts([context], expected_lobbies=1)
+
+    event["unit_progression_pair_formed"] = False
+    with pytest.raises(ValueError, match="unit-progression evidence"):
+        validate_native_action_event_contexts([context], expected_lobbies=1)
+
+
 def _native_action_context(engine_id):
     actions = [6, 0, 0, 0, 0, 0]
     traces = []
@@ -320,6 +349,22 @@ def _native_action_context(engine_id):
             "opportunity_cost_forgone_value": 0.0,
             "opportunity_cost_margin": 0.0,
             "opportunity_cost_reward": 0.0,
+            "unit_progression_contract_id": "tft.ppo.unit-progression-native",
+            "unit_progression_contract_version": 1,
+            "unit_progression_evidence_available": False,
+            "unit_progression_champion_id": -1,
+            "unit_progression_copies_before_by_star": [0, 0, 0, 0],
+            "unit_progression_copies_after_by_star": [0, 0, 0, 0],
+            "unit_progression_progress_before": 0.0,
+            "unit_progression_progress_after": 0.0,
+            "unit_progression_progress_delta": 0.0,
+            "unit_progression_pair_formed": False,
+            "unit_progression_pair_broken": False,
+            "unit_progression_upgrade_completed": False,
+            "unit_progression_upgraded_unit_removed": False,
+            "unit_progression_sale_restricted": False,
+            "unit_progression_sale_context_multiplier": 1.0,
+            "unit_progression_reward": 0.0,
         })
         temporal.append({
             "contract_id": "tft.engine.temporal-event",
