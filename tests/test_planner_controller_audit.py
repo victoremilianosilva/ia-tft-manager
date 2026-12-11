@@ -191,6 +191,22 @@ def test_planner_and_controller_lifecycle_separates_invocation_from_quality_and_
     assert record["economic_controller_lifecycle"]["consumed_by_ppo"] is True
 
 
+def test_observed_stage_is_recorded_as_controller_input_but_posture_stays_shadow_only():
+    composition = _composition()
+    decision = composition["economic_controller_decision"]["decision"]
+    decision["evidence_used"] = ["gold", "level", "stage"]
+    decision["evidence_missing"] = ["progression_plan"]
+    composition["economic_controller_decision"]["input"]["stage"] = 4
+    composition["economic_controller_decision"]["input"]["evidence_availability"]["stage"] = True
+    record = _first_record(_audit(_trace(composition)))
+
+    lifecycle = record["economic_controller_lifecycle"]
+    assert "stage" in lifecycle["consumed_by_ppo_fields"]
+    assert lifecycle["factual_evidence_consumed_by_ppo"] is True
+    assert lifecycle["posture_consumed_by_ppo"] is False
+    assert lifecycle["posture_excluded_from_policy_input"] is True
+
+
 def test_null_evidence_remains_missing_and_is_never_converted_to_zero():
     record = _first_record(_audit(_trace(_composition())))
     controller = record["economic_controller"]
@@ -260,7 +276,7 @@ def test_coverage_and_quality_metrics_are_separate():
     assert audit["economic_controller"]["quality_counts"]["partial"] == 1, audit["economic_controller"]
     record = _first_record(audit)
     assert record["economic_controller_lifecycle"]["quality"] == "partial"
-    assert audit["economic_controller"]["evidence_usage_gap_counts"]["stage_missing_but_referenced_by_invest_experience_score_without_availability_guard"] == 1
+    assert audit["economic_controller"]["evidence_usage_gap_counts"] == {}
     assert audit["economic_controller"]["recommendation_state_counts"]["insufficient_or_invalid_evidence"] == 1
 
 
