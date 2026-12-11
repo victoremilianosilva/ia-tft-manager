@@ -1215,7 +1215,7 @@ py::dict semantic_projection_from_native_carriers(
     item_cursor += 3;  // anvil state is exposed separately below
     add_item_block("anvil_options", {9, 11}, 9 * 11);
     if (item_cursor != static_cast<py::ssize_t>(numeric_dim))
-        throw std::runtime_error("native semantic item block offsets do not cover v8 carrier");
+        throw std::runtime_error("native semantic item block offsets do not cover v9 carrier");
     item_blocks["anvil_state"] = make_item_view(
         item_offset + 10 + 9 * 17 + 100 * 17 + 9 * 37 + 100 * 37,
         {lobby_count, static_cast<py::ssize_t>(tft::kPlayersPerLobby), 3}
