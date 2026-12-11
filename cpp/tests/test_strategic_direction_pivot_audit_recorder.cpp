@@ -66,11 +66,13 @@ int main() {
     StrategicDirectionPivotAuditRecorder carry_recorder(carry_output);
     StrategicCycleInput carry_input;
     carry_input.exploration.round = 5;
-    carry_input.exploration.units = {
-        DirectionDiscoveryUnit{.champion_id = 99, .cost = 4, .copies_owned = 0,
-            .star = 1, .in_shop = true, .carry_potential = true,
-            .traits = {"CarryTrait"}}
-    };
+    DirectionDiscoveryUnit carry_unit;
+    carry_unit.champion_id = 99;
+    carry_unit.cost = 4;
+    carry_unit.in_shop = true;
+    carry_unit.carry_potential = true;
+    carry_unit.traits = {"CarryTrait"};
+    carry_input.exploration.units = {carry_unit};
     const StrategicCycleAuditContext carry_context{77, 4, 5};
     assert(carry_recorder.append(carry_context, carry_input, result));
     const auto carry_records = carry_recorder.drain_records();
