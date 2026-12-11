@@ -90,6 +90,7 @@ int main() {
 
     // Evidence spread across board, bench and shop can complete a trait.
     DirectionDiscoveryInput spread;
+    spread.gold_available = 10; // Shop evidence is actionable only when affordable.
     spread.units = {
         unit(20, {"Arcanist"}, 1, true),
         unit(21, {"Arcanist"}, 1, false, true),
