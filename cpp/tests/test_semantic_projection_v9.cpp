@@ -26,6 +26,9 @@ int main() {
 
     auto& player = snapshot->players[0];
     player.player_id = 0;
+    player.hp = 87.5;
+    player.gold = 42;
+    player.level = 6;
     auto& strategic = player.strategic_state;
     strategic.player_id = 0;
     strategic.episode_id = snapshot->episode_id;
