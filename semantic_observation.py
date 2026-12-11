@@ -181,13 +181,13 @@ def validate_semantic_policy_state_dict(state_dict: Mapping) -> None:
         missing = sorted(SEMANTIC_POLICY_STATE_KEYS - present)
         unexpected = sorted(present - SEMANTIC_POLICY_STATE_KEYS)
         raise ValueError(
-            "Semantic v8 policy weights are incomplete: "
+            "Semantic v9 policy weights are incomplete: "
             f"missing={missing}, unexpected={unexpected}"
         )
 
 
 def semantic_item_state_tensors(numeric, trait_ids=None):
-    """Expose item/anvil views and native categorical trait IDs from a v8 batch."""
+    """Expose item/anvil views and native categorical trait IDs from a v9 batch."""
     if not isinstance(numeric, __import__("torch").Tensor):
         raise TypeError("semantic numeric input must be a torch tensor")
     if numeric.ndim != 2 or numeric.shape[-1] != SEMANTIC_NUMERIC_DIM:
@@ -241,7 +241,7 @@ def semantic_item_state_tensors(numeric, trait_ids=None):
         or (trait_ids < 0).any()
         or (trait_ids > SEMANTIC_TRAIT_VOCAB_SIZE).any()
     ):
-        raise ValueError("native semantic trait ID tensor has an incompatible v8 shape or value")
+        raise ValueError("native semantic trait ID tensor has an incompatible v9 shape or value")
     return {
         "trait_ids": trait_ids,
         "components": components,
