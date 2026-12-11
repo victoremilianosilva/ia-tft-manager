@@ -13,8 +13,8 @@
 
 int main() {
     using tft::AuditSnapshot;
-    using tft::semantic_v8::project_player;
-    using tft::semantic_v8::Projection;
+    using tft::semantic_v9::project_player;
+    using tft::semantic_v9::Projection;
 
     auto snapshot = std::make_unique<AuditSnapshot>();
     snapshot->engine_instance_id = "semantic-projection-test-engine";
@@ -34,6 +34,12 @@ int main() {
     strategic.active_composition_valid = true;
     strategic.active_composition_id = "composition:test";
     strategic.active_composition_version = 4;
+    strategic.composition_target_level_valid = true;
+    strategic.composition_target_level = 9;
+    strategic.composition_target_level_plan_version = 2;
+    strategic.composition_target_level_composition_version = 4;
+    strategic.composition_target_level_selected_round = 9;
+    strategic.composition_target_level_reason = "test_evidence_backed_target";
     strategic.direction_valid = true;
     strategic.direction_identity = "direction:test";
     strategic.pivot_candidate_valid = true;
@@ -84,7 +90,7 @@ int main() {
     };
     const auto project_for_test = [&](const AuditSnapshot& input) {
         TestProjection result;
-        result.numeric.reserve(7958);
+        result.numeric.reserve(7960);
         static_cast<Projection&>(result) = project_player(input, 0, 0, catalog, result.numeric);
         return result;
     };
@@ -102,7 +108,7 @@ int main() {
         shared_catalog_ids.end());
     std::vector<double> indexed_numeric;
     const auto shared_item_fingerprint =
-        tft::semantic_v8::item_catalog_fingerprint(snapshot->players[0]);
+        tft::semantic_v9::item_catalog_fingerprint(snapshot->players[0]);
     const auto indexed_projection = project_player(
         *snapshot, 0, 0, catalog, indexed_numeric, &shared_catalog_ids,
         &shared_item_fingerprint, snapshot.get());
@@ -152,6 +158,12 @@ int main() {
             ts.active_composition_valid = ss.active_composition_valid;
             ts.active_composition_id = ss.active_composition_id;
             ts.active_composition_version = ss.active_composition_version;
+            ts.composition_target_level_valid = ss.composition_target_level_valid;
+            ts.composition_target_level = ss.composition_target_level;
+            ts.composition_target_level_plan_version = ss.composition_target_level_plan_version;
+            ts.composition_target_level_composition_version = ss.composition_target_level_composition_version;
+            ts.composition_target_level_selected_round = ss.composition_target_level_selected_round;
+            ts.composition_target_level_reason = ss.composition_target_level_reason;
             ts.active_unit_ids = ss.active_unit_ids;
             ts.active_core_unit_ids = ss.active_core_unit_ids;
             ts.direction_valid = ss.direction_valid;
@@ -313,8 +325,8 @@ int main() {
     const auto trait_digest = tft::semantic::sha256_hex("Trait_Test");
     const auto expected_trait_id = static_cast<std::uint32_t>(
         std::stoul(trait_digest.substr(0, 8), nullptr, 16)) %
-        tft::semantic_v8::kTraitVocab + 1;
-    assert(tft::semantic_v8::trait_id("Trait_Test") == expected_trait_id);
+        tft::semantic_v9::kTraitVocab + 1;
+    assert(tft::semantic_v9::trait_id("Trait_Test") == expected_trait_id);
     assert(close(projection.numeric[76], 1.0));  // active unit
     assert(close(projection.numeric[77], 1.0));  // active core
     assert(close(projection.numeric[78], 1.0));  // direction reference
@@ -450,16 +462,16 @@ int main() {
         workers.emplace_back([&, worker] {
             for (std::size_t lookup = 0; lookup < lookups_per_worker; ++lookup) {
                 concurrent_trait_ids[worker] =
-                    tft::semantic_v8::trait_id("Trait_Concurrent_Test");
+                    tft::semantic_v9::trait_id("Trait_Concurrent_Test");
                 concurrent_catalog_hashes[worker] =
-                    tft::semantic_v8::item_catalog_fingerprint(snapshot->players[0]);
+                    tft::semantic_v9::item_catalog_fingerprint(snapshot->players[0]);
             }
         });
     }
     for (auto& worker : workers) worker.join();
     for (std::size_t worker = 0; worker < worker_count; ++worker) {
         assert(concurrent_trait_ids[worker] ==
-            tft::semantic_v8::trait_id("Trait_Concurrent_Test"));
+            tft::semantic_v9::trait_id("Trait_Concurrent_Test"));
         assert(concurrent_catalog_hashes[worker] == original_item_catalog_hash);
     }
 
