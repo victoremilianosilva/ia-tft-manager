@@ -127,6 +127,7 @@ int main() {
     // A legal same-champion shop copy can also make an owned singleton a
     // concrete copy-progression anchor without inventing a second trait unit.
     DirectionDiscoveryInput shop_pair;
+    shop_pair.gold_available = 10;
     shop_pair.units = {
         unit(25, {"CopyStart"}, 1, true, false, true, false, false, 1.0, 2)
     };
