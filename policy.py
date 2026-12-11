@@ -528,7 +528,7 @@ class TFTPolicy(nn.Module):
             not isinstance(semantic_state, Mapping)
             or semantic_state.get("contract_id") != SEMANTIC_STATE_CONTRACT_ID
         ):
-            raise ValueError("TFTPolicy requires the native semantic-state v8 contract.")
+            raise ValueError("TFTPolicy requires the native semantic-state v9 contract.")
         if not isinstance(obs, torch.Tensor) or obs.ndim != 2 or obs.shape[-1] != 1:
             raise ValueError("Native PPO observations must be a [batch, 1] neutral carrier.")
         numeric = semantic_state.get("numeric")
@@ -563,7 +563,7 @@ class TFTPolicy(nn.Module):
         return features[:, :self.action_dims[2], :], features[:, self.action_dims[2]:, :]
 
     def _item_state_features(self, obs, semantic_state=None, semantic_entities=None):
-        """Return item/anvil tensors from the native semantic-state v8 carrier."""
+        """Return item/anvil tensors from the native semantic-state v9 carrier."""
         entities = (
             semantic_entities
             if semantic_entities is not None
@@ -716,7 +716,7 @@ class TFTPolicy(nn.Module):
             if obs is None:
                 raise ValueError("Policy requires observations or a NativePPOInputBatch.")
             if not isinstance(semantic_state, Mapping):
-                raise ValueError("Explicit policy tensors require native semantic_state v8.")
+                raise ValueError("Explicit policy tensors require native semantic_state v9.")
             return obs, masks, semantic_state
         if obs is not None or masks is not None or semantic_state is not None:
             raise ValueError("Pass native_input or explicit policy tensors, not both.")
@@ -955,7 +955,7 @@ class TFTPolicy(nn.Module):
             not isinstance(semantic_state, Mapping)
             or semantic_state.get("contract_id") != SEMANTIC_STATE_CONTRACT_ID
         ):
-            raise ValueError("TFTPolicy requires the native semantic-state v8 contract.")
+            raise ValueError("TFTPolicy requires the native semantic-state v9 contract.")
         numeric = semantic_state.get("numeric")
         if not isinstance(numeric, torch.Tensor) or tuple(numeric.shape) != (obs.shape[0], SEMANTIC_NUMERIC_DIM):
             raise ValueError("semantic numeric input is missing or misaligned")
@@ -975,7 +975,7 @@ class TFTPolicy(nn.Module):
             if not isinstance(value, torch.Tensor) or not value.is_floating_point():
                 continue
             # NativePPOInputBatch creates float32 item blocks as views wholly
-            # contained in this immutable v8 numeric carrier. Only those exact
+            # contained in this immutable v9 numeric carrier. Only those exact
             # aliases inherit its finiteness guarantee; another view into the
             # same underlying allocation must still be validated independently.
             if (
