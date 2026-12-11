@@ -221,6 +221,7 @@ private:
         nlohmann::json support = nlohmann::json::array();
         nlohmann::json shop = nlohmann::json::array();
         nlohmann::json carry = {
+            {"available", false},
             {"eligible", nullptr},
             {"champion_id", nullptr},
             {"cost", nullptr},
@@ -259,6 +260,46 @@ private:
                         {"copies", 1},
                         {"source_sequence", input.evaluation_sequence}
                     });
+                }
+            }
+            // Carry availability is observable even when no pivot is being
+            // evaluated. Previously this stayed null on ordinary snapshots.
+            if (!input.exploration.units.empty()) {
+                carry["available"] = true;
+                const DirectionDiscoveryUnit* best_carry = nullptr;
+                const auto rank = [](const DirectionDiscoveryUnit& unit) {
+                    return (unit.star >= 2 ? 4 : 0) +
+                        (unit.cost >= 4 ? 2 : 0) +
+                        (unit.copies_owned > 0 ? 1 : 0) +
+                        (unit.in_shop ? 1 : 0);
+                };
+                for (const auto& unit : input.exploration.units) {
+                    if (!unit.carry_potential) continue;
+                    if (!best_carry || rank(unit) > rank(*best_carry))
+                        best_carry = &unit;
+                }
+                if (best_carry) {
+                    const bool eligible = best_carry->star >= 2 ||
+                        best_carry->cost == 4 || best_carry->cost == 5;
+                    carry = {
+                        {"available", true},
+                        {"eligible", eligible},
+                        {"champion_id", best_carry->champion_id},
+                        {"cost", best_carry->cost},
+                        {"star", best_carry->star},
+                        {"reason", best_carry->star >= 2 ? "carry_already_two_star" :
+                            (best_carry->cost >= 4 ? "carry_cost_four_or_five" :
+                                "carry_below_two_star_and_cost_four")}
+                    };
+                } else {
+                    carry = {
+                        {"available", true},
+                        {"eligible", false},
+                        {"champion_id", nullptr},
+                        {"cost", nullptr},
+                        {"star", nullptr},
+                        {"reason", "no_carry_candidate_in_current_direction_evidence"}
+                    };
                 }
             }
         }
@@ -302,6 +343,7 @@ private:
                 if (required.carry) {
                     const bool eligible = star >= 2 || required.cost == 4 || required.cost == 5;
                     carry = {
+                        {"available", true},
                         {"eligible", eligible},
                         {"champion_id", required.champion_id},
                         {"cost", required.cost},
@@ -334,7 +376,8 @@ private:
                         {"satisfied", trait.satisfied}
                     });
                 }
-                carry["eligible"] = evaluated->carry_eligible;
+                if (carry.value("available", false))
+                    carry["eligible"] = evaluated->carry_eligible;
             } else {
                 feasibility["missing_data"].push_back("pivot_evaluation_result_unavailable");
             }
