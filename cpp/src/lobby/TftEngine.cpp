@@ -8934,7 +8934,9 @@ SemanticProjectionCarrier TFTEngine::capture_semantic_projection(
                 *target_evidence.current_level == source.economy.level &&
             target_evidence.gold && *target_evidence.gold == source.economy.gold &&
             target_evidence.hp &&
-                std::abs(*target_evidence.hp - static_cast<double>(source.info.hp)) <= 1e-6;
+                std::abs(*target_evidence.hp - static_cast<double>(source.info.hp)) <= 1e-6 &&
+            target_evidence.board_strength &&
+                std::abs(*target_evidence.board_strength - board_eval.total_score) <= 1e-6;
         const bool target_plan_evidence_current =
             target_plan_selected && target_level_plan.evidence_current &&
             target_plan_evidence_matches_snapshot;
@@ -9606,7 +9608,9 @@ AuditSnapshot TFTEngine::capture_audit_snapshot(
                 *target_evidence.current_level == source.economy.level &&
             target_evidence.gold && *target_evidence.gold == source.economy.gold &&
             target_evidence.hp &&
-                std::abs(*target_evidence.hp - static_cast<double>(source.info.hp)) <= 1e-6;
+                std::abs(*target_evidence.hp - static_cast<double>(source.info.hp)) <= 1e-6 &&
+            target_evidence.board_strength &&
+                std::abs(*target_evidence.board_strength - board_eval.total_score) <= 1e-6;
         const bool target_plan_evidence_current =
             target_plan_selected && target_level_plan.evidence_current &&
             target_plan_evidence_matches_snapshot;
