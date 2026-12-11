@@ -966,6 +966,7 @@ class CppTFTLobbyWrapper:
             target_level_selected_round = strategic.get("composition_target_level_selected_round")
             target_level_composition_id = strategic.get("composition_target_level_composition_id")
             target_level_reason = strategic.get("composition_target_level_reason")
+            target_level_provenance = strategic.get("composition_target_level_provenance")
             target_level_evidence = strategic.get("composition_target_level_evidence")
             if (
                 isinstance(target_level, bool) or not isinstance(target_level, int)
@@ -976,6 +977,7 @@ class CppTFTLobbyWrapper:
                 or isinstance(target_level_selected_round, bool) or not isinstance(target_level_selected_round, int)
                 or not isinstance(target_level_composition_id, str)
                 or not isinstance(target_level_reason, str)
+                or not isinstance(target_level_provenance, str)
                 or not isinstance(target_level_evidence, dict)
             ):
                 raise RuntimeError("Plano de target level possui campos inválidos.")
@@ -999,6 +1001,7 @@ class CppTFTLobbyWrapper:
                     or target_level_selected_round <= 0
                     or target_level_selected_round > value.get("round", 0)
                     or not target_level_reason
+                    or target_level_provenance != "native.composition-target-level.v1"
                 ):
                     raise RuntimeError("Plano de target level inválido ou desacoplado da composição ativa.")
                 if target_level_evidence_current:
