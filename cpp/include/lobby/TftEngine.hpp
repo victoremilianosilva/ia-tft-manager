@@ -984,6 +984,7 @@ struct ActionOutcomeEvent {
     bool unit_progression_upgrade_completed{false};
     bool unit_progression_upgraded_unit_removed{false};
     bool unit_progression_sale_restricted{false};
+    bool unit_progression_bench_capacity_relieved{false};
     double unit_progression_sale_context_multiplier{1.0};
     double unit_progression_reward{0.0};
 };
