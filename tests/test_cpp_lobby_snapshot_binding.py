@@ -472,7 +472,7 @@ def test_wrapper_rejects_invalid_unit_trait_membership():
 
 def test_reset_masks_are_taken_from_same_native_snapshot(monkeypatch):
     monkeypatch.setattr(cpp_lobby_env, "_NativeTFTLobby", FakeNativeLobby)
-    lobby = cpp_lobby_env.CppTFTLobbyWrapper(seed=7)
+    lobby = cpp_lobby_env.CppTFTLobbyWrapper(seed=7, enable_reward_audit=True)
 
     try:
         observations = lobby.reset()
@@ -1098,7 +1098,7 @@ def test_wrapper_retains_python_owned_native_snapshot_without_deepcopy():
 
 def test_published_step_snapshot_isolated_and_source_survives_later_steps(monkeypatch):
     monkeypatch.setattr(cpp_lobby_env, "_NativeTFTLobby", FakeNativeLobby)
-    lobby = cpp_lobby_env.CppTFTLobbyWrapper(seed=11)
+    lobby = cpp_lobby_env.CppTFTLobbyWrapper(seed=11, enable_reward_audit=True)
 
     try:
         lobby.reset()
