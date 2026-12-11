@@ -60,6 +60,27 @@ int main() {
     assert(first.at("state_ownership") == "native_canonical");
     assert(first.at("action_execution_enabled") == false);
 
+    // Ordinary exploration snapshots must expose carry-gate availability;
+    // the field is not limited to snapshots that already have a pivot candidate.
+    const auto carry_output = root / "carry" / "events.jsonl";
+    StrategicDirectionPivotAuditRecorder carry_recorder(carry_output);
+    StrategicCycleInput carry_input;
+    carry_input.exploration.round = 5;
+    carry_input.exploration.units = {
+        DirectionDiscoveryUnit{.champion_id = 99, .cost = 4, .copies_owned = 0,
+            .star = 1, .in_shop = true, .carry_potential = true,
+            .traits = {"CarryTrait"}}
+    };
+    const StrategicCycleAuditContext carry_context{77, 4, 5};
+    assert(carry_recorder.append(carry_context, carry_input, result));
+    const auto carry_records = carry_recorder.drain_records();
+    assert(carry_records.size() == 1);
+    const auto carry_record = nlohmann::json::parse(carry_records.front());
+    assert(carry_record.at("carry_gate").at("available") == true);
+    assert(carry_record.at("carry_gate").at("eligible") == true);
+    assert(carry_record.at("carry_gate").at("champion_id") == 99);
+    assert(carry_record.at("carry_gate").at("reason") == "carry_cost_four_or_five");
+
     // The runtime-facing bridge executes the real state machine and emits its
     // resulting phase without requiring a game/PPO action or mutating input.
     const auto runtime_output = root / "runtime" / "strategic_direction_pivot.jsonl";
