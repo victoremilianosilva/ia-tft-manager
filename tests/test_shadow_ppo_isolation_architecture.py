@@ -100,7 +100,7 @@ class NativeStrategicPpoContractTests(unittest.TestCase):
         self.assertIn("recurrent_state=recurrent_state", self.trainer)
         self.assertNotIn("sample_semantic_state", self.trainer)
         self.assertNotIn("self.policy.evaluate_actions(", self.trainer)
-        self.assertIn("Native PPO rollout requires the semantic-state v8 contract", self.rollout)
+        self.assertIn("Native PPO rollout requires the semantic-state v9 contract", self.rollout)
         self.assertIn("semantic_state.get(\"contract_id\") != SEMANTIC_STATE_CONTRACT_ID", self.rollout)
         self.assertIn("self.semantic_numeric[self.ptr].copy_", self.rollout)
 
