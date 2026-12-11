@@ -453,6 +453,7 @@ class Trainer:
         )
         manifest_path = Path(self.config.run_manifest_path)
         saved_run_manifest = None
+        saved_run_manifest = None
         if checkpoint is not None:
             saved_run_manifest = checkpoint.get("training_run_manifest")
             try:
@@ -465,31 +466,21 @@ class Trainer:
                     "Não é possível reaproveitá-lo; inicie uma nova execução "
                     "em um diretório de saída separado. O checkpoint original foi preservado."
                 ) from exc
+            # Preserve the original run provenance; compatibility validation
+            # never rewrites or migrates a checkpoint manifest.
+            self.training_run_manifest = saved_run_manifest
+
         if manifest_path.exists():
             import json as _json
             with manifest_path.open("r", encoding="utf-8") as source:
                 existing_manifest = _json.load(source)
-            if manifest_migrated:
-                is_original_manifest = (
-                    existing_manifest.get("identity_sha256") == saved_run_manifest.get("identity_sha256")
-                    and existing_manifest.get("manifest_sha256") == saved_run_manifest.get("manifest_sha256")
-                )
-                is_already_migrated = (
-                    existing_manifest.get("identity_sha256") == self.training_run_manifest.get("identity_sha256")
-                    and existing_manifest.get("manifest_sha256") == self.training_run_manifest.get("manifest_sha256")
-                )
-                if is_original_manifest:
-                    write_training_run_manifest(manifest_path, self.training_run_manifest)
-                    existing_manifest = self.training_run_manifest
-                elif not is_already_migrated:
-                    raise RuntimeError(
-                        "O manifesto em disco não corresponde ao checkpoint nem à migração validada."
-                    )
             if (
-                existing_manifest.get("identity_sha256") != self.training_run_manifest.get("identity_sha256")
+                existing_manifest.get("identity_sha256")
+                != self.training_run_manifest.get("identity_sha256")
                 or (
-                    saved_run_manifest is not None
-                    and existing_manifest.get("manifest_sha256") != self.training_run_manifest.get("manifest_sha256")
+                    checkpoint is not None
+                    and existing_manifest.get("manifest_sha256")
+                    != self.training_run_manifest.get("manifest_sha256")
                 )
             ):
                 raise RuntimeError(
