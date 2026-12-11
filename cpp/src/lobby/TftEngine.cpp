@@ -6215,6 +6215,7 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
         for (const auto& unit : this->board) count_old_owned(unit);
         for (const auto& unit : this->bench) count_old_owned(unit);
         std::int32_t progression_champion_id = -1;
+        std::int32_t progression_sold_star = 0;
         bool progression_sale_restricted = false;
         double progression_sale_context_multiplier = 1.0;
         bool bought_unit_successfully = false;
@@ -6681,6 +6682,7 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                 const auto& unit =
                     *this->bench[bench_slot];
                 progression_champion_id = unit.champion_internal_id;
+                progression_sold_star = std::clamp(unit.star, 1, 3);
                 progression_sale_restricted = !unit.items.empty() ||
                     (this->item_engine && !this->item_engine->equipped(unit.uuid).empty());
 
@@ -6793,8 +6795,7 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                                priority->intent == UnitIntent::Replace) {
                         progression_sale_context_multiplier = 0.75;
                     }
-                    if (priority->target_star > 0 &&
-                        priority->target_star > 1 &&
+                    if (priority->target_star > progression_sold_star &&
                         (priority->relation == composition_intelligence::UnitStrategicRelation::ActiveCore ||
                          priority->relation == composition_intelligence::UnitStrategicRelation::SharedCore)) {
                         progression_sale_context_multiplier = std::min(
