@@ -295,6 +295,18 @@ int main() {
     empty_player.strategic_state.active_composition_valid = false;
     empty_player.strategic_state.active_composition_id.clear();
     empty_player.strategic_state.active_composition_version = 0;
+    empty_player.strategic_state.composition_target_level_valid = false;
+    empty_player.strategic_state.composition_target_level_evidence_current = false;
+    empty_player.strategic_state.composition_target_level_composition_id.clear();
+    empty_player.strategic_state.composition_target_level = 0;
+    empty_player.strategic_state.composition_target_level_previous = 0;
+    empty_player.strategic_state.composition_target_level_revision_reason.clear();
+    empty_player.strategic_state.composition_target_level_plan_version = 0;
+    empty_player.strategic_state.composition_target_level_composition_version = 0;
+    empty_player.strategic_state.composition_target_level_selected_round = 0;
+    empty_player.strategic_state.composition_target_level_reason.clear();
+    empty_player.strategic_state.composition_target_level_provenance.clear();
+    empty_player.strategic_state.composition_target_level_evidence = {};
     empty_player.strategic_state.active_unit_ids.clear();
     empty_player.strategic_state.active_core_unit_ids.clear();
     empty_player.strategic_state.direction_valid = false;
