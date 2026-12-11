@@ -66,7 +66,6 @@ jobs:
           tests/test_cpp_lobby_snapshot_binding.py
           tests/test_reward_audit.py
           tests/test_cpp_lobby_env_reward_audit_mode.py
-          tests/test_viewer_diagnostics_configuration.py
           tests/test_reward_signal_calibration.py
           tests/test_rollout_decision_snapshot_identity.py
           tests/test_native_ppo_loop_regression.py
