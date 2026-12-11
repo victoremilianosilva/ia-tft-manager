@@ -389,6 +389,7 @@ struct AuditStrategicOwnerSnapshot {
     std::uint64_t composition_target_level_composition_version{0};
     std::uint32_t composition_target_level_selected_round{0};
     std::string composition_target_level_reason;
+    std::string composition_target_level_provenance;
     CompositionTargetLevelEvidenceSnapshot composition_target_level_evidence;
     std::uint64_t active_source_sequence{0};
     std::vector<std::int32_t> active_unit_ids;
