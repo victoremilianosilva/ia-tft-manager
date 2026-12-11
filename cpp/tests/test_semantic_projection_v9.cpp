@@ -40,6 +40,19 @@ int main() {
     strategic.composition_target_level_composition_version = 4;
     strategic.composition_target_level_selected_round = 9;
     strategic.composition_target_level_reason = "test_evidence_backed_target";
+    strategic.composition_target_level_evidence.available_mask =
+        CompositionTargetLevelEvidenceSnapshot::kAllFieldsMask;
+    strategic.composition_target_level_evidence.round = 12;
+    strategic.composition_target_level_evidence.stage = 3;
+    strategic.composition_target_level_evidence.current_level = 6;
+    strategic.composition_target_level_evidence.gold = 42;
+    strategic.composition_target_level_evidence.hp = 87.5;
+    strategic.composition_target_level_evidence.board_strength = 0.25;
+    strategic.composition_target_level_evidence.main_carry_cost = 5;
+    strategic.composition_target_level_evidence.main_carry_available = true;
+    strategic.composition_target_level_evidence.available_target_units = 2;
+    strategic.composition_target_level_evidence.target_unit_count = 2;
+    strategic.composition_target_level_evidence.target_unit_cost_total = 28;
     strategic.direction_valid = true;
     strategic.direction_identity = "direction:test";
     strategic.pivot_candidate_valid = true;
@@ -164,6 +177,7 @@ int main() {
             ts.composition_target_level_composition_version = ss.composition_target_level_composition_version;
             ts.composition_target_level_selected_round = ss.composition_target_level_selected_round;
             ts.composition_target_level_reason = ss.composition_target_level_reason;
+            ts.composition_target_level_evidence = ss.composition_target_level_evidence;
             ts.active_unit_ids = ss.active_unit_ids;
             ts.active_core_unit_ids = ss.active_core_unit_ids;
             ts.direction_valid = ss.direction_valid;
