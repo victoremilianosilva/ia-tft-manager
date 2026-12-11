@@ -2859,9 +2859,31 @@ struct TFTEngine::Impl {
                         planner_context.current_composition_direction;
                 }
                 strategy::StrategicPlanDecision planner_decision;
-                if (planner_context.current_composition_direction.empty()) {
+                const bool pending_initial_direction = !source_active &&
+                    !strategic_planner_commitments[i].composition_direction.empty();
+                if (pending_initial_direction) {
+                    // Persist the first evidence-backed direction until the
+                    // canonical ActiveCompositionManager publishes its owner.
+                    // Re-running InitialSelection on every action discarded the
+                    // local StrategicCommitment copy and made the target appear
+                    // to change with each transient shop/board snapshot.
+                    planner_decision.composition_decision =
+                        strategy::CompositionDecision::Keep;
+                    planner_decision.reason = strategy::StrategicReason::BoardAdvantage;
+                    planner_decision.target_composition_direction =
+                        strategic_planner_commitments[i].composition_direction;
+                    planner_decision.confidence =
+                        strategic_planner_commitments[i].confidence;
+                    planner_decision.decision_path_reason =
+                        "pending_initial_direction_preserved_until_native_composition";
+                } else if (planner_context.current_composition_direction.empty()) {
                     planner_decision =
                         strategy::StrategicPlanner{}.evaluate(planner_context, planner_commitment);
+                    // StrategicPlanner mutates its commitment by reference. Keep
+                    // that selection in the per-player Engine-owned state; the
+                    // previous local copy was discarded at the end of this refresh.
+                    if (!planner_commitment.composition_direction.empty())
+                        strategic_planner_commitments[i] = planner_commitment;
                 } else {
                     planner_decision.target_composition_direction =
                         planner_context.current_composition_direction;
