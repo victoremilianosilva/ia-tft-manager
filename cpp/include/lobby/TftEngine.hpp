@@ -562,7 +562,7 @@ struct TemporalEvent {
     bool delayed{false};
 };
 
-// Compact immutable input for the PPO semantic-v8 projection. This deliberately
+// Compact immutable input for the PPO semantic-v9 projection. This deliberately
 // excludes audit-only history, combat/economy events, masks and diagnostics.
 // It is captured at the same decision boundary as AuditSnapshot.
 struct SemanticStrategicProjectionCarrier {
