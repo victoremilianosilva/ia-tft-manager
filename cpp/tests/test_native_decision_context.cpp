@@ -126,7 +126,7 @@ int main() {
     assert(partial_temporal_context.temporal_history_availability() == tft::ContextAvailability::Partial);
 
     auto incompatible = std::make_shared<tft::AuditSnapshot>(*snapshot);
-    incompatible->contract_version = 8;
+    incompatible->contract_version = 7;
     rejected = false;
     try { tft::NativeDecisionContext invalid(incompatible); }
     catch (const std::invalid_argument&) { rejected = true; }
