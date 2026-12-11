@@ -369,6 +369,7 @@ if(BUILD_TESTING)
         tests/test_composition_target_level_planner.cpp
     )
     configure_tft_module(test_composition_target_level_planner)
+    target_link_libraries(test_composition_target_level_planner PRIVATE nlohmann_json::nlohmann_json)
     enable_tft_test_assertions(test_composition_target_level_planner)
     add_test(
         NAME composition_target_level_planner
