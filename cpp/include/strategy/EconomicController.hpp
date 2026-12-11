@@ -185,7 +185,7 @@ public:
                     (c.progression_plan == ProgressionPlan::LevelToNine ? 0.56 : 0.0))
                 : 0.0;
             scores[static_cast<int>(EconomicPosture::InvestExperience)] =
-                plan_weight + 0.20 * clamp01((c.stage - 3.0) / 3.0) +
+                plan_weight + (stage_available ? 0.20 * clamp01((c.stage - 3.0) / 3.0) : 0.0) +
                 0.18 * clamp01((8.0 - c.level) / 4.0) +
                 0.14 * economy_pressure -
                 (survival_available ? 0.28 * out.survival_pressure : 0.0);
