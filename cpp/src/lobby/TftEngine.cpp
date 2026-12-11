@@ -339,6 +339,7 @@ struct TFTEngine::Impl {
         bool unit_progression_upgrade_completed{false};
         bool unit_progression_upgraded_unit_removed{false};
         bool unit_progression_sale_restricted{false};
+        bool unit_progression_bench_capacity_relieved{false};
         double unit_progression_sale_context_multiplier{1.0};
         double unit_progression_reward{0.0};
     };
@@ -6217,6 +6218,10 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
         std::int32_t progression_champion_id = -1;
         std::int32_t progression_sold_star = 0;
         bool progression_sale_restricted = false;
+        const bool progression_bench_full_before = std::all_of(
+            this->bench.begin(), this->bench.end(),
+            [](const auto& unit) { return unit.has_value(); });
+        bool progression_bench_capacity_relieved = false;
         double progression_sale_context_multiplier = 1.0;
         bool bought_unit_successfully = false;
         bool bought_upgrade = false;
@@ -6806,10 +6811,15 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                 }
             }
         }
+        progression_bench_capacity_relieved = type == 5 && success &&
+            progression_bench_full_before &&
+            std::any_of(this->bench.begin(), this->bench.end(),
+                [](const auto& unit) { return !unit.has_value(); });
         const auto unit_progression = RewardManager::calculate_native_unit_progression_reward(
             static_cast<std::int32_t>(type), progression_champion_id,
             progression_copies_before, progression_copies_after,
-            progression_sale_context_multiplier, progression_sale_restricted, success);
+            progression_sale_context_multiplier, progression_sale_restricted,
+            progression_bench_capacity_relieved, success);
 
         // Refresh the native strategic owners independently from PPO action rewards.
         lobby.refresh_native_strategic_state(player_id);
@@ -7011,6 +7021,7 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             unit_progression.upgrade_completed,
             unit_progression.upgraded_unit_removed,
             unit_progression.sale_restricted,
+            unit_progression.bench_capacity_relieved,
             unit_progression.sale_context_multiplier,
             unit_progression.total
         };
@@ -7686,6 +7697,7 @@ StepResult TFTEngine::step(
         outcome.unit_progression_upgrade_completed = transition.unit_progression_upgrade_completed;
         outcome.unit_progression_upgraded_unit_removed = transition.unit_progression_upgraded_unit_removed;
         outcome.unit_progression_sale_restricted = transition.unit_progression_sale_restricted;
+        outcome.unit_progression_bench_capacity_relieved = transition.unit_progression_bench_capacity_relieved;
         outcome.unit_progression_sale_context_multiplier = transition.unit_progression_sale_context_multiplier;
         outcome.unit_progression_reward = transition.unit_progression_reward;
         trace.handler_applied = transition.action_succeeded;
