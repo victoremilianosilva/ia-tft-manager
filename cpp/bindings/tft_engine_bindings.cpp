@@ -958,7 +958,7 @@ public:
           semantic_contract_hash_(semantic_contract_hash) {
         if (catalog_fingerprint_.size() != 64 || semantic_contract_hash_.size() != 64)
             throw std::invalid_argument("Native semantic catalog requires versioned SHA-256 identities.");
-        tft::semantic_v8::json canonical = tft::semantic_v8::json::object();
+        tft::semantic_v9::json canonical = tft::semantic_v9::json::object();
         for (const auto& [name, id] : catalog_)
             canonical[name] = id;
         const auto actual = tft::semantic::sha256_hex(canonical.dump(-1, ' ', false));
@@ -1050,7 +1050,7 @@ py::dict semantic_projection_from_native_carriers(
     const std::map<std::string, std::int32_t>& catalog,
     const std::string& contract_hash
 ) {
-    constexpr std::size_t numeric_dim = 7958;
+    constexpr std::size_t numeric_dim = 7960;
     const auto lobby_count = static_cast<py::ssize_t>(snapshot_count);
     if (lobby_count <= 0) throw py::value_error("semantic projection requires at least one native snapshot");
     py::array_t<float> numeric({lobby_count, static_cast<py::ssize_t>(tft::kPlayersPerLobby),
@@ -1087,7 +1087,7 @@ py::dict semantic_projection_from_native_carriers(
     const auto& item_catalog_source = snapshot_at(0);
     const auto& item_catalog_player = item_catalog_source.players[0];
     const auto shared_item_catalog_fingerprint =
-        tft::semantic_v8::item_catalog_fingerprint(item_catalog_player);
+        tft::semantic_v9::item_catalog_fingerprint(item_catalog_player);
     // Trait identities are catalog-static; share resolved IDs across every
     // player and lobby in this projection batch.
     std::unordered_map<std::string, std::uint32_t> shared_trait_ids;
@@ -1097,7 +1097,7 @@ py::dict semantic_projection_from_native_carriers(
         const auto& snapshot = snapshot_at(static_cast<std::size_t>(lobby_index));
 
         for (std::size_t player = 0; player < tft::kPlayersPerLobby; ++player) {
-            auto projected = tft::semantic_v8::project_player(
+            auto projected = tft::semantic_v9::project_player(
                 snapshot, static_cast<std::size_t>(lobby_index), player, catalog, numeric_scratch,
                 &catalog_internal_ids, &shared_item_catalog_fingerprint, &item_catalog_source,
                 &shared_trait_ids);
@@ -1156,7 +1156,7 @@ py::dict semantic_projection_from_native_carriers(
             strides[i] = stride;
             stride *= shape[i];
         }
-        // The numeric carrier is row-major [lobby, player, 7958]. A feature
+        // The numeric carrier is row-major [lobby, player, 7960]. A feature
         // block is therefore a zero-copy strided view: each player row starts
         // at the next full semantic row, not immediately after the prior
         // player's slice. Claiming C-contiguity here would silently read
