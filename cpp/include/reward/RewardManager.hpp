@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <string>
@@ -37,6 +38,25 @@ struct AcquisitionRewardBreakdown {
     double board_contribution{0.0};
     double synergy_contribution{0.0};
     double effective_value{0.0};
+    double total{0.0};
+    bool evidence_accepted{false};
+};
+
+struct UnitProgressionRewardBreakdown {
+    static constexpr std::uint32_t kVersion = 1;
+    std::uint32_t version{kVersion};
+    std::int32_t champion_id{-1};
+    std::array<std::int32_t, 4> copies_before_by_star{};
+    std::array<std::int32_t, 4> copies_after_by_star{};
+    double progress_before{0.0};
+    double progress_after{0.0};
+    double progress_delta{0.0};
+    bool pair_formed{false};
+    bool pair_broken{false};
+    bool upgrade_completed{false};
+    bool upgraded_unit_removed{false};
+    bool sale_restricted{false};
+    double sale_context_multiplier{1.0};
     double total{0.0};
     bool evidence_accepted{false};
 };
@@ -269,6 +289,84 @@ public:
         result.total = std::clamp(
             0.012 * std::tanh(2.0 * (assignment_quality - 0.45) * stage_factor),
             -0.012, 0.012);
+        return result;
+    }
+
+    // Realized copy progression. Acquisition values a legal offer before
+    // execution; this component credits only pair/upgrade milestones and
+    // protects demonstrably broken progress on SELL, avoiding a second generic
+    // per-copy purchase bonus. A lone unpaired 1-star sale is neutral.
+    static UnitProgressionRewardBreakdown calculate_native_unit_progression_reward(
+        std::int32_t action_type,
+        std::int32_t champion_id,
+        const std::array<std::int32_t, 4>& copies_before_by_star,
+        const std::array<std::int32_t, 4>& copies_after_by_star,
+        double sale_context_multiplier,
+        bool sale_restricted,
+        bool action_succeeded
+    ) noexcept {
+        UnitProgressionRewardBreakdown result{};
+        result.champion_id = champion_id;
+        result.copies_before_by_star = copies_before_by_star;
+        result.copies_after_by_star = copies_after_by_star;
+        result.sale_context_multiplier = sale_context_multiplier;
+        result.sale_restricted = sale_restricted;
+        if ((action_type != 0 && action_type != 5) || champion_id < 0 ||
+            !action_succeeded || !std::isfinite(sale_context_multiplier) ||
+            sale_context_multiplier < 0.5 || sale_context_multiplier > 1.5) {
+            return result;
+        }
+        for (std::size_t star = 1; star <= 3; ++star) {
+            if (copies_before_by_star[star] < 0 || copies_after_by_star[star] < 0 ||
+                copies_before_by_star[star] > 99 || copies_after_by_star[star] > 99)
+                return UnitProgressionRewardBreakdown{};
+        }
+        if (copies_before_by_star[0] != 0 || copies_after_by_star[0] != 0)
+            return UnitProgressionRewardBreakdown{};
+
+        const auto equivalent = [](const std::array<std::int32_t, 4>& counts) {
+            return static_cast<double>(counts[1]) +
+                3.0 * static_cast<double>(counts[2]) +
+                9.0 * static_cast<double>(counts[3]);
+        };
+        result.evidence_accepted = true;
+        result.progress_before = equivalent(copies_before_by_star) / 9.0;
+        result.progress_after = equivalent(copies_after_by_star) / 9.0;
+        result.progress_delta = result.progress_after - result.progress_before;
+        const auto pair_formed_at = [&](std::size_t star) {
+            return copies_before_by_star[star] % 3 == 1 &&
+                copies_after_by_star[star] % 3 == 2;
+        };
+        const auto pair_broken_at = [&](std::size_t star) {
+            return copies_before_by_star[star] % 3 == 2 &&
+                copies_after_by_star[star] % 3 == 1;
+        };
+        result.pair_formed = pair_formed_at(1) || pair_formed_at(2);
+        result.pair_broken = pair_broken_at(1) || pair_broken_at(2);
+        result.upgrade_completed =
+            copies_after_by_star[2] > copies_before_by_star[2] ||
+            copies_after_by_star[3] > copies_before_by_star[3];
+        result.upgraded_unit_removed =
+            copies_after_by_star[2] < copies_before_by_star[2] ||
+            copies_after_by_star[3] < copies_before_by_star[3];
+
+        if (action_type == 0) {
+            // The acquisition component already values the selected copy.
+            // This adds only the discrete transition milestone, once.
+            if (result.upgrade_completed) result.total = 0.003;
+            else if (result.pair_formed) result.total = 0.001;
+        } else if (action_type == 5) {
+            double severity = 0.0;
+            if (result.pair_broken) severity += 1.0;
+            if (copies_after_by_star[2] < copies_before_by_star[2]) severity += 1.5;
+            if (copies_after_by_star[3] < copies_before_by_star[3]) severity += 2.0;
+            if (severity > 0.0) {
+                const double restriction_factor = sale_restricted ? 1.5 : 1.0;
+                result.total = -0.002 * severity *
+                    sale_context_multiplier * restriction_factor;
+            }
+        }
+        result.total = std::clamp(result.total, -0.01, 0.004);
         return result;
     }
 
