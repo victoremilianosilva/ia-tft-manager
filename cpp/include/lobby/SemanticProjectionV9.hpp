@@ -227,6 +227,13 @@ inline Projection project_player(
     if (strategic.composition_target_level_evidence_current &&
         !strategic.composition_target_level_valid)
         throw std::runtime_error("semantic target-level evidence cannot be current without a selected plan");
+    if (strategic.composition_target_level_previous > 0 &&
+        strategic.composition_target_level_revision_reason.empty())
+        throw std::runtime_error("semantic target-level revision is missing its rationale");
+    if (strategic.composition_target_level_valid &&
+        strategic.composition_target_level_previous > 0 &&
+        strategic.composition_target_level_previous == strategic.composition_target_level)
+        throw std::runtime_error("semantic target-level revision did not change the target");
     if (strategic.composition_target_level_valid) {
         if (!strategic.active_composition_valid ||
             strategic.composition_target_level < 1 ||
