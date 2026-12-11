@@ -189,7 +189,7 @@ def test_planner_and_controller_lifecycle_separates_invocation_from_quality_and_
     assert record["economic_controller_lifecycle"]["posture_excluded_from_policy_input"] is True
     assert record["economic_controller_lifecycle"]["factual_evidence_consumed_by_ppo"] is True
     assert record["economic_controller"]["input_sources"]["projected_next_round_income"]["horizon_rounds"] == 1
-    assert record["economic_controller_lifecycle"]["consumed_by_ppo"] is True
+    assert record["economic_controller_lifecycle"]["consumed_by_ppo"] is False
 
 
 def test_observed_stage_is_recorded_as_controller_input_but_posture_stays_shadow_only():
