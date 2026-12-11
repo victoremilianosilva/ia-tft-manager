@@ -99,6 +99,7 @@ class PPOTrainer:
         recurrent_state=None,
         episode_start=None,
         loss_mask=None,
+        hierarchical_decision=None,
     ):
         """
         Calcula a loss PPO de um mini-batch.
@@ -229,13 +230,97 @@ class PPOTrainer:
             + self.vf_coef * v_loss
         )
 
-        # Approximate KL is retained because target_kl controls PPO early stopping.
-        # All other former outputs were diagnostic-only and are intentionally
-        # excluded from the training hot path.
+        # Strategic decisions are sparse events on the same recurrent timeline.
+        # Their advantages are normalized independently by RolloutBuffer and
+        # their PPO ratio/entropy are reduced only over decision-valid rows.
+        strategy_approx_kl = torch.zeros((), dtype=loss.dtype, device=loss.device)
+        if hierarchical_decision is not None:
+            decision_valid = hierarchical_decision.get("strategy_decision_valid")
+            if not isinstance(decision_valid, torch.Tensor):
+                raise TypeError("hierarchical decision minibatch requires a tensor decision mask")
+            decision_valid = decision_valid.to(dtype=torch.bool)
+            if bool(decision_valid.any()):
+                evaluator = getattr(self.policy, "evaluate_strategy_actions", None)
+                if not callable(evaluator):
+                    raise RuntimeError(
+                        "Rollout contains strategic decisions, but policy does not implement "
+                        "evaluate_strategy_actions; add the PPO strategic head before optimizing them."
+                    )
+                strategic = evaluator(
+                    obs,
+                    hierarchical_decision["strategy_actions"],
+                    hierarchical_decision["strategy_masks"],
+                    decision_valid=decision_valid,
+                    active_strategies=hierarchical_decision["active_strategies"],
+                    composition_plan_versions=hierarchical_decision["composition_plan_versions"],
+                    target_levels=hierarchical_decision["target_levels"],
+                    composition_plan_identities=hierarchical_decision["composition_plan_identities"],
+                    semantic_state=semantic_state,
+                    recurrent_state=recurrent_state,
+                    episode_start=episode_start,
+                )
+                if not isinstance(strategic, Mapping):
+                    raise TypeError("evaluate_strategy_actions must return a mapping")
+                new_strategy_logprobs = strategic.get("logprobs")
+                strategy_entropy = strategic.get("entropy")
+                expected_shape = tuple(decision_valid.shape)
+                if (
+                    not isinstance(new_strategy_logprobs, torch.Tensor)
+                    or tuple(new_strategy_logprobs.shape) != expected_shape
+                    or not isinstance(strategy_entropy, torch.Tensor)
+                    or tuple(strategy_entropy.shape) != expected_shape
+                ):
+                    raise ValueError(
+                        "Strategic policy evaluation must return [time, agents] logprobs and entropy."
+                    )
+                old_strategy_logprobs = hierarchical_decision["strategy_logprobs"]
+                strategy_advantages = hierarchical_decision["strategy_advantages"]
+                if (
+                    tuple(old_strategy_logprobs.shape) != expected_shape
+                    or tuple(strategy_advantages.shape) != expected_shape
+                ):
+                    raise ValueError("Strategic PPO targets are not aligned with decision rows.")
+
+                selected_old = old_strategy_logprobs[decision_valid]
+                selected_new = new_strategy_logprobs[decision_valid]
+                selected_advantages = strategy_advantages[decision_valid]
+                selected_entropy = strategy_entropy[decision_valid]
+                strategy_logratio = selected_new - selected_old
+                strategy_ratio = strategy_logratio.exp()
+                strategy_pg_loss = torch.maximum(
+                    -selected_advantages * strategy_ratio,
+                    -selected_advantages * torch.clamp(
+                        strategy_ratio, 1.0 - self.clip_coef, 1.0 + self.clip_coef
+                    ),
+                ).mean()
+                strategy_entropy_loss = selected_entropy.mean()
+                loss = loss + strategy_pg_loss - self.ent_coef * strategy_entropy_loss
+                with torch.no_grad():
+                    strategy_approx_kl = (
+                        (strategy_ratio - 1.0) - strategy_logratio
+                    ).mean().clamp_min(0.0)
+
+                # A policy may expose a dedicated strategic value estimate.
+                # When absent, the existing shared critic/value loss remains
+                # authoritative; no duplicate value objective is introduced.
+                strategy_values = strategic.get("values")
+                if strategy_values is not None:
+                    if not isinstance(strategy_values, torch.Tensor) or tuple(strategy_values.shape) != expected_shape:
+                        raise ValueError("Optional strategic values must match the decision timeline.")
+                    strategy_returns = hierarchical_decision["strategy_returns"]
+                    if tuple(strategy_returns.shape) != expected_shape:
+                        raise ValueError("Strategic returns are not aligned with decision rows.")
+                    selected_values = strategy_values[decision_valid]
+                    selected_returns = strategy_returns[decision_valid]
+                    strategy_value_loss = 0.5 * (selected_returns - selected_values).pow(2).mean()
+                    loss = loss + self.vf_coef * strategy_value_loss
+
+        # Approximate KL combines the independent action and strategic policy
+        # distributions so early stopping protects both heads.
         with torch.no_grad():
             approx_kl = (
                 (ratio - 1.0) - logratio
-            ).mean().clamp_min(0.0)
+            ).mean().clamp_min(0.0) + strategy_approx_kl
 
         return loss, approx_kl
 
@@ -321,6 +406,16 @@ class PPOTrainer:
                     recurrent_state=batch["recurrent_state"],
                     episode_start=batch["episode_start"],
                     loss_mask=batch["loss_mask"],
+                    hierarchical_decision={
+                        name: batch[name]
+                        for name in (
+                            "strategy_actions", "strategy_logprobs", "strategy_masks",
+                            "strategy_decision_valid", "active_strategies",
+                            "composition_plan_identities", "composition_plan_versions",
+                            "target_levels", "plan_transition", "strategy_transition",
+                            "strategy_advantages", "strategy_returns",
+                        )
+                    },
                 )
 
 
