@@ -2242,7 +2242,9 @@ def audit_text(path: Path, report: dict, max_actions: int | None = None) -> None
             bucket["positive"] += int(reward > 0)
             bucket["negative"] += int(reward < 0)
             metrics["reward_sum"] += reward
-            board_section = item_section = shop_section = False
+            # Keep board_section open across the action line: warnings emitted
+            # immediately after the action still belong to this active action window.
+            item_section = shop_section = False
             continue
 
         if current_event is None:
