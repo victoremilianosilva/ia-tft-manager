@@ -113,7 +113,12 @@ def build_checkpoint_lineage_contract(
         if native_ppo_input_contract is None
         else dict(native_ppo_input_contract)
     )
-    validate_native_ppo_input_contract(native_contract)
+    if native_contract == build_native_ppo_input_contract():
+        validate_native_ppo_input_contract(native_contract)
+    else:
+        # Historical checkpoint manifests may be composed only for the one
+        # explicitly approved semantic v8/native snapshot v7 -> v9/v8 migration.
+        validate_native_ppo_input_warm_start_migration(native_contract)
     components = {
         "action_mask_contract": dict(action_mask_contract),
         "critic_mask_input_contract": dict(critic_mask_input_contract),
