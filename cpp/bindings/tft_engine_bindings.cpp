@@ -293,6 +293,12 @@ py::dict audit_player_snapshot_to_dict(
         strategic_state["active_composition_valid"] = strategic.active_composition_valid;
         strategic_state["active_composition_id"] = strategic.active_composition_id;
         strategic_state["active_composition_version"] = strategic.active_composition_version;
+        strategic_state["composition_target_level_valid"] = strategic.composition_target_level_valid;
+        strategic_state["composition_target_level"] = strategic.composition_target_level;
+        strategic_state["composition_target_level_plan_version"] = strategic.composition_target_level_plan_version;
+        strategic_state["composition_target_level_composition_version"] = strategic.composition_target_level_composition_version;
+        strategic_state["composition_target_level_selected_round"] = strategic.composition_target_level_selected_round;
+        strategic_state["composition_target_level_reason"] = strategic.composition_target_level_reason;
         strategic_state["active_source_sequence"] = strategic.active_source_sequence;
         strategic_state["active_unit_ids"] = strategic.active_unit_ids;
         strategic_state["active_core_unit_ids"] = strategic.active_core_unit_ids;
@@ -1206,7 +1212,7 @@ py::dict semantic_projection_from_native_carriers(
     result["entity_identity"] = std::make_shared<NativeSemanticEntityIdentityRows>(std::move(entity_identity));
     if (item_catalog_hash.empty()) result["item_catalog_sha256"] = py::none();
     else result["item_catalog_sha256"] = item_catalog_hash;
-    result["contract_id"] = "tft.ppo.semantic-native-state.v8";
+    result["contract_id"] = "tft.ppo.semantic-native-state.v9";
     result["contract_hash"] = contract_hash;
     return result;
 }
