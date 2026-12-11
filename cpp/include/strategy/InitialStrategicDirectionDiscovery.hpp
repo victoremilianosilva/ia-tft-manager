@@ -171,14 +171,16 @@ public:
                 if (unit.in_shop) {
                     a.shop_units.insert(unit.champion_id);
                     a.shop_copies += 1;
-                    if (owned) {
-                        // A legal shop copy can turn an isolated owned unit
-                        // into a concrete progression anchor.
+                    const bool shop_affordable =
+                        input.gold_available >= 0 && input.gold_available >= unit.cost;
+                    if (shop_affordable && owned) {
+                        // An affordable shop copy can turn an isolated owned
+                        // unit into a concrete progression anchor.
                         a.shop_pair = a.shop_pair ||
                             copies_toward_next_star(unit.copies_by_star, unit.star, 1) > 0;
-                    } else {
-                        // A distinct shop champion sharing the trait can be
-                        // the second member needed to start a direction.
+                    } else if (shop_affordable) {
+                        // A distinct affordable shop champion sharing the trait
+                        // can be the second member needed to start a direction.
                         a.shop_synergy_units.insert(unit.champion_id);
                     }
                 }
