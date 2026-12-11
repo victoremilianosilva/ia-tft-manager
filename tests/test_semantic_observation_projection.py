@@ -115,6 +115,8 @@ def _metadata():
         "active_composition_id": "comp-a",
         "active_composition_version": 3,
         "composition_target_level_valid": False,
+        "composition_target_level_evidence_current": False,
+        "composition_target_level_composition_id": "",
         "composition_target_level": 0,
         "composition_target_level_plan_version": 0,
         "composition_target_level_composition_version": 0,
@@ -932,6 +934,8 @@ def test_semantic_v9_projects_only_valid_composition_target_level():
     strategic = metadata["native_player_state"]["strategic_state"]
     strategic.update({
         "composition_target_level_valid": True,
+        "composition_target_level_evidence_current": True,
+        "composition_target_level_composition_id": "comp-a",
         "composition_target_level": 9,
         "composition_target_level_plan_version": 2,
         "composition_target_level_composition_version": 3,
