@@ -1,5 +1,6 @@
 #pragma once
 
+#include "composition_intelligence/ActiveCompositionManager.hpp"
 #include "composition_intelligence/contracts/CompositionContracts.hpp"
 
 #include <algorithm>
