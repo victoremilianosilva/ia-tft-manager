@@ -245,6 +245,59 @@ def test_rollout_rejects_strategy_choice_outside_its_mask():
     assert rollout.ptr == 0
 
 
+def test_rollout_rejects_strategy_change_without_a_decision_transition():
+    rollout = RolloutBuffer(2, 2, 1, len(ACTION_DIMS), "cpu", recurrent_hidden_size=16)
+    actions = torch.zeros((2, len(ACTION_DIMS)), dtype=torch.long)
+    actions[:, 0] = 6
+    common = {
+        "semantic_state": semantic_policy_state(2),
+        "trajectory_valid": torch.ones(2, dtype=torch.bool),
+        "optimization_valid": torch.ones(2, dtype=torch.bool),
+    }
+    rollout.add(
+        torch.zeros(2, 1), actions, torch.zeros(2), torch.zeros(2), torch.zeros(2),
+        torch.zeros(2), _masks(2), episode_start=torch.ones(2, dtype=torch.bool),
+        hierarchical_decision=_hierarchical_row(0), **common,
+    )
+    invalid = _hierarchical_row(1)
+    invalid["active_strategies"][0] = 1
+    invalid["previous_strategies"][0] = 0
+    with pytest.raises(ValueError, match="strategy_transition must exactly mark"):
+        rollout.add(
+            torch.ones(2, 1), actions, torch.zeros(2), torch.zeros(2), torch.zeros(2),
+            torch.zeros(2), _masks(2), episode_start=torch.zeros(2, dtype=torch.bool),
+            hierarchical_decision=invalid, **common,
+        )
+
+
+def test_unknown_plan_and_target_level_are_explicit_not_fabricated():
+    rollout = RolloutBuffer(1, 2, 1, len(ACTION_DIMS), "cpu", recurrent_hidden_size=16)
+    payload = {
+        "contract_id": HIERARCHICAL_ROLLOUT_CONTRACT_ID,
+        "contract_version": HIERARCHICAL_ROLLOUT_CONTRACT_VERSION,
+        "strategy_actions": torch.full((2,), -1, dtype=torch.long),
+        "strategy_logprobs": torch.zeros(2),
+        "strategy_masks": torch.zeros(2, len(STRATEGY_CHOICES), dtype=torch.bool),
+        "strategy_decision_valid": torch.zeros(2, dtype=torch.bool),
+        "active_strategies": torch.full((2,), -1, dtype=torch.long),
+        "previous_strategies": torch.full((2,), -1, dtype=torch.long),
+        "composition_plan_identities": [None, None],
+        "composition_plan_versions": torch.full((2,), -1, dtype=torch.long),
+        "target_levels": torch.full((2,), -1, dtype=torch.long),
+        "plan_transition": torch.zeros(2, dtype=torch.bool),
+        "strategy_transition": torch.zeros(2, dtype=torch.bool),
+    }
+    actions = torch.zeros((2, len(ACTION_DIMS)), dtype=torch.long)
+    actions[:, 0] = 6
+    rollout.add(
+        torch.zeros(2, 1), actions, torch.zeros(2), torch.zeros(2), torch.zeros(2),
+        torch.zeros(2), _masks(2), semantic_state=semantic_policy_state(2),
+        episode_start=torch.ones(2, dtype=torch.bool), hierarchical_decision=payload,
+    )
+    assert torch.equal(rollout.target_levels[0], torch.full((2,), -1, dtype=torch.long))
+    assert rollout.composition_plan_identities[0] == [None, None]
+
+
 def test_checkpoint_rollout_contract_explicitly_migrates_action_only_checkpoints():
     assert validate_hierarchical_rollout_checkpoint_contract(None, {"actor.weight": torch.zeros(1)}) == "legacy_action_only"
     contract = build_hierarchical_rollout_contract()
