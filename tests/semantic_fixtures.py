@@ -27,7 +27,7 @@ def semantic_item_views(numeric, trait_ids=None):
     if not isinstance(numeric, torch.Tensor):
         raise TypeError("semantic numeric input must be a torch tensor")
     if numeric.ndim != 2 or numeric.shape[-1] != SEMANTIC_NUMERIC_DIM:
-        raise ValueError("semantic numeric input has an incompatible v8 shape")
+        raise ValueError("semantic numeric input has an incompatible v9 shape")
 
     batch = numeric.shape[0]
     offset = SEMANTIC_ITEM_OFFSET
