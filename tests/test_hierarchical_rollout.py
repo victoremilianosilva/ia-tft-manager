@@ -1,6 +1,7 @@
 import hashlib
 
 import torch
+import pytest
 
 from action_contract import ACTION_DIMS, MASK_SHAPES
 from hierarchical_rollout_contract import (
@@ -37,7 +38,7 @@ def _hierarchical_row(step):
     strategy_logprobs = torch.zeros(batch)
     strategy_masks = torch.zeros(batch, len(STRATEGY_CHOICES), dtype=torch.bool)
     decision_valid = torch.zeros(batch, dtype=torch.bool)
-    active = torch.tensor([0, 1], dtype=torch.long)
+    active = torch.tensor([0 if step < 2 else 1, 2 if step >= 4 else 1], dtype=torch.long)
     strategy_transition = torch.zeros(batch, dtype=torch.bool)
 
     if step == 0:
@@ -164,7 +165,7 @@ def test_strategy_segment_gae_attributes_rewards_until_next_strategy_decision():
     )
 
     assert torch.isfinite(rollout.strategy_advantages).all()
-    assert rollout.strategy_advantages[0, 0] > rollout.strategy_advantages[2, 0]
+    assert rollout.strategy_advantages[0, 0] < rollout.strategy_advantages[2, 0]
     assert rollout.strategy_advantages[1, 0] == 0
     assert rollout.strategy_advantages[3, 0] == 0
     assert rollout.strategy_advantages[4, 0] == 0
@@ -227,14 +228,15 @@ def test_rollout_rejects_strategy_choice_outside_its_mask():
         payload["strategy_masks"][0, 1] = True
     actions = torch.zeros((2, len(ACTION_DIMS)), dtype=torch.long)
     actions[:, 0] = 6
-    rollout.add(
-        torch.zeros(2, 1), actions, torch.zeros(2), torch.zeros(2), torch.zeros(2),
-        torch.zeros(2), _masks(2), semantic_state=semantic_policy_state(2),
-        trajectory_valid=torch.ones(2, dtype=torch.bool),
-        optimization_valid=torch.ones(2, dtype=torch.bool),
-        episode_start=torch.ones(2, dtype=torch.bool),
-        hierarchical_decision=payload,
-    )
+    with pytest.raises(ValueError, match="enabled by its strategy mask"):
+        rollout.add(
+            torch.zeros(2, 1), actions, torch.zeros(2), torch.zeros(2), torch.zeros(2),
+            torch.zeros(2), _masks(2), semantic_state=semantic_policy_state(2),
+            trajectory_valid=torch.ones(2, dtype=torch.bool),
+            optimization_valid=torch.ones(2, dtype=torch.bool),
+            episode_start=torch.ones(2, dtype=torch.bool),
+            hierarchical_decision=payload,
+        )
     assert rollout.ptr == 0
 
 
