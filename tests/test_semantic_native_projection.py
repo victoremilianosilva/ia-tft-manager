@@ -157,7 +157,7 @@ def test_native_semantic_v9_projection_matches_python_oracle_exactly():
             native["champion_ids"].reshape(8, -1), expected_champion_ids
         )
         expected_trait_ids = np.rint(
-            expected_numeric[:, 70 + np.arange(42)[:, None] * 45 + 29 + np.arange(10)[None, :]]
+            expected_numeric[:, 72 + np.arange(42)[:, None] * 45 + 29 + np.arange(10)[None, :]]
             * 65536
         ).astype(np.int64)
         np.testing.assert_array_equal(
@@ -351,7 +351,7 @@ def test_terminal_auto_reset_next_snapshot_uses_native_semantic_projection():
         )
         expected_numeric = np.asarray([row["numeric"] for row in oracle], dtype=np.float32)
         expected_trait_ids = np.rint(
-            expected_numeric[:, 70 + np.arange(42)[:, None] * 45 + 29 + np.arange(10)[None, :]]
+            expected_numeric[:, 72 + np.arange(42)[:, None] * 45 + 29 + np.arange(10)[None, :]]
             * 65536
         ).astype(np.int64)
         np.testing.assert_array_equal(
