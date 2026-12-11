@@ -238,7 +238,7 @@ def test_strategy_gae_cuts_credit_at_episode_start_without_relying_on_done_bit()
         rollout.add(
             torch.full((1, 1), float(step)), actions, torch.zeros(1),
             torch.tensor([1.0 if step == 0 else 2.0 if step == 1 else 100.0]),
-            torch.zeros(1), torch.zeros(1), _masks(1),
+            torch.zeros(1), torch.tensor([20.0 if step == 2 else 0.0]), _masks(1),
             semantic_state=semantic_policy_state(1),
             episode_start=torch.tensor([step in (0, 2)]),
             hierarchical_decision=payload,
@@ -251,6 +251,7 @@ def test_strategy_gae_cuts_credit_at_episode_start_without_relying_on_done_bit()
     # The first strategic decision owns only rewards from episode one (1 + .5*2).
     # The reset row's reward and the next episode's bootstrap cannot leak backward.
     torch.testing.assert_close(rollout.strategy_advantages[0, 0], torch.tensor(2.0))
+    torch.testing.assert_close(rollout.advantages[1, 0], torch.tensor(2.0))
     assert rollout.strategy_advantages[3, 0] > rollout.strategy_advantages[0, 0]
 
 
