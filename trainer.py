@@ -1056,9 +1056,7 @@ class Trainer:
                 dones,
                 gamma=self.config.gamma,
                 gae_lambda=self.config.gae_lambda,
-                next_state_valid=torch.ones(
-                    self.num_agents, dtype=torch.bool, device=self.device
-                ),
+                next_state_valid=~memory_episode_start,
             )
 
             # ========================================================
