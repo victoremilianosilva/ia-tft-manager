@@ -622,6 +622,38 @@ def test_unit_progression_audit_rejects_tampered_star_counts_or_reward():
         )
 
 
+def test_reward_audit_routes_unit_progression_sale_preservation_to_ppo_once():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    values = _inputs(action=[-0.002, 0, 0, 0, 0, 0, 0, 0])
+    event = values["action_outcome_events"][0]
+    action = [5, 0, 0, 0, 0, 0]
+    values["action_traces"][0]["requested_action"] = action
+    values["action_traces"][0]["effective_action"] = action
+    event.update({
+        "action_type": 5,
+        "requested_action": action,
+        "normalized_action": action,
+        "effective_action": action,
+        "unit_progression_evidence_available": True,
+        "unit_progression_champion_id": 42,
+        "unit_progression_copies_before_by_star": [0, 2, 0, 0],
+        "unit_progression_copies_after_by_star": [0, 1, 0, 0],
+        "unit_progression_progress_before": 2 / 9,
+        "unit_progression_progress_after": 1 / 9,
+        "unit_progression_progress_delta": -1 / 9,
+        "unit_progression_pair_broken": True,
+        "unit_progression_reward": -0.002,
+    })
+    record = _build(ledger, values)
+    component = record["player_rewards"][0]["unit_progression_reward"]
+    assert component["ppo_reward_applied"] is True
+    assert component["pair_broken"] is True
+    assert component["total"] == pytest.approx(-0.002)
+    assert record["player_rewards"][0]["components"]["unit_progression"] == pytest.approx(-0.002)
+    assert record["player_rewards"][0]["action_decision"]["reward"] == pytest.approx(-0.002)
+
+
 def test_reward_audit_records_board_quality_reward_applied_to_ppo():
     ledger = RewardAuditLedger()
     ledger.reset("engine-test", 2)
