@@ -208,6 +208,52 @@ class _HierarchicalPolicy(torch.nn.Module):
         }
 
 
+def test_strategy_gae_cuts_credit_at_episode_start_without_relying_on_done_bit():
+    rollout = RolloutBuffer(4, 1, 1, len(ACTION_DIMS), "cpu", recurrent_hidden_size=8)
+    for step in range(4):
+        decision = step in (0, 3)
+        active = 0 if step < 2 else (1 if step == 3 else -1)
+        previous = -1 if step in (0, 2, 3) else 0
+        action = active if decision else -1
+        strategy_mask = torch.zeros((1, len(STRATEGY_CHOICES)), dtype=torch.bool)
+        if decision:
+            strategy_mask[:] = True
+        payload = {
+            "contract_id": HIERARCHICAL_ROLLOUT_CONTRACT_ID,
+            "contract_version": HIERARCHICAL_ROLLOUT_CONTRACT_VERSION,
+            "strategy_actions": torch.tensor([action]),
+            "strategy_logprobs": torch.tensor([-0.1 if decision else 0.0]),
+            "strategy_masks": strategy_mask,
+            "strategy_decision_valid": torch.tensor([decision]),
+            "active_strategies": torch.tensor([active]),
+            "previous_strategies": torch.tensor([previous]),
+            "composition_plan_identities": [None],
+            "composition_plan_versions": torch.tensor([-1]),
+            "target_levels": torch.tensor([-1]),
+            "plan_transition": torch.tensor([False]),
+            "strategy_transition": torch.tensor([decision]),
+        }
+        actions = torch.zeros((1, len(ACTION_DIMS)), dtype=torch.long)
+        actions[:, 0] = 6
+        rollout.add(
+            torch.full((1, 1), float(step)), actions, torch.zeros(1),
+            torch.tensor([1.0 if step == 0 else 2.0 if step == 1 else 100.0]),
+            torch.zeros(1), torch.zeros(1), _masks(1),
+            semantic_state=semantic_policy_state(1),
+            episode_start=torch.tensor([step in (0, 2)]),
+            hierarchical_decision=payload,
+        )
+
+    rollout.compute_returns_and_advantages(
+        torch.tensor([1000.0]), torch.zeros(1), gamma=0.5, gae_lambda=0.5,
+        next_state_valid=torch.ones(1, dtype=torch.bool),
+    )
+    # The first strategic decision owns only rewards from episode one (1 + .5*2).
+    # The reset row's reward and the next episode's bootstrap cannot leak backward.
+    torch.testing.assert_close(rollout.strategy_advantages[0, 0], torch.tensor(2.0))
+    assert rollout.strategy_advantages[3, 0] > rollout.strategy_advantages[0, 0]
+
+
 def test_ppo_update_optimizes_sparse_strategic_decisions_with_separate_loss_mask():
     rollout = _make_rollout()
     rollout.compute_returns_and_advantages(
