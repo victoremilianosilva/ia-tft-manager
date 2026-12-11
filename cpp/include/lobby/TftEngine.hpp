@@ -970,6 +970,23 @@ struct ActionOutcomeEvent {
     double acquisition_reward_synergy_contribution{0.0};
     double acquisition_reward_effective_value{0.0};
     double acquisition_reward{0.0};
+    std::string unit_progression_contract_id{"tft.ppo.unit-progression-native"};
+    std::uint32_t unit_progression_contract_version{1};
+    bool unit_progression_evidence_available{false};
+    std::int32_t unit_progression_champion_id{-1};
+    std::array<std::int32_t, 4> unit_progression_copies_before_by_star{};
+    std::array<std::int32_t, 4> unit_progression_copies_after_by_star{};
+    double unit_progression_progress_before{0.0};
+    double unit_progression_progress_after{0.0};
+    double unit_progression_progress_delta{0.0};
+    bool unit_progression_pair_formed{false};
+    bool unit_progression_pair_broken{false};
+    bool unit_progression_upgrade_completed{false};
+    bool unit_progression_upgraded_unit_removed{false};
+    bool unit_progression_sale_restricted{false};
+    bool unit_progression_bench_capacity_relieved{false};
+    double unit_progression_sale_context_multiplier{1.0};
+    double unit_progression_reward{0.0};
 };
 
 struct StepResult {

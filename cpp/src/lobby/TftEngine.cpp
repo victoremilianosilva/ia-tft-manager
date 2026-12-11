@@ -327,6 +327,21 @@ struct TFTEngine::Impl {
         double acquisition_synergy_contribution{0.0};
         double acquisition_effective_value{0.0};
         double acquisition_reward{0.0};
+        bool unit_progression_evidence_available{false};
+        std::int32_t unit_progression_champion_id{-1};
+        std::array<std::int32_t, 4> unit_progression_copies_before{};
+        std::array<std::int32_t, 4> unit_progression_copies_after{};
+        double unit_progression_progress_before{0.0};
+        double unit_progression_progress_after{0.0};
+        double unit_progression_progress_delta{0.0};
+        bool unit_progression_pair_formed{false};
+        bool unit_progression_pair_broken{false};
+        bool unit_progression_upgrade_completed{false};
+        bool unit_progression_upgraded_unit_removed{false};
+        bool unit_progression_sale_restricted{false};
+        bool unit_progression_bench_capacity_relieved{false};
+        double unit_progression_sale_context_multiplier{1.0};
+        double unit_progression_reward{0.0};
     };
 
     struct PlayerEnv {
@@ -6192,6 +6207,22 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
         const auto old_xp = economy.xp;
         int old_board_count = 0;
         std::array<std::string, kBoardSlots> old_board_layout{};
+        std::unordered_map<std::int32_t, std::array<std::int32_t, 4>> old_owned_by_star;
+        const auto count_old_owned = [&old_owned_by_star](const auto& unit) {
+            if (!unit) return;
+            const auto star = static_cast<std::size_t>(std::clamp(unit->star, 1, 3));
+            ++old_owned_by_star[unit->champion_internal_id][star];
+        };
+        for (const auto& unit : this->board) count_old_owned(unit);
+        for (const auto& unit : this->bench) count_old_owned(unit);
+        std::int32_t progression_champion_id = -1;
+        std::int32_t progression_sold_star = 0;
+        bool progression_sale_restricted = false;
+        const bool progression_bench_full_before = std::all_of(
+            this->bench.begin(), this->bench.end(),
+            [](const auto& unit) { return unit.has_value(); });
+        bool progression_bench_capacity_relieved = false;
+        double progression_sale_context_multiplier = 1.0;
         bool bought_unit_successfully = false;
         bool bought_upgrade = false;
         std::vector<std::string> affected_unit_uuids;
@@ -6312,6 +6343,9 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             }
 
             if (offer && free_slot < kBenchSlots) {
+                // Progression attribution follows the actual selected shop
+                // offer, independently of opportunity-cost evidence availability.
+                progression_champion_id = offer->champion_internal_id;
                 const auto* definition =
                     lobby.catalog->find_by_id(
                         offer->champion_internal_id
@@ -6652,6 +6686,10 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                 this->bench[bench_slot]) {
                 const auto& unit =
                     *this->bench[bench_slot];
+                progression_champion_id = unit.champion_internal_id;
+                progression_sold_star = std::clamp(unit.star, 1, 3);
+                progression_sale_restricted = !unit.items.empty() ||
+                    (this->item_engine && !this->item_engine->equipped(unit.uuid).empty());
 
                 const auto* definition =
                     lobby.catalog->find_by_id(
@@ -6731,6 +6769,57 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             // their value is learned from subsequent combat/placement.
             success = true;
         }
+
+        std::array<std::int32_t, 4> progression_copies_before{};
+        std::array<std::int32_t, 4> progression_copies_after{};
+        if (progression_champion_id >= 0) {
+            const auto before = old_owned_by_star.find(progression_champion_id);
+            if (before != old_owned_by_star.end())
+                progression_copies_before = before->second;
+            const auto count_after = [&](const auto& unit) {
+                if (!unit || unit->champion_internal_id != progression_champion_id) return;
+                const auto star = static_cast<std::size_t>(std::clamp(unit->star, 1, 3));
+                ++progression_copies_after[star];
+            };
+            for (const auto& unit : this->board) count_after(unit);
+            for (const auto& unit : this->bench) count_after(unit);
+        }
+        if (type == 5 && progression_champion_id >= 0) {
+            const auto& runtime = lobby.composition_intelligence_players[player_id];
+            if (runtime.planner_outputs_valid && !runtime.unit_priorities.stale) {
+                const auto priority = std::find_if(
+                    runtime.unit_priorities.units.begin(), runtime.unit_priorities.units.end(),
+                    [&](const auto& unit) { return unit.champion_id == progression_champion_id; });
+                if (priority != runtime.unit_priorities.units.end() &&
+                    std::isfinite(priority->confidence) && priority->confidence >= 0.25) {
+                    using composition_intelligence::UnitIntent;
+                    if (priority->intent == UnitIntent::Keep ||
+                        priority->intent == UnitIntent::Upgrade) {
+                        progression_sale_context_multiplier = 1.25;
+                    } else if (priority->intent == UnitIntent::SellCandidate ||
+                               priority->intent == UnitIntent::Replace) {
+                        progression_sale_context_multiplier = 0.75;
+                    }
+                    if (priority->target_star > progression_sold_star &&
+                        (priority->relation == composition_intelligence::UnitStrategicRelation::ActiveCore ||
+                         priority->relation == composition_intelligence::UnitStrategicRelation::SharedCore)) {
+                        progression_sale_context_multiplier = std::min(
+                            1.5, progression_sale_context_multiplier * 1.1);
+                    }
+                    progression_sale_restricted = progression_sale_restricted ||
+                        priority->sale_restricted;
+                }
+            }
+        }
+        progression_bench_capacity_relieved = type == 5 && success &&
+            progression_bench_full_before &&
+            std::any_of(this->bench.begin(), this->bench.end(),
+                [](const auto& unit) { return !unit.has_value(); });
+        const auto unit_progression = RewardManager::calculate_native_unit_progression_reward(
+            static_cast<std::int32_t>(type), progression_champion_id,
+            progression_copies_before, progression_copies_after,
+            progression_sale_context_multiplier, progression_sale_restricted,
+            progression_bench_capacity_relieved, success);
 
         // Refresh the native strategic owners independently from PPO action rewards.
         lobby.refresh_native_strategic_state(player_id);
@@ -6840,7 +6929,8 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
         // Acquisition measures absolute copy-progress value. Opportunity cost
         // remains a separate relative comparison against the best forgone offer.
         action_reward = board_quality_shadow + economic_reward.total +
-            opportunity_cost.total + acquisition.total + item_assignment_reward;
+            opportunity_cost.total + acquisition.total + item_assignment_reward +
+            unit_progression.total;
         std::string status_reason = "applied";
         if (!success) {
             if (board_capacity_violation) status_reason = "board_capacity_limit";
@@ -6918,7 +7008,22 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             acquisition.board_contribution,
             acquisition.synergy_contribution,
             acquisition.effective_value,
-            acquisition.total
+            acquisition.total,
+            unit_progression.evidence_accepted,
+            unit_progression.champion_id,
+            unit_progression.copies_before_by_star,
+            unit_progression.copies_after_by_star,
+            unit_progression.progress_before,
+            unit_progression.progress_after,
+            unit_progression.progress_delta,
+            unit_progression.pair_formed,
+            unit_progression.pair_broken,
+            unit_progression.upgrade_completed,
+            unit_progression.upgraded_unit_removed,
+            unit_progression.sale_restricted,
+            unit_progression.bench_capacity_relieved,
+            unit_progression.sale_context_multiplier,
+            unit_progression.total
         };
 }
 
@@ -7578,6 +7683,23 @@ StepResult TFTEngine::step(
         outcome.acquisition_reward_synergy_contribution = transition.acquisition_synergy_contribution;
         outcome.acquisition_reward_effective_value = transition.acquisition_effective_value;
         outcome.acquisition_reward = transition.acquisition_reward;
+        outcome.unit_progression_contract_id = "tft.ppo.unit-progression-native";
+        outcome.unit_progression_contract_version = 1;
+        outcome.unit_progression_evidence_available = transition.unit_progression_evidence_available;
+        outcome.unit_progression_champion_id = transition.unit_progression_champion_id;
+        outcome.unit_progression_copies_before_by_star = transition.unit_progression_copies_before;
+        outcome.unit_progression_copies_after_by_star = transition.unit_progression_copies_after;
+        outcome.unit_progression_progress_before = transition.unit_progression_progress_before;
+        outcome.unit_progression_progress_after = transition.unit_progression_progress_after;
+        outcome.unit_progression_progress_delta = transition.unit_progression_progress_delta;
+        outcome.unit_progression_pair_formed = transition.unit_progression_pair_formed;
+        outcome.unit_progression_pair_broken = transition.unit_progression_pair_broken;
+        outcome.unit_progression_upgrade_completed = transition.unit_progression_upgrade_completed;
+        outcome.unit_progression_upgraded_unit_removed = transition.unit_progression_upgraded_unit_removed;
+        outcome.unit_progression_sale_restricted = transition.unit_progression_sale_restricted;
+        outcome.unit_progression_bench_capacity_relieved = transition.unit_progression_bench_capacity_relieved;
+        outcome.unit_progression_sale_context_multiplier = transition.unit_progression_sale_context_multiplier;
+        outcome.unit_progression_reward = transition.unit_progression_reward;
         trace.handler_applied = transition.action_succeeded;
         trace.status_reason = !transition.acted
             ? (transition.status_reason.empty() ? "not_processed" : transition.status_reason)

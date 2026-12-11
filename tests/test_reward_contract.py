@@ -146,7 +146,10 @@ def test_active_engine_action_reward_routes_board_quality_to_ppo():
     # The native board-quality formula is consumed by the effective PPO reward.
     assert "board_quality_shadow_reward" in source
     assert "action_reward = board_quality_shadow + economic_reward.total +" in source
-    assert "opportunity_cost.total + acquisition.total + item_assignment_reward;" in source
+    assert "opportunity_cost.total + acquisition.total + item_assignment_reward +" in source
+    assert "unit_progression.total;" in source
+    assert "RewardManager::calculate_native_unit_progression_reward(" in source
+    assert '"tft.ppo.unit-progression-native"' in source
     assert "RewardManager::calculate_native_opportunity_cost_reward" in source
     assert "marginal_one_star_copy_opportunity_value" in source
     opportunity_path = source[source.index("const auto opportunity_cost ="):source.index("std::string status_reason =")]
@@ -157,6 +160,31 @@ def test_active_engine_action_reward_routes_board_quality_to_ppo():
     assert "const double old_synergy_score = lobby.synergy_score(player_id);" not in source
     assert "const double old_positioning_score = lobby.positioning_score(player_id);" not in source
 
+
+
+def test_unit_progression_reward_is_integrated_into_the_effective_ppo_path():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    engine = (root / "cpp" / "src" / "lobby" / "TftEngine.cpp").read_text(encoding="utf-8")
+    manager = (root / "cpp" / "include" / "reward" / "RewardManager.hpp").read_text(encoding="utf-8")
+    bindings = (root / "cpp" / "bindings" / "tft_engine_bindings.cpp").read_text(encoding="utf-8")
+    audit = (root / "reward_audit.py").read_text(encoding="utf-8")
+    trainer = (root / "trainer.py").read_text(encoding="utf-8")
+    rollout = (root / "rollout.py").read_text(encoding="utf-8")
+    ppo = (root / "ppo.py").read_text(encoding="utf-8")
+
+    assert "calculate_native_unit_progression_reward" in manager
+    assert "unit_progression.total" in engine
+    assert "progression_champion_id = offer->champion_internal_id;" in engine
+    assert "if (type == 0 && opportunity_selected_candidate_available)" not in engine
+    assert "unit_progression_reward" in engine
+    assert "unit_progression_copies_before_by_star" in bindings
+    assert "_native_unit_progression_components" in audit
+    assert "unit_progression_reward_value" in audit
+    assert "rollout.add(" in trainer
+    assert "self.rewards[self.ptr].copy_(rewards)" in rollout
+    assert 'batch["advantages"]' in ppo
 
 
 def test_economic_reward_uses_only_native_economy_and_shop_facts():
@@ -243,6 +271,35 @@ def test_native_reward_batch_components_reject_invalid_native_carriers():
         )
 
 
+def test_native_action_context_validates_unit_progression_milestones():
+    from reward_contract import validate_native_action_event_contexts
+
+    context = _native_action_context("engine-progression")
+    event = context["action_outcome_events"][0]
+    action = [0, 0, 0, 0, 0, 0]
+    context["action_traces"][0]["requested_action"] = action
+    context["action_traces"][0]["effective_action"] = action
+    event.update({
+        "action_type": 0,
+        "requested_action": action,
+        "normalized_action": action,
+        "effective_action": action,
+        "unit_progression_evidence_available": True,
+        "unit_progression_champion_id": 42,
+        "unit_progression_copies_before_by_star": [0, 1, 0, 0],
+        "unit_progression_copies_after_by_star": [0, 2, 0, 0],
+        "unit_progression_progress_before": 1 / 9,
+        "unit_progression_progress_after": 2 / 9,
+        "unit_progression_progress_delta": 1 / 9,
+        "unit_progression_pair_formed": True,
+    })
+    validate_native_action_event_contexts([context], expected_lobbies=1)
+
+    event["unit_progression_pair_formed"] = False
+    with pytest.raises(ValueError, match="unit-progression evidence"):
+        validate_native_action_event_contexts([context], expected_lobbies=1)
+
+
 def _native_action_context(engine_id):
     actions = [6, 0, 0, 0, 0, 0]
     traces = []
@@ -294,6 +351,23 @@ def _native_action_context(engine_id):
             "opportunity_cost_forgone_value": 0.0,
             "opportunity_cost_margin": 0.0,
             "opportunity_cost_reward": 0.0,
+            "unit_progression_contract_id": "tft.ppo.unit-progression-native",
+            "unit_progression_contract_version": 1,
+            "unit_progression_evidence_available": False,
+            "unit_progression_champion_id": -1,
+            "unit_progression_copies_before_by_star": [0, 0, 0, 0],
+            "unit_progression_copies_after_by_star": [0, 0, 0, 0],
+            "unit_progression_progress_before": 0.0,
+            "unit_progression_progress_after": 0.0,
+            "unit_progression_progress_delta": 0.0,
+            "unit_progression_pair_formed": False,
+            "unit_progression_pair_broken": False,
+            "unit_progression_upgrade_completed": False,
+            "unit_progression_upgraded_unit_removed": False,
+            "unit_progression_sale_restricted": False,
+            "unit_progression_bench_capacity_relieved": False,
+            "unit_progression_sale_context_multiplier": 1.0,
+            "unit_progression_reward": 0.0,
         })
         temporal.append({
             "contract_id": "tft.engine.temporal-event",
@@ -603,7 +677,8 @@ def test_native_acquisition_reward_reaches_ppo_gae_and_optimizer_inputs():
     header = (root / "cpp" / "include" / "lobby" / "TftEngine.hpp").read_text(encoding="utf-8")
 
     # The component is part of the scalar action reward, not merely its audit event.
-    assert "opportunity_cost.total + acquisition.total + item_assignment_reward;" in engine
+    assert "opportunity_cost.total + acquisition.total + item_assignment_reward +" in engine
+    assert "unit_progression.total;" in engine
     assert "transition.action_reward += static_cast<float>(strategic_coherence.total);" in engine
     assert "action_rewards[i] = transition.action_reward;" in engine
     assert "round_rewards[i] += transition.action_reward;" in engine

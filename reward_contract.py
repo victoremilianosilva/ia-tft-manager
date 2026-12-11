@@ -365,6 +365,96 @@ def validate_native_action_event_contexts(contexts, *, expected_lobbies: int) ->
                     or abs(opportunity_reward - expected_reward) > 1e-6
                 ):
                     raise ValueError(f"Native opportunity-cost evidence {lobby_index}/{player_id} is inconsistent.")
+            progression_evidence = event.get("unit_progression_evidence_available")
+            progression_before = event.get("unit_progression_copies_before_by_star")
+            progression_after = event.get("unit_progression_copies_after_by_star")
+            progression_numeric = (
+                event.get("unit_progression_progress_before"),
+                event.get("unit_progression_progress_after"),
+                event.get("unit_progression_progress_delta"),
+                event.get("unit_progression_sale_context_multiplier"),
+                event.get("unit_progression_reward"),
+            )
+            progression_flags = (
+                event.get("unit_progression_pair_formed"),
+                event.get("unit_progression_pair_broken"),
+                event.get("unit_progression_upgrade_completed"),
+                event.get("unit_progression_upgraded_unit_removed"),
+                event.get("unit_progression_sale_restricted"),
+                event.get("unit_progression_bench_capacity_relieved"),
+            )
+            if (
+                event.get("unit_progression_contract_id") != "tft.ppo.unit-progression-native"
+                or event.get("unit_progression_contract_version") != 1
+                or not isinstance(progression_evidence, bool)
+                or not isinstance(progression_before, Sequence)
+                or isinstance(progression_before, (str, bytes)) or len(progression_before) != 4
+                or not isinstance(progression_after, Sequence)
+                or isinstance(progression_after, (str, bytes)) or len(progression_after) != 4
+                or any(isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= 99
+                       for v in list(progression_before[1:]) + list(progression_after[1:]))
+                or progression_before[0] != 0 or progression_after[0] != 0
+                or not all(isinstance(v, bool) for v in progression_flags)
+                or not all(isinstance(v, (int, float)) and not isinstance(v, bool)
+                           and np.isfinite(float(v)) for v in progression_numeric)
+                or not 0.5 <= float(progression_numeric[3]) <= 1.5
+                or not -0.01 <= float(progression_numeric[4]) <= 0.004
+            ):
+                raise ValueError(f"Native unit-progression contract {lobby_index}/{player_id} is invalid.")
+            if progression_evidence:
+                before_equiv = progression_before[1] + 3 * progression_before[2] + 9 * progression_before[3]
+                after_equiv = progression_after[1] + 3 * progression_after[2] + 9 * progression_after[3]
+                pair_formed = (
+                    progression_before[1] % 3 == 1 and progression_after[1] % 3 == 2
+                ) or (
+                    progression_before[2] % 3 == 1 and progression_after[2] % 3 == 2
+                )
+                pair_broken = (
+                    progression_before[1] % 3 == 2 and progression_after[1] % 3 == 1
+                ) or (
+                    progression_before[2] % 3 == 2 and progression_after[2] % 3 == 1
+                )
+                upgrade = progression_after[2] > progression_before[2] or progression_after[3] > progression_before[3]
+                upgraded_removed = progression_after[2] < progression_before[2] or progression_after[3] < progression_before[3]
+                expected_progress_reward = 0.0
+                if event.get("action_type") == 5:
+                    severity = (1.0 if pair_broken else 0.0)
+                    if progression_after[2] < progression_before[2]:
+                        severity += 1.5
+                    if progression_after[3] < progression_before[3]:
+                        severity += 2.0
+                    if severity > 0.0:
+                        expected_progress_reward = -0.002 * severity * float(progression_numeric[3]) * (
+                            1.5 if progression_flags[4] else 1.0
+                        )
+                    if progression_flags[5]:
+                        expected_progress_reward += 0.001
+                    expected_progress_reward = min(0.004, max(-0.01, expected_progress_reward))
+                if (
+                    not event.get("handler_applied")
+                    or event.get("action_type") not in (0, 5)
+                    or (progression_flags[5] and event.get("action_type") != 5)
+                    or int(event.get("unit_progression_champion_id", -1)) < 0
+                    or abs(float(progression_numeric[0]) - before_equiv / 9.0) > 1e-6
+                    or abs(float(progression_numeric[1]) - after_equiv / 9.0) > 1e-6
+                    or abs(float(progression_numeric[2]) - (after_equiv - before_equiv) / 9.0) > 1e-6
+                    or progression_flags[0] != pair_formed
+                    or progression_flags[1] != pair_broken
+                    or progression_flags[2] != upgrade
+                    or progression_flags[3] != upgraded_removed
+                    or abs(float(progression_numeric[4]) - expected_progress_reward) > 1e-6
+                ):
+                    raise ValueError(f"Native unit-progression evidence {lobby_index}/{player_id} is inconsistent.")
+            elif (
+                int(event.get("unit_progression_champion_id", -1)) != -1
+                or list(progression_before) != [0, 0, 0, 0]
+                or list(progression_after) != [0, 0, 0, 0]
+                or any(abs(float(v)) > 1e-12 for v in progression_numeric[:3] + (progression_numeric[4],))
+                or abs(float(progression_numeric[3]) - 1.0) > 1e-12
+                or any(progression_flags)
+            ):
+                raise ValueError(f"Unavailable unit-progression evidence {lobby_index}/{player_id} is not neutral.")
+
             action_ids.add(event["event_id"])
 
         temporal_ids = set()

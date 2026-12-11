@@ -15,6 +15,8 @@ OPPORTUNITY_COST_CONTRACT_ID = "tft.ppo.opportunity-cost-native"
 OPPORTUNITY_COST_CONTRACT_VERSION = 1
 ACQUISITION_REWARD_CONTRACT_ID = "tft.ppo.acquisition-native"
 ACQUISITION_REWARD_CONTRACT_VERSION = 1
+UNIT_PROGRESSION_CONTRACT_ID = "tft.ppo.unit-progression-native"
+UNIT_PROGRESSION_CONTRACT_VERSION = 1
 
 
 def _board_quality_shadow_reward(
@@ -109,6 +111,101 @@ def _native_acquisition_reward_components(
             "board_contribution": float(board_contribution),
             "synergy_contribution": float(synergy_contribution),
             "effective_value": expected_effective, "total": expected_reward}
+
+
+def _native_unit_progression_components(
+    *, action_type: int, evidence_available: bool, handler_applied: bool,
+    champion_id: int, copies_before_by_star: Sequence[int],
+    copies_after_by_star: Sequence[int], progress_before: float,
+    progress_after: float, progress_delta: float, pair_formed: bool,
+    pair_broken: bool, upgrade_completed: bool,
+    upgraded_unit_removed: bool, sale_restricted: bool,
+    bench_capacity_relieved: bool, sale_context_multiplier: float, reward: float,
+) -> dict[str, Any]:
+    flags = (evidence_available, handler_applied, pair_formed, pair_broken,
+             upgrade_completed, upgraded_unit_removed, sale_restricted, bench_capacity_relieved)
+    if not all(isinstance(value, bool) for value in flags):
+        raise ValueError("Unit progression evidence flags must be booleans.")
+    before, after = list(copies_before_by_star), list(copies_after_by_star)
+    if len(before) != 4 or len(after) != 4:
+        raise ValueError("Unit progression requires four star-count slots.")
+    if any(isinstance(v, bool) or not isinstance(v, (int, np.integer)) for v in before + after):
+        raise ValueError("Unit progression star counts must be integers.")
+    numeric = (progress_before, progress_after, progress_delta,
+               sale_context_multiplier, reward)
+    if not all(math.isfinite(float(value)) for value in numeric):
+        raise ValueError("Unit progression numeric evidence must be finite.")
+    if (before[0] != 0 or after[0] != 0
+        or any(v < 0 or v > 99 for v in before[1:] + after[1:])
+        or not 0.5 <= sale_context_multiplier <= 1.5
+        or abs(reward) > 0.01):
+        raise ValueError("Unit progression evidence is outside contract bounds.")
+    result = {
+        "progress_before": 0.0, "progress_after": 0.0, "progress_delta": 0.0,
+        "pair_formed": False, "pair_broken": False, "upgrade_completed": False,
+        "upgraded_unit_removed": False, "sale_restricted": False,
+        "bench_capacity_relieved": False,
+        "sale_context_multiplier": 1.0, "total": 0.0,
+        "copies_before_by_star": [0, 0, 0, 0],
+        "copies_after_by_star": [0, 0, 0, 0], "champion_id": -1,
+    }
+    if not evidence_available:
+        if (champion_id != -1 or before != [0, 0, 0, 0] or after != [0, 0, 0, 0]
+            or any(abs(float(v)) > 1e-9 for v in (progress_before, progress_after, progress_delta, reward))
+            or abs(float(sale_context_multiplier) - 1.0) > 1e-9
+            or pair_formed or pair_broken or upgrade_completed
+            or upgraded_unit_removed or sale_restricted or bench_capacity_relieved):
+            raise ValueError("Unavailable unit progression evidence must be neutral.")
+        return result
+    if (not handler_applied or action_type not in (0, 5) or champion_id < 0
+        or (bench_capacity_relieved and action_type != 5)):
+        raise ValueError("Unit progression evidence requires a successful BUY or SELL.")
+    equivalent_before = before[1] + 3 * before[2] + 9 * before[3]
+    equivalent_after = after[1] + 3 * after[2] + 9 * after[3]
+    expected_before, expected_after = equivalent_before / 9.0, equivalent_after / 9.0
+    expected_pair_formed = (
+        before[1] % 3 == 1 and after[1] % 3 == 2
+    ) or (before[2] % 3 == 1 and after[2] % 3 == 2)
+    expected_pair_broken = (
+        before[1] % 3 == 2 and after[1] % 3 == 1
+    ) or (before[2] % 3 == 2 and after[2] % 3 == 1)
+    expected_upgrade = after[2] > before[2] or after[3] > before[3]
+    expected_removed = after[2] < before[2] or after[3] < before[3]
+    if (abs(progress_before - expected_before) > 1e-6
+        or abs(progress_after - expected_after) > 1e-6
+        or abs(progress_delta - (expected_after - expected_before)) > 1e-6
+        or pair_formed != expected_pair_formed
+        or pair_broken != expected_pair_broken
+        or upgrade_completed != expected_upgrade
+        or upgraded_unit_removed != expected_removed):
+        raise ValueError("Unit progression facts diverge from physical star counts.")
+    # BUY value is owned by acquisition_reward; this contract records
+    # copy/merge milestones without paying for the same transition twice.
+    expected_reward = 0.0
+    if action_type == 5:
+        severity = (1.0 if expected_pair_broken else 0.0)
+        if after[2] < before[2]:
+            severity += 1.5
+        if after[3] < before[3]:
+            severity += 2.0
+        if severity > 0.0:
+            expected_reward = -0.002 * severity * sale_context_multiplier * (1.5 if sale_restricted else 1.0)
+        if bench_capacity_relieved:
+            expected_reward += 0.001
+    expected_reward = min(0.004, max(-0.01, expected_reward))
+    if abs(float(reward) - expected_reward) > 1e-6:
+        raise ValueError("Unit progression reward diverges from the versioned formula.")
+    return {
+        "progress_before": expected_before, "progress_after": expected_after,
+        "progress_delta": expected_after - expected_before,
+        "pair_formed": expected_pair_formed, "pair_broken": expected_pair_broken,
+        "upgrade_completed": expected_upgrade, "upgraded_unit_removed": expected_removed,
+        "sale_restricted": sale_restricted,
+        "bench_capacity_relieved": bench_capacity_relieved,
+        "sale_context_multiplier": float(sale_context_multiplier),
+        "copies_before_by_star": before, "copies_after_by_star": after,
+        "champion_id": int(champion_id), "total": expected_reward,
+    }
 
 
 def _strategic_coherence_components(traits_before, traits_after, evidence_available, board_changed, unproductive_pivot_confirmed, persistent_nonviable_confirmed):
@@ -690,6 +787,49 @@ class RewardAuditLedger:
             elif abs(float(action_event.get("acquisition_reward", 0.0))) > self._tolerance:
                 raise RuntimeError(f"Acquisition reward sem contrato para player_id={player_id}.")
 
+            progression_contract = action_event.get("unit_progression_contract_id", "")
+            progression_reward_value = 0.0
+            progression_reward_record = None
+            if progression_contract:
+                if (progression_contract != UNIT_PROGRESSION_CONTRACT_ID
+                    or int(action_event.get("unit_progression_contract_version", 0))
+                    != UNIT_PROGRESSION_CONTRACT_VERSION):
+                    raise RuntimeError(f"Unit progression contract inválido para player_id={player_id}.")
+                try:
+                    progression_components = _native_unit_progression_components(
+                        action_type=int(action_event.get("action_type", -1)),
+                        evidence_available=action_event.get("unit_progression_evidence_available"),
+                        handler_applied=action_event.get("handler_applied"),
+                        champion_id=int(action_event.get("unit_progression_champion_id", -1)),
+                        copies_before_by_star=action_event.get("unit_progression_copies_before_by_star", ()),
+                        copies_after_by_star=action_event.get("unit_progression_copies_after_by_star", ()),
+                        progress_before=float(action_event.get("unit_progression_progress_before", float("nan"))),
+                        progress_after=float(action_event.get("unit_progression_progress_after", float("nan"))),
+                        progress_delta=float(action_event.get("unit_progression_progress_delta", float("nan"))),
+                        pair_formed=action_event.get("unit_progression_pair_formed"),
+                        pair_broken=action_event.get("unit_progression_pair_broken"),
+                        upgrade_completed=action_event.get("unit_progression_upgrade_completed"),
+                        upgraded_unit_removed=action_event.get("unit_progression_upgraded_unit_removed"),
+                        sale_restricted=action_event.get("unit_progression_sale_restricted"),
+                        bench_capacity_relieved=action_event.get("unit_progression_bench_capacity_relieved"),
+                        sale_context_multiplier=float(action_event.get("unit_progression_sale_context_multiplier", float("nan"))),
+                        reward=float(action_event.get("unit_progression_reward", float("nan"))),
+                    )
+                except (TypeError, ValueError, OverflowError) as exc:
+                    raise RuntimeError(f"Unit progression evidence inválida para player_id={player_id}.") from exc
+                progression_reward_value = progression_components["total"]
+                progression_reward_record = {
+                    "contract_id": progression_contract,
+                    "contract_version": UNIT_PROGRESSION_CONTRACT_VERSION,
+                    "source": "native_board_and_bench_physical_star_counts",
+                    "evaluator_independent": True, "ppo_reward_applied": True,
+                    "evidence_available": action_event["unit_progression_evidence_available"],
+                    **progression_components,
+                    "causal_action_event_id": action_event["event_id"],
+                }
+            elif abs(float(action_event.get("unit_progression_reward", 0.0))) > self._tolerance:
+                raise RuntimeError(f"Unit progression reward sem contrato para player_id={player_id}.")
+
             economic_contract = action_event.get("economic_reward_contract_id", "")
             if economic_contract:
                 if (
@@ -771,6 +911,7 @@ class RewardAuditLedger:
                 and abs(strategic_reward_value) <= self._tolerance
                 and abs(opportunity_reward_value) <= self._tolerance
                 and abs(acquisition_reward_value) <= self._tolerance
+                and abs(progression_reward_value) <= self._tolerance
                 and abs(item_assignment_reward_value) <= self._tolerance
                 and abs(action_efficiency_reward_value) <= self._tolerance
             ):
@@ -780,7 +921,8 @@ class RewardAuditLedger:
             expected_action_reward = (
                 board_quality_value + economic_reward_value
                 + strategic_reward_value + opportunity_reward_value
-                + acquisition_reward_value + item_assignment_reward_value + action_efficiency_reward_value
+                + acquisition_reward_value + progression_reward_value
+                + item_assignment_reward_value + action_efficiency_reward_value
             )
             if abs(float(action[player_id]) - expected_action_reward) > self._tolerance:
                 raise RuntimeError(
@@ -854,12 +996,14 @@ class RewardAuditLedger:
                 "strategic_coherence_reward": strategic_reward_record,
                 "opportunity_cost_reward": opportunity_reward_record,
                 "acquisition_reward": acquisition_reward_record if acquisition_contract else None,
+                "unit_progression_reward": progression_reward_record,
                 "components": {
                     "action": float(action[player_id]),
                     "combat": combat_value,
                     "placement": placement_value,
                     "opportunity_cost": opportunity_reward_value,
                     "acquisition": acquisition_reward_value,
+                    "unit_progression": progression_reward_value,
                     "total": float(total[player_id]),
                 },
             })
