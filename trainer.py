@@ -50,8 +50,10 @@ from rollout import RolloutBuffer
 from checkpoint_contract import (
     build_checkpoint_lineage_contract,
     validate_checkpoint_lineage_contract,
+    validate_checkpoint_lineage_warm_start_migration,
     build_native_ppo_input_contract,
     validate_native_ppo_input_contract,
+    validate_native_ppo_input_warm_start_migration,
     build_training_resume_contract,
     validate_training_resume_contract,
     capture_training_rng_state,
@@ -75,12 +77,14 @@ from semantic_observation import (
     build_semantic_state_checkpoint_contract,
     catalog_identity,
     validate_semantic_state_checkpoint_contract,
+    validate_semantic_state_warm_start_migration,
 )
 
 from engine_contracts import PLAYERS_PER_LOBBY
 from training_run_manifest import (
     build_training_run_manifest,
     validate_training_run_manifest_compatibility,
+    migrate_training_run_manifest_semantic_v8_to_v9,
     write_training_run_manifest,
 )
 
