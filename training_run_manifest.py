@@ -271,9 +271,11 @@ def validate_training_run_manifest_compatibility(
     """Reject checkpoint reuse whenever the training identity has changed.
 
     Operational resume settings (checkpoint destination and requested total
-    updates) may differ; every component that can change the learned policy,
-    action/observation semantics, reward stream, engine, or source must match.
-    No policy, optimizer, or manifest migration is performed.
+    updates) may differ. Source revision and native Engine binary hashes are
+    retained as provenance but may change across implementation rebuilds.
+    Explicit policy, action/observation, mask, reward, catalog, runtime and
+    optimizer-resume contracts must still match exactly. No tensor, optimizer,
+    scheduler, or contract migration is performed.
     """
     _validate_training_run_manifest_integrity(saved_manifest, "saved")
     _validate_training_run_manifest_integrity(current_manifest, "current")
