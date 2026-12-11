@@ -292,16 +292,29 @@ def validate_training_run_manifest_compatibility(
 
     saved_comparable = copy.deepcopy(saved_identity)
     current_comparable = copy.deepcopy(current_identity)
-    saved_comparable_config = saved_comparable["training_config"]
-    current_comparable_config = current_comparable["training_config"]
-    for config in (saved_comparable_config, current_comparable_config):
+
+    # Source revision/tree and native binary hashes are provenance, not neural
+    # checkpoint structure. A rebuilt Engine or reward/runtime implementation
+    # may continue from the checkpoint when the explicit policy, observation,
+    # action, mask, reward, catalog and resume contracts below remain identical.
+    # Keep the Engine module identity strict: changing the native carrier/module
+    # itself is not an in-place implementation update.
+    for comparable in (saved_comparable, current_comparable):
+        comparable.pop("source", None)
+        engine_identity = comparable.get("engine")
+        if not isinstance(engine_identity, dict) or not engine_identity.get("module"):
+            raise ValueError("Training-run Engine identity is missing or invalid")
+        comparable["engine"] = {"module": engine_identity["module"]}
+        config = comparable.get("training_config")
+        if not isinstance(config, dict):
+            raise ValueError("Training-run configuration is missing")
         config.pop("checkpoint_path", None)
         config.pop("total_updates", None)
 
     if saved_comparable != current_comparable:
         changed = sorted(
-            key for key in set(saved_identity) | set(current_identity)
-            if saved_identity.get(key) != current_identity.get(key)
+            key for key in set(saved_comparable) | set(current_comparable)
+            if saved_comparable.get(key) != current_comparable.get(key)
         )
         details = ", ".join(changed) if changed else "unknown identity field"
         raise ValueError(
