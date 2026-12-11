@@ -332,15 +332,14 @@ def _controller_summary(composition: dict) -> dict:
     input_values = _mapping(direct.get("input"))
     input_availability = _mapping(input_values.get("evidence_availability"))
     usage_telemetry_gaps = []
-    if direct and "stage" not in _list(used):
-        if input_availability.get("stage") is False:
-            usage_telemetry_gaps.append(
-                "stage_missing_but_referenced_by_invest_experience_score_without_availability_guard"
-            )
-        else:
-            usage_telemetry_gaps.append(
-                "stage_affects_invest_experience_score_but_is_absent_from_evidence_used"
-            )
+    if direct and input_availability.get("stage") is False and "stage" in _list(used):
+        usage_telemetry_gaps.append(
+            "stage_used_without_explicit_availability"
+        )
+    elif direct and input_availability.get("stage") is True and "stage" not in _list(used):
+        usage_telemetry_gaps.append(
+            "stage_available_but_not_recorded_in_evidence_used"
+        )
     if not direct and not evidence and not recommended:
         status = "not_observable"
     elif recommended.get("quality") == "stale" or evidence_meta.get("quality_name") == "stale":
@@ -523,6 +522,7 @@ def build_planner_controller_coverage_audit(
             "gold": ("gold",),
             "level": ("level",),
             "win_loss_streaks": ("win_streak", "loss_streak"),
+            "stage": ("stage",),
         }
         delivered_fields = _mapping(policy_delivery.get("global_fields"))
         controller_consumed_fields = []
@@ -532,9 +532,18 @@ def build_planner_controller_coverage_audit(
                     if _mapping(delivered_fields.get(policy_field)).get("status") == "delivered_and_value_matched":
                         controller_consumed_fields.append(policy_field)
         controller_stage["consumed_by_ppo_fields"] = controller_consumed_fields
-        controller_stage["consumed_by_ppo"] = (
+        controller_stage["factual_evidence_consumed_by_ppo"] = (
             bool(controller_stage.get("emitted") and controller_consumed_fields) if matched_carrier else None
         )
+        # Economic posture is a shadow recommendation, not a semantic-v8 policy input.
+        # Do not conflate PPO receiving the facts used to score a posture with receiving
+        # or following that posture.
+        controller_stage["posture_consumed_by_ppo"] = False if matched_carrier else None
+        controller_stage["posture_excluded_from_policy_input"] = (
+            "economic_controller.economic_posture" in
+            _list(policy_delivery.get("recommendations_excluded"))
+        )
+        controller_stage["consumed_by_ppo"] = controller_stage["factual_evidence_consumed_by_ppo"]
         for stage in (planner_stage, controller_stage):
             stage["consumed"] = (
                 None if stage.get("invoked") is None and not composition_present
@@ -665,7 +674,7 @@ def format_planner_controller_coverage_audit(audit: dict) -> str:
     ]
     delivery_counts = _mapping(audit.get("ppo_delivery_status_counts"))
     for field in (
-        "hp", "gold", "level", "xp", "win_streak", "loss_streak",
+        "hp", "gold", "level", "stage", "xp", "win_streak", "loss_streak",
         "gold_before_interest", "interest_if_resolved_now", "stage",
     ):
         field_statuses = {
