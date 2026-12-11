@@ -47,6 +47,10 @@ from action_contract import (
     validate_critic_mask_input_checkpoint_contract,
 )
 from rollout import RolloutBuffer
+from hierarchical_rollout_contract import (
+    build_hierarchical_rollout_contract,
+    validate_hierarchical_rollout_checkpoint_contract,
+)
 from checkpoint_contract import (
     build_checkpoint_lineage_contract,
     validate_checkpoint_lineage_contract,
@@ -366,6 +370,16 @@ class Trainer:
                     + ", ".join(missing_fields)
                 )
 
+            rollout_migration = validate_hierarchical_rollout_checkpoint_contract(
+                checkpoint.get("hierarchical_rollout_contract"),
+                checkpoint["policy"],
+            )
+            if rollout_migration == "legacy_action_only":
+                print(
+                    "✅ Checkpoint action-only migrado explicitamente para o contrato "
+                    "de rollout hierárquico v1; pesos, Adam, scheduler e RNG serão preservados."
+                )
+
             validate_action_mask_checkpoint_contract(checkpoint["action_mask_contract"])
             validate_critic_mask_input_checkpoint_contract(checkpoint["critic_mask_input_contract"])
             validate_reward_checkpoint_contract(checkpoint["reward_contract"])
@@ -623,6 +637,7 @@ class Trainer:
             "critic_mask_input_contract": critic_mask_contract,
             "semantic_state_contract": self.semantic_state_contract,
             "native_ppo_input_contract": native_input_contract,
+            "hierarchical_rollout_contract": build_hierarchical_rollout_contract(),
             "reward_contract": reward_contract,
             "temporal_attribution_ledger": self.temporal_attribution_ledger.state_dict(),
             "training_resume_contract": build_training_resume_contract(
