@@ -662,3 +662,28 @@ def test_reward_audit_rejects_tampered_board_quality_shadow():
     })
     with pytest.raises(RuntimeError, match="fórmula versionada"):
         _build(ledger, values)
+
+
+def test_native_acquisition_reward_is_independent_of_opportunity_alternatives():
+    from reward_audit import _native_acquisition_reward_components
+
+    reward = 0.01 * np.tanh(2.0 / 3.0)
+    result = _native_acquisition_reward_components(
+        action_type=0, evidence_available=True, handler_applied=True,
+        champion_id=42, shop_slot=2, selected_copy_value=1.0 / 3.0,
+        reward=reward,
+    )
+    assert result["total"] == pytest.approx(reward)
+
+    neutral = _native_acquisition_reward_components(
+        action_type=0, evidence_available=False, handler_applied=True,
+        champion_id=-1, shop_slot=-1, selected_copy_value=0.0, reward=0.0,
+    )
+    assert neutral["total"] == 0.0
+
+    with pytest.raises(ValueError):
+        _native_acquisition_reward_components(
+            action_type=0, evidence_available=True, handler_applied=False,
+            champion_id=42, shop_slot=2, selected_copy_value=1.0 / 3.0,
+            reward=reward,
+        )

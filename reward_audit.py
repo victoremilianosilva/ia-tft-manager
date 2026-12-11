@@ -833,11 +833,13 @@ class RewardAuditLedger:
                 "economic_contextual_reward": economic_reward_record,
                 "strategic_coherence_reward": strategic_reward_record,
                 "opportunity_cost_reward": opportunity_reward_record,
+                "acquisition_reward": acquisition_reward_record if acquisition_contract else None,
                 "components": {
                     "action": float(action[player_id]),
                     "combat": combat_value,
                     "placement": placement_value,
                     "opportunity_cost": opportunity_reward_value,
+                    "acquisition": acquisition_reward_value,
                     "total": float(total[player_id]),
                 },
             })
