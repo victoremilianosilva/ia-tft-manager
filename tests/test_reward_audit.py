@@ -563,10 +563,10 @@ def test_unit_progression_audit_records_pair_and_upgrade_milestones():
         progress_before=1 / 9, progress_after=2 / 9,
         progress_delta=1 / 9, pair_formed=True, pair_broken=False,
         upgrade_completed=False, upgraded_unit_removed=False,
-        sale_restricted=False, sale_context_multiplier=1.0, reward=0.001,
+        sale_restricted=False, sale_context_multiplier=1.0, reward=0.0,
     )
     assert pair["pair_formed"] is True
-    assert pair["total"] == pytest.approx(0.001)
+    assert pair["total"] == pytest.approx(0.0)
 
     upgrade = _native_unit_progression_components(
         action_type=0, evidence_available=True, handler_applied=True,
@@ -575,10 +575,10 @@ def test_unit_progression_audit_records_pair_and_upgrade_milestones():
         progress_before=2 / 9, progress_after=3 / 9,
         progress_delta=1 / 9, pair_formed=False, pair_broken=False,
         upgrade_completed=True, upgraded_unit_removed=False,
-        sale_restricted=False, sale_context_multiplier=1.0, reward=0.003,
+        sale_restricted=False, sale_context_multiplier=1.0, reward=0.0,
     )
     assert upgrade["upgrade_completed"] is True
-    assert upgrade["total"] == pytest.approx(0.003)
+    assert upgrade["total"] == pytest.approx(0.0)
 
 
 def test_unit_progression_audit_distinguishes_pair_loss_from_lone_copy_sale():
