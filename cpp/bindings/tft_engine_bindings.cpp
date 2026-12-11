@@ -1882,9 +1882,10 @@ public:
                     if (progression_after[2] < progression_before[2]) severity += 1.5;
                     if (progression_after[3] < progression_before[3]) severity += 2.0;
                     if (severity > 0.0)
-                        expected_progression_reward = -0.002 * severity
-                            * e.unit_progression_sale_context_multiplier
-                            * (e.unit_progression_sale_restricted ? 1.5 : 1.0);
+                        expected_progression_reward = std::clamp(
+                            -0.002 * severity * e.unit_progression_sale_context_multiplier
+                                * (e.unit_progression_sale_restricted ? 1.5 : 1.0),
+                            -0.01, 0.004);
                 }
                 const bool progression_contract_valid =
                     e.unit_progression_contract_id == "tft.ppo.unit-progression-native"
