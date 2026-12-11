@@ -381,6 +381,7 @@ def validate_native_action_event_contexts(contexts, *, expected_lobbies: int) ->
                 event.get("unit_progression_upgrade_completed"),
                 event.get("unit_progression_upgraded_unit_removed"),
                 event.get("unit_progression_sale_restricted"),
+                event.get("unit_progression_bench_capacity_relieved"),
             )
             if (
                 event.get("unit_progression_contract_id") != "tft.ppo.unit-progression-native"
@@ -423,12 +424,16 @@ def validate_native_action_event_contexts(contexts, *, expected_lobbies: int) ->
                     if progression_after[3] < progression_before[3]:
                         severity += 2.0
                     if severity > 0.0:
-                        expected_progress_reward = min(0.004, max(-0.01, -0.002 * severity * float(progression_numeric[3]) * (
+                        expected_progress_reward = -0.002 * severity * float(progression_numeric[3]) * (
                             1.5 if progression_flags[4] else 1.0
-                        )))
+                        )
+                    if progression_flags[5]:
+                        expected_progress_reward += 0.001
+                    expected_progress_reward = min(0.004, max(-0.01, expected_progress_reward))
                 if (
                     not event.get("handler_applied")
                     or event.get("action_type") not in (0, 5)
+                    or (progression_flags[5] and event.get("action_type") != 5)
                     or int(event.get("unit_progression_champion_id", -1)) < 0
                     or abs(float(progression_numeric[0]) - before_equiv / 9.0) > 1e-6
                     or abs(float(progression_numeric[1]) - after_equiv / 9.0) > 1e-6
