@@ -342,7 +342,7 @@ def build_semantic_state_checkpoint_contract(catalog_map: Mapping[str, int]) -> 
             "board_fragile_frontline_count/9", "board_missing_frontline_count/9",
             "board_missing_backline_count/9", "board_active_trait_count/28",
             "board_strategic_fit_score", "board_unit_quality_score",
-            "board_trait_coherence_score", "composition_target_level_valid",
+            "board_trait_coherence_score", "composition_target_level_available",
             "composition_target_level/10",
         ],
         "entity_slots": {
