@@ -339,7 +339,7 @@ struct AuditUnitOpportunityCostSnapshot {
 
 struct AuditStrategicOwnerSnapshot {
     std::string contract_id{"tft.strategic-owner-observation"};
-    std::uint32_t contract_version{3};
+    std::uint32_t contract_version{4};
     std::string source_namespace{"tft.engine.strategic-owners"};
     std::string producer{"TFTEngine::get_audit_snapshot"};
     std::uint64_t episode_id{0};
@@ -567,7 +567,7 @@ struct TemporalEvent {
 // It is captured at the same decision boundary as AuditSnapshot.
 struct SemanticStrategicProjectionCarrier {
     std::string contract_id{"tft.strategic-owner-observation"};
-    std::uint32_t contract_version{3};
+    std::uint32_t contract_version{4};
     std::string producer{"TFTEngine::get_audit_snapshot"};
     std::string source_namespace{"tft.engine.strategic-owners"};
     std::uint64_t episode_id{0};
@@ -685,7 +685,7 @@ struct AuditSnapshot {
     // seeds let a fresh PPO rollout validate delayed references across buffers.
     std::array<std::array<std::string, 2>, kPlayersPerLobby> temporal_causal_anchor_ids{};
     std::string contract_id{"tft.native-state-snapshot"};
-    std::uint32_t contract_version{7};
+    std::uint32_t contract_version{8};
     // Current native board-slot geometry: rectangular 4x7, not canonical hex.
     std::string board_geometry_id{"tft.board-grid.rectangular-4x7"};
     std::uint32_t board_geometry_version{1};
