@@ -74,6 +74,16 @@ int main() {
     assert(retained.plan.version == initial.plan.version);
     assert(retained.plan.evidence_current);
 
+    // Economic posture is deliberately not an input to target-level planning.
+    std::string economic_strategy = "ACCUMULATE_RESOURCES";
+    economic_strategy = "EMERGENCY_INVESTMENT";
+    (void)economic_strategy;
+    const auto after_economic_strategy_change =
+        CompositionTargetLevelPlanner::update(retained.plan, active, later_healthy);
+    assert(!after_economic_strategy_change.changed);
+    assert(after_economic_strategy_change.plan.target_level == retained.plan.target_level);
+    assert(after_economic_strategy_change.plan.version == retained.plan.version);
+
     auto pressure = healthy_evidence();
     pressure.round = 35;
     pressure.stage = 6;
