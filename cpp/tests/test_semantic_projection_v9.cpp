@@ -180,6 +180,8 @@ int main() {
             ts.composition_target_level_evidence_current = ss.composition_target_level_evidence_current;
             ts.composition_target_level_composition_id = ss.composition_target_level_composition_id;
             ts.composition_target_level = ss.composition_target_level;
+            ts.composition_target_level_previous = ss.composition_target_level_previous;
+            ts.composition_target_level_revision_reason = ss.composition_target_level_revision_reason;
             ts.composition_target_level_plan_version = ss.composition_target_level_plan_version;
             ts.composition_target_level_composition_version = ss.composition_target_level_composition_version;
             ts.composition_target_level_selected_round = ss.composition_target_level_selected_round;
