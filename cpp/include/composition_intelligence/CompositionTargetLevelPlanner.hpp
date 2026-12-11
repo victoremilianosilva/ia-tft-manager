@@ -68,6 +68,8 @@ public:
                 result.plan.valid = false;
                 result.plan.evidence_current = false;
                 result.plan.target_level = 0;
+                if (previous.valid)
+                    result.plan.previous_target_level = previous.target_level;
                 result.plan.version = previous.version + 1;
                 result.plan.evaluated_round = evidence.round.value_or(previous.evaluated_round);
                 result.plan.reason = invalidation_reason;
@@ -99,6 +101,8 @@ public:
             result.plan.valid = false;
             result.plan.evidence_current = false;
             result.plan.target_level = 0;
+            if (previous.valid)
+                result.plan.previous_target_level = previous.target_level;
             result.plan.version = previous.version + 1;
             result.plan.composition_id = candidate.composition_id;
             result.plan.composition_version = active->version;
