@@ -13,11 +13,11 @@ import math
 import numpy as np
 from collections.abc import Mapping, Sequence
 
-SEMANTIC_STATE_CONTRACT_ID = "tft.ppo.semantic-native-state.v8"
-SEMANTIC_STATE_CONTRACT_VERSION = 8
+SEMANTIC_STATE_CONTRACT_ID = "tft.ppo.semantic-native-state.v9"
+SEMANTIC_STATE_CONTRACT_VERSION = 9
 SEMANTIC_ENTITY_SLOTS = 28 + 9 + 5
 SEMANTIC_ENTITY_FEATURES = 45
-SEMANTIC_GLOBAL_FEATURES = 70
+SEMANTIC_GLOBAL_FEATURES = 72
 SEMANTIC_ITEM_COMPONENT_FEATURES = 10
 SEMANTIC_ITEM_SEMANTIC_FEATURES = 17
 SEMANTIC_ITEM_TARGETS = 37
@@ -38,7 +38,7 @@ SEMANTIC_ITEM_STATE_DIM = (
 )
 SEMANTIC_NUMERIC_DIM = SEMANTIC_ITEM_OFFSET + SEMANTIC_ITEM_STATE_DIM
 # Canonical feature groups used by the read-only Viewer delivery audit.
-# These names mirror the v8 projection contract below; they are not policy inputs.
+# These names mirror the v9 projection contract below; they are not policy inputs.
 SEMANTIC_DOMAIN_FEATURES = {
     "economy_and_progression": (
         "gold/200", "level/10", "xp/10", "win_streak/10", "loss_streak/10",
@@ -55,7 +55,8 @@ SEMANTIC_DOMAIN_FEATURES = {
     ),
     "active_composition_and_core_units": (
         "active_composition_valid", "active_composition_member",
-        "active_composition_core_member",
+        "active_composition_core_member", "composition_target_level_valid",
+        "composition_target_level/10",
     ),
     "strategic_direction_and_pivot_references": (
         "direction_valid", "pivot_candidate_valid", "direction_reference_member",
@@ -115,7 +116,7 @@ def build_policy_input_dimension_contract(
         semantic_contract.get("contract_id") != SEMANTIC_STATE_CONTRACT_ID
         or semantic_contract.get("version") != SEMANTIC_STATE_CONTRACT_VERSION
     ):
-        raise ValueError("Policy input dimensions require the active semantic-state v8 contract.")
+        raise ValueError("Policy input dimensions require the active semantic-state v9 contract.")
     if type(semantic_encoder_input_dim) is not int or semantic_encoder_input_dim <= 0:
         raise ValueError("semantic_encoder_input_dim must be a positive integer.")
 
@@ -171,7 +172,7 @@ def semantic_policy_state_keys(state_dict: Mapping) -> set[str]:
 
 
 def validate_semantic_policy_state_dict(state_dict: Mapping) -> None:
-    """Require the complete v8 semantic encoder parameter set."""
+    """Require the complete v9 semantic encoder parameter set."""
     present = semantic_policy_state_keys(state_dict)
     if present != SEMANTIC_POLICY_STATE_KEYS:
         missing = sorted(SEMANTIC_POLICY_STATE_KEYS - present)
@@ -187,7 +188,7 @@ def semantic_item_state_tensors(numeric, trait_ids=None):
     if not isinstance(numeric, __import__("torch").Tensor):
         raise TypeError("semantic numeric input must be a torch tensor")
     if numeric.ndim != 2 or numeric.shape[-1] != SEMANTIC_NUMERIC_DIM:
-        raise ValueError("semantic numeric input has an incompatible v8 shape")
+        raise ValueError("semantic numeric input has an incompatible v9 shape")
     import torch
     batch = numeric.shape[0]
     offset = SEMANTIC_ITEM_OFFSET
@@ -338,7 +339,8 @@ def build_semantic_state_checkpoint_contract(catalog_map: Mapping[str, int]) -> 
             "board_fragile_frontline_count/9", "board_missing_frontline_count/9",
             "board_missing_backline_count/9", "board_active_trait_count/28",
             "board_strategic_fit_score", "board_unit_quality_score",
-            "board_trait_coherence_score",
+            "board_trait_coherence_score", "composition_target_level_valid",
+            "composition_target_level/10",
         ],
         "entity_slots": {
             "order": ["board[0:28]", "bench[0:9]", "shop[0:5]"],
@@ -814,6 +816,39 @@ def project_native_player_state(
     ):
         raise ValueError("native board evaluation counts exceed their canonical slot limits")
 
+    target_level_valid = strategic.get("composition_target_level_valid")
+    if not isinstance(target_level_valid, bool):
+        raise TypeError("composition_target_level_valid must be boolean")
+    target_level = _non_negative_int(
+        strategic.get("composition_target_level"), "composition_target_level"
+    )
+    target_level_plan_version = _non_negative_int(
+        strategic.get("composition_target_level_plan_version"),
+        "composition_target_level_plan_version",
+    )
+    target_level_composition_version = _non_negative_int(
+        strategic.get("composition_target_level_composition_version"),
+        "composition_target_level_composition_version",
+    )
+    target_level_selected_round = _non_negative_int(
+        strategic.get("composition_target_level_selected_round"),
+        "composition_target_level_selected_round",
+    )
+    target_level_reason = strategic.get("composition_target_level_reason")
+    if not isinstance(target_level_reason, str):
+        raise TypeError("composition_target_level_reason must be a string")
+    if target_level_valid:
+        if (
+            not active_valid or not 1 <= target_level <= 10
+            or target_level_plan_version <= 0
+            or target_level_composition_version != active_composition_version
+            or target_level_selected_round <= 0
+            or not target_level_reason
+        ):
+            raise ValueError("composition target-level plan is incomplete or detached from active composition")
+    elif target_level != 0:
+        raise ValueError("unavailable composition target level must not fabricate a numeric target")
+
     global_values = [
         hp / 100.0,
         damage_taken / 100.0,
@@ -858,6 +893,8 @@ def project_native_player_state(
         board_strategic_fit_score,
         board_unit_quality_score,
         board_trait_coherence_score,
+        float(target_level_valid),
+        target_level / 10.0 if target_level_valid else 0.0,
     ]
 
     planner_valid = strategic.get("planner_outputs_valid")
