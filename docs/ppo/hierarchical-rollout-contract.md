@@ -1,0 +1,77 @@
+# Hierarchical PPO rollout contract
+
+**Contract:** `tft.ppo.hierarchical-rollout.v1`
+
+This contract extends the existing per-player action timeline. It does not create
+a second environment timeline or let the Evaluator/Controller choose a strategy.
+
+## Per-transition data
+
+All tensor fields are shaped `[time, agents]`, except strategy masks
+(`[time, agents, 5]`). Plan identities are a parallel Python sidecar with one
+SHA-256 identity or `None` per player and transition.
+
+| Field | Meaning |
+| --- | --- |
+| `strategy_actions` | PPO-selected strategy index on strategic decision rows; `-1` otherwise. |
+| `strategy_logprobs` | Behavior-policy log-probability on decision rows; zero otherwise. |
+| `strategy_masks` | Valid strategy choices on decision rows; empty otherwise. |
+| `strategy_decision_valid` | Independent sparse mask for strategic policy loss. It must be a subset of valid action-training rows. |
+| `previous_strategies` | Strategy active immediately before the strategic decision. This is the policy input, never the selected label. |
+| `active_strategies` | Strategy applied to the action on this transition, including maintained strategy on ordinary action rows. |
+| `composition_plan_identities` | Stable SHA-256 identity for the active composition plan, or `None` when unavailable. |
+| `composition_plan_versions` | Monotonic per-player plan revision; `-1` when unavailable. |
+| `target_levels` | Known TFT target level (1–10), or `-1` when evidence is unavailable. |
+| `plan_transition` | Marks a plan assignment, revision, or invalidation. Known revisions must increase the plan version. |
+| `strategy_transition` | Exactly marks a change from `previous_strategies` to `active_strategies`; it requires a valid strategic decision. |
+
+The five strategy indices follow `STRATEGY_CHOICES` in
+`hierarchical_rollout_contract.py`. Unknown data uses explicit sentinels; no
+strategy, plan identity, or target level is synthesized.
+
+## Temporal credit
+
+A strategic decision owns the factual reward interval beginning at its row and
+ending immediately before the next strategic decision, at a terminal transition,
+or at the rollout boundary. Segment GAE discounts each action reward by its
+distance from the strategic decision. A later strategic decision supplies the
+shared critic bootstrap; terminal and invalid boundaries cut credit. The result
+is stored only on strategic decision rows in `strategy_advantages` and
+`strategy_returns`.
+
+Strategic advantages are normalized independently from action advantages.
+Singleton sparse batches retain their absolute credit instead of being
+normalized to zero. The existing shared critic remains the value objective unless
+a future policy explicitly returns a separate strategic value estimate.
+
+## Recurrent batching
+
+The sampler keeps each player's timesteps contiguous and shuffles chunks, never
+individual transitions. Chunks of different final lengths are emitted separately;
+the current contract does not pad sequences, so no synthetic rows can enter a
+loss. `episode_start` remains the reset mask inside a chunk, and the stored
+pre-decision hidden state is the initial GRU state for that chunk.
+
+## PPO strategy-head interface
+
+When a batch contains strategic decisions, `PPOTrainer` calls
+`policy.evaluate_strategy_actions(...)` with the full ordered sequence,
+`strategy_actions`, `strategy_masks`, `decision_valid`,
+`previous_strategies`, plan version/identity, target level, semantic state,
+initial recurrent state, and episode-start mask.
+
+The method returns a mapping containing `logprobs` and `entropy`, each shaped
+`[time, agents]`. Optional `values` enables a separate strategic value loss;
+otherwise the existing shared critic remains authoritative. PPO ratio, clipping,
+entropy, and KL are reduced only over `strategy_decision_valid` rows. A rollout
+containing strategic decisions fails loudly if the policy has no strategy-head
+evaluation method.
+
+## Checkpoint compatibility
+
+Rollout tensors are ephemeral and are not serialized at update boundaries.
+Action-only checkpoints without this metadata migrate explicitly to rollout
+contract v1 while preserving policy weights, Adam, scheduler, and RNG state.
+Any checkpoint containing a strategic policy head must include this contract;
+omitting it is an error. The rollout schema migration never silently resets
+training from zero.
