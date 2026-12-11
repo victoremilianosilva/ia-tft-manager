@@ -32,6 +32,11 @@ struct AcquisitionRewardBreakdown {
     static constexpr std::uint32_t kVersion = 1;
     std::uint32_t version{kVersion};
     double selected_copy_value{0.0};
+    double composition_fit{0.0};
+    double intent_fit{0.0};
+    double board_contribution{0.0};
+    double synergy_contribution{0.0};
+    double effective_value{0.0};
     double total{0.0};
     bool evidence_accepted{false};
 };
@@ -267,24 +272,49 @@ public:
         return result;
     }
 
-    // Absolute value of a successful legal acquisition, independent of whether
-    // another shop offer exists. This is copy-progress potential only; relative
-    // choice quality remains a separate OpportunityCost reward.
+    // Absolute value of a successful legal acquisition. Copy progress is
+    // always eligible; fresh planner evidence only shapes its value and never
+    // gates the PPO's ability to discover a useful purchase independently.
     static AcquisitionRewardBreakdown calculate_native_acquisition_reward(
         std::int32_t action_type, double selected_copy_value,
-        bool selected_candidate_available, bool evidence_available,
-        bool action_succeeded
+        double composition_fit, double intent_fit,
+        double board_contribution, double synergy_contribution,
+        bool strategic_evidence_available, bool selected_candidate_available,
+        bool evidence_available, bool action_succeeded
     ) noexcept {
         AcquisitionRewardBreakdown result{};
+        const double values[] = {selected_copy_value, composition_fit, intent_fit,
+            board_contribution, synergy_contribution};
+        for (double value : values) {
+            if (!std::isfinite(value)) return result;
+        }
         if (action_type != 0 || !action_succeeded || !evidence_available ||
-            !selected_candidate_available || !std::isfinite(selected_copy_value) ||
-            selected_copy_value <= 0.0 || selected_copy_value > 1.0) {
+            !selected_candidate_available || selected_copy_value <= 0.0 ||
+            selected_copy_value > 1.0 || composition_fit < 0.0 || composition_fit > 1.0 ||
+            intent_fit < 0.0 || intent_fit > 1.0 ||
+            board_contribution < 0.0 || board_contribution > 1.0 ||
+            synergy_contribution < 0.0 || synergy_contribution > 1.0 ||
+            (!strategic_evidence_available &&
+                (composition_fit != 0.0 || intent_fit != 0.0 ||
+                 board_contribution != 0.0 || synergy_contribution != 0.0))) {
             return result;
         }
         result.evidence_accepted = true;
         result.selected_copy_value = selected_copy_value;
+        result.composition_fit = composition_fit;
+        result.intent_fit = intent_fit;
+        result.board_contribution = board_contribution;
+        result.synergy_contribution = synergy_contribution;
+        // Composition membership is the strongest direct signal. Other
+        // contextual fields shape, but cannot independently dominate, value.
+        const double contextual_fit = std::clamp(
+            std::max(composition_fit, 0.20 * intent_fit +
+                0.20 * board_contribution + 0.20 * synergy_contribution),
+            0.0, 1.0);
+        const double multiplier = 0.35 + 0.65 * contextual_fit;
+        result.effective_value = selected_copy_value * multiplier;
         result.total = std::clamp(
-            0.01 * std::tanh(2.0 * selected_copy_value), 0.0, 0.01);
+            0.01 * std::tanh(2.0 * result.effective_value), 0.0, 0.01);
         return result;
     }
 
