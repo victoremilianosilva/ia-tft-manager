@@ -1191,9 +1191,27 @@ int main(int argc, char** argv) {
                     (event.economic_interest_reward + event.economic_xp_reward +
                      event.economic_shop_opportunity_reward)) <= 1e-6,
                     (label + " deve preservar a decomposição econômica.").c_str());
-            require(std::abs(result.action_rewards[0] -
-                    (event.board_quality_shadow_reward + event.economic_reward)) <= 1e-6f,
-                    (label + " deve chegar ao carrier PPO como board + economia.").c_str());
+            const double expected_action_reward =
+                event.board_quality_shadow_reward +
+                event.economic_reward +
+                event.strategic_coherence_reward +
+                event.opportunity_cost_reward +
+                event.acquisition_reward +
+                event.item_assignment_reward +
+                event.action_efficiency_reward;
+            require(std::isfinite(expected_action_reward) &&
+                    std::abs(result.action_rewards[0] - expected_action_reward) <= 1e-6f,
+                    (label + " deve chegar ao carrier PPO com todos os componentes nativos, " 
+                            "incluindo acquisition e opportunity cost.").c_str());
+            require(event.opportunity_cost_contract_id == "tft.ppo.opportunity-cost-native" &&
+                    event.opportunity_cost_contract_version == 1 &&
+                    std::isfinite(event.opportunity_cost_reward),
+                    (label + " deve preservar o contrato de opportunity cost.").c_str());
+            require(event.acquisition_reward_contract_id == "tft.ppo.acquisition-native" &&
+                    event.acquisition_reward_contract_version == 1 &&
+                    std::isfinite(event.acquisition_reward) &&
+                    std::isfinite(event.acquisition_reward_effective_value),
+                    (label + " deve publicar o contrato nativo de acquisition.").c_str());
         };
 
         for (const std::string target_name :
