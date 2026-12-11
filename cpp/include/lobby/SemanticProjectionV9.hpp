@@ -245,7 +245,8 @@ inline Projection project_player(
             strategic.composition_target_level_composition_id != strategic.active_composition_id ||
             strategic.composition_target_level_selected_round == 0 ||
             strategic.composition_target_level_selected_round > snapshot.round ||
-            strategic.composition_target_level_reason.empty())
+            strategic.composition_target_level_reason.empty() ||
+            strategic.composition_target_level_provenance != "native.composition-target-level.v1")
             throw std::runtime_error("semantic composition target-level plan is invalid or detached");
         if (strategic.composition_target_level_evidence_current) {
             if (target_level_evidence.available_mask !=
@@ -686,6 +687,7 @@ inline Projection project_player(
         {"composition_target_level_composition_version", strategic.composition_target_level_composition_version},
         {"composition_target_level_selected_round", strategic.composition_target_level_selected_round},
         {"composition_target_level_reason", strategic.composition_target_level_reason},
+        {"composition_target_level_provenance", strategic.composition_target_level_provenance},
         {"composition_target_level_evidence", {
             {"available_mask", strategic.composition_target_level_evidence.available_mask},
             {"round", strategic.composition_target_level_evidence.round},
