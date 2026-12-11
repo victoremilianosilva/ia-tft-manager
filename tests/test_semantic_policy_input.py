@@ -2,7 +2,7 @@ import pytest
 import torch
 
 from action_contract import MASK_SHAPES
-from policy import ACTION_DIMS, TFTPolicy, _migrate_v8_onehot_encoder_tensor, migrate_optimizer_state_dict
+from policy import ACTION_DIMS, TFTPolicy, _migrate_v8_onehot_encoder_tensor, migrate_optimizer_state_dict, migrate_policy_state_dict
 from semantic_fixtures import semantic_item_views, semantic_policy_state
 from semantic_observation import SEMANTIC_ENTITY_FEATURES, SEMANTIC_ENTITY_SLOTS, SEMANTIC_GLOBAL_FEATURES, SEMANTIC_ITEM_OFFSET, SEMANTIC_NUMERIC_DIM, SEMANTIC_TRAIT_VOCAB_SIZE, SEMANTIC_V8_GLOBAL_FEATURES, SEMANTIC_V8_ITEM_OFFSET
 
@@ -551,6 +551,16 @@ def test_semantic_v8_policy_weights_migrate_to_v9_with_neutral_target_columns():
     )
     saved = torch.arange(3 * old_input_dim, dtype=torch.float32).reshape(3, old_input_dim)
     migrated = _migrate_v8_onehot_encoder_tensor(saved, (3, new_input_dim))
+    saved_state = {
+        "semantic_encoder.0.weight": saved,
+        "head.weight": torch.ones((2, 2), dtype=torch.float32),
+    }
+    current_state = {
+        "semantic_encoder.0.weight": torch.zeros((3, new_input_dim), dtype=torch.float32),
+        "head.weight": torch.zeros((2, 2), dtype=torch.float32),
+    }
+    migrated_state = migrate_policy_state_dict(saved_state, current_state)
+    torch.testing.assert_close(migrated_state["semantic_encoder.0.weight"], migrated)
 
     torch.testing.assert_close(migrated[:, :SEMANTIC_V8_GLOBAL_FEATURES],
                                saved[:, :SEMANTIC_V8_GLOBAL_FEATURES])
