@@ -238,8 +238,8 @@ def _native_player(player_id, sequence=1):
             "composition_target_level_plan_version": 0,
             "composition_target_level_composition_version": 0,
             "composition_target_level_selected_round": 0,
-            "composition_target_level_reason": "",
-            "composition_target_level_provenance": "",
+            "composition_target_level_reason": "target_level_not_selected",
+            "composition_target_level_provenance": "native.composition-target-level.v1",
             "composition_target_level_evidence": {
                 "available_mask": 0, "round": 0, "stage": 0,
                 "current_level": 0, "gold": 0, "hp": 0.0,
