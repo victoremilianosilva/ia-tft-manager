@@ -5,6 +5,7 @@ observation, action, mask, reward, catalog, or model semantics.
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import math
