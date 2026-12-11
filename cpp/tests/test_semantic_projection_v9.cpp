@@ -9,7 +9,7 @@
 #include <thread>
 #include <vector>
 
-#include "lobby/SemanticProjectionV8.hpp"
+#include "lobby/SemanticProjectionV9.hpp"
 
 int main() {
     using tft::AuditSnapshot;
