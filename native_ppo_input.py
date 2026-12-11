@@ -346,7 +346,7 @@ class NativePPOInputBatch:
         numeric_tensor = torch.as_tensor(numeric, dtype=torch.float32, device=device)
         champion_tensor = torch.as_tensor(champion_ids, dtype=torch.long, device=device)
         trait_tensor = torch.as_tensor(trait_ids, dtype=torch.long, device=device)
-        # The native blocks above are validated as immutable v8 views over
+        # The native blocks above are validated as immutable v9 views over
         # this carrier. Transfer the aggregate numeric buffer only once, then
         # expose the same regions as Torch views; moving each block separately
         # would duplicate host-to-device traffic and storage.
@@ -360,7 +360,7 @@ class NativePPOInputBatch:
             ].view((agent_count,) + inner_shape)
             item_offset += width
         if item_offset != SEMANTIC_NUMERIC_DIM:
-            raise RuntimeError("Native semantic item blocks do not cover the v8 item region.")
+            raise RuntimeError("Native semantic item blocks do not cover the v9 item region.")
         anvil_state = native_item_views["anvil_state"]
         item_state = {
             "trait_ids": trait_tensor,
