@@ -337,6 +337,36 @@ struct AuditUnitOpportunityCostSnapshot {
     std::string value_basis;
 };
 
+struct CompositionTargetLevelEvidenceSnapshot {
+    enum Field : std::uint32_t {
+        Round = 1u << 0,
+        Stage = 1u << 1,
+        CurrentLevel = 1u << 2,
+        Gold = 1u << 3,
+        Hp = 1u << 4,
+        BoardStrength = 1u << 5,
+        MainCarryCost = 1u << 6,
+        MainCarryAvailability = 1u << 7,
+        AvailableTargetUnits = 1u << 8,
+        TargetUnitCount = 1u << 9,
+        TargetUnitCostTotal = 1u << 10,
+    };
+    static constexpr std::uint32_t kAllFieldsMask = (1u << 11) - 1u;
+
+    std::uint32_t available_mask{0};
+    std::uint32_t round{0};
+    std::uint32_t stage{0};
+    std::int32_t current_level{0};
+    std::int32_t gold{0};
+    double hp{0.0};
+    double board_strength{0.0};
+    std::int32_t main_carry_cost{0};
+    bool main_carry_available{false};
+    std::uint32_t available_target_units{0};
+    std::uint32_t target_unit_count{0};
+    std::int32_t target_unit_cost_total{0};
+};
+
 struct AuditStrategicOwnerSnapshot {
     std::string contract_id{"tft.strategic-owner-observation"};
     std::uint32_t contract_version{4};
@@ -355,6 +385,7 @@ struct AuditStrategicOwnerSnapshot {
     std::uint64_t composition_target_level_composition_version{0};
     std::uint32_t composition_target_level_selected_round{0};
     std::string composition_target_level_reason;
+    CompositionTargetLevelEvidenceSnapshot composition_target_level_evidence;
     std::uint64_t active_source_sequence{0};
     std::vector<std::int32_t> active_unit_ids;
     std::vector<std::int32_t> active_core_unit_ids;
@@ -584,6 +615,7 @@ struct SemanticStrategicProjectionCarrier {
     std::uint64_t composition_target_level_composition_version{0};
     std::uint32_t composition_target_level_selected_round{0};
     std::string composition_target_level_reason;
+    CompositionTargetLevelEvidenceSnapshot composition_target_level_evidence;
     std::vector<std::int32_t> active_unit_ids;
     std::vector<std::int32_t> active_core_unit_ids;
     bool direction_valid{false};
