@@ -435,6 +435,8 @@ def migrate_training_run_manifest_semantic_v8_to_v9(
         "version": 1,
         "from_manifest_sha256": saved_manifest["manifest_sha256"],
         "from_identity_sha256": saved_manifest["identity_sha256"],
+        "from_source": saved_manifest.get("source"),
+        "from_engine_identity": saved_identity.get("engine"),
         "from_semantic_contract": "tft.ppo.semantic-native-state.v8",
         "to_semantic_contract": "tft.ppo.semantic-native-state.v9",
         "policy_migration": "preserve_existing_columns_append_two_zero_initialized_target_level_features",
