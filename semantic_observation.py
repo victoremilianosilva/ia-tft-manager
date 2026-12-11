@@ -288,6 +288,50 @@ def _non_negative_int(value, field: str) -> int:
     return value
 
 
+def _strategic_owner_provenance_identity(strategic: Mapping) -> dict | None:
+    """Build the exact v9 identity extension directly from its native snapshot."""
+    evidence = strategic.get("composition_target_level_evidence")
+    if not isinstance(evidence, Mapping):
+        return None
+    return {
+        "contract_id": strategic.get("contract_id"),
+        "contract_version": strategic.get("contract_version"),
+        "strategic_context_sequence": strategic.get("strategic_context_sequence"),
+        "active_composition_id": strategic.get("active_composition_id"),
+        "active_composition_version": strategic.get("active_composition_version"),
+        "composition_target_level_valid": strategic.get("composition_target_level_valid"),
+        "composition_target_level_evidence_current": strategic.get("composition_target_level_evidence_current"),
+        "composition_target_level_composition_id": strategic.get("composition_target_level_composition_id"),
+        "composition_target_level": strategic.get("composition_target_level"),
+        "composition_target_level_previous": strategic.get("composition_target_level_previous"),
+        "composition_target_level_revision_reason": strategic.get("composition_target_level_revision_reason"),
+        "composition_target_level_plan_version": strategic.get("composition_target_level_plan_version"),
+        "composition_target_level_composition_version": strategic.get("composition_target_level_composition_version"),
+        "composition_target_level_selected_round": strategic.get("composition_target_level_selected_round"),
+        "composition_target_level_reason": strategic.get("composition_target_level_reason"),
+        "composition_target_level_provenance": strategic.get("composition_target_level_provenance"),
+        "composition_target_level_evidence": dict(evidence),
+        "direction_identity": strategic.get("direction_identity"),
+        "pivot_candidate_identity": strategic.get("pivot_candidate_identity"),
+        "pivot_target_composition_identity": strategic.get("pivot_target_composition_identity"),
+        "pivot_source_composition_version": strategic.get("pivot_source_composition_version"),
+        "active_composition_valid": strategic.get("active_composition_valid"),
+        "direction_valid": strategic.get("direction_valid"),
+        "pivot_candidate_valid": strategic.get("pivot_candidate_valid"),
+        "opportunity_cost_available": strategic.get("opportunity_cost_available"),
+        "planner_outputs_valid": strategic.get("planner_outputs_valid"),
+        "planner_output_sequence": strategic.get("planner_output_sequence"),
+        "unit_priorities": strategic.get("unit_priorities"),
+        "lineup_selected_unit_ids": strategic.get("lineup_selected_unit_ids"),
+        "lineup_entry_unit_ids": strategic.get("lineup_entry_unit_ids"),
+        "lineup_exit_unit_ids": strategic.get("lineup_exit_unit_ids"),
+        "lineup_deferred_unit_ids": strategic.get("lineup_deferred_unit_ids"),
+        "opportunity_costs": strategic.get("opportunity_costs"),
+        "strategic_refresh_failed": strategic.get("strategic_refresh_failed"),
+        "strategic_refresh_failure_reason": strategic.get("strategic_refresh_failure_reason"),
+    }
+
+
 def catalog_identity(catalog_map: Mapping[str, int]) -> dict:
     if not isinstance(catalog_map, Mapping) or not catalog_map:
         raise ValueError("champion catalog map must be a non-empty mapping")
@@ -1393,43 +1437,10 @@ def project_native_player_state(
         "round": round_number,
         "lobby_index": metadata["lobby_index"],
     }
-    identity["strategic_owner_provenance"] = {
-        "contract_id": strategic.get("contract_id"),
-        "contract_version": strategic.get("contract_version"),
-        "strategic_context_sequence": strategic_context_sequence,
-        "active_composition_id": strategic.get("active_composition_id"),
-        "active_composition_version": strategic.get("active_composition_version"),
-        "composition_target_level_valid": target_level_valid,
-        "composition_target_level_evidence_current": target_level_evidence_current,
-        "composition_target_level_composition_id": target_level_composition_id,
-        "composition_target_level": target_level,
-        "composition_target_level_previous": target_level_previous,
-        "composition_target_level_revision_reason": target_level_revision_reason,
-        "composition_target_level_plan_version": target_level_plan_version,
-        "composition_target_level_composition_version": target_level_composition_version,
-        "composition_target_level_selected_round": target_level_selected_round,
-        "composition_target_level_reason": target_level_reason,
-        "composition_target_level_provenance": target_level_provenance,
-        "composition_target_level_evidence": dict(target_level_evidence),
-        "direction_identity": strategic.get("direction_identity"),
-        "pivot_candidate_identity": strategic.get("pivot_candidate_identity"),
-        "pivot_target_composition_identity": strategic.get("pivot_target_composition_identity"),
-        "pivot_source_composition_version": strategic.get("pivot_source_composition_version"),
-        "active_composition_valid": active_valid,
-        "direction_valid": direction_valid,
-        "pivot_candidate_valid": pivot_valid,
-        "opportunity_cost_available": opportunity_available,
-        "planner_outputs_valid": planner_valid,
-        "planner_output_sequence": planner_sequence,
-        "unit_priorities": priority_rows,
-        "lineup_selected_unit_ids": selected_ids,
-        "lineup_entry_unit_ids": entry_ids,
-        "lineup_exit_unit_ids": exit_ids,
-        "lineup_deferred_unit_ids": deferred_ids,
-        "opportunity_costs": opportunity_rows,
-        "strategic_refresh_failed": strategic_failed,
-        "strategic_refresh_failure_reason": failure_reason,
-    }
+    strategic_provenance = _strategic_owner_provenance_identity(strategic)
+    if strategic_provenance is None:
+        raise ValueError("native strategic owner provenance is incomplete")
+    identity["strategic_owner_provenance"] = strategic_provenance
     digest = hashlib.sha256(
         json.dumps(
             {
@@ -1447,43 +1458,7 @@ def project_native_player_state(
                     "pending_anvil_kind": pending_kind,
                     "pending_anvil_options": pending_options,
                 },
-                "strategic_owner_provenance": {
-                    "contract_id": strategic.get("contract_id"),
-                    "contract_version": strategic.get("contract_version"),
-                    "strategic_context_sequence": strategic_context_sequence,
-                    "active_composition_id": strategic.get("active_composition_id"),
-                    "active_composition_version": strategic.get("active_composition_version"),
-                    "composition_target_level_valid": target_level_valid,
-                    "composition_target_level_evidence_current": target_level_evidence_current,
-                    "composition_target_level_composition_id": target_level_composition_id,
-                    "composition_target_level": target_level,
-                    "composition_target_level_previous": target_level_previous,
-                    "composition_target_level_revision_reason": target_level_revision_reason,
-                    "composition_target_level_plan_version": target_level_plan_version,
-                    "composition_target_level_composition_version": target_level_composition_version,
-                    "composition_target_level_selected_round": target_level_selected_round,
-                    "composition_target_level_reason": target_level_reason,
-                    "composition_target_level_provenance": target_level_provenance,
-                    "composition_target_level_evidence": dict(target_level_evidence),
-                    "direction_identity": strategic.get("direction_identity"),
-                    "pivot_candidate_identity": strategic.get("pivot_candidate_identity"),
-                    "pivot_target_composition_identity": strategic.get("pivot_target_composition_identity"),
-                    "pivot_source_composition_version": strategic.get("pivot_source_composition_version"),
-                    "active_composition_valid": active_valid,
-                    "direction_valid": direction_valid,
-                    "pivot_candidate_valid": pivot_valid,
-                    "opportunity_cost_available": opportunity_available,
-                    "planner_outputs_valid": planner_valid,
-                    "planner_output_sequence": planner_sequence,
-                    "unit_priorities": priority_rows,
-                    "lineup_selected_unit_ids": selected_ids,
-                    "lineup_entry_unit_ids": entry_ids,
-                    "lineup_exit_unit_ids": exit_ids,
-                    "lineup_deferred_unit_ids": deferred_ids,
-                    "opportunity_costs": opportunity_rows,
-                    "strategic_refresh_failed": strategic_failed,
-                    "strategic_refresh_failure_reason": failure_reason,
-                },
+                "strategic_owner_provenance": strategic_provenance,
             },
             sort_keys=True, separators=(",", ":"), ensure_ascii=False,
         ).encode("utf-8")
@@ -1587,11 +1562,19 @@ def semantic_batch_matches_snapshot_rows(
     for metadata, identity in zip(metadata_rows, identities):
         if not isinstance(metadata, Mapping) or not isinstance(identity, Mapping):
             return False
+        state = metadata.get("native_player_state")
+        strategic = state.get("strategic_state") if isinstance(state, Mapping) else None
+        expected_provenance = (
+            _strategic_owner_provenance_identity(strategic)
+            if isinstance(strategic, Mapping) else None
+        )
+        expected_identity = {field: metadata.get(field) for field in identity_fields}
+        expected_identity["strategic_owner_provenance"] = expected_provenance
         if (
             metadata.get("native_state_contract_id") != "tft.native-state-snapshot"
             or metadata.get("native_state_contract_version") != 8
-            or any(metadata.get(field) != identity.get(field) for field in identity_fields)
-            or not isinstance(identity.get("strategic_owner_provenance"), Mapping)
+            or expected_provenance is None
+            or dict(identity) != expected_identity
         ):
             return False
     return True
@@ -1647,11 +1630,15 @@ def validate_semantic_batch_alignment(
     for index, (metadata, identity, digest) in enumerate(zip(metadata_rows, identities, hashes)):
         if not isinstance(metadata, Mapping) or not isinstance(identity, Mapping):
             raise TypeError(f"semantic row {index} identity/metadata must be mappings")
+        state = metadata.get("native_player_state")
+        strategic = state.get("strategic_state") if isinstance(state, Mapping) else None
+        expected_provenance = (
+            _strategic_owner_provenance_identity(strategic)
+            if isinstance(strategic, Mapping) else None
+        )
         expected_identity = {field: metadata.get(field) for field in identity_fields}
-        if (
-            any(identity.get(field) != value for field, value in expected_identity.items())
-            or not isinstance(identity.get("strategic_owner_provenance"), Mapping)
-        ):
+        expected_identity["strategic_owner_provenance"] = expected_provenance
+        if expected_provenance is None or dict(identity) != expected_identity:
             raise ValueError(f"semantic row {index} identity does not match its native snapshot")
         if not isinstance(digest, str) or len(digest) != 64 or any(
             char not in "0123456789abcdef" for char in digest
