@@ -24,8 +24,10 @@ The two new global features are `composition_target_level_available` and
 composition target-level plan is attached to the active composition and its
 same-snapshot evidence is complete. A stale plan remains visible in audit
 provenance but is masked from PPO. The semantic identity hash also binds the
-plan version, composition identity, selection round, revision reason, evidence
-availability mask, and factual evidence values. Evaluator recommendations and
+plan version, composition identity, selection round, previous target level,
+revision rationale, evidence-current flag, evidence availability mask, and
+factual evidence values. A selected but stale plan remains auditable while both
+PPO features are zero until same-snapshot evidence is complete. Evaluator recommendations and
 economic-controller posture labels are not part of this feature.
 
 Champion IDs are transported separately as contiguous `int64` with shape `[lobby_count, 8, 42]`. Trait IDs are transported separately as contiguous `int64` with shape `[lobby_count, 8, 42, 10]`; the normalized trait values remain in the v9 numeric carrier for checkpoint and feature-layout compatibility.
