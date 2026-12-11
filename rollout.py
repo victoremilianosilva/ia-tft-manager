@@ -1368,6 +1368,23 @@ class RolloutBuffer:
                 "recurrent_state": self.recurrent_states[:steps].reshape(
                     total_transitions, self.recurrent_hidden_size
                 )[batch_idx],
+                "strategy_actions": self.strategy_actions[:steps].reshape(total_transitions)[batch_idx],
+                "strategy_logprobs": self.strategy_logprobs[:steps].reshape(total_transitions)[batch_idx],
+                "strategy_masks": self.strategy_masks[:steps].reshape(
+                    total_transitions, len(STRATEGY_CHOICES)
+                )[batch_idx],
+                "strategy_decision_valid": self.strategy_decision_valid[:steps].reshape(total_transitions)[batch_idx],
+                "active_strategies": self.active_strategies[:steps].reshape(total_transitions)[batch_idx],
+                "composition_plan_identities": [
+                    self.composition_plan_identities[index // self.num_envs][index % self.num_envs]
+                    for index in batch_idx.detach().cpu().tolist()
+                ],
+                "composition_plan_versions": self.composition_plan_versions[:steps].reshape(total_transitions)[batch_idx],
+                "target_levels": self.target_levels[:steps].reshape(total_transitions)[batch_idx],
+                "plan_transition": self.plan_transition[:steps].reshape(total_transitions)[batch_idx],
+                "strategy_transition": self.strategy_transition[:steps].reshape(total_transitions)[batch_idx],
+                "strategy_advantages": self.strategy_advantages[:steps].reshape(total_transitions)[batch_idx],
+                "strategy_returns": self.strategy_returns[:steps].reshape(total_transitions)[batch_idx],
                 "semantic_state": semantic_batch,
                 "masks": mask_batch,
             }
@@ -1453,6 +1470,24 @@ class RolloutBuffer:
                     "recurrent_state": self.recurrent_states[starts, agents],
                     "episode_start": sequence_tensor(self.episode_starts),
                     "loss_mask": sequence_tensor(self.optimization_valid),
+                    "strategy_actions": sequence_tensor(self.strategy_actions),
+                    "strategy_logprobs": sequence_tensor(self.strategy_logprobs),
+                    "strategy_masks": sequence_tensor(self.strategy_masks),
+                    "strategy_decision_valid": sequence_tensor(self.strategy_decision_valid),
+                    "active_strategies": sequence_tensor(self.active_strategies),
+                    "composition_plan_identities": [
+                        [
+                            self.composition_plan_identities[int(starts[batch_index].item()) + time_index][int(agents[batch_index].item())]
+                            for batch_index in range(agents.numel())
+                        ]
+                        for time_index in range(length)
+                    ],
+                    "composition_plan_versions": sequence_tensor(self.composition_plan_versions),
+                    "target_levels": sequence_tensor(self.target_levels),
+                    "plan_transition": sequence_tensor(self.plan_transition),
+                    "strategy_transition": sequence_tensor(self.strategy_transition),
+                    "strategy_advantages": sequence_tensor(self.strategy_advantages),
+                    "strategy_returns": sequence_tensor(self.strategy_returns),
                     "semantic_state": semantic,
                     "masks": masks,
                 }
