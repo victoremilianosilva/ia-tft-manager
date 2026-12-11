@@ -1489,7 +1489,7 @@ def build_semantic_batch(
         or contract.get("contract", {}).get("contract_id") != SEMANTIC_STATE_CONTRACT_ID
         or contract.get("contract", {}).get("version") != SEMANTIC_STATE_CONTRACT_VERSION
     ):
-        raise ValueError("semantic batch requires the active v8 checkpoint contract")
+        raise ValueError("semantic batch requires the active v9 checkpoint contract")
     # Catalog normalization and stable trait hashing are shared only within this
     # batch. No mutable cache escapes into the returned PPO projection.
     projection_context = _build_semantic_projection_context(catalog_map)
