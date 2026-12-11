@@ -2097,6 +2097,18 @@ public:
             x["opportunity_cost_forgone_value"]=e.opportunity_cost_forgone_value;
             x["opportunity_cost_margin"]=e.opportunity_cost_margin;
             x["opportunity_cost_reward"]=e.opportunity_cost_reward;
+            x["acquisition_reward_contract_id"]=e.acquisition_reward_contract_id;
+            x["acquisition_reward_contract_version"]=e.acquisition_reward_contract_version;
+            x["acquisition_reward_evidence_available"]=e.acquisition_reward_evidence_available;
+            x["acquisition_reward_champion_id"]=e.acquisition_reward_champion_id;
+            x["acquisition_reward_shop_slot"]=e.acquisition_reward_shop_slot;
+            x["acquisition_reward_selected_copy_value"]=e.acquisition_reward_selected_copy_value;
+            x["acquisition_reward_composition_fit"]=e.acquisition_reward_composition_fit;
+            x["acquisition_reward_intent_fit"]=e.acquisition_reward_intent_fit;
+            x["acquisition_reward_board_contribution"]=e.acquisition_reward_board_contribution;
+            x["acquisition_reward_synergy_contribution"]=e.acquisition_reward_synergy_contribution;
+            x["acquisition_reward_effective_value"]=e.acquisition_reward_effective_value;
+            x["acquisition_reward"]=e.acquisition_reward;
             outcomes.append(std::move(x));}
         d["action_outcome_events"]=std::move(outcomes);
         py::list temporal;
