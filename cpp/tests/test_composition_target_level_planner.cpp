@@ -109,6 +109,8 @@ int main() {
     assert(!unavailable.plan.valid);
     assert(!unavailable.plan.evidence_current);
     assert(unavailable.plan.target_level == 0);
+    assert(unavailable.plan.version == 1);
+    assert(unavailable.changed);
     assert(unavailable.plan.reason == "missing_or_invalid_main_carry_cost_evidence");
 
     const auto stale = CompositionTargetLevelPlanner::update(
