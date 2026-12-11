@@ -4136,16 +4136,29 @@ struct TFTEngine::Impl {
                     target_level_evidence.target_unit_count =
                         static_cast<std::uint32_t>(candidate.units.size());
                     std::uint32_t available_target_units = 0;
-                    bool availability_complete = static_cast<bool>(pool);
+                    std::int32_t target_unit_cost_total = 0;
+                    bool availability_complete = true;
+                    bool target_unit_costs_complete = true;
                     for (const auto& target_unit : candidate.units) {
                         const bool owned = owned_evidence.count(target_unit.champion_id) > 0;
                         if (owned || (pool && pool->available(target_unit.champion_id) > 0))
                             ++available_target_units;
                         else if (!pool)
                             availability_complete = false;
+
+                        const auto* target_definition =
+                            catalog->find_by_id(target_unit.champion_id);
+                        if (!target_definition || target_definition->cost < 1 ||
+                            target_definition->cost > 5) {
+                            target_unit_costs_complete = false;
+                        } else {
+                            target_unit_cost_total += target_definition->cost;
+                        }
                     }
                     if (availability_complete)
                         target_level_evidence.available_target_units = available_target_units;
+                    if (target_unit_costs_complete && target_unit_cost_total > 0)
+                        target_level_evidence.target_unit_cost_total = target_unit_cost_total;
 
                     const auto* carry_definition =
                         catalog->find_by_id(candidate.main_carry_id);
