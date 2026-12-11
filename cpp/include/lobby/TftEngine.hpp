@@ -571,6 +571,13 @@ struct SemanticStrategicProjectionCarrier {
     bool active_composition_valid{false};
     std::string active_composition_id;
     std::uint64_t active_composition_version{0};
+    // Separate composition-development target; never an XP command.
+    bool composition_target_level_valid{false};
+    std::int32_t composition_target_level{0};
+    std::uint64_t composition_target_level_plan_version{0};
+    std::uint64_t composition_target_level_composition_version{0};
+    std::uint32_t composition_target_level_selected_round{0};
+    std::string composition_target_level_reason;
     std::vector<std::int32_t> active_unit_ids;
     std::vector<std::int32_t> active_core_unit_ids;
     bool direction_valid{false};
