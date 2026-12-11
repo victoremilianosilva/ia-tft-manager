@@ -512,10 +512,22 @@ def build_planner_controller_coverage_audit(
             for field, count in _mapping(planner_features.get("membership_flags")).items():
                 if count:
                     planner_consumed_fields.append(field + "_membership")
-        planner_stage["consumed_by_ppo_fields"] = planner_consumed_fields
-        planner_stage["consumed_by_ppo"] = (
-            bool(planner_stage.get("emitted") and planner_consumed_fields) if matched_carrier else None
+        # These features are emitted by Composition Intelligence (active
+        # composition membership, unit priorities/intents and lineup targets),
+        # not by StrategicPlanner's recommended direction/decision.
+        planner_stage["composition_features_consumed_by_ppo_fields"] = planner_consumed_fields
+        planner_stage["composition_features_consumed_by_ppo"] = (
+            bool(planner_consumed_fields) if matched_carrier else None
         )
+        planner_stage["recommendation_consumed_by_ppo"] = False if matched_carrier else None
+        planner_stage["recommendation_excluded_from_policy_input"] = (
+            "strategic_planner.recommended_direction" in
+            _list(policy_delivery.get("recommendations_excluded"))
+            and "strategic_planner.composition_decision" in
+            _list(policy_delivery.get("recommendations_excluded"))
+        )
+        planner_stage["consumed_by_ppo_fields"] = []
+        planner_stage["consumed_by_ppo"] = planner_stage["recommendation_consumed_by_ppo"]
 
         controller_field_map = {
             "hp": ("hp",),
