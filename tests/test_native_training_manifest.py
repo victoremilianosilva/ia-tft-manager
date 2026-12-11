@@ -42,8 +42,8 @@ def test_run_manifest_records_native_lineage_and_is_stable(tmp_path, monkeypatch
     semantic_contract = {
         "manifest_version": 1,
         "contract": {
-            "contract_id": "tft.ppo.semantic-native-state.v8",
-            "version": 8,
+            "contract_id": "tft.ppo.semantic-native-state.v9",
+            "version": 9,
         },
         "sha256": "a" * 64,
     }
