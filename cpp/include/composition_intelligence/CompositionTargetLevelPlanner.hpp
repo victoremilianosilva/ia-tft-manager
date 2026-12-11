@@ -72,8 +72,12 @@ public:
                 result.plan.evaluated_round = evidence.round.value_or(previous.evaluated_round);
                 result.plan.reason = invalidation_reason;
                 result.plan.revision_reason = result.plan.reason;
+                result.plan.evidence = evidence;
                 result.changed = true;
                 result.invalidated = previous.valid;
+            } else if (!previous.composition_id.empty()) {
+                result.plan.evaluated_round = evidence.round.value_or(previous.evaluated_round);
+                result.plan.evidence = evidence;
             }
             return result;
         }
