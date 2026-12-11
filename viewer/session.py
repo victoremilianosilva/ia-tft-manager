@@ -86,6 +86,7 @@ def _unit_intent_audit(actions: torch.Tensor, semantic_state: Mapping[str, Any])
 
 def _configure_viewer_shadow_diagnostics() -> None:
     """Enable full Shadow engine diagnostics before the native lobby is constructed."""
+    os.environ["TFT_VIEWER_DIAGNOSTICS"] = "1"
     os.environ["TFT_COMPOSITION_INTELLIGENCE_ENABLED"] = "1"
     os.environ["TFT_COMPOSITION_INTELLIGENCE_SHADOW"] = "1"
     # Debug mode retains audit snapshots and per-stage execution/skip reasons.
