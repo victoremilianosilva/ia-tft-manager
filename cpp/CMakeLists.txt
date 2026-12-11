@@ -365,6 +365,17 @@ if(BUILD_TESTING)
     # -----------------------------------------------------
 
     add_executable(
+        test_composition_target_level_planner
+        tests/test_composition_target_level_planner.cpp
+    )
+    configure_tft_module(test_composition_target_level_planner)
+    enable_tft_test_assertions(test_composition_target_level_planner)
+    add_test(
+        NAME composition_target_level_planner
+        COMMAND test_composition_target_level_planner
+    )
+
+    add_executable(
         test_active_composition_manager
         tests/test_active_composition_manager.cpp
     )
