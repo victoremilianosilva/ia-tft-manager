@@ -950,3 +950,31 @@ def test_semantic_v9_rejects_numeric_target_when_target_evidence_is_unavailable(
     strategic["composition_target_level"] = 8
     with pytest.raises(ValueError, match="must not fabricate"):
         project_native_player_state(metadata, {"TFT_TestChampion": 17})
+
+
+
+def test_semantic_v8_checkpoint_has_explicit_v9_target_level_warm_start():
+    import copy
+    import hashlib
+    import json
+
+    catalog = {"TFT_TestChampion": 17}
+    current = build_semantic_state_checkpoint_contract(catalog)
+    historical = copy.deepcopy(current)
+    payload = historical["contract"]
+    payload["contract_id"] = "tft.ppo.semantic-native-state.v8"
+    payload["version"] = 8
+    payload["source"]["contract_version"] = 7
+    payload["strategic_owner_source"]["contract_version"] = 3
+    payload["global_features"] = payload["global_features"][:-2]
+    payload["numeric_dimension"] -= 2
+    payload["encoder"]["numeric_plus_embedding_input_dim"] -= 12
+    canonical = json.dumps(
+        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+    historical["sha256"] = hashlib.sha256(canonical).hexdigest()
+
+    validate_semantic_state_checkpoint_integrity(historical)
+    validate_semantic_state_warm_start_migration(historical, catalog)
+    with pytest.raises(ValueError, match="incompatible"):
+        validate_semantic_state_checkpoint_contract(historical, catalog)
