@@ -1198,7 +1198,8 @@ int main(int argc, char** argv) {
                 event.opportunity_cost_reward +
                 event.acquisition_reward +
                 event.item_assignment_reward +
-                event.action_efficiency_reward;
+                event.action_efficiency_reward +
+                event.unit_progression_reward;
             require(std::isfinite(expected_action_reward) &&
                     std::abs(result.action_rewards[0] - expected_action_reward) <= 1e-6f,
                     (label + " deve chegar ao carrier PPO com todos os componentes nativos, " 
@@ -1212,6 +1213,11 @@ int main(int argc, char** argv) {
                     std::isfinite(event.acquisition_reward) &&
                     std::isfinite(event.acquisition_reward_effective_value),
                     (label + " deve publicar o contrato nativo de acquisition.").c_str());
+            require(event.unit_progression_contract_id == "tft.ppo.unit-progression-native" &&
+                    event.unit_progression_contract_version == 1 &&
+                    std::isfinite(event.unit_progression_reward) &&
+                    std::isfinite(event.unit_progression_progress_delta),
+                    (label + " deve publicar o contrato nativo de unit progression.").c_str());
         };
 
         for (const std::string target_name :
