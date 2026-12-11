@@ -80,7 +80,7 @@ from semantic_observation import (
 from engine_contracts import PLAYERS_PER_LOBBY
 from training_run_manifest import (
     build_training_run_manifest,
-    migrate_training_run_manifest,
+    validate_training_run_manifest_compatibility,
     write_training_run_manifest,
 )
 
@@ -453,17 +453,17 @@ class Trainer:
         )
         manifest_path = Path(self.config.run_manifest_path)
         saved_run_manifest = None
-        manifest_migrated = False
         if checkpoint is not None:
             saved_run_manifest = checkpoint.get("training_run_manifest")
             try:
-                self.training_run_manifest, manifest_migrated = migrate_training_run_manifest(
+                validate_training_run_manifest_compatibility(
                     saved_run_manifest, self.training_run_manifest
                 )
             except (TypeError, ValueError) as exc:
                 raise RuntimeError(
-                    "Checkpoint sem manifesto de execução compatível com a migração "
-                    "específica de intenção por unidade."
+                    "Checkpoint incompatível com a identidade atual do treinamento. "
+                    "Não é possível reaproveitá-lo; inicie uma nova execução "
+                    "em um diretório de saída separado. O checkpoint original foi preservado."
                 ) from exc
         if manifest_path.exists():
             import json as _json
