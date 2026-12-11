@@ -252,7 +252,7 @@ class PPOTrainer:
                     hierarchical_decision["strategy_actions"],
                     hierarchical_decision["strategy_masks"],
                     decision_valid=decision_valid,
-                    active_strategies=hierarchical_decision["active_strategies"],
+                    previous_strategies=hierarchical_decision["previous_strategies"],
                     composition_plan_versions=hierarchical_decision["composition_plan_versions"],
                     target_levels=hierarchical_decision["target_levels"],
                     composition_plan_identities=hierarchical_decision["composition_plan_identities"],
@@ -412,7 +412,8 @@ class PPOTrainer:
                         for name in (
                             "strategy_actions", "strategy_logprobs", "strategy_masks",
                             "strategy_decision_valid", "active_strategies",
-                            "composition_plan_identities", "composition_plan_versions",
+                            "previous_strategies", "composition_plan_identities",
+                            "composition_plan_versions",
                             "target_levels", "plan_transition", "strategy_transition",
                             "strategy_advantages", "strategy_returns",
                         )
