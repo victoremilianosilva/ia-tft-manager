@@ -655,7 +655,7 @@ def test_semantic_v8_checkpoint_weight_contract_requires_trait_embedding():
     incomplete = dict(complete)
     incomplete.pop("semantic_trait_embedding.weight")
     assert semantic_policy_state_keys(incomplete) != SEMANTIC_POLICY_STATE_KEYS
-    with pytest.raises(ValueError, match="Semantic v8 policy weights are incomplete"):
+    with pytest.raises(ValueError, match="Semantic v9 policy weights are incomplete"):
         validate_semantic_policy_state_dict(incomplete)
 
 
