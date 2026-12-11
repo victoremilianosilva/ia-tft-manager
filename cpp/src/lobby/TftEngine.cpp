@@ -8922,9 +8922,6 @@ SemanticProjectionCarrier TFTEngine::capture_semantic_projection(
                 *target_evidence.target_unit_cost_total;
         }
         strategic.composition_target_level_evidence = target_level_evidence_snapshot;
-        if (semantic_strategic)
-            semantic_strategic->composition_target_level_evidence =
-                target_level_evidence_snapshot;
 
         const bool target_plan_attached = active_composition &&
             target_level_plan.composition_id == active_composition->candidate.composition_id &&
@@ -8952,7 +8949,6 @@ SemanticProjectionCarrier TFTEngine::capture_semantic_projection(
             carrier.composition_target_level_evidence = target_level_evidence_snapshot;
         };
         assign_target_level_plan(strategic);
-        if (semantic_strategic) assign_target_level_plan(*semantic_strategic);
 
         const auto& commitment = impl_->strategic_planner_commitments[i];
         if (!commitment.composition_direction.empty()) {
