@@ -600,7 +600,10 @@ def build_planner_controller_coverage_audit(
             ("strategic_planner", planner_stage),
             ("economic_controller", controller_stage),
         ):
-            for field in ("invoked", "emitted", "persisted", "parsed", "consumed", "available"):
+            for field in ("invoked", "emitted", "persisted", "parsed", "consumed", "available",
+                          "consumed_by_ppo", "recommendation_excluded_from_policy_input",
+                          "composition_features_consumed_by_ppo",
+                          "factual_evidence_consumed_by_ppo", "posture_consumed_by_ppo"):
                 lifecycle_counts[producer][field + ":" + str(stage.get(field))] += 1
         delivery_counts[policy_delivery.get("carrier_status", "unknown")] += 1
         for field, details in _mapping(policy_delivery.get("global_fields")).items():
@@ -686,6 +689,10 @@ def format_planner_controller_coverage_audit(audit: dict) -> str:
         "## Entrega para a PPO",
         "",
         f"- Estados do carrier semântico: {audit.get('ppo_delivery_status_counts', {})}",
+        f"- Recomendação Strategic Planner → PPO: {_mapping(planner.get('lifecycle_counts')).get('consumed_by_ppo:False', 0)} não entregues diretamente",
+        f"- Features Composition Intelligence → PPO: {_mapping(planner.get('lifecycle_counts')).get('composition_features_consumed_by_ppo:True', 0)} decisões com features entregues",
+        f"- Postura Economic Controller → PPO: {_mapping(controller.get('lifecycle_counts')).get('posture_consumed_by_ppo:False', 0)} não entregues diretamente",
+        f"- Evidências econômicas factuais → PPO: {_mapping(controller.get('lifecycle_counts')).get('factual_evidence_consumed_by_ppo:True', 0)} decisões com fatos entregues",
         "",
         "| Campo factual | Contagem por status de entrega |",
         "|---|---|",
