@@ -329,7 +329,7 @@ def test_unknown_plan_and_target_level_are_explicit_not_fabricated():
         "previous_strategies": torch.full((2,), -1, dtype=torch.long),
         "composition_plan_identities": [None, None],
         "composition_plan_versions": torch.full((2,), -1, dtype=torch.long),
-        "target_levels": torch.full((2,), -1, dtype=torch.long),
+        "target_levels": torch.tensor([7, -1], dtype=torch.long),
         "plan_transition": torch.zeros(2, dtype=torch.bool),
         "strategy_transition": torch.zeros(2, dtype=torch.bool),
     }
@@ -340,7 +340,7 @@ def test_unknown_plan_and_target_level_are_explicit_not_fabricated():
         torch.zeros(2), _masks(2), semantic_state=semantic_policy_state(2),
         episode_start=torch.ones(2, dtype=torch.bool), hierarchical_decision=payload,
     )
-    assert torch.equal(rollout.target_levels[0], torch.full((2,), -1, dtype=torch.long))
+    assert torch.equal(rollout.target_levels[0], torch.tensor([7, -1], dtype=torch.long))
     assert rollout.composition_plan_identities[0] == [None, None]
 
 
