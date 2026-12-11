@@ -672,6 +672,8 @@ inline Projection project_player(
         {"composition_target_level_evidence_current", strategic.composition_target_level_evidence_current},
         {"composition_target_level_composition_id", strategic.composition_target_level_composition_id},
         {"composition_target_level", strategic.composition_target_level},
+        {"composition_target_level_previous", strategic.composition_target_level_previous},
+        {"composition_target_level_revision_reason", strategic.composition_target_level_revision_reason},
         {"composition_target_level_plan_version", strategic.composition_target_level_plan_version},
         {"composition_target_level_composition_version", strategic.composition_target_level_composition_version},
         {"composition_target_level_selected_round", strategic.composition_target_level_selected_round},
