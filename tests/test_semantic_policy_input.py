@@ -4,7 +4,7 @@ import torch
 from action_contract import MASK_SHAPES
 from policy import ACTION_DIMS, TFTPolicy
 from semantic_fixtures import semantic_item_views, semantic_policy_state
-from semantic_observation import SEMANTIC_ENTITY_FEATURES, SEMANTIC_ENTITY_SLOTS, SEMANTIC_GLOBAL_FEATURES, SEMANTIC_ITEM_OFFSET, SEMANTIC_NUMERIC_DIM, SEMANTIC_TRAIT_VOCAB_SIZE
+from semantic_observation import SEMANTIC_ENTITY_FEATURES, SEMANTIC_ENTITY_SLOTS, SEMANTIC_GLOBAL_FEATURES, SEMANTIC_ITEM_OFFSET, SEMANTIC_NUMERIC_DIM, SEMANTIC_TRAIT_VOCAB_SIZE, SEMANTIC_V8_GLOBAL_FEATURES, SEMANTIC_V8_ITEM_OFFSET
 
 
 def _batch(batch_size=2):
@@ -510,3 +510,58 @@ def test_ppo_replay_rejects_non_finite_semantic_inputs():
 
     with pytest.raises(ValueError, match="NaN or infinity"):
         policy.evaluate_actions(obs, actions, masks, semantic_state=semantic)
+
+
+
+def test_semantic_v8_policy_weights_migrate_to_v9_with_neutral_target_columns():
+    from semantic_observation import (
+        SEMANTIC_ENTITY_SLOTS,
+        SEMANTIC_ENTITY_FEATURES,
+        SEMANTIC_ID_EMBED_DIM,
+        SEMANTIC_TRAIT_EMBED_DIM,
+        SEMANTIC_INTENT_CLASSES,
+        SEMANTIC_INTENT_FEATURE_INDEX,
+    )
+
+    embedding_dim = (
+        SEMANTIC_ENTITY_SLOTS * SEMANTIC_ID_EMBED_DIM
+        + SEMANTIC_ENTITY_SLOTS * SEMANTIC_TRAIT_EMBED_DIM
+    )
+    old_intents = {
+        SEMANTIC_V8_GLOBAL_FEATURES
+        + slot * SEMANTIC_ENTITY_FEATURES
+        + SEMANTIC_INTENT_FEATURE_INDEX
+        for slot in range(SEMANTIC_ENTITY_SLOTS)
+    }
+    new_intents = {
+        SEMANTIC_GLOBAL_FEATURES
+        + slot * SEMANTIC_ENTITY_FEATURES
+        + SEMANTIC_INTENT_FEATURE_INDEX
+        for slot in range(SEMANTIC_ENTITY_SLOTS)
+    }
+    old_kept = [index for index in range(SEMANTIC_V8_ITEM_OFFSET) if index not in old_intents]
+    new_kept = [index for index in range(SEMANTIC_ITEM_OFFSET) if index not in new_intents]
+    old_input_dim = (
+        len(old_kept) + embedding_dim
+        + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
+    )
+    new_input_dim = (
+        len(new_kept) + embedding_dim
+        + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
+    )
+    saved = torch.arange(3 * old_input_dim, dtype=torch.float32).reshape(3, old_input_dim)
+    migrated = _migrate_v8_onehot_encoder_tensor(saved, (3, new_input_dim))
+
+    torch.testing.assert_close(migrated[:, :SEMANTIC_V8_GLOBAL_FEATURES],
+                               saved[:, :SEMANTIC_V8_GLOBAL_FEATURES])
+    assert torch.count_nonzero(migrated[:, 70:72]) == 0
+    # The first entity feature follows the two new global target-level features.
+    torch.testing.assert_close(migrated[:, 72], saved[:, 70])
+    torch.testing.assert_close(
+        migrated[:, len(new_kept):len(new_kept) + embedding_dim],
+        saved[:, len(old_kept):len(old_kept) + embedding_dim],
+    )
+    torch.testing.assert_close(
+        migrated[:, len(new_kept) + embedding_dim:],
+        saved[:, len(old_kept) + embedding_dim:],
+    )
