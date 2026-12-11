@@ -47,7 +47,7 @@ int main() {
     strategic.composition_target_level_reason = "test_evidence_backed_target";
     strategic.composition_target_level_provenance = "native.composition-target-level.v1";
     strategic.composition_target_level_evidence.available_mask =
-        tft::composition_intelligence::CompositionTargetLevelEvidence::kAllFieldsMask;
+        tft::CompositionTargetLevelEvidenceSnapshot::kAllFieldsMask;
     strategic.composition_target_level_evidence.round = 12;
     strategic.composition_target_level_evidence.stage = 3;
     strategic.composition_target_level_evidence.current_level = 6;
