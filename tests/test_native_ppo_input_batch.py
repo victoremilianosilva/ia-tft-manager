@@ -30,7 +30,7 @@ def _projection(lobbies=2):
         "identities": [{"player_id": index % 8} for index in range(agents)],
         "hashes": ["0" * 64 for _ in range(agents)],
         "entity_identity": [{"occupied": [False] * SEMANTIC_ENTITY_SLOTS} for _ in range(agents)],
-        "contract_id": "tft.ppo.semantic-native-state.v8",
+        "contract_id": "tft.ppo.semantic-native-state.v9",
         "contract_hash": "1" * 64,
     }
 
@@ -84,7 +84,7 @@ def test_native_ppo_input_batch_preserves_aligned_zero_copy_carriers():
     assert np.shares_memory(batch.semantic_state["numeric"].numpy(), projection["numeric"])
     assert len(batch.identities) == lobbies * 8
     assert len(batch.hashes) == lobbies * 8
-    assert batch.contract_id == "tft.ppo.semantic-native-state.v8"
+    assert batch.contract_id == "tft.ppo.semantic-native-state.v9"
     assert isinstance(batch.masks, PackedActionMaskViews)
     assert not isinstance(batch.masks, dict)
     assert len(tuple(batch.masks.items())) == len(MASK_SHAPES)
@@ -389,7 +389,7 @@ def test_policy_only_trusts_item_views_inside_the_validated_numeric_carrier():
     unrelated_alias = backing[SEMANTIC_NUMERIC_DIM:].view(1, 2)
     unrelated_alias[0, 0] = float("nan")
     semantic_state = {
-        "contract_id": "tft.ppo.semantic-native-state.v8",
+        "contract_id": "tft.ppo.semantic-native-state.v9",
         "numeric": numeric,
         "items": {"external_alias": unrelated_alias},
     }
