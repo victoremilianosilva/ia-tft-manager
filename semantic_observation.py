@@ -533,13 +533,17 @@ def validate_semantic_state_warm_start_migration(
         and historical_payload.get("source", {}).get("contract_version") == 5
         and historical_owner_source.get("contract_version") == 3
     ):
-        # Reviewed v7 -> v8 migration: append native BoardEvaluation outputs
+        # Reviewed v7 -> v9 migration: append native BoardEvaluation outputs
         # after the existing 54 global features; entity/item offsets move by 16.
         historical_payload["contract_id"] = expected["contract"]["contract_id"]
         historical_payload["version"] = expected["contract"]["version"]
         historical_source = dict(historical_payload.get("source", {}))
         historical_source["contract_version"] = expected["contract"]["source"]["contract_version"]
         historical_payload["source"] = historical_source
+        historical_owner_source["contract_version"] = (
+            expected["contract"]["strategic_owner_source"]["contract_version"]
+        )
+        historical_payload["strategic_owner_source"] = historical_owner_source
         historical_payload["global_features"] = expected["contract"]["global_features"]
         historical_payload["numeric_dimension"] = expected["contract"]["numeric_dimension"]
         historical_encoder = dict(historical_payload.get("encoder", {}))
@@ -554,7 +558,7 @@ def validate_semantic_state_warm_start_migration(
         and historical_owner_source.get("contract_version") == 2
     ):
         # Reviewed v6 -> v8 migration: preserve the v6 encoder/checkpoint lineage
-        # while adding v7 strategic context, v8 BoardEvaluation facts and owner v3.
+        # while adding v7 strategic context, v8 BoardEvaluation facts, v9 target-level plan features and owner v4.
         historical_payload["contract_id"] = expected["contract"]["contract_id"]
         historical_payload["version"] = expected["contract"]["version"]
         historical_owner_source["contract_version"] = (
