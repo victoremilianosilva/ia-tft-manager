@@ -306,6 +306,8 @@ py::dict audit_player_snapshot_to_dict(
         strategic_state["composition_target_level_composition_version"] = strategic.composition_target_level_composition_version;
         strategic_state["composition_target_level_selected_round"] = strategic.composition_target_level_selected_round;
         strategic_state["composition_target_level_reason"] = strategic.composition_target_level_reason;
+        strategic_state["composition_target_level_provenance"] =
+            strategic.composition_target_level_provenance;
         py::dict composition_target_level_evidence;
         const auto& target_level_evidence = strategic.composition_target_level_evidence;
         composition_target_level_evidence["available_mask"] = target_level_evidence.available_mask;
