@@ -514,7 +514,7 @@ def test_reset_masks_are_taken_from_same_native_snapshot(monkeypatch):
         assert metadata["player_decision_sequences"] == [1] * 8
         strategic = metadata["native_state_snapshot"]["players"][0]["strategic_state"]
         assert strategic["contract_id"] == "tft.strategic-owner-observation"
-        assert strategic["contract_version"] == 3
+        assert strategic["contract_version"] == 4
         assert strategic["player_decision_sequence"] == 1
         assert strategic["strategic_context_sequence"] == 0
         assert strategic["active_composition_valid"] is False
