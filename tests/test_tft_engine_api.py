@@ -768,7 +768,7 @@ def test_native_composition_intelligence_emits_per_player_diagnostics(monkeypatc
         assert isinstance(lines, list)
         assert lines, "native strategic runtime must emit diagnostic snapshots"
         records = [json.loads(line) for line in lines]
-        assert all(record.get("schema_version") == 2 for record in records)
+        assert all(record.get("schema_version") == 3 for record in records)
         sequences = [record["sequence"] for record in records]
         assert sequences == sorted(sequences)
         assert len(sequences) == len(set(sequences))
