@@ -1,7 +1,7 @@
 
 #include "lobby/TftEngine.hpp"
 #include "counterfactual/CounterfactualReplayRunner.hpp"
-#include "lobby/SemanticProjectionV8.hpp"
+#include "lobby/SemanticProjectionV9.hpp"
 #include "combat/CombatEvidence.hpp"
 #include "lobby/ChampionCatalog.hpp"
 #include "CombatEngine.hpp"
