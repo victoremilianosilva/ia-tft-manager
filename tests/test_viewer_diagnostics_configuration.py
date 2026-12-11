@@ -10,12 +10,14 @@ from viewer.session import (
 
 
 def test_viewer_forces_shadow_engine_diagnostics(monkeypatch):
+    monkeypatch.delenv("TFT_VIEWER_DIAGNOSTICS", raising=False)
     monkeypatch.setenv("TFT_COMPOSITION_INTELLIGENCE_ENABLED", "0")
     monkeypatch.setenv("TFT_COMPOSITION_INTELLIGENCE_SHADOW", "0")
     monkeypatch.setenv("TFT_COMPOSITION_DIAGNOSTICS_MODE", "off")
 
     _configure_viewer_shadow_diagnostics()
 
+    assert os.environ["TFT_VIEWER_DIAGNOSTICS"] == "1"
     assert os.environ["TFT_COMPOSITION_INTELLIGENCE_ENABLED"] == "1"
     assert os.environ["TFT_COMPOSITION_INTELLIGENCE_SHADOW"] == "1"
     assert __import__("os").environ["TFT_COMPOSITION_DIAGNOSTICS_MODE"] == "debug"
