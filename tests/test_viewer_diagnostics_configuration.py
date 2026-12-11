@@ -2,11 +2,13 @@
 
 import os
 
-from viewer.session import (
-    _configure_viewer_shadow_diagnostics,
-    _restore_viewer_shadow_diagnostics,
-    _shadow_evaluator_context_for_decision,
-    _shadow_auxiliary_supervision_for_decision,
+from viewer.diagnostics_config import (
+    configure_viewer_shadow_diagnostics as _configure_viewer_shadow_diagnostics,
+    restore_viewer_shadow_diagnostics as _restore_viewer_shadow_diagnostics,
+)
+from viewer.shadow_diagnostics import (
+    shadow_evaluator_context_for_decision as _shadow_evaluator_context_for_decision,
+    shadow_auxiliary_supervision_for_decision as _shadow_auxiliary_supervision_for_decision,
 )
 
 
