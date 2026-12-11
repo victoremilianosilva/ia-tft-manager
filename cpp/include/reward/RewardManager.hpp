@@ -315,6 +315,7 @@ public:
         result.sale_restricted = sale_restricted;
         result.bench_capacity_relieved = bench_capacity_relieved;
         if ((action_type != 0 && action_type != 5) || champion_id < 0 ||
+            (bench_capacity_relieved && action_type != 5) ||
             !action_succeeded || !std::isfinite(sale_context_multiplier) ||
             sale_context_multiplier < 0.5 || sale_context_multiplier > 1.5) {
             return result;
