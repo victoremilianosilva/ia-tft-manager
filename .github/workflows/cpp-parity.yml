@@ -13,7 +13,8 @@ concurrency:
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
+    # Pin the runner image: ubuntu-latest moved to 26.04 and its bundled Microsoft apt source returns 403 during apt-get update.
+    runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
       - name: Checkout
