@@ -176,6 +176,8 @@ def test_unit_progression_reward_is_integrated_into_the_effective_ppo_path():
 
     assert "calculate_native_unit_progression_reward" in manager
     assert "unit_progression.total" in engine
+    assert "progression_champion_id = offer->champion_internal_id;" in engine
+    assert "if (type == 0 && opportunity_selected_candidate_available)" not in engine
     assert "unit_progression_reward" in engine
     assert "unit_progression_copies_before_by_star" in bindings
     assert "_native_unit_progression_components" in audit
