@@ -296,9 +296,14 @@ int main() {
     require_close(bench_capacity_sale.total, 0.001,
                   "freeing a full bench slot receives a small bounded benefit");
 
-    require_close(RewardManager::calculate_native_unit_progression_reward(
-        0, 42, {0, 1, 0, 0}, {0, 2, 0, 0}, 1.0, false, false, false).total,
-        0.0, "failed purchase cannot receive unit progression reward");
+    const auto failed_progression = RewardManager::calculate_native_unit_progression_reward(
+        0, 42, {0, 1, 0, 0}, {0, 2, 0, 0}, 1.0, false, false, false);
+    require_close(failed_progression.total, 0.0,
+                  "failed purchase cannot receive unit progression reward");
+    require_close(failed_progression.evidence_accepted ? 1.0 : 0.0, 0.0,
+                  "failed purchase exposes no accepted progression evidence");
+    require_close(failed_progression.champion_id, -1.0,
+                  "failed purchase resets champion identity to neutral");
     require_close(RewardManager::calculate_native_unit_progression_reward(
         0, -1, {0, 1, 0, 0}, {0, 2, 0, 0}, 1.0, false, false, true).total,
         0.0, "missing champion identity leaves progression neutral");
