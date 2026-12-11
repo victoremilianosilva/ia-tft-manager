@@ -159,6 +159,13 @@ int main() {
     assert(cost_sensitive.plan.valid);
     assert(cost_sensitive.plan.target_level == 8);
 
+    auto already_level_nine_under_pressure = pressure;
+    already_level_nine_under_pressure.current_level = 9;
+    const auto cannot_target_below_current = CompositionTargetLevelPlanner::update(
+        CompositionTargetLevelPlan{}, active, already_level_nine_under_pressure);
+    assert(cannot_target_below_current.plan.valid);
+    assert(cannot_target_below_current.plan.target_level == 9);
+
     auto contested = healthy_evidence();
     contested.available_target_units = 1;
     const auto availability_sensitive = CompositionTargetLevelPlanner::update(
