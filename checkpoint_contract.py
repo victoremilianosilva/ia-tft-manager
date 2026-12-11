@@ -48,6 +48,20 @@ def validate_native_ppo_input_contract(manifest: Mapping) -> None:
         raise ValueError("native PPO input transport contract is incompatible.")
 
 
+
+def validate_native_ppo_input_warm_start_migration(manifest: Mapping) -> None:
+    """Accept only the reviewed semantic v8/native snapshot v7 -> v9/v8 transport change."""
+    if not isinstance(manifest, Mapping):
+        raise TypeError("native_ppo_input_contract deve ser um mapping.")
+    current = build_native_ppo_input_contract()
+    historical = copy.deepcopy(current)
+    historical["contract"]["semantic_state_contract"] = "tft.ppo.semantic-native-state.v8"
+    historical["contract"]["cold_audit_context"] = "tft.native-state-snapshot.v7.cold-api"
+    historical["sha256"] = _canonical_hash(historical["contract"])
+    if dict(manifest) != historical:
+        raise ValueError("native PPO input transport is not an approved v8-to-v9 migration.")
+
+
 def _canonical_hash(payload: Mapping) -> str:
     encoded = json.dumps(
         payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
@@ -172,6 +186,81 @@ def validate_checkpoint_lineage_contract(
         "checkpoint lineage incompatível: "
         "componentes, assinatura estrutural ou hash não correspondem ao runtime."
     )
+
+
+
+def validate_checkpoint_lineage_warm_start_migration(
+    manifest: Mapping,
+    saved_policy_state: Mapping,
+    current_policy_state: Mapping,
+    action_mask_contract: Mapping,
+    critic_mask_input_contract: Mapping,
+    saved_semantic_state_contract: Mapping,
+    current_semantic_state_contract: Mapping,
+    reward_contract: Mapping,
+    saved_native_ppo_input_contract: Mapping,
+) -> None:
+    """Validate the one approved v8 -> v9 semantic input expansion before tensor migration."""
+    validate_checkpoint_lineage_integrity(manifest)
+    validate_native_ppo_input_warm_start_migration(saved_native_ppo_input_contract)
+    old_semantic = saved_semantic_state_contract.get("contract", {})
+    new_semantic = current_semantic_state_contract.get("contract", {})
+    if (
+        old_semantic.get("contract_id") != "tft.ppo.semantic-native-state.v8"
+        or old_semantic.get("version") != 8
+        or new_semantic.get("contract_id") != "tft.ppo.semantic-native-state.v9"
+        or new_semantic.get("version") != 9
+    ):
+        raise ValueError("checkpoint lineage semantic schema is not an approved v8-to-v9 migration.")
+
+    payload = manifest["contract"]
+    components = payload.get("components")
+    if not isinstance(components, Mapping):
+        raise ValueError("checkpoint lineage components are missing.")
+    expected = build_checkpoint_lineage_contract(
+        current_policy_state,
+        action_mask_contract,
+        critic_mask_input_contract,
+        current_semantic_state_contract,
+        reward_contract,
+        build_native_ppo_input_contract(),
+    )["contract"]
+
+    if components.get("semantic_state_contract") != saved_semantic_state_contract:
+        raise ValueError("checkpoint lineage semantic contract differs from checkpoint metadata.")
+    if components.get("native_ppo_input_contract") != dict(saved_native_ppo_input_contract):
+        raise ValueError("checkpoint lineage native transport differs from checkpoint metadata.")
+    for key in ("action_mask_contract", "critic_mask_input_contract", "reward_contract"):
+        if components.get(key) != expected["components"][key]:
+            raise ValueError(f"checkpoint lineage component {key} changed during semantic migration.")
+    if payload.get("policy_architecture") != expected["policy_architecture"]:
+        raise ValueError("checkpoint policy architecture changed during semantic migration.")
+    if payload.get("compatibility") != expected["compatibility"]:
+        raise ValueError("checkpoint compatibility policy changed during semantic migration.")
+    if payload.get("policy_state_signature") != _state_dict_signature(saved_policy_state):
+        raise ValueError("checkpoint policy signature does not match its saved tensors.")
+
+    if set(saved_policy_state) != set(current_policy_state):
+        raise ValueError("checkpoint policy parameter keys changed during semantic migration.")
+    expanded_name = "semantic_encoder.0.weight"
+    for name, saved_tensor in saved_policy_state.items():
+        current_tensor = current_policy_state[name]
+        saved_shape = tuple(saved_tensor.shape)
+        current_shape = tuple(current_tensor.shape)
+        if saved_shape == current_shape:
+            continue
+        if (
+            name == expanded_name
+            and len(saved_shape) == 2
+            and len(current_shape) == 2
+            and saved_shape[0] == current_shape[0]
+            and saved_shape[1] + 2 == current_shape[1]
+        ):
+            continue
+        raise ValueError(
+            f"checkpoint tensor {name} has an unapproved semantic migration shape "
+            f"{saved_shape} -> {current_shape}"
+        )
 
 
 TRAINING_RESUME_CONTRACT_ID = "tft.ppo-training-resume.v4"
