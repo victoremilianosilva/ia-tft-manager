@@ -263,7 +263,7 @@ class NativePPOInputBatch:
         if not isinstance(item_blocks, Mapping) or set(item_blocks) != set(expected_item_shapes):
             raise ValueError("Native semantic item block views are incomplete.")
         if numeric.dtype != np.float32 or numeric.shape != (lobby_count, PLAYERS_PER_LOBBY, SEMANTIC_NUMERIC_DIM):
-            raise ValueError("Native semantic item blocks require the canonical float32 v8 carrier.")
+            raise ValueError("Native semantic item blocks require the canonical float32 v9 carrier.")
         for name, expected_shape in expected_item_shapes.items():
             block = np.asarray(item_blocks[name])
             inner_shape = expected_shape[2:]
@@ -283,7 +283,7 @@ class NativePPOInputBatch:
                 or not np.shares_memory(flattened, numeric)
             ):
                 raise ValueError(
-                    f"Native semantic item block {name!r} must be a readonly strided view over the v8 carrier."
+                    f"Native semantic item block {name!r} must be a readonly strided view over the v9 carrier."
                 )
         expected_numeric = (agent_count, SEMANTIC_NUMERIC_DIM)
         expected_champions = (agent_count, SEMANTIC_ENTITY_SLOTS)
