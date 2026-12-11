@@ -107,7 +107,7 @@ class NativeStrategicPpoContractTests(unittest.TestCase):
     def test_policy_uses_native_semantic_encoder(self):
         self.assertIn("self.semantic_encoder", self.policy)
         self.assertIn("self._semantic_entity_features", self.policy)
-        self.assertIn("TFTPolicy requires the native semantic-state v8 contract", self.policy)
+        self.assertIn("TFTPolicy requires the native semantic-state v9 contract", self.policy)
 
     def test_ppo_action_resolution_remains_read_only(self):
         self.assertIn("StrategicActionExecutor", self.engine)
