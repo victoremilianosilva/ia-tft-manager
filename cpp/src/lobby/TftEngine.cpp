@@ -8948,6 +8948,7 @@ SemanticProjectionCarrier TFTEngine::capture_semantic_projection(
             carrier.composition_target_level_selected_round =
                 target_level_plan.selected_round;
             carrier.composition_target_level_reason = target_level_plan.reason;
+            carrier.composition_target_level_provenance = target_level_plan.provenance;
             carrier.composition_target_level_evidence = target_level_evidence_snapshot;
         };
         assign_target_level_plan(strategic);
