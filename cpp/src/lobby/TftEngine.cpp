@@ -8927,8 +8927,17 @@ SemanticProjectionCarrier TFTEngine::capture_semantic_projection(
             target_level_plan.composition_id == active_composition->candidate.composition_id &&
             target_level_plan.composition_version == active_composition->version;
         const bool target_plan_selected = target_plan_attached && target_level_plan.valid;
+        const bool target_plan_evidence_matches_snapshot =
+            target_evidence.round && *target_evidence.round == projection.round &&
+            target_evidence.stage && *target_evidence.stage == projection.stage &&
+            target_evidence.current_level &&
+                *target_evidence.current_level == source.economy.level &&
+            target_evidence.gold && *target_evidence.gold == source.economy.gold &&
+            target_evidence.hp &&
+                std::abs(*target_evidence.hp - static_cast<double>(source.info.hp)) <= 1e-6;
         const bool target_plan_evidence_current =
-            target_plan_selected && target_level_plan.evidence_current;
+            target_plan_selected && target_level_plan.evidence_current &&
+            target_plan_evidence_matches_snapshot;
         const auto assign_target_level_plan = [&](auto& carrier) {
             carrier.composition_target_level_valid = target_plan_selected;
             carrier.composition_target_level_evidence_current =
@@ -9590,8 +9599,17 @@ AuditSnapshot TFTEngine::capture_audit_snapshot(
             target_level_plan.composition_id == active_composition->candidate.composition_id &&
             target_level_plan.composition_version == active_composition->version;
         const bool target_plan_selected = target_plan_attached && target_level_plan.valid;
+        const bool target_plan_evidence_matches_snapshot =
+            target_evidence.round && *target_evidence.round == snapshot.round &&
+            target_evidence.stage && *target_evidence.stage == snapshot.stage &&
+            target_evidence.current_level &&
+                *target_evidence.current_level == source.economy.level &&
+            target_evidence.gold && *target_evidence.gold == source.economy.gold &&
+            target_evidence.hp &&
+                std::abs(*target_evidence.hp - static_cast<double>(source.info.hp)) <= 1e-6;
         const bool target_plan_evidence_current =
-            target_plan_selected && target_level_plan.evidence_current;
+            target_plan_selected && target_level_plan.evidence_current &&
+            target_plan_evidence_matches_snapshot;
         const auto assign_target_level_plan = [&](auto& carrier) {
             carrier.composition_target_level_valid = target_plan_selected;
             carrier.composition_target_level_evidence_current =
