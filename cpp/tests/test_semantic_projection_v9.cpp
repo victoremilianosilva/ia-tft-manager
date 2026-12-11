@@ -45,6 +45,7 @@ int main() {
     strategic.composition_target_level_composition_version = 4;
     strategic.composition_target_level_selected_round = 9;
     strategic.composition_target_level_reason = "test_evidence_backed_target";
+    strategic.composition_target_level_provenance = "native.composition-target-level.v1";
     strategic.composition_target_level_evidence.available_mask =
         CompositionTargetLevelEvidenceSnapshot::kAllFieldsMask;
     strategic.composition_target_level_evidence.round = 12;
@@ -186,6 +187,7 @@ int main() {
             ts.composition_target_level_composition_version = ss.composition_target_level_composition_version;
             ts.composition_target_level_selected_round = ss.composition_target_level_selected_round;
             ts.composition_target_level_reason = ss.composition_target_level_reason;
+            ts.composition_target_level_provenance = ss.composition_target_level_provenance;
             ts.composition_target_level_evidence = ss.composition_target_level_evidence;
             ts.active_unit_ids = ss.active_unit_ids;
             ts.active_core_unit_ids = ss.active_core_unit_ids;
