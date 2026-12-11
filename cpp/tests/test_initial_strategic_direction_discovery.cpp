@@ -137,6 +137,12 @@ int main() {
     assert(result.hypotheses.front().synergy_owned_count == 1);
     assert(result.hypotheses.front().synergy_reachable_count == 1);
 
+    auto unaffordable_shop_pair = shop_pair;
+    unaffordable_shop_pair.gold_available = 1;
+    result = discovery.evaluate(unaffordable_shop_pair);
+    assert(result.status == DirectionDiscoveryStatus::InsufficientEvidence);
+    assert(result.hypotheses.empty());
+
     // One isolated unit is not enough, even if it is a 5-cost carry.
     DirectionDiscoveryInput isolated;
     isolated.units = {unit(30, {"Legend"}, 1, true, false, false, true, true, 5.0, 5)};
