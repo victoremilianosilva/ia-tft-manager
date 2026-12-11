@@ -37,7 +37,7 @@ struct ContextProvenance {
 // snapshot generations or silently diverge on identity requirements.
 inline void validate_native_context_snapshot(const AuditSnapshot& snapshot) {
     if (snapshot.contract_id != "tft.native-state-snapshot" ||
-        snapshot.contract_version != 7 ||
+        snapshot.contract_version != 8 ||
         snapshot.temporal_contract_id != "tft.engine.temporal-history" ||
         snapshot.temporal_contract_version != 1 ||
         snapshot.temporal_events.size() > snapshot.temporal_retention_events) {
@@ -100,7 +100,7 @@ public:
 
     ContextAvailability availability() const noexcept {
         if (snapshot_->contract_id != "tft.native-state-snapshot" ||
-            snapshot_->contract_version != 7 ||
+            snapshot_->contract_version != 8 ||
             snapshot_->temporal_contract_id != "tft.engine.temporal-history" ||
             snapshot_->temporal_contract_version != 1 ||
             snapshot_->temporal_events.size() > snapshot_->temporal_retention_events ||
