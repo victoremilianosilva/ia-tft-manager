@@ -111,10 +111,12 @@ public:
             std::set<std::int32_t> owned_units;
             std::set<std::int32_t> supported_units;
             std::set<std::int32_t> shop_units;
+            std::set<std::int32_t> shop_synergy_units;
             std::int32_t copies{0};
             std::int32_t shop_copies{0};
             double board_value{0.0};
             bool pair{false};
+            bool shop_pair{false};
             bool board{false};
             bool bench{false};
             std::int32_t highest_star{1};
@@ -169,28 +171,42 @@ public:
                 if (unit.in_shop) {
                     a.shop_units.insert(unit.champion_id);
                     a.shop_copies += 1;
+                    if (owned) {
+                        // A legal shop copy can turn an isolated owned unit
+                        // into a concrete progression anchor.
+                        a.shop_pair = a.shop_pair ||
+                            copies_toward_next_star(unit.copies_by_star, unit.star, 1) > 0;
+                    } else {
+                        // A distinct shop champion sharing the trait can be
+                        // the second member needed to start a direction.
+                        a.shop_synergy_units.insert(unit.champion_id);
+                    }
                 }
             }
         }
 
         for (const auto& [trait, a] : by_trait) {
-            // A lone shop offer or an isolated owned unit is not a direction.
-            // Require multiple owned references, or a concrete owned pair.
+            // A lone shop offer is not a direction. One owned unit may start
+            // a direction only when there is a concrete, same-snapshot path:
+            // either a distinct same-trait champion in the legal shop or an
+            // additional copy of the owned champion.
             if (a.owned_units.empty() ||
-                (a.owned_units.size() < 2 && !a.pair)) continue;
+                (a.owned_units.size() < 2 && !a.pair &&
+                 a.shop_synergy_units.empty() && !a.shop_pair)) continue;
 
             const auto threshold_it = thresholds.find(trait);
             const std::int32_t threshold = threshold_it == thresholds.end()
                 ? 2 : threshold_it->second.activation_threshold;
             const auto owned_count = static_cast<std::int32_t>(a.owned_units.size());
             const auto reachable = owned_count +
-                static_cast<std::int32_t>(a.shop_units.size());
+                static_cast<std::int32_t>(a.shop_synergy_units.size());
             const bool synergy_reachable = reachable >= threshold;
             const bool synergy_owned = owned_count >= threshold;
 
             // Score components are intentionally transparent and bounded.
             // Shop contributes only when there is already owned support.
-            const double pair_score = a.pair ? 2.0 : 0.0;
+            const double pair_score = a.pair ? 2.0 :
+                ((a.shop_pair || !a.shop_synergy_units.empty()) ? 1.25 : 0.0);
             const double support_score = std::min(2.0, owned_count * 0.75);
             const double star_progress_score = a.highest_star >= 3 ? 0.75 :
                 (a.highest_star == 2 ? 0.50 : 0.0);
@@ -236,7 +252,7 @@ public:
                 h.anchor.evidence.push_back(StrategicAnchorEvidenceKind::BoardUnit);
             if (a.bench)
                 h.anchor.evidence.push_back(StrategicAnchorEvidenceKind::BenchUnit);
-            if (a.pair)
+            if (a.pair || a.shop_pair)
                 h.anchor.evidence.push_back(StrategicAnchorEvidenceKind::PairProgress);
             if (!a.shop_units.empty())
                 h.anchor.evidence.push_back(StrategicAnchorEvidenceKind::ShopOffer);
@@ -260,6 +276,8 @@ public:
                 ";pool_score=" + std::to_string(pool_score) +
                 ";synergy=" + std::to_string(synergy_score) +
                 ";shop=" + std::to_string(shop_score) +
+                ";shop_pair=" + std::to_string(a.shop_pair ? 1 : 0) +
+                ";shop_synergy_units=" + std::to_string(a.shop_synergy_units.size()) +
                 ";carry=" + std::to_string(carry_score) +
                 ";core=" + std::to_string(core_score) +
                 ";board=" + std::to_string(board_score) +
