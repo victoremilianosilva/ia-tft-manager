@@ -313,11 +313,29 @@ class CppTFTLobbyWrapper:
             else _REPO_ROOT / "data" / "itens.json"
         )
         self._owns_engine = native_engine is None
-        self._engine = native_engine if native_engine is not None else _NativeTFTLobby(
-            native_seed,
-            "" if catalog_path is None else str(catalog_path),
-            str(resolved_item_catalog),
-        )
+        if native_engine is not None:
+            self._engine = native_engine
+        else:
+            # A globally exported marker must never turn on diagnostic capture
+            # in a training Engine. Only Viewer callers opt in through the
+            # dedicated reward-audit flag, and the marker is scoped to native
+            # construction because the Engine snapshots its diagnostic mode.
+            previous_viewer_marker = os.environ.get("TFT_VIEWER_DIAGNOSTICS")
+            if enable_reward_audit:
+                os.environ["TFT_VIEWER_DIAGNOSTICS"] = "1"
+            else:
+                os.environ.pop("TFT_VIEWER_DIAGNOSTICS", None)
+            try:
+                self._engine = _NativeTFTLobby(
+                    native_seed,
+                    "" if catalog_path is None else str(catalog_path),
+                    str(resolved_item_catalog),
+                )
+            finally:
+                if previous_viewer_marker is None:
+                    os.environ.pop("TFT_VIEWER_DIAGNOSTICS", None)
+                else:
+                    os.environ["TFT_VIEWER_DIAGNOSTICS"] = previous_viewer_marker
         self._last_action_masks = None
         self._last_snapshot_metadata = None
         self._reward_audit_ledger = None
