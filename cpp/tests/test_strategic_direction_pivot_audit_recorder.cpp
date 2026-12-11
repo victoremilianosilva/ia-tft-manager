@@ -66,6 +66,7 @@ int main() {
     StrategicDirectionPivotAuditRecorder carry_recorder(carry_output);
     StrategicCycleInput carry_input;
     carry_input.exploration.round = 5;
+    carry_input.evaluation_sequence = 1;
     DirectionDiscoveryUnit carry_unit;
     carry_unit.champion_id = 99;
     carry_unit.cost = 4;
