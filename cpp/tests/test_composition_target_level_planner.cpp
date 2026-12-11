@@ -142,7 +142,14 @@ int main() {
     const auto no_carry = CompositionTargetLevelPlanner::update(
         CompositionTargetLevelPlan{}, active, unavailable_carry);
     assert(!no_carry.plan.valid);
-    assert(no_carry.plan.reason == "main_carry_unavailable_or_availability_unknown");
+    assert(no_carry.plan.reason == "main_carry_unavailable_composition_plan_infeasible");
+    const auto infeasible = CompositionTargetLevelPlanner::update(
+        retained.plan, active, unavailable_carry);
+    assert(infeasible.changed);
+    assert(infeasible.invalidated);
+    assert(!infeasible.plan.valid);
+    assert(infeasible.plan.target_level == 0);
+    assert(infeasible.plan.reason == "main_carry_unavailable_composition_plan_infeasible");
 
     auto expensive_but_underfunded = healthy_evidence();
     expensive_but_underfunded.gold = 42;
