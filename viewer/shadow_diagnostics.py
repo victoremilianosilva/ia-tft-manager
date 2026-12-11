@@ -31,7 +31,7 @@ def shadow_evaluator_context_for_decision(player_context: Any) -> dict:
     identity = contextual.get("identity")
     # Baseline and Contextual Evaluator have independent freshness contracts.
     # A stale baseline must never invalidate a current contextual evaluation.
-    stale = bool(contextual.get("stale"))
+    stale = bool(shadow.get("stale") or contextual.get("stale"))
     baseline = comparison.get("baseline")
     baseline = baseline if isinstance(baseline, Mapping) else None
     diagnostic_identity = {
@@ -50,7 +50,9 @@ def shadow_evaluator_context_for_decision(player_context: Any) -> dict:
     return {
         "status": "stale" if stale else "available",
         "stale": stale,
-        "stale_reason": contextual.get("stale_reason") if stale else None,
+        "stale_reason": (
+            contextual.get("stale_reason") or shadow.get("stale_reason")
+        ) if stale else None,
         "baseline_status": (
             "stale" if baseline is not None and baseline.get("stale") else
             "available" if baseline is not None else "unavailable"
