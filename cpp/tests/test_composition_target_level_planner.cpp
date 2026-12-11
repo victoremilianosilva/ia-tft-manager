@@ -79,7 +79,7 @@ int main() {
 
     // Change the actual shadow economic posture while holding composition
     // evidence fixed. Target-level planning must remain unchanged.
-    strategy::StrategicSharedContext progression_context;
+    tft::strategy::StrategicSharedContext progression_context;
     progression_context.alive = true;
     progression_context.hp = 100.0;
     progression_context.gold = 50;
@@ -94,8 +94,8 @@ int main() {
     progression_context.evidence.xp_to_next = true;
     progression_context.evidence.relative_board_power = true;
     const auto progression_posture =
-        strategy::EconomicController{}.evaluate(progression_context);
-    assert(progression_posture.posture == strategy::EconomicPosture::InvestExperience);
+        tft::strategy::EconomicController{}.evaluate(progression_context);
+    assert(progression_posture.posture == tft::strategy::EconomicPosture::InvestExperience);
 
     auto survival_context = progression_context;
     survival_context.hp = 20.0;
@@ -105,8 +105,8 @@ int main() {
     survival_context.xp_to_next = 2;
     survival_context.relative_board_power = 0.1;
     const auto survival_posture =
-        strategy::EconomicController{}.evaluate(survival_context);
-    assert(survival_posture.posture == strategy::EconomicPosture::EmergencyInvestment);
+        tft::strategy::EconomicController{}.evaluate(survival_context);
+    assert(survival_posture.posture == tft::strategy::EconomicPosture::EmergencyInvestment);
 
     const auto after_economic_strategy_change =
         CompositionTargetLevelPlanner::update(retained.plan, active, later_healthy);
