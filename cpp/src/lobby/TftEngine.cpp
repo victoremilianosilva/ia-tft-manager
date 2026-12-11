@@ -322,6 +322,7 @@ struct TFTEngine::Impl {
         std::int32_t acquisition_shop_slot{-1};
         double acquisition_selected_copy_value{0.0};
         double acquisition_composition_fit{0.0};
+        double acquisition_intent_fit{0.0};
         double acquisition_board_contribution{0.0};
         double acquisition_synergy_contribution{0.0};
         double acquisition_effective_value{0.0};
@@ -6792,6 +6793,7 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                 (opportunity_selected_value > 0.0 || opportunity_forgone_value > 0.0),
             success);
         double acquisition_composition_fit = 0.0;
+        double acquisition_intent_fit = 0.0;
         double acquisition_board_contribution = 0.0;
         double acquisition_synergy_contribution = 0.0;
         bool acquisition_strategic_evidence_available = false;
@@ -6808,6 +6810,14 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                 if (priority != strategic_runtime.unit_priorities.units.end()) {
                     acquisition_strategic_evidence_available = true;
                     acquisition_composition_fit = priority->target_unit ? 1.0 : 0.0;
+                    switch (priority->intent) {
+                        case composition_intelligence::UnitIntent::Upgrade: acquisition_intent_fit = 1.0; break;
+                        case composition_intelligence::UnitIntent::Seek: acquisition_intent_fit = 0.9; break;
+                        case composition_intelligence::UnitIntent::Keep: acquisition_intent_fit = 0.75; break;
+                        case composition_intelligence::UnitIntent::Hold: acquisition_intent_fit = 0.5; break;
+                        case composition_intelligence::UnitIntent::Replace: acquisition_intent_fit = 0.25; break;
+                        case composition_intelligence::UnitIntent::SellCandidate: acquisition_intent_fit = 0.0; break;
+                    }
                     acquisition_board_contribution = std::clamp(
                         priority->board_contribution, 0.0, 1.0);
                     acquisition_synergy_contribution = std::clamp(
@@ -6819,6 +6829,7 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             static_cast<std::int32_t>(type),
             opportunity_selected_value,
             acquisition_composition_fit,
+            acquisition_intent_fit,
             acquisition_board_contribution,
             acquisition_synergy_contribution,
             acquisition_strategic_evidence_available,
@@ -6902,6 +6913,7 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             acquisition.evidence_accepted ? opportunity_selected_shop_slot : -1,
             acquisition.selected_copy_value,
             acquisition.composition_fit,
+            acquisition.intent_fit,
             acquisition.board_contribution,
             acquisition.synergy_contribution,
             acquisition.effective_value,
@@ -7560,6 +7572,7 @@ StepResult TFTEngine::step(
         outcome.acquisition_reward_shop_slot = transition.acquisition_shop_slot;
         outcome.acquisition_reward_selected_copy_value = transition.acquisition_selected_copy_value;
         outcome.acquisition_reward_composition_fit = transition.acquisition_composition_fit;
+        outcome.acquisition_reward_intent_fit = transition.acquisition_intent_fit;
         outcome.acquisition_reward_board_contribution = transition.acquisition_board_contribution;
         outcome.acquisition_reward_synergy_contribution = transition.acquisition_synergy_contribution;
         outcome.acquisition_reward_effective_value = transition.acquisition_effective_value;

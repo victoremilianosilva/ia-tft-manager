@@ -1482,6 +1482,7 @@ py::dict step_to_dict(
             item["acquisition_reward_shop_slot"] = event.acquisition_reward_shop_slot;
             item["acquisition_reward_selected_copy_value"] = event.acquisition_reward_selected_copy_value;
             item["acquisition_reward_composition_fit"] = event.acquisition_reward_composition_fit;
+            item["acquisition_reward_intent_fit"] = event.acquisition_reward_intent_fit;
             item["acquisition_reward_board_contribution"] = event.acquisition_reward_board_contribution;
             item["acquisition_reward_synergy_contribution"] = event.acquisition_reward_synergy_contribution;
             item["acquisition_reward_effective_value"] = event.acquisition_reward_effective_value;
