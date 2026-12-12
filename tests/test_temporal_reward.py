@@ -311,7 +311,7 @@ def test_temporal_coherence_transfer_credits_original_row_exactly_once():
     assert results[0].credit_applied is True
     assert results[0].temporal_reward == 0.006
     assert rollout.strategy_rewards[0][2] == 0.006
-    assert rollout.rewards[0][2] + rollout.strategy_rewards[0][2] == before
+    assert rollout.rewards[0][2] + rollout.strategy_rewards[0][2] == pytest.approx(before)
     assert ledger.finalize_rollout(rollout, 3)["fallback_restored_count"] == 0
 
 
