@@ -754,7 +754,17 @@ def build_end_to_end_decision_trace(
                 "outcome": outcome_status,
             },
             "ppo": {
-                "action": source.get("action_name") or action_event.get("action_name"),
+                "action": (
+                    policy_output.get("action_name")
+                    or source.get("action_name")
+                    or action_event.get("action_name")
+                ),
+                "proposed_action": policy_output.get("action_name") or policy_output.get("action"),
+                "executed_action": action_event.get("action_name"),
+                "execution_status": policy_output.get("status") or (
+                    (action_event.get("policy_diagnostics") or {}).get("status")
+                    if isinstance(action_event.get("policy_diagnostics"), dict) else None
+                ),
                 "action_source": source.get("action_source"),
                 "policy_input": policy_input,
                 "hierarchical_policy_input": hierarchical_policy_input,
@@ -1052,7 +1062,9 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
         )
         lines.append(
             f"| {identity.get('player_id', '—')} | {identity.get('round', '—')} | "
-            f"{identity.get('player_decision_sequence', '—')} | {ppo.get('action') or '—'} | "
+            f"{identity.get('player_decision_sequence', '—')} | "
+            f"{ppo.get('proposed_action') or ppo.get('action') or '—'}"
+            f"{' → ' + str(ppo.get('executed_action')) if ppo.get('executed_action') and ppo.get('executed_action') != ppo.get('proposed_action') else ''} | "
             f"{strategy.get('active_strategy') or 'indisponível'} | "
             f"{'sim' if strategy.get('transition') is True else 'não' if strategy.get('transition') is False else '—'} | "
             f"{composition.get('identity') or 'indisponível'} | {target.get('selected') or '—'} | "
