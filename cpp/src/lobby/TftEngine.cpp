@@ -6427,9 +6427,13 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
         const double streak_pressure =
             0.02 * static_cast<double>(std::clamp(economic_loss_streak_before, 0, 5)) -
             0.01 * static_cast<double>(std::clamp(economic_win_streak_before, 0, 5));
+        const double economic_board_weakness_pressure =
+            board_quality_evidence_available
+                ? std::max(0.0, -board_quality_before) * 0.10
+                : 0.0;
         const double economic_health_pressure = std::clamp(
             1.0 + (100.0 - economic_hp_before) / 200.0 +
-                std::max(0.0, -board_quality_before) * 0.10 + streak_pressure,
+                economic_board_weakness_pressure + streak_pressure,
             1.0, 1.5);
 
         if (type == 0) {
@@ -6958,12 +6962,8 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             type == 0 || type == 1 || type == 2 || type == 5;
         const bool economic_shop_evidence_available =
             type != 1 || (lobby.catalog != nullptr && this->shop != nullptr);
-        const bool economic_reserve_evidence_available =
-            type != 2 || economic_bench_reserve_available ||
-            (lobby.catalog != nullptr && this->shop != nullptr);
         const bool economic_reward_evidence_available =
-            success && economic_action && board_quality_evidence_available &&
-            economic_shop_evidence_available && economic_reserve_evidence_available &&
+            success && economic_action && economic_shop_evidence_available &&
             std::isfinite(economic_xp_progress_before) &&
             std::isfinite(economic_xp_progress_after) &&
             std::isfinite(economic_shop_opportunity_before) &&
