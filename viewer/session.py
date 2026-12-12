@@ -346,11 +346,17 @@ def _composition_plan_audit_context(native_player_state: Mapping[str, Any], sema
     entity_start = SEMANTIC_GLOBAL_FEATURES
     active_members = 0
     active_core_members = 0
+    active_shop_offers = 0
     if len(numeric) >= entity_start + SEMANTIC_ENTITY_SLOTS * SEMANTIC_ENTITY_FEATURES:
         for slot in range(SEMANTIC_ENTITY_SLOTS):
             offset = entity_start + slot * SEMANTIC_ENTITY_FEATURES
-            active_members += int(float(numeric[offset + 6]) > 0.5)
-            active_core_members += int(float(numeric[offset + 7]) > 0.5)
+            member = int(float(numeric[offset + 6]) > 0.5)
+            core_member = int(float(numeric[offset + 7]) > 0.5)
+            if slot < 28 + 9:
+                active_members += member
+                active_core_members += core_member
+            else:
+                active_shop_offers += member
     target_status = (
         "available" if target_available
         else "stale" if target_valid or (composition_available and not target_evidence_current)
@@ -386,6 +392,7 @@ def _composition_plan_audit_context(native_player_state: Mapping[str, Any], sema
             "target_level_normalized_feature": feature("composition_target_level/10"),
             "active_composition_member_slots": active_members,
             "active_composition_core_slots": active_core_members,
+            "active_composition_shop_offer_slots": active_shop_offers,
             "composition_identity_in_policy_input": False,
             "composition_validity_in_semantic_encoder": (
                 feature("active_composition_valid") is not None
