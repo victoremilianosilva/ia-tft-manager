@@ -135,7 +135,7 @@ def _migrate_v8_onehot_encoder_tensor(saved_tensor, current_shape, device=None):
     )
     old_categorical_offset = old_numeric_kept_dim + embedding_dim
     new_categorical_offset = new_numeric_kept_dim + embedding_dim
-    migrated[:, new_categorical_offset:] = source[:, old_categorical_offset:]
+    migrated[:, new_categorical_offset:new_categorical_offset + categorical_dim] = source[:, old_categorical_offset:old_categorical_offset + categorical_dim]
     return migrated
 
 
