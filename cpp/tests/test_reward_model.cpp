@@ -130,6 +130,17 @@ int main() {
     require_close(productive_reroll.interest, 0.0,
                   "reroll does not reward raw gold reserve");
 
+    const auto productive_reroll_crosses_interest = RewardManager::calculate_economic_reward(
+        1, 2, 1, 0.0, 0.0, 0.25, 0.75, 0.0, 1.25, 3, true);
+    require_close(productive_reroll_crosses_interest.interest, -0.01,
+                  "productive reroll accounts for interest sacrificed");
+    require_close(productive_reroll_crosses_interest.shop_opportunity > 0.0 ? 1.0 : 0.0,
+                  1.0, "productive reroll retains its independent shop-opportunity value");
+    const auto preserve_gold = RewardManager::calculate_economic_reward(
+        6, 2, 2, 0.0, 0.0, 0.25, 0.25, 0.0, 1.0, 3, true);
+    require_close(preserve_gold.total, 0.0,
+                  "saving is the neutral baseline, not a fabricated reward");
+
     const auto productive_xp = RewardManager::calculate_economic_reward(
         2, 2, 1, 0.2, 0.6, 0.0, 0.0, 1.0, 1.5, 1, true);
     require_close(productive_xp.xp,
@@ -137,8 +148,20 @@ int main() {
                   "XP reward requires productive capacity pressure");
     const auto unproductive_xp = RewardManager::calculate_economic_reward(
         2, 2, 1, 0.2, 0.6, 0.0, 0.0, 0.0, 1.5, 1, true);
-    require_close(unproductive_xp.total, 0.0,
-                  "XP purchase without board capacity demand is neutral");
+    require_close(unproductive_xp.xp, 0.0,
+                  "XP progress reward still requires productive capacity pressure");
+    require_close(unproductive_xp.interest, -0.01,
+                  "XP purchase records sacrificed interest without a waiting reserve");
+    require_close(unproductive_xp.total, -0.01,
+                  "unproductive XP spend remains accountable for lost interest");
+
+    const auto productive_xp_loses_interest = RewardManager::calculate_economic_reward(
+        2, 2, 1, 0.2, 0.6, 0.0, 0.0, 1.0, 1.5, 1, true);
+    require_close(productive_xp_loses_interest.interest, -0.01,
+                  "productive XP purchase retains its independent interest cost");
+    require_close(productive_xp_loses_interest.total,
+                  productive_xp_loses_interest.xp - 0.01,
+                  "XP progress and interest cost are both attributed exactly once");
 
     const auto sale_interest = RewardManager::calculate_economic_reward(
         5, 0, 1, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1, true);
@@ -149,6 +172,13 @@ int main() {
         0, 2, 2, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1, true);
     require_close(purchase_without_interest_change.total, 0.0,
                   "purchase alone without realized board or interest benefit is neutral");
+
+    const auto urgent_purchase = RewardManager::calculate_board_quality_shadow_reward(
+        0.10, 0.70, 3, 3);
+    require_close(urgent_purchase > 0.0 ? 1.0 : 0.0, 1.0,
+                  "immediate stabilization can offset a real interest sacrifice");
+    require_close(purchase_interest.interest + urgent_purchase > 0.0 ? 1.0 : 0.0,
+                  1.0, "board stabilization and interest preservation remain separate signals");
 
     const auto passive_gold_accumulation = RewardManager::calculate_economic_reward(
         6, 0, 5, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1, true);
@@ -188,6 +218,12 @@ int main() {
     require_close(opportunity_worse.total,
                   -0.01 * std::tanh(2.0 * (2.0 / 3.0)),
                   "choosing a lower-value legal copy opportunity is penalized");
+    require_close(RewardManager::calculate_native_opportunity_cost_reward(
+        1, 0.8, 0.2, 1, true, true, true).total, 0.0,
+        "reroll does not reuse the BUY-only shop opportunity-cost reward");
+    require_close(RewardManager::calculate_native_opportunity_cost_reward(
+        2, 0.8, 0.2, 1, true, true, true).total, 0.0,
+        "XP does not double count the BUY-only shop opportunity-cost reward");
     const auto acquisition_first_copy = RewardManager::calculate_native_acquisition_reward(
         0, 1.0 / 3.0, 0.0, 0.0, 0.0, 0.0, false, true, true, true);
     require_close(acquisition_first_copy.evidence_accepted ? 1.0 : 0.0, 1.0,
