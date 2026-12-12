@@ -925,8 +925,12 @@ class Trainer:
                 strategy_reference_trait_ids = torch.where(
                     identity_changed.view(-1, 1, 1), current_trait_ids, strategy_reference_trait_ids
                 )
-                strategy_decision_valid, strategy_novelty_accumulator, _ = (
-                    compute_strategy_decision_boundary(
+                (
+                    strategy_decision_valid,
+                    strategy_novelty_accumulator,
+                    strategy_novelty,
+                    strategy_boundary_reason,
+                ) = compute_strategy_decision_boundary(
                         transition_valid=transition_valid_tensor,
                         active_strategies=active_strategy_by_agent,
                         novelty_accumulator=strategy_novelty_accumulator,
@@ -1007,6 +1011,8 @@ class Trainer:
                     "strategy_logprobs": strategy_logprobs,
                     "strategy_masks": strategy_masks,
                     "strategy_context": strategy_context,
+                    "strategy_novelty": strategy_novelty,
+                    "strategy_boundary_reason": strategy_boundary_reason,
                     "strategy_decision_valid": strategy_decision_valid,
                     "active_strategies": active_strategy_by_agent.clone(),
                     "previous_strategies": previous_strategies,
