@@ -531,6 +531,16 @@ def migrate_training_run_manifest_strategy_head_v1(
         "ownership": "ppo-only-no-evaluator-or-controller-fallback",
         "selection": "masked-categorical-stochastic-training-deterministic-inference",
     }
+    expected_native_strategy_contract = {
+        "head": "categorical-linear-v1",
+        "choices": [
+            "PRESERVE_WIN_STREAK", "ACCUMULATE_RESOURCES", "EMERGENCY_INVESTMENT",
+            "PRESERVE_LOSS_STREAK", "STABILIZE_BOARD",
+        ],
+        "input": "shared-ppo-recurrent-latent-plus-previous-strategy-onehot",
+        "ownership": "ppo-only-no-evaluator-or-controller-fallback",
+        "mask": "explicit-bool-per-agent",
+    }
     old_core = copy.deepcopy(old_policy)
     new_core = copy.deepcopy(new_policy)
     for value in (old_core, new_core):
