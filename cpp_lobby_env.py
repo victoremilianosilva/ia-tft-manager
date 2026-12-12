@@ -44,6 +44,8 @@ try:
         TFTLobby as _NativeTFTLobby,
         LobbyBatchManager as _NativeLobbyBatchManager,
         NativeSemanticCatalog as _NativeSemanticCatalog,
+        PPO_STRATEGY_CONTRACT_ID,
+        PPO_STRATEGY_CHOICES,
     )
 except ImportError as exc:
     raise ImportError(
