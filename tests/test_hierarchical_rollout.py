@@ -40,7 +40,7 @@ def _hierarchical_row(step):
     decision_valid = torch.zeros(batch, dtype=torch.bool)
     active = torch.tensor([0 if step < 2 else 1, 2 if step >= 4 else 1], dtype=torch.long)
     previous = torch.tensor(
-        [-1, -1] if step == 0 else [0 if step < 2 else 1, 2 if step >= 5 else 1],
+        [-1, -1] if step == 0 else [0 if step <= 2 else 1, 2 if step >= 5 else 1],
         dtype=torch.long,
     )
     strategy_transition = torch.zeros(batch, dtype=torch.bool)
