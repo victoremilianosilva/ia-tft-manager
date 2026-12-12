@@ -264,7 +264,9 @@ def test_strategic_policy_replays_recurrent_bptt_and_masks_sparse_rows():
     torch.testing.assert_close(evaluated["entropy"], direct_evaluation["entropy"])
     assert evaluated["logprobs"].shape == (time_steps, agents)
     assert evaluated["entropy"].shape == (time_steps, agents)
-    assert torch.equal(evaluated["logprobs"][~decision_valid], torch.zeros(3))
+    invalid_logprobs = evaluated["logprobs"][~decision_valid]
+    assert torch.equal(invalid_logprobs, torch.zeros_like(invalid_logprobs))
+    assert invalid_logprobs.numel() == int((~decision_valid).sum())
     loss = -evaluated["logprobs"][decision_valid].mean()
     loss.backward()
     assert policy.strategy_head.weight.grad is not None
