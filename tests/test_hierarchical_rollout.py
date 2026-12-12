@@ -135,6 +135,11 @@ def test_hierarchical_rollout_round_trips_through_contiguous_batches_without_pad
             for batch_agent_index in range(batch["obs"].shape[1]):
                 step = int(batch["obs"][time_index, batch_agent_index, 0].item())
                 agent_index = int(batch["agent_indices"][batch_agent_index].item())
+                if time_index == 0:
+                    torch.testing.assert_close(
+                        batch["recurrent_state"][batch_agent_index],
+                        torch.full((16,), float(step)),
+                    )
                 identity = batch["composition_plan_identities"][time_index][batch_agent_index]
                 rows[(step, agent_index)] = {
                     "strategy": int(batch["active_strategies"][time_index, batch_agent_index].item()),
