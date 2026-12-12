@@ -962,8 +962,8 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
         "",
         "## Trilha de decisões e trade-offs",
         "",
-        "| Jogador | Round | Seq. | Ação PPO | Estratégia ativa | Troca | Composição | Nível-alvo | Reward ação | Opportunity cost | Status |",
-        "|---:|---:|---:|---|---|---|---|---:|---:|---:|---|",
+        "| Jogador | Round | Seq. | Ação PPO | Estratégia ativa | Troca | Composição | Nível-alvo | Controller shadow | Evaluator × PPO | Reward ação | Opportunity cost | Status |",
+        "|---:|---:|---:|---|---|---|---|---:|---|---|---:|---:|---|",
     ])
     for record in audit.get("records", ()):
         identity = record.get("identity") or {}
@@ -987,12 +987,25 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
             else None
         )
         status = record.get("status") or {}
+        controller = record.get("controller_shadow") or {}
+        controller_economic = controller.get("economic_controller_decision") or {}
+        evaluator = record.get("evaluator") or {}
+        evaluator_comparisons = evaluator.get("comparisons") or {}
+        evaluator_comparison = (
+            f"base={evaluator_comparisons.get('baseline', '—')}, "
+            f"context={evaluator_comparisons.get('contextual', '—')}"
+        )
+        controller_posture = (
+            controller_economic.get("posture") or controller_economic.get("selected_posture")
+            or controller.get("status") or "indisponível"
+        )
         lines.append(
             f"| {identity.get('player_id', '—')} | {identity.get('round', '—')} | "
             f"{identity.get('player_decision_sequence', '—')} | {ppo.get('action') or '—'} | "
             f"{strategy.get('active_strategy') or 'indisponível'} | "
             f"{'sim' if strategy.get('transition') is True else 'não' if strategy.get('transition') is False else '—'} | "
             f"{composition.get('identity') or 'indisponível'} | {target.get('selected') or '—'} | "
+            f"{controller_posture} | {evaluator_comparison} | "
             f"{action_reward if action_reward is not None else '—'} | "
             f"{opportunity_value if opportunity_value is not None else '—'} | "
             f"{status.get('plan')}/{status.get('strategy')}/{status.get('outcome')} |"
