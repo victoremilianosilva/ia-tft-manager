@@ -268,3 +268,24 @@ def test_action_only_policy_and_adam_migrate_without_resetting_existing_state():
     restored = migrate_optimizer_state_dict(legacy_optimizer, policy)
     assert len(restored["param_groups"][0]["params"]) == len(list(policy.parameters()))
     assert all(restored["state"][identifier] == {} for identifier in new_ids)
+
+
+
+def test_strategic_policy_supports_stochastic_training_sampling():
+    policy, _, _, _ = _policy_and_semantic(batch_size=1, hidden_size=16)
+    with torch.no_grad():
+        policy.strategy_head.weight.zero_()
+        policy.strategy_head.bias.zero_()
+    recurrent_features = torch.zeros(512, policy.recurrent_hidden_size)
+    torch.manual_seed(9917)
+    sampled = policy._sample_strategy_actions(
+        recurrent_features, deterministic=False
+    )
+    assert sampled["actions"].shape == (512,)
+    assert sampled["masks"].all()
+    assert set(sampled["actions"].tolist()) == {0, 1, 2, 3, 4}
+    assert torch.isfinite(sampled["logprobs"]).all()
+    deterministic = policy._sample_strategy_actions(
+        recurrent_features, deterministic=True
+    )
+    assert torch.equal(deterministic["actions"], torch.zeros(512, dtype=torch.long))
