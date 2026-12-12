@@ -156,6 +156,9 @@ def test_current_shop_upgrade_value_competes_with_other_economic_actions():
     policy, obs = _policy_input()
     policy.type_head.weight.data.zero_()
     policy.type_head.bias.data.zero_()
+    policy.type_head.bias.data[1] = 0.25  # BUY_XP
+    policy.type_head.bias.data[2] = 0.50  # REROLL
+    policy.type_head.bias.data[6] = 0.10  # PASS
     # Make the existing learned shop scorer read native strategic priority.
     # Candidate feature 3 is strategic priority; it is scored identically for
     # each offer and then pooled into the BUY action-type logit.
@@ -170,6 +173,9 @@ def test_current_shop_upgrade_value_competes_with_other_economic_actions():
     weak = semantic_policy_state(1)
     strong = semantic_policy_state(1)
     for state, priorities in ((weak, (0.1, 0.2)), (strong, (0.8, 0.9))):
+        # Both cases retain more than the 50-gold interest cap. The policy
+        # should still invest when a current upgrade outranks preservation.
+        state["numeric"][:, 5] = 200.0 / 200.0
         entities = state["numeric"][:, 72:72 + 42 * 45].reshape(1, 42, 45)
         for slot, priority in zip((37, 38), priorities):
             entities[:, slot, 0] = 1.0
@@ -189,6 +195,8 @@ def test_current_shop_upgrade_value_competes_with_other_economic_actions():
     strong_type = next(item for item in strong_diagnostics[0] if item["head"] == "type")
     assert strong_type["logits"][0] > weak_type["logits"][0]
     assert strong_type["probabilities"][0] > weak_type["probabilities"][0]
+    assert weak_type["logits"][0] < weak_type["logits"][2]
+    assert strong_type["logits"][0] > strong_type["logits"][2]
 
 
 def test_empty_shop_contributes_neutral_buy_opportunity_value():
@@ -230,3 +238,24 @@ def test_shop_conditioned_buy_logprob_matches_ppo_action_replay():
 
     assert actions[0, 0].item() == 0
     torch.testing.assert_close(sampled_logprob, replay_logprob, atol=1e-6, rtol=1e-6)
+
+
+def test_policy_can_preserve_more_than_fifty_when_no_current_investment_is_available():
+    policy, obs = _policy_input()
+    policy.type_head.weight.data.zero_()
+    policy.type_head.bias.data.zero_()
+    policy.type_head.bias.data[6] = 1.0  # PASS is learned as preferable here.
+    semantic = semantic_policy_state(1)
+    semantic["numeric"][:, 5] = 1.0  # 200 gold, above the interest cap.
+    masks = _masks()
+    masks["shop_mask"].zero_()
+
+    with torch.no_grad():
+        actions, _, _, _ = policy.get_action_and_value(
+            obs, masks=masks, semantic_state=semantic, deterministic=True,
+            active_strategies=torch.tensor(
+                [STRATEGY_CHOICES.index("ACCUMULATE_RESOURCES")], dtype=torch.long
+            ),
+        )
+
+    assert actions[0, 0].item() == 6
