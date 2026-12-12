@@ -814,7 +814,6 @@ class RolloutBuffer:
         if tuple(episode_start.shape) != (self.num_envs,):
             raise ValueError("episode_start must have shape [num_agents]")
         self.episode_starts[self.ptr].copy_(episode_start)
-        self._store_hierarchical_decision(hierarchical_decision, episode_start)
 
         # ============================================================
         # MÁSCARAS
@@ -842,6 +841,7 @@ class RolloutBuffer:
                 f"received {packed_masks.dtype} {tuple(packed_masks.shape)}."
             )
         self._mask_buffer[self.ptr].copy_(packed_masks)
+        self._store_hierarchical_decision(hierarchical_decision, episode_start)
 
         # ============================================================
         # PRÓXIMO PASSO
