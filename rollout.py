@@ -456,8 +456,12 @@ class RolloutBuffer:
             ],
             dim=1,
         ).detach().cpu().numpy()
-        if not np.isfinite(packed[:, 19:21]).all():
-            raise ValueError("hierarchical strategy_context must contain finite age/outcome values.")
+        if (
+            not np.isfinite(packed[:, 19:21]).all()
+            or np.any((packed[:, 19] < 0.0) | (packed[:, 19] > 2.0))
+            or np.any((packed[:, 20] < -1.0) | (packed[:, 20] > 1.0))
+        ):
+            raise ValueError("hierarchical strategy_context must contain bounded finite age/outcome values.")
         if not np.isfinite(packed[:, 22]).all() or np.any(packed[:, 22] < 0.0):
             raise ValueError("hierarchical strategy novelty must be finite and non-negative.")
 
@@ -472,6 +476,8 @@ class RolloutBuffer:
         plan_transition = packed[:, 12] > 0.5
         strategy_transition = packed[:, 13] > 0.5
         boundary_reasons = packed[:, 21].astype(np.int64)
+        if np.any(packed[:, 21] != boundary_reasons):
+            raise ValueError("strategy_boundary_reason must contain integer reason codes.")
         optimization_valid = packed[:, 14] > 0.5
         episode_start_np = packed[:, 15] > 0.5
         previous_active = packed[:, 16].astype(np.int64)
