@@ -130,6 +130,17 @@ int main() {
     require_close(productive_reroll.interest, 0.0,
                   "reroll does not reward raw gold reserve");
 
+    const auto productive_reroll_crosses_interest = RewardManager::calculate_economic_reward(
+        1, 2, 1, 0.0, 0.0, 0.25, 0.75, 0.0, 1.25, 3, true);
+    require_close(productive_reroll_crosses_interest.interest, -0.01,
+                  "productive reroll accounts for interest sacrificed");
+    require_close(productive_reroll_crosses_interest.shop_opportunity > 0.0 ? 1.0 : 0.0,
+                  1.0, "productive reroll retains its independent shop-opportunity value");
+    const auto preserve_gold = RewardManager::calculate_economic_reward(
+        6, 2, 2, 0.0, 0.0, 0.25, 0.25, 0.0, 1.0, 3, true);
+    require_close(preserve_gold.total, 0.0,
+                  "saving is the neutral baseline, not a fabricated reward");
+
     const auto productive_xp = RewardManager::calculate_economic_reward(
         2, 2, 1, 0.2, 0.6, 0.0, 0.0, 1.0, 1.5, 1, true);
     require_close(productive_xp.xp,
@@ -161,6 +172,13 @@ int main() {
         0, 2, 2, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1, true);
     require_close(purchase_without_interest_change.total, 0.0,
                   "purchase alone without realized board or interest benefit is neutral");
+
+    const auto urgent_purchase = RewardManager::calculate_board_quality_shadow_reward(
+        0.10, 0.70, 3, 3);
+    require_close(urgent_purchase > 0.0 ? 1.0 : 0.0, 1.0,
+                  "immediate stabilization can offset a real interest sacrifice");
+    require_close(purchase_interest.interest + urgent_purchase > 0.0 ? 1.0 : 0.0,
+                  1.0, "board stabilization and interest preservation remain separate signals");
 
     const auto passive_gold_accumulation = RewardManager::calculate_economic_reward(
         6, 0, 5, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1, true);
