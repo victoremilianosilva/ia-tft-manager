@@ -4523,7 +4523,7 @@ def _run_main() -> int:
             build_end_to_end_decision_trace,
             format_end_to_end_decision_trace,
         )
-    trace_checkpoint_stage = f"end_to_end_decision_trace_v3_{checkpoint_match_key}"
+    trace_checkpoint_stage = f"end_to_end_decision_trace_v4_{checkpoint_match_key}"
     trace_code_input = repository_root / "viewer" / "decision_trace_audit.py"
     trace_checkpoint_inputs = [
         *evaluator_checkpoint_inputs,
