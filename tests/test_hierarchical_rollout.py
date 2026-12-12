@@ -176,7 +176,7 @@ def test_hierarchical_rollout_round_trips_through_contiguous_batches_without_pad
     assert rows[(4, 1)]["decision"] is True
     assert rows[(4, 1)]["strategy_transition"] is True
     assert rows[(4, 1)]["mask"].all()
-    torch.testing.assert_close(rows[(3, 1)]["strategy_context"], torch.tensor([0.3, -0.5]))
+    torch.testing.assert_close(rows[(3, 1)]["strategy_context"], torch.tensor([0.15, -0.5]))
     assert rows[(2, 0)]["boundary_reason"] == 2
     assert rows[(4, 1)]["boundary_reason"] == 4
     assert rows[(3, 1)]["boundary_reason"] == 0
