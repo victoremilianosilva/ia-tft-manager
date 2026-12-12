@@ -214,7 +214,7 @@ class _HierarchicalPolicy(torch.nn.Module):
     def evaluate_actions(
         self, obs, actions, masks, semantic_state=None, validate_semantic_finite=True,
         recurrent_state=None, episode_start=None, return_recurrent_state=False,
-        return_recurrent_features=False,
+        return_recurrent_features=False, active_strategies=None,
     ):
         shape = obs.shape[:2] if obs.ndim == 3 else (obs.shape[0],)
         logprobs = self.action_bias.expand(shape)
