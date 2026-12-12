@@ -940,7 +940,7 @@ class TFTPolicy(nn.Module):
         )).any()):
             raise ValueError("previous_strategies contains an unsupported strategy ID.")
 
-    def _strategy_features(self, recurrent_features, previous_strategies=None):
+    def _strategy_features(self, recurrent_features, previous_strategies=None, strategy_context=None):
         if (
             not isinstance(recurrent_features, torch.Tensor)
             or recurrent_features.ndim != 2
@@ -964,13 +964,30 @@ class TFTPolicy(nn.Module):
             previous_strategies.clamp_min(0), num_classes=len(STRATEGY_CHOICES)
         ).to(dtype=recurrent_features.dtype)
         previous_one_hot = previous_one_hot * known.to(recurrent_features.dtype).unsqueeze(-1)
-        return torch.cat([recurrent_features, previous_one_hot], dim=-1)
+        if strategy_context is None:
+            strategy_context = recurrent_features.new_zeros((recurrent_features.shape[0], 2))
+        if (
+            not isinstance(strategy_context, torch.Tensor)
+            or tuple(strategy_context.shape) != (recurrent_features.shape[0], 2)
+            or strategy_context.device != recurrent_features.device
+            or not strategy_context.is_floating_point()
+        ):
+            raise ValueError("strategy_context must be a floating [agents, 2] age/outcome tensor.")
+        if not torch.isfinite(strategy_context).all():
+            raise ValueError("strategy_context must contain only finite values.")
+        # Modulate the existing recurrent latent rather than adding parameters:
+        # age and recent outcomes can influence the learned strategy logits
+        # without changing checkpoint or Adam tensor shapes.
+        age = strategy_context[:, 0].to(dtype=recurrent_features.dtype).clamp(0.0, 2.0)
+        outcome = strategy_context[:, 1].to(dtype=recurrent_features.dtype).clamp(-1.0, 1.0)
+        conditioned = recurrent_features * (1.0 + age.unsqueeze(-1)) + outcome.unsqueeze(-1)
+        return torch.cat([conditioned, previous_one_hot], dim=-1)
 
     def _sample_strategy_actions(
         self, recurrent_features, deterministic=False, strategy_mask=None,
-        compute_entropy=True, previous_strategies=None,
+        compute_entropy=True, previous_strategies=None, strategy_context=None,
     ):
-        """Sample strategy from PPO's recurrent latent plus the agent's prior strategy."""
+        """Sample strategy from recurrent state, prior intent, age and recent outcome."""
         if strategy_mask is None:
             strategy_mask = torch.ones(
                 (recurrent_features.shape[0], len(STRATEGY_CHOICES)),
@@ -981,7 +998,9 @@ class TFTPolicy(nn.Module):
                 previous_strategies, (recurrent_features.shape[0],), recurrent_features.device
             )
         logits = self._mask_logits(
-            self.strategy_head(self._strategy_features(recurrent_features, previous_strategies)),
+            self.strategy_head(self._strategy_features(
+                recurrent_features, previous_strategies, strategy_context
+            )),
             strategy_mask,
         )
         actions, distribution = self._sample_categorical(logits, deterministic)
@@ -997,7 +1016,7 @@ class TFTPolicy(nn.Module):
         self, obs=None, masks=None, deterministic=False, semantic_state=None, native_input=None,
         compute_entropy=True, recurrent_state=None, episode_start=None,
         return_recurrent_state=False, return_strategy_decision=False,
-        previous_strategies=None,
+        previous_strategies=None, strategy_context=None,
     ):
         """Consume either explicit PPO tensors or one typed native input batch."""
         obs, masks, semantic_state = self._resolve_native_ppo_input(
@@ -1010,6 +1029,7 @@ class TFTPolicy(nn.Module):
             return_recurrent_state=return_recurrent_state,
             return_strategy_decision=return_strategy_decision,
             previous_strategies=previous_strategies,
+            strategy_context=strategy_context,
         )
         actions, logprob, entropy, value, _ = result[:5]
         if return_strategy_decision:
@@ -1103,7 +1123,7 @@ class TFTPolicy(nn.Module):
         self, obs, masks=None, deterministic=False, semantic_state=None, collect_diagnostics=False,
         collect_entropy_diagnostics=False, compute_entropy=True,
         recurrent_state=None, episode_start=None, return_recurrent_state=False,
-        return_strategy_decision=False, previous_strategies=None,
+        return_strategy_decision=False, previous_strategies=None, strategy_context=None,
     ):
         masks = self._validate_mask_bundle(obs, masks)
         self._validate_semantic_state_finite(semantic_state, obs)
@@ -1520,6 +1540,7 @@ class TFTPolicy(nn.Module):
             strategy_payload = self._sample_strategy_actions(
                 features, deterministic=deterministic, compute_entropy=True,
                 previous_strategies=previous_strategies,
+                strategy_context=strategy_context,
             )
             result = (*result, strategy_payload)
 
@@ -1531,7 +1552,7 @@ class TFTPolicy(nn.Module):
         self, obs, strategy_actions, strategy_masks, *, decision_valid,
         previous_strategies, composition_plan_versions, target_levels,
         composition_plan_identities, semantic_state, recurrent_state, episode_start,
-        recurrent_features=None,
+        recurrent_features=None, strategy_context=None,
     ):
         """Re-evaluate sampled strategic actions on the exact recurrent PPO timeline."""
         if not isinstance(decision_valid, torch.Tensor) or decision_valid.dtype != torch.bool:
@@ -1540,6 +1561,16 @@ class TFTPolicy(nn.Module):
         self._validate_previous_strategies(
             previous_strategies, expected_shape, obs.device
         )
+        if strategy_context is None:
+            strategy_context = obs.new_zeros((*expected_shape, 2))
+        if (
+            not isinstance(strategy_context, torch.Tensor)
+            or tuple(strategy_context.shape) != (*expected_shape, 2)
+            or strategy_context.device != obs.device
+            or not strategy_context.is_floating_point()
+            or not torch.isfinite(strategy_context).all()
+        ):
+            raise ValueError("strategy_context must be finite floating [..., agents, 2] context.")
         if obs.ndim == 3:
             time_steps, agents = obs.shape[:2]
             if tuple(decision_valid.shape) != (time_steps, agents):
@@ -1557,7 +1588,8 @@ class TFTPolicy(nn.Module):
                     raise ValueError("Cached recurrent strategy features are misaligned.")
                 logits = torch.stack([
                     self.strategy_head(self._strategy_features(
-                        recurrent_features[time_index], previous_strategies[time_index]
+                        recurrent_features[time_index], previous_strategies[time_index],
+                        strategy_context[time_index],
                     ))
                     for time_index in range(time_steps)
                 ])
@@ -1587,7 +1619,9 @@ class TFTPolicy(nn.Module):
                     hidden = hidden * (~episode_start[time_index]).to(encoded.dtype).unsqueeze(-1)
                     hidden = self.recurrent_cell(encoded[time_index], hidden)
                     logits_rows.append(self.strategy_head(
-                        self._strategy_features(hidden, previous_strategies[time_index])
+                        self._strategy_features(
+                            hidden, previous_strategies[time_index], strategy_context[time_index]
+                        )
                     ))
                 logits = torch.stack(logits_rows)
         elif obs.ndim == 2:
@@ -1597,7 +1631,7 @@ class TFTPolicy(nn.Module):
                 if tuple(recurrent_features.shape) != (obs.shape[0], self.recurrent_hidden_size):
                     raise ValueError("Cached recurrent strategy features are misaligned.")
                 logits = self.strategy_head(
-                    self._strategy_features(recurrent_features, previous_strategies)
+                    self._strategy_features(recurrent_features, previous_strategies, strategy_context)
                 )
             else:
                 self._validate_semantic_state_finite(semantic_state, obs)
@@ -1611,7 +1645,8 @@ class TFTPolicy(nn.Module):
                         ~episode_start.to(dtype=torch.bool, device=obs.device)
                     ).to(encoded.dtype).unsqueeze(-1)
                 logits = self.strategy_head(self._strategy_features(
-                    self.recurrent_cell(encoded, recurrent_state), previous_strategies
+                    self.recurrent_cell(encoded, recurrent_state), previous_strategies,
+                    strategy_context,
                 ))
         else:
             raise ValueError("Strategic PPO expects [agents, features] or [time, agents, features].")
