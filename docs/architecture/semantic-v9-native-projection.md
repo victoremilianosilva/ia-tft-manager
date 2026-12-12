@@ -32,6 +32,28 @@ economic-controller posture labels are not part of this feature.
 
 Champion IDs are transported separately as contiguous `int64` with shape `[lobby_count, 8, 42]`. Trait IDs are transported separately as contiguous `int64` with shape `[lobby_count, 8, 42, 10]`; the normalized trait values remain in the v9 numeric carrier for checkpoint and feature-layout compatibility.
 
+## PPO economic decision context
+
+The native v9 carrier continues to provide factual gold, gold-before-interest and
+interest-if-resolved-now values. The action policy derives an additional
+`gold_above_interest_cap` input from the authoritative gold feature:
+`max(gold - 50, 0)`, normalized on the same 200-gold scale. This is a
+policy-side derived feature, so it does not alter the native carrier shape or
+the semantic-state v9 transport contract.
+
+This value describes excess above the interest cap; it is **not** a mandatory
+spending amount or desired ending balance. PPO must evaluate it together with
+the active economic strategy, composition, target level, shop, board strength,
+HP, stage and other opportunity evidence. Retaining more than 50 may be
+strategically justified, and spending below 50 may be justified when the
+investment benefit exceeds the lost interest.
+
+Existing v9 checkpoints are warm-start compatible: the new encoder input
+column is initialized neutrally while all prior semantic encoder weights and
+Adam moments retain their positions. v8 migrations also preserve the previous
+global/entity/item and categorical-intent columns, leaving the new derived
+column neutral.
+
 ## Item views and ownership
 
 The native binding exposes six named item feature blocks as read-only NumPy views into the numeric carrier:
