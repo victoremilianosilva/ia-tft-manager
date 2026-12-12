@@ -160,6 +160,7 @@ def test_active_strategy_changes_action_distribution_without_changing_legality()
     masks = _complete_mask_bundle({}, batch_size=1)
     masks["type_mask"][:] = False
     masks["type_mask"][:, :2] = True
+    masks["shop_mask"][:] = True
     with torch.no_grad():
         policy.strategy_head.weight.zero_()
         policy.strategy_head.weight[0, 0] = 2.0
