@@ -433,10 +433,14 @@ class TFTPolicy(nn.Module):
         nn.init.zeros_(self.semantic_encoder[-1].bias)
         # New policies start with neutral categorical-intent influence. Legacy
         # checkpoints project their scalar weights into these columns on warm start.
-        nn.init.zeros_(self.semantic_encoder[0].weight[:, -SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES:])
-        # The appended excess-gold signal also starts neutral so the new
-        # policy preserves the pre-feature behavior before PPO learns its value.
-        nn.init.zeros_(self.semantic_encoder[0].weight[:, -1:])
+        # The categorical intent block and appended excess-gold signal start neutral.
+        # Include the extra gold column in the slice offset; otherwise the first
+        # intent column remains randomly initialized and changes the warm start.
+        nn.init.zeros_(
+            self.semantic_encoder[0].weight[
+                :, -(SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES + 1):
+            ]
+        )
 
         # Kept last in parameter order so legacy Adam parameter IDs remain
         # aligned during the explicit action-only -> hierarchical warm start.
