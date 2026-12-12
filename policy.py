@@ -12,6 +12,7 @@ from action_contract import (
     CRITIC_MASK_FEATURE_DIM,
     CRITIC_MASK_EMBED_DIM,
 )
+from hierarchical_rollout_contract import STRATEGY_CHOICES
 from semantic_observation import (
     SEMANTIC_NUMERIC_DIM,
     SEMANTIC_GLOBAL_FEATURES,
@@ -364,6 +365,11 @@ class TFTPolicy(nn.Module):
         self.recurrent_cell = nn.GRUCell(hidden_size, hidden_size)
         self.recurrent_compile_enabled = self._configure_recurrent_compile()
         self.value_head = nn.Linear(hidden_size + CRITIC_MASK_EMBED_DIM, 1)
+
+        # Independent PPO-owned economic strategy distribution. It consumes
+        # the same recurrent latent as ordinary actions and never reads
+        # Evaluator/EconomicController recommendations or postures.
+        self.strategy_head = nn.Linear(hidden_size, len(STRATEGY_CHOICES))
 
         # Native semantic state is an independent, versioned side input. A
         # zero-initialized final layer starts with a neutral semantic residual
@@ -997,7 +1003,8 @@ class TFTPolicy(nn.Module):
     def _get_action_and_value_impl(
         self, obs, masks=None, deterministic=False, semantic_state=None, collect_diagnostics=False,
         collect_entropy_diagnostics=False, compute_entropy=True,
-        recurrent_state=None, episode_start=None, return_recurrent_state=False
+        recurrent_state=None, episode_start=None, return_recurrent_state=False,
+        return_strategy_decision=False,
     ):
         masks = self._validate_mask_bundle(obs, masks)
         self._validate_semantic_state_finite(semantic_state, obs)
@@ -1409,9 +1416,130 @@ class TFTPolicy(nn.Module):
             result = (actions, total_logprob, total_entropy, value, entropy_totals)
         else:
             result = (actions, total_logprob, total_entropy, value, None)
+
+        if return_strategy_decision:
+            strategy_mask = torch.ones(
+                (batch_size, len(STRATEGY_CHOICES)), dtype=torch.bool, device=device
+            )
+            strategy_logits = self._mask_logits(
+                self.strategy_head(features), strategy_mask
+            )
+            strategy_dist = Categorical(logits=strategy_logits)
+            strategy_actions = (
+                torch.argmax(strategy_logits, dim=-1)
+                if deterministic else strategy_dist.sample()
+            )
+            strategy_payload = {
+                "actions": strategy_actions,
+                "logprobs": strategy_dist.log_prob(strategy_actions),
+                "entropy": strategy_dist.entropy() if compute_entropy else torch.zeros_like(
+                    strategy_dist.log_prob(strategy_actions)
+                ),
+                "masks": strategy_mask,
+            }
+            result = (*result, strategy_payload)
+
         if return_recurrent_state:
             return (*result, recurrent_state_out)
         return result
+
+    def evaluate_strategy_actions(
+        self, obs, strategy_actions, strategy_masks, *, decision_valid,
+        previous_strategies, composition_plan_versions, target_levels,
+        composition_plan_identities, semantic_state, recurrent_state, episode_start,
+    ):
+        """Re-evaluate sampled strategic actions on the exact recurrent PPO timeline."""
+        if not isinstance(decision_valid, torch.Tensor) or decision_valid.dtype != torch.bool:
+            raise TypeError("decision_valid must be a bool tensor")
+        if obs.ndim == 3:
+            time_steps, agents = obs.shape[:2]
+            if tuple(decision_valid.shape) != (time_steps, agents):
+                raise ValueError("Strategic decision mask is not aligned with [time, agents].")
+            if recurrent_state is None or tuple(recurrent_state.shape) != (
+                agents, self.recurrent_hidden_size
+            ):
+                raise ValueError("Strategic sequence replay requires one initial hidden state per agent.")
+            if episode_start is None or tuple(episode_start.shape) != (time_steps, agents):
+                raise ValueError("Strategic sequence replay requires [time, agents] episode_start.")
+            flat_obs = obs.reshape(time_steps * agents, obs.shape[-1])
+            flat_semantic = {
+                "contract_id": semantic_state["contract_id"],
+                "numeric": semantic_state["numeric"].reshape(
+                    time_steps * agents, *semantic_state["numeric"].shape[2:]
+                ),
+                "champion_ids": semantic_state["champion_ids"].reshape(
+                    time_steps * agents, *semantic_state["champion_ids"].shape[2:]
+                ),
+                "items": {
+                    name: value.reshape(time_steps * agents, *value.shape[2:])
+                    for name, value in semantic_state["items"].items()
+                    if isinstance(value, torch.Tensor) and value.ndim >= 2
+                },
+            }
+            self._validate_semantic_state_finite(flat_semantic, flat_obs)
+            encoded = self.encode(flat_obs, semantic_state=flat_semantic).reshape(
+                time_steps, agents, -1
+            )
+            hidden = recurrent_state
+            logits_rows = []
+            for time_index in range(time_steps):
+                hidden = hidden * (~episode_start[time_index]).to(encoded.dtype).unsqueeze(-1)
+                hidden = self.recurrent_cell(encoded[time_index], hidden)
+                logits_rows.append(self.strategy_head(hidden))
+            logits = torch.stack(logits_rows)
+        elif obs.ndim == 2:
+            if tuple(decision_valid.shape) != (obs.shape[0],):
+                raise ValueError("Strategic decision mask is not aligned with the batch.")
+            self._validate_semantic_state_finite(semantic_state, obs)
+            encoded = self.encode(obs, semantic_state=semantic_state)
+            if recurrent_state is None:
+                recurrent_state = encoded.new_zeros((obs.shape[0], self.recurrent_hidden_size))
+            if tuple(recurrent_state.shape) != (obs.shape[0], self.recurrent_hidden_size):
+                raise ValueError("Strategic recurrent state has an incompatible shape.")
+            if episode_start is not None:
+                recurrent_state = recurrent_state * (
+                    ~episode_start.to(dtype=torch.bool, device=obs.device)
+                ).to(encoded.dtype).unsqueeze(-1)
+            logits = self.strategy_head(self.recurrent_cell(encoded, recurrent_state))
+        else:
+            raise ValueError("Strategic PPO expects [agents, features] or [time, agents, features].")
+
+        expected_shape = tuple(decision_valid.shape)
+        if (
+            not isinstance(strategy_actions, torch.Tensor)
+            or strategy_actions.dtype != torch.long
+            or tuple(strategy_actions.shape) != expected_shape
+            or not isinstance(strategy_masks, torch.Tensor)
+            or strategy_masks.dtype != torch.bool
+            or tuple(strategy_masks.shape) != (*expected_shape, len(STRATEGY_CHOICES))
+        ):
+            raise ValueError("Strategic actions/masks are not aligned with the decision timeline.")
+        # Sparse non-decision rows have an all-false stored mask. Give those
+        # rows a neutral temporary mask; they are excluded from every loss.
+        effective_masks = torch.where(
+            decision_valid.unsqueeze(-1), strategy_masks,
+            torch.ones_like(strategy_masks),
+        )
+        logits = self._mask_logits(
+            logits.reshape(-1, len(STRATEGY_CHOICES)),
+            effective_masks.reshape(-1, len(STRATEGY_CHOICES)),
+        ).reshape(*expected_shape, len(STRATEGY_CHOICES))
+        if bool(decision_valid.any()):
+            selected = strategy_actions[decision_valid]
+            if ((selected < 0) | (selected >= len(STRATEGY_CHOICES))).any():
+                raise ValueError("A valid strategic row contains an unsupported strategy index.")
+            selected_masks = strategy_masks[decision_valid]
+            if not selected_masks.gather(1, selected.unsqueeze(-1)).all():
+                raise ValueError("A sampled strategic action is blocked by its stored mask.")
+        distribution = Categorical(logits=logits)
+        safe_actions = strategy_actions.clamp(0, len(STRATEGY_CHOICES) - 1)
+        logprobs = distribution.log_prob(safe_actions)
+        entropy = distribution.entropy()
+        return {
+            "logprobs": torch.where(decision_valid, logprobs, torch.zeros_like(logprobs)),
+            "entropy": torch.where(decision_valid, entropy, torch.zeros_like(entropy)),
+            "values": None,
+        }
 
     def evaluate_actions(
         self, obs, actions, masks, semantic_state=None, validate_semantic_finite=True,
