@@ -1227,6 +1227,15 @@ class Trainer:
                         strategy_age_by_agent[agent_index] = 0
                         strategy_outcome_ema_by_agent[agent_index] = 0.0
                         strategy_novelty_accumulator[agent_index] = 0.0
+                        strategy_reference_numeric[agent_index].copy_(
+                            next_ppo_input.semantic_state["numeric"][agent_index]
+                        )
+                        strategy_reference_champion_ids[agent_index].copy_(
+                            next_ppo_input.semantic_state["champion_ids"][agent_index]
+                        )
+                        strategy_reference_trait_ids[agent_index].copy_(
+                            next_ppo_input.semantic_state["items"]["trait_ids"][agent_index]
+                        )
                         memory_episode_start[agent_index] = True
                         memory_identity_by_agent[agent_index] = identity_key
 
