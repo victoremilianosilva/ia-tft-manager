@@ -299,16 +299,15 @@ class TemporalAttributionLedger:
                     )
                     current_locator = rollout.resolve_temporal_source(source_id) if source["update"] == update else None
                     source_row_is_retained = current_locator == (source["step_index"], source["agent_index"])
+                    deferred_coherence = float(source.get("deferred_coherence_reward", 0.0))
                     strategy_row_is_retained = (
-                        source.get("strategy_step_index") is not None
+                        deferred_coherence != 0.0
+                        and source.get("strategy_step_index") is not None
                         and source.get("strategy_agent_index") == source["agent_index"]
                         and source["update"] == update
-                        and source["strategy_step_index"] < rollout.ptr
+                        and source["strategy_step_index"] < getattr(rollout, "ptr", 0)
                     )
-                    strategy_credit_missing = (
-                        float(source.get("deferred_coherence_reward", 0.0)) != 0.0
-                        and not strategy_row_is_retained
-                    )
+                    strategy_credit_missing = deferred_coherence != 0.0 and not strategy_row_is_retained
                     if result.status == ATTRIBUTABLE and (
                         source["optimized"] or source["update"] != update
                         or not source_row_is_retained or strategy_credit_missing
