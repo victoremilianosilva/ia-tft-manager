@@ -201,7 +201,7 @@ def test_semantic_v8_to_v9_manifest_migration_preserves_run_provenance():
             "PRESERVE_WIN_STREAK", "ACCUMULATE_RESOURCES", "EMERGENCY_INVESTMENT",
             "PRESERVE_LOSS_STREAK", "STABILIZE_BOARD",
         ],
-        "input": "shared-ppo-recurrent-latent",
+        "input": "shared-ppo-recurrent-latent-plus-previous-strategy-onehot",
         "ownership": "ppo-only-no-evaluator-or-controller-fallback",
         "selection": "masked-categorical-stochastic-training-deterministic-inference",
     }
@@ -240,7 +240,7 @@ def test_semantic_v8_to_v9_manifest_migration_preserves_run_provenance():
             "PRESERVE_WIN_STREAK", "ACCUMULATE_RESOURCES", "EMERGENCY_INVESTMENT",
             "PRESERVE_LOSS_STREAK", "STABILIZE_BOARD",
         ],
-        "input": "shared-ppo-recurrent-latent",
+        "input": "shared-ppo-recurrent-latent-plus-previous-strategy-onehot",
         "ownership": "ppo-only-no-evaluator-or-controller-fallback",
         "mask": "explicit-bool-per-agent",
     }
@@ -274,7 +274,7 @@ def test_action_only_manifest_migrates_only_the_new_strategy_head():
     })
     current["policy"] = copy.deepcopy(saved["policy"])
     current["policy"]["state_dict_schema"].extend([
-        {"name": "strategy_head.weight", "shape": [5, 64], "dtype": "torch.float32"},
+        {"name": "strategy_head.weight", "shape": [5, 69], "dtype": "torch.float32"},
         {"name": "strategy_head.bias", "shape": [5], "dtype": "torch.float32"},
     ])
     current["policy"]["state_dict_schema_sha256"] = "new-schema"
@@ -284,7 +284,7 @@ def test_action_only_manifest_migrates_only_the_new_strategy_head():
             "PRESERVE_WIN_STREAK", "ACCUMULATE_RESOURCES", "EMERGENCY_INVESTMENT",
             "PRESERVE_LOSS_STREAK", "STABILIZE_BOARD",
         ],
-        "input": "shared-ppo-recurrent-latent",
+        "input": "shared-ppo-recurrent-latent-plus-previous-strategy-onehot",
         "ownership": "ppo-only-no-evaluator-or-controller-fallback",
         "selection": "masked-categorical-stochastic-training-deterministic-inference",
     }
@@ -304,7 +304,7 @@ def test_action_only_manifest_migrates_only_the_new_strategy_head():
             "PRESERVE_WIN_STREAK", "ACCUMULATE_RESOURCES", "EMERGENCY_INVESTMENT",
             "PRESERVE_LOSS_STREAK", "STABILIZE_BOARD",
         ],
-        "input": "shared-ppo-recurrent-latent",
+        "input": "shared-ppo-recurrent-latent-plus-previous-strategy-onehot",
         "ownership": "ppo-only-no-evaluator-or-controller-fallback",
         "mask": "explicit-bool-per-agent",
     }
