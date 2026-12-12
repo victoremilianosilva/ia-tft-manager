@@ -750,6 +750,9 @@ class Trainer:
             self.num_agents, dtype=torch.bool, device=self.device
         )
         memory_identity_by_agent = [None] * self.num_agents
+        active_strategy_by_agent = torch.full(
+            (self.num_agents,), -1, dtype=torch.long, device=self.device
+        )
 
         # Active-agent mask controls valid rollout transitions.
         active_agents = np.ones(self.num_agents, dtype=np.bool_)
@@ -819,6 +822,48 @@ class Trainer:
                 # 📸 Fotografa quem pode gerar experiência neste passo.                # 📸 Fotografa quem pode gerar experiência neste passo.
                 # A cópia precisa acontecer ANTES da ação.
                 transition_valid = active_agents.copy()
+                strategy_decision_valid = torch.as_tensor(
+                    transition_valid, dtype=torch.bool, device=self.device
+                )
+                previous_strategies = active_strategy_by_agent.clone()
+                sampled_strategies = strategy_sample["actions"]
+                active_strategy_by_agent = torch.where(
+                    strategy_decision_valid, sampled_strategies, active_strategy_by_agent
+                )
+                strategy_transition = (
+                    strategy_decision_valid
+                    & (previous_strategies != active_strategy_by_agent)
+                )
+                strategy_actions = torch.where(
+                    strategy_decision_valid, sampled_strategies,
+                    torch.full_like(sampled_strategies, -1),
+                )
+                strategy_logprobs = torch.where(
+                    strategy_decision_valid, strategy_sample["logprobs"],
+                    torch.zeros_like(strategy_sample["logprobs"]),
+                )
+                strategy_masks = strategy_sample["masks"] & strategy_decision_valid.unsqueeze(-1)
+                hierarchical_decision = {
+                    "contract_id": "tft.ppo.hierarchical-rollout.v1",
+                    "contract_version": 1,
+                    "strategy_actions": strategy_actions,
+                    "strategy_logprobs": strategy_logprobs,
+                    "strategy_masks": strategy_masks,
+                    "strategy_decision_valid": strategy_decision_valid,
+                    "active_strategies": active_strategy_by_agent.clone(),
+                    "previous_strategies": previous_strategies,
+                    "composition_plan_identities": [None] * self.num_agents,
+                    "composition_plan_versions": torch.full(
+                        (self.num_agents,), -1, dtype=torch.long, device=self.device
+                    ),
+                    "target_levels": torch.full(
+                        (self.num_agents,), -1, dtype=torch.long, device=self.device
+                    ),
+                    "plan_transition": torch.zeros(
+                        self.num_agents, dtype=torch.bool, device=self.device
+                    ),
+                    "strategy_transition": strategy_transition,
+                }
 
                 # ====================================================
                 # 🤖 POLICY
@@ -836,12 +881,13 @@ class Trainer:
                     )
                     if memory_identity_by_agent[agent_index] != identity_key:
                         recurrent_state[agent_index].zero_()
+                        active_strategy_by_agent[agent_index] = -1
                         memory_episode_start[agent_index] = True
                         memory_identity_by_agent[agent_index] = identity_key
                 recurrent_state_before_action = recurrent_state.detach().clone()
                 with torch.no_grad():
                     (
-                        actions, logprobs, _, values, _, recurrent_state
+                        actions, logprobs, _, values, _, strategy_sample, recurrent_state
                     ) = self.policy._get_action_and_value_impl(
                         ppo_input.observations,
                         masks=ppo_input.masks,
@@ -850,6 +896,7 @@ class Trainer:
                         recurrent_state=recurrent_state,
                         episode_start=memory_episode_start,
                         return_recurrent_state=True,
+                        return_strategy_decision=True,
                     )
 
                 # ====================================================
@@ -1002,6 +1049,7 @@ class Trainer:
                     semantic_state_finite_validated=True,
                     recurrent_state=recurrent_state_before_action,
                     episode_start=memory_episode_start,
+                    hierarchical_decision=hierarchical_decision,
                 )
                 # Preserve source event -> exact PPO transition identity and
                 # classify delayed native facts before this rollout is optimized.
@@ -1038,6 +1086,7 @@ class Trainer:
                     )
                     if memory_identity_by_agent[agent_index] != identity_key:
                         recurrent_state[agent_index].zero_()
+                        active_strategy_by_agent[agent_index] = -1
                         memory_episode_start[agent_index] = True
                         memory_identity_by_agent[agent_index] = identity_key
 
