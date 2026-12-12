@@ -348,6 +348,8 @@ def _composition_plan_audit_context(native_player_state: Mapping[str, Any], sema
     )
     return {
         "source": "native_strategic_owner_snapshot",
+        "selection_owner": "native_strategic_owner",
+        "ppo_role": "semantic_conditioning_context",
         "owner_provenance": _jsonable(provenance),
         "composition": {
             "status": "available" if composition_available else "unavailable",
@@ -373,14 +375,19 @@ def _composition_plan_audit_context(native_player_state: Mapping[str, Any], sema
             "target_level_normalized_feature": feature("composition_target_level/10"),
             "active_composition_member_slots": active_members,
             "active_composition_core_slots": active_core_members,
-            "composition_in_semantic_encoder": (
+            "composition_identity_in_policy_input": False,
+            "composition_validity_in_semantic_encoder": (
                 feature("active_composition_valid") is not None
                 and feature("active_composition_valid") > 0.5
+            ),
+            "composition_membership_in_semantic_encoder": (
+                active_members > 0 or active_core_members > 0
             ),
             "target_level_in_semantic_encoder": (
                 feature("composition_target_level_available") is not None
                 and feature("composition_target_level_available") > 0.5
                 and feature("composition_target_level/10") is not None
+                and feature("composition_target_level/10") > 0.0
             ),
         },
     }
