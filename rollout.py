@@ -1593,6 +1593,8 @@ class RolloutBuffer:
                     "returns": sequence_tensor(self.returns),
                     "values": sequence_tensor(self.values),
                     "recurrent_state": self.recurrent_states[starts, agents],
+                    # Preserve source player identity after chunk selection/shuffling.
+                    "agent_indices": agents,
                     "episode_start": sequence_tensor(self.episode_starts),
                     "loss_mask": sequence_tensor(self.optimization_valid),
                     "strategy_actions": sequence_tensor(self.strategy_actions),
