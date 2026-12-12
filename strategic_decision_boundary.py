@@ -7,6 +7,7 @@ an immediate re-evaluation. There is deliberately no minimum strategy duration.
 """
 from __future__ import annotations
 
+import math
 import torch
 
 
@@ -103,7 +104,7 @@ def build_strategy_context(strategy_age: torch.Tensor, outcome_ema: torch.Tensor
     ):
         raise ValueError("Strategy age/outcome context must be aligned agent vectors")
     age = torch.log1p(strategy_age.clamp_min(0).to(dtype=torch.float32))
-    age = age / torch.log1p(torch.tensor(STRATEGY_AGE_NORMALIZER, device=age.device))
+    age = age / math.log1p(STRATEGY_AGE_NORMALIZER)
     outcome = outcome_ema.to(dtype=torch.float32).clamp(-1.0, 1.0)
     return torch.stack((age.clamp(0.0, 2.0), outcome), dim=-1)
 
