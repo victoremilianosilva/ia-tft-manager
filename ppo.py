@@ -125,11 +125,10 @@ class PPOTrainer:
         }
         if hierarchical_decision is not None:
             evaluation_kwargs["return_recurrent_features"] = True
-            # The action was sampled with the strategy active before this
-            # timestep's possible strategic re-evaluation. Replay that exact
-            # context so PPO recomputes the same conditional distribution.
+            # Strategy selection occurs before concrete action sampling at a
+            # valid boundary. Replay the resulting active strategy exactly.
             evaluation_kwargs["active_strategies"] = hierarchical_decision.get(
-                "previous_strategies"
+                "active_strategies"
             )
         evaluated = self.policy.evaluate_actions(obs, actions, **evaluation_kwargs)
         new_logprob, entropy, new_values = evaluated[:3]
