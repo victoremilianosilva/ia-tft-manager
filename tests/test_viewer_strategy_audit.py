@@ -7,8 +7,13 @@ import numpy as np
 import torch
 
 from policy import ACTION_DIMS, TFTPolicy
-from semantic_observation import SEMANTIC_STATE_CONTRACT_ID, SEMANTIC_NUMERIC_DIM
-from viewer.session import ViewerConfig, ViewerSession
+from semantic_observation import (
+    SEMANTIC_STATE_CONTRACT_ID, SEMANTIC_NUMERIC_DIM,
+    SEMANTIC_ENTITY_SLOTS, SEMANTIC_ENTITY_FEATURES, SEMANTIC_GLOBAL_FEATURES,
+)
+from viewer.session import (
+    ViewerConfig, ViewerSession, _composition_plan_audit_context,
+)
 from semantic_fixtures import semantic_policy_state
 
 
@@ -154,6 +159,58 @@ def test_viewer_audit_instrumentation_is_not_imported_by_training_hot_path():
     assert "viewer.session" not in trainer_source
     assert "viewer.decision_trace_audit" not in trainer_source
     assert "composition_plan_audit_context" not in trainer_source
+
+
+def test_native_composition_and_target_level_are_reported_with_exact_policy_delivery():
+    numeric = [0.0] * SEMANTIC_NUMERIC_DIM
+    numeric[17] = 1.0
+    numeric[70] = 1.0
+    numeric[71] = 0.8
+    numeric[SEMANTIC_GLOBAL_FEATURES + 6] = 1.0
+    numeric[SEMANTIC_GLOBAL_FEATURES + 7] = 1.0
+    strategic = {
+        "active_composition_valid": True,
+        "active_composition_id": "comp-a",
+        "active_composition_version": 2,
+        "direction_valid": True,
+        "direction_identity": "Bruiser",
+        "composition_target_level_valid": True,
+        "composition_target_level_evidence_current": True,
+        "composition_target_level_composition_id": "comp-a",
+        "composition_target_level_composition_version": 2,
+        "composition_target_level": 8,
+        "composition_target_level_previous": 7,
+        "composition_target_level_plan_version": 3,
+        "composition_target_level_selected_round": 3,
+        "composition_target_level_reason": "target_level_raised_after_material_evidence_improvement",
+        "composition_target_level_revision_reason": "target_level_raised_after_material_evidence_improvement",
+        "composition_target_level_evidence": {"available_mask": 7, "round": 3},
+    }
+    semantic = {
+        "numeric": numeric,
+        "contract_id": SEMANTIC_STATE_CONTRACT_ID,
+        "identity": {
+            "strategic_owner_provenance": {
+                "contract_id": "tft.strategic-owner-observation",
+                "strategic_context_sequence": 3,
+            }
+        },
+    }
+    result = _composition_plan_audit_context({"strategic_state": strategic}, semantic)
+    assert result["composition"]["status"] == "available"
+    assert result["composition"]["identity"] == "comp-a"
+    assert result["target_level"]["status"] == "available"
+    assert result["target_level"]["selected"] == 8
+    assert result["policy_delivery"]["composition_validity_in_semantic_encoder"] is True
+    assert result["policy_delivery"]["composition_membership_in_semantic_encoder"] is True
+    assert result["policy_delivery"]["target_level_in_semantic_encoder"] is True
+    assert result["policy_delivery"]["composition_identity_in_policy_input"] is False
+
+    strategic["composition_target_level_evidence_current"] = False
+    stale = _composition_plan_audit_context({"strategic_state": strategic}, semantic)
+    assert stale["target_level"]["status"] == "stale"
+    assert stale["target_level"]["selected"] is None
+    assert stale["policy_delivery"]["target_level_in_semantic_encoder"] is True
 
 def test_viewer_strategy_and_action_are_independent_of_evaluator_recommendation():
     torch.manual_seed(1234)
