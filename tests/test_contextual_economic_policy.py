@@ -94,6 +94,7 @@ def test_economic_action_distribution_uses_current_reserve_and_match_context():
 def test_shop_candidate_policy_scores_unit_opportunity_not_slot_identity():
     policy, obs = _policy_input()
     semantic = semantic_policy_state(1)
+    semantic["numeric"][:, 20] = 1.0  # Native opportunity-cost evidence is valid.
     entities = semantic["numeric"][:, 72:72 + 42 * 45].reshape(1, 42, 45)
 
     # Two equally available offers; the second has stronger native priority
