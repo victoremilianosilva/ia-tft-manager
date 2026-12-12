@@ -461,7 +461,8 @@ class RolloutBuffer:
             raise ValueError("Active strategy may change only on a valid strategic decision row.")
 
         selected_rows = np.flatnonzero(decision_valid)
-        if selected_rows.size:
+        has_decisions = bool(selected_rows.size)
+        if has_decisions:
             selected_actions = strategy_actions[selected_rows]
             if np.any(selected_actions < 0) or np.any(selected_actions >= len(STRATEGY_CHOICES)):
                 raise ValueError("Every strategic decision must select a supported strategy.")
