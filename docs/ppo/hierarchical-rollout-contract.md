@@ -114,3 +114,26 @@ is preserved. The checkpoint lineage and run manifest record this migration.
 Any checkpoint containing a strategic policy head must include this contract;
 omitting it is an error. The rollout/policy migration never silently resets
 training from zero.
+
+
+## Action-policy conditioning
+
+Concrete action logits are conditioned on the strategy that was active when the
+action was sampled. The Trainer passes the pre-boundary strategy ID into policy
+inference; rollout stores that same ID in `previous_strategies`, and PPO replay
+uses it to reconstruct the action distribution. A strategy sampled at the end of
+a strategic boundary affects the next concrete action, not the action whose
+transition triggered that boundary.
+
+The actor reuses the strategic head's learned per-strategy directions as a
+strategy embedding, avoiding new checkpoint tensors or optimizer-state
+migration. Unknown strategy IDs are neutral. The target-level and active
+composition signals remain factual semantic-state inputs, while unit candidate
+scorers additionally receive local priority, intent and lineup-target features.
+These signals alter learned preferences only: native legality masks and action
+validation are unchanged and never encode economic desirability.
+
+Rollout plan metadata is sourced from the exact semantic snapshot provenance:
+active composition identity/version and target level are stored only when their
+native validity/evidence flags are current. Plan revision markers are derived
+from changes to those values, not from evaluator-selected actions.
