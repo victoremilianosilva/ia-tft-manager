@@ -14,6 +14,7 @@ from checkpoint_contract import (
     validate_checkpoint_lineage_contract,
     validate_checkpoint_lineage_warm_start_migration,
     validate_checkpoint_lineage_strategy_head_migration,
+    validate_checkpoint_lineage_excess_gold_feature_migration,
     _canonical_hash,
     validate_checkpoint_lineage_integrity,
     build_training_resume_contract,
@@ -418,4 +419,28 @@ def test_action_only_checkpoint_lineage_allows_only_the_new_strategic_head():
             inputs[3],
             inputs[4],
             native_contract,
+        )
+
+
+def test_checkpoint_lineage_approves_only_one_excess_gold_encoder_column():
+    action, critic, semantic, reward = (
+        _inputs()[1], _inputs()[2],
+        {"contract": {"contract_id": "tft.ppo.semantic-native-state.v9", "version": 9}},
+        _inputs()[4],
+    )
+    saved_policy = {"semantic_encoder.0.weight": torch.zeros((256, 900))}
+    current_policy = {"semantic_encoder.0.weight": torch.zeros((256, 901))}
+    manifest = build_checkpoint_lineage_contract(
+        saved_policy, action, critic, semantic, reward, build_native_ppo_input_contract()
+    )
+    validate_checkpoint_lineage_excess_gold_feature_migration(
+        manifest, saved_policy, current_policy, action, critic, semantic, reward,
+        build_native_ppo_input_contract(),
+    )
+
+    incompatible_policy = {"semantic_encoder.0.weight": torch.zeros((256, 902))}
+    with pytest.raises(ValueError, match="unapproved excess-gold migration shape"):
+        validate_checkpoint_lineage_excess_gold_feature_migration(
+            manifest, saved_policy, incompatible_policy, action, critic, semantic, reward,
+            build_native_ppo_input_contract(),
         )
