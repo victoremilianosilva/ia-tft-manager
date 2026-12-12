@@ -50,6 +50,8 @@ from action_contract import (
 )
 from rollout import RolloutBuffer
 from hierarchical_rollout_contract import (
+    HIERARCHICAL_ROLLOUT_CONTRACT_ID,
+    HIERARCHICAL_ROLLOUT_CONTRACT_VERSION,
     STRATEGY_CHOICES,
     STRATEGY_NATIVE_CONTRACT_ID,
     build_hierarchical_rollout_contract,
@@ -887,8 +889,8 @@ class Trainer:
                 )
                 strategy_masks = strategy_sample["masks"] & strategy_decision_valid.unsqueeze(-1)
                 hierarchical_decision = {
-                    "contract_id": "tft.ppo.hierarchical-rollout.v1",
-                    "contract_version": 1,
+                    "contract_id": HIERARCHICAL_ROLLOUT_CONTRACT_ID,
+                    "contract_version": HIERARCHICAL_ROLLOUT_CONTRACT_VERSION,
                     "strategy_actions": strategy_actions,
                     "strategy_logprobs": strategy_logprobs,
                     "strategy_masks": strategy_masks,
