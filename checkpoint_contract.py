@@ -315,6 +315,15 @@ def validate_checkpoint_lineage_warm_start_migration(
         raise ValueError(
             "Semantic v8 warm start must append exactly the two new strategy_head tensors."
         )
+    expected_strategy_weight_shape = (
+        len(STRATEGY_CHOICES),
+        _recurrent_hidden_size_from_state_dict(saved_policy_state) + len(STRATEGY_CHOICES),
+    )
+    if (
+        tuple(current_policy_state["strategy_head.weight"].shape) != expected_strategy_weight_shape
+        or tuple(current_policy_state["strategy_head.bias"].shape) != (len(STRATEGY_CHOICES),)
+    ):
+        raise ValueError("Semantic v8 warm start has an incompatible strategic-head shape.")
     expanded_name = "semantic_encoder.0.weight"
     for name, saved_tensor in saved_policy_state.items():
         current_tensor = current_policy_state[name]
