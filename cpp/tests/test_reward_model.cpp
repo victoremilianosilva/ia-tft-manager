@@ -137,8 +137,20 @@ int main() {
                   "XP reward requires productive capacity pressure");
     const auto unproductive_xp = RewardManager::calculate_economic_reward(
         2, 2, 1, 0.2, 0.6, 0.0, 0.0, 0.0, 1.5, 1, true);
-    require_close(unproductive_xp.total, 0.0,
-                  "XP purchase without board capacity demand is neutral");
+    require_close(unproductive_xp.xp, 0.0,
+                  "XP progress reward still requires productive capacity pressure");
+    require_close(unproductive_xp.interest, -0.01,
+                  "XP purchase records sacrificed interest without a waiting reserve");
+    require_close(unproductive_xp.total, -0.01,
+                  "unproductive XP spend remains accountable for lost interest");
+
+    const auto productive_xp_loses_interest = RewardManager::calculate_economic_reward(
+        2, 2, 1, 0.2, 0.6, 0.0, 0.0, 1.0, 1.5, 1, true);
+    require_close(productive_xp_loses_interest.interest, -0.01,
+                  "productive XP purchase retains its independent interest cost");
+    require_close(productive_xp_loses_interest.total,
+                  productive_xp_loses_interest.xp - 0.01,
+                  "XP progress and interest cost are both attributed exactly once");
 
     const auto sale_interest = RewardManager::calculate_economic_reward(
         5, 0, 1, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1, true);
