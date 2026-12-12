@@ -109,7 +109,7 @@ def test_native_semantic_entities_drive_board_cnn_and_action_candidates():
     entities[0, 28, 2] = 3.0 / 5.0
     entities[0, 28, 39] = 2.0 / 3.0
     entities[0, 28, 40] = 0.3
-    entities[0, 28, 42] = 4.0 / 9.0
+    entities[0, 28, 43] = 4.0 / 9.0
     entities[0, 37, 0] = 1.0
     entities[0, 37, 1] = 1.0 / 3.0
     entities[0, 37, 2] = 2.0 / 5.0
