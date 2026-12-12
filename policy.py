@@ -620,7 +620,7 @@ class TFTPolicy(nn.Module):
         features = torch.stack(
             (
                 candidates[:, :, 0], candidates[:, :, 2], candidates[:, :, 1],
-                candidates[:, :, 39], candidates[:, :, 40], candidates[:, :, 42],
+                candidates[:, :, 39], candidates[:, :, 40], candidates[:, :, 43],
             ),
             dim=-1,
         )
