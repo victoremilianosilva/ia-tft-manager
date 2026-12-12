@@ -182,8 +182,8 @@ def test_active_strategy_changes_action_distribution_without_changing_legality()
     second, second_mask = distribution(1)
     assert not torch.allclose(first, second)
     assert first_mask == second_mask == [True, True, False, False, False, False, False, False, False]
-    assert torch.equal(first[0, 2:], torch.zeros(7))
-    assert torch.equal(second[0, 2:], torch.zeros(7))
+    assert torch.equal(first[2:], torch.zeros(7))
+    assert torch.equal(second[2:], torch.zeros(7))
 
 
 def test_evaluate_actions_replays_the_exact_active_strategy_context():
