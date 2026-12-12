@@ -86,6 +86,34 @@ def test_purchase_head_can_rank_the_best_offer_by_slot_local_fit():
     assert logits[0, 1] > logits[0, 0]
 
 
+def test_purchase_head_can_rank_high_priority_composition_units():
+    hidden_size = 16
+    policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=hidden_size)
+    _make_candidate_scorer_prefer_feature(policy.shop_head, hidden_size, feature_index=3)
+
+    context = torch.zeros(1, hidden_size + ACTION_DIMS[0])
+    candidates = torch.zeros(1, 5, 6)
+    candidates[0, :, 3] = torch.tensor([0.1, 0.9, 0.2, 0.4, 0.3])
+    logits = policy._candidate_logits(policy.shop_head, context, candidates)
+
+    assert int(logits.argmax(dim=-1).item()) == 1
+
+
+def test_sell_head_can_protect_high_priority_composition_units():
+    hidden_size = 16
+    policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=hidden_size)
+    _make_candidate_scorer_prefer_feature(policy.sell_head, hidden_size, feature_index=3, sign=-1.0)
+
+    context = torch.zeros(1, hidden_size + ACTION_DIMS[0])
+    candidates = torch.zeros(1, 9, 6)
+    candidates[0, :, 3] = torch.tensor([0.9, 0.1, 0.8, 0.2, 0.7, 0.3, 0.6, 0.4, 0.5])
+    logits = policy._candidate_logits(policy.sell_head, context, candidates)
+    valid_candidates = torch.tensor([[True, True, True, False, False, False, False, False, False]])
+    logits = policy._mask_logits(logits, valid_candidates)
+
+    assert int(logits.argmax(dim=-1).item()) == 1
+
+
 def test_sale_head_can_prefer_the_least_compatible_unit():
     hidden_size = 16
     policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=hidden_size)
