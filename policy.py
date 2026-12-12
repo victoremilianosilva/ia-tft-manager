@@ -165,15 +165,24 @@ def migrate_policy_state_dict(saved_state: Mapping, current_state: Mapping) -> d
     """
     if not isinstance(saved_state, Mapping) or not isinstance(current_state, Mapping):
         raise TypeError("policy checkpoint migration requires state-dict mappings")
-    if set(saved_state) != set(current_state):
-        missing = sorted(set(current_state) - set(saved_state))
-        unexpected = sorted(set(saved_state) - set(current_state))
+    missing = set(current_state) - set(saved_state)
+    unexpected = set(saved_state) - set(current_state)
+    approved_new_head = {"strategy_head.weight", "strategy_head.bias"}
+    if unexpected or missing - approved_new_head:
         raise ValueError(
-            f"policy checkpoint keys are incompatible: missing={missing}, unexpected={unexpected}"
+            "policy checkpoint keys are incompatible: "
+            f"missing={sorted(missing)}, unexpected={sorted(unexpected)}"
         )
+    if missing and missing != approved_new_head:
+        raise ValueError("Strategic policy warm start requires both strategy-head tensors.")
     migrated = {}
     expanded_key = "semantic_encoder.0.weight"
     for name, current_value in current_state.items():
+        if name not in saved_state:
+            # The new policy head is deliberately initialized from the current
+            # seeded policy. Every pre-existing parameter remains checkpoint-owned.
+            migrated[name] = current_value.detach().clone()
+            continue
         saved_value = saved_state[name]
         if not isinstance(saved_value, torch.Tensor) or not isinstance(current_value, torch.Tensor):
             raise TypeError(f"policy checkpoint entry {name} must be a tensor")
@@ -203,6 +212,20 @@ def migrate_optimizer_state_dict(saved_state: Mapping, policy: nn.Module) -> dic
         raise ValueError("optimizer checkpoint is missing param_groups or state")
     parameter_ids = [identifier for group in groups for identifier in group.get("params", [])]
     named_parameters = list(policy.named_parameters())
+    if len(parameter_ids) < len(named_parameters):
+        missing_parameters = named_parameters[len(parameter_ids):]
+        if (
+            len(groups) != 1
+            or [name for name, _ in missing_parameters]
+                != ["strategy_head.weight", "strategy_head.bias"]
+        ):
+            raise ValueError("optimizer parameter ordering does not match the migrated policy")
+        next_identifier = max(parameter_ids, default=-1) + 1
+        new_identifiers = list(range(next_identifier, next_identifier + len(missing_parameters)))
+        groups[0]["params"].extend(new_identifiers)
+        parameter_ids.extend(new_identifiers)
+        for identifier in new_identifiers:
+            state[identifier] = {}
     if len(parameter_ids) != len(named_parameters):
         raise ValueError("optimizer parameter ordering does not match the migrated policy")
     expanded_name = "semantic_encoder.0.weight"
