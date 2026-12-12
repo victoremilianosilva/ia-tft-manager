@@ -275,3 +275,9 @@ def test_policy_can_preserve_more_than_fifty_when_no_current_investment_is_avail
         )
 
     assert actions[0, 0].item() == 6
+
+
+def test_new_policy_starts_with_neutral_shop_opportunity_influence():
+    policy, _ = _policy_input()
+    assert torch.count_nonzero(policy.shop_head[-1].weight).item() == 0
+    assert torch.count_nonzero(policy.shop_head[-1].bias).item() == 0
