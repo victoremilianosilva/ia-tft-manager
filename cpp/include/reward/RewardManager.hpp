@@ -213,13 +213,14 @@ public:
 
         // A reroll with no actionable matching copy before or after is neutral:
         // it must not be penalized merely for spending the reroll cost.
-        // XP spending is evaluated only when a full board has a native reserve
-        // waiting to use the additional capacity.
+        // XP progress reward is evaluated only when a full board has a native
+        // reserve waiting to use the additional capacity. Its realized interest
+        // loss is independent: BUY_XP still competes with preserving gold even
+        // when no reserve is currently waiting on the bench.
         const bool interest_context =
-            action_type == 0 || action_type == 5 ||
+            action_type == 0 || action_type == 2 || action_type == 5 ||
             (action_type == 1 &&
-                (shop_opportunity_before > 0.0 || shop_opportunity_after > 0.0)) ||
-            (action_type == 2 && capacity_pressure > 0.0);
+                (shop_opportunity_before > 0.0 || shop_opportunity_after > 0.0));
         if (interest_context) {
             result.interest = std::clamp(
                 0.01 * static_cast<double>(interest_after - interest_before),
