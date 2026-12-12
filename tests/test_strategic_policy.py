@@ -221,6 +221,12 @@ def test_strategic_policy_replays_recurrent_bptt_and_masks_sparse_rows():
     episode_start = torch.tensor(
         [[True, True], [False, False], [False, False]], dtype=torch.bool
     )
+    strategy_context = torch.tensor(
+        [[[0.0, 0.0], [0.0, 0.1]],
+         [[0.25, 0.2], [0.5, -0.1]],
+         [[0.75, -0.2], [1.0, 0.3]]],
+        dtype=torch.float32,
+    )
     flat_masks = _complete_mask_bundle({}, batch_size=time_steps * agents)
     sequence_masks = {
         name: value.reshape(time_steps, agents, *value.shape[1:])
@@ -237,6 +243,10 @@ def test_strategic_policy_replays_recurrent_bptt_and_masks_sparse_rows():
         return_recurrent_features=True,
     )
     cached_features = action_evaluation[4]
+    strategic_head_rows = []
+    head_hook = policy.strategy_head.register_forward_pre_hook(
+        lambda _module, inputs: strategic_head_rows.append(inputs[0].shape[0])
+    )
     evaluated = policy.evaluate_strategy_actions(
         sequence_obs, actions, masks,
         decision_valid=decision_valid,
@@ -248,6 +258,7 @@ def test_strategic_policy_replays_recurrent_bptt_and_masks_sparse_rows():
         recurrent_state=recurrent_state,
         episode_start=episode_start,
         recurrent_features=cached_features,
+        strategy_context=strategy_context,
     )
     direct_evaluation = policy.evaluate_strategy_actions(
         sequence_obs, actions, masks,
@@ -259,7 +270,11 @@ def test_strategic_policy_replays_recurrent_bptt_and_masks_sparse_rows():
         semantic_state=sequence_semantic,
         recurrent_state=recurrent_state,
         episode_start=episode_start,
+        strategy_context=strategy_context,
     )
+    head_hook.remove()
+    expected_decision_rows = int(decision_valid.sum().item())
+    assert strategic_head_rows == [expected_decision_rows, expected_decision_rows]
     torch.testing.assert_close(evaluated["logprobs"], direct_evaluation["logprobs"])
     torch.testing.assert_close(evaluated["entropy"], direct_evaluation["entropy"])
     assert evaluated["logprobs"].shape == (time_steps, agents)
@@ -372,3 +387,49 @@ def test_strategic_policy_respects_restricted_masks_and_fails_closed_on_empty_ma
         assert "Máscara sem opções válidas" in str(error)
     else:
         raise AssertionError("An empty strategic mask must fail closed.")
+
+
+def test_strategy_head_receives_active_age_and_recent_outcome_context():
+    policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=16)
+    recurrent = torch.ones(2, 16)
+    previous = torch.tensor([-1, 3], dtype=torch.long)
+    neutral = policy._strategy_features(recurrent, previous)
+    context = torch.tensor([[1.0, 0.0], [0.25, -0.5]], dtype=torch.float32)
+    conditioned = policy._strategy_features(recurrent, previous, context)
+
+    assert conditioned.shape == neutral.shape
+    assert not torch.equal(conditioned, neutral)
+    assert not torch.equal(conditioned[0], conditioned[1])
+    with torch.no_grad():
+        sampled = policy._sample_strategy_actions(
+            recurrent, previous_strategies=previous, strategy_context=context,
+            deterministic=True,
+        )
+    assert sampled["actions"].shape == (2,)
+    assert sampled["logprobs"].shape == (2,)
+
+
+def test_strategy_head_is_not_invoked_when_no_boundary_rows_exist():
+    policy, obs, semantic, _ = _policy_and_semantic(batch_size=2, hidden_size=16)
+    called = []
+    hook = policy.strategy_head.register_forward_hook(
+        lambda *_args: called.append(True)
+    )
+    result = policy.evaluate_strategy_actions(
+        obs,
+        torch.full((2,), -1, dtype=torch.long),
+        torch.zeros(2, 5, dtype=torch.bool),
+        decision_valid=torch.zeros(2, dtype=torch.bool),
+        previous_strategies=torch.full((2,), 1, dtype=torch.long),
+        composition_plan_versions=torch.full((2,), -1, dtype=torch.long),
+        target_levels=torch.full((2,), -1, dtype=torch.long),
+        composition_plan_identities=[None, None],
+        semantic_state=semantic,
+        recurrent_state=torch.zeros(2, policy.recurrent_hidden_size),
+        episode_start=torch.zeros(2, dtype=torch.bool),
+        strategy_context=torch.zeros(2, 2),
+    )
+    hook.remove()
+    assert called == []
+    assert torch.equal(result["logprobs"], torch.zeros(2))
+    assert torch.equal(result["entropy"], torch.zeros(2))

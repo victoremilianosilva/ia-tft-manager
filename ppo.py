@@ -264,6 +264,7 @@ class PPOTrainer:
                     recurrent_state=recurrent_state,
                     episode_start=episode_start,
                     recurrent_features=strategic_recurrent_features,
+                    strategy_context=hierarchical_decision.get("strategy_context"),
                 )
                 if not isinstance(strategic, Mapping):
                     raise TypeError("evaluate_strategy_actions must return a mapping")
@@ -416,7 +417,7 @@ class PPOTrainer:
                         name: batch[name]
                         for name in (
                             "strategy_actions", "strategy_logprobs", "strategy_masks",
-                            "strategy_decision_valid", "active_strategies",
+                            "strategy_context", "strategy_decision_valid", "active_strategies",
                             "previous_strategies", "composition_plan_identities",
                             "composition_plan_versions",
                             "target_levels", "plan_transition", "strategy_transition",

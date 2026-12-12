@@ -78,6 +78,11 @@ from reward_contract import (
     validate_native_action_event_contexts,
 )
 from temporal_reward import TemporalAttributionLedger
+from strategic_decision_boundary import (
+    apply_strategy_decision,
+    build_strategy_context,
+    compute_strategy_decision_boundary,
+)
 from ppo import PPOTrainer, exponential_schedule_value
 from semantic_observation import (
     SEMANTIC_GLOBAL_FEATURES,
@@ -799,6 +804,18 @@ class Trainer:
         active_strategy_by_agent = torch.full(
             (self.num_agents,), -1, dtype=torch.long, device=self.device
         )
+        strategy_age_by_agent = torch.zeros(
+            self.num_agents, dtype=torch.long, device=self.device
+        )
+        strategy_outcome_ema_by_agent = torch.zeros(
+            self.num_agents, dtype=torch.float32, device=self.device
+        )
+        strategy_novelty_accumulator = torch.zeros(
+            self.num_agents, dtype=torch.float32, device=self.device
+        )
+        strategy_reference_numeric = current_ppo_input.semantic_state["numeric"].detach().clone()
+        strategy_reference_champion_ids = current_ppo_input.semantic_state["champion_ids"].detach().clone()
+        strategy_reference_trait_ids = current_ppo_input.semantic_state["items"]["trait_ids"].detach().clone()
 
         # Active-agent mask controls valid rollout transitions.
         active_agents = np.ones(self.num_agents, dtype=np.bool_)
@@ -865,21 +882,21 @@ class Trainer:
                 masks = ppo_input.masks
                 semantic_state = ppo_input.semantic_state
 
-                # 📸 Fotografa quem pode gerar experiência neste passo.                # 📸 Fotografa quem pode gerar experiência neste passo.
-                # A cópia precisa acontecer ANTES da ação.
+                # Snapshot which players may produce an action transition.
                 transition_valid = active_agents.copy()
-                strategy_decision_valid = torch.as_tensor(
+                transition_valid_tensor = torch.as_tensor(
                     transition_valid, dtype=torch.bool, device=self.device
                 )
 
                 # ====================================================
-                # 🤖 POLICY
+                # 🤖 POLICY + STRATEGIC DECISION BOUNDARY
                 # ====================================================
 
-                # The native semantic identity is the final guard against                # The native semantic identity is the final guard against
-                # carrying a player's memory across an Engine/episode switch.
                 if len(ppo_input.identities) != self.num_agents:
                     raise RuntimeError("Native PPO identities are not aligned with recurrent agents.")
+                identity_changed = torch.zeros(
+                    self.num_agents, dtype=torch.bool, device=self.device
+                )
                 for agent_index, identity in enumerate(ppo_input.identities):
                     identity_key = (
                         identity.get("engine_instance_id"),
@@ -887,15 +904,51 @@ class Trainer:
                         identity.get("player_id"),
                     )
                     if memory_identity_by_agent[agent_index] != identity_key:
+                        identity_changed[agent_index] = True
                         recurrent_state[agent_index].zero_()
                         active_strategy_by_agent[agent_index] = -1
+                        strategy_age_by_agent[agent_index] = 0
+                        strategy_outcome_ema_by_agent[agent_index] = 0.0
+                        strategy_novelty_accumulator[agent_index] = 0.0
                         memory_episode_start[agent_index] = True
                         memory_identity_by_agent[agent_index] = identity_key
+
+                current_numeric = semantic_state["numeric"]
+                current_champion_ids = semantic_state["champion_ids"]
+                current_trait_ids = semantic_state["items"]["trait_ids"]
+                strategy_reference_numeric = torch.where(
+                    identity_changed.unsqueeze(-1), current_numeric, strategy_reference_numeric
+                )
+                strategy_reference_champion_ids = torch.where(
+                    identity_changed.unsqueeze(-1), current_champion_ids, strategy_reference_champion_ids
+                )
+                strategy_reference_trait_ids = torch.where(
+                    identity_changed.view(-1, 1, 1), current_trait_ids, strategy_reference_trait_ids
+                )
+                (
+                    strategy_decision_valid,
+                    strategy_novelty_accumulator,
+                    strategy_novelty,
+                    strategy_boundary_reason,
+                ) = compute_strategy_decision_boundary(
+                    transition_valid=transition_valid_tensor,
+                    active_strategies=active_strategy_by_agent,
+                    novelty_accumulator=strategy_novelty_accumulator,
+                    current_numeric=current_numeric,
+                    previous_numeric=strategy_reference_numeric,
+                    current_champion_ids=current_champion_ids,
+                    previous_champion_ids=strategy_reference_champion_ids,
+                    current_trait_ids=current_trait_ids,
+                    previous_trait_ids=strategy_reference_trait_ids,
+                )
+                strategy_context = build_strategy_context(
+                    strategy_age_by_agent, strategy_outcome_ema_by_agent
+                )
                 recurrent_state_before_action = recurrent_state.detach().clone()
                 previous_strategies = active_strategy_by_agent.clone()
                 with torch.no_grad():
                     (
-                        actions, logprobs, _, values, _, strategy_sample, recurrent_state
+                        actions, logprobs, _, values, _, recurrent_state
                     ) = self.policy._get_action_and_value_impl(
                         ppo_input.observations,
                         masks=ppo_input.masks,
@@ -904,13 +957,33 @@ class Trainer:
                         recurrent_state=recurrent_state,
                         episode_start=memory_episode_start,
                         return_recurrent_state=True,
-                        return_strategy_decision=True,
-                        previous_strategies=previous_strategies,
                     )
 
-                sampled_strategies = strategy_sample["actions"]
-                active_strategy_by_agent = torch.where(
-                    strategy_decision_valid, sampled_strategies, active_strategy_by_agent
+                    sampled_strategies = active_strategy_by_agent.clone()
+                    strategy_logprobs = torch.zeros(
+                        self.num_agents, dtype=torch.float32, device=self.device
+                    )
+                    strategy_masks = torch.zeros(
+                        (self.num_agents, len(STRATEGY_CHOICES)),
+                        dtype=torch.bool, device=self.device
+                    )
+                    if bool(strategy_decision_valid.any()):
+                        selected_rows = torch.nonzero(
+                            strategy_decision_valid, as_tuple=False
+                        ).squeeze(-1)
+                        strategy_sample = self.policy._sample_strategy_actions(
+                            recurrent_state.index_select(0, selected_rows),
+                            deterministic=False,
+                            compute_entropy=False,
+                            previous_strategies=previous_strategies.index_select(0, selected_rows),
+                            strategy_context=strategy_context.index_select(0, selected_rows),
+                        )
+                        sampled_strategies[selected_rows] = strategy_sample["actions"]
+                        strategy_logprobs[selected_rows] = strategy_sample["logprobs"]
+                        strategy_masks[selected_rows] = strategy_sample["masks"]
+
+                active_strategy_by_agent = apply_strategy_decision(
+                    active_strategy_by_agent, sampled_strategies, strategy_decision_valid
                 )
                 strategy_transition = (
                     strategy_decision_valid
@@ -920,17 +993,25 @@ class Trainer:
                     strategy_decision_valid, sampled_strategies,
                     torch.full_like(sampled_strategies, -1),
                 )
-                strategy_logprobs = torch.where(
-                    strategy_decision_valid, strategy_sample["logprobs"],
-                    torch.zeros_like(strategy_sample["logprobs"]),
+                strategy_masks &= strategy_decision_valid.unsqueeze(-1)
+                strategy_age_by_agent = torch.where(
+                    transition_valid_tensor,
+                    torch.where(
+                        strategy_transition,
+                        torch.zeros_like(strategy_age_by_agent),
+                        strategy_age_by_agent + 1,
+                    ),
+                    strategy_age_by_agent,
                 )
-                strategy_masks = strategy_sample["masks"] & strategy_decision_valid.unsqueeze(-1)
                 hierarchical_decision = {
                     "contract_id": HIERARCHICAL_ROLLOUT_CONTRACT_ID,
                     "contract_version": HIERARCHICAL_ROLLOUT_CONTRACT_VERSION,
                     "strategy_actions": strategy_actions,
                     "strategy_logprobs": strategy_logprobs,
                     "strategy_masks": strategy_masks,
+                    "strategy_context": strategy_context,
+                    "strategy_novelty": strategy_novelty,
+                    "strategy_boundary_reason": strategy_boundary_reason,
                     "strategy_decision_valid": strategy_decision_valid,
                     "active_strategies": active_strategy_by_agent.clone(),
                     "previous_strategies": previous_strategies,
@@ -1021,6 +1102,12 @@ class Trainer:
                 )
                 current_ppo_input = next_ppo_input
 
+                # Compare the next observed state against this decision's
+                # baseline on the following iteration.
+                strategy_reference_numeric.copy_(current_numeric)
+                strategy_reference_champion_ids.copy_(current_champion_ids)
+                strategy_reference_trait_ids.copy_(current_trait_ids)
+
                 lobby_done_flags = self.vec_env.get_lobby_done_batch()
 
                 # ====================================================
@@ -1044,6 +1131,15 @@ class Trainer:
                     rewards_np,
                     dtype=torch.float32,
                     device=self.device
+                )
+
+                # Recent factual outcomes become context for the next strategic
+                # boundary. This is agent-owned history, not evaluator advice.
+                strategy_outcome_ema_by_agent = torch.where(
+                    transition_valid_tensor,
+                    0.9 * strategy_outcome_ema_by_agent
+                    + 0.1 * rewards.clamp(-1.0, 1.0),
+                    strategy_outcome_ema_by_agent,
                 )
 
                 # ====================================================
@@ -1135,6 +1231,18 @@ class Trainer:
                     if memory_identity_by_agent[agent_index] != identity_key:
                         recurrent_state[agent_index].zero_()
                         active_strategy_by_agent[agent_index] = -1
+                        strategy_age_by_agent[agent_index] = 0
+                        strategy_outcome_ema_by_agent[agent_index] = 0.0
+                        strategy_novelty_accumulator[agent_index] = 0.0
+                        strategy_reference_numeric[agent_index].copy_(
+                            next_ppo_input.semantic_state["numeric"][agent_index]
+                        )
+                        strategy_reference_champion_ids[agent_index].copy_(
+                            next_ppo_input.semantic_state["champion_ids"][agent_index]
+                        )
+                        strategy_reference_trait_ids[agent_index].copy_(
+                            next_ppo_input.semantic_state["items"]["trait_ids"][agent_index]
+                        )
                         memory_episode_start[agent_index] = True
                         memory_identity_by_agent[agent_index] = identity_key
 

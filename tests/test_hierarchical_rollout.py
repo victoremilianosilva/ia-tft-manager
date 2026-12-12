@@ -85,6 +85,13 @@ def _hierarchical_row(step):
         "strategy_actions": strategy_actions,
         "strategy_logprobs": strategy_logprobs,
         "strategy_masks": strategy_masks,
+        "strategy_context": torch.tensor([[step / 10.0, 0.25], [step / 20.0, -0.5]]),
+        "strategy_novelty": torch.tensor([step / 100.0, step / 200.0]),
+        "strategy_boundary_reason": torch.tensor(
+            [1 if step == 0 else 2 if step == 2 else 0,
+             1 if step == 0 else 4 if step == 4 else 0],
+            dtype=torch.long,
+        ),
         "strategy_decision_valid": decision_valid,
         "active_strategies": active,
         "previous_strategies": previous,
@@ -150,6 +157,9 @@ def test_hierarchical_rollout_round_trips_through_contiguous_batches_without_pad
                     "strategy_transition": bool(batch["strategy_transition"][time_index, batch_agent_index].item()),
                     "plan_transition": bool(batch["plan_transition"][time_index, batch_agent_index].item()),
                     "mask": batch["strategy_masks"][time_index, batch_agent_index].clone(),
+                    "strategy_context": batch["strategy_context"][time_index, batch_agent_index].clone(),
+                    "strategy_novelty": float(batch["strategy_novelty"][time_index, batch_agent_index].item()),
+                    "boundary_reason": int(batch["strategy_boundary_reason"][time_index, batch_agent_index].item()),
                 }
 
     assert len(rows) == 10
@@ -166,6 +176,11 @@ def test_hierarchical_rollout_round_trips_through_contiguous_batches_without_pad
     assert rows[(4, 1)]["decision"] is True
     assert rows[(4, 1)]["strategy_transition"] is True
     assert rows[(4, 1)]["mask"].all()
+    torch.testing.assert_close(rows[(3, 1)]["strategy_context"], torch.tensor([0.15, -0.5]))
+    assert rows[(2, 0)]["boundary_reason"] == 2
+    assert rows[(4, 1)]["boundary_reason"] == 4
+    assert rows[(3, 1)]["boundary_reason"] == 0
+    assert abs(rows[(3, 1)]["strategy_novelty"] - 0.015) < 1e-6
 
 
 def test_strategy_segment_gae_attributes_rewards_until_next_strategy_decision():
@@ -216,7 +231,7 @@ class _HierarchicalPolicy(torch.nn.Module):
         self, obs, strategy_actions, strategy_masks, *, decision_valid,
         previous_strategies, composition_plan_versions, target_levels,
         composition_plan_identities, semantic_state, recurrent_state, episode_start,
-        recurrent_features=None,
+        recurrent_features=None, strategy_context=None,
     ):
         if obs.ndim != 3 or recurrent_state is None or episode_start is None:
             raise ValueError("Strategic BPTT requires ordered [time, agents] sequences.")

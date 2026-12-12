@@ -277,6 +277,15 @@ class RolloutBuffer:
             (self.num_steps, self.num_envs, len(STRATEGY_CHOICES)),
             dtype=torch.bool, device=self.device,
         )
+        self.strategy_context = torch.zeros(
+            (self.num_steps, self.num_envs, 2), dtype=torch.float32, device=self.device
+        )
+        self.strategy_novelty = torch.zeros(
+            (self.num_steps, self.num_envs), dtype=torch.float32, device=self.device
+        )
+        self.strategy_boundary_reason = torch.zeros(
+            (self.num_steps, self.num_envs), dtype=torch.long, device=self.device
+        )
         self.strategy_decision_valid = torch.zeros_like(self.trajectory_valid)
         self.active_strategies = torch.full_like(
             self.strategy_actions, UNKNOWN_STRATEGY
@@ -350,6 +359,9 @@ class RolloutBuffer:
             self.strategy_actions[self.ptr].fill_(UNKNOWN_STRATEGY)
             self.strategy_logprobs[self.ptr].zero_()
             self.strategy_masks[self.ptr].zero_()
+            self.strategy_context[self.ptr].zero_()
+            self.strategy_novelty[self.ptr].zero_()
+            self.strategy_boundary_reason[self.ptr].zero_()
             self.strategy_decision_valid[self.ptr].zero_()
             self.active_strategies[self.ptr].fill_(UNKNOWN_STRATEGY)
             self.previous_strategies[self.ptr].fill_(UNKNOWN_STRATEGY)
@@ -372,6 +384,9 @@ class RolloutBuffer:
             "strategy_actions": (self.strategy_actions, torch.long),
             "strategy_logprobs": (self.strategy_logprobs, torch.float32),
             "strategy_masks": (self.strategy_masks, torch.bool),
+            "strategy_context": (self.strategy_context, torch.float32),
+            "strategy_novelty": (self.strategy_novelty, torch.float32),
+            "strategy_boundary_reason": (self.strategy_boundary_reason, torch.long),
             "strategy_decision_valid": (self.strategy_decision_valid, torch.bool),
             "active_strategies": (self.active_strategies, torch.long),
             "previous_strategies": (self.previous_strategies, torch.long),
@@ -382,9 +397,21 @@ class RolloutBuffer:
         }
         values = {}
         for name, (storage, dtype) in tensor_fields.items():
-            if name not in payload:
+            optional_fields = {"strategy_context", "strategy_novelty", "strategy_boundary_reason"}
+            if name not in payload and name not in optional_fields:
                 raise ValueError(f"hierarchical_decision is missing {name}.")
-            value = self._to_tensor(payload[name], dtype=dtype)
+            raw_value = payload.get(name)
+            if raw_value is None and name == "strategy_context":
+                raw_value = torch.zeros(
+                    (self.num_envs, 2), dtype=torch.float32, device=self.device
+                )
+            elif raw_value is None and name == "strategy_novelty":
+                raw_value = torch.zeros(self.num_envs, dtype=torch.float32, device=self.device)
+            elif raw_value is None and name == "strategy_boundary_reason":
+                raw_value = self._to_tensor(
+                    payload["strategy_decision_valid"], dtype=torch.long
+                )
+            value = self._to_tensor(raw_value, dtype=dtype)
             expected_shape = (self.num_envs, *storage.shape[2:])
             if tuple(value.shape) != expected_shape:
                 raise ValueError(
@@ -392,7 +419,6 @@ class RolloutBuffer:
                     f"received {tuple(value.shape)}."
                 )
             values[name] = value
-
         # Validate the compact per-agent sidecar with one device-to-host
         # synchronization, rather than synchronizing once per field/player.
         validation_columns = [
@@ -421,7 +447,23 @@ class RolloutBuffer:
                 torch.full((self.num_envs, 1), UNKNOWN_PLAN_VERSION, dtype=torch.float64, device=self.device),
                 torch.full((self.num_envs, 1), UNKNOWN_TARGET_LEVEL, dtype=torch.float64, device=self.device),
             ]
-        packed = torch.cat(validation_columns + previous_columns, dim=1).detach().cpu().numpy()
+        packed = torch.cat(
+            validation_columns + previous_columns
+            + [
+                values["strategy_context"].to(dtype=torch.float64),
+                values["strategy_boundary_reason"].to(dtype=torch.float64).unsqueeze(1),
+                values["strategy_novelty"].to(dtype=torch.float64).unsqueeze(1),
+            ],
+            dim=1,
+        ).detach().cpu().numpy()
+        if (
+            not np.isfinite(packed[:, 19:21]).all()
+            or np.any((packed[:, 19] < 0.0) | (packed[:, 19] > 2.0))
+            or np.any((packed[:, 20] < -1.0) | (packed[:, 20] > 1.0))
+        ):
+            raise ValueError("hierarchical strategy_context must contain bounded finite age/outcome values.")
+        if not np.isfinite(packed[:, 22]).all() or np.any(packed[:, 22] < 0.0):
+            raise ValueError("hierarchical strategy novelty must be finite and non-negative.")
 
         strategy_actions = packed[:, 0].astype(np.int64)
         strategy_logprobs = packed[:, 1]
@@ -433,6 +475,9 @@ class RolloutBuffer:
         target_levels = packed[:, 11].astype(np.int64)
         plan_transition = packed[:, 12] > 0.5
         strategy_transition = packed[:, 13] > 0.5
+        boundary_reasons = packed[:, 21].astype(np.int64)
+        if np.any(packed[:, 21] != boundary_reasons):
+            raise ValueError("strategy_boundary_reason must contain integer reason codes.")
         optimization_valid = packed[:, 14] > 0.5
         episode_start_np = packed[:, 15] > 0.5
         previous_active = packed[:, 16].astype(np.int64)
@@ -453,6 +498,10 @@ class RolloutBuffer:
             raise ValueError("composition plan versions must be >= -1.")
         if np.any((target_levels != UNKNOWN_TARGET_LEVEL) & ((target_levels < 1) | (target_levels > 10))):
             raise ValueError("target_levels must be unknown (-1) or between 1 and 10.")
+        if np.any((boundary_reasons < 0) | (boundary_reasons > 4)):
+            raise ValueError("strategy_boundary_reason contains an unsupported reason code.")
+        if np.any(decision_valid != (boundary_reasons > 0)):
+            raise ValueError("strategy_boundary_reason must exactly identify strategic decision rows.")
         if np.any(strategy_transition & ~decision_valid):
             raise ValueError("strategy_transition requires a valid strategic decision.")
         if np.any(strategy_transition != (previous_strategies != active_strategies)):
@@ -1496,6 +1545,11 @@ class RolloutBuffer:
                 "strategy_masks": self.strategy_masks[:steps].reshape(
                     total_transitions, len(STRATEGY_CHOICES)
                 )[batch_idx],
+                "strategy_context": self.strategy_context[:steps].reshape(
+                    total_transitions, 2
+                )[batch_idx],
+                "strategy_novelty": self.strategy_novelty[:steps].reshape(total_transitions)[batch_idx],
+                "strategy_boundary_reason": self.strategy_boundary_reason[:steps].reshape(total_transitions)[batch_idx],
                 "strategy_decision_valid": self.strategy_decision_valid[:steps].reshape(total_transitions)[batch_idx],
                 "active_strategies": self.active_strategies[:steps].reshape(total_transitions)[batch_idx],
                 "previous_strategies": self.previous_strategies[:steps].reshape(total_transitions)[batch_idx],
@@ -1600,6 +1654,9 @@ class RolloutBuffer:
                     "strategy_actions": sequence_tensor(self.strategy_actions),
                     "strategy_logprobs": sequence_tensor(self.strategy_logprobs),
                     "strategy_masks": sequence_tensor(self.strategy_masks),
+                    "strategy_context": sequence_tensor(self.strategy_context),
+                    "strategy_novelty": sequence_tensor(self.strategy_novelty),
+                    "strategy_boundary_reason": sequence_tensor(self.strategy_boundary_reason),
                     "strategy_decision_valid": sequence_tensor(self.strategy_decision_valid),
                     "active_strategies": sequence_tensor(self.active_strategies),
                     "previous_strategies": sequence_tensor(self.previous_strategies),
