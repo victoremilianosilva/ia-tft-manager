@@ -190,7 +190,7 @@ def test_semantic_v8_to_v9_manifest_migration_preserves_run_provenance():
         "state_dict_schema_sha256": "old-schema",
     })
     current["policy"] = copy.deepcopy(saved["policy"])
-    current["policy"]["semantic_encoder_input_dim"] = 3558
+    current["policy"]["semantic_encoder_input_dim"] = 3559
     current["policy"]["input_dimensions"] = {
         "semantic_numeric": 7960, "encoder_input": 3559
     }
