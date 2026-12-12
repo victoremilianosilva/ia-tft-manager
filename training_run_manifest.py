@@ -157,6 +157,19 @@ def _policy_identity(policy: Any, semantic_state_contract: dict) -> dict[str, An
                 "native_identity_change",
             ],
         },
+        "strategic_policy": {
+            "head": "categorical-linear-v1",
+            "choices": [
+                "PRESERVE_WIN_STREAK",
+                "ACCUMULATE_RESOURCES",
+                "EMERGENCY_INVESTMENT",
+                "PRESERVE_LOSS_STREAK",
+                "STABILIZE_BOARD",
+            ],
+            "input": "shared-ppo-recurrent-latent",
+            "ownership": "ppo-only-no-evaluator-or-controller-fallback",
+            "selection": "masked-categorical-stochastic-training-deterministic-inference",
+        },
         "observation_carrier_dim": int(policy.obs_dim),
         "semantic_encoder_input_dim": int(policy.semantic_encoder[0].in_features),
         "input_dimensions": build_policy_input_dimension_contract(
@@ -369,6 +382,8 @@ def migrate_training_run_manifest_semantic_v8_to_v9(
     for key in policy_without_semantic_shape:
         old_policy_core.pop(key, None)
         new_policy_core.pop(key, None)
+    old_policy_core.pop("strategic_policy", None)
+    new_policy_core.pop("strategic_policy", None)
     if old_policy_core != new_policy_core:
         raise ValueError("Training-run policy architecture changed beyond semantic input width.")
 
@@ -406,6 +421,11 @@ def migrate_training_run_manifest_semantic_v8_to_v9(
             raise ValueError(f"Unapproved policy tensor schema change for {name}.")
     if old_policy.get("semantic_encoder_input_dim", 0) + 2 != new_policy.get("semantic_encoder_input_dim"):
         raise ValueError("Semantic encoder input expansion is not exactly two target-level columns.")
+    if new_policy.get("strategic_policy", {}).get("choices") != [
+        "PRESERVE_WIN_STREAK", "ACCUMULATE_RESOURCES", "EMERGENCY_INVESTMENT",
+        "PRESERVE_LOSS_STREAK", "STABILIZE_BOARD",
+    ]:
+        raise ValueError("Strategic policy catalog is missing or incompatible during semantic migration.")
 
     if set(old_contracts) != set(new_contracts):
         raise ValueError("Training-run contract set changed during semantic migration.")
@@ -477,7 +497,14 @@ def migrate_training_run_manifest_strategy_head_v1(
     for value in (old_core, new_core):
         value.pop("state_dict_schema", None)
         value.pop("state_dict_schema_sha256", None)
-    if old_core != new_core:
+        value.pop("strategic_policy", None)
+    if (
+        old_core != new_core
+        or new_policy.get("strategic_policy", {}).get("choices") != [
+            "PRESERVE_WIN_STREAK", "ACCUMULATE_RESOURCES", "EMERGENCY_INVESTMENT",
+            "PRESERVE_LOSS_STREAK", "STABILIZE_BOARD",
+        ]
+    ):
         raise ValueError("Policy architecture changed beyond the strategic-head addition.")
 
     old_schema = old_policy.get("state_dict_schema")
@@ -516,9 +543,16 @@ def migrate_training_run_manifest_strategy_head_v1(
             raise ValueError(f"Training-run contract {key} changed during strategic-head migration.")
     old_lineage = old_contracts["checkpoint_lineage"].get("contract", {})
     new_lineage = new_contracts["checkpoint_lineage"].get("contract", {})
-    for key in ("components", "policy_architecture", "compatibility"):
-        if old_lineage.get(key) != new_lineage.get(key):
-            raise ValueError("Checkpoint lineage changed beyond the strategic-head parameter schema.")
+    old_architecture = copy.deepcopy(old_lineage.get("policy_architecture", {}))
+    new_architecture = copy.deepcopy(new_lineage.get("policy_architecture", {}))
+    new_strategic_contract = new_architecture.pop("strategic_policy", None)
+    if (
+        old_lineage.get("components") != new_lineage.get("components")
+        or old_architecture != new_architecture
+        or new_strategic_contract is None
+        or old_lineage.get("compatibility") != new_lineage.get("compatibility")
+    ):
+        raise ValueError("Checkpoint lineage changed beyond the strategic-head parameter schema.")
 
     saved_normalized = copy.deepcopy(saved_identity)
     current_normalized = copy.deepcopy(current_identity)
