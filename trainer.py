@@ -23,6 +23,8 @@ from cpp_lobby_env import (
     CppTFTLobbyWrapper,
     _NativeLobbyBatchManager,
     _NativeSemanticCatalog,
+    PPO_STRATEGY_CONTRACT_ID,
+    PPO_STRATEGY_CHOICES,
 )
 from native_ppo_input import (
     NativePPOInputBatch,
@@ -48,6 +50,8 @@ from action_contract import (
 )
 from rollout import RolloutBuffer
 from hierarchical_rollout_contract import (
+    STRATEGY_CHOICES,
+    STRATEGY_NATIVE_CONTRACT_ID,
     build_hierarchical_rollout_contract,
     validate_hierarchical_rollout_checkpoint_contract,
 )
@@ -148,6 +152,14 @@ class Trainer:
     MASK_SHAPES = MASK_SHAPES
 
     def __init__(
+        if (
+            PPO_STRATEGY_CONTRACT_ID != STRATEGY_NATIVE_CONTRACT_ID
+            or tuple(PPO_STRATEGY_CHOICES) != tuple(STRATEGY_CHOICES)
+        ):
+            raise RuntimeError(
+                "Python/native PPO strategy catalogs differ; rebuild tft_engine "
+                "from the same source revision before training."
+            )
         self,
         num_envs=None,
         item_catalog_path=None,
