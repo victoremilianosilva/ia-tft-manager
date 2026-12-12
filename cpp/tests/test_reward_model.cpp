@@ -218,6 +218,12 @@ int main() {
     require_close(opportunity_worse.total,
                   -0.01 * std::tanh(2.0 * (2.0 / 3.0)),
                   "choosing a lower-value legal copy opportunity is penalized");
+    require_close(RewardManager::calculate_native_opportunity_cost_reward(
+        1, 0.8, 0.2, 1, true, true, true).total, 0.0,
+        "reroll does not reuse the BUY-only shop opportunity-cost reward");
+    require_close(RewardManager::calculate_native_opportunity_cost_reward(
+        2, 0.8, 0.2, 1, true, true, true).total, 0.0,
+        "XP does not double count the BUY-only shop opportunity-cost reward");
     const auto acquisition_first_copy = RewardManager::calculate_native_acquisition_reward(
         0, 1.0 / 3.0, 0.0, 0.0, 0.0, 0.0, false, true, true, true);
     require_close(acquisition_first_copy.evidence_accepted ? 1.0 : 0.0, 1.0,
