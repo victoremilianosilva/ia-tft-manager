@@ -454,6 +454,8 @@ def build_end_to_end_decision_trace(
         semantic = policy_input.get("semantic_state") or {}
         native_state = context_payload.get("native_player_state") or {}
         policy_output = context_payload.get("policy_output") or action_event.get("policy_diagnostics") or {}
+        if not isinstance(policy_output, dict):
+            policy_output = {}
         composition_plan_context = context_payload.get("composition_plan_context") or policy_output.get("composition_plan_context") or {}
         strategy_decision = context_payload.get("ppo_strategy_decision") or policy_output.get("strategy_decision") or {}
         hierarchical_policy_input = policy_input.get("hierarchical") or {}
