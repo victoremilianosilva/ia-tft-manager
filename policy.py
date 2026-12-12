@@ -422,6 +422,7 @@ class TFTPolicy(nn.Module):
             + SEMANTIC_ENTITY_SLOTS * SEMANTIC_ID_EMBED_DIM
             + SEMANTIC_ENTITY_SLOTS * SEMANTIC_TRAIT_EMBED_DIM
             + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
+            + 1  # policy-side gold above the 50-gold interest cap
         )
         self.semantic_encoder = nn.Sequential(
             nn.Linear(semantic_input_dim, 256),
