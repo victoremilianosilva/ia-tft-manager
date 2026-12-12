@@ -1513,6 +1513,7 @@ class TFTPolicy(nn.Module):
         self, obs, strategy_actions, strategy_masks, *, decision_valid,
         previous_strategies, composition_plan_versions, target_levels,
         composition_plan_identities, semantic_state, recurrent_state, episode_start,
+        recurrent_features=None,
     ):
         """Re-evaluate sampled strategic actions on the exact recurrent PPO timeline."""
         if not isinstance(decision_valid, torch.Tensor) or decision_valid.dtype != torch.bool:
@@ -1527,8 +1528,20 @@ class TFTPolicy(nn.Module):
                 raise ValueError("Strategic sequence replay requires one initial hidden state per agent.")
             if episode_start is None or tuple(episode_start.shape) != (time_steps, agents):
                 raise ValueError("Strategic sequence replay requires [time, agents] episode_start.")
-            flat_obs = obs.reshape(time_steps * agents, obs.shape[-1])
-            flat_semantic = {
+            if recurrent_features is not None:
+                if tuple(recurrent_features.shape) != (
+                    time_steps, agents, self.recurrent_hidden_size
+                ):
+                    raise ValueError("Cached recurrent strategy features are misaligned.")
+                logits = torch.stack([
+                    self.strategy_head(self._strategy_features(
+                        recurrent_features[time_index], previous_strategies[time_index]
+                    ))
+                    for time_index in range(time_steps)
+                ])
+            else:
+                flat_obs = obs.reshape(time_steps * agents, obs.shape[-1])
+                flat_semantic = {
                 "contract_id": semantic_state["contract_id"],
                 "numeric": semantic_state["numeric"].reshape(
                     time_steps * agents, *semantic_state["numeric"].shape[2:]
@@ -1542,35 +1555,42 @@ class TFTPolicy(nn.Module):
                     if isinstance(value, torch.Tensor) and value.ndim >= 2
                 },
             }
-            self._validate_semantic_state_finite(flat_semantic, flat_obs)
-            encoded = self.encode(flat_obs, semantic_state=flat_semantic).reshape(
-                time_steps, agents, -1
-            )
-            hidden = recurrent_state
-            logits_rows = []
-            for time_index in range(time_steps):
-                hidden = hidden * (~episode_start[time_index]).to(encoded.dtype).unsqueeze(-1)
-                hidden = self.recurrent_cell(encoded[time_index], hidden)
-                logits_rows.append(self.strategy_head(
-                    self._strategy_features(hidden, previous_strategies[time_index])
-                ))
-            logits = torch.stack(logits_rows)
+                self._validate_semantic_state_finite(flat_semantic, flat_obs)
+                encoded = self.encode(flat_obs, semantic_state=flat_semantic).reshape(
+                    time_steps, agents, -1
+                )
+                hidden = recurrent_state
+                logits_rows = []
+                for time_index in range(time_steps):
+                    hidden = hidden * (~episode_start[time_index]).to(encoded.dtype).unsqueeze(-1)
+                    hidden = self.recurrent_cell(encoded[time_index], hidden)
+                    logits_rows.append(self.strategy_head(
+                        self._strategy_features(hidden, previous_strategies[time_index])
+                    ))
+                logits = torch.stack(logits_rows)
         elif obs.ndim == 2:
             if tuple(decision_valid.shape) != (obs.shape[0],):
                 raise ValueError("Strategic decision mask is not aligned with the batch.")
-            self._validate_semantic_state_finite(semantic_state, obs)
-            encoded = self.encode(obs, semantic_state=semantic_state)
-            if recurrent_state is None:
-                recurrent_state = encoded.new_zeros((obs.shape[0], self.recurrent_hidden_size))
-            if tuple(recurrent_state.shape) != (obs.shape[0], self.recurrent_hidden_size):
-                raise ValueError("Strategic recurrent state has an incompatible shape.")
-            if episode_start is not None:
-                recurrent_state = recurrent_state * (
-                    ~episode_start.to(dtype=torch.bool, device=obs.device)
-                ).to(encoded.dtype).unsqueeze(-1)
-            logits = self.strategy_head(self._strategy_features(
-                self.recurrent_cell(encoded, recurrent_state), previous_strategies
-            ))
+            if recurrent_features is not None:
+                if tuple(recurrent_features.shape) != (obs.shape[0], self.recurrent_hidden_size):
+                    raise ValueError("Cached recurrent strategy features are misaligned.")
+                logits = self.strategy_head(
+                    self._strategy_features(recurrent_features, previous_strategies)
+                )
+            else:
+                self._validate_semantic_state_finite(semantic_state, obs)
+                encoded = self.encode(obs, semantic_state=semantic_state)
+                if recurrent_state is None:
+                    recurrent_state = encoded.new_zeros((obs.shape[0], self.recurrent_hidden_size))
+                if tuple(recurrent_state.shape) != (obs.shape[0], self.recurrent_hidden_size):
+                    raise ValueError("Strategic recurrent state has an incompatible shape.")
+                if episode_start is not None:
+                    recurrent_state = recurrent_state * (
+                        ~episode_start.to(dtype=torch.bool, device=obs.device)
+                    ).to(encoded.dtype).unsqueeze(-1)
+                logits = self.strategy_head(self._strategy_features(
+                    self.recurrent_cell(encoded, recurrent_state), previous_strategies
+                ))
         else:
             raise ValueError("Strategic PPO expects [agents, features] or [time, agents, features].")
 
@@ -1614,7 +1634,7 @@ class TFTPolicy(nn.Module):
     def evaluate_actions(
         self, obs, actions, masks, semantic_state=None, validate_semantic_finite=True,
         compute_entropy=True, recurrent_state=None, episode_start=None,
-        return_recurrent_state=False,
+        return_recurrent_state=False, return_recurrent_features=False,
     ):
         # Encode the independent semantic/spatial path for the full sequence
         # in one batch. Replay the GRU and action heads in order to preserve BPTT.
@@ -1700,7 +1720,7 @@ class TFTPolicy(nn.Module):
                 for value in flat_item_features
             )
 
-            logprobs, entropies, values = [], [], []
+            logprobs, entropies, values, recurrent_features = [], [], [], []
             hidden_state = recurrent_state
             for time_index in range(time_steps):
                 semantic_step = {
@@ -1735,15 +1755,25 @@ class TFTPolicy(nn.Module):
                 logprobs.append(lp)
                 entropies.append(ent)
                 values.append(val)
+                recurrent_features.append(hidden_state)
             result = (torch.stack(logprobs), torch.stack(entropies), torch.stack(values))
+            if return_recurrent_features:
+                features = torch.stack(recurrent_features)
+                return (*result, hidden_state, features) if return_recurrent_state else (*result, features)
             return (*result, hidden_state) if return_recurrent_state else result
 
-        return self._evaluate_actions_single(
+        result = self._evaluate_actions_single(
             obs, actions, masks, semantic_state=semantic_state,
             validate_semantic_finite=validate_semantic_finite,
             compute_entropy=compute_entropy, recurrent_state=recurrent_state,
-            episode_start=episode_start, return_recurrent_state=return_recurrent_state,
+            episode_start=episode_start,
+            return_recurrent_state=(return_recurrent_state or return_recurrent_features),
         )
+        if return_recurrent_features:
+            return (*result, result[-1]) if return_recurrent_state else (
+                *result[:3], result[-1]
+            )
+        return result
 
     def _evaluate_actions_single(
         self, obs, actions, masks, semantic_state=None, validate_semantic_finite=True,
