@@ -250,13 +250,34 @@ def test_current_composition_target_level_is_visible_to_action_encoder():
         policy.semantic_encoder[2].bias.zero_()
         policy.semantic_encoder[2].weight[0, 0] = 1.0
 
-    first = policy.encode(obs, semantic_state=semantic)
     target_semantic = dict(semantic)
     target_semantic["numeric"] = semantic["numeric"].clone()
     target_semantic["numeric"][:, 70] = 1.0
     target_semantic["numeric"][:, 71] = 0.8
+    first = policy.encode(obs, semantic_state=semantic)
     second = policy.encode(obs, semantic_state=target_semantic)
     assert not torch.allclose(first, second)
+
+    masks = _complete_mask_bundle({}, batch_size=1)
+    masks["type_mask"][:] = False
+    masks["type_mask"][:, :2] = True
+    masks["shop_mask"][:] = True
+    with torch.no_grad():
+        policy.type_head.weight.zero_()
+        policy.type_head.bias.zero_()
+        policy.type_head.weight[0, 0] = 1.0
+
+    def action_type_probabilities(state, features):
+        result = policy._get_action_and_value_impl(
+            obs, masks=masks, semantic_state=state, deterministic=True,
+            recurrent_features=features, collect_diagnostics=True,
+        )
+        record = next(item for item in result[4][0] if item["head"] == "type")
+        return torch.tensor(record["probabilities"])
+
+    first_distribution = action_type_probabilities(semantic, first)
+    second_distribution = action_type_probabilities(target_semantic, second)
+    assert not torch.allclose(first_distribution, second_distribution)
 
 
 def test_unknown_active_strategy_keeps_action_features_neutral():
