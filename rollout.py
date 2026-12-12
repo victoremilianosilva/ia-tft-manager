@@ -402,9 +402,6 @@ class RolloutBuffer:
                     f"received {tuple(value.shape)}."
                 )
             values[name] = value
-        if not torch.isfinite(values["strategy_context"]).all():
-            raise ValueError("hierarchical strategy_context must contain finite age/outcome values.")
-
         # Validate the compact per-agent sidecar with one device-to-host
         # synchronization, rather than synchronizing once per field/player.
         validation_columns = [
@@ -433,7 +430,13 @@ class RolloutBuffer:
                 torch.full((self.num_envs, 1), UNKNOWN_PLAN_VERSION, dtype=torch.float64, device=self.device),
                 torch.full((self.num_envs, 1), UNKNOWN_TARGET_LEVEL, dtype=torch.float64, device=self.device),
             ]
-        packed = torch.cat(validation_columns + previous_columns, dim=1).detach().cpu().numpy()
+        packed = torch.cat(
+            validation_columns + previous_columns
+            + [values["strategy_context"].to(dtype=torch.float64)],
+            dim=1,
+        ).detach().cpu().numpy()
+        if not np.isfinite(packed[:, 19:21]).all():
+            raise ValueError("hierarchical strategy_context must contain finite age/outcome values.")
 
         strategy_actions = packed[:, 0].astype(np.int64)
         strategy_logprobs = packed[:, 1]
