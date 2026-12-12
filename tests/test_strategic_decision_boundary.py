@@ -146,3 +146,17 @@ def test_large_numeric_evidence_change_uses_urgent_re_evaluation_reason():
     assert boundary.item()
     assert novelty.item() >= 0.12
     assert reason.item() == STRATEGY_BOUNDARY_URGENT_NUMERIC_CHANGE
+
+
+def test_shop_offer_changes_do_not_force_a_strategy_boundary_on_every_shop_action():
+    numeric = torch.zeros(1, 4)
+    champions = torch.zeros(1, 42, dtype=torch.long)
+    traits = torch.zeros(1, 42, 2, dtype=torch.long)
+    changed_shop = champions.clone()
+    changed_shop[0, 40] = 99
+    boundary, _, _, reason = _boundary(
+        torch.tensor([True]), torch.tensor([2]), torch.zeros(1),
+        numeric, numeric, changed_shop, champions, traits, traits,
+    )
+    assert not boundary.item()
+    assert reason.item() == STRATEGY_BOUNDARY_NONE
