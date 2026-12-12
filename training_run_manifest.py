@@ -371,6 +371,16 @@ def migrate_training_run_manifest_semantic_v8_to_v9(
     new_policy = current_identity.get("policy")
     if not isinstance(old_policy, dict) or not isinstance(new_policy, dict):
         raise ValueError("Training-run policy identity is missing.")
+    expected_strategic_policy = {
+        "head": "categorical-linear-v1",
+        "choices": [
+            "PRESERVE_WIN_STREAK", "ACCUMULATE_RESOURCES", "EMERGENCY_INVESTMENT",
+            "PRESERVE_LOSS_STREAK", "STABILIZE_BOARD",
+        ],
+        "input": "shared-ppo-recurrent-latent-plus-previous-strategy-onehot",
+        "ownership": "ppo-only-no-evaluator-or-controller-fallback",
+        "selection": "masked-categorical-stochastic-training-deterministic-inference",
+    }
     policy_without_semantic_shape = (
         "semantic_encoder_input_dim",
         "input_dimensions",
