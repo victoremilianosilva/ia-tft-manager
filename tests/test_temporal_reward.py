@@ -315,6 +315,26 @@ def test_temporal_coherence_transfer_credits_original_row_exactly_once():
     assert ledger.finalize_rollout(rollout, 3)["fallback_restored_count"] == 0
 
 
+class _NoStrategyRewardRollout(_RewardRollout):
+    def resolve_strategy_decision_source(self, step, agent):
+        return None
+
+
+def test_temporal_coherence_without_current_strategy_boundary_stays_action_owned():
+    ledger = TemporalAttributionLedger()
+    rollout = _NoStrategyRewardRollout()
+    before = rollout.rewards[0][2]
+
+    results = ledger.observe_rollout_transition(
+        rollout, step_index=0, update=31, action_contexts=[_coherent_context()]
+    )
+
+    assert results[0].status == ATTRIBUTABLE
+    assert results[0].credit_applied is False
+    assert rollout.rewards[0][2] == before
+    assert rollout.strategy_rewards[0][2] == 0.0
+
+
 def test_temporal_coherence_without_consequence_falls_back_before_gae():
     ledger = TemporalAttributionLedger()
     rollout = _RewardRollout()
