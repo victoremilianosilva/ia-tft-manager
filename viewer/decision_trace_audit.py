@@ -676,7 +676,12 @@ def build_end_to_end_decision_trace(
             "source": "lineup_plan",
         }
 
-        ppo_semantic = _semantic_action(source.get("action_name") or action_event.get("action_name"))
+        ppo_semantic = _semantic_action(
+            policy_output.get("action_name")
+            or policy_output.get("action")
+            or source.get("action_name")
+            or action_event.get("action_name")
+        )
         evaluator_comparisons = {}
         for label in ("baseline", "contextual"):
             recommendation = source.get(label) or {}
