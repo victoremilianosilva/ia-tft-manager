@@ -294,6 +294,8 @@ def validate_checkpoint_lineage_warm_start_migration(
     for key in ("action_mask_contract", "critic_mask_input_contract", "reward_contract"):
         if components.get(key) != expected["components"][key]:
             raise ValueError(f"checkpoint lineage component {key} changed during semantic migration.")
+    missing_policy_keys = set(current_policy_state) - set(saved_policy_state)
+    unexpected_policy_keys = set(saved_policy_state) - set(current_policy_state)
     saved_architecture = dict(payload.get("policy_architecture", {}))
     expected_architecture = dict(expected["policy_architecture"])
     strategic_policy_contract = expected_architecture.pop("strategic_policy", None)
@@ -306,9 +308,6 @@ def validate_checkpoint_lineage_warm_start_migration(
         raise ValueError("checkpoint compatibility policy changed during semantic migration.")
     if payload.get("policy_state_signature") != _state_dict_signature(saved_policy_state):
         raise ValueError("checkpoint policy signature does not match its saved tensors.")
-
-    missing_policy_keys = set(current_policy_state) - set(saved_policy_state)
-    unexpected_policy_keys = set(saved_policy_state) - set(current_policy_state)
     if missing_policy_keys - {"strategy_head.weight", "strategy_head.bias"} or unexpected_policy_keys:
         raise ValueError("checkpoint policy parameter keys changed beyond the approved strategic-head addition.")
     if missing_policy_keys and missing_policy_keys != {"strategy_head.weight", "strategy_head.bias"}:
