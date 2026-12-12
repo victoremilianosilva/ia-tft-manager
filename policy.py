@@ -366,11 +366,6 @@ class TFTPolicy(nn.Module):
         self.recurrent_compile_enabled = self._configure_recurrent_compile()
         self.value_head = nn.Linear(hidden_size + CRITIC_MASK_EMBED_DIM, 1)
 
-        # Independent PPO-owned economic strategy distribution. It consumes
-        # the same recurrent latent as ordinary actions and never reads
-        # Evaluator/EconomicController recommendations or postures.
-        self.strategy_head = nn.Linear(hidden_size, len(STRATEGY_CHOICES))
-
         # Native semantic state is an independent, versioned side input. A
         # zero-initialized final layer starts with a neutral semantic residual
         # while allowing PPO gradients to train the native feature path.
@@ -399,6 +394,9 @@ class TFTPolicy(nn.Module):
         # checkpoints project their scalar weights into these columns on warm start.
         nn.init.zeros_(self.semantic_encoder[0].weight[:, -SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES:])
 
+        # Kept last in parameter order so legacy Adam parameter IDs remain
+        # aligned during the explicit action-only -> hierarchical warm start.
+        self.strategy_head = nn.Linear(hidden_size, len(STRATEGY_CHOICES))
 
     @staticmethod
     def _read_recurrent_compile_flag():
