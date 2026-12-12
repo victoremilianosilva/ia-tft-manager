@@ -16,7 +16,8 @@ SHA-256 identity or `None` per player and transition.
 | `strategy_actions` | PPO-selected strategy index on strategic decision rows; `-1` otherwise. |
 | `strategy_logprobs` | Behavior-policy log-probability on decision rows; zero otherwise. |
 | `strategy_masks` | Valid strategy choices on decision rows; empty otherwise. |
-| `strategy_decision_valid` | Independent sparse mask for strategic policy loss. It must be a subset of valid action-training rows. |
+| `strategy_context` | Normalized active-strategy age and EMA of recent factual reward, stored on every row for exact PPO replay. |
+| `strategy_decision_valid` | Evidence-driven sparse mask for strategic policy loss. It must be a subset of valid action-training rows. |
 | `previous_strategies` | Strategy active immediately before the strategic decision. This is the policy input, never the selected label. |
 | `active_strategies` | Strategy applied to the action on this transition, including maintained strategy on ordinary action rows. |
 | `composition_plan_identities` | Stable SHA-256 identity for the active composition plan, or `None` when unavailable. |
