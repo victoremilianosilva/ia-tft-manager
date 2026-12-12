@@ -1078,8 +1078,14 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
             for name in ("gold", "level", "xp")
         )
         later_outcomes = record.get("outcomes") or []
-        later_outcome = later_outcomes[0] if later_outcomes and isinstance(later_outcomes[0], dict) else {}
+        later_outcome = (
+            later_outcomes[0]
+            if isinstance(later_outcomes, list) and later_outcomes
+            and isinstance(later_outcomes[0], dict) else {}
+        )
         later_state = later_outcome.get("state_after") or {}
+        if not isinstance(later_state, dict):
+            later_state = {}
         outcome_label = (
             f"place={later_outcome.get('placement', later_state.get('placement', '—'))}, "
             f"HP={later_state.get('hp', '—')}"
