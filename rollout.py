@@ -387,9 +387,14 @@ class RolloutBuffer:
         }
         values = {}
         for name, (storage, dtype) in tensor_fields.items():
-            if name not in payload:
+            if name not in payload and name != "strategy_context":
                 raise ValueError(f"hierarchical_decision is missing {name}.")
-            value = self._to_tensor(payload[name], dtype=dtype)
+            raw_value = payload.get(name)
+            if name == "strategy_context" and raw_value is None:
+                raw_value = torch.zeros(
+                    (self.num_envs, 2), dtype=torch.float32, device=self.device
+                )
+            value = self._to_tensor(raw_value, dtype=dtype)
             expected_shape = (self.num_envs, *storage.shape[2:])
             if tuple(value.shape) != expected_shape:
                 raise ValueError(
