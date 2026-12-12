@@ -101,10 +101,12 @@ def _viewer_session(policy, recommendation):
 
 
 def test_evaluator_recommendation_does_not_change_viewer_fallback_action():
-    first = _viewer_session(TFTPolicy(
-        obs_dim=1, action_dims=ACTION_DIMS, hidden_size=16, semantic_vocab_size=8
-    ), recommendation=1)
-    second = _viewer_session(first.policy, recommendation=4)
+    with patch.dict(os.environ, {"TFT_GRU_COMPILE": "0"}):
+        policy = TFTPolicy(
+            obs_dim=1, action_dims=ACTION_DIMS, hidden_size=16, semantic_vocab_size=8
+        )
+    first = _viewer_session(policy, recommendation=1)
+    second = _viewer_session(policy, recommendation=4)
     for session in (first, second):
         session.audit_snapshot["players"][0].update({
             "level": 1,
