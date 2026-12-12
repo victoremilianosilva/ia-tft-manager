@@ -385,7 +385,7 @@ def test_action_only_checkpoint_lineage_allows_only_the_new_strategic_head():
     saved_policy = inputs[0]
     current_policy = {
         **saved_policy,
-        "strategy_head.weight": torch.zeros((5, 512), dtype=torch.float32),
+        "strategy_head.weight": torch.zeros((5, 517), dtype=torch.float32),
         "strategy_head.bias": torch.zeros((5,), dtype=torch.float32),
     }
     native_contract = build_native_ppo_input_contract()
