@@ -140,7 +140,7 @@ def build_checkpoint_lineage_contract(
             "strategic_policy": {
                 "head": "categorical-linear-v1",
                 "choices": list(STRATEGY_CHOICES),
-                "input": "shared-ppo-recurrent-latent",
+                "input": "shared-ppo-recurrent-latent-plus-previous-strategy-onehot",
                 "ownership": "ppo-only-no-evaluator-or-controller-fallback",
                 "mask": "explicit-bool-per-agent",
             },
@@ -243,7 +243,7 @@ def validate_checkpoint_lineage_strategy_head_migration(
     if missing != {"strategy_head.weight", "strategy_head.bias"} or unexpected:
         raise ValueError("Only the two new strategy_head tensors may be absent from a legacy checkpoint.")
     if tuple(current_policy_state["strategy_head.weight"].shape) != (
-        len(STRATEGY_CHOICES), _recurrent_hidden_size_from_state_dict(saved_policy_state)
+        len(STRATEGY_CHOICES), _recurrent_hidden_size_from_state_dict(saved_policy_state) + len(STRATEGY_CHOICES)
     ):
         raise ValueError("Strategic head weight shape is incompatible with the saved recurrent policy.")
     if tuple(current_policy_state["strategy_head.bias"].shape) != (len(STRATEGY_CHOICES),):
