@@ -312,7 +312,7 @@ def test_checkpoint_lineage_accepts_only_explicit_semantic_v8_to_v9_input_expans
         "actor.weight": torch.zeros((2, 3), dtype=torch.float32),
     }
     current_policy = {
-        "semantic_encoder.0.weight": torch.zeros((3, 6), dtype=torch.float32),
+        "semantic_encoder.0.weight": torch.zeros((3, 7), dtype=torch.float32),
         "actor.weight": torch.zeros((2, 3), dtype=torch.float32),
         "strategy_head.weight": torch.zeros((5, 517), dtype=torch.float32),
         "strategy_head.bias": torch.zeros((5,), dtype=torch.float32),
@@ -365,7 +365,7 @@ def test_checkpoint_lineage_accepts_only_explicit_semantic_v8_to_v9_input_expans
     )
 
     incompatible_policy = copy.deepcopy(current_policy)
-    incompatible_policy["semantic_encoder.0.weight"] = torch.zeros((3, 7))
+    incompatible_policy["semantic_encoder.0.weight"] = torch.zeros((3, 8))
     with pytest.raises(ValueError, match="unapproved semantic migration shape"):
         validate_checkpoint_lineage_warm_start_migration(
             lineage,
