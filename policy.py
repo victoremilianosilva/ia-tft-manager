@@ -973,8 +973,7 @@ class TFTPolicy(nn.Module):
             or not strategy_context.is_floating_point()
         ):
             raise ValueError("strategy_context must be a floating [agents, 2] age/outcome tensor.")
-        if not torch.isfinite(strategy_context).all():
-            raise ValueError("strategy_context must contain only finite values.")
+        # Context finiteness is checked once at the collection/replay boundary.
         # Modulate the existing recurrent latent rather than adding parameters:
         # age and recent outcomes can influence the learned strategy logits
         # without changing checkpoint or Adam tensor shapes.
@@ -997,6 +996,8 @@ class TFTPolicy(nn.Module):
             self._validate_previous_strategies(
                 previous_strategies, (recurrent_features.shape[0],), recurrent_features.device
             )
+        if strategy_context is not None and not torch.isfinite(strategy_context).all():
+            raise ValueError("strategy_context must contain only finite values.")
         logits = self._mask_logits(
             self.strategy_head(self._strategy_features(
                 recurrent_features, previous_strategies, strategy_context
