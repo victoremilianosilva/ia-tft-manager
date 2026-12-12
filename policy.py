@@ -330,6 +330,11 @@ class TFTPolicy(nn.Module):
             nn.ReLU(),
             nn.Linear(256, 1),
         )
+        # The shop scorer now also contributes to the BUY-vs-other-action
+        # decision. Start that shared opportunity signal neutrally; legacy
+        # checkpoints still restore their learned scorer weights unchanged.
+        nn.init.zeros_(self.shop_head[-1].weight)
+        nn.init.zeros_(self.shop_head[-1].bias)
         self.sell_head = nn.Sequential(
             nn.Linear(hidden_size + self.num_action_types + self.candidate_feature_dim, 256),
             nn.ReLU(),
