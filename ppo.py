@@ -264,6 +264,7 @@ class PPOTrainer:
                     recurrent_state=recurrent_state,
                     episode_start=episode_start,
                     recurrent_features=strategic_recurrent_features,
+                    strategy_context=hierarchical_decision.get("strategy_context"),
                 )
                 if not isinstance(strategic, Mapping):
                     raise TypeError("evaluate_strategy_actions must return a mapping")
