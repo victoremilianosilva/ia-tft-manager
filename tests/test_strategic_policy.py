@@ -289,3 +289,15 @@ def test_strategic_policy_supports_stochastic_training_sampling():
         recurrent_features, deterministic=True
     )
     assert torch.equal(deterministic["actions"], torch.zeros(512, dtype=torch.long))
+
+
+
+def test_native_and_python_ppo_strategy_catalogs_match_exactly():
+    import tft_engine
+    from hierarchical_rollout_contract import (
+        STRATEGY_CHOICES,
+        STRATEGY_NATIVE_CONTRACT_ID,
+    )
+
+    assert tft_engine.PPO_STRATEGY_CONTRACT_ID == STRATEGY_NATIVE_CONTRACT_ID
+    assert tuple(tft_engine.PPO_STRATEGY_CHOICES) == tuple(STRATEGY_CHOICES)
