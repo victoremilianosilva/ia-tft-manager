@@ -871,6 +871,43 @@ class Trainer:
                 strategy_decision_valid = torch.as_tensor(
                     transition_valid, dtype=torch.bool, device=self.device
                 )
+
+                # ====================================================
+                # 🤖 POLICY
+                # ====================================================
+
+                # The native semantic identity is the final guard against                # The native semantic identity is the final guard against
+                # carrying a player's memory across an Engine/episode switch.
+                if len(ppo_input.identities) != self.num_agents:
+                    raise RuntimeError("Native PPO identities are not aligned with recurrent agents.")
+                for agent_index, identity in enumerate(ppo_input.identities):
+                    identity_key = (
+                        identity.get("engine_instance_id"),
+                        identity.get("episode_id"),
+                        identity.get("player_id"),
+                    )
+                    if memory_identity_by_agent[agent_index] != identity_key:
+                        recurrent_state[agent_index].zero_()
+                        active_strategy_by_agent[agent_index] = -1
+                        memory_episode_start[agent_index] = True
+                        memory_identity_by_agent[agent_index] = identity_key
+                recurrent_state_before_action = recurrent_state.detach().clone()
+                previous_strategies = active_strategy_by_agent.clone()
+                with torch.no_grad():
+                    (
+                        actions, logprobs, _, values, _, strategy_sample, recurrent_state
+                    ) = self.policy._get_action_and_value_impl(
+                        ppo_input.observations,
+                        masks=ppo_input.masks,
+                        semantic_state=ppo_input.semantic_state,
+                        compute_entropy=False,
+                        recurrent_state=recurrent_state,
+                        episode_start=memory_episode_start,
+                        return_recurrent_state=True,
+                        return_strategy_decision=True,
+                        previous_strategies=previous_strategies,
+                    )
+
                 sampled_strategies = strategy_sample["actions"]
                 active_strategy_by_agent = torch.where(
                     strategy_decision_valid, sampled_strategies, active_strategy_by_agent
@@ -909,42 +946,6 @@ class Trainer:
                     ),
                     "strategy_transition": strategy_transition,
                 }
-
-                # ====================================================
-                # 🤖 POLICY
-                # ====================================================
-
-                # The native semantic identity is the final guard against                # The native semantic identity is the final guard against
-                # carrying a player's memory across an Engine/episode switch.
-                if len(ppo_input.identities) != self.num_agents:
-                    raise RuntimeError("Native PPO identities are not aligned with recurrent agents.")
-                for agent_index, identity in enumerate(ppo_input.identities):
-                    identity_key = (
-                        identity.get("engine_instance_id"),
-                        identity.get("episode_id"),
-                        identity.get("player_id"),
-                    )
-                    if memory_identity_by_agent[agent_index] != identity_key:
-                        recurrent_state[agent_index].zero_()
-                        active_strategy_by_agent[agent_index] = -1
-                        memory_episode_start[agent_index] = True
-                        memory_identity_by_agent[agent_index] = identity_key
-                recurrent_state_before_action = recurrent_state.detach().clone()
-                previous_strategies = active_strategy_by_agent.clone()
-                with torch.no_grad():
-                    (
-                        actions, logprobs, _, values, _, strategy_sample, recurrent_state
-                    ) = self.policy._get_action_and_value_impl(
-                        ppo_input.observations,
-                        masks=ppo_input.masks,
-                        semantic_state=ppo_input.semantic_state,
-                        compute_entropy=False,
-                        recurrent_state=recurrent_state,
-                        episode_start=memory_episode_start,
-                        return_recurrent_state=True,
-                        return_strategy_decision=True,
-                        previous_strategies=previous_strategies,
-                    )
 
                 # ====================================================
                 # 📊 ACTION LOGGING
