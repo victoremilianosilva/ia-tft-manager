@@ -308,10 +308,13 @@ def validate_checkpoint_lineage_warm_start_migration(
         raise ValueError("checkpoint compatibility policy changed during semantic migration.")
     if payload.get("policy_state_signature") != _state_dict_signature(saved_policy_state):
         raise ValueError("checkpoint policy signature does not match its saved tensors.")
-    if missing_policy_keys - {"strategy_head.weight", "strategy_head.bias"} or unexpected_policy_keys:
-        raise ValueError("checkpoint policy parameter keys changed beyond the approved strategic-head addition.")
-    if missing_policy_keys and missing_policy_keys != {"strategy_head.weight", "strategy_head.bias"}:
-        raise ValueError("Both strategic-head tensors must be added together.")
+    if (
+        missing_policy_keys != {"strategy_head.weight", "strategy_head.bias"}
+        or unexpected_policy_keys
+    ):
+        raise ValueError(
+            "Semantic v8 warm start must append exactly the two new strategy_head tensors."
+        )
     expanded_name = "semantic_encoder.0.weight"
     for name, saved_tensor in saved_policy_state.items():
         current_tensor = current_policy_state[name]
