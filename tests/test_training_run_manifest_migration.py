@@ -195,6 +195,16 @@ def test_semantic_v8_to_v9_manifest_migration_preserves_run_provenance():
     }
     current["policy"]["state_dict_schema"][0]["shape"] = [256, 3558]
     current["policy"]["state_dict_schema_sha256"] = "new-schema"
+    current["policy"]["strategic_policy"] = {
+        "head": "categorical-linear-v1",
+        "choices": [
+            "PRESERVE_WIN_STREAK", "ACCUMULATE_RESOURCES", "EMERGENCY_INVESTMENT",
+            "PRESERVE_LOSS_STREAK", "STABILIZE_BOARD",
+        ],
+        "input": "shared-ppo-recurrent-latent",
+        "ownership": "ppo-only-no-evaluator-or-controller-fallback",
+        "selection": "masked-categorical-stochastic-training-deterministic-inference",
+    }
 
     saved["contracts"]["semantic_state"] = {
         "contract": {
@@ -214,8 +224,26 @@ def test_semantic_v8_to_v9_manifest_migration_preserves_run_provenance():
         },
         "sha256": "new-semantic-hash",
     }
-    saved["contracts"]["checkpoint_lineage"] = {"contract_id": "lineage-v8"}
-    current["contracts"]["checkpoint_lineage"] = {"contract_id": "lineage-v9"}
+    saved["contracts"]["checkpoint_lineage"] = {
+        "contract": {
+            "components": {},
+            "policy_architecture": {"recurrent": "gru-cell-v1", "hidden_size": 64},
+            "compatibility": {},
+        }
+    }
+    current["contracts"]["checkpoint_lineage"] = copy.deepcopy(
+        saved["contracts"]["checkpoint_lineage"]
+    )
+    current["contracts"]["checkpoint_lineage"]["contract"]["policy_architecture"]["strategic_policy"] = {
+        "head": "categorical-linear-v1",
+        "choices": [
+            "PRESERVE_WIN_STREAK", "ACCUMULATE_RESOURCES", "EMERGENCY_INVESTMENT",
+            "PRESERVE_LOSS_STREAK", "STABILIZE_BOARD",
+        ],
+        "input": "shared-ppo-recurrent-latent",
+        "ownership": "ppo-only-no-evaluator-or-controller-fallback",
+        "mask": "explicit-bool-per-agent",
+    }
     _rehash(saved)
     _rehash(current)
 
@@ -250,10 +278,32 @@ def test_action_only_manifest_migrates_only_the_new_strategy_head():
         {"name": "strategy_head.bias", "shape": [5], "dtype": "torch.float32"},
     ])
     current["policy"]["state_dict_schema_sha256"] = "new-schema"
+    current["policy"]["strategic_policy"] = {
+        "head": "categorical-linear-v1",
+        "choices": [
+            "PRESERVE_WIN_STREAK", "ACCUMULATE_RESOURCES", "EMERGENCY_INVESTMENT",
+            "PRESERVE_LOSS_STREAK", "STABILIZE_BOARD",
+        ],
+        "input": "shared-ppo-recurrent-latent",
+        "ownership": "ppo-only-no-evaluator-or-controller-fallback",
+        "selection": "masked-categorical-stochastic-training-deterministic-inference",
+    }
     lineage = {
         "contract": {
             "components": {"action_mask": "same", "semantic_state": "same"},
-            "policy_architecture": {"recurrent": "gru-cell-v1", "hidden_size": 64},
+            "policy_architecture": {
+                "recurrent": "gru-cell-v1", "hidden_size": 64,
+                "strategic_policy": {
+                    "head": "categorical-linear-v1",
+                    "choices": [
+                        "PRESERVE_WIN_STREAK", "ACCUMULATE_RESOURCES", "EMERGENCY_INVESTMENT",
+                        "PRESERVE_LOSS_STREAK", "STABILIZE_BOARD",
+                    ],
+                    "input": "shared-ppo-recurrent-latent",
+                    "ownership": "ppo-only-no-evaluator-or-controller-fallback",
+                    "mask": "explicit-bool-per-agent",
+                },
+            },
             "compatibility": {"optimizer_restore_requires_exact_lineage": True},
         },
         "sha256": "lineage",
