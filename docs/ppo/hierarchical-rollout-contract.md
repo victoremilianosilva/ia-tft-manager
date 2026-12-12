@@ -18,7 +18,7 @@ SHA-256 identity or `None` per player and transition.
 | `strategy_masks` | Valid strategy choices on decision rows; empty otherwise. |
 | `strategy_context` | Normalized active-strategy age and EMA of recent factual reward, stored on every row for exact PPO replay. |
 | `strategy_novelty` | Mean absolute semantic-state delta from the preceding observation, retained as boundary evidence. |
-| `strategy_boundary_reason` | 0=none, 1=initial player/episode, 2=champion/trait change, 3=urgent numeric change, 4=accumulated novelty. |
+| `strategy_boundary_reason` | 0=none, 1=initial player/episode, 2=active board/bench champion/trait change, 3=urgent numeric change, 4=accumulated novelty. |
 | `strategy_decision_valid` | Evidence-driven sparse mask for strategic policy loss. It must be a subset of valid action-training rows and exactly match nonzero boundary reasons. |
 | `previous_strategies` | Strategy active immediately before the strategic decision. This is the policy input, never the selected label. |
 | `active_strategies` | Strategy applied to the action on this transition, including maintained strategy on ordinary action rows. |
@@ -37,9 +37,10 @@ Python/native catalog mismatch before starting a run. The native enum is
 
 The PPO strategy head is queried only at strategic decision boundaries,
 not on every low-level action. A first decision is mandatory for a new native
-player/episode identity. Thereafter, a boundary is opened by urgent changes in
-native champion/trait evidence or by accumulated semantic-state novelty above
-a threshold with a small noise deadband. The detector only authorizes a new
+player/episode identity. Thereafter, a boundary is opened by urgent changes in active board/bench
+champion or trait evidence, or by accumulated semantic-state novelty above a
+threshold with a small noise deadband. Shop-offer rotation alone is not an
+immediate boundary; it contributes to accumulated evidence instead. The detector only authorizes a new
 policy decision: it never maps HP, gold, streak, stage, or another single
 heuristic to a specific strategy. There is no fixed minimum strategy duration.
 After a boundary, the novelty accumulator is reset, so an unchanged/noisy
