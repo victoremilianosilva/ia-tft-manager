@@ -137,6 +137,13 @@ def build_checkpoint_lineage_contract(
             "state_scope": "engine-episode-player",
             "sequence_replay": "ordered-chunk-bptt-v1",
             "resume_policy": "cold-memory-at-update-boundary-engine-not-serialized",
+            "strategic_policy": {
+                "head": "categorical-linear-v1",
+                "choices": list(STRATEGY_CHOICES),
+                "input": "shared-ppo-recurrent-latent",
+                "ownership": "ppo-only-no-evaluator-or-controller-fallback",
+                "mask": "explicit-bool-per-agent",
+            },
         },
         "components": components,
         "policy_state_signature": _state_dict_signature(policy_state_dict),
@@ -221,9 +228,13 @@ def validate_checkpoint_lineage_strategy_head_migration(
     )
     old_payload = expected_saved["contract"]
     new_payload = expected_current["contract"]
+    old_architecture = dict(old_payload["policy_architecture"])
+    new_architecture = dict(new_payload["policy_architecture"])
+    strategic_policy_contract = new_architecture.pop("strategic_policy", None)
     if (
-        old_payload["components"] != new_payload["components"]
-        or old_payload["policy_architecture"] != new_payload["policy_architecture"]
+        strategic_policy_contract is None
+        or old_architecture != new_architecture
+        or old_payload["components"] != new_payload["components"]
         or old_payload["compatibility"] != new_payload["compatibility"]
     ):
         raise ValueError("Strategic-head warm start changed a non-policy checkpoint contract.")
@@ -283,8 +294,14 @@ def validate_checkpoint_lineage_warm_start_migration(
     for key in ("action_mask_contract", "critic_mask_input_contract", "reward_contract"):
         if components.get(key) != expected["components"][key]:
             raise ValueError(f"checkpoint lineage component {key} changed during semantic migration.")
-    if payload.get("policy_architecture") != expected["policy_architecture"]:
-        raise ValueError("checkpoint policy architecture changed during semantic migration.")
+    saved_architecture = dict(payload.get("policy_architecture", {}))
+    expected_architecture = dict(expected["policy_architecture"])
+    strategic_policy_contract = expected_architecture.pop("strategic_policy", None)
+    if (
+        saved_architecture != expected_architecture
+        or (missing_policy_keys and strategic_policy_contract is None)
+    ):
+        raise ValueError("checkpoint policy architecture changed beyond the approved semantic/strategic migration.")
     if payload.get("compatibility") != expected["compatibility"]:
         raise ValueError("checkpoint compatibility policy changed during semantic migration.")
     if payload.get("policy_state_signature") != _state_dict_signature(saved_policy_state):
