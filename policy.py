@@ -70,7 +70,7 @@ def _migrate_scalar_intent_encoder_tensor(saved_tensor, current_shape, device=No
         SEMANTIC_GLOBAL_FEATURES, SEMANTIC_ITEM_OFFSET
     )
     old_input_dim = old_numeric_dim + embedding_dim
-    new_input_dim = len(new_kept) + embedding_dim + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
+    new_input_dim = len(new_kept) + embedding_dim + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES + 1
     if (
         saved_tensor.ndim != 2
         or tuple(saved_tensor.shape)[1] != old_input_dim
@@ -115,7 +115,7 @@ def _migrate_v8_onehot_encoder_tensor(saved_tensor, current_shape, device=None):
     new_numeric_kept_dim = len(new_kept)
     categorical_dim = SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
     old_input_dim = old_numeric_kept_dim + embedding_dim + categorical_dim
-    new_input_dim = new_numeric_kept_dim + embedding_dim + categorical_dim
+    new_input_dim = new_numeric_kept_dim + embedding_dim + categorical_dim + 1
     if (
         saved_tensor.ndim != 2
         or tuple(saved_tensor.shape)[1] != old_input_dim
@@ -140,6 +140,23 @@ def _migrate_v8_onehot_encoder_tensor(saved_tensor, current_shape, device=None):
 
 
 def _migrate_semantic_encoder_tensor(saved_tensor, current_shape, device=None, moment_power=1):
+    old_v9_onehot_dim = (
+        SEMANTIC_ITEM_OFFSET - SEMANTIC_ENTITY_SLOTS
+        + SEMANTIC_ENTITY_SLOTS * SEMANTIC_ID_EMBED_DIM
+        + SEMANTIC_ENTITY_SLOTS * SEMANTIC_TRAIT_EMBED_DIM
+        + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
+    )
+    if saved_tensor.ndim == 2 and tuple(saved_tensor.shape)[1] == old_v9_onehot_dim:
+        expected = (tuple(saved_tensor.shape)[0], old_v9_onehot_dim + 1)
+        if tuple(current_shape) != expected:
+            raise ValueError(
+                f"semantic v9 encoder tensor has incompatible shapes: "
+                f"saved={tuple(saved_tensor.shape)}, current={tuple(current_shape)}"
+            )
+        migrated = torch.zeros(tuple(current_shape), dtype=saved_tensor.dtype,
+                               device=saved_tensor.device if device is None else device)
+        migrated[:, :old_v9_onehot_dim] = saved_tensor.to(device=migrated.device)
+        return migrated
     old_v8_onehot_dim = (
         SEMANTIC_V8_ITEM_OFFSET - SEMANTIC_ENTITY_SLOTS
         + SEMANTIC_ENTITY_SLOTS * SEMANTIC_ID_EMBED_DIM
@@ -537,12 +554,19 @@ class TFTPolicy(nn.Module):
         intent_one_hot = F.one_hot(
             intent_codes, num_classes=SEMANTIC_INTENT_CLASSES
         ).to(dtype=global_numeric.dtype).reshape(obs.shape[0], -1)
+        # Explicit factual signal for gold above the 50-gold interest cap.
+        # This is not a target balance: PPO jointly learns whether to invest or
+        # retain the excess based on strategy, composition and match context.
+        gold_above_interest_cap = torch.clamp(
+            numeric[:, 5] - (50.0 / 200.0), min=0.0
+        ).unsqueeze(-1)
         semantic_input = torch.cat(
             [
                 global_numeric,
                 embedded_ids,
                 pooled_trait_embeddings.reshape(obs.shape[0], -1),
                 intent_one_hot,
+                gold_above_interest_cap,
             ],
             dim=-1,
         )
