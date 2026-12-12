@@ -104,6 +104,7 @@ from training_run_manifest import (
     validate_training_run_manifest_compatibility,
     migrate_training_run_manifest_semantic_v8_to_v9,
     migrate_training_run_manifest_strategy_head_v1,
+    migrate_training_run_manifest_excess_gold_feature,
     write_training_run_manifest,
 )
 
@@ -588,6 +589,10 @@ class Trainer:
             try:
                 if semantic_schema_migration:
                     self.training_run_manifest = migrate_training_run_manifest_semantic_v8_to_v9(
+                        saved_run_manifest, self.training_run_manifest
+                    )
+                elif excess_gold_feature_migration:
+                    self.training_run_manifest = migrate_training_run_manifest_excess_gold_feature(
                         saved_run_manifest, self.training_run_manifest
                     )
                 elif strategic_head_migration:
