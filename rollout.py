@@ -134,6 +134,9 @@ class RolloutBuffer:
         self._native_metadata_records = [None for _ in range(self.num_steps)]
         # Source action event IDs map to the exact PPO row that produced them.
         self._temporal_source_indices = {}
+        # Each populated row maps to its latest strategy boundary without GPU scalar reads.
+        self._strategy_source_indices = {}
+        self._latest_strategy_source_indices = [None for _ in range(self.num_envs)]
 
         # ============================================================
         # DADOS PRINCIPAIS
@@ -374,6 +377,9 @@ class RolloutBuffer:
             self.plan_transition[self.ptr].zero_()
             self.strategy_transition[self.ptr].zero_()
             self.composition_plan_identities[self.ptr] = [None] * self.num_envs
+            for agent in range(self.num_envs):
+                self._latest_strategy_source_indices[agent] = None
+                self._strategy_source_indices[(self.ptr, agent)] = None
             return
 
         if not isinstance(payload, Mapping):
@@ -588,6 +594,12 @@ class RolloutBuffer:
         for name, value in values.items():
             getattr(self, name)[self.ptr].copy_(value)
         self.composition_plan_identities[self.ptr] = normalized_identities
+        for agent in range(self.num_envs):
+            if episode_start_np[agent]:
+                self._latest_strategy_source_indices[agent] = None
+            if decision_valid[agent]:
+                self._latest_strategy_source_indices[agent] = (self.ptr, agent)
+            self._strategy_source_indices[(self.ptr, agent)] = self._latest_strategy_source_indices[agent]
         if has_decisions:
             self._has_strategic_decisions = True
         if self._hierarchical_metadata_present is None:
@@ -953,19 +965,12 @@ class RolloutBuffer:
         return self._temporal_source_indices.get(event_id)
 
     def resolve_strategy_decision_source(self, step_index, env_index):
-        """Find the latest valid strategic decision in this episode before an action row."""
+        """Return the latest same-episode strategy boundary for a populated action row."""
         if not 0 <= step_index < self.ptr:
             raise IndexError("strategy source step is outside the populated rollout")
         if not 0 <= env_index < self.num_envs:
             raise IndexError("strategy source agent is outside the rollout")
-        for candidate in range(int(step_index), -1, -1):
-            if bool(self.strategy_decision_valid[candidate, env_index]) and bool(
-                self.trajectory_valid[candidate, env_index]
-            ):
-                return (candidate, int(env_index))
-            if bool(self.episode_starts[candidate, env_index]):
-                break
-        return None
+        return self._strategy_source_indices.get((int(step_index), int(env_index)))
 
     def adjust_reward(self, step_index, env_index, delta):
         """Adjust one populated PPO reward row before GAE/optimization."""
@@ -1748,6 +1753,8 @@ class RolloutBuffer:
         for index in range(self.ptr):
             self._native_metadata_records[index] = None
         self._temporal_source_indices.clear()
+        self._strategy_source_indices.clear()
+        self._latest_strategy_source_indices = [None for _ in range(self.num_envs)]
         self._recurrent_chunk_cache.clear()
         self._hierarchical_metadata_present = None
         self._has_strategic_decisions = False
