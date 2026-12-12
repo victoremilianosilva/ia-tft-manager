@@ -1037,8 +1037,8 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
         "",
         "## Trilha de decisões e trade-offs",
         "",
-        "| Jogador | Round | Seq. | Ação PPO | Estratégia ativa | Troca | Composição | Nível-alvo | Gold/Level/XP | Controller shadow | Evaluator × PPO | Reward ação | Opportunity cost | Status |",
-        "|---:|---:|---:|---|---|---|---|---:|---|---|---|---:|---:|---|",
+        "| Jogador | Round | Seq. | Ação PPO | Estratégia ativa | Troca | Composição | Nível-alvo | Gold/Level/XP | Controller shadow | Evaluator × PPO | Reward ação | Opportunity cost | Outcome posterior | Status |",
+        "|---:|---:|---:|---|---|---|---|---:|---|---|---|---:|---:|---|---|",
     ])
     for record in audit.get("records", ()):
         identity = record.get("identity") or {}
@@ -1066,6 +1066,14 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
             str(economy.get(name)) if economy.get(name) is not None else "—"
             for name in ("gold", "level", "xp")
         )
+        later_outcomes = record.get("outcomes") or []
+        later_outcome = later_outcomes[0] if later_outcomes and isinstance(later_outcomes[0], dict) else {}
+        later_state = later_outcome.get("state_after") or {}
+        outcome_label = (
+            f"place={later_outcome.get('placement', later_state.get('placement', '—'))}, "
+            f"HP={later_state.get('hp', '—')}"
+            if later_outcome else "indisponível"
+        )
         status = record.get("status") or {}
         controller = record.get("controller_shadow") or {}
         controller_economic = controller.get("economic_controller_decision") or {}
@@ -1090,6 +1098,7 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
             f"{economy_label} | {controller_posture} | {evaluator_comparison} | "
             f"{action_reward if action_reward is not None else '—'} | "
             f"{opportunity_value if opportunity_value is not None else '—'} | "
+            f"{outcome_label} | "
             f"{status.get('plan')}/{status.get('strategy')}/{status.get('outcome')} |"
         )
     lines.extend(["", "## Decisões sem correlação exata", ""])
