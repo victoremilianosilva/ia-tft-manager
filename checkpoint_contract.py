@@ -340,7 +340,7 @@ def validate_checkpoint_lineage_warm_start_migration(
             and len(saved_shape) == 2
             and len(current_shape) == 2
             and saved_shape[0] == current_shape[0]
-            and saved_shape[1] + 2 == current_shape[1]
+            and saved_shape[1] + 3 == current_shape[1]
         ):
             continue
         raise ValueError(
