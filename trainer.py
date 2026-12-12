@@ -152,6 +152,11 @@ class Trainer:
     MASK_SHAPES = MASK_SHAPES
 
     def __init__(
+        self,
+        num_envs=None,
+        item_catalog_path=None,
+        config=None,
+    ):
         if (
             PPO_STRATEGY_CONTRACT_ID != STRATEGY_NATIVE_CONTRACT_ID
             or tuple(PPO_STRATEGY_CHOICES) != tuple(STRATEGY_CHOICES)
@@ -160,11 +165,6 @@ class Trainer:
                 "Python/native PPO strategy catalogs differ; rebuild tft_engine "
                 "from the same source revision before training."
             )
-        self,
-        num_envs=None,
-        item_catalog_path=None,
-        config=None,
-    ):
         self.config = TrainingConfig.from_env(config)
         self.config.validate()
         random.seed(self.config.seed)
