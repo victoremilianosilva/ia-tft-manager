@@ -1,5 +1,4 @@
 
-import hashlib
 import torch
 import torch.optim as optim
 import numpy as np
@@ -55,6 +54,7 @@ from hierarchical_rollout_contract import (
     HIERARCHICAL_ROLLOUT_CONTRACT_VERSION,
     STRATEGY_CHOICES,
     STRATEGY_NATIVE_CONTRACT_ID,
+    build_composition_plan_metadata,
     build_hierarchical_rollout_contract,
     validate_hierarchical_rollout_checkpoint_contract,
 )
@@ -1031,36 +1031,16 @@ class Trainer:
                     ),
                     strategy_age_by_agent,
                 )
-                strategic_provenance = [
-                    identity.get("strategic_owner_provenance", {})
-                    for identity in ppo_input.identities
-                ]
-                composition_plan_identities = [
-                    hashlib.sha256(str(row.get("active_composition_id")).encode("utf-8")).hexdigest()
-                    if row.get("active_composition_valid") is True
-                    and row.get("active_composition_id") not in (None, "")
-                    else None
-                    for row in strategic_provenance
-                ]
-                # Pack the native composition revision (major) and target-level
-                # plan revision (minor) into one monotonic rollout revision. The
-                # semantic policy still receives the target level only when its
-                # evidence is current; this sidecar preserves the selected plan.
+                (
+                    composition_plan_identities,
+                    composition_plan_version_values,
+                    target_level_values,
+                ) = build_composition_plan_metadata(ppo_input.identities)
                 composition_plan_versions = torch.tensor(
-                    [
-                        (int(row.get("active_composition_version")) << 32)
-                        | int(row.get("composition_target_level_plan_version"))
-                        if identity is not None else -1
-                        for row, identity in zip(strategic_provenance, composition_plan_identities)
-                    ], dtype=torch.long, device=self.device,
+                    composition_plan_version_values, dtype=torch.long, device=self.device
                 )
                 target_levels = torch.tensor(
-                    [
-                        int(row.get("composition_target_level"))
-                        if row.get("composition_target_level_valid") is True
-                        else -1
-                        for row in strategic_provenance
-                    ], dtype=torch.long, device=self.device,
+                    target_level_values, dtype=torch.long, device=self.device
                 )
                 plan_transition = torch.zeros(
                     self.num_agents, dtype=torch.bool, device=self.device
