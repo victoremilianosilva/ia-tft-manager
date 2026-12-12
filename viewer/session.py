@@ -594,7 +594,6 @@ class ViewerSession:
         )
         self.recurrent_identity_by_player = [None] * 8
         self._reset_strategy_tracking()
-        self._reset_strategy_tracking()
         self._rng.manual_seed(int(seed))
         torch.manual_seed(int(seed))
         self.config = ViewerConfig(path, int(seed), bool(deterministic))
