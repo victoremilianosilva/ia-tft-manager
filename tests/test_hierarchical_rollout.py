@@ -216,7 +216,7 @@ class _HierarchicalPolicy(torch.nn.Module):
         self, obs, strategy_actions, strategy_masks, *, decision_valid,
         previous_strategies, composition_plan_versions, target_levels,
         composition_plan_identities, semantic_state, recurrent_state, episode_start,
-        recurrent_features=None,
+        recurrent_features=None, strategy_context=None,
     ):
         if obs.ndim != 3 or recurrent_state is None or episode_start is None:
             raise ValueError("Strategic BPTT requires ordered [time, agents] sequences.")
