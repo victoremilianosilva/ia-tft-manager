@@ -58,7 +58,7 @@ def test_policy_input_dimension_contract_separates_neutral_carrier_from_semantic
     assert contract["semantic_state"]["numeric"]["shape"] == ["agent", SEMANTIC_NUMERIC_DIM]
     assert contract["semantic_state"]["champion_ids"]["shape"] == ["agent", 42]
     assert contract["semantic_state"]["trait_ids"]["shape"] == ["agent", 42, 10]
-    assert contract["policy_encoder"]["semantic_encoder_input_dim"] == 3304
+    assert contract["policy_encoder"]["semantic_encoder_input_dim"] == 3305
 
 
 def test_policy_input_dimension_contract_rejects_wrong_carrier_dimension():
@@ -108,7 +108,9 @@ def test_viewer_rejects_checkpoint_and_engine_carrier_mismatch():
 
 def test_viewer_rejects_declared_input_shapes_that_disagree_with_checkpoint():
     policy = _policy()
-    declared = build_policy_input_dimension_contract(1, _semantic_contract(), 3304)
+    declared = build_policy_input_dimension_contract(
+        1, _semantic_contract(), int(policy.semantic_encoder[0].in_features)
+    )
     declared["semantic_state"]["numeric"]["shape"] = ["agent", 1]
     payload = _payload(policy, declared_dimensions=declared)
 
