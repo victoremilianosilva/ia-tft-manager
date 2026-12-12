@@ -211,9 +211,9 @@ class _HierarchicalPolicy(torch.nn.Module):
 def test_strategy_gae_cuts_credit_at_episode_start_without_relying_on_done_bit():
     rollout = RolloutBuffer(4, 1, 1, len(ACTION_DIMS), "cpu", recurrent_hidden_size=8)
     for step in range(4):
-        decision = step in (0, 3)
-        active = 0 if step < 2 else (1 if step == 3 else -1)
-        previous = -1 if step in (0, 2, 3) else 0
+        decision = step in (0, 2)
+        active = 0 if step < 2 else 1
+        previous = -1 if step in (0, 2) else (0 if step == 1 else 1)
         action = active if decision else -1
         strategy_mask = torch.zeros((1, len(STRATEGY_CHOICES)), dtype=torch.bool)
         if decision:
@@ -252,7 +252,7 @@ def test_strategy_gae_cuts_credit_at_episode_start_without_relying_on_done_bit()
     # The reset row's reward and the next episode's bootstrap cannot leak backward.
     torch.testing.assert_close(rollout.strategy_advantages[0, 0], torch.tensor(2.0))
     torch.testing.assert_close(rollout.advantages[1, 0], torch.tensor(2.0))
-    assert rollout.strategy_advantages[3, 0] > rollout.strategy_advantages[0, 0]
+    assert rollout.strategy_advantages[2, 0] > rollout.strategy_advantages[0, 0]
 
 
 def test_ppo_update_optimizes_sparse_strategic_decisions_with_separate_loss_mask():
