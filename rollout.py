@@ -1,6 +1,7 @@
 from collections.abc import Mapping, Sequence
 from math import prod
 
+import numpy as np
 import torch
 
 from engine_contracts import PLAYERS_PER_LOBBY
@@ -1147,22 +1148,45 @@ class RolloutBuffer:
     ):
         """Compute segment-level GAE only at strategic decision boundaries.
 
-        A strategic action owns the action/reward interval up to the next
-        strategic decision, terminal transition, or rollout boundary. The
-        bootstrap at a later strategic decision uses that row's shared critic
-        value; terminal and invalid boundaries never bootstrap across episodes.
+        A strategic action owns the action/reward interval beginning at its row
+        and ending before the next strategic decision, terminal transition,
+        invalid row, episode reset, or rollout boundary. Timeline facts are
+        transferred to CPU in one compact batch so sparse Python segmentation
+        does not synchronize the accelerator once per player/timestep.
         """
-        self.strategy_advantages[:self.ptr].zero_()
-        self.strategy_returns[:self.ptr].zero_()
-        if self.ptr <= 0 or not bool(self.strategy_decision_valid[:self.ptr].any()):
+        steps = self.ptr
+        self.strategy_advantages[:steps].zero_()
+        self.strategy_returns[:steps].zero_()
+        if steps <= 0:
             return
 
+        timeline = torch.cat(
+            (
+                self.rewards[:steps].unsqueeze(-1),
+                self.values[:steps].unsqueeze(-1),
+                self.dones[:steps].unsqueeze(-1),
+                self.trajectory_valid[:steps].to(dtype=torch.float32).unsqueeze(-1),
+                self.episode_starts[:steps].to(dtype=torch.float32).unsqueeze(-1),
+                self.strategy_decision_valid[:steps].to(dtype=torch.float32).unsqueeze(-1),
+            ),
+            dim=-1,
+        ).detach().cpu().numpy()
+        next_rows = torch.stack(
+            (
+                next_value,
+                next_done,
+                next_state_valid.to(dtype=torch.float32),
+            ),
+            dim=-1,
+        ).detach().cpu().numpy()
+
+        advantages = np.zeros((steps, self.num_envs), dtype=np.float32)
+        returns = np.zeros_like(advantages)
         for agent in range(self.num_envs):
-            decisions = torch.nonzero(
-                self.strategy_decision_valid[:self.ptr, agent]
-                & self.trajectory_valid[:self.ptr, agent],
-                as_tuple=False,
-            ).flatten().tolist()
+            decisions = np.flatnonzero(
+                (timeline[:, agent, 5] > 0.5)
+                & (timeline[:, agent, 3] > 0.5)
+            ).tolist()
             following_advantage = 0.0
 
             for decision_position in range(len(decisions) - 1, -1, -1):
@@ -1171,30 +1195,30 @@ class RolloutBuffer:
                     decisions[decision_position + 1]
                     if decision_position + 1 < len(decisions) else None
                 )
-                boundary = next_decision if next_decision is not None else self.ptr
+                boundary = next_decision if next_decision is not None else steps
                 end = boundary - 1
                 terminal = False
                 valid_end = True
 
                 for step in range(start, boundary):
-                    if step > start and bool(self.episode_starts[step, agent].item()):
+                    if step > start and timeline[step, agent, 4] > 0.5:
                         end = step - 1
                         valid_end = False
                         break
-                    if not bool(self.trajectory_valid[step, agent].item()):
+                    if timeline[step, agent, 3] <= 0.5:
                         end = step - 1
                         valid_end = False
                         break
                     end = step
-                    if bool(self.dones[step, agent].item()):
+                    if timeline[step, agent, 2] > 0.5:
                         terminal = True
                         break
 
                 duration = max(1, end - start + 1)
-                discounted_reward = torch.zeros((), dtype=torch.float32, device=self.device)
-                for offset, step in enumerate(range(start, end + 1)):
-                    discounted_reward = discounted_reward + (float(gamma) ** offset) * self.rewards[step, agent]
-
+                discounted_reward = sum(
+                    (float(gamma) ** offset) * float(timeline[step, agent, 0])
+                    for offset, step in enumerate(range(start, end + 1))
+                )
                 has_next_decision = (
                     next_decision is not None
                     and not terminal
@@ -1202,28 +1226,44 @@ class RolloutBuffer:
                     and end == next_decision - 1
                 )
                 if terminal or not valid_end:
-                    bootstrap = torch.zeros((), dtype=torch.float32, device=self.device)
+                    bootstrap = 0.0
                 elif has_next_decision:
-                    bootstrap = self.values[next_decision, agent]
-                elif end == self.ptr - 1 and not bool(next_done[agent].item()) and bool(next_state_valid[agent].item()):
-                    bootstrap = next_value[agent]
+                    bootstrap = float(timeline[next_decision, agent, 1])
+                elif (
+                    end == steps - 1
+                    and next_rows[agent, 1] <= 0.5
+                    and next_rows[agent, 2] > 0.5
+                ):
+                    bootstrap = float(next_rows[agent, 0])
                 else:
-                    bootstrap = torch.zeros((), dtype=torch.float32, device=self.device)
+                    bootstrap = 0.0
 
-                discount = float(gamma) ** duration
-                delta = discounted_reward + discount * bootstrap - self.values[start, agent]
+                delta = (
+                    discounted_reward
+                    + (float(gamma) ** duration) * bootstrap
+                    - float(timeline[start, agent, 1])
+                )
                 if has_next_decision:
-                    advantage = delta + ((float(gamma) * float(gae_lambda)) ** duration) * following_advantage
+                    advantage = (
+                        delta
+                        + ((float(gamma) * float(gae_lambda)) ** duration)
+                        * following_advantage
+                    )
                 else:
                     advantage = delta
-                self.strategy_advantages[start, agent] = advantage
-                self.strategy_returns[start, agent] = advantage + self.values[start, agent]
+                advantages[start, agent] = advantage
+                returns[start, agent] = advantage + float(timeline[start, agent, 1])
                 following_advantage = advantage
 
-                # A terminal/invalid boundary cuts temporal credit to decisions
-                # before this segment even when another episode follows in the buffer.
                 if terminal or not valid_end:
                     following_advantage = 0.0
+
+        self.strategy_advantages[:steps].copy_(
+            torch.as_tensor(advantages, dtype=torch.float32, device=self.device)
+        )
+        self.strategy_returns[:steps].copy_(
+            torch.as_tensor(returns, dtype=torch.float32, device=self.device)
+        )
 
     # =================================================================
     # NORMALIZE ADVANTAGES
