@@ -1086,9 +1086,17 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
         controller = record.get("controller_shadow") or {}
         controller_economic = controller.get("economic_controller_decision") or {}
         controller_decision = controller_economic.get("decision") or {}
+        if not isinstance(controller_decision, dict):
+            controller_decision = {}
         controller_planner = controller.get("strategic_planner_decision") or {}
+        if not isinstance(controller_planner, dict):
+            controller_planner = {}
         planner_decision = controller_planner.get("decision") or {}
+        if not isinstance(planner_decision, dict):
+            planner_decision = {}
         planner_commitment = controller_planner.get("commitment_after_evaluation") or {}
+        if not isinstance(planner_commitment, dict):
+            planner_commitment = {}
         evaluator = record.get("evaluator") or {}
         evaluator_comparisons = evaluator.get("comparisons") or {}
         evaluator_comparison = (
