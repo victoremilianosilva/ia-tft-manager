@@ -435,6 +435,7 @@ def test_temporal_transfer_is_present_in_gae_returns_before_ppo():
     rollout.trajectory_valid[0].fill_(True)
     rollout.optimization_valid[0].fill_(True)
     rollout.strategy_decision_valid[0, 2] = True
+    rollout._strategy_source_indices[(0, 2)] = (0, 2)
     rollout._has_strategic_decisions = True
     ledger = TemporalAttributionLedger()
     results = ledger.observe_rollout_transition(
