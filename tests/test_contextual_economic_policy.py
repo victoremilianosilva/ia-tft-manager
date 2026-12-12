@@ -265,7 +265,6 @@ def test_policy_can_preserve_more_than_fifty_when_no_current_investment_is_avail
     semantic = semantic_policy_state(1)
     semantic["numeric"][:, 5] = 1.0  # 200 gold, above the interest cap.
     masks = _masks()
-    masks["type_mask"][:, 0] = True
     masks["shop_mask"].zero_()
 
     with torch.no_grad():
