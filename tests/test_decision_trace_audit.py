@@ -39,6 +39,7 @@ def _context():
             "strategic_state": {
                 "active_composition_valid": True,
                 "active_composition_id": "comp-a",
+                "active_composition_version": 2,
                 "active_unit_ids": [10],
                 "active_core_unit_ids": [10],
                 "direction_valid": True,
@@ -78,12 +79,45 @@ def _context():
         "policy_input": {
             "observation": [0.1, 0.2],
             "action_masks": {"action": [True, False]},
+            "hierarchical": {
+                "previous_strategy_id": 1,
+                "active_strategy_id": 2,
+                "strategy_context": [0.25, 0.1],
+                "strategy_boundary": True,
+            },
             "semantic_state": {
                 "contract_id": SEMANTIC_STATE_CONTRACT_ID,
                 "contract_hash": "a" * 64,
                 "numeric": [0.0] * SEMANTIC_NUMERIC_DIM,
                 "hashes": ["sha256:abc"],
             },
+        },
+        "composition_plan_context": {
+            "source": "native_strategic_owner_snapshot",
+            "composition": {"status": "available", "identity": "comp-a", "version": 2},
+            "target_level": {
+                "status": "available", "selected": 8, "previous": 7,
+                "plan_version": 3, "selected_round": 3,
+                "reason": "target_level_raised_after_material_evidence_improvement",
+                "revision_reason": "target_level_raised_after_material_evidence_improvement",
+                "evidence_current": True,
+            },
+            "policy_delivery": {
+                "semantic_contract_id": SEMANTIC_STATE_CONTRACT_ID,
+                "composition_validity_in_semantic_encoder": True,
+                "composition_membership_in_semantic_encoder": True,
+                "composition_identity_in_policy_input": False,
+                "target_level_in_semantic_encoder": True,
+                "target_level_normalized_feature": 0.8,
+            },
+        },
+        "ppo_strategy_decision": {
+            "decision_valid": True, "boundary": True,
+            "boundary_reason": "initial_identity",
+            "previous_strategy": None, "sampled_strategy": "ACCUMULATE_RESOURCES",
+            "active_strategy": "ACCUMULATE_RESOURCES", "transition": True,
+            "strategy_log_probability": -0.4, "strategy_entropy": 1.2,
+            "action_policy_conditioning": True,
         },
         "policy_output": {"value": 0.3},
         "shadow_evaluator_at_decision": {
@@ -142,16 +176,61 @@ def _evaluator_record():
     }
 
 
+
+def test_evaluator_recommendation_changes_do_not_change_recorded_ppo_inputs_or_strategy():
+    first = _evaluator_record()
+    second = _evaluator_record()
+    second["baseline"] = {"recommended_action": "REROLL"}
+    second["contextual"] = {"recommended_action": "BUY_XP"}
+    first_audit = build_end_to_end_decision_trace(
+        {"records": [first]}, [_action()], [], [],
+        decision_context_records=[_context()], match_id="session-a",
+    )
+    second_audit = build_end_to_end_decision_trace(
+        {"records": [second]}, [_action()], [], [],
+        decision_context_records=[_context()], match_id="session-a",
+    )
+    first_trace = first_audit["records"][0]
+    second_trace = second_audit["records"][0]
+    assert first_trace["ppo"]["policy_input"] == second_trace["ppo"]["policy_input"]
+    assert first_trace["ppo"]["strategy_decision"] == second_trace["ppo"]["strategy_decision"]
+    assert first_trace["ppo"]["action"] == second_trace["ppo"]["action"]
+
+
+def test_stale_target_level_is_not_reported_as_delivered_to_policy():
+    context = _context()
+    context["composition_plan_context"]["target_level"] = {
+        "status": "stale", "selected": None, "previous": 8,
+        "evidence_current": False,
+    }
+    context["composition_plan_context"]["policy_delivery"]["target_level_in_semantic_encoder"] = False
+    audit = build_end_to_end_decision_trace(
+        {"records": [_evaluator_record()]}, [_action()], [], [],
+        decision_context_records=[context], match_id="session-a",
+    )
+    trace = audit["records"][0]
+    assert trace["status"]["target_level"] == "stale"
+    assert trace["ppo"]["composition_plan"]["target_level"]["selected"] is None
+    assert trace["ppo"]["plan_delivery"]["target_level_in_semantic_encoder"] is False
+
 def test_trace_joins_exact_policy_context_action_composition_and_later_outcome():
     context = _context()
     action = _action()
     composition = {
         "engine_match_id": 42, "player_id": 0, "round": 3,
         "sequence": 901, "composition_id": "comp-a", "composition_version": 2,
+        "economic_controller_decision": {
+            "status": "available", "decision": {"posture": "save"},
+        },
+        "strategic_planner_decision": {
+            "status": "available", "decision": {"composition_decision": "KEEP"},
+        },
         "diagnostics": {
             "composition_decision": {"decision": "KEEP"},
             "unit_intentions": [{"champion_id": 10}],
             "lineup_plan": {"quality": "valid", "status": "ready"},
+            "economic_controller_decision": {"posture": "save", "reason": "gold_threshold"},
+            "strategic_planner_decision": {"direction": "Bruiser", "status": "available"},
             "evidence": {
                 "economy": {"metadata": {"available": True, "quality_name": "valid"}},
                 "board": {"metadata": {"available": True, "quality_name": "valid"}},
@@ -176,10 +255,29 @@ def test_trace_joins_exact_policy_context_action_composition_and_later_outcome()
         "action_context": "matched",
         "evaluator": "available",
         "composition": "matched",
+        "plan": "available",
+        "target_level": "available",
+        "strategy": "available",
+        "controller_shadow": "available",
         "outcome": "temporally_linked",
     }
     assert trace["ppo"]["action"] == "BUY"
     assert trace["ppo"]["policy_input"]["observation"] == [0.1, 0.2]
+    assert trace["ppo"]["strategy_decision"]["active_strategy"] == "ACCUMULATE_RESOURCES"
+    assert trace["ppo"]["strategy_decision"]["transition"] is True
+    assert trace["controller_shadow"]["economic_controller_decision"]["decision"]["posture"] == "save"
+    assert trace["controller_shadow"]["strategic_planner_decision"]["decision"]["composition_decision"] == "KEEP"
+    assert trace["controller_shadow"]["passed_to_ppo"] is False
+    assert trace["ppo"]["hierarchical_policy_input"]["active_strategy_id"] == 2
+    assert trace["ppo"]["composition_plan"]["target_level"]["selected"] == 8
+    assert trace["ppo"]["plan_delivery"]["target_level_in_semantic_encoder"] is True
+    assert trace["ppo"]["plan_delivery"]["composition_validity_in_semantic_encoder"] is True
+    assert trace["ppo"]["plan_delivery"]["composition_membership_in_semantic_encoder"] is True
+    assert trace["ppo"]["plan_delivery"]["composition_identity_in_policy_input"] is False
+    assert trace["status"]["target_level"] == "available"
+    assert audit["strategy_metrics"]["transition_counts"]["strategy_switches"] == 1
+    assert audit["composition_plan_metrics"]["target_level_revisions"]
+    assert "ACCUMULATE_RESOURCES" in format_end_to_end_decision_trace(audit)
     assert trace["evaluator"]["recommendation_is_diagnostic_only"] is True
     assert trace["evaluator"]["recommendation_output_passed_to_policy"] is False
     assert trace["evaluator_evidence_delivery"]["domains"]["economy_and_progression"]["status"] == "present"
