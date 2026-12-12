@@ -1042,7 +1042,7 @@ class TFTPolicy(nn.Module):
         self, obs=None, masks=None, deterministic=False, semantic_state=None, native_input=None,
         compute_entropy=True, recurrent_state=None, episode_start=None,
         return_recurrent_state=False, return_strategy_decision=False,
-        previous_strategies=None, strategy_context=None,
+        previous_strategies=None, strategy_context=None, active_strategies=None,
     ):
         """Consume either explicit PPO tensors or one typed native input batch."""
         obs, masks, semantic_state = self._resolve_native_ppo_input(
@@ -1056,6 +1056,7 @@ class TFTPolicy(nn.Module):
             return_strategy_decision=return_strategy_decision,
             previous_strategies=previous_strategies,
             strategy_context=strategy_context,
+            active_strategies=active_strategies,
         )
         actions, logprob, entropy, value, _ = result[:5]
         if return_strategy_decision:
@@ -1151,6 +1152,7 @@ class TFTPolicy(nn.Module):
         recurrent_state=None, episode_start=None, return_recurrent_state=False,
         return_strategy_decision=False, previous_strategies=None, strategy_context=None,
         recurrent_features=None, semantic_state_finite_validated=False,
+        active_strategies=None,
     ):
         masks = self._validate_mask_bundle(obs, masks)
         if not semantic_state_finite_validated:
@@ -1272,7 +1274,10 @@ class TFTPolicy(nn.Module):
                 raise ValueError("Precomputed recurrent_features must be device-local float32 [batch, hidden].")
             recurrent_state_out = recurrent_features
         features = recurrent_state_out
-        action_features = self._condition_action_features(features, previous_strategies)
+        action_features = self._condition_action_features(
+            features,
+            active_strategies if active_strategies is not None else previous_strategies,
+        )
 
         # --- Action type ---
         type_logits = self.type_head(action_features)
