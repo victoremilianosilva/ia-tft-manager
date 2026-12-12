@@ -14,6 +14,11 @@ STRATEGY_NOVELTY_THRESHOLD = 0.035
 STRATEGY_URGENT_DELTA_THRESHOLD = 0.12
 STRATEGY_NOISE_FLOOR = 0.002
 STRATEGY_AGE_NORMALIZER = 128.0
+STRATEGY_BOUNDARY_NONE = 0
+STRATEGY_BOUNDARY_INITIAL = 1
+STRATEGY_BOUNDARY_ENTITY_CHANGE = 2
+STRATEGY_BOUNDARY_URGENT_NUMERIC_CHANGE = 3
+STRATEGY_BOUNDARY_ACCUMULATED_NOVELTY = 4
 
 
 def compute_strategy_decision_boundary(
@@ -31,10 +36,10 @@ def compute_strategy_decision_boundary(
     urgent_delta_threshold: float = STRATEGY_URGENT_DELTA_THRESHOLD,
     noise_floor: float = STRATEGY_NOISE_FLOOR,
 ):
-    """Return (boundary mask, next accumulated novelty, current novelty).
+    """Return boundary mask, novelty state, current novelty and reason codes.
 
-    Entity/trait changes are urgent evidence changes. Continuous semantic drift
-    is accumulated after a small noise deadband; a large delta is urgent.
+    Reason codes are 0=none, 1=initial identity, 2=entity/trait change,
+    3=urgent numeric change, and 4=accumulated semantic novelty.
     """
     vectors = (
         transition_valid, active_strategies, novelty_accumulator,
@@ -69,12 +74,20 @@ def compute_strategy_decision_boundary(
     numeric_delta = (current_numeric - previous_numeric).abs().mean(dim=-1)
     champion_changed = (current_champion_ids != previous_champion_ids).any(dim=-1)
     traits_changed = (current_trait_ids != previous_trait_ids).any(dim=(-1, -2))
-    urgent = champion_changed | traits_changed | (numeric_delta >= urgent_delta_threshold)
+    entity_urgent = champion_changed | traits_changed
+    numeric_urgent = numeric_delta >= urgent_delta_threshold
     accumulated = novelty_accumulator + (numeric_delta - noise_floor).clamp_min(0.0)
     first_decision = active_strategies < 0
-    boundary = transition_valid & (first_decision | urgent | (accumulated >= novelty_threshold))
+    accumulated_boundary = accumulated >= novelty_threshold
+    reason = torch.full_like(active_strategies, STRATEGY_BOUNDARY_NONE)
+    reason = torch.where(accumulated_boundary, STRATEGY_BOUNDARY_ACCUMULATED_NOVELTY, reason)
+    reason = torch.where(numeric_urgent, STRATEGY_BOUNDARY_URGENT_NUMERIC_CHANGE, reason)
+    reason = torch.where(entity_urgent, STRATEGY_BOUNDARY_ENTITY_CHANGE, reason)
+    reason = torch.where(first_decision, STRATEGY_BOUNDARY_INITIAL, reason)
+    reason = torch.where(transition_valid, reason, torch.full_like(reason, STRATEGY_BOUNDARY_NONE))
+    boundary = reason != STRATEGY_BOUNDARY_NONE
     next_accumulator = torch.where(boundary, torch.zeros_like(accumulated), accumulated)
-    return boundary, next_accumulator, numeric_delta
+    return boundary, next_accumulator, numeric_delta, reason
 
 
 def build_strategy_context(strategy_age: torch.Tensor, outcome_ema: torch.Tensor):
