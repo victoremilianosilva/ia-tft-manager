@@ -1,6 +1,7 @@
 from collections.abc import Mapping, Sequence
 from math import prod
 
+import numpy as np
 import torch
 
 from engine_contracts import PLAYERS_PER_LOBBY
@@ -9,6 +10,14 @@ from action_contract import MASK_SHAPES
 from semantic_observation import (
     SEMANTIC_NUMERIC_DIM, SEMANTIC_ENTITY_SLOTS, SEMANTIC_TRAIT_SLOTS,
     SEMANTIC_STATE_CONTRACT_ID, semantic_item_state_tensors,
+)
+from hierarchical_rollout_contract import (
+    HIERARCHICAL_ROLLOUT_CONTRACT_ID,
+    HIERARCHICAL_ROLLOUT_CONTRACT_VERSION,
+    STRATEGY_CHOICES,
+    UNKNOWN_STRATEGY,
+    UNKNOWN_PLAN_VERSION,
+    UNKNOWN_TARGET_LEVEL,
 )
 
 
@@ -253,6 +262,48 @@ class RolloutBuffer:
         )
         self.optimization_valid = torch.zeros_like(self.trajectory_valid)
 
+        # Hierarchical decisions are sparse strategic events attached to the
+        # ordinary per-player action timeline. Strategy masks/log-probabilities
+        # are populated only at strategic decision rows; active strategy and
+        # composition-plan context are retained on every action row.
+        self.strategy_actions = torch.full(
+            (self.num_steps, self.num_envs), UNKNOWN_STRATEGY,
+            dtype=torch.long, device=self.device,
+        )
+        self.strategy_logprobs = torch.zeros(
+            (self.num_steps, self.num_envs), dtype=torch.float32, device=self.device
+        )
+        self.strategy_masks = torch.zeros(
+            (self.num_steps, self.num_envs, len(STRATEGY_CHOICES)),
+            dtype=torch.bool, device=self.device,
+        )
+        self.strategy_decision_valid = torch.zeros_like(self.trajectory_valid)
+        self.active_strategies = torch.full_like(
+            self.strategy_actions, UNKNOWN_STRATEGY
+        )
+        self.previous_strategies = torch.full_like(
+            self.strategy_actions, UNKNOWN_STRATEGY
+        )
+        self.composition_plan_versions = torch.full(
+            (self.num_steps, self.num_envs), UNKNOWN_PLAN_VERSION,
+            dtype=torch.long, device=self.device,
+        )
+        self.target_levels = torch.full(
+            (self.num_steps, self.num_envs), UNKNOWN_TARGET_LEVEL,
+            dtype=torch.long, device=self.device,
+        )
+        self.plan_transition = torch.zeros_like(self.trajectory_valid)
+        self.strategy_transition = torch.zeros_like(self.trajectory_valid)
+        self.strategy_advantages = torch.zeros(
+            (self.num_steps, self.num_envs), dtype=torch.float32, device=self.device
+        )
+        self.strategy_returns = torch.zeros_like(self.strategy_advantages)
+        self.composition_plan_identities = [
+            [None for _ in range(self.num_envs)] for _ in range(self.num_steps)
+        ]
+        self._hierarchical_metadata_present = None
+        self._has_strategic_decisions = False
+
         # ============================================================
         # PACKED ACTION MASKS
         # ============================================================
@@ -285,6 +336,210 @@ class RolloutBuffer:
             for name, (offset, width) in self._mask_offsets.items()
         }
 
+    def _store_hierarchical_decision(self, payload, episode_start):
+        present = payload is not None
+        if (
+            self._hierarchical_metadata_present is not None
+            and self._hierarchical_metadata_present != present
+        ):
+            raise ValueError("A rollout cannot mix action-only and hierarchical decision rows.")
+
+        if not present:
+            if self._hierarchical_metadata_present is None:
+                self._hierarchical_metadata_present = False
+            self.strategy_actions[self.ptr].fill_(UNKNOWN_STRATEGY)
+            self.strategy_logprobs[self.ptr].zero_()
+            self.strategy_masks[self.ptr].zero_()
+            self.strategy_decision_valid[self.ptr].zero_()
+            self.active_strategies[self.ptr].fill_(UNKNOWN_STRATEGY)
+            self.previous_strategies[self.ptr].fill_(UNKNOWN_STRATEGY)
+            self.composition_plan_versions[self.ptr].fill_(UNKNOWN_PLAN_VERSION)
+            self.target_levels[self.ptr].fill_(UNKNOWN_TARGET_LEVEL)
+            self.plan_transition[self.ptr].zero_()
+            self.strategy_transition[self.ptr].zero_()
+            self.composition_plan_identities[self.ptr] = [None] * self.num_envs
+            return
+
+        if not isinstance(payload, Mapping):
+            raise TypeError("hierarchical_decision must be a mapping.")
+        if (
+            payload.get("contract_id") != HIERARCHICAL_ROLLOUT_CONTRACT_ID
+            or payload.get("contract_version") != HIERARCHICAL_ROLLOUT_CONTRACT_VERSION
+        ):
+            raise ValueError("Unsupported hierarchical rollout decision contract.")
+
+        tensor_fields = {
+            "strategy_actions": (self.strategy_actions, torch.long),
+            "strategy_logprobs": (self.strategy_logprobs, torch.float32),
+            "strategy_masks": (self.strategy_masks, torch.bool),
+            "strategy_decision_valid": (self.strategy_decision_valid, torch.bool),
+            "active_strategies": (self.active_strategies, torch.long),
+            "previous_strategies": (self.previous_strategies, torch.long),
+            "composition_plan_versions": (self.composition_plan_versions, torch.long),
+            "target_levels": (self.target_levels, torch.long),
+            "plan_transition": (self.plan_transition, torch.bool),
+            "strategy_transition": (self.strategy_transition, torch.bool),
+        }
+        values = {}
+        for name, (storage, dtype) in tensor_fields.items():
+            if name not in payload:
+                raise ValueError(f"hierarchical_decision is missing {name}.")
+            value = self._to_tensor(payload[name], dtype=dtype)
+            expected_shape = (self.num_envs, *storage.shape[2:])
+            if tuple(value.shape) != expected_shape:
+                raise ValueError(
+                    f"hierarchical_decision.{name} must have shape {expected_shape}; "
+                    f"received {tuple(value.shape)}."
+                )
+            values[name] = value
+
+        # Validate the compact per-agent sidecar with one device-to-host
+        # synchronization, rather than synchronizing once per field/player.
+        validation_columns = [
+            values["strategy_actions"].to(dtype=torch.float64).unsqueeze(1),
+            values["strategy_logprobs"].to(dtype=torch.float64).unsqueeze(1),
+            values["strategy_masks"].to(dtype=torch.float64),
+            values["strategy_decision_valid"].to(dtype=torch.float64).unsqueeze(1),
+            values["active_strategies"].to(dtype=torch.float64).unsqueeze(1),
+            values["previous_strategies"].to(dtype=torch.float64).unsqueeze(1),
+            values["composition_plan_versions"].to(dtype=torch.float64).unsqueeze(1),
+            values["target_levels"].to(dtype=torch.float64).unsqueeze(1),
+            values["plan_transition"].to(dtype=torch.float64).unsqueeze(1),
+            values["strategy_transition"].to(dtype=torch.float64).unsqueeze(1),
+            self.optimization_valid[self.ptr].to(dtype=torch.float64).unsqueeze(1),
+            episode_start.to(dtype=torch.float64).unsqueeze(1),
+        ]
+        if self.ptr > 0 and self._hierarchical_metadata_present:
+            previous_columns = [
+                self.active_strategies[self.ptr - 1].to(dtype=torch.float64).unsqueeze(1),
+                self.composition_plan_versions[self.ptr - 1].to(dtype=torch.float64).unsqueeze(1),
+                self.target_levels[self.ptr - 1].to(dtype=torch.float64).unsqueeze(1),
+            ]
+        else:
+            previous_columns = [
+                torch.full((self.num_envs, 1), UNKNOWN_STRATEGY, dtype=torch.float64, device=self.device),
+                torch.full((self.num_envs, 1), UNKNOWN_PLAN_VERSION, dtype=torch.float64, device=self.device),
+                torch.full((self.num_envs, 1), UNKNOWN_TARGET_LEVEL, dtype=torch.float64, device=self.device),
+            ]
+        packed = torch.cat(validation_columns + previous_columns, dim=1).detach().cpu().numpy()
+
+        strategy_actions = packed[:, 0].astype(np.int64)
+        strategy_logprobs = packed[:, 1]
+        strategy_masks = packed[:, 2:2 + len(STRATEGY_CHOICES)] > 0.5
+        decision_valid = packed[:, 7] > 0.5
+        active_strategies = packed[:, 8].astype(np.int64)
+        previous_strategies = packed[:, 9].astype(np.int64)
+        plan_versions = packed[:, 10].astype(np.int64)
+        target_levels = packed[:, 11].astype(np.int64)
+        plan_transition = packed[:, 12] > 0.5
+        strategy_transition = packed[:, 13] > 0.5
+        optimization_valid = packed[:, 14] > 0.5
+        episode_start_np = packed[:, 15] > 0.5
+        previous_active = packed[:, 16].astype(np.int64)
+        previous_versions = packed[:, 17].astype(np.int64)
+        previous_targets = packed[:, 18].astype(np.int64)
+
+        if not np.isfinite(strategy_logprobs).all():
+            raise ValueError("hierarchical strategy log-probabilities must be finite.")
+        if np.any(decision_valid & ~optimization_valid):
+            raise ValueError("Strategic decisions must belong to optimization-valid rollout rows.")
+        if np.any((strategy_actions < UNKNOWN_STRATEGY) | (strategy_actions >= len(STRATEGY_CHOICES))):
+            raise ValueError("strategy_actions contains an unsupported strategy index.")
+        if np.any((active_strategies < UNKNOWN_STRATEGY) | (active_strategies >= len(STRATEGY_CHOICES))):
+            raise ValueError("active_strategies contains an unsupported strategy index.")
+        if np.any((previous_strategies < UNKNOWN_STRATEGY) | (previous_strategies >= len(STRATEGY_CHOICES))):
+            raise ValueError("previous_strategies contains an unsupported strategy index.")
+        if np.any(plan_versions < UNKNOWN_PLAN_VERSION):
+            raise ValueError("composition plan versions must be >= -1.")
+        if np.any((target_levels != UNKNOWN_TARGET_LEVEL) & ((target_levels < 1) | (target_levels > 10))):
+            raise ValueError("target_levels must be unknown (-1) or between 1 and 10.")
+        if np.any(strategy_transition & ~decision_valid):
+            raise ValueError("strategy_transition requires a valid strategic decision.")
+        if np.any(strategy_transition != (previous_strategies != active_strategies)):
+            raise ValueError("strategy_transition must exactly mark pre-decision to active-strategy changes.")
+        if np.any(~decision_valid & (previous_strategies != active_strategies)):
+            raise ValueError("Active strategy may change only on a valid strategic decision row.")
+
+        selected_rows = np.flatnonzero(decision_valid)
+        has_decisions = bool(selected_rows.size)
+        if has_decisions:
+            selected_actions = strategy_actions[selected_rows]
+            if np.any(selected_actions < 0) or np.any(selected_actions >= len(STRATEGY_CHOICES)):
+                raise ValueError("Every strategic decision must select a supported strategy.")
+            if not strategy_masks[selected_rows, selected_actions].all():
+                raise ValueError("Every strategic action must be enabled by its strategy mask.")
+            if not strategy_masks[selected_rows].any(axis=1).all():
+                raise ValueError("A valid strategic decision must have at least one available strategy.")
+            if not np.array_equal(active_strategies[selected_rows], selected_actions):
+                raise ValueError("active_strategies must equal the selected strategy on decision rows.")
+
+        non_decision_rows = np.flatnonzero(~decision_valid)
+        if non_decision_rows.size:
+            if np.any(strategy_actions[non_decision_rows] != UNKNOWN_STRATEGY):
+                raise ValueError("Non-decision rows must use the unknown strategy-action sentinel.")
+            if np.any(strategy_logprobs[non_decision_rows] != 0):
+                raise ValueError("Non-decision rows must not carry a strategy log-probability.")
+            if strategy_masks[non_decision_rows].any():
+                raise ValueError("Strategy masks are only valid on strategic decision rows.")
+
+        identities = payload.get("composition_plan_identities")
+        if (
+            not isinstance(identities, Sequence)
+            or isinstance(identities, (str, bytes))
+            or len(identities) != self.num_envs
+        ):
+            raise ValueError("composition_plan_identities must contain one identity per agent.")
+        normalized_identities = []
+        for index, identity in enumerate(identities):
+            if identity is not None and (
+                not isinstance(identity, str)
+                or len(identity) != 64
+                or any(character not in "0123456789abcdef" for character in identity.lower())
+            ):
+                raise ValueError("Composition plan identities must be SHA-256 hex strings or None.")
+            if identity is None and plan_versions[index] != UNKNOWN_PLAN_VERSION:
+                raise ValueError("Missing composition identity requires an unknown plan version.")
+            if identity is not None and plan_versions[index] < 0:
+                raise ValueError("A known composition identity requires a non-negative plan version.")
+            normalized_identities.append(identity.lower() if identity is not None else None)
+
+        if self.ptr > 0 and self._hierarchical_metadata_present:
+            previous_identities = self.composition_plan_identities[self.ptr - 1]
+            for agent in range(self.num_envs):
+                if episode_start_np[agent]:
+                    continue
+                current_plan_changed = (
+                    previous_identities[agent] != normalized_identities[agent]
+                    or previous_versions[agent] != plan_versions[agent]
+                    or previous_targets[agent] != target_levels[agent]
+                )
+                if current_plan_changed and not plan_transition[agent]:
+                    raise ValueError("Composition plan changed without a plan_transition marker.")
+                if plan_transition[agent] and not current_plan_changed:
+                    raise ValueError("plan_transition was set without a composition plan revision.")
+                if (
+                    plan_transition[agent]
+                    and plan_versions[agent] >= 0
+                    and previous_versions[agent] >= 0
+                    and plan_versions[agent] <= previous_versions[agent]
+                ):
+                    raise ValueError("Composition plan revisions must increase the plan version.")
+                if previous_strategies[agent] != previous_active[agent]:
+                    raise ValueError("previous_strategies does not match the preceding active strategy.")
+                strategy_changed = previous_active[agent] != active_strategies[agent]
+                if strategy_changed != strategy_transition[agent]:
+                    raise ValueError("Active strategy changes and strategy_transition markers are inconsistent.")
+                if strategy_changed and not decision_valid[agent]:
+                    raise ValueError("Active strategy may change only on a valid strategic decision row.")
+
+        for name, value in values.items():
+            getattr(self, name)[self.ptr].copy_(value)
+        self.composition_plan_identities[self.ptr] = normalized_identities
+        if has_decisions:
+            self._has_strategic_decisions = True
+        if self._hierarchical_metadata_present is None:
+            self._hierarchical_metadata_present = True
+
     # =================================================================
     # ADD
     # =================================================================
@@ -305,6 +560,7 @@ class RolloutBuffer:
         semantic_state_finite_validated=False,
         recurrent_state=None,
         episode_start=None,
+        hierarchical_decision=None,
     ): 
         """
         Adiciona uma transição de todos os agentes.
@@ -617,6 +873,7 @@ class RolloutBuffer:
                 f"received {packed_masks.dtype} {tuple(packed_masks.shape)}."
             )
         self._mask_buffer[self.ptr].copy_(packed_masks)
+        self._store_hierarchical_decision(hierarchical_decision, episode_start)
 
         # ============================================================
         # PRÓXIMO PASSO
@@ -892,7 +1149,12 @@ class RolloutBuffer:
                 if t == self.num_steps - 1:
                     next_state_is_valid = next_state_valid
                 else:
-                    next_state_is_valid = self.trajectory_valid[t + 1]
+                    # A reset/auto-reset row belongs to a new episode even when
+                    # the Engine's per-player done bit is false (e.g. lobby reset).
+                    next_state_is_valid = (
+                        self.trajectory_valid[t + 1]
+                        & ~self.episode_starts[t + 1]
+                    )
 
                 bootstrap_mask = (
                     next_non_terminal * next_state_is_valid.to(dtype=torch.float32)
@@ -913,6 +1175,136 @@ class RolloutBuffer:
             # ========================================================
 
             torch.add(self.advantages, self.values, out=self.returns)
+            self._compute_strategy_returns_and_advantages(
+                next_value, next_done, gamma, gae_lambda, next_state_valid
+            )
+
+    def _compute_strategy_returns_and_advantages(
+        self, next_value, next_done, gamma, gae_lambda, next_state_valid
+    ):
+        """Compute segment-level GAE only at strategic decision boundaries.
+
+        A strategic action owns the action/reward interval beginning at its row
+        and ending before the next strategic decision, terminal transition,
+        invalid row, episode reset, or rollout boundary. Timeline facts are
+        transferred to CPU in one compact batch so sparse Python segmentation
+        does not synchronize the accelerator once per player/timestep.
+        """
+        steps = self.ptr
+        self.strategy_advantages[:steps].zero_()
+        self.strategy_returns[:steps].zero_()
+        if steps <= 0 or not self._has_strategic_decisions:
+            return
+
+        timeline = torch.cat(
+            (
+                self.rewards[:steps].unsqueeze(-1),
+                self.values[:steps].unsqueeze(-1),
+                self.dones[:steps].unsqueeze(-1),
+                self.trajectory_valid[:steps].to(dtype=torch.float32).unsqueeze(-1),
+                self.episode_starts[:steps].to(dtype=torch.float32).unsqueeze(-1),
+                self.strategy_decision_valid[:steps].to(dtype=torch.float32).unsqueeze(-1),
+            ),
+            dim=-1,
+        ).detach().cpu().numpy()
+        next_rows = torch.stack(
+            (
+                next_value,
+                next_done,
+                next_state_valid.to(dtype=torch.float32),
+            ),
+            dim=-1,
+        ).detach().cpu().numpy()
+
+        advantages = np.zeros((steps, self.num_envs), dtype=np.float32)
+        returns = np.zeros_like(advantages)
+        for agent in range(self.num_envs):
+            decisions = np.flatnonzero(
+                (timeline[:, agent, 5] > 0.5)
+                & (timeline[:, agent, 3] > 0.5)
+            ).tolist()
+            following_advantage = 0.0
+
+            for decision_position in range(len(decisions) - 1, -1, -1):
+                start = decisions[decision_position]
+                next_decision = (
+                    decisions[decision_position + 1]
+                    if decision_position + 1 < len(decisions) else None
+                )
+                boundary = next_decision if next_decision is not None else steps
+                end = boundary - 1
+                terminal = False
+                valid_end = True
+
+                for step in range(start, boundary):
+                    if step > start and timeline[step, agent, 4] > 0.5:
+                        end = step - 1
+                        valid_end = False
+                        break
+                    if timeline[step, agent, 3] <= 0.5:
+                        end = step - 1
+                        valid_end = False
+                        break
+                    end = step
+                    if timeline[step, agent, 2] > 0.5:
+                        terminal = True
+                        break
+
+                duration = max(1, end - start + 1)
+                discounted_reward = sum(
+                    (float(gamma) ** offset) * float(timeline[step, agent, 0])
+                    for offset, step in enumerate(range(start, end + 1))
+                )
+                next_decision_starts_episode = (
+                    next_decision is not None
+                    and timeline[next_decision, agent, 4] > 0.5
+                )
+                has_next_decision = (
+                    next_decision is not None
+                    and not next_decision_starts_episode
+                    and not terminal
+                    and valid_end
+                    and end == next_decision - 1
+                )
+                if terminal or not valid_end:
+                    bootstrap = 0.0
+                elif has_next_decision:
+                    bootstrap = float(timeline[next_decision, agent, 1])
+                elif (
+                    end == steps - 1
+                    and next_rows[agent, 1] <= 0.5
+                    and next_rows[agent, 2] > 0.5
+                ):
+                    bootstrap = float(next_rows[agent, 0])
+                else:
+                    bootstrap = 0.0
+
+                delta = (
+                    discounted_reward
+                    + (float(gamma) ** duration) * bootstrap
+                    - float(timeline[start, agent, 1])
+                )
+                if has_next_decision:
+                    advantage = (
+                        delta
+                        + ((float(gamma) * float(gae_lambda)) ** duration)
+                        * following_advantage
+                    )
+                else:
+                    advantage = delta
+                advantages[start, agent] = advantage
+                returns[start, agent] = advantage + float(timeline[start, agent, 1])
+                following_advantage = advantage
+
+                if terminal or not valid_end or next_decision_starts_episode:
+                    following_advantage = 0.0
+
+        self.strategy_advantages[:steps].copy_(
+            torch.as_tensor(advantages, dtype=torch.float32, device=self.device)
+        )
+        self.strategy_returns[:steps].copy_(
+            torch.as_tensor(returns, dtype=torch.float32, device=self.device)
+        )
 
     # =================================================================
     # NORMALIZE ADVANTAGES
@@ -943,6 +1335,18 @@ class RolloutBuffer:
         )
 
         self.advantages[:self.ptr][valid_mask] = normalized
+
+        strategic_valid = self.strategy_decision_valid[:self.ptr]
+        if strategic_valid.any():
+            strategic_advantages = self.strategy_advantages[:self.ptr][strategic_valid]
+            strategic_mean = strategic_advantages.mean()
+            strategic_std = strategic_advantages.std(unbiased=False)
+            # Sparse heads often have only one decision in a rollout. Keep its
+            # absolute credit instead of normalizing a singleton to zero.
+            if strategic_advantages.numel() > 1 and bool(strategic_std > eps):
+                self.strategy_advantages[:self.ptr][strategic_valid] = (
+                    strategic_advantages - strategic_mean
+                ) / (strategic_std + eps)
 
     # =================================================================
     # BATCHES
@@ -1087,6 +1491,24 @@ class RolloutBuffer:
                 "recurrent_state": self.recurrent_states[:steps].reshape(
                     total_transitions, self.recurrent_hidden_size
                 )[batch_idx],
+                "strategy_actions": self.strategy_actions[:steps].reshape(total_transitions)[batch_idx],
+                "strategy_logprobs": self.strategy_logprobs[:steps].reshape(total_transitions)[batch_idx],
+                "strategy_masks": self.strategy_masks[:steps].reshape(
+                    total_transitions, len(STRATEGY_CHOICES)
+                )[batch_idx],
+                "strategy_decision_valid": self.strategy_decision_valid[:steps].reshape(total_transitions)[batch_idx],
+                "active_strategies": self.active_strategies[:steps].reshape(total_transitions)[batch_idx],
+                "previous_strategies": self.previous_strategies[:steps].reshape(total_transitions)[batch_idx],
+                "composition_plan_identities": [
+                    self.composition_plan_identities[index // self.num_envs][index % self.num_envs]
+                    for index in batch_idx.detach().cpu().tolist()
+                ],
+                "composition_plan_versions": self.composition_plan_versions[:steps].reshape(total_transitions)[batch_idx],
+                "target_levels": self.target_levels[:steps].reshape(total_transitions)[batch_idx],
+                "plan_transition": self.plan_transition[:steps].reshape(total_transitions)[batch_idx],
+                "strategy_transition": self.strategy_transition[:steps].reshape(total_transitions)[batch_idx],
+                "strategy_advantages": self.strategy_advantages[:steps].reshape(total_transitions)[batch_idx],
+                "strategy_returns": self.strategy_returns[:steps].reshape(total_transitions)[batch_idx],
                 "semantic_state": semantic_batch,
                 "masks": mask_batch,
             }
@@ -1132,6 +1554,7 @@ class RolloutBuffer:
                 starts = all_starts.index_select(0, selected)
                 time_indices = starts.unsqueeze(0) + time_offsets
                 agent_indices = agents.unsqueeze(0).expand(length, -1)
+                identity_locators = torch.stack((starts, agents), dim=1).detach().cpu().tolist()
 
                 def sequence_tensor(source):
                     return source[time_indices, agent_indices]
@@ -1170,8 +1593,29 @@ class RolloutBuffer:
                     "returns": sequence_tensor(self.returns),
                     "values": sequence_tensor(self.values),
                     "recurrent_state": self.recurrent_states[starts, agents],
+                    # Preserve source player identity after chunk selection/shuffling.
+                    "agent_indices": agents,
                     "episode_start": sequence_tensor(self.episode_starts),
                     "loss_mask": sequence_tensor(self.optimization_valid),
+                    "strategy_actions": sequence_tensor(self.strategy_actions),
+                    "strategy_logprobs": sequence_tensor(self.strategy_logprobs),
+                    "strategy_masks": sequence_tensor(self.strategy_masks),
+                    "strategy_decision_valid": sequence_tensor(self.strategy_decision_valid),
+                    "active_strategies": sequence_tensor(self.active_strategies),
+                    "previous_strategies": sequence_tensor(self.previous_strategies),
+                    "composition_plan_identities": [
+                        [
+                            self.composition_plan_identities[start_value + time_index][agent_value]
+                            for start_value, agent_value in identity_locators
+                        ]
+                        for time_index in range(length)
+                    ],
+                    "composition_plan_versions": sequence_tensor(self.composition_plan_versions),
+                    "target_levels": sequence_tensor(self.target_levels),
+                    "plan_transition": sequence_tensor(self.plan_transition),
+                    "strategy_transition": sequence_tensor(self.strategy_transition),
+                    "strategy_advantages": sequence_tensor(self.strategy_advantages),
+                    "strategy_returns": sequence_tensor(self.strategy_returns),
                     "semantic_state": semantic,
                     "masks": masks,
                 }
@@ -1212,6 +1656,8 @@ class RolloutBuffer:
             self._native_metadata_records[index] = None
         self._temporal_source_indices.clear()
         self._recurrent_chunk_cache.clear()
+        self._hierarchical_metadata_present = None
+        self._has_strategic_decisions = False
         self.ptr = 0
 
         # ------------------------------------------------------------
@@ -1233,6 +1679,9 @@ class RolloutBuffer:
             "num_steps": self.num_steps,
             "trajectory_valid_count": int(self.trajectory_valid[:self.ptr].sum().item()),
             "optimization_valid_count": int(self.optimization_valid[:self.ptr].sum().item()),
+            "strategic_decision_count": int(self.strategy_decision_valid[:self.ptr].sum().item()),
+            "strategy_transition_count": int(self.strategy_transition[:self.ptr].sum().item()),
+            "plan_transition_count": int(self.plan_transition[:self.ptr].sum().item()),
             "num_agents": self.num_envs,
             "total_transitions": self.size(),
             "obs_dim": self.obs_dim,

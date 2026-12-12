@@ -83,6 +83,7 @@ jobs:
           tests/test_action_dimensions.py
           tests/test_ppo_mask_consistency.py
           tests/test_ppo_recurrent_memory.py
+          tests/test_hierarchical_rollout.py
           tests/test_rollout_validity.py
           tests/test_shadow_ppo_isolation_architecture.py
           tests/test_shadow_multiround_replay.py
