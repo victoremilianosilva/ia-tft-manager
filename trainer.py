@@ -1004,6 +1004,7 @@ class Trainer:
                         episode_start=memory_episode_start,
                         previous_strategies=active_strategy_by_agent,
                         recurrent_features=strategy_recurrent_features,
+                        semantic_state_finite_validated=True,
                         return_recurrent_state=True,
                     )
                 strategy_transition = (
