@@ -302,6 +302,7 @@ class RolloutBuffer:
             [None for _ in range(self.num_envs)] for _ in range(self.num_steps)
         ]
         self._hierarchical_metadata_present = None
+        self._has_strategic_decisions = False
 
         # ============================================================
         # PACKED ACTION MASKS
@@ -425,6 +426,7 @@ class RolloutBuffer:
             raise ValueError("Active strategy may change only on a valid strategic decision row.")
 
         if bool(decision_valid.any()):
+            self._has_strategic_decisions = True
             selected = strategy_actions[decision_valid]
             selected_masks = strategy_masks[decision_valid]
             if bool((selected < 0).any()) or bool((~selected_masks.gather(1, selected.unsqueeze(1)).squeeze(1)).any()):
@@ -1157,7 +1159,7 @@ class RolloutBuffer:
         steps = self.ptr
         self.strategy_advantages[:steps].zero_()
         self.strategy_returns[:steps].zero_()
-        if steps <= 0:
+        if steps <= 0 or not self._has_strategic_decisions:
             return
 
         timeline = torch.cat(
@@ -1613,6 +1615,7 @@ class RolloutBuffer:
         self._temporal_source_indices.clear()
         self._recurrent_chunk_cache.clear()
         self._hierarchical_metadata_present = None
+        self._has_strategic_decisions = False
         self.ptr = 0
 
         # ------------------------------------------------------------
