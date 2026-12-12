@@ -1150,6 +1150,7 @@ class TFTPolicy(nn.Module):
         collect_entropy_diagnostics=False, compute_entropy=True,
         recurrent_state=None, episode_start=None, return_recurrent_state=False,
         return_strategy_decision=False, previous_strategies=None, strategy_context=None,
+        recurrent_features=None,
     ):
         masks = self._validate_mask_bundle(obs, masks)
         self._validate_semantic_state_finite(semantic_state, obs)
@@ -1244,21 +1245,31 @@ class TFTPolicy(nn.Module):
                 }
                 player_diagnostics[player_id].append(item)
 
-        encoded_features = self.encode(
-            obs, semantic_state=semantic_state, semantic_entities=semantic_entities
-        )
-        if recurrent_state is None:
-            recurrent_state = encoded_features.new_zeros(
-                (batch_size, self.recurrent_hidden_size)
+        if recurrent_features is None:
+            encoded_features = self.encode(
+                obs, semantic_state=semantic_state, semantic_entities=semantic_entities
             )
-        if tuple(recurrent_state.shape) != (batch_size, self.recurrent_hidden_size):
-            raise ValueError("PPO recurrent state has an incompatible shape")
-        if episode_start is not None:
-            episode_start = torch.as_tensor(
-                episode_start, dtype=torch.bool, device=obs.device
-            ).reshape(batch_size)
-            recurrent_state = recurrent_state * (~episode_start).to(encoded_features.dtype).unsqueeze(-1)
-        recurrent_state_out = self.recurrent_cell(encoded_features, recurrent_state)
+            if recurrent_state is None:
+                recurrent_state = encoded_features.new_zeros(
+                    (batch_size, self.recurrent_hidden_size)
+                )
+            if tuple(recurrent_state.shape) != (batch_size, self.recurrent_hidden_size):
+                raise ValueError("PPO recurrent state has an incompatible shape")
+            if episode_start is not None:
+                episode_start = torch.as_tensor(
+                    episode_start, dtype=torch.bool, device=obs.device
+                ).reshape(batch_size)
+                recurrent_state = recurrent_state * (~episode_start).to(encoded_features.dtype).unsqueeze(-1)
+            recurrent_state_out = self.recurrent_cell(encoded_features, recurrent_state)
+        else:
+            if (
+                not isinstance(recurrent_features, torch.Tensor)
+                or tuple(recurrent_features.shape) != (batch_size, self.recurrent_hidden_size)
+                or recurrent_features.dtype != torch.float32
+                or recurrent_features.device != obs.device
+            ):
+                raise ValueError("Precomputed recurrent_features must be device-local float32 [batch, hidden].")
+            recurrent_state_out = recurrent_features
         features = recurrent_state_out
         action_features = self._condition_action_features(features, previous_strategies)
 
