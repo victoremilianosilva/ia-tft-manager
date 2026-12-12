@@ -1104,9 +1104,9 @@ class Trainer:
 
                 # Compare the next observed state against this decision's
                 # baseline on the following iteration.
-                strategy_reference_numeric = current_numeric.detach().clone()
-                strategy_reference_champion_ids = current_champion_ids.detach().clone()
-                strategy_reference_trait_ids = current_trait_ids.detach().clone()
+                strategy_reference_numeric.copy_(current_numeric)
+                strategy_reference_champion_ids.copy_(current_champion_ids)
+                strategy_reference_trait_ids.copy_(current_trait_ids)
 
                 lobby_done_flags = self.vec_env.get_lobby_done_batch()
 
