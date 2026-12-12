@@ -293,16 +293,28 @@ def test_action_only_policy_and_adam_migrate_without_resetting_existing_state():
     for name in ("strategy_head.weight", "strategy_head.bias"):
         torch.testing.assert_close(migrated[name], current[name])
 
-    optimizer = torch.optim.Adam(policy.parameters(), lr=3e-4)
-    # Simulate the exact old optimizer layout: the append-only strategy-head
-    # parameter IDs do not exist yet, while every original parameter does.
+    legacy_parameters = [
+        parameter for name, parameter in policy.named_parameters()
+        if not name.startswith("strategy_head.")
+    ]
+    optimizer = torch.optim.Adam(legacy_parameters, lr=3e-4)
+    sum(parameter.square().sum() for parameter in legacy_parameters).backward()
+    optimizer.step()
     legacy_optimizer = copy.deepcopy(optimizer.state_dict())
-    new_ids = legacy_optimizer["param_groups"][0]["params"][-2:]
-    legacy_optimizer["param_groups"][0]["params"] = legacy_optimizer["param_groups"][0]["params"][:-2]
-    for identifier in new_ids:
-        legacy_optimizer["state"].pop(identifier, None)
+    legacy_ids = list(legacy_optimizer["param_groups"][0]["params"])
+    legacy_state = copy.deepcopy(legacy_optimizer["state"])
+
     restored = migrate_optimizer_state_dict(legacy_optimizer, policy)
-    assert len(restored["param_groups"][0]["params"]) == len(list(policy.parameters()))
+    restored_ids = restored["param_groups"][0]["params"]
+    assert len(restored_ids) == len(list(policy.parameters()))
+    for identifier in legacy_ids:
+        for state_name, old_value in legacy_state[identifier].items():
+            new_value = restored["state"][identifier][state_name]
+            if isinstance(old_value, torch.Tensor):
+                torch.testing.assert_close(new_value, old_value)
+            else:
+                assert new_value == old_value
+    new_ids = restored_ids[-2:]
     assert all(restored["state"][identifier] == {} for identifier in new_ids)
 
 
