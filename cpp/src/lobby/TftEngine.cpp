@@ -6427,14 +6427,6 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
         const double streak_pressure =
             0.02 * static_cast<double>(std::clamp(economic_loss_streak_before, 0, 5)) -
             0.01 * static_cast<double>(std::clamp(economic_win_streak_before, 0, 5));
-        const double economic_board_weakness_pressure =
-            board_quality_evidence_available
-                ? std::max(0.0, -board_quality_before) * 0.10
-                : 0.0;
-        const double economic_health_pressure = std::clamp(
-            1.0 + (100.0 - economic_hp_before) / 200.0 +
-                economic_board_weakness_pressure + streak_pressure,
-            1.0, 1.5);
 
         if (type == 0) {
             // BUY
@@ -6937,6 +6929,14 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
         const double board_quality_after = lobby.board_quality_score(player_id);
         const bool board_quality_evidence_available =
             std::isfinite(board_quality_before) && std::isfinite(board_quality_after);
+        const double economic_board_weakness_pressure =
+            board_quality_evidence_available
+                ? std::max(0.0, -board_quality_before) * 0.10
+                : 0.0;
+        const double economic_health_pressure = std::clamp(
+            1.0 + (100.0 - economic_hp_before) / 200.0 +
+                economic_board_weakness_pressure + streak_pressure,
+            1.0, 1.5);
         // Capture actual action economics before round income is resolved.
         // Net gold after TFTEngine::step may include income and cannot be used
         // to infer the action's true cost. The measured cost is supplied to the
