@@ -99,6 +99,31 @@ def _viewer_session(policy, recommendation):
     return session
 
 
+
+def test_evaluator_recommendation_does_not_change_viewer_fallback_action():
+    first = _viewer_session(TFTPolicy(
+        obs_dim=1, action_dims=ACTION_DIMS, hidden_size=16, semantic_vocab_size=8
+    ), recommendation=1)
+    second = _viewer_session(first.policy, recommendation=4)
+    for session in (first, second):
+        session.audit_snapshot["players"][0].update({
+            "level": 1,
+            "board": [{"occupied": False} for _ in range(28)],
+            "bench": [{"occupied": True, "champion_id": 10}],
+        })
+        session.masks[0]["type_mask"][3] = True
+        session.masks[0]["bench_to_board_target_masks"][0][21] = True
+    assert first._backline_fallback_action(0) == second._backline_fallback_action(0)
+
+
+def test_viewer_audit_instrumentation_is_not_imported_by_training_hot_path():
+    trainer_source = (
+        Path(__file__).resolve().parents[1] / "trainer.py"
+    ).read_text(encoding="utf-8")
+    assert "viewer.session" not in trainer_source
+    assert "viewer.decision_trace_audit" not in trainer_source
+    assert "composition_plan_audit_context" not in trainer_source
+
 def test_viewer_strategy_and_action_are_independent_of_evaluator_recommendation():
     torch.manual_seed(1234)
     with patch.dict(os.environ, {"TFT_GRU_COMPILE": "0"}):
