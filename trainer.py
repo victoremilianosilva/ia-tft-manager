@@ -1043,15 +1043,18 @@ class Trainer:
                     previous_plan_identities = rollout.composition_plan_identities[rollout.ptr - 1]
                     previous_plan_versions = rollout.composition_plan_versions[rollout.ptr - 1]
                     previous_target_levels = rollout.target_levels[rollout.ptr - 1]
-                    plan_transition = torch.tensor(
+                    identity_changed = torch.tensor(
                         [
-                            not bool(memory_episode_start[index]) and (
-                                previous_plan_identities[index] != composition_plan_identities[index]
-                                or int(previous_plan_versions[index]) != int(composition_plan_versions[index])
-                                or int(previous_target_levels[index]) != int(target_levels[index])
-                            )
+                            previous_plan_identities[index] != composition_plan_identities[index]
                             for index in range(self.num_agents)
                         ], dtype=torch.bool, device=self.device,
+                    )
+                    plan_transition = (
+                        ~memory_episode_start
+                    ) & (
+                        identity_changed
+                        | previous_plan_versions.ne(composition_plan_versions)
+                        | previous_target_levels.ne(target_levels)
                     )
 
                 hierarchical_decision = {
