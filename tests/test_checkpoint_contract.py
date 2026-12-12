@@ -392,6 +392,9 @@ def test_action_only_checkpoint_lineage_allows_only_the_new_strategic_head():
     manifest = build_checkpoint_lineage_contract(
         saved_policy, *inputs[1:], native_contract
     )
+    # Model the pre-strategy-head action-only checkpoint lineage.
+    manifest["contract"]["policy_architecture"].pop("strategic_policy")
+    manifest["sha256"] = _canonical_hash(manifest["contract"])
     validate_checkpoint_lineage_strategy_head_migration(
         manifest,
         saved_policy,
