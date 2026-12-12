@@ -304,6 +304,14 @@ def test_strategy_gae_cuts_credit_at_episode_start_without_relying_on_done_bit()
     assert rollout.strategy_advantages[2, 0] > rollout.strategy_advantages[0, 0]
 
 
+def test_temporal_strategy_credit_resolves_latest_decision_within_episode():
+    rollout = _make_rollout()
+
+    assert rollout.resolve_strategy_decision_source(3, 1) == (0, 1)
+    assert rollout.resolve_strategy_decision_source(4, 1) == (4, 1)
+    assert rollout.resolve_strategy_decision_source(4, 0) == (2, 0)
+
+
 def test_ppo_update_optimizes_sparse_strategic_decisions_with_separate_loss_mask():
     rollout = _make_rollout()
     rollout.compute_returns_and_advantages(
