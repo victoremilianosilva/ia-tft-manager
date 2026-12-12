@@ -104,10 +104,10 @@ def test_shop_candidate_policy_scores_unit_opportunity_not_slot_identity():
         entities[:, slot, 1] = 1.0 / 3.0
     entities[:, 37, 39] = 0.1
     entities[:, 37, 40] = 0.2
-    entities[:, 37, 42] = 0.1
+    entities[:, 37, 43] = 0.1
     entities[:, 38, 39] = 0.9
     entities[:, 38, 40] = 0.8
-    entities[:, 38, 42] = 0.9
+    entities[:, 38, 43] = 0.9
 
     _, shop = policy._candidate_features(obs, semantic_state=semantic)
     conditioned = torch.zeros(
