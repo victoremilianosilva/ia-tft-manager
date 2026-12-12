@@ -182,6 +182,30 @@ def test_active_strategy_changes_action_distribution_without_changing_legality()
     assert first_mask == second_mask == [True] * 9
 
 
+def test_evaluate_actions_replays_the_exact_active_strategy_context():
+    policy, obs, semantic, _ = _policy_and_semantic(batch_size=1, hidden_size=16)
+    masks = _complete_mask_bundle({}, batch_size=1)
+    actions = torch.tensor([[6, 0, 0, 0, 0, 0]], dtype=torch.long)
+    recurrent = torch.zeros(1, policy.recurrent_hidden_size)
+    with torch.no_grad():
+        policy.strategy_head.weight.zero_()
+        policy.strategy_head.weight[0, 0] = 2.0
+        policy.strategy_head.weight[1, 0] = -2.0
+        policy.type_head.weight.zero_()
+        policy.type_head.bias.zero_()
+        policy.type_head.weight[0, 0] = 1.0
+
+    first = policy.evaluate_actions(
+        obs, actions, masks, semantic_state=semantic, recurrent_state=recurrent,
+        active_strategies=torch.tensor([0], dtype=torch.long),
+    )[0]
+    second = policy.evaluate_actions(
+        obs, actions, masks, semantic_state=semantic, recurrent_state=recurrent,
+        active_strategies=torch.tensor([1], dtype=torch.long),
+    )[0]
+    assert not torch.allclose(first, second)
+
+
 def test_unknown_active_strategy_keeps_action_features_neutral():
     policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=16)
     recurrent = torch.randn(3, policy.recurrent_hidden_size)
