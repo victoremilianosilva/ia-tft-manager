@@ -5,6 +5,7 @@ from strategic_decision_boundary import (
     STRATEGY_BOUNDARY_ENTITY_CHANGE,
     STRATEGY_BOUNDARY_INITIAL,
     STRATEGY_BOUNDARY_NONE,
+    STRATEGY_BOUNDARY_URGENT_NUMERIC_CHANGE,
     apply_strategy_decision,
     build_strategy_context,
     compute_strategy_decision_boundary,
@@ -132,3 +133,16 @@ def test_active_strategy_is_maintained_between_boundaries_and_switches_only_on_b
     boundary = torch.tensor([False, True, False])
     updated = apply_strategy_decision(active, sampled, boundary)
     assert updated.tolist() == [2, 3, 1]
+
+
+def test_large_numeric_evidence_change_uses_urgent_re_evaluation_reason():
+    previous, champions, traits = _evidence(batch=1)
+    current = previous.clone()
+    current[:, 0] = 0.8
+    boundary, _, novelty, reason = _boundary(
+        torch.tensor([True]), torch.tensor([2]), torch.zeros(1),
+        current, previous, champions, champions, traits, traits,
+    )
+    assert boundary.item()
+    assert novelty.item() >= 0.12
+    assert reason.item() == STRATEGY_BOUNDARY_URGENT_NUMERIC_CHANGE
