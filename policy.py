@@ -1542,19 +1542,19 @@ class TFTPolicy(nn.Module):
             else:
                 flat_obs = obs.reshape(time_steps * agents, obs.shape[-1])
                 flat_semantic = {
-                "contract_id": semantic_state["contract_id"],
-                "numeric": semantic_state["numeric"].reshape(
-                    time_steps * agents, *semantic_state["numeric"].shape[2:]
-                ),
-                "champion_ids": semantic_state["champion_ids"].reshape(
-                    time_steps * agents, *semantic_state["champion_ids"].shape[2:]
-                ),
-                "items": {
-                    name: value.reshape(time_steps * agents, *value.shape[2:])
-                    for name, value in semantic_state["items"].items()
-                    if isinstance(value, torch.Tensor) and value.ndim >= 2
-                },
-            }
+                    "contract_id": semantic_state["contract_id"],
+                    "numeric": semantic_state["numeric"].reshape(
+                        time_steps * agents, *semantic_state["numeric"].shape[2:]
+                    ),
+                    "champion_ids": semantic_state["champion_ids"].reshape(
+                        time_steps * agents, *semantic_state["champion_ids"].shape[2:]
+                    ),
+                    "items": {
+                        name: value.reshape(time_steps * agents, *value.shape[2:])
+                        for name, value in semantic_state["items"].items()
+                        if isinstance(value, torch.Tensor) and value.ndim >= 2
+                    },
+                }
                 self._validate_semantic_state_finite(flat_semantic, flat_obs)
                 encoded = self.encode(flat_obs, semantic_state=flat_semantic).reshape(
                     time_steps, agents, -1
@@ -1770,9 +1770,7 @@ class TFTPolicy(nn.Module):
             return_recurrent_state=(return_recurrent_state or return_recurrent_features),
         )
         if return_recurrent_features:
-            return (*result, result[-1]) if return_recurrent_state else (
-                *result[:3], result[-1]
-            )
+            return (*result, result[-1])
         return result
 
     def _evaluate_actions_single(
