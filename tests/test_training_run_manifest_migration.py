@@ -7,6 +7,7 @@ from training_run_manifest import (
     validate_training_run_manifest_compatibility,
     migrate_training_run_manifest_semantic_v8_to_v9,
     migrate_training_run_manifest_strategy_head_v1,
+    migrate_training_run_manifest_excess_gold_feature,
 )
 
 
@@ -321,3 +322,56 @@ def test_action_only_manifest_migrates_only_the_new_strategy_head():
     )
     assert migrated["initial_policy_state_sha256"] == saved["initial_policy_state_sha256"]
     assert validate_training_run_manifest_compatibility(migrated, current) is None
+
+
+def test_v9_training_run_manifest_migrates_only_one_excess_gold_policy_column():
+    saved = _manifest()
+    current = copy.deepcopy(saved)
+    saved["policy"].update({
+        "semantic_encoder_input_dim": 3304,
+        "input_dimensions": {"policy_encoder": {"semantic_encoder_input_dim": 3304}},
+        "state_dict_schema": [
+            {"name": "semantic_encoder.0.weight", "shape": [256, 3304], "dtype": "torch.float32"},
+            {"name": "fusion.0.weight", "shape": [64, 256], "dtype": "torch.float32"},
+        ],
+        "state_dict_schema_sha256": "old-schema",
+    })
+    current["policy"] = copy.deepcopy(saved["policy"])
+    current["policy"]["semantic_encoder_input_dim"] = 3305
+    current["policy"]["input_dimensions"]["policy_encoder"]["semantic_encoder_input_dim"] = 3305
+    current["policy"]["state_dict_schema"][0]["shape"] = [256, 3305]
+    current["policy"]["state_dict_schema_sha256"] = "new-schema"
+    lineage = {
+        "contract": {
+            "components": {"semantic_state": "same", "reward": "same"},
+            "policy_architecture": {"recurrent": "gru-cell-v1", "hidden_size": 64},
+            "compatibility": {"optimizer_restore_requires_exact_lineage": True},
+        },
+        "sha256": "lineage",
+    }
+    saved["contracts"]["semantic_state"] = {
+        "contract": {"contract_id": "tft.ppo.semantic-native-state.v9", "version": 9},
+        "sha256": "semantic",
+    }
+    current["contracts"]["semantic_state"] = copy.deepcopy(saved["contracts"]["semantic_state"])
+    saved["contracts"]["checkpoint_lineage"] = copy.deepcopy(lineage)
+    current["contracts"]["checkpoint_lineage"] = copy.deepcopy(lineage)
+    _rehash(saved)
+    _rehash(current)
+
+    migrated = migrate_training_run_manifest_excess_gold_feature(saved, current)
+    assert migrated["checkpoint_migration"]["from_semantic_contract"] == (
+        "tft.ppo.semantic-native-state.v9"
+    )
+    assert migrated["checkpoint_migration"]["policy_migration"] == (
+        "preserve_existing_columns_append_one_zero_initialized_gold_excess_feature"
+    )
+    assert validate_training_run_manifest_compatibility(migrated, current) is None
+
+    invalid = copy.deepcopy(current)
+    invalid["policy"]["semantic_encoder_input_dim"] = 3306
+    invalid["policy"]["input_dimensions"]["policy_encoder"]["semantic_encoder_input_dim"] = 3306
+    invalid["policy"]["state_dict_schema"][0]["shape"] = [256, 3306]
+    _rehash(invalid)
+    with pytest.raises(ValueError, match="exactly one column"):
+        migrate_training_run_manifest_excess_gold_feature(saved, invalid)
