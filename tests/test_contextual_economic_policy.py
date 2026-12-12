@@ -206,3 +206,24 @@ def test_empty_shop_contributes_neutral_buy_opportunity_value():
 
     action_type = next(item for item in diagnostics[0] if item["head"] == "type")
     assert action_type["logits"][0] == action_type["logits"][1] == action_type["logits"][2]
+
+
+def test_shop_conditioned_buy_logprob_matches_ppo_action_replay():
+    policy, obs = _policy_input()
+    semantic = semantic_policy_state(1)
+    entities = semantic["numeric"][:, 72:72 + 42 * 45].reshape(1, 42, 45)
+    entities[:, 37, 0] = 1.0
+    entities[:, 37, 39] = 0.95
+    masks = _masks()
+    masks["shop_mask"][:, 0] = True
+
+    with torch.no_grad():
+        actions, sampled_logprob, _, _ = policy.get_action_and_value(
+            obs, masks=masks, semantic_state=semantic, deterministic=True
+        )
+        replay_logprob, _, _ = policy.evaluate_actions(
+            obs, actions, masks, semantic_state=semantic
+        )
+
+    assert actions[0, 0].item() == 0
+    torch.testing.assert_close(sampled_logprob, replay_logprob, atol=1e-6, rtol=1e-6)
