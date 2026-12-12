@@ -1071,6 +1071,7 @@ class TFTPolicy(nn.Module):
     def get_action_and_value_with_diagnostics(
         self, obs=None, masks=None, deterministic=False, semantic_state=None, native_input=None,
         recurrent_state=None, episode_start=None, return_recurrent_state=False,
+        active_strategies=None,
     ):
         """Optional action diagnostics over explicit tensors or a typed native batch."""
         obs, masks, semantic_state = self._resolve_native_ppo_input(
@@ -1081,11 +1082,13 @@ class TFTPolicy(nn.Module):
             collect_diagnostics=True, compute_entropy=True,
             recurrent_state=recurrent_state, episode_start=episode_start,
             return_recurrent_state=return_recurrent_state,
+            active_strategies=active_strategies,
         )
 
     def get_action_and_value_with_entropy_diagnostics(
         self, obs=None, masks=None, deterministic=False, semantic_state=None, native_input=None,
-        recurrent_state=None, episode_start=None, return_recurrent_state=False
+        recurrent_state=None, episode_start=None, return_recurrent_state=False,
+        active_strategies=None,
     ):
         """Entropy diagnostics over explicit tensors or a typed native batch."""
         obs, masks, semantic_state = self._resolve_native_ppo_input(
@@ -1096,6 +1099,7 @@ class TFTPolicy(nn.Module):
             collect_entropy_diagnostics=True, compute_entropy=False,
             recurrent_state=recurrent_state, episode_start=episode_start,
             return_recurrent_state=return_recurrent_state,
+            active_strategies=active_strategies,
         )
 
     @staticmethod
