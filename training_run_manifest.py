@@ -166,7 +166,7 @@ def _policy_identity(policy: Any, semantic_state_contract: dict) -> dict[str, An
                 "PRESERVE_LOSS_STREAK",
                 "STABILIZE_BOARD",
             ],
-            "input": "shared-ppo-recurrent-latent",
+            "input": "shared-ppo-recurrent-latent-plus-previous-strategy-onehot",
             "ownership": "ppo-only-no-evaluator-or-controller-fallback",
             "selection": "masked-categorical-stochastic-training-deterministic-inference",
         },
