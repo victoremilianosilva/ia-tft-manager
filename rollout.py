@@ -393,54 +393,92 @@ class RolloutBuffer:
                 )
             values[name] = value
 
-        strategy_actions = values["strategy_actions"]
-        strategy_logprobs = values["strategy_logprobs"]
-        strategy_masks = values["strategy_masks"]
-        decision_valid = values["strategy_decision_valid"]
-        active_strategies = values["active_strategies"]
-        previous_strategies = values["previous_strategies"]
-        plan_versions = values["composition_plan_versions"]
-        target_levels = values["target_levels"]
-        plan_transition = values["plan_transition"]
-        strategy_transition = values["strategy_transition"]
+        # Validate the compact per-agent sidecar with one device-to-host
+        # synchronization, rather than synchronizing once per field/player.
+        validation_columns = [
+            values["strategy_actions"].to(dtype=torch.float64).unsqueeze(1),
+            values["strategy_logprobs"].to(dtype=torch.float64).unsqueeze(1),
+            values["strategy_masks"].to(dtype=torch.float64),
+            values["strategy_decision_valid"].to(dtype=torch.float64).unsqueeze(1),
+            values["active_strategies"].to(dtype=torch.float64).unsqueeze(1),
+            values["previous_strategies"].to(dtype=torch.float64).unsqueeze(1),
+            values["composition_plan_versions"].to(dtype=torch.float64).unsqueeze(1),
+            values["target_levels"].to(dtype=torch.float64).unsqueeze(1),
+            values["plan_transition"].to(dtype=torch.float64).unsqueeze(1),
+            values["strategy_transition"].to(dtype=torch.float64).unsqueeze(1),
+            self.optimization_valid[self.ptr].to(dtype=torch.float64).unsqueeze(1),
+            episode_start.to(dtype=torch.float64).unsqueeze(1),
+        ]
+        if self.ptr > 0 and self._hierarchical_metadata_present:
+            previous_columns = [
+                self.active_strategies[self.ptr - 1].to(dtype=torch.float64).unsqueeze(1),
+                self.composition_plan_versions[self.ptr - 1].to(dtype=torch.float64).unsqueeze(1),
+                self.target_levels[self.ptr - 1].to(dtype=torch.float64).unsqueeze(1),
+            ]
+        else:
+            previous_columns = [
+                torch.full((self.num_envs, 1), UNKNOWN_STRATEGY, dtype=torch.float64, device=self.device),
+                torch.full((self.num_envs, 1), UNKNOWN_PLAN_VERSION, dtype=torch.float64, device=self.device),
+                torch.full((self.num_envs, 1), UNKNOWN_TARGET_LEVEL, dtype=torch.float64, device=self.device),
+            ]
+        packed = torch.cat(validation_columns + previous_columns, dim=1).detach().cpu().numpy()
 
-        if not torch.isfinite(strategy_logprobs).all():
+        strategy_actions = packed[:, 0].astype(np.int64)
+        strategy_logprobs = packed[:, 1]
+        strategy_masks = packed[:, 2:2 + len(STRATEGY_CHOICES)] > 0.5
+        decision_valid = packed[:, 7] > 0.5
+        active_strategies = packed[:, 8].astype(np.int64)
+        previous_strategies = packed[:, 9].astype(np.int64)
+        plan_versions = packed[:, 10].astype(np.int64)
+        target_levels = packed[:, 11].astype(np.int64)
+        plan_transition = packed[:, 12] > 0.5
+        strategy_transition = packed[:, 13] > 0.5
+        optimization_valid = packed[:, 14] > 0.5
+        episode_start_np = packed[:, 15] > 0.5
+        previous_active = packed[:, 16].astype(np.int64)
+        previous_versions = packed[:, 17].astype(np.int64)
+        previous_targets = packed[:, 18].astype(np.int64)
+
+        if not np.isfinite(strategy_logprobs).all():
             raise ValueError("hierarchical strategy log-probabilities must be finite.")
-        if bool((decision_valid & ~self.optimization_valid[self.ptr]).any()):
+        if np.any(decision_valid & ~optimization_valid):
             raise ValueError("Strategic decisions must belong to optimization-valid rollout rows.")
-        if bool(((strategy_actions < UNKNOWN_STRATEGY) | (strategy_actions >= len(STRATEGY_CHOICES))).any()):
+        if np.any((strategy_actions < UNKNOWN_STRATEGY) | (strategy_actions >= len(STRATEGY_CHOICES))):
             raise ValueError("strategy_actions contains an unsupported strategy index.")
-        if bool(((active_strategies < UNKNOWN_STRATEGY) | (active_strategies >= len(STRATEGY_CHOICES))).any()):
+        if np.any((active_strategies < UNKNOWN_STRATEGY) | (active_strategies >= len(STRATEGY_CHOICES))):
             raise ValueError("active_strategies contains an unsupported strategy index.")
-        if bool(((previous_strategies < UNKNOWN_STRATEGY) | (previous_strategies >= len(STRATEGY_CHOICES))).any()):
+        if np.any((previous_strategies < UNKNOWN_STRATEGY) | (previous_strategies >= len(STRATEGY_CHOICES))):
             raise ValueError("previous_strategies contains an unsupported strategy index.")
-        if bool((plan_versions < UNKNOWN_PLAN_VERSION).any()):
+        if np.any(plan_versions < UNKNOWN_PLAN_VERSION):
             raise ValueError("composition plan versions must be >= -1.")
-        if bool(((target_levels != UNKNOWN_TARGET_LEVEL) & ((target_levels < 1) | (target_levels > 10))).any()):
+        if np.any((target_levels != UNKNOWN_TARGET_LEVEL) & ((target_levels < 1) | (target_levels > 10))):
             raise ValueError("target_levels must be unknown (-1) or between 1 and 10.")
-        if bool((strategy_transition & ~decision_valid).any()):
+        if np.any(strategy_transition & ~decision_valid):
             raise ValueError("strategy_transition requires a valid strategic decision.")
-        if not torch.equal(strategy_transition, previous_strategies != active_strategies):
+        if np.any(strategy_transition != (previous_strategies != active_strategies)):
             raise ValueError("strategy_transition must exactly mark pre-decision to active-strategy changes.")
-        if bool((~decision_valid & (previous_strategies != active_strategies)).any()):
+        if np.any(~decision_valid & (previous_strategies != active_strategies)):
             raise ValueError("Active strategy may change only on a valid strategic decision row.")
 
-        has_decisions = bool(decision_valid.any())
-        if has_decisions:
-            selected = strategy_actions[decision_valid]
-            selected_masks = strategy_masks[decision_valid]
-            if bool((selected < 0).any()) or bool((~selected_masks.gather(1, selected.unsqueeze(1)).squeeze(1)).any()):
+        selected_rows = np.flatnonzero(decision_valid)
+        if selected_rows.size:
+            selected_actions = strategy_actions[selected_rows]
+            if np.any(selected_actions < 0) or np.any(selected_actions >= len(STRATEGY_CHOICES)):
+                raise ValueError("Every strategic decision must select a supported strategy.")
+            if not strategy_masks[selected_rows, selected_actions].all():
                 raise ValueError("Every strategic action must be enabled by its strategy mask.")
-            if bool((~selected_masks.any(dim=1)).any()):
+            if not strategy_masks[selected_rows].any(axis=1).all():
                 raise ValueError("A valid strategic decision must have at least one available strategy.")
-            if not torch.equal(active_strategies[decision_valid], selected):
+            if not np.array_equal(active_strategies[selected_rows], selected_actions):
                 raise ValueError("active_strategies must equal the selected strategy on decision rows.")
-        if bool((~decision_valid).any()):
-            if bool((strategy_actions[~decision_valid] != UNKNOWN_STRATEGY).any()):
+
+        non_decision_rows = np.flatnonzero(~decision_valid)
+        if non_decision_rows.size:
+            if np.any(strategy_actions[non_decision_rows] != UNKNOWN_STRATEGY):
                 raise ValueError("Non-decision rows must use the unknown strategy-action sentinel.")
-            if bool((strategy_logprobs[~decision_valid] != 0).any()):
+            if np.any(strategy_logprobs[non_decision_rows] != 0):
                 raise ValueError("Non-decision rows must not carry a strategy log-probability.")
-            if bool(strategy_masks[~decision_valid].any()):
+            if strategy_masks[non_decision_rows].any():
                 raise ValueError("Strategy masks are only valid on strategic decision rows.")
 
         identities = payload.get("composition_plan_identities")
@@ -458,46 +496,39 @@ class RolloutBuffer:
                 or any(character not in "0123456789abcdef" for character in identity.lower())
             ):
                 raise ValueError("Composition plan identities must be SHA-256 hex strings or None.")
-            if identity is None and int(plan_versions[index].item()) != UNKNOWN_PLAN_VERSION:
+            if identity is None and plan_versions[index] != UNKNOWN_PLAN_VERSION:
                 raise ValueError("Missing composition identity requires an unknown plan version.")
-            if identity is not None and int(plan_versions[index].item()) < 0:
+            if identity is not None and plan_versions[index] < 0:
                 raise ValueError("A known composition identity requires a non-negative plan version.")
             normalized_identities.append(identity.lower() if identity is not None else None)
 
         if self.ptr > 0 and self._hierarchical_metadata_present:
+            previous_identities = self.composition_plan_identities[self.ptr - 1]
             for agent in range(self.num_envs):
-                if bool(episode_start[agent].item()):
+                if episode_start_np[agent]:
                     continue
-                previous_identity = self.composition_plan_identities[self.ptr - 1][agent]
-                previous_version = int(self.composition_plan_versions[self.ptr - 1, agent].item())
-                previous_target = int(self.target_levels[self.ptr - 1, agent].item())
                 current_plan_changed = (
-                    previous_identity != normalized_identities[agent]
-                    or previous_version != int(plan_versions[agent].item())
-                    or previous_target != int(target_levels[agent].item())
+                    previous_identities[agent] != normalized_identities[agent]
+                    or previous_versions[agent] != plan_versions[agent]
+                    or previous_targets[agent] != target_levels[agent]
                 )
-                current_plan_version = int(plan_versions[agent].item())
-                if current_plan_changed and not bool(plan_transition[agent].item()):
+                if current_plan_changed and not plan_transition[agent]:
                     raise ValueError("Composition plan changed without a plan_transition marker.")
-                if bool(plan_transition[agent].item()) and not current_plan_changed:
+                if plan_transition[agent] and not current_plan_changed:
                     raise ValueError("plan_transition was set without a composition plan revision.")
                 if (
-                    bool(plan_transition[agent].item())
-                    and current_plan_version >= 0
-                    and previous_version >= 0
-                    and current_plan_version <= previous_version
+                    plan_transition[agent]
+                    and plan_versions[agent] >= 0
+                    and previous_versions[agent] >= 0
+                    and plan_versions[agent] <= previous_versions[agent]
                 ):
                     raise ValueError("Composition plan revisions must increase the plan version.")
-
-                previous_strategy = int(self.active_strategies[self.ptr - 1, agent].item())
-                decision_previous_strategy = int(previous_strategies[agent].item())
-                current_strategy = int(active_strategies[agent].item())
-                if decision_previous_strategy != previous_strategy:
+                if previous_strategies[agent] != previous_active[agent]:
                     raise ValueError("previous_strategies does not match the preceding active strategy.")
-                strategy_changed = previous_strategy != current_strategy
-                if strategy_changed != bool(strategy_transition[agent].item()):
+                strategy_changed = previous_active[agent] != active_strategies[agent]
+                if strategy_changed != strategy_transition[agent]:
                     raise ValueError("Active strategy changes and strategy_transition markers are inconsistent.")
-                if strategy_changed and not bool(decision_valid[agent].item()):
+                if strategy_changed and not decision_valid[agent]:
                     raise ValueError("Active strategy may change only on a valid strategic decision row.")
 
         for name, value in values.items():
