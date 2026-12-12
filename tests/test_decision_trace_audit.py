@@ -221,6 +221,8 @@ def test_trace_joins_exact_policy_context_action_composition_and_later_outcome()
             "composition_decision": {"decision": "KEEP"},
             "unit_intentions": [{"champion_id": 10}],
             "lineup_plan": {"quality": "valid", "status": "ready"},
+            "economic_controller_decision": {"posture": "save", "reason": "gold_threshold"},
+            "strategic_planner_decision": {"direction": "Bruiser", "status": "available"},
             "evidence": {
                 "economy": {"metadata": {"available": True, "quality_name": "valid"}},
                 "board": {"metadata": {"available": True, "quality_name": "valid"}},
@@ -251,6 +253,8 @@ def test_trace_joins_exact_policy_context_action_composition_and_later_outcome()
     assert trace["ppo"]["policy_input"]["observation"] == [0.1, 0.2]
     assert trace["ppo"]["strategy_decision"]["active_strategy"] == "ACCUMULATE_RESOURCES"
     assert trace["ppo"]["strategy_decision"]["transition"] is True
+    assert trace["controller_shadow"]["economic_controller_decision"]["posture"] == "save"
+    assert trace["controller_shadow"]["passed_to_ppo"] is False
     assert trace["ppo"]["hierarchical_policy_input"]["active_strategy_id"] == 2
     assert trace["ppo"]["composition_plan"]["target_level"]["selected"] == 8
     assert trace["ppo"]["plan_delivery"]["target_level_in_semantic_encoder"] is True
