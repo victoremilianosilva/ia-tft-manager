@@ -186,6 +186,32 @@ def test_active_strategy_changes_action_distribution_without_changing_legality()
     assert torch.equal(second[2:], torch.zeros(7))
 
 
+def test_precomputed_recurrent_features_match_standard_action_inference():
+    policy, obs, semantic, _ = _policy_and_semantic(batch_size=2, hidden_size=16)
+    masks = _complete_mask_bundle({}, batch_size=2)
+    recurrent = torch.randn(2, policy.recurrent_hidden_size)
+    episode_start = torch.tensor([True, False])
+    strategies = torch.tensor([0, 3], dtype=torch.long)
+    with torch.no_grad():
+        encoded = policy.encode(obs, semantic_state=semantic)
+        recurrent_input = recurrent * (~episode_start).to(encoded.dtype).unsqueeze(-1)
+        features = policy.recurrent_cell(encoded, recurrent_input)
+        standard = policy._get_action_and_value_impl(
+            obs, masks=masks, semantic_state=semantic, deterministic=True,
+            recurrent_state=recurrent, episode_start=episode_start,
+            previous_strategies=strategies, return_recurrent_state=True,
+        )
+        cached = policy._get_action_and_value_impl(
+            obs, masks=masks, semantic_state=semantic, deterministic=True,
+            recurrent_state=recurrent, episode_start=episode_start,
+            previous_strategies=strategies, recurrent_features=features,
+            return_recurrent_state=True,
+        )
+    for left, right in zip(standard[:4], cached[:4]):
+        torch.testing.assert_close(left, right)
+    torch.testing.assert_close(standard[-1], cached[-1])
+
+
 def test_evaluate_actions_replays_the_exact_active_strategy_context():
     policy, obs, semantic, _ = _policy_and_semantic(batch_size=1, hidden_size=16)
     masks = _complete_mask_bundle({}, batch_size=1)
