@@ -102,7 +102,7 @@ def test_sale_head_can_prefer_the_least_compatible_unit():
     assert logits[0, 1] > logits[0, 0]
 
 
-def test_sale_head_can_preserve_core_and_upgrade_copies():
+def test_sale_head_can_rank_unit_intent_and_lineup_target():
     hidden_size = 16
     policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=hidden_size)
     first, second = policy.sell_head[0], policy.sell_head[2]
