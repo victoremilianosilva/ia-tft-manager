@@ -713,6 +713,18 @@ def build_end_to_end_decision_trace(
         if isinstance(engine_match_id_output, str) and engine_match_id_output.isdigit():
             engine_match_id_output = int(engine_match_id_output)
 
+        controller_economic = planner_diagnostics.get("economic_controller_decision")
+        controller_planner = planner_diagnostics.get("strategic_planner_decision")
+        controller_shadow = {
+            "status": (
+                "available" if isinstance(controller_economic, dict) or isinstance(controller_planner, dict)
+                else "unavailable"
+            ),
+            "economic_controller_decision": controller_economic,
+            "strategic_planner_decision": controller_planner,
+            "source": "composition_diagnostics",
+            "passed_to_ppo": False,
+        }
         trace = {
             "trace_schema_version": TRACE_SCHEMA_VERSION,
             "identity": {
@@ -738,6 +750,7 @@ def build_end_to_end_decision_trace(
                 "plan": plan_status,
                 "target_level": target_level_status,
                 "strategy": strategy_status,
+                "controller_shadow": controller_shadow["status"],
                 "outcome": outcome_status,
             },
             "ppo": {
@@ -764,6 +777,7 @@ def build_end_to_end_decision_trace(
                 "plan_delivery": plan_delivery,
             },
             "evaluator": evaluator,
+            "controller_shadow": controller_shadow,
             "evaluator_evidence_delivery": {
                 "status": delivery,
                 "domains": domains,
@@ -799,6 +813,7 @@ def build_end_to_end_decision_trace(
         statuses[plan_status] += 1
         statuses["target_level_" + target_level_status] += 1
         statuses["strategy_" + strategy_status] += 1
+        statuses["controller_shadow_" + controller_shadow["status"]] += 1
         statuses[outcome_status] += 1
         player_label = str(identity[1]) if valid_identity else "unknown"
         round_label = str(identity[2]) if valid_identity else "unknown"
@@ -903,6 +918,7 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
         "- Resultados posteriores são correlação temporal, não causalidade.",
         "- Composição e nível-alvo são reportados com sua origem/proveniência nativa e só são considerados entregues quando os campos semânticos aparecem na entrada registrada da policy.",
         "- Estratégia econômica é a escolha explícita da cabeça estratégica do PPO; a policy de ação é condicionada pela estratégia ativa.",
+        "- Postura do Economic Controller/Strategic Planner aparece em namespace de shadow separado e nunca é apresentada como escolha do PPO.",
         "",
         "## Cobertura por status",
         "",
@@ -927,6 +943,13 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
         lines.append(f"- Jogador {player}: " + ", ".join(f"{name}={count}" for name, count in sorted(counts.items())))
 
     plan_metrics = audit.get("composition_plan_metrics") or {}
+    controller_statuses = audit.get("status_counts") or {}
+    lines.extend(["", "## Controller shadow (referência separada)", ""])
+    lines.append(
+        f"- Decisões com diagnóstico do Controller/Planner: {controller_statuses.get('controller_shadow_available', 0)}."
+    )
+    lines.append("- Os payloads completos permanecem no campo controller_shadow de cada decisão; não são entradas de policy.")
+
     lines.extend(["", "## Composição e nível-alvo entregues à policy", ""])
     for name, count in sorted((plan_metrics.get("counts") or {}).items()):
         lines.append(f"- {name}: {count}")
