@@ -150,3 +150,59 @@ def test_each_economic_choice_is_recomputed_from_the_next_native_state():
     # The next decision consumes the updated gold/level facts. It is not a
     # continuation of a precomputed multi-action spending sequence.
     assert first["logits"] != refreshed["logits"]
+
+
+def test_current_shop_upgrade_value_competes_with_other_economic_actions():
+    policy, obs = _policy_input()
+    policy.type_head.weight.data.zero_()
+    policy.type_head.bias.data.zero_()
+    # Make the existing learned shop scorer read native strategic priority.
+    # Candidate feature 3 is strategic priority; it is scored identically for
+    # each offer and then pooled into the BUY action-type logit.
+    with torch.no_grad():
+        policy.shop_head[0].weight.zero_()
+        policy.shop_head[0].bias.zero_()
+        policy.shop_head[0].weight[0, policy.fusion[-2].out_features + policy.num_action_types + 3] = 1.0
+        policy.shop_head[2].weight.zero_()
+        policy.shop_head[2].weight[0, 0] = 1.0
+        policy.shop_head[2].bias.zero_()
+
+    weak = semantic_policy_state(1)
+    strong = semantic_policy_state(1)
+    for state, priorities in ((weak, (0.1, 0.2)), (strong, (0.8, 0.9))):
+        entities = state["numeric"][:, 72:72 + 42 * 45].reshape(1, 42, 45)
+        for slot, priority in zip((37, 38), priorities):
+            entities[:, slot, 0] = 1.0
+            entities[:, slot, 39] = priority
+
+    masks = _masks()
+    masks["shop_mask"][:, :2] = True
+    with torch.no_grad():
+        _, _, _, _, weak_diagnostics = policy.get_action_and_value_with_diagnostics(
+            obs, masks=masks, semantic_state=weak, deterministic=True
+        )
+        _, _, _, _, strong_diagnostics = policy.get_action_and_value_with_diagnostics(
+            obs, masks=masks, semantic_state=strong, deterministic=True
+        )
+
+    weak_type = next(item for item in weak_diagnostics[0] if item["head"] == "type")
+    strong_type = next(item for item in strong_diagnostics[0] if item["head"] == "type")
+    assert strong_type["logits"][0] > weak_type["logits"][0]
+    assert strong_type["probabilities"][0] > weak_type["probabilities"][0]
+
+
+def test_empty_shop_contributes_neutral_buy_opportunity_value():
+    policy, obs = _policy_input()
+    policy.type_head.weight.data.zero_()
+    policy.type_head.bias.data.zero_()
+    semantic = semantic_policy_state(1)
+    masks = _masks()
+    masks["shop_mask"].zero_()
+
+    with torch.no_grad():
+        _, _, _, _, diagnostics = policy.get_action_and_value_with_diagnostics(
+            obs, masks=masks, semantic_state=semantic, deterministic=True
+        )
+
+    action_type = next(item for item in diagnostics[0] if item["head"] == "type")
+    assert action_type["logits"][0] == action_type["logits"][1] == action_type["logits"][2]
