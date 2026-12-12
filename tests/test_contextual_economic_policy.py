@@ -221,6 +221,7 @@ def test_empty_shop_contributes_neutral_buy_opportunity_value():
     policy.type_head.bias.data.zero_()
     semantic = semantic_policy_state(1)
     masks = _masks()
+    masks["type_mask"][:, 0] = True
     masks["shop_mask"].zero_()
 
     with torch.no_grad():
