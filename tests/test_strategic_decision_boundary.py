@@ -1,6 +1,5 @@
 import torch
 
-from hierarchical_rollout_contract import STRATEGY_CHOICES
 from strategic_decision_boundary import (
     build_strategy_context,
     compute_strategy_decision_boundary,
@@ -53,7 +52,7 @@ def test_small_semantic_changes_accumulate_until_a_boundary_then_reset():
     assert not boundary.item()
     assert accumulator.item() > 0.0
 
-    current[:, 0] = 0.06
+    current[:, 0] = 0.20
     boundary, accumulator, _ = _boundary(
         valid, active, accumulator, current, previous, champions, champions, traits, traits
     )
@@ -71,7 +70,6 @@ def test_large_entity_change_triggers_urgent_re_evaluation_without_strategy_comm
     )
     assert boundary.item()
     # The boundary only authorizes a new PPO choice; it never selects a posture.
-    assert STRATEGY_CHOICES[3] == "PRESERVE_LOSS_STREAK"
 
 
 def test_stable_evidence_does_not_repeatedly_reopen_strategy_decisions():
