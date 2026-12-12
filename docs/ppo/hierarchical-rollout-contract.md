@@ -17,7 +17,9 @@ SHA-256 identity or `None` per player and transition.
 | `strategy_logprobs` | Behavior-policy log-probability on decision rows; zero otherwise. |
 | `strategy_masks` | Valid strategy choices on decision rows; empty otherwise. |
 | `strategy_context` | Normalized active-strategy age and EMA of recent factual reward, stored on every row for exact PPO replay. |
-| `strategy_decision_valid` | Evidence-driven sparse mask for strategic policy loss. It must be a subset of valid action-training rows. |
+| `strategy_novelty` | Mean absolute semantic-state delta from the preceding observation, retained as boundary evidence. |
+| `strategy_boundary_reason` | 0=none, 1=initial player/episode, 2=champion/trait change, 3=urgent numeric change, 4=accumulated novelty. |
+| `strategy_decision_valid` | Evidence-driven sparse mask for strategic policy loss. It must be a subset of valid action-training rows and exactly match nonzero boundary reasons. |
 | `previous_strategies` | Strategy active immediately before the strategic decision. This is the policy input, never the selected label. |
 | `active_strategies` | Strategy applied to the action on this transition, including maintained strategy on ordinary action rows. |
 | `composition_plan_identities` | Stable SHA-256 identity for the active composition plan, or `None` when unavailable. |
