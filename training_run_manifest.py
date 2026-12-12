@@ -409,14 +409,20 @@ def migrate_training_run_manifest_semantic_v8_to_v9(
     missing_policy_rows = set(new_rows) - set(old_rows)
     unexpected_policy_rows = set(old_rows) - set(new_rows)
     if (
-        missing_policy_rows - {"strategy_head.weight", "strategy_head.bias"}
+        missing_policy_rows != {"strategy_head.weight", "strategy_head.bias"}
         or unexpected_policy_rows
         or len(old_rows) != len(old_schema)
         or len(new_rows) != len(new_schema)
     ):
-        raise ValueError("Training-run policy parameter keys changed beyond the approved strategic-head addition.")
-    if missing_policy_rows and missing_policy_rows != {"strategy_head.weight", "strategy_head.bias"}:
-        raise ValueError("Both strategic-head schema rows must be added together.")
+        raise ValueError("Semantic v8 run migration must append exactly the two strategic-head schema rows.")
+    hidden_size = new_policy.get("recurrent_memory", {}).get("hidden_size")
+    if (
+        new_rows["strategy_head.weight"].get("shape") != [5, hidden_size + 5]
+        or new_rows["strategy_head.bias"].get("shape") != [5]
+        or new_rows["strategy_head.weight"].get("dtype") != "torch.float32"
+        or new_rows["strategy_head.bias"].get("dtype") != "torch.float32"
+    ):
+        raise ValueError("Semantic v8 run migration has an incompatible strategic-head schema.")
     for name, old_row in old_rows.items():
         new_row = new_rows[name]
         if old_row == new_row:
