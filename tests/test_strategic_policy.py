@@ -185,6 +185,7 @@ def test_active_strategy_changes_action_distribution_without_changing_legality()
 def test_evaluate_actions_replays_the_exact_active_strategy_context():
     policy, obs, semantic, _ = _policy_and_semantic(batch_size=1, hidden_size=16)
     masks = _complete_mask_bundle({}, batch_size=1)
+    masks["type_mask"][:] = True
     actions = torch.tensor([[6, 0, 0, 0, 0, 0]], dtype=torch.long)
     recurrent = torch.zeros(1, policy.recurrent_hidden_size)
     with torch.no_grad():
