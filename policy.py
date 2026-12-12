@@ -926,7 +926,7 @@ class TFTPolicy(nn.Module):
     def get_action_and_value(
         self, obs=None, masks=None, deterministic=False, semantic_state=None, native_input=None,
         compute_entropy=True, recurrent_state=None, episode_start=None,
-        return_recurrent_state=False,
+        return_recurrent_state=False, return_strategy_decision=False,
     ):
         """Consume either explicit PPO tensors or one typed native input batch."""
         obs, masks, semantic_state = self._resolve_native_ppo_input(
@@ -937,8 +937,14 @@ class TFTPolicy(nn.Module):
             collect_diagnostics=False, compute_entropy=compute_entropy,
             recurrent_state=recurrent_state, episode_start=episode_start,
             return_recurrent_state=return_recurrent_state,
+            return_strategy_decision=return_strategy_decision,
         )
         actions, logprob, entropy, value, _ = result[:5]
+        if return_strategy_decision:
+            strategy_decision = result[5]
+            if return_recurrent_state:
+                return actions, logprob, entropy, value, strategy_decision, result[6]
+            return actions, logprob, entropy, value, strategy_decision
         return (actions, logprob, entropy, value, result[5]) if return_recurrent_state else (
             actions, logprob, entropy, value
         )
