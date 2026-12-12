@@ -428,7 +428,7 @@ def test_negative_native_coherence_value_is_transferred_without_sign_change():
     assert results[0].credit_applied is True
     assert results[0].temporal_reward == -0.006
     assert rollout.strategy_rewards[0][2] == -0.006
-    assert rollout.rewards[0][2] + rollout.strategy_rewards[0][2] == before
+    assert rollout.rewards[0][2] + rollout.strategy_rewards[0][2] == pytest.approx(before)
 
 
 def test_missing_or_zero_coherence_evidence_stays_neutral():
