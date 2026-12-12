@@ -313,6 +313,8 @@ def test_checkpoint_lineage_accepts_only_explicit_semantic_v8_to_v9_input_expans
     current_policy = {
         "semantic_encoder.0.weight": torch.zeros((3, 6), dtype=torch.float32),
         "actor.weight": torch.zeros((2, 3), dtype=torch.float32),
+        "strategy_head.weight": torch.zeros((5, 517), dtype=torch.float32),
+        "strategy_head.bias": torch.zeros((5,), dtype=torch.float32),
     }
     action_mask = {"manifest_version": 1, "action_contract": {"id": "action-v1"}}
     critic_mask = {"manifest_version": 1, "contract": {"id": "critic-mask-v1"}}
@@ -346,6 +348,9 @@ def test_checkpoint_lineage_accepts_only_explicit_semantic_v8_to_v9_input_expans
     lineage = build_checkpoint_lineage_contract(
         saved_policy, action_mask, critic_mask, saved_semantic, reward, saved_native
     )
+    # Model the actual pre-strategic-head v3 checkpoint lineage.
+    lineage["contract"]["policy_architecture"].pop("strategic_policy")
+    lineage["sha256"] = _canonical_hash(lineage["contract"])
     validate_checkpoint_lineage_warm_start_migration(
         lineage,
         saved_policy,
