@@ -95,3 +95,27 @@ def build_strategy_context(strategy_age: torch.Tensor, outcome_ema: torch.Tensor
     age = age / torch.log1p(torch.tensor(STRATEGY_AGE_NORMALIZER, device=age.device))
     outcome = outcome_ema.to(dtype=torch.float32).clamp(-1.0, 1.0)
     return torch.stack((age.clamp(0.0, 2.0), outcome), dim=-1)
+
+
+def apply_strategy_decision(
+    active_strategies: torch.Tensor,
+    sampled_strategies: torch.Tensor,
+    decision_valid: torch.Tensor,
+):
+    """Maintain intent between boundaries; accept a new PPO choice only at a boundary."""
+    if (
+        not isinstance(active_strategies, torch.Tensor)
+        or active_strategies.dtype != torch.long
+        or not isinstance(sampled_strategies, torch.Tensor)
+        or sampled_strategies.dtype != torch.long
+        or not isinstance(decision_valid, torch.Tensor)
+        or decision_valid.dtype != torch.bool
+        or tuple(active_strategies.shape) != tuple(sampled_strategies.shape)
+        or tuple(active_strategies.shape) != tuple(decision_valid.shape)
+        or active_strategies.device != sampled_strategies.device
+        or active_strategies.device != decision_valid.device
+    ):
+        raise ValueError("Active, sampled and boundary strategy vectors must be aligned.")
+    if bool((decision_valid & (sampled_strategies < 0)).any()):
+        raise ValueError("A valid strategic boundary must carry a sampled strategy.")
+    return torch.where(decision_valid, sampled_strategies, active_strategies)
