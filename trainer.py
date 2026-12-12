@@ -23,6 +23,8 @@ from cpp_lobby_env import (
     CppTFTLobbyWrapper,
     _NativeLobbyBatchManager,
     _NativeSemanticCatalog,
+    PPO_STRATEGY_CONTRACT_ID,
+    PPO_STRATEGY_CHOICES,
 )
 from native_ppo_input import (
     NativePPOInputBatch,
@@ -48,6 +50,10 @@ from action_contract import (
 )
 from rollout import RolloutBuffer
 from hierarchical_rollout_contract import (
+    HIERARCHICAL_ROLLOUT_CONTRACT_ID,
+    HIERARCHICAL_ROLLOUT_CONTRACT_VERSION,
+    STRATEGY_CHOICES,
+    STRATEGY_NATIVE_CONTRACT_ID,
     build_hierarchical_rollout_contract,
     validate_hierarchical_rollout_checkpoint_contract,
 )
@@ -55,6 +61,7 @@ from checkpoint_contract import (
     build_checkpoint_lineage_contract,
     validate_checkpoint_lineage_contract,
     validate_checkpoint_lineage_warm_start_migration,
+    validate_checkpoint_lineage_strategy_head_migration,
     build_native_ppo_input_contract,
     validate_native_ppo_input_contract,
     validate_native_ppo_input_warm_start_migration,
@@ -89,6 +96,7 @@ from training_run_manifest import (
     build_training_run_manifest,
     validate_training_run_manifest_compatibility,
     migrate_training_run_manifest_semantic_v8_to_v9,
+    migrate_training_run_manifest_strategy_head_v1,
     write_training_run_manifest,
 )
 
@@ -151,6 +159,14 @@ class Trainer:
         item_catalog_path=None,
         config=None,
     ):
+        if (
+            PPO_STRATEGY_CONTRACT_ID != STRATEGY_NATIVE_CONTRACT_ID
+            or tuple(PPO_STRATEGY_CHOICES) != tuple(STRATEGY_CHOICES)
+        ):
+            raise RuntimeError(
+                "Python/native PPO strategy catalogs differ; rebuild tft_engine "
+                "from the same source revision before training."
+            )
         self.config = TrainingConfig.from_env(config)
         self.config.validate()
         random.seed(self.config.seed)
@@ -340,6 +356,7 @@ class Trainer:
         checkpoint_path = self.config.checkpoint_path
         checkpoint = None
         semantic_schema_migration = False
+        strategic_head_migration = False
         if os.path.exists(checkpoint_path):
             print(f"📂 Carregando checkpoint nativo: {checkpoint_path}")
             checkpoint = torch.load(checkpoint_path, map_location=self.device, weights_only=False)
@@ -370,6 +387,15 @@ class Trainer:
                     + ", ".join(missing_fields)
                 )
 
+            strategic_head_migration = (
+                "strategy_head.weight" not in checkpoint["policy"]
+                and "strategy_head.bias" not in checkpoint["policy"]
+            )
+            if (
+                ("strategy_head.weight" in checkpoint["policy"])
+                != ("strategy_head.bias" in checkpoint["policy"])
+            ):
+                raise RuntimeError("Checkpoint contains an incomplete strategic policy head.")
             rollout_migration = validate_hierarchical_rollout_checkpoint_contract(
                 checkpoint.get("hierarchical_rollout_contract"),
                 checkpoint["policy"],
@@ -421,6 +447,18 @@ class Trainer:
                     checkpoint["reward_contract"],
                     native_ppo_input_contract,
                 )
+            elif strategic_head_migration:
+                validate_native_ppo_input_contract(native_ppo_input_contract)
+                validate_checkpoint_lineage_strategy_head_migration(
+                    checkpoint["checkpoint_contract"],
+                    checkpoint["policy"],
+                    self.policy.state_dict(),
+                    checkpoint["action_mask_contract"],
+                    checkpoint["critic_mask_input_contract"],
+                    saved_semantic_contract,
+                    checkpoint["reward_contract"],
+                    native_ppo_input_contract,
+                )
             else:
                 validate_native_ppo_input_contract(native_ppo_input_contract)
                 validate_checkpoint_lineage_contract(
@@ -446,8 +484,12 @@ class Trainer:
 
             migrated_policy_state = migrate_policy_state_dict(checkpoint["policy"], self.policy.state_dict())
             self.policy.load_state_dict(migrated_policy_state, strict=True)
-            if semantic_schema_migration:
+            if semantic_schema_migration and strategic_head_migration:
+                print("✅ Checkpoint v8/action-only migrado explicitamente para v9/hierarchical; pesos antigos e Adam preservados, nova cabeça inicializada.")
+            elif semantic_schema_migration:
                 print("✅ Checkpoint semântico v8 migrado explicitamente para v9; pesos e Adam preservados.")
+            elif strategic_head_migration:
+                print("✅ Checkpoint action-only migrado explicitamente; pesos antigos e Adam preservados, nova cabeça inicializada.")
             else:
                 print("✅ Pesos nativos carregados com contratos semânticos exatos.")
         else:
@@ -512,6 +554,10 @@ class Trainer:
                     self.training_run_manifest = migrate_training_run_manifest_semantic_v8_to_v9(
                         saved_run_manifest, self.training_run_manifest
                     )
+                elif strategic_head_migration:
+                    self.training_run_manifest = migrate_training_run_manifest_strategy_head_v1(
+                        saved_run_manifest, self.training_run_manifest
+                    )
                 else:
                     validate_training_run_manifest_compatibility(
                         saved_run_manifest, self.training_run_manifest
@@ -530,7 +576,7 @@ class Trainer:
             with manifest_path.open("r", encoding="utf-8") as source:
                 existing_manifest = _json.load(source)
             if (
-                semantic_schema_migration
+                (semantic_schema_migration or strategic_head_migration)
                 and saved_run_manifest is not None
                 and existing_manifest.get("manifest_sha256")
                     == saved_run_manifest.get("manifest_sha256")
@@ -750,6 +796,9 @@ class Trainer:
             self.num_agents, dtype=torch.bool, device=self.device
         )
         memory_identity_by_agent = [None] * self.num_agents
+        active_strategy_by_agent = torch.full(
+            (self.num_agents,), -1, dtype=torch.long, device=self.device
+        )
 
         # Active-agent mask controls valid rollout transitions.
         active_agents = np.ones(self.num_agents, dtype=np.bool_)
@@ -819,6 +868,9 @@ class Trainer:
                 # 📸 Fotografa quem pode gerar experiência neste passo.                # 📸 Fotografa quem pode gerar experiência neste passo.
                 # A cópia precisa acontecer ANTES da ação.
                 transition_valid = active_agents.copy()
+                strategy_decision_valid = torch.as_tensor(
+                    transition_valid, dtype=torch.bool, device=self.device
+                )
 
                 # ====================================================
                 # 🤖 POLICY
@@ -836,12 +888,14 @@ class Trainer:
                     )
                     if memory_identity_by_agent[agent_index] != identity_key:
                         recurrent_state[agent_index].zero_()
+                        active_strategy_by_agent[agent_index] = -1
                         memory_episode_start[agent_index] = True
                         memory_identity_by_agent[agent_index] = identity_key
                 recurrent_state_before_action = recurrent_state.detach().clone()
+                previous_strategies = active_strategy_by_agent.clone()
                 with torch.no_grad():
                     (
-                        actions, logprobs, _, values, _, recurrent_state
+                        actions, logprobs, _, values, _, strategy_sample, recurrent_state
                     ) = self.policy._get_action_and_value_impl(
                         ppo_input.observations,
                         masks=ppo_input.masks,
@@ -850,7 +904,48 @@ class Trainer:
                         recurrent_state=recurrent_state,
                         episode_start=memory_episode_start,
                         return_recurrent_state=True,
+                        return_strategy_decision=True,
+                        previous_strategies=previous_strategies,
                     )
+
+                sampled_strategies = strategy_sample["actions"]
+                active_strategy_by_agent = torch.where(
+                    strategy_decision_valid, sampled_strategies, active_strategy_by_agent
+                )
+                strategy_transition = (
+                    strategy_decision_valid
+                    & (previous_strategies != active_strategy_by_agent)
+                )
+                strategy_actions = torch.where(
+                    strategy_decision_valid, sampled_strategies,
+                    torch.full_like(sampled_strategies, -1),
+                )
+                strategy_logprobs = torch.where(
+                    strategy_decision_valid, strategy_sample["logprobs"],
+                    torch.zeros_like(strategy_sample["logprobs"]),
+                )
+                strategy_masks = strategy_sample["masks"] & strategy_decision_valid.unsqueeze(-1)
+                hierarchical_decision = {
+                    "contract_id": HIERARCHICAL_ROLLOUT_CONTRACT_ID,
+                    "contract_version": HIERARCHICAL_ROLLOUT_CONTRACT_VERSION,
+                    "strategy_actions": strategy_actions,
+                    "strategy_logprobs": strategy_logprobs,
+                    "strategy_masks": strategy_masks,
+                    "strategy_decision_valid": strategy_decision_valid,
+                    "active_strategies": active_strategy_by_agent.clone(),
+                    "previous_strategies": previous_strategies,
+                    "composition_plan_identities": [None] * self.num_agents,
+                    "composition_plan_versions": torch.full(
+                        (self.num_agents,), -1, dtype=torch.long, device=self.device
+                    ),
+                    "target_levels": torch.full(
+                        (self.num_agents,), -1, dtype=torch.long, device=self.device
+                    ),
+                    "plan_transition": torch.zeros(
+                        self.num_agents, dtype=torch.bool, device=self.device
+                    ),
+                    "strategy_transition": strategy_transition,
+                }
 
                 # ====================================================
                 # 📊 ACTION LOGGING
@@ -1002,6 +1097,7 @@ class Trainer:
                     semantic_state_finite_validated=True,
                     recurrent_state=recurrent_state_before_action,
                     episode_start=memory_episode_start,
+                    hierarchical_decision=hierarchical_decision,
                 )
                 # Preserve source event -> exact PPO transition identity and
                 # classify delayed native facts before this rollout is optimized.
@@ -1038,6 +1134,7 @@ class Trainer:
                     )
                     if memory_identity_by_agent[agent_index] != identity_key:
                         recurrent_state[agent_index].zero_()
+                        active_strategy_by_agent[agent_index] = -1
                         memory_episode_start[agent_index] = True
                         memory_identity_by_agent[agent_index] = identity_key
 

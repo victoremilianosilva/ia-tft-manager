@@ -13,6 +13,8 @@ import random
 
 import numpy as np
 import torch
+
+from hierarchical_rollout_contract import STRATEGY_CHOICES
 from collections.abc import Mapping
 
 CHECKPOINT_LINEAGE_ID = "tft.ppo-checkpoint-lineage.v3"
@@ -135,6 +137,13 @@ def build_checkpoint_lineage_contract(
             "state_scope": "engine-episode-player",
             "sequence_replay": "ordered-chunk-bptt-v1",
             "resume_policy": "cold-memory-at-update-boundary-engine-not-serialized",
+            "strategic_policy": {
+                "head": "categorical-linear-v1",
+                "choices": list(STRATEGY_CHOICES),
+                "input": "shared-ppo-recurrent-latent-plus-previous-strategy-onehot",
+                "ownership": "ppo-only-no-evaluator-or-controller-fallback",
+                "mask": "explicit-bool-per-agent",
+            },
         },
         "components": components,
         "policy_state_signature": _state_dict_signature(policy_state_dict),
@@ -195,6 +204,56 @@ def validate_checkpoint_lineage_contract(
 
 
 
+def validate_checkpoint_lineage_strategy_head_migration(
+    manifest: Mapping,
+    saved_policy_state: Mapping,
+    current_policy_state: Mapping,
+    action_mask_contract: Mapping,
+    critic_mask_input_contract: Mapping,
+    semantic_state_contract: Mapping,
+    reward_contract: Mapping,
+    native_ppo_input_contract: Mapping,
+) -> None:
+    """Validate an action-only checkpoint before append-only strategic-head warm start."""
+    validate_checkpoint_lineage_integrity(manifest)
+    expected_saved = build_checkpoint_lineage_contract(
+        saved_policy_state, action_mask_contract, critic_mask_input_contract,
+        semantic_state_contract, reward_contract, native_ppo_input_contract,
+    )
+    # Reconstruct the reviewed pre-head v3 lineage: its policy architecture
+    # did not yet declare the strategic-policy sub-contract.
+    expected_saved["contract"]["policy_architecture"].pop("strategic_policy")
+    expected_saved["sha256"] = _canonical_hash(expected_saved["contract"])
+    if dict(manifest) != expected_saved:
+        raise ValueError("Saved checkpoint lineage does not match its action-only policy tensors.")
+    expected_current = build_checkpoint_lineage_contract(
+        current_policy_state, action_mask_contract, critic_mask_input_contract,
+        semantic_state_contract, reward_contract, native_ppo_input_contract,
+    )
+    old_payload = expected_saved["contract"]
+    new_payload = expected_current["contract"]
+    old_architecture = dict(old_payload["policy_architecture"])
+    new_architecture = dict(new_payload["policy_architecture"])
+    strategic_policy_contract = new_architecture.pop("strategic_policy", None)
+    if (
+        strategic_policy_contract is None
+        or old_architecture != new_architecture
+        or old_payload["components"] != new_payload["components"]
+        or old_payload["compatibility"] != new_payload["compatibility"]
+    ):
+        raise ValueError("Strategic-head warm start changed a non-policy checkpoint contract.")
+    missing = set(current_policy_state) - set(saved_policy_state)
+    unexpected = set(saved_policy_state) - set(current_policy_state)
+    if missing != {"strategy_head.weight", "strategy_head.bias"} or unexpected:
+        raise ValueError("Only the two new strategy_head tensors may be absent from a legacy checkpoint.")
+    if tuple(current_policy_state["strategy_head.weight"].shape) != (
+        len(STRATEGY_CHOICES), _recurrent_hidden_size_from_state_dict(saved_policy_state) + len(STRATEGY_CHOICES)
+    ):
+        raise ValueError("Strategic head weight shape is incompatible with the saved recurrent policy.")
+    if tuple(current_policy_state["strategy_head.bias"].shape) != (len(STRATEGY_CHOICES),):
+        raise ValueError("Strategic head bias shape is incompatible.")
+
+
 def validate_checkpoint_lineage_warm_start_migration(
     manifest: Mapping,
     saved_policy_state: Mapping,
@@ -239,15 +298,36 @@ def validate_checkpoint_lineage_warm_start_migration(
     for key in ("action_mask_contract", "critic_mask_input_contract", "reward_contract"):
         if components.get(key) != expected["components"][key]:
             raise ValueError(f"checkpoint lineage component {key} changed during semantic migration.")
-    if payload.get("policy_architecture") != expected["policy_architecture"]:
-        raise ValueError("checkpoint policy architecture changed during semantic migration.")
+    missing_policy_keys = set(current_policy_state) - set(saved_policy_state)
+    unexpected_policy_keys = set(saved_policy_state) - set(current_policy_state)
+    saved_architecture = dict(payload.get("policy_architecture", {}))
+    expected_architecture = dict(expected["policy_architecture"])
+    strategic_policy_contract = expected_architecture.pop("strategic_policy", None)
+    if (
+        saved_architecture != expected_architecture
+        or (missing_policy_keys and strategic_policy_contract is None)
+    ):
+        raise ValueError("checkpoint policy architecture changed beyond the approved semantic/strategic migration.")
     if payload.get("compatibility") != expected["compatibility"]:
         raise ValueError("checkpoint compatibility policy changed during semantic migration.")
     if payload.get("policy_state_signature") != _state_dict_signature(saved_policy_state):
         raise ValueError("checkpoint policy signature does not match its saved tensors.")
-
-    if set(saved_policy_state) != set(current_policy_state):
-        raise ValueError("checkpoint policy parameter keys changed during semantic migration.")
+    if (
+        missing_policy_keys != {"strategy_head.weight", "strategy_head.bias"}
+        or unexpected_policy_keys
+    ):
+        raise ValueError(
+            "Semantic v8 warm start must append exactly the two new strategy_head tensors."
+        )
+    expected_strategy_weight_shape = (
+        len(STRATEGY_CHOICES),
+        _recurrent_hidden_size_from_state_dict(saved_policy_state) + len(STRATEGY_CHOICES),
+    )
+    if (
+        tuple(current_policy_state["strategy_head.weight"].shape) != expected_strategy_weight_shape
+        or tuple(current_policy_state["strategy_head.bias"].shape) != (len(STRATEGY_CHOICES),)
+    ):
+        raise ValueError("Semantic v8 warm start has an incompatible strategic-head shape.")
     expanded_name = "semantic_encoder.0.weight"
     for name, saved_tensor in saved_policy_state.items():
         current_tensor = current_policy_state[name]

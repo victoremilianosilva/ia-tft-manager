@@ -198,17 +198,25 @@ class _HierarchicalPolicy(torch.nn.Module):
     def evaluate_actions(
         self, obs, actions, masks, semantic_state=None, validate_semantic_finite=True,
         recurrent_state=None, episode_start=None, return_recurrent_state=False,
+        return_recurrent_features=False,
     ):
         shape = obs.shape[:2] if obs.ndim == 3 else (obs.shape[0],)
         logprobs = self.action_bias.expand(shape)
         entropy = torch.ones(shape, device=obs.device)
         values = self.value_bias.expand(shape)
-        return logprobs, entropy, values
+        result = (logprobs, entropy, values)
+        if return_recurrent_state:
+            result = (*result, recurrent_state)
+        if return_recurrent_features:
+            features_shape = (*shape, 16)
+            result = (*result, torch.zeros(features_shape, device=obs.device))
+        return result
 
     def evaluate_strategy_actions(
         self, obs, strategy_actions, strategy_masks, *, decision_valid,
         previous_strategies, composition_plan_versions, target_levels,
         composition_plan_identities, semantic_state, recurrent_state, episode_start,
+        recurrent_features=None,
     ):
         if obs.ndim != 3 or recurrent_state is None or episode_start is None:
             raise ValueError("Strategic BPTT requires ordered [time, agents] sequences.")

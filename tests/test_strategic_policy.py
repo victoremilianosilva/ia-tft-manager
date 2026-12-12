@@ -1,4 +1,6 @@
 """Regression tests for candidate-aware purchase/sale policy heads."""
+import inspect
+
 import torch
 
 from policy import TFTPolicy
@@ -149,3 +151,224 @@ def test_policy_forward_consumes_native_candidate_features():
     assert torch.isfinite(entropy).all()
     assert torch.isfinite(value).all()
     assert all(any(item["head"] == "shop_slot" for item in row) for row in diagnostics)
+
+
+
+def test_ppo_strategy_head_is_agent_owned_masked_and_deterministic():
+    policy, obs, semantic, _ = _policy_and_semantic(batch_size=2, hidden_size=16)
+    masks = _complete_mask_bundle({}, batch_size=2)
+    recurrent = torch.zeros(2, policy.recurrent_hidden_size)
+    episode_start = torch.tensor([True, False])
+
+    first = policy.get_action_and_value(
+        obs, masks=masks, deterministic=True, semantic_state=semantic,
+        recurrent_state=recurrent, episode_start=episode_start,
+        return_strategy_decision=True,
+    )
+    second = policy.get_action_and_value(
+        obs, masks=masks, deterministic=True, semantic_state=semantic,
+        recurrent_state=recurrent, episode_start=episode_start,
+        return_strategy_decision=True,
+    )
+    strategy = first[4]
+    assert strategy["actions"].shape == (2,)
+    assert strategy["logprobs"].shape == (2,)
+    assert strategy["masks"].shape == (2, 5)
+    assert strategy["masks"].all()
+    assert ((strategy["actions"] >= 0) & (strategy["actions"] < 5)).all()
+    torch.testing.assert_close(strategy["actions"], second[4]["actions"])
+    torch.testing.assert_close(strategy["logprobs"], second[4]["logprobs"])
+
+    # Evaluator output is deliberately not an input to this policy API. Changing
+    # an external recommendation cannot alter the PPO-owned distribution.
+    evaluator_output = {"recommended_strategy": "STABILIZE_BOARD"}
+    assert "evaluator_output" not in inspect.signature(policy.get_action_and_value).parameters
+    assert "evaluator_output" not in inspect.signature(policy.evaluate_strategy_actions).parameters
+    before = policy.get_action_and_value(
+        obs, masks=masks, deterministic=True, semantic_state=semantic,
+        recurrent_state=recurrent, episode_start=episode_start,
+        return_strategy_decision=True,
+    )[4]["actions"]
+    evaluator_output["recommended_strategy"] = "PRESERVE_LOSS_STREAK"
+    after = policy.get_action_and_value(
+        obs, masks=masks, deterministic=True, semantic_state=semantic,
+        recurrent_state=recurrent, episode_start=episode_start,
+        return_strategy_decision=True,
+    )[4]["actions"]
+    torch.testing.assert_close(before, after)
+
+
+def test_strategic_policy_replays_recurrent_bptt_and_masks_sparse_rows():
+    policy, obs, semantic, _ = _policy_and_semantic(batch_size=2, hidden_size=16)
+    time_steps, agents = 3, 2
+    sequence_obs = obs.unsqueeze(0).expand(time_steps, -1, -1).contiguous()
+    sequence_semantic = {
+        "contract_id": semantic["contract_id"],
+        "numeric": semantic["numeric"].unsqueeze(0).expand(time_steps, -1, -1).contiguous(),
+        "champion_ids": semantic["champion_ids"].unsqueeze(0).expand(time_steps, -1, -1).contiguous(),
+        "items": {
+            name: value.unsqueeze(0).expand(time_steps, *value.shape).contiguous()
+            for name, value in semantic["items"].items()
+        },
+    }
+    decision_valid = torch.tensor(
+        [[True, False], [True, True], [False, True]], dtype=torch.bool
+    )
+    actions = torch.tensor([[0, -1], [1, 2], [-1, 4]], dtype=torch.long)
+    masks = torch.ones(time_steps, agents, 5, dtype=torch.bool)
+    masks[~decision_valid] = False
+    recurrent_state = torch.zeros(agents, policy.recurrent_hidden_size)
+    episode_start = torch.tensor(
+        [[True, True], [False, False], [False, False]], dtype=torch.bool
+    )
+    flat_masks = _complete_mask_bundle({}, batch_size=time_steps * agents)
+    sequence_masks = {
+        name: value.reshape(time_steps, agents, *value.shape[1:])
+        for name, value in flat_masks.items()
+    }
+    action_rows = torch.zeros(time_steps, agents, 6, dtype=torch.long)
+    action_rows[..., 0] = 6
+    action_evaluation = policy.evaluate_actions(
+        sequence_obs, action_rows, sequence_masks,
+        semantic_state=sequence_semantic,
+        recurrent_state=recurrent_state,
+        episode_start=episode_start,
+        return_recurrent_state=True,
+        return_recurrent_features=True,
+    )
+    cached_features = action_evaluation[4]
+    evaluated = policy.evaluate_strategy_actions(
+        sequence_obs, actions, masks,
+        decision_valid=decision_valid,
+        previous_strategies=torch.full((time_steps, agents), -1, dtype=torch.long),
+        composition_plan_versions=torch.full((time_steps, agents), -1, dtype=torch.long),
+        target_levels=torch.full((time_steps, agents), -1, dtype=torch.long),
+        composition_plan_identities=[[None] * agents for _ in range(time_steps)],
+        semantic_state=sequence_semantic,
+        recurrent_state=recurrent_state,
+        episode_start=episode_start,
+        recurrent_features=cached_features,
+    )
+    direct_evaluation = policy.evaluate_strategy_actions(
+        sequence_obs, actions, masks,
+        decision_valid=decision_valid,
+        previous_strategies=torch.full((time_steps, agents), -1, dtype=torch.long),
+        composition_plan_versions=torch.full((time_steps, agents), -1, dtype=torch.long),
+        target_levels=torch.full((time_steps, agents), -1, dtype=torch.long),
+        composition_plan_identities=[[None] * agents for _ in range(time_steps)],
+        semantic_state=sequence_semantic,
+        recurrent_state=recurrent_state,
+        episode_start=episode_start,
+    )
+    torch.testing.assert_close(evaluated["logprobs"], direct_evaluation["logprobs"])
+    torch.testing.assert_close(evaluated["entropy"], direct_evaluation["entropy"])
+    assert evaluated["logprobs"].shape == (time_steps, agents)
+    assert evaluated["entropy"].shape == (time_steps, agents)
+    invalid_logprobs = evaluated["logprobs"][~decision_valid]
+    assert torch.equal(invalid_logprobs, torch.zeros_like(invalid_logprobs))
+    assert invalid_logprobs.numel() == int((~decision_valid).sum())
+    loss = -evaluated["logprobs"][decision_valid].mean()
+    loss.backward()
+    assert policy.strategy_head.weight.grad is not None
+    assert torch.isfinite(policy.strategy_head.weight.grad).all()
+    assert policy.strategy_head.weight.grad.abs().sum() > 0
+    assert policy.recurrent_cell.weight_hh.grad is not None
+    assert torch.isfinite(policy.recurrent_cell.weight_hh.grad).all()
+    assert policy.recurrent_cell.weight_hh.grad.abs().sum() > 0
+
+
+def test_action_only_policy_and_adam_migrate_without_resetting_existing_state():
+    import copy
+    from policy import migrate_optimizer_state_dict, migrate_policy_state_dict
+
+    policy, _, _, _ = _policy_and_semantic(batch_size=1, hidden_size=16)
+    current = policy.state_dict()
+    legacy = {
+        name: value.detach().clone()
+        for name, value in current.items()
+        if not name.startswith("strategy_head.")
+    }
+    migrated = migrate_policy_state_dict(legacy, current)
+    assert set(migrated) == set(current)
+    for name, value in legacy.items():
+        torch.testing.assert_close(migrated[name], value)
+    for name in ("strategy_head.weight", "strategy_head.bias"):
+        torch.testing.assert_close(migrated[name], current[name])
+
+    legacy_parameters = [
+        parameter for name, parameter in policy.named_parameters()
+        if not name.startswith("strategy_head.")
+    ]
+    optimizer = torch.optim.Adam(legacy_parameters, lr=3e-4)
+    sum(parameter.square().sum() for parameter in legacy_parameters).backward()
+    optimizer.step()
+    legacy_optimizer = copy.deepcopy(optimizer.state_dict())
+    legacy_ids = list(legacy_optimizer["param_groups"][0]["params"])
+    legacy_state = copy.deepcopy(legacy_optimizer["state"])
+
+    restored = migrate_optimizer_state_dict(legacy_optimizer, policy)
+    restored_ids = restored["param_groups"][0]["params"]
+    assert len(restored_ids) == len(list(policy.parameters()))
+    for identifier in legacy_ids:
+        for state_name, old_value in legacy_state[identifier].items():
+            new_value = restored["state"][identifier][state_name]
+            if isinstance(old_value, torch.Tensor):
+                torch.testing.assert_close(new_value, old_value)
+            else:
+                assert new_value == old_value
+    new_ids = restored_ids[-2:]
+    assert all(restored["state"][identifier] == {} for identifier in new_ids)
+
+
+
+def test_strategic_policy_supports_stochastic_training_sampling():
+    policy, _, _, _ = _policy_and_semantic(batch_size=1, hidden_size=16)
+    with torch.no_grad():
+        policy.strategy_head.weight.zero_()
+        policy.strategy_head.bias.zero_()
+    recurrent_features = torch.zeros(512, policy.recurrent_hidden_size)
+    torch.manual_seed(9917)
+    sampled = policy._sample_strategy_actions(
+        recurrent_features, deterministic=False
+    )
+    assert sampled["actions"].shape == (512,)
+    assert sampled["masks"].all()
+    assert set(sampled["actions"].tolist()) == {0, 1, 2, 3, 4}
+    assert torch.isfinite(sampled["logprobs"]).all()
+    deterministic = policy._sample_strategy_actions(
+        recurrent_features, deterministic=True
+    )
+    assert torch.equal(deterministic["actions"], torch.zeros(512, dtype=torch.long))
+
+
+
+def test_native_and_python_ppo_strategy_catalogs_match_exactly():
+    from cpp_lobby_env import PPO_STRATEGY_CHOICES, PPO_STRATEGY_CONTRACT_ID
+    from hierarchical_rollout_contract import (
+        STRATEGY_CHOICES,
+        STRATEGY_NATIVE_CONTRACT_ID,
+    )
+
+    assert PPO_STRATEGY_CONTRACT_ID == STRATEGY_NATIVE_CONTRACT_ID
+    assert tuple(PPO_STRATEGY_CHOICES) == tuple(STRATEGY_CHOICES)
+
+
+
+def test_strategic_policy_respects_restricted_masks_and_fails_closed_on_empty_masks():
+    policy, _, _, _ = _policy_and_semantic(batch_size=1, hidden_size=16)
+    features = torch.zeros(4, policy.recurrent_hidden_size)
+    allowed = torch.zeros(4, 5, dtype=torch.bool)
+    allowed[:, 2] = True
+    selected = policy._sample_strategy_actions(
+        features, deterministic=False, strategy_mask=allowed
+    )
+    assert torch.equal(selected["actions"], torch.full((4,), 2, dtype=torch.long))
+
+    try:
+        policy._sample_strategy_actions(
+            features, deterministic=False, strategy_mask=torch.zeros_like(allowed)
+        )
+    except ValueError as error:
+        assert "Máscara sem opções válidas" in str(error)
+    else:
+        raise AssertionError("An empty strategic mask must fail closed.")
