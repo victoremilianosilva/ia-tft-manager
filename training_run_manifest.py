@@ -525,7 +525,7 @@ def migrate_training_run_manifest_strategy_head_v1(
             raise ValueError(f"Existing policy tensor schema changed during strategic-head migration: {name}.")
     hidden_size = old_policy.get("recurrent_memory", {}).get("hidden_size")
     if (
-        new_rows["strategy_head.weight"].get("shape") != [5, hidden_size]
+        new_rows["strategy_head.weight"].get("shape") != [5, hidden_size + 5]
         or new_rows["strategy_head.bias"].get("shape") != [5]
         or new_rows["strategy_head.weight"].get("dtype") != "torch.float32"
         or new_rows["strategy_head.bias"].get("dtype") != "torch.float32"
