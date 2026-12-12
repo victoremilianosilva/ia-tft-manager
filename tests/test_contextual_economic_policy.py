@@ -215,14 +215,14 @@ def test_current_shop_upgrade_value_competes_with_other_economic_actions():
     assert low_gold_type["logits"][0] > low_gold_type["logits"][2]
 
 
-def test_empty_shop_contributes_neutral_buy_opportunity_value():
+def test_untrained_shop_scorer_contributes_neutral_buy_opportunity_value():
     policy, obs = _policy_input()
     policy.type_head.weight.data.zero_()
     policy.type_head.bias.data.zero_()
     semantic = semantic_policy_state(1)
     masks = _masks()
     masks["type_mask"][:, 0] = True
-    masks["shop_mask"].zero_()
+    masks["shop_mask"][:, 0] = True
 
     with torch.no_grad():
         _, _, _, _, diagnostics = policy.get_action_and_value_with_diagnostics(
