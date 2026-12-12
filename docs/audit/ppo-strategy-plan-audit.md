@@ -14,6 +14,9 @@ or executed from the Trainer hot path.
   planner output as an independent PPO head selection.
 - Composition identity, revision, target level, target-level evidence, and their
   semantic delivery values are recorded alongside the exact policy decision identity.
+  The report distinguishes diagnostic composition identity from the validity and
+  unit-membership features actually consumed by the semantic encoder; it does not
+  claim that the identity string itself is a neural policy feature.
 - Evaluator recommendations remain under a separate diagnostic namespace. They are
   never passed to the strategy head, action policy, masks, reward calculation, or
   fallback action path.
