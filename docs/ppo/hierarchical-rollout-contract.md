@@ -134,6 +134,8 @@ These signals alter learned preferences only: native legality masks and action
 validation are unchanged and never encode economic desirability.
 
 Rollout plan metadata is sourced from the exact semantic snapshot provenance:
-active composition identity/version and target level are stored only when their
-native validity/evidence flags are current. Plan revision markers are derived
-from changes to those values, not from evaluator-selected actions.
+active composition identity/version and the selected target-level plan are
+stored from native validity flags. The policy's semantic target-level features
+remain gated by current evidence. Composition and target-level revision
+counters are packed monotonically for rollout transition validation. Plan
+revision markers are derived from native metadata changes, not evaluator actions.
