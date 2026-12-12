@@ -1,4 +1,6 @@
 """Regression tests for candidate-aware purchase/sale policy heads."""
+import inspect
+
 import torch
 
 from policy import TFTPolicy
@@ -180,6 +182,8 @@ def test_ppo_strategy_head_is_agent_owned_masked_and_deterministic():
     # Evaluator output is deliberately not an input to this policy API. Changing
     # an external recommendation cannot alter the PPO-owned distribution.
     evaluator_output = {"recommended_strategy": "STABILIZE_BOARD"}
+    assert "evaluator_output" not in inspect.signature(policy.get_action_and_value).parameters
+    assert "evaluator_output" not in inspect.signature(policy.evaluate_strategy_actions).parameters
     before = policy.get_action_and_value(
         obs, masks=masks, deterministic=True, semantic_state=semantic,
         recurrent_state=recurrent, episode_start=episode_start,
