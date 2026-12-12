@@ -877,6 +877,54 @@ def build_end_to_end_decision_trace(
         if target.get("status") == "available":
             plan_by_player[player_label]["target_level_observations"] += 1
 
+    plan_transitions: Counter[str] = Counter()
+    plan_records_by_player: dict[tuple, list[dict]] = defaultdict(list)
+    for record in records:
+        identity = record.get("identity") or {}
+        sequence = identity.get("player_decision_sequence")
+        if type(sequence) is not int:
+            continue
+        player_key = (
+            identity.get("match_id"), identity.get("engine_instance_id"),
+            identity.get("engine_match_id"), identity.get("player_id"),
+        )
+        plan_records_by_player[player_key].append(record)
+    for player_key, player_records in plan_records_by_player.items():
+        ordered = sorted(
+            player_records,
+            key=lambda item: (item.get("identity") or {}).get("player_decision_sequence", -1),
+        )
+        player_label = str(player_key[3])
+        for previous_record, current_record in zip(ordered, ordered[1:]):
+            previous_identity = previous_record.get("identity") or {}
+            current_identity = current_record.get("identity") or {}
+            if current_identity.get("player_decision_sequence") != previous_identity.get("player_decision_sequence", -2) + 1:
+                plan_transitions["continuity_gap"] += 1
+                plan_by_player[player_label]["continuity_gaps"] += 1
+                continue
+            previous_plan = (previous_record.get("ppo") or {}).get("composition_plan") or {}
+            current_plan = (current_record.get("ppo") or {}).get("composition_plan") or {}
+            previous_composition = previous_plan.get("composition") or {}
+            current_composition = current_plan.get("composition") or {}
+            previous_target = (previous_plan.get("target_level") or {}).get("selected")
+            current_target = (current_plan.get("target_level") or {}).get("selected")
+            if (
+                previous_composition.get("status") == "available"
+                and current_composition.get("status") == "available"
+                and (
+                    previous_composition.get("identity") != current_composition.get("identity")
+                    or previous_composition.get("version") != current_composition.get("version")
+                )
+            ):
+                plan_transitions["composition_plan_changes"] += 1
+                plan_by_player[player_label]["composition_plan_changes"] += 1
+            if (
+                type(previous_target) is int and type(current_target) is int
+                and previous_target != current_target
+            ):
+                plan_transitions["target_level_changes_between_decisions"] += 1
+                plan_by_player[player_label]["target_level_changes_between_decisions"] += 1
+
     result = {
         "schema_version": TRACE_SCHEMA_VERSION,
         "match_id": match_id,
@@ -890,6 +938,7 @@ def build_end_to_end_decision_trace(
         "composition_plan_metrics": {
             "counts": dict(plan_counts),
             "target_level_revisions": dict(plan_revisions),
+            "transitions": dict(plan_transitions),
             "by_player": {key: dict(value) for key, value in plan_by_player.items()},
         },
         "evidence_domain_counts": {key: dict(value) for key, value in evidence_counts.items()},
@@ -955,6 +1004,8 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
         lines.append(f"- {name}: {count}")
     for reason, count in sorted((plan_metrics.get("target_level_revisions") or {}).items()):
         lines.append(f"- Revisão de nível-alvo ({reason}): {count}")
+    for name, count in sorted((plan_metrics.get("transitions") or {}).items()):
+        lines.append(f"- Transição de plano ({name}): {count}")
     for player, counts in sorted((plan_metrics.get("by_player") or {}).items()):
         lines.append(f"- Jogador {player}: " + ", ".join(f"{name}={count}" for name, count in sorted(counts.items())))
 
