@@ -40,13 +40,14 @@ for _build_dir in reversed(_CPP_BUILD_DIRS):
         sys.path.insert(0, str(_build_dir))
 
 try:
-    from tft_engine import (
-        TFTLobby as _NativeTFTLobby,
-        LobbyBatchManager as _NativeLobbyBatchManager,
-        NativeSemanticCatalog as _NativeSemanticCatalog,
-        PPO_STRATEGY_CONTRACT_ID,
-        PPO_STRATEGY_CHOICES,
-    )
+    import tft_engine as _native_engine
+    _NativeTFTLobby = _native_engine.TFTLobby
+    _NativeLobbyBatchManager = _native_engine.LobbyBatchManager
+    _NativeSemanticCatalog = _native_engine.NativeSemanticCatalog
+    # Older native binaries remain importable for read-only audit tooling, but
+    # Trainer refuses to start unless the exact PPO strategy catalog is present.
+    PPO_STRATEGY_CONTRACT_ID = getattr(_native_engine, "PPO_STRATEGY_CONTRACT_ID", None)
+    PPO_STRATEGY_CHOICES = getattr(_native_engine, "PPO_STRATEGY_CHOICES", ())
 except ImportError as exc:
     raise ImportError(
         "Não foi possível importar tft_engine. "
