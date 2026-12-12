@@ -1536,6 +1536,10 @@ class TFTPolicy(nn.Module):
         """Re-evaluate sampled strategic actions on the exact recurrent PPO timeline."""
         if not isinstance(decision_valid, torch.Tensor) or decision_valid.dtype != torch.bool:
             raise TypeError("decision_valid must be a bool tensor")
+        expected_shape = tuple(decision_valid.shape)
+        self._validate_previous_strategies(
+            previous_strategies, expected_shape, obs.device
+        )
         if obs.ndim == 3:
             time_steps, agents = obs.shape[:2]
             if tuple(decision_valid.shape) != (time_steps, agents):
@@ -1612,10 +1616,6 @@ class TFTPolicy(nn.Module):
         else:
             raise ValueError("Strategic PPO expects [agents, features] or [time, agents, features].")
 
-        expected_shape = tuple(decision_valid.shape)
-        self._validate_previous_strategies(
-            previous_strategies, expected_shape, obs.device
-        )
         if (
             not isinstance(strategy_actions, torch.Tensor)
             or strategy_actions.dtype != torch.long
