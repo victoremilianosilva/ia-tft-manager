@@ -15,6 +15,7 @@ STRATEGY_NOVELTY_THRESHOLD = 0.035
 STRATEGY_URGENT_DELTA_THRESHOLD = 0.12
 STRATEGY_NOISE_FLOOR = 0.002
 STRATEGY_AGE_NORMALIZER = 128.0
+STRATEGY_ACTIVE_ENTITY_SLOTS = 28 + 9  # board + bench; shop offers are not immediate boundaries
 STRATEGY_BOUNDARY_NONE = 0
 STRATEGY_BOUNDARY_INITIAL = 1
 STRATEGY_BOUNDARY_ENTITY_CHANGE = 2
@@ -73,8 +74,13 @@ def compute_strategy_decision_boundary(
         raise ValueError("Strategic novelty thresholds must be positive and finite")
 
     numeric_delta = (current_numeric - previous_numeric).abs().mean(dim=-1)
-    champion_changed = (current_champion_ids != previous_champion_ids).any(dim=-1)
-    traits_changed = (current_trait_ids != previous_trait_ids).any(dim=(-1, -2))
+    active_slots = min(STRATEGY_ACTIVE_ENTITY_SLOTS, current_champion_ids.shape[-1])
+    champion_changed = (
+        current_champion_ids[..., :active_slots] != previous_champion_ids[..., :active_slots]
+    ).any(dim=-1)
+    traits_changed = (
+        current_trait_ids[..., :active_slots, :] != previous_trait_ids[..., :active_slots, :]
+    ).any(dim=(-1, -2))
     entity_urgent = champion_changed | traits_changed
     numeric_urgent = numeric_delta >= urgent_delta_threshold
     accumulated = novelty_accumulator + (numeric_delta - noise_floor).clamp_min(0.0)
