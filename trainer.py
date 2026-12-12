@@ -948,17 +948,23 @@ class Trainer:
                 recurrent_state_before_action = recurrent_state.detach().clone()
                 previous_strategies = active_strategy_by_agent.clone()
                 with torch.no_grad():
-                    (
-                        actions, logprobs, _, values, _, recurrent_state
-                    ) = self.policy._get_action_and_value_impl(
-                        ppo_input.observations,
-                        masks=ppo_input.masks,
-                        semantic_state=ppo_input.semantic_state,
-                        compute_entropy=False,
-                        recurrent_state=recurrent_state,
-                        episode_start=memory_episode_start,
-                        previous_strategies=previous_strategies,
-                        return_recurrent_state=True,
+                    # Compute the recurrent state once, choose a new strategy at
+                    # its evidence boundary, then condition this very action on
+                    # the resulting active strategy. This avoids crediting a
+                    # newly selected strategy for an action taken under the old one.
+                    self.policy._validate_semantic_state_finite(
+                        ppo_input.semantic_state, ppo_input.observations
+                    )
+                    encoded_features = self.policy.encode(
+                        ppo_input.observations, semantic_state=ppo_input.semantic_state
+                    )
+                    recurrent_input = recurrent_state
+                    if memory_episode_start is not None:
+                        recurrent_input = recurrent_input * (
+                            ~memory_episode_start.to(dtype=torch.bool, device=self.device)
+                        ).to(encoded_features.dtype).unsqueeze(-1)
+                    strategy_recurrent_features = self.policy.recurrent_cell(
+                        encoded_features, recurrent_input
                     )
 
                     sampled_strategies = active_strategy_by_agent.clone()
@@ -974,7 +980,7 @@ class Trainer:
                             strategy_decision_valid, as_tuple=False
                         ).squeeze(-1)
                         strategy_sample = self.policy._sample_strategy_actions(
-                            recurrent_state.index_select(0, selected_rows),
+                            strategy_recurrent_features.index_select(0, selected_rows),
                             deterministic=False,
                             compute_entropy=False,
                             previous_strategies=previous_strategies.index_select(0, selected_rows),
@@ -984,9 +990,22 @@ class Trainer:
                         strategy_logprobs[selected_rows] = strategy_sample["logprobs"]
                         strategy_masks[selected_rows] = strategy_sample["masks"]
 
-                active_strategy_by_agent = apply_strategy_decision(
-                    active_strategy_by_agent, sampled_strategies, strategy_decision_valid
-                )
+                    active_strategy_by_agent = apply_strategy_decision(
+                        active_strategy_by_agent, sampled_strategies, strategy_decision_valid
+                    )
+                    (
+                        actions, logprobs, _, values, _, recurrent_state
+                    ) = self.policy._get_action_and_value_impl(
+                        ppo_input.observations,
+                        masks=ppo_input.masks,
+                        semantic_state=ppo_input.semantic_state,
+                        compute_entropy=False,
+                        recurrent_state=recurrent_state,
+                        episode_start=memory_episode_start,
+                        previous_strategies=active_strategy_by_agent,
+                        recurrent_features=strategy_recurrent_features,
+                        return_recurrent_state=True,
+                    )
                 strategy_transition = (
                     strategy_decision_valid
                     & (previous_strategies != active_strategy_by_agent)
