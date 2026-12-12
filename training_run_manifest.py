@@ -384,8 +384,11 @@ def migrate_training_run_manifest_semantic_v8_to_v9(
         new_policy_core.pop(key, None)
     old_policy_core.pop("strategic_policy", None)
     new_policy_core.pop("strategic_policy", None)
-    if old_policy_core != new_policy_core:
-        raise ValueError("Training-run policy architecture changed beyond semantic input width.")
+    if (
+        old_policy_core != new_policy_core
+        or new_policy.get("strategic_policy") != expected_strategic_policy
+    ):
+        raise ValueError("Training-run policy architecture changed beyond semantic input width or PPO strategy contract.")
 
     old_schema = old_policy.get("state_dict_schema")
     new_schema = new_policy.get("state_dict_schema")
@@ -421,11 +424,8 @@ def migrate_training_run_manifest_semantic_v8_to_v9(
             raise ValueError(f"Unapproved policy tensor schema change for {name}.")
     if old_policy.get("semantic_encoder_input_dim", 0) + 2 != new_policy.get("semantic_encoder_input_dim"):
         raise ValueError("Semantic encoder input expansion is not exactly two target-level columns.")
-    if new_policy.get("strategic_policy", {}).get("choices") != [
-        "PRESERVE_WIN_STREAK", "ACCUMULATE_RESOURCES", "EMERGENCY_INVESTMENT",
-        "PRESERVE_LOSS_STREAK", "STABILIZE_BOARD",
-    ]:
-        raise ValueError("Strategic policy catalog is missing or incompatible during semantic migration.")
+    if new_policy.get("strategic_policy") != expected_strategic_policy:
+        raise ValueError("Strategic policy catalog/ownership contract is missing or incompatible during semantic migration.")
 
     if set(old_contracts) != set(new_contracts):
         raise ValueError("Training-run contract set changed during semantic migration.")
@@ -492,6 +492,16 @@ def migrate_training_run_manifest_strategy_head_v1(
     new_policy = current_identity.get("policy")
     if not isinstance(old_policy, dict) or not isinstance(new_policy, dict):
         raise ValueError("Training-run policy identity is missing.")
+    expected_strategic_policy = {
+        "head": "categorical-linear-v1",
+        "choices": [
+            "PRESERVE_WIN_STREAK", "ACCUMULATE_RESOURCES", "EMERGENCY_INVESTMENT",
+            "PRESERVE_LOSS_STREAK", "STABILIZE_BOARD",
+        ],
+        "input": "shared-ppo-recurrent-latent-plus-previous-strategy-onehot",
+        "ownership": "ppo-only-no-evaluator-or-controller-fallback",
+        "selection": "masked-categorical-stochastic-training-deterministic-inference",
+    }
     old_core = copy.deepcopy(old_policy)
     new_core = copy.deepcopy(new_policy)
     for value in (old_core, new_core):
@@ -500,10 +510,7 @@ def migrate_training_run_manifest_strategy_head_v1(
         value.pop("strategic_policy", None)
     if (
         old_core != new_core
-        or new_policy.get("strategic_policy", {}).get("choices") != [
-            "PRESERVE_WIN_STREAK", "ACCUMULATE_RESOURCES", "EMERGENCY_INVESTMENT",
-            "PRESERVE_LOSS_STREAK", "STABILIZE_BOARD",
-        ]
+        or new_policy.get("strategic_policy") != expected_strategic_policy
     ):
         raise ValueError("Policy architecture changed beyond the strategic-head addition.")
 
