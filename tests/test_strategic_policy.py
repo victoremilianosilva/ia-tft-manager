@@ -170,10 +170,9 @@ def test_active_strategy_changes_action_distribution_without_changing_legality()
         policy.type_head.weight[0, 0] = 1.0
 
     def distribution(strategy):
-        result = policy._get_action_and_value_impl(
+        result = policy.get_action_and_value_with_diagnostics(
             obs, masks=masks, deterministic=True, semantic_state=semantic,
             active_strategies=torch.tensor([strategy], dtype=torch.long),
-            collect_diagnostics=True,
         )
         type_record = next(item for item in result[4][0] if item["head"] == "type")
         return torch.tensor(type_record["probabilities"]), type_record["mask"]
