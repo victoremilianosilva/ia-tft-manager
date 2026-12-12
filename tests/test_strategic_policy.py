@@ -333,3 +333,24 @@ def test_native_and_python_ppo_strategy_catalogs_match_exactly():
 
     assert PPO_STRATEGY_CONTRACT_ID == STRATEGY_NATIVE_CONTRACT_ID
     assert tuple(PPO_STRATEGY_CHOICES) == tuple(STRATEGY_CHOICES)
+
+
+
+def test_strategic_policy_respects_restricted_masks_and_fails_closed_on_empty_masks():
+    policy, _, _, _ = _policy_and_semantic(batch_size=1, hidden_size=16)
+    features = torch.zeros(4, policy.recurrent_hidden_size)
+    allowed = torch.zeros(4, 5, dtype=torch.bool)
+    allowed[:, 2] = True
+    selected = policy._sample_strategy_actions(
+        features, deterministic=False, strategy_mask=allowed
+    )
+    assert torch.equal(selected["actions"], torch.full((4,), 2, dtype=torch.long))
+
+    try:
+        policy._sample_strategy_actions(
+            features, deterministic=False, strategy_mask=torch.zeros_like(allowed)
+        )
+    except ValueError as error:
+        assert "Máscara sem opções válidas" in str(error)
+    else:
+        raise AssertionError("An empty strategic mask must fail closed.")
