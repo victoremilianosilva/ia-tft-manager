@@ -997,7 +997,7 @@ class Trainer:
                 strategy_age_by_agent = torch.where(
                     transition_valid_tensor,
                     torch.where(
-                        strategy_decision_valid,
+                        strategy_transition,
                         torch.zeros_like(strategy_age_by_agent),
                         strategy_age_by_agent + 1,
                     ),
