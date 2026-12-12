@@ -53,21 +53,22 @@ def test_candidate_features_are_aligned_with_bench_and_shop_slots():
     entities[:, 28:37, 2] = 1.0
     entities[:, 28:37, 1] = 1.0
     entities[:, 28:37, 4] = 1.0
-    entities[:, 28:37, 10] = 1.0
-    entities[:, 28:37, 11] = 1.0
+    entities[:, 28:37, 39] = 0.1
+    entities[:, 28:37, 40] = 0.2
+    entities[:, 28:37, 42] = 0.3
     entities[:, 37:42, 0] = 2.0
     entities[:, 37:42, 2] = 2.0
     entities[:, 37:42, 1] = 2.0
-    entities[:, 37:42, 4] = 2.0
-    entities[:, 37:42, 10] = 2.0
-    entities[:, 37:42, 11] = 2.0
+    entities[:, 37:42, 39] = 0.4
+    entities[:, 37:42, 40] = 0.5
+    entities[:, 37:42, 42] = 0.6
 
     bench, shop = policy._candidate_features(obs, semantic_state=semantic)
 
     assert bench.shape == (2, 9, 6)
     assert shop.shape == (2, 5, 6)
-    assert torch.all(bench == 1.0)
-    assert torch.all(shop == 2.0)
+    torch.testing.assert_close(bench[0, 0], torch.tensor([1.0, 1.0, 1.0, 0.1, 0.2, 0.3]))
+    torch.testing.assert_close(shop[0, 0], torch.tensor([2.0, 2.0, 2.0, 0.4, 0.5, 0.6]))
 
 
 def test_purchase_head_can_rank_the_best_offer_by_slot_local_fit():
@@ -83,6 +84,34 @@ def test_purchase_head_can_rank_the_best_offer_by_slot_local_fit():
 
     assert int(logits.argmax(dim=-1).item()) == 1
     assert logits[0, 1] > logits[0, 0]
+
+
+def test_purchase_head_can_rank_high_priority_composition_units():
+    hidden_size = 16
+    policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=hidden_size)
+    _make_candidate_scorer_prefer_feature(policy.shop_head, hidden_size, feature_index=3)
+
+    context = torch.zeros(1, hidden_size + ACTION_DIMS[0])
+    candidates = torch.zeros(1, 5, 6)
+    candidates[0, :, 3] = torch.tensor([0.1, 0.9, 0.2, 0.4, 0.3])
+    logits = policy._candidate_logits(policy.shop_head, context, candidates)
+
+    assert int(logits.argmax(dim=-1).item()) == 1
+
+
+def test_sell_head_can_protect_high_priority_composition_units():
+    hidden_size = 16
+    policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=hidden_size)
+    _make_candidate_scorer_prefer_feature(policy.sell_head, hidden_size, feature_index=3, sign=-1.0)
+
+    context = torch.zeros(1, hidden_size + ACTION_DIMS[0])
+    candidates = torch.zeros(1, 9, 6)
+    candidates[0, :, 3] = torch.tensor([0.9, 0.1, 0.8, 0.2, 0.7, 0.3, 0.6, 0.4, 0.5])
+    logits = policy._candidate_logits(policy.sell_head, context, candidates)
+    valid_candidates = torch.tensor([[True, True, True, False, False, False, False, False, False]])
+    logits = policy._mask_logits(logits, valid_candidates)
+
+    assert int(logits.argmax(dim=-1).item()) == 1
 
 
 def test_sale_head_can_prefer_the_least_compatible_unit():
@@ -101,7 +130,7 @@ def test_sale_head_can_prefer_the_least_compatible_unit():
     assert logits[0, 1] > logits[0, 0]
 
 
-def test_sale_head_can_preserve_core_and_upgrade_copies():
+def test_sale_head_can_rank_unit_intent_and_lineup_target():
     hidden_size = 16
     policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=hidden_size)
     first, second = policy.sell_head[0], policy.sell_head[2]
@@ -152,6 +181,147 @@ def test_policy_forward_consumes_native_candidate_features():
     assert torch.isfinite(value).all()
     assert all(any(item["head"] == "shop_slot" for item in row) for row in diagnostics)
 
+
+
+def test_active_strategy_changes_action_distribution_without_changing_legality():
+    policy, obs, semantic, _ = _policy_and_semantic(batch_size=1, hidden_size=16)
+    masks = _complete_mask_bundle({}, batch_size=1)
+    masks["type_mask"][:] = False
+    masks["type_mask"][:, :2] = True
+    masks["shop_mask"][:] = True
+    with torch.no_grad():
+        policy.strategy_head.weight.zero_()
+        policy.strategy_head.weight[0, 0] = 2.0
+        policy.strategy_head.weight[1, 0] = -2.0
+        policy.type_head.weight.zero_()
+        policy.type_head.bias.zero_()
+        policy.type_head.weight[0, 0] = 1.0
+
+    def distribution(strategy):
+        result = policy.get_action_and_value_with_diagnostics(
+            obs, masks=masks, deterministic=True, semantic_state=semantic,
+            active_strategies=torch.tensor([strategy], dtype=torch.long),
+        )
+        type_record = next(item for item in result[4][0] if item["head"] == "type")
+        return torch.tensor(type_record["probabilities"]), type_record["mask"]
+
+    first, first_mask = distribution(0)
+    second, second_mask = distribution(1)
+    assert not torch.allclose(first, second)
+    assert first_mask == second_mask == [True, True, False, False, False, False, False, False, False]
+    assert torch.equal(first[2:], torch.zeros(7))
+    assert torch.equal(second[2:], torch.zeros(7))
+
+
+def test_precomputed_recurrent_features_match_standard_action_inference():
+    policy, obs, semantic, _ = _policy_and_semantic(batch_size=2, hidden_size=16)
+    masks = _complete_mask_bundle({}, batch_size=2)
+    recurrent = torch.randn(2, policy.recurrent_hidden_size)
+    episode_start = torch.tensor([True, False])
+    strategies = torch.tensor([0, 3], dtype=torch.long)
+    with torch.no_grad():
+        encoded = policy.encode(obs, semantic_state=semantic)
+        recurrent_input = recurrent * (~episode_start).to(encoded.dtype).unsqueeze(-1)
+        features = policy.recurrent_cell(encoded, recurrent_input)
+        standard = policy._get_action_and_value_impl(
+            obs, masks=masks, semantic_state=semantic, deterministic=True,
+            recurrent_state=recurrent, episode_start=episode_start,
+            active_strategies=strategies, return_recurrent_state=True,
+        )
+        cached = policy._get_action_and_value_impl(
+            obs, masks=masks, semantic_state=semantic, deterministic=True,
+            recurrent_state=recurrent, episode_start=episode_start,
+            active_strategies=strategies, recurrent_features=features,
+            return_recurrent_state=True,
+        )
+    for left, right in zip(standard[:4], cached[:4]):
+        torch.testing.assert_close(left, right)
+    torch.testing.assert_close(standard[-1], cached[-1])
+
+
+def test_evaluate_actions_replays_the_exact_active_strategy_context():
+    policy, obs, semantic, _ = _policy_and_semantic(batch_size=1, hidden_size=16)
+    masks = _complete_mask_bundle({}, batch_size=1)
+    masks["type_mask"][:] = True
+    actions = torch.tensor([[6, 0, 0, 0, 0, 0]], dtype=torch.long)
+    recurrent = torch.zeros(1, policy.recurrent_hidden_size)
+    with torch.no_grad():
+        policy.strategy_head.weight.zero_()
+        policy.strategy_head.weight[0, 0] = 2.0
+        policy.strategy_head.weight[1, 0] = -2.0
+        policy.type_head.weight.zero_()
+        policy.type_head.bias.zero_()
+        policy.type_head.weight[0, 0] = 1.0
+
+    first = policy.evaluate_actions(
+        obs, actions, masks, semantic_state=semantic, recurrent_state=recurrent,
+        active_strategies=torch.tensor([0], dtype=torch.long),
+    )[0]
+    second = policy.evaluate_actions(
+        obs, actions, masks, semantic_state=semantic, recurrent_state=recurrent,
+        active_strategies=torch.tensor([1], dtype=torch.long),
+    )[0]
+    assert not torch.allclose(first, second)
+
+
+def test_target_level_changes_xp_action_probability_without_forcing_it():
+    policy, obs, semantic, _ = _policy_and_semantic(batch_size=1, hidden_size=16)
+    target_column = torch.nonzero(
+        policy._semantic_numeric_keep_indices == 71, as_tuple=False
+    ).item()
+    with torch.no_grad():
+        policy.semantic_encoder[0].weight.zero_()
+        policy.semantic_encoder[0].bias.zero_()
+        policy.semantic_encoder[0].weight[0, target_column] = 1.0
+        policy.semantic_encoder[2].weight.zero_()
+        policy.semantic_encoder[2].bias.zero_()
+        policy.semantic_encoder[2].weight[0, 0] = 1.0
+        policy.fusion[0].weight.zero_()
+        policy.fusion[0].bias.zero_()
+        policy.fusion[2].weight.zero_()
+        policy.fusion[2].bias.zero_()
+
+    target_semantic = dict(semantic)
+    target_semantic["numeric"] = semantic["numeric"].clone()
+    target_semantic["numeric"][:, 70] = 1.0
+    target_semantic["numeric"][:, 71] = 0.8
+    first = policy.encode(obs, semantic_state=semantic)
+    second = policy.encode(obs, semantic_state=target_semantic)
+    assert not torch.allclose(first, second)
+
+    masks = _complete_mask_bundle({}, batch_size=1)
+    masks["type_mask"][:] = False
+    masks["type_mask"][:, :3] = True
+    masks["shop_mask"][:] = True
+    with torch.no_grad():
+        policy.type_head.weight.zero_()
+        policy.type_head.bias.zero_()
+        policy.type_head.weight[0, 0] = 1.0
+        policy.type_head.weight[2, 0] = 1.0
+
+    def action_type_probabilities(state, features):
+        result = policy._get_action_and_value_impl(
+            obs, masks=masks, semantic_state=state, deterministic=True,
+            recurrent_features=features, collect_diagnostics=True,
+        )
+        record = next(item for item in result[4][0] if item["head"] == "type")
+        return torch.tensor(record["probabilities"])
+
+    first_distribution = action_type_probabilities(semantic, first)
+    second_distribution = action_type_probabilities(target_semantic, second)
+    # BUY_XP is action type 2. A different target level changes its probability
+    # but the policy remains free to choose any currently legal action type.
+    assert not torch.allclose(first_distribution, second_distribution)
+    assert not torch.allclose(first_distribution[2], second_distribution[2])
+
+
+def test_unknown_active_strategy_keeps_action_features_neutral():
+    policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=16)
+    recurrent = torch.randn(3, policy.recurrent_hidden_size)
+    conditioned = policy._condition_action_features(
+        recurrent, torch.full((3,), -1, dtype=torch.long)
+    )
+    torch.testing.assert_close(conditioned, recurrent)
 
 
 def test_ppo_strategy_head_is_agent_owned_masked_and_deterministic():

@@ -8,6 +8,7 @@ from hierarchical_rollout_contract import (
     HIERARCHICAL_ROLLOUT_CONTRACT_ID,
     HIERARCHICAL_ROLLOUT_CONTRACT_VERSION,
     STRATEGY_CHOICES,
+    build_composition_plan_metadata,
     build_hierarchical_rollout_contract,
     validate_hierarchical_rollout_checkpoint_contract,
 )
@@ -213,7 +214,7 @@ class _HierarchicalPolicy(torch.nn.Module):
     def evaluate_actions(
         self, obs, actions, masks, semantic_state=None, validate_semantic_finite=True,
         recurrent_state=None, episode_start=None, return_recurrent_state=False,
-        return_recurrent_features=False,
+        return_recurrent_features=False, active_strategies=None,
     ):
         shape = obs.shape[:2] if obs.ndim == 3 else (obs.shape[0],)
         logprobs = self.action_bias.expand(shape)
@@ -406,3 +407,37 @@ def test_checkpoint_rollout_contract_explicitly_migrates_action_only_checkpoints
         assert "missing hierarchical_rollout_contract" in str(exc)
     else:
         raise AssertionError("strategic checkpoints must declare the hierarchical rollout contract")
+
+
+def test_composition_plan_metadata_is_projected_from_native_provenance():
+    semantic_identities = [
+        {
+            "strategic_owner_provenance": {
+                "active_composition_valid": True,
+                "active_composition_id": "native-composition-alpha",
+                "active_composition_version": 4,
+                "composition_target_level_valid": True,
+                # Evidence freshness gates the policy feature, not the fact that
+                # this selected plan and its revision existed in the snapshot.
+                "composition_target_level_evidence_current": False,
+                "composition_target_level": 8,
+                "composition_target_level_plan_version": 3,
+            }
+        },
+        {
+            "strategic_owner_provenance": {
+                "active_composition_valid": False,
+                "active_composition_id": None,
+                "active_composition_version": 0,
+                "composition_target_level_valid": False,
+                "composition_target_level": 0,
+                "composition_target_level_plan_version": 0,
+            }
+        },
+    ]
+
+    identities, versions, targets = build_composition_plan_metadata(semantic_identities)
+
+    assert identities == [_plan_identity("native-composition-alpha"), None]
+    assert versions == [(4 << 32) | 3, -1]
+    assert targets == [8, -1]
