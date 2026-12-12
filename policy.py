@@ -1150,10 +1150,11 @@ class TFTPolicy(nn.Module):
         collect_entropy_diagnostics=False, compute_entropy=True,
         recurrent_state=None, episode_start=None, return_recurrent_state=False,
         return_strategy_decision=False, previous_strategies=None, strategy_context=None,
-        recurrent_features=None,
+        recurrent_features=None, semantic_state_finite_validated=False,
     ):
         masks = self._validate_mask_bundle(obs, masks)
-        self._validate_semantic_state_finite(semantic_state, obs)
+        if not semantic_state_finite_validated:
+            self._validate_semantic_state_finite(semantic_state, obs)
         semantic_entities = self._semantic_entity_features(semantic_state, obs)
         device = obs.device
         batch_size = obs.shape[0]
