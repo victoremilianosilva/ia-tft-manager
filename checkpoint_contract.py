@@ -13,6 +13,8 @@ import random
 
 import numpy as np
 import torch
+
+from hierarchical_rollout_contract import STRATEGY_CHOICES
 from collections.abc import Mapping
 
 CHECKPOINT_LINEAGE_ID = "tft.ppo-checkpoint-lineage.v3"
