@@ -79,6 +79,7 @@ from reward_contract import (
 )
 from temporal_reward import TemporalAttributionLedger
 from strategic_decision_boundary import (
+    apply_strategy_decision,
     build_strategy_context,
     compute_strategy_decision_boundary,
 )
@@ -978,8 +979,8 @@ class Trainer:
                         strategy_logprobs[selected_rows] = strategy_sample["logprobs"]
                         strategy_masks[selected_rows] = strategy_sample["masks"]
 
-                active_strategy_by_agent = torch.where(
-                    strategy_decision_valid, sampled_strategies, active_strategy_by_agent
+                active_strategy_by_agent = apply_strategy_decision(
+                    active_strategy_by_agent, sampled_strategies, strategy_decision_valid
                 )
                 strategy_transition = (
                     strategy_decision_valid
