@@ -1224,6 +1224,9 @@ class Trainer:
                     if memory_identity_by_agent[agent_index] != identity_key:
                         recurrent_state[agent_index].zero_()
                         active_strategy_by_agent[agent_index] = -1
+                        strategy_age_by_agent[agent_index] = 0
+                        strategy_outcome_ema_by_agent[agent_index] = 0.0
+                        strategy_novelty_accumulator[agent_index] = 0.0
                         memory_episode_start[agent_index] = True
                         memory_identity_by_agent[agent_index] = identity_key
 
