@@ -453,8 +453,18 @@ def build_end_to_end_decision_trace(
         policy_input = context_payload.get("policy_input") or {}
         semantic = policy_input.get("semantic_state") or {}
         native_state = context_payload.get("native_player_state") or {}
+        policy_output = context_payload.get("policy_output") or action_event.get("policy_diagnostics") or {}
+        composition_plan_context = context_payload.get("composition_plan_context") or policy_output.get("composition_plan_context") or {}
+        strategy_decision = context_payload.get("ppo_strategy_decision") or policy_output.get("strategy_decision") or {}
+        hierarchical_policy_input = policy_input.get("hierarchical") or {}
         if not isinstance(semantic, dict):
             semantic = {}
+        if not isinstance(composition_plan_context, dict):
+            composition_plan_context = {}
+        if not isinstance(strategy_decision, dict):
+            strategy_decision = {}
+        if not isinstance(hierarchical_policy_input, dict):
+            hierarchical_policy_input = {}
         semantic_row = _semantic_numeric_row(semantic)
         semantic_contract_id = (
             context_payload.get("policy_semantic_contract_id")
@@ -476,6 +486,20 @@ def build_end_to_end_decision_trace(
             "numeric_dim_observed": len(semantic_row),
             "contract_hash": semantic.get("contract_hash"),
         }
+        plan_composition = composition_plan_context.get("composition") or {}
+        plan_target_level = composition_plan_context.get("target_level") or {}
+        plan_delivery = composition_plan_context.get("policy_delivery") or {}
+        plan_status = (
+            "available" if plan_composition.get("status") == "available"
+            else "stale" if plan_composition.get("status") == "stale"
+            else "unavailable"
+        )
+        target_level_status = str(plan_target_level.get("status") or "unavailable")
+        strategy_active = strategy_decision.get("active_strategy")
+        strategy_status = (
+            "available" if isinstance(strategy_active, str) and strategy_active
+            else "unavailable"
+        )
         domains = {}
         for domain in EVIDENCE_DOMAINS:
             native_fields = [
@@ -711,16 +735,33 @@ def build_end_to_end_decision_trace(
                 "action_context": action_status,
                 "evaluator": evaluator["status"],
                 "composition": composition_status,
+                "plan": plan_status,
+                "target_level": target_level_status,
+                "strategy": strategy_status,
                 "outcome": outcome_status,
             },
             "ppo": {
                 "action": source.get("action_name") or action_event.get("action_name"),
                 "action_source": source.get("action_source"),
                 "policy_input": policy_input,
-                "policy_output": context_payload.get("policy_output") or action_event.get("policy_diagnostics") or {},
+                "hierarchical_policy_input": hierarchical_policy_input,
+                "strategy_decision": strategy_decision,
+                "composition_plan": composition_plan_context,
+                "policy_output": policy_output,
                 "state_before": action_event.get("state_before"),
                 "state_after": action_event.get("state_after"),
                 "reward_components": action_event.get("reward_components"),
+                "opportunity_cost_evidence": {
+                    "available": (
+                        (native_state.get("strategic_state") or {}).get("opportunity_cost_available")
+                        if isinstance(native_state.get("strategic_state"), dict) else None
+                    ),
+                    "items": (
+                        (native_state.get("strategic_state") or {}).get("opportunity_costs")
+                        if isinstance(native_state.get("strategic_state"), dict) else None
+                    ),
+                },
+                "plan_delivery": plan_delivery,
             },
             "evaluator": evaluator,
             "evaluator_evidence_delivery": {
@@ -755,6 +796,9 @@ def build_end_to_end_decision_trace(
         statuses[action_status] += 1
         statuses["context_" + ("matched" if len(context_rows) == 1 else "ambiguous" if len(context_rows) > 1 else "unmatched")] += 1
         statuses[composition_status] += 1
+        statuses[plan_status] += 1
+        statuses["target_level_" + target_level_status] += 1
+        statuses["strategy_" + strategy_status] += 1
         statuses[outcome_status] += 1
         player_label = str(identity[1]) if valid_identity else "unknown"
         round_label = str(identity[2]) if valid_identity else "unknown"
@@ -770,11 +814,69 @@ def build_end_to_end_decision_trace(
         for domain, item in domains.items():
             evidence_counts[domain][item["status"]] += 1
 
+    strategy_counts: Counter[str] = Counter()
+    strategy_transitions: Counter[str] = Counter()
+    strategy_by_player: dict[str, Counter[str]] = defaultdict(Counter)
+    plan_counts: Counter[str] = Counter()
+    plan_revisions: Counter[str] = Counter()
+    plan_by_player: dict[str, Counter[str]] = defaultdict(Counter)
+    for record in records:
+        identity = record.get("identity") or {}
+        player_label = str(identity.get("player_id", "unknown"))
+        ppo_record = record.get("ppo") or {}
+        strategy = ppo_record.get("strategy_decision") or {}
+        active = strategy.get("active_strategy")
+        if isinstance(active, str) and active:
+            strategy_counts[active] += 1
+            strategy_by_player[player_label][active] += 1
+        if strategy.get("decision_valid") is True:
+            strategy_transitions["decision_boundaries"] += 1
+            strategy_by_player[player_label]["decision_boundaries"] += 1
+        if strategy.get("transition") is True:
+            strategy_transitions["strategy_switches"] += 1
+            strategy_by_player[player_label]["strategy_switches"] += 1
+        reason = strategy.get("boundary_reason")
+        if isinstance(reason, str) and reason and reason != "none":
+            strategy_transitions["boundary:" + reason] += 1
+        plan = ppo_record.get("composition_plan") or {}
+        composition = plan.get("composition") or {}
+        target = plan.get("target_level") or {}
+        delivery = plan.get("policy_delivery") or {}
+        plan_counts["composition_" + str(composition.get("status") or "unavailable")] += 1
+        plan_counts["target_level_" + str(target.get("status") or "unavailable")] += 1
+        if delivery.get("composition_in_semantic_encoder") is True:
+            plan_counts["composition_delivered_to_policy"] += 1
+        if delivery.get("target_level_in_semantic_encoder") is True:
+            plan_counts["target_level_delivered_to_policy"] += 1
+        previous_target = target.get("previous")
+        selected_target = target.get("selected")
+        if (
+            type(previous_target) is int and type(selected_target) is int
+            and previous_target > 0 and selected_target > 0
+            and previous_target != selected_target
+        ):
+            plan_revisions[str(target.get("revision_reason") or target.get("reason") or "reason_unavailable")] += 1
+            plan_by_player[player_label]["target_level_revisions"] += 1
+        if composition.get("status") == "available":
+            plan_by_player[player_label]["composition_observations"] += 1
+        if target.get("status") == "available":
+            plan_by_player[player_label]["target_level_observations"] += 1
+
     result = {
         "schema_version": TRACE_SCHEMA_VERSION,
         "match_id": match_id,
         "decision_count": len(records),
         "status_counts": dict(statuses),
+        "strategy_metrics": {
+            "active_strategy_counts": dict(strategy_counts),
+            "transition_counts": dict(strategy_transitions),
+            "by_player": {key: dict(value) for key, value in strategy_by_player.items()},
+        },
+        "composition_plan_metrics": {
+            "counts": dict(plan_counts),
+            "target_level_revisions": dict(plan_revisions),
+            "by_player": {key: dict(value) for key, value in plan_by_player.items()},
+        },
         "evidence_domain_counts": {key: dict(value) for key, value in evidence_counts.items()},
         "by_player": {key: dict(value) for key, value in by_player.items()},
         "by_round": {key: dict(value) for key, value in by_round.items()},
@@ -799,6 +901,8 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
         f"- Decisões na trilha: {audit.get('decision_count', 0)}.",
         "- O Evaluator é referência diagnóstica; não é ação-alvo do PPO.",
         "- Resultados posteriores são correlação temporal, não causalidade.",
+        "- Composição e nível-alvo são reportados com sua origem/proveniência nativa e só são considerados entregues quando os campos semânticos aparecem na entrada registrada da policy.",
+        "- Estratégia econômica é a escolha explícita da cabeça estratégica do PPO; a policy de ação é condicionada pela estratégia ativa.",
         "",
         "## Cobertura por status",
         "",
@@ -808,6 +912,68 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
     lines.extend(["", "## Cobertura de evidências entregues ao PPO", ""])
     for domain, counts in sorted((audit.get("evidence_domain_counts") or {}).items()):
         lines.append(f"- {domain}: " + ", ".join(f"{name}={count}" for name, count in sorted(counts.items())))
+    strategy_metrics = audit.get("strategy_metrics") or {}
+    lines.extend(["", "## Estratégia econômica escolhida pelo PPO", ""])
+    lines.append(
+        f"- Decisões de fronteira: {(strategy_metrics.get('transition_counts') or {}).get('decision_boundaries', 0)}."
+    )
+    lines.append(
+        f"- Trocas efetivas de estratégia: {(strategy_metrics.get('transition_counts') or {}).get('strategy_switches', 0)}."
+    )
+    lines.append("- Estratégias ativas por decisão:")
+    for name, count in sorted((strategy_metrics.get("active_strategy_counts") or {}).items()):
+        lines.append(f"  - {name}: {count}")
+    for player, counts in sorted((strategy_metrics.get("by_player") or {}).items()):
+        lines.append(f"- Jogador {player}: " + ", ".join(f"{name}={count}" for name, count in sorted(counts.items())))
+
+    plan_metrics = audit.get("composition_plan_metrics") or {}
+    lines.extend(["", "## Composição e nível-alvo entregues à policy", ""])
+    for name, count in sorted((plan_metrics.get("counts") or {}).items()):
+        lines.append(f"- {name}: {count}")
+    for reason, count in sorted((plan_metrics.get("target_level_revisions") or {}).items()):
+        lines.append(f"- Revisão de nível-alvo ({reason}): {count}")
+    for player, counts in sorted((plan_metrics.get("by_player") or {}).items()):
+        lines.append(f"- Jogador {player}: " + ", ".join(f"{name}={count}" for name, count in sorted(counts.items())))
+
+    lines.extend([
+        "",
+        "## Trilha de decisões e trade-offs",
+        "",
+        "| Jogador | Round | Seq. | Ação PPO | Estratégia ativa | Troca | Composição | Nível-alvo | Reward ação | Opportunity cost | Status |",
+        "|---:|---:|---:|---|---|---|---|---:|---:|---:|---|",
+    ])
+    for record in audit.get("records", ()):
+        identity = record.get("identity") or {}
+        ppo = record.get("ppo") or {}
+        strategy = ppo.get("strategy_decision") or {}
+        plan = ppo.get("composition_plan") or {}
+        composition = plan.get("composition") or {}
+        target = plan.get("target_level") or {}
+        rewards = ppo.get("reward_components") or {}
+        opportunity = ppo.get("opportunity_cost_evidence") or {}
+        opportunity_items = opportunity.get("items")
+        opportunity_value = None
+        if isinstance(opportunity_items, list):
+            values = [
+                item.get("value") for item in opportunity_items
+                if isinstance(item, dict) and isinstance(item.get("value"), (int, float))
+            ]
+            opportunity_value = sum(values) if values else None
+        action_reward = (
+            rewards.get("action") if isinstance(rewards, dict)
+            else None
+        )
+        status = record.get("status") or {}
+        lines.append(
+            f"| {identity.get('player_id', '—')} | {identity.get('round', '—')} | "
+            f"{identity.get('player_decision_sequence', '—')} | {ppo.get('action') or '—'} | "
+            f"{strategy.get('active_strategy') or 'indisponível'} | "
+            f"{'sim' if strategy.get('transition') is True else 'não' if strategy.get('transition') is False else '—'} | "
+            f"{composition.get('identity') or 'indisponível'} | {target.get('selected') or '—'} | "
+            f"{action_reward if action_reward is not None else '—'} | "
+            f"{opportunity_value if opportunity_value is not None else '—'} | "
+            f"{status.get('plan')}/{status.get('strategy')}/{status.get('outcome')} |"
+        )
     lines.extend(["", "## Decisões sem correlação exata", ""])
     for index, record in enumerate(audit.get("records", ()), 1):
         status = record.get("status") or {}
