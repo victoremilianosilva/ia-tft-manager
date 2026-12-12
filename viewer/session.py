@@ -1459,6 +1459,10 @@ class ViewerSession:
             if not player.get("alive", True):
                 self.recurrent_states[player_id].zero_()
                 self.recurrent_identity_by_player[player_id] = None
+                self.active_strategies[player_id] = -1
+                self.strategy_age[player_id] = 0
+                self.strategy_outcome_ema[player_id] = 0.0
+                self.strategy_novelty_accumulator[player_id] = 0.0
                 actions.append([6, 0, 0, 0, 0, 0])
                 diagnostics.append({"action_name": "PASS", "action": [6, 0, 0, 0, 0, 0], "status": "eliminated_seat"})
             elif self.config.deterministic and self._non_improving_movement_streak[player_id] >= 2:
