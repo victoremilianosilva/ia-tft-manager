@@ -659,10 +659,8 @@ def build_end_to_end_decision_trace(
                 "quality": quality,
                 "source": metadata.get("source") or metadata.get("producer"),
             }
-        planner_diagnostics = (
-            composition_matches[0].get("diagnostics") or {}
-            if len(composition_matches) == 1 else {}
-        )
+        composition_record = composition_matches[0] if len(composition_matches) == 1 else {}
+        planner_diagnostics = composition_record.get("diagnostics") or {}
         domains["unit_priorities_and_opportunity_costs"]["evaluator_source"] = {
             "status": "present" if _present(planner_diagnostics.get("unit_intentions")) else "not_observable",
             "available": _present(planner_diagnostics.get("unit_intentions")),
@@ -720,8 +718,14 @@ def build_end_to_end_decision_trace(
         if isinstance(engine_match_id_output, str) and engine_match_id_output.isdigit():
             engine_match_id_output = int(engine_match_id_output)
 
-        controller_economic = planner_diagnostics.get("economic_controller_decision")
-        controller_planner = planner_diagnostics.get("strategic_planner_decision")
+        controller_economic = (
+            composition_record.get("economic_controller_decision")
+            or planner_diagnostics.get("economic_controller_decision")
+        )
+        controller_planner = (
+            composition_record.get("strategic_planner_decision")
+            or planner_diagnostics.get("strategic_planner_decision")
+        )
         controller_shadow = {
             "status": (
                 "available" if isinstance(controller_economic, dict) or isinstance(controller_planner, dict)
@@ -1081,6 +1085,10 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
         status = record.get("status") or {}
         controller = record.get("controller_shadow") or {}
         controller_economic = controller.get("economic_controller_decision") or {}
+        controller_decision = controller_economic.get("decision") or {}
+        controller_planner = controller.get("strategic_planner_decision") or {}
+        planner_decision = controller_planner.get("decision") or {}
+        planner_commitment = controller_planner.get("commitment_after_evaluation") or {}
         evaluator = record.get("evaluator") or {}
         evaluator_comparisons = evaluator.get("comparisons") or {}
         evaluator_comparison = (
@@ -1088,8 +1096,8 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
             f"context={evaluator_comparisons.get('contextual', '—')}"
         )
         controller_posture = (
-            controller_economic.get("posture") or controller_economic.get("selected_posture")
-            or controller.get("status") or "indisponível"
+            f"econ:{controller_decision.get('posture') or controller_economic.get('status') or '—'}; "
+            f"planner:{planner_commitment.get('composition_direction') or planner_decision.get('composition_decision') or controller_planner.get('status') or '—'}"
         )
         lines.append(
             f"| {identity.get('player_id', '—')} | {identity.get('round', '—')} | "
