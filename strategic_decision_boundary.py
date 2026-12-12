@@ -50,10 +50,8 @@ def compute_strategy_decision_boundary(
         raise ValueError("Strategic boundary vectors must be aligned [agents] tensors")
     if any(value.device != transition_valid.device for value in vectors[1:]):
         raise ValueError("Strategic boundary vectors must share a device")
-    if not all(torch.isfinite(value).all() for value in (
-        novelty_accumulator, current_numeric, previous_numeric
-    )):
-        raise ValueError("Strategic boundary evidence must be finite")
+    # NativePPOInputBatch/policy validate semantic finiteness once at the
+    # policy boundary. Do not add another device-to-host synchronization here.
     if current_numeric.ndim != 2 or previous_numeric.shape != current_numeric.shape or current_numeric.shape[0] != batch[0]:
         raise ValueError("Strategic numeric evidence must be aligned [agents, features]")
     if current_champion_ids.shape != previous_champion_ids.shape or current_champion_ids.shape[0] != batch[0]:
@@ -116,6 +114,4 @@ def apply_strategy_decision(
         or active_strategies.device != decision_valid.device
     ):
         raise ValueError("Active, sampled and boundary strategy vectors must be aligned.")
-    if bool((decision_valid & (sampled_strategies < 0)).any()):
-        raise ValueError("A valid strategic boundary must carry a sampled strategy.")
     return torch.where(decision_valid, sampled_strategies, active_strategies)
