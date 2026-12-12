@@ -1549,6 +1549,7 @@ class RolloutBuffer:
                 starts = all_starts.index_select(0, selected)
                 time_indices = starts.unsqueeze(0) + time_offsets
                 agent_indices = agents.unsqueeze(0).expand(length, -1)
+                identity_locators = torch.stack((starts, agents), dim=1).detach().cpu().tolist()
 
                 def sequence_tensor(source):
                     return source[time_indices, agent_indices]
@@ -1597,8 +1598,8 @@ class RolloutBuffer:
                     "previous_strategies": sequence_tensor(self.previous_strategies),
                     "composition_plan_identities": [
                         [
-                            self.composition_plan_identities[int(starts[batch_index].item()) + time_index][int(agents[batch_index].item())]
-                            for batch_index in range(agents.numel())
+                            self.composition_plan_identities[start_value + time_index][agent_value]
+                            for start_value, agent_value in identity_locators
                         ]
                         for time_index in range(length)
                     ],
