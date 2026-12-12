@@ -63,6 +63,7 @@ from checkpoint_contract import (
     validate_checkpoint_lineage_contract,
     validate_checkpoint_lineage_warm_start_migration,
     validate_checkpoint_lineage_strategy_head_migration,
+    validate_checkpoint_lineage_excess_gold_feature_migration,
     build_native_ppo_input_contract,
     validate_native_ppo_input_contract,
     validate_native_ppo_input_warm_start_migration,
@@ -362,6 +363,7 @@ class Trainer:
         checkpoint_path = self.config.checkpoint_path
         checkpoint = None
         semantic_schema_migration = False
+        excess_gold_feature_migration = False
         strategic_head_migration = False
         if os.path.exists(checkpoint_path):
             print(f"📂 Carregando checkpoint nativo: {checkpoint_path}")
@@ -429,6 +431,20 @@ class Trainer:
                 saved_semantic_contract.get("contract", {})
                 if isinstance(saved_semantic_contract, dict) else {}
             )
+            if (
+                saved_semantic_payload.get("contract_id") == "tft.ppo.semantic-native-state.v9"
+                and not strategic_head_migration
+            ):
+                saved_encoder = checkpoint["policy"].get("semantic_encoder.0.weight")
+                current_encoder = self.policy.state_dict().get("semantic_encoder.0.weight")
+                excess_gold_feature_migration = (
+                    isinstance(saved_encoder, torch.Tensor)
+                    and isinstance(current_encoder, torch.Tensor)
+                    and saved_encoder.ndim == 2
+                    and current_encoder.ndim == 2
+                    and saved_encoder.shape[0] == current_encoder.shape[0]
+                    and saved_encoder.shape[1] + 1 == current_encoder.shape[1]
+                )
             if saved_semantic_payload.get("contract_id") == "tft.ppo.semantic-native-state.v8":
                 validate_semantic_state_warm_start_migration(
                     saved_semantic_contract, self.champion_id_map
@@ -450,6 +466,18 @@ class Trainer:
                     checkpoint["critic_mask_input_contract"],
                     saved_semantic_contract,
                     self.semantic_state_contract,
+                    checkpoint["reward_contract"],
+                    native_ppo_input_contract,
+                )
+            elif excess_gold_feature_migration:
+                validate_native_ppo_input_contract(native_ppo_input_contract)
+                validate_checkpoint_lineage_excess_gold_feature_migration(
+                    checkpoint["checkpoint_contract"],
+                    checkpoint["policy"],
+                    self.policy.state_dict(),
+                    checkpoint["action_mask_contract"],
+                    checkpoint["critic_mask_input_contract"],
+                    saved_semantic_contract,
                     checkpoint["reward_contract"],
                     native_ppo_input_contract,
                 )
@@ -494,6 +522,8 @@ class Trainer:
                 print("✅ Checkpoint v8/action-only migrado explicitamente para v9/hierarchical; pesos antigos e Adam preservados, nova cabeça inicializada.")
             elif semantic_schema_migration:
                 print("✅ Checkpoint semântico v8 migrado explicitamente para v9; pesos e Adam preservados.")
+            elif excess_gold_feature_migration:
+                print("✅ Checkpoint semântico v9 migrado explicitamente; nova feature de excedente inicializada sem alterar os pesos anteriores.")
             elif strategic_head_migration:
                 print("✅ Checkpoint action-only migrado explicitamente; pesos antigos e Adam preservados, nova cabeça inicializada.")
             else:
