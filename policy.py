@@ -1576,7 +1576,7 @@ class TFTPolicy(nn.Module):
             action_type, shop_slot, bench_slot, board_target, board_source, board_move_target
         ], dim=-1)
 
-        value = self._critic_value(features, masks)
+        value = self._critic_value(action_features, masks)
 
         if collect_diagnostics:
             result = (actions, total_logprob, total_entropy, value, player_diagnostics)
@@ -2222,7 +2222,7 @@ class TFTPolicy(nn.Module):
             if compute_entropy:
                 total_entropy[sell_mask] += dist.entropy()
 
-        value = self._critic_value(hidden, masks)
+        value = self._critic_value(action_hidden, masks)
         if return_recurrent_state:
             return total_logprob, total_entropy, value, next_recurrent_state
         return total_logprob, total_entropy, value
