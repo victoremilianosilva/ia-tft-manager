@@ -923,6 +923,31 @@ class TFTPolicy(nn.Module):
         actions = torch.argmax(logits, dim=-1) if deterministic else dist.sample()
         return actions, dist
 
+    def _sample_strategy_actions(
+        self, recurrent_features, deterministic=False, strategy_mask=None, compute_entropy=True
+    ):
+        """Sample the agent-owned economic strategy from its recurrent latent."""
+        if (
+            not isinstance(recurrent_features, torch.Tensor)
+            or recurrent_features.ndim != 2
+            or recurrent_features.shape[-1] != self.recurrent_hidden_size
+        ):
+            raise ValueError("Strategic policy requires [agents, recurrent_hidden] features.")
+        if strategy_mask is None:
+            strategy_mask = torch.ones(
+                (recurrent_features.shape[0], len(STRATEGY_CHOICES)),
+                dtype=torch.bool, device=recurrent_features.device,
+            )
+        logits = self._mask_logits(self.strategy_head(recurrent_features), strategy_mask)
+        actions, distribution = self._sample_categorical(logits, deterministic)
+        logprobs = distribution.log_prob(actions)
+        return {
+            "actions": actions,
+            "logprobs": logprobs,
+            "entropy": distribution.entropy() if compute_entropy else torch.zeros_like(logprobs),
+            "masks": strategy_mask,
+        }
+
     def get_action_and_value(
         self, obs=None, masks=None, deterministic=False, semantic_state=None, native_input=None,
         compute_entropy=True, recurrent_state=None, episode_start=None,
@@ -1445,25 +1470,9 @@ class TFTPolicy(nn.Module):
             result = (actions, total_logprob, total_entropy, value, None)
 
         if return_strategy_decision:
-            strategy_mask = torch.ones(
-                (batch_size, len(STRATEGY_CHOICES)), dtype=torch.bool, device=device
+            strategy_payload = self._sample_strategy_actions(
+                features, deterministic=deterministic, compute_entropy=compute_entropy
             )
-            strategy_logits = self._mask_logits(
-                self.strategy_head(features), strategy_mask
-            )
-            strategy_dist = Categorical(logits=strategy_logits)
-            strategy_actions = (
-                torch.argmax(strategy_logits, dim=-1)
-                if deterministic else strategy_dist.sample()
-            )
-            strategy_payload = {
-                "actions": strategy_actions,
-                "logprobs": strategy_dist.log_prob(strategy_actions),
-                "entropy": strategy_dist.entropy() if compute_entropy else torch.zeros_like(
-                    strategy_dist.log_prob(strategy_actions)
-                ),
-                "masks": strategy_mask,
-            }
             result = (*result, strategy_payload)
 
         if return_recurrent_state:
