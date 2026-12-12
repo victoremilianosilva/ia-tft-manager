@@ -96,3 +96,19 @@ def test_strategy_context_encodes_active_age_and_recent_outcome():
     assert context[0, 0] == 0.0
     assert context[1, 0] == 1.0
     torch.testing.assert_close(context[:, 1], torch.tensor([0.0, 0.5, -0.75]))
+
+
+def test_sub_deadband_observation_noise_does_not_accumulate_into_repeated_boundaries():
+    previous, champions, traits = _evidence(batch=1)
+    active = torch.tensor([2])
+    accumulator = torch.zeros(1)
+    valid = torch.tensor([True])
+    for noise in (0.001, -0.001, 0.0015, -0.0015, 0.0005, -0.0005):
+        current = previous.clone()
+        current[:, 0] = noise
+        boundary, accumulator, _ = _boundary(
+            valid, active, accumulator, current, previous, champions, champions, traits, traits
+        )
+        assert not boundary.item()
+        assert accumulator.item() == 0.0
+        previous = current
