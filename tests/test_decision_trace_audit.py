@@ -104,7 +104,9 @@ def _context():
             },
             "policy_delivery": {
                 "semantic_contract_id": SEMANTIC_STATE_CONTRACT_ID,
-                "composition_in_semantic_encoder": True,
+                "composition_validity_in_semantic_encoder": True,
+                "composition_membership_in_semantic_encoder": True,
+                "composition_identity_in_policy_input": False,
                 "target_level_in_semantic_encoder": True,
                 "target_level_normalized_feature": 0.8,
             },
@@ -262,6 +264,9 @@ def test_trace_joins_exact_policy_context_action_composition_and_later_outcome()
     assert trace["ppo"]["hierarchical_policy_input"]["active_strategy_id"] == 2
     assert trace["ppo"]["composition_plan"]["target_level"]["selected"] == 8
     assert trace["ppo"]["plan_delivery"]["target_level_in_semantic_encoder"] is True
+    assert trace["ppo"]["plan_delivery"]["composition_validity_in_semantic_encoder"] is True
+    assert trace["ppo"]["plan_delivery"]["composition_membership_in_semantic_encoder"] is True
+    assert trace["ppo"]["plan_delivery"]["composition_identity_in_policy_input"] is False
     assert trace["status"]["target_level"] == "available"
     assert audit["strategy_metrics"]["transition_counts"]["strategy_switches"] == 1
     assert audit["composition_plan_metrics"]["target_level_revisions"]
