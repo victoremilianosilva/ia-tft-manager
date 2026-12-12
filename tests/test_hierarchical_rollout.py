@@ -187,8 +187,8 @@ class _HierarchicalPolicy(torch.nn.Module):
         super().__init__()
         self.action_bias = torch.nn.Parameter(torch.tensor(0.05))
         self.value_bias = torch.nn.Parameter(torch.tensor(0.0))
-        self.strategy_gru = torch.nn.GRUCell(1, 8)
-        self.strategy_head = torch.nn.Linear(8, len(STRATEGY_CHOICES))
+        self.strategy_gru = torch.nn.GRUCell(1, 16)
+        self.strategy_head = torch.nn.Linear(16, len(STRATEGY_CHOICES))
 
     def evaluate_actions(
         self, obs, actions, masks, semantic_state=None, validate_semantic_finite=True,
@@ -208,7 +208,7 @@ class _HierarchicalPolicy(torch.nn.Module):
         if obs.ndim != 3 or recurrent_state is None or episode_start is None:
             raise ValueError("Strategic BPTT requires ordered [time, agents] sequences.")
         time_steps, agents = obs.shape[:2]
-        hidden = obs.new_zeros((agents, 8)) if recurrent_state.shape[-1] != 8 else recurrent_state
+        hidden = recurrent_state
         logprobs, entropies = [], []
         for time_index in range(time_steps):
             hidden = hidden * (~episode_start[time_index]).to(obs.dtype).unsqueeze(-1)
