@@ -211,6 +211,28 @@ def test_evaluate_actions_replays_the_exact_active_strategy_context():
     assert not torch.allclose(first, second)
 
 
+def test_current_composition_target_level_is_visible_to_action_encoder():
+    policy, obs, semantic, _ = _policy_and_semantic(batch_size=1, hidden_size=16)
+    target_column = torch.nonzero(
+        policy._semantic_numeric_keep_indices == 71, as_tuple=False
+    ).item()
+    with torch.no_grad():
+        policy.semantic_encoder[0].weight.zero_()
+        policy.semantic_encoder[0].bias.zero_()
+        policy.semantic_encoder[0].weight[0, target_column] = 1.0
+        policy.semantic_encoder[2].weight.zero_()
+        policy.semantic_encoder[2].bias.zero_()
+        policy.semantic_encoder[2].weight[0, 0] = 1.0
+
+    first = policy.encode(obs, semantic_state=semantic)
+    target_semantic = dict(semantic)
+    target_semantic["numeric"] = semantic["numeric"].clone()
+    target_semantic["numeric"][:, 70] = 1.0
+    target_semantic["numeric"][:, 71] = 0.8
+    second = policy.encode(obs, semantic_state=target_semantic)
+    assert not torch.allclose(first, second)
+
+
 def test_unknown_active_strategy_keeps_action_features_neutral():
     policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=16)
     recurrent = torch.randn(3, policy.recurrent_hidden_size)
