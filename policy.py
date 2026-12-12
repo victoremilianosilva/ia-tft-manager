@@ -1732,8 +1732,13 @@ class TFTPolicy(nn.Module):
                     "on the observation device."
                 )
             flat_actions = actions.reshape(time_steps * agents, 6)
-            if active_strategies is not None and tuple(active_strategies.shape) != (time_steps, agents):
-                raise ValueError("Sequence active_strategies must be [time, agents].")
+            if active_strategies is not None and (
+                not isinstance(active_strategies, torch.Tensor)
+                or active_strategies.dtype != torch.long
+                or tuple(active_strategies.shape) != (time_steps, agents)
+                or active_strategies.device != obs.device
+            ):
+                raise ValueError("Sequence active_strategies must be device-local int64 [time, agents].")
             if not isinstance(masks, Mapping):
                 self._validate_mask_bundle(flat_obs, masks)
             expected_mask_keys = set(MASK_SHAPES)
