@@ -448,11 +448,11 @@ def migrate_training_run_manifest_semantic_v8_to_v9(
             and isinstance(old_shape, list) and isinstance(new_shape, list)
             and len(old_shape) == 2 and len(new_shape) == 2
             and old_shape[0] == new_shape[0]
-            and old_shape[1] + 2 == new_shape[1]
+            and old_shape[1] + 3 == new_shape[1]
         ):
             raise ValueError(f"Unapproved policy tensor schema change for {name}.")
-    if old_policy.get("semantic_encoder_input_dim", 0) + 2 != new_policy.get("semantic_encoder_input_dim"):
-        raise ValueError("Semantic encoder input expansion is not exactly two target-level columns.")
+    if old_policy.get("semantic_encoder_input_dim", 0) + 3 != new_policy.get("semantic_encoder_input_dim"):
+        raise ValueError("Semantic encoder input expansion is not exactly two target-level columns plus one excess-gold column.")
     if new_policy.get("strategic_policy") != expected_strategic_policy:
         raise ValueError("Strategic policy catalog/ownership contract is missing or incompatible during semantic migration.")
 
@@ -463,7 +463,7 @@ def migrate_training_run_manifest_semantic_v8_to_v9(
             raise ValueError(f"Training-run contract {key} changed during semantic migration.")
 
     # Reuse the normal strict identity comparison after normalizing only the
-    # two reviewed semantic contracts and the verified +2 policy input shape.
+    # two reviewed semantic contracts and the verified +3 policy input shape.
     saved_normalized = copy.deepcopy(saved_identity)
     current_normalized = copy.deepcopy(current_identity)
     for normalized in (saved_normalized, current_normalized):
@@ -497,8 +497,8 @@ def migrate_training_run_manifest_semantic_v8_to_v9(
         "from_engine_identity": saved_identity.get("engine"),
         "from_semantic_contract": "tft.ppo.semantic-native-state.v8",
         "to_semantic_contract": "tft.ppo.semantic-native-state.v9",
-        "policy_migration": "preserve_existing_columns_append_two_zero_initialized_target_level_features",
-        "optimizer_migration": "preserve_adam_moments_with_the_same_semantic_column_mapping",
+        "policy_migration": "preserve_existing_columns_append_two_zero_initialized_target_level_features_and_one_zero_initialized_excess_gold_feature",
+        "optimizer_migration": "preserve_adam_moments_with_the_same_semantic_column_mapping_and_zero_initialize_excess_gold_column",
     }
     migrated["manifest_sha256"] = _canonical_hash({
         key: value for key, value in migrated.items() if key != "manifest_sha256"
