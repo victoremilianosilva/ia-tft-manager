@@ -139,6 +139,34 @@ def test_native_semantic_entities_drive_board_cnn_and_action_candidates():
     assert targets[0, 0, 11].item() == 0.5
 
 
+def test_economic_progression_facts_are_direct_inputs_to_semantic_encoder():
+    obs, _, semantic = _batch(batch_size=1)
+    # Native v9 global order: gold, level, XP, streaks, gold before interest,
+    # interest if resolved now, stage and round. These are factual inputs, not
+    # hand-authored economic allocation targets.
+    economic = torch.tensor(
+        [[0.31, 0.60, 0.20, 0.40, 0.10, 0.25, 0.60, 0.30]],
+        dtype=torch.float32,
+    )
+    semantic["numeric"][:, 5:12] = economic[:, :7]
+    semantic["numeric"][:, 15:17] = economic[:, 6:8]
+    policy = TFTPolicy(
+        obs_dim=obs.shape[-1], action_dims=list(ACTION_DIMS),
+        hidden_size=32, semantic_vocab_size=64,
+    ).eval()
+    captured = []
+    handle = policy.semantic_encoder[0].register_forward_pre_hook(
+        lambda _module, args: captured.append(args[0].detach().clone())
+    )
+    with torch.no_grad():
+        policy.encode(obs, semantic_state=semantic)
+    handle.remove()
+
+    assert captured
+    torch.testing.assert_close(captured[0][:, 5:12], economic[:, :7])
+    torch.testing.assert_close(captured[0][:, 15:17], economic[:, 6:8])
+
+
 def test_board_evaluation_metrics_are_direct_inputs_to_semantic_encoder():
     obs, _, semantic = _batch(batch_size=1)
     metrics = torch.arange(16, dtype=torch.float32).unsqueeze(0) / 16.0
