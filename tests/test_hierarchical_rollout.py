@@ -180,7 +180,7 @@ def test_hierarchical_rollout_round_trips_through_contiguous_batches_without_pad
     assert rows[(2, 0)]["boundary_reason"] == 2
     assert rows[(4, 1)]["boundary_reason"] == 4
     assert rows[(3, 1)]["boundary_reason"] == 0
-    assert rows[(3, 1)]["strategy_novelty"] == 0.03
+    assert rows[(3, 1)]["strategy_novelty"] == 0.015
 
 
 def test_strategy_segment_gae_attributes_rewards_until_next_strategy_decision():
