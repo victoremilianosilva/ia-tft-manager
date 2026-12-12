@@ -1045,8 +1045,8 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
         "",
         "## Trilha de decisões e trade-offs",
         "",
-        "| Jogador | Round | Seq. | Ação PPO | Estratégia ativa | Troca | Composição | Nível-alvo | Gold/Level/XP | Controller shadow | Evaluator × PPO | Reward ação | Opportunity cost | Outcome posterior | Status |",
-        "|---:|---:|---:|---|---|---|---|---:|---|---|---|---:|---:|---|---|",
+        "| Jogador | Round | Seq. | Ação PPO | Estratégia ativa | Troca | Motivo da fronteira | Composição@versão | Nível-alvo | Gold/Level/XP | Controller shadow | Evaluator × PPO | Reward ação | Opportunity cost | Outcome posterior | Status |",
+        "|---:|---:|---:|---|---|---|---|---|---|---|---|---|---:|---:|---|---|",
     ])
     for record in audit.get("records", ()):
         identity = record.get("identity") or {}
@@ -1114,7 +1114,9 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
             f"{' → ' + str(ppo.get('executed_action')) if ppo.get('executed_action') and ppo.get('executed_action') != ppo.get('proposed_action') else ''} | "
             f"{strategy.get('active_strategy') or 'indisponível'} | "
             f"{'sim' if strategy.get('transition') is True else 'não' if strategy.get('transition') is False else '—'} | "
-            f"{composition.get('identity') or 'indisponível'} | {target.get('selected') or '—'} | "
+            f"{strategy.get('boundary_reason') or '—'} | "
+            f"{(str(composition.get('identity')) + '@' + str(composition.get('version'))) if composition.get('identity') else 'indisponível'} | "
+            f"{(str(target.get('previous')) + '→' + str(target.get('selected'))) if target.get('previous') and target.get('selected') and target.get('previous') != target.get('selected') else target.get('selected') or '—'} | "
             f"{economy_label} | {controller_posture} | {evaluator_comparison} | "
             f"{action_reward if action_reward is not None else '—'} | "
             f"{opportunity_value if opportunity_value is not None else '—'} | "
