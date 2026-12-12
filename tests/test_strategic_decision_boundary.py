@@ -1,6 +1,7 @@
 import torch
 
 from strategic_decision_boundary import (
+    apply_strategy_decision,
     build_strategy_context,
     compute_strategy_decision_boundary,
 )
@@ -112,3 +113,11 @@ def test_sub_deadband_observation_noise_does_not_accumulate_into_repeated_bounda
         assert not boundary.item()
         assert accumulator.item() == 0.0
         previous = current
+
+
+def test_active_strategy_is_maintained_between_boundaries_and_switches_only_on_boundary():
+    active = torch.tensor([2, 4, 1], dtype=torch.long)
+    sampled = torch.tensor([0, 3, 2], dtype=torch.long)
+    boundary = torch.tensor([False, True, False])
+    updated = apply_strategy_decision(active, sampled, boundary)
+    assert updated.tolist() == [2, 3, 1]
