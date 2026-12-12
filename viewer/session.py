@@ -39,6 +39,16 @@ from action_contract import (
     validate_action_mask_checkpoint_contract,
     validate_critic_mask_input_checkpoint_contract,
 )
+from hierarchical_rollout_contract import STRATEGY_CHOICES
+from strategic_decision_boundary import (
+    STRATEGY_BOUNDARY_INITIAL,
+    STRATEGY_BOUNDARY_ENTITY_CHANGE,
+    STRATEGY_BOUNDARY_URGENT_NUMERIC_CHANGE,
+    STRATEGY_BOUNDARY_ACCUMULATED_NOVELTY,
+    apply_strategy_decision,
+    build_strategy_context,
+    compute_strategy_decision_boundary,
+)
 from semantic_observation import (
     build_semantic_state_checkpoint_contract,
     catalog_identity,
@@ -50,6 +60,8 @@ from semantic_observation import (
     SEMANTIC_STATE_CONTRACT_VERSION,
     SEMANTIC_NUMERIC_DIM,
     SEMANTIC_ENTITY_SLOTS,
+    SEMANTIC_ENTITY_FEATURES,
+    SEMANTIC_GLOBAL_FEATURES,
     SEMANTIC_TRAIT_SLOTS,
 )
 
@@ -278,6 +290,95 @@ def unit_label(unit: dict | None) -> str:
     return label
 
 
+def _composition_plan_audit_context(native_player_state: Mapping[str, Any], semantic: Mapping[str, Any]) -> dict:
+    """Describe the native-owned plan and the exact semantic features delivered to PPO."""
+    strategic = native_player_state.get("strategic_state")
+    strategic = strategic if isinstance(strategic, Mapping) else {}
+    identity = semantic.get("identity")
+    identity = identity if isinstance(identity, Mapping) else {}
+    provenance = identity.get("strategic_owner_provenance")
+    provenance = provenance if isinstance(provenance, Mapping) else {}
+    composition_valid = strategic.get("active_composition_valid") is True
+    composition_id = strategic.get("active_composition_id")
+    composition_version = strategic.get("active_composition_version")
+    composition_available = (
+        composition_valid and isinstance(composition_id, str) and bool(composition_id)
+        and type(composition_version) is int and composition_version > 0
+    )
+    target_level = strategic.get("composition_target_level")
+    target_valid = strategic.get("composition_target_level_valid") is True
+    target_evidence_current = strategic.get("composition_target_level_evidence_current") is True
+    target_composition_matches = (
+        strategic.get("composition_target_level_composition_id") == composition_id
+        and strategic.get("composition_target_level_composition_version") == composition_version
+    )
+    target_available = (
+        composition_available and target_valid and target_evidence_current
+        and target_composition_matches and type(target_level) is int
+        and 1 <= target_level <= 10
+    )
+    numeric = semantic.get("numeric")
+    numeric = numeric if isinstance(numeric, (list, tuple)) else []
+    global_values = numeric[:len(SEMANTIC_GLOBAL_FEATURES)]
+    def feature(name: str):
+        try:
+            index = SEMANTIC_GLOBAL_FEATURES.index(name)
+            return float(global_values[index]) if index < len(global_values) else None
+        except (ValueError, TypeError):
+            return None
+    entity_start = len(SEMANTIC_GLOBAL_FEATURES)
+    active_members = 0
+    active_core_members = 0
+    if len(numeric) >= entity_start + SEMANTIC_ENTITY_SLOTS * SEMANTIC_ENTITY_FEATURES:
+        for slot in range(SEMANTIC_ENTITY_SLOTS):
+            offset = entity_start + slot * SEMANTIC_ENTITY_FEATURES
+            active_members += int(float(numeric[offset + 6]) > 0.5)
+            active_core_members += int(float(numeric[offset + 7]) > 0.5)
+    target_status = (
+        "available" if target_available
+        else "stale" if target_valid or (composition_available and not target_evidence_current)
+        else "unavailable"
+    )
+    return {
+        "source": "native_strategic_owner_snapshot",
+        "owner_provenance": _jsonable(provenance),
+        "composition": {
+            "status": "available" if composition_available else "unavailable",
+            "identity": composition_id if composition_available else None,
+            "version": composition_version if composition_available else None,
+            "direction": strategic.get("direction_identity") if strategic.get("direction_valid") is True else None,
+        },
+        "target_level": {
+            "status": target_status,
+            "selected": target_level if target_available else None,
+            "previous": strategic.get("composition_target_level_previous"),
+            "plan_version": strategic.get("composition_target_level_plan_version"),
+            "selected_round": strategic.get("composition_target_level_selected_round"),
+            "reason": strategic.get("composition_target_level_reason"),
+            "revision_reason": strategic.get("composition_target_level_revision_reason"),
+            "evidence_current": target_evidence_current,
+            "evidence": _jsonable(strategic.get("composition_target_level_evidence")),
+        },
+        "policy_delivery": {
+            "semantic_contract_id": semantic.get("contract_id"),
+            "composition_valid_feature": feature("active_composition_valid"),
+            "target_level_available_feature": feature("composition_target_level_available"),
+            "target_level_normalized_feature": feature("composition_target_level/10"),
+            "active_composition_member_slots": active_members,
+            "active_composition_core_slots": active_core_members,
+            "composition_in_semantic_encoder": (
+                feature("active_composition_valid") is not None
+                and feature("active_composition_valid") > 0.5
+            ),
+            "target_level_in_semantic_encoder": (
+                feature("composition_target_level_available") is not None
+                and feature("composition_target_level_available") > 0.5
+                and feature("composition_target_level/10") is not None
+            ),
+        },
+    }
+
+
 @dataclass
 class ViewerConfig:
     checkpoint: Path
@@ -297,6 +398,7 @@ class ViewerSession:
         self.policy: TFTPolicy | None = None
         self.recurrent_states = torch.zeros((8, 512), dtype=torch.float32)
         self.recurrent_identity_by_player: list[tuple | None] = [None] * 8
+        self._reset_strategy_tracking()
         self.champion_id_map: dict[str, int] = {}
         self.semantic_state_contract: dict | None = None
         self.obs: np.ndarray | None = None
@@ -340,6 +442,17 @@ class ViewerSession:
         self._backline_fallback_checked = False
         self._termination_recorded = False
         self._termination_status = "not_started"
+
+    def _reset_strategy_tracking(self) -> None:
+        self.active_strategies = torch.full((8,), -1, dtype=torch.long)
+        self.strategy_age = torch.zeros(8, dtype=torch.long)
+        self.strategy_outcome_ema = torch.zeros(8, dtype=torch.float32)
+        self.strategy_novelty_accumulator = torch.zeros(8, dtype=torch.float32)
+        self.strategy_reference_numeric = torch.zeros((8, SEMANTIC_NUMERIC_DIM), dtype=torch.float32)
+        self.strategy_reference_champion_ids = torch.zeros((8, SEMANTIC_ENTITY_SLOTS), dtype=torch.long)
+        self.strategy_reference_trait_ids = torch.zeros(
+            (8, SEMANTIC_ENTITY_SLOTS, SEMANTIC_TRAIT_SLOTS), dtype=torch.long
+        )
 
     def _record_termination(self, status: str, reason: str, error: Exception | None = None):
         """Persist the last observed session state without inventing match results."""
@@ -480,6 +593,8 @@ class ViewerSession:
             (8, self.policy.recurrent_hidden_size), dtype=torch.float32
         )
         self.recurrent_identity_by_player = [None] * 8
+        self._reset_strategy_tracking()
+        self._reset_strategy_tracking()
         self._rng.manual_seed(int(seed))
         torch.manual_seed(int(seed))
         self.config = ViewerConfig(path, int(seed), bool(deterministic))
@@ -910,21 +1025,144 @@ class ViewerSession:
             int(player_id),
         )
         memory_reset_reason = None
-        if self.recurrent_identity_by_player[player_id] != identity:
+        current_numeric = semantic_state["numeric"].detach()
+        current_champion_ids = semantic_state["champion_ids"].detach()
+        current_trait_ids = semantic_state["items"]["trait_ids"].detach()
+        identity_changed = self.recurrent_identity_by_player[player_id] != identity
+        if identity_changed:
             self.recurrent_states[player_id].zero_()
+            self.active_strategies[player_id] = -1
+            self.strategy_age[player_id] = 0
+            self.strategy_outcome_ema[player_id] = 0.0
+            self.strategy_novelty_accumulator[player_id] = 0.0
+            self.strategy_reference_numeric[player_id].copy_(current_numeric[0].detach().cpu())
+            self.strategy_reference_champion_ids[player_id].copy_(current_champion_ids[0].detach().cpu())
+            self.strategy_reference_trait_ids[player_id].copy_(current_trait_ids[0].detach().cpu())
             memory_reset_reason = "engine_or_episode_identity_changed"
-        initial_recurrent_state = self.recurrent_states[player_id:player_id + 1].to(obs.device)
-        infer = self.policy.get_action_and_value_with_diagnostics
+        else:
+            previous_reward = float(np.asarray(self.last_rewards, dtype=np.float32).reshape(-1)[player_id])
+            self.strategy_outcome_ema[player_id] = (
+                0.9 * self.strategy_outcome_ema[player_id]
+                + 0.1 * max(-1.0, min(1.0, previous_reward))
+            )
+
+        transition_valid = torch.ones(1, dtype=torch.bool, device=obs.device)
+        previous_strategies = self.active_strategies[player_id:player_id + 1].to(obs.device)
+        novelty_accumulator = self.strategy_novelty_accumulator[player_id:player_id + 1].to(obs.device)
+        (
+            strategy_decision_valid,
+            next_novelty_accumulator,
+            strategy_novelty,
+            strategy_boundary_reason,
+        ) = compute_strategy_decision_boundary(
+            transition_valid=transition_valid,
+            active_strategies=previous_strategies,
+            novelty_accumulator=novelty_accumulator,
+            current_numeric=current_numeric.to(obs.device),
+            previous_numeric=self.strategy_reference_numeric[player_id:player_id + 1].to(obs.device),
+            current_champion_ids=current_champion_ids.to(obs.device),
+            previous_champion_ids=self.strategy_reference_champion_ids[player_id:player_id + 1].to(obs.device),
+            current_trait_ids=current_trait_ids.to(obs.device),
+            previous_trait_ids=self.strategy_reference_trait_ids[player_id:player_id + 1].to(obs.device),
+        )
+        strategy_context = build_strategy_context(
+            self.strategy_age[player_id:player_id + 1].to(obs.device),
+            self.strategy_outcome_ema[player_id:player_id + 1].to(obs.device),
+        )
         with torch.inference_mode():
-            actions, logprob, entropy, value, diagnostics, next_recurrent_state = infer(
-                obs, masks=tensor_masks, deterministic=self.config.deterministic,
+            self.policy._validate_semantic_state_finite(semantic_state, obs)
+            semantic_entities = self.policy._semantic_entity_features(semantic_state, obs)
+            encoded_features = self.policy.encode(
+                obs, semantic_state=semantic_state, semantic_entities=semantic_entities
+            )
+            initial_recurrent_state = self.recurrent_states[player_id:player_id + 1].to(obs.device)
+            strategy_recurrent_features = self.policy.recurrent_cell(
+                encoded_features, initial_recurrent_state
+            )
+            sampled_strategies = previous_strategies.clone()
+            strategy_logprob = torch.zeros(1, dtype=torch.float32, device=obs.device)
+            strategy_entropy = torch.zeros_like(strategy_logprob)
+            strategy_masks = torch.zeros(
+                (1, len(STRATEGY_CHOICES)), dtype=torch.bool, device=obs.device
+            )
+            if bool(strategy_decision_valid[0].item()):
+                strategy_masks[0] = True
+                strategy_sample = self.policy._sample_strategy_actions(
+                    strategy_recurrent_features,
+                    deterministic=self.config.deterministic,
+                    strategy_mask=strategy_masks,
+                    compute_entropy=True,
+                    previous_strategies=previous_strategies,
+                    strategy_context=strategy_context,
+                )
+                sampled_strategies = strategy_sample["actions"]
+                strategy_logprob = strategy_sample["logprobs"]
+                strategy_entropy = strategy_sample["entropy"]
+            active_strategies = apply_strategy_decision(
+                previous_strategies, sampled_strategies, strategy_decision_valid
+            )
+            strategy_transition = (
+                strategy_decision_valid & previous_strategies.ne(active_strategies)
+            )
+            (
+                actions, logprob, entropy, value, diagnostics, next_recurrent_state
+            ) = self.policy._get_action_and_value_impl(
+                obs,
+                masks=tensor_masks,
+                deterministic=self.config.deterministic,
                 semantic_state=semantic_state,
-                recurrent_state=initial_recurrent_state,
+                collect_diagnostics=True,
+                compute_entropy=True,
+                recurrent_features=strategy_recurrent_features,
+                semantic_state_finite_validated=True,
+                active_strategies=active_strategies,
+                semantic_entities=semantic_entities,
                 return_recurrent_state=True,
             )
         self.recurrent_states[player_id].copy_(next_recurrent_state[0].detach().cpu())
         self.recurrent_identity_by_player[player_id] = identity
+        self.active_strategies[player_id] = active_strategies[0].detach().cpu()
+        self.strategy_novelty_accumulator[player_id] = next_novelty_accumulator[0].detach().cpu()
+        self.strategy_age[player_id] = (
+            0 if bool(strategy_transition[0].item())
+            else int(self.strategy_age[player_id].item()) + 1
+        )
+        self.strategy_reference_numeric[player_id].copy_(current_numeric[0].detach().cpu())
+        self.strategy_reference_champion_ids[player_id].copy_(current_champion_ids[0].detach().cpu())
+        self.strategy_reference_trait_ids[player_id].copy_(current_trait_ids[0].detach().cpu())
         action = [int(x) for x in actions[0].detach().cpu().tolist()]
+        previous_strategy_id = int(previous_strategies[0].item())
+        sampled_strategy_id = (
+            int(sampled_strategies[0].item())
+            if bool(strategy_decision_valid[0].item()) else None
+        )
+        active_strategy_id = int(active_strategies[0].item())
+        strategy_reason_names = {
+            STRATEGY_BOUNDARY_INITIAL: "initial_identity",
+            STRATEGY_BOUNDARY_ENTITY_CHANGE: "entity_or_trait_change",
+            STRATEGY_BOUNDARY_URGENT_NUMERIC_CHANGE: "urgent_numeric_change",
+            STRATEGY_BOUNDARY_ACCUMULATED_NOVELTY: "accumulated_novelty",
+        }
+        strategy_decision = {
+            "decision_valid": bool(strategy_decision_valid[0].item()),
+            "boundary": bool(strategy_decision_valid[0].item()),
+            "boundary_reason": strategy_reason_names.get(int(strategy_boundary_reason[0].item()), "none"),
+            "boundary_reason_code": int(strategy_boundary_reason[0].item()),
+            "previous_strategy_id": previous_strategy_id,
+            "previous_strategy": STRATEGY_CHOICES[previous_strategy_id] if 0 <= previous_strategy_id < len(STRATEGY_CHOICES) else None,
+            "sampled_strategy_id": sampled_strategy_id,
+            "sampled_strategy": STRATEGY_CHOICES[sampled_strategy_id] if sampled_strategy_id is not None and 0 <= sampled_strategy_id < len(STRATEGY_CHOICES) else None,
+            "active_strategy_id": active_strategy_id,
+            "active_strategy": STRATEGY_CHOICES[active_strategy_id] if 0 <= active_strategy_id < len(STRATEGY_CHOICES) else None,
+            "transition": bool(strategy_transition[0].item()),
+            "strategy_log_probability": float(strategy_logprob[0].item()),
+            "strategy_entropy": float(strategy_entropy[0].item()),
+            "strategy_context": [float(value) for value in strategy_context[0].detach().cpu().tolist()],
+            "age_before_decision": max(0, int(self.strategy_age[player_id].item()) - (0 if bool(strategy_transition[0].item()) else 1)),
+            "outcome_ema": float(self.strategy_outcome_ema[player_id].item()),
+            "novelty": float(strategy_novelty[0].item()),
+            "action_policy_conditioning": active_strategy_id >= 0,
+        }
         # Match the Trainer's 10-step diagnostic cadence; do not add a device-to-host
         # synchronization to every Viewer decision.
         intent_audit_sampled = self.step_count % 10 == 0
@@ -935,7 +1173,14 @@ class ViewerSession:
         else:
             unit_intent_diagnostics = None
             unit_intent_comparison = None
+        native_player_state_for_plan = native_players[player_id]
+        composition_plan_context = _composition_plan_audit_context(
+            native_player_state_for_plan if isinstance(native_player_state_for_plan, Mapping) else {},
+            semantic,
+        )
         diag = {
+            "strategy_decision": strategy_decision,
+            "composition_plan_context": composition_plan_context,
             "unit_intent_audit_sampled": intent_audit_sampled,
             "unit_intent_diagnostics": unit_intent_diagnostics,
             "unit_intent_comparison": unit_intent_comparison,
@@ -1038,6 +1283,8 @@ class ViewerSession:
                 ),
                 "native_snapshot": _jsonable(shared_native_metadata),
                 "native_player_state": _jsonable(native_player_state),
+                "composition_plan_context": _jsonable(composition_plan_context),
+                "ppo_strategy_decision": _jsonable(strategy_decision),
                 "future_projection_delivery": {
                     "status": "provided" if native_projection_fields else "not_provided",
                     "source": "native_player_state" if native_projection_fields else None,
@@ -1107,6 +1354,12 @@ class ViewerSession:
                         "hashes": _jsonable(semantic_state["hashes"]),
                         "contract_id": semantic_state["contract_id"],
                         "contract_hash": semantic_state["contract_hash"],
+                    },
+                    "hierarchical": {
+                        "previous_strategy_id": previous_strategy_id,
+                        "active_strategy_id": active_strategy_id,
+                        "strategy_context": _jsonable(strategy_context),
+                        "strategy_boundary": bool(strategy_decision_valid[0].item()),
                     },
                 },
                 "policy_output": _jsonable(diag),
@@ -1570,6 +1823,8 @@ class ViewerSession:
         self._composition_diagnostics_written = 0
         self._composition_diagnostics_episode_id = None
         self._strategic_pivot_diagnostics_written = 0
+        self.recurrent_identity_by_player = [None] * 8
+        self._reset_strategy_tracking()
         self._sequence = 0
         self.replay_events = []
         self.live_events = []
