@@ -925,6 +925,21 @@ class TFTPolicy(nn.Module):
         actions = torch.argmax(logits, dim=-1) if deterministic else dist.sample()
         return actions, dist
 
+    def _validate_previous_strategies(self, previous_strategies, expected_shape, device):
+        if (
+            not isinstance(previous_strategies, torch.Tensor)
+            or previous_strategies.dtype != torch.long
+            or tuple(previous_strategies.shape) != tuple(expected_shape)
+            or previous_strategies.device != device
+        ):
+            raise ValueError("previous_strategies must be aligned int64 strategy IDs or -1.")
+        # One range check per sampled batch/sequence, never one device sync per
+        # recurrent timestep in the BPTT replay loop.
+        if bool(((previous_strategies < -1) | (
+            previous_strategies >= len(STRATEGY_CHOICES)
+        )).any()):
+            raise ValueError("previous_strategies contains an unsupported strategy ID.")
+
     def _strategy_features(self, recurrent_features, previous_strategies=None):
         if (
             not isinstance(recurrent_features, torch.Tensor)
@@ -942,7 +957,6 @@ class TFTPolicy(nn.Module):
             or previous_strategies.dtype != torch.long
             or tuple(previous_strategies.shape) != (recurrent_features.shape[0],)
             or previous_strategies.device != recurrent_features.device
-            or ((previous_strategies < -1) | (previous_strategies >= len(STRATEGY_CHOICES))).any()
         ):
             raise ValueError("previous_strategies must be aligned int64 strategy IDs or -1.")
         known = previous_strategies >= 0
@@ -961,6 +975,10 @@ class TFTPolicy(nn.Module):
             strategy_mask = torch.ones(
                 (recurrent_features.shape[0], len(STRATEGY_CHOICES)),
                 dtype=torch.bool, device=recurrent_features.device,
+            )
+        if previous_strategies is not None:
+            self._validate_previous_strategies(
+                previous_strategies, (recurrent_features.shape[0],), recurrent_features.device
             )
         logits = self._mask_logits(
             self.strategy_head(self._strategy_features(recurrent_features, previous_strategies)),
@@ -1595,6 +1613,9 @@ class TFTPolicy(nn.Module):
             raise ValueError("Strategic PPO expects [agents, features] or [time, agents, features].")
 
         expected_shape = tuple(decision_valid.shape)
+        self._validate_previous_strategies(
+            previous_strategies, expected_shape, obs.device
+        )
         if (
             not isinstance(strategy_actions, torch.Tensor)
             or strategy_actions.dtype != torch.long
