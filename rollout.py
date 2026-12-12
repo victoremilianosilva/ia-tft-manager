@@ -277,6 +277,9 @@ class RolloutBuffer:
             (self.num_steps, self.num_envs, len(STRATEGY_CHOICES)),
             dtype=torch.bool, device=self.device,
         )
+        self.strategy_context = torch.zeros(
+            (self.num_steps, self.num_envs, 2), dtype=torch.float32, device=self.device
+        )
         self.strategy_decision_valid = torch.zeros_like(self.trajectory_valid)
         self.active_strategies = torch.full_like(
             self.strategy_actions, UNKNOWN_STRATEGY
@@ -350,6 +353,7 @@ class RolloutBuffer:
             self.strategy_actions[self.ptr].fill_(UNKNOWN_STRATEGY)
             self.strategy_logprobs[self.ptr].zero_()
             self.strategy_masks[self.ptr].zero_()
+            self.strategy_context[self.ptr].zero_()
             self.strategy_decision_valid[self.ptr].zero_()
             self.active_strategies[self.ptr].fill_(UNKNOWN_STRATEGY)
             self.previous_strategies[self.ptr].fill_(UNKNOWN_STRATEGY)
@@ -372,6 +376,7 @@ class RolloutBuffer:
             "strategy_actions": (self.strategy_actions, torch.long),
             "strategy_logprobs": (self.strategy_logprobs, torch.float32),
             "strategy_masks": (self.strategy_masks, torch.bool),
+            "strategy_context": (self.strategy_context, torch.float32),
             "strategy_decision_valid": (self.strategy_decision_valid, torch.bool),
             "active_strategies": (self.active_strategies, torch.long),
             "previous_strategies": (self.previous_strategies, torch.long),
@@ -392,6 +397,8 @@ class RolloutBuffer:
                     f"received {tuple(value.shape)}."
                 )
             values[name] = value
+        if not torch.isfinite(values["strategy_context"]).all():
+            raise ValueError("hierarchical strategy_context must contain finite age/outcome values.")
 
         # Validate the compact per-agent sidecar with one device-to-host
         # synchronization, rather than synchronizing once per field/player.
@@ -1496,6 +1503,9 @@ class RolloutBuffer:
                 "strategy_masks": self.strategy_masks[:steps].reshape(
                     total_transitions, len(STRATEGY_CHOICES)
                 )[batch_idx],
+                "strategy_context": self.strategy_context[:steps].reshape(
+                    total_transitions, 2
+                )[batch_idx],
                 "strategy_decision_valid": self.strategy_decision_valid[:steps].reshape(total_transitions)[batch_idx],
                 "active_strategies": self.active_strategies[:steps].reshape(total_transitions)[batch_idx],
                 "previous_strategies": self.previous_strategies[:steps].reshape(total_transitions)[batch_idx],
@@ -1600,6 +1610,7 @@ class RolloutBuffer:
                     "strategy_actions": sequence_tensor(self.strategy_actions),
                     "strategy_logprobs": sequence_tensor(self.strategy_logprobs),
                     "strategy_masks": sequence_tensor(self.strategy_masks),
+                    "strategy_context": sequence_tensor(self.strategy_context),
                     "strategy_decision_valid": sequence_tensor(self.strategy_decision_valid),
                     "active_strategies": sequence_tensor(self.active_strategies),
                     "previous_strategies": sequence_tensor(self.previous_strategies),
