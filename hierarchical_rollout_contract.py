@@ -61,10 +61,10 @@ def build_composition_plan_metadata(semantic_identities: Sequence):
                 or isinstance(target_plan_version, bool)
                 or not isinstance(target_plan_version, Integral)
                 or target_plan_version < 0
-                or composition_version > 0x7FFFFFFF
+                or composition_version > 0x1FFFFF
                 or target_plan_version > 0xFFFFFFFF
             ):
-                raise ValueError("composition and target-level plan revisions must fit the rollout version contract")
+                raise ValueError("composition and target-level revisions must fit exact float64 rollout version storage")
             identities.append(hashlib.sha256(str(composition_id).encode("utf-8")).hexdigest())
             versions.append((int(composition_version) << 32) | int(target_plan_version))
         else:
