@@ -448,11 +448,11 @@ def migrate_training_run_manifest_semantic_v8_to_v9(
             and isinstance(old_shape, list) and isinstance(new_shape, list)
             and len(old_shape) == 2 and len(new_shape) == 2
             and old_shape[0] == new_shape[0]
-            and old_shape[1] + 2 == new_shape[1]
+            and old_shape[1] + 3 == new_shape[1]
         ):
             raise ValueError(f"Unapproved policy tensor schema change for {name}.")
-    if old_policy.get("semantic_encoder_input_dim", 0) + 2 != new_policy.get("semantic_encoder_input_dim"):
-        raise ValueError("Semantic encoder input expansion is not exactly two target-level columns.")
+    if old_policy.get("semantic_encoder_input_dim", 0) + 3 != new_policy.get("semantic_encoder_input_dim"):
+        raise ValueError("Semantic encoder input expansion is not exactly two target-level columns plus one excess-gold column.")
     if new_policy.get("strategic_policy") != expected_strategic_policy:
         raise ValueError("Strategic policy catalog/ownership contract is missing or incompatible during semantic migration.")
 
@@ -463,7 +463,7 @@ def migrate_training_run_manifest_semantic_v8_to_v9(
             raise ValueError(f"Training-run contract {key} changed during semantic migration.")
 
     # Reuse the normal strict identity comparison after normalizing only the
-    # two reviewed semantic contracts and the verified +2 policy input shape.
+    # two reviewed semantic contracts and the verified +3 policy input shape.
     saved_normalized = copy.deepcopy(saved_identity)
     current_normalized = copy.deepcopy(current_identity)
     for normalized in (saved_normalized, current_normalized):
@@ -497,8 +497,8 @@ def migrate_training_run_manifest_semantic_v8_to_v9(
         "from_engine_identity": saved_identity.get("engine"),
         "from_semantic_contract": "tft.ppo.semantic-native-state.v8",
         "to_semantic_contract": "tft.ppo.semantic-native-state.v9",
-        "policy_migration": "preserve_existing_columns_append_two_zero_initialized_target_level_features",
-        "optimizer_migration": "preserve_adam_moments_with_the_same_semantic_column_mapping",
+        "policy_migration": "preserve_existing_columns_append_two_zero_initialized_target_level_features_and_one_zero_initialized_excess_gold_feature",
+        "optimizer_migration": "preserve_adam_moments_with_the_same_semantic_column_mapping_and_zero_initialize_excess_gold_column",
     }
     migrated["manifest_sha256"] = _canonical_hash({
         key: value for key, value in migrated.items() if key != "manifest_sha256"
@@ -635,6 +635,136 @@ def migrate_training_run_manifest_strategy_head_v1(
         "to_semantic_contract": "tft.ppo.semantic-native-state.v9",
         "policy_migration": "preserve_all_existing_tensors_and_initialize_only_strategy_head",
         "optimizer_migration": "preserve_existing_adam_state_and_append_empty_strategy_head_slots",
+    }
+    migrated["manifest_sha256"] = _canonical_hash({
+        key: value for key, value in migrated.items() if key != "manifest_sha256"
+    })
+    validate_training_run_manifest_compatibility(migrated, current_manifest)
+    return migrated
+
+
+def migrate_training_run_manifest_excess_gold_feature(
+    saved_manifest: Any,
+    current_manifest: dict[str, Any],
+) -> dict[str, Any]:
+    """Approve only the v9 policy-side +1 excess-gold encoder feature migration."""
+    _validate_training_run_manifest_integrity(saved_manifest, "saved")
+    _validate_training_run_manifest_integrity(current_manifest, "current")
+    saved_identity = _manifest_identity_payload(saved_manifest)
+    current_identity = _manifest_identity_payload(current_manifest)
+    old_policy = saved_identity.get("policy")
+    new_policy = current_identity.get("policy")
+    if not isinstance(old_policy, dict) or not isinstance(new_policy, dict):
+        raise ValueError("Training-run policy identity is missing.")
+
+    old_core = copy.deepcopy(old_policy)
+    new_core = copy.deepcopy(new_policy)
+    for value in (old_core, new_core):
+        for key in (
+            "semantic_encoder_input_dim", "input_dimensions",
+            "state_dict_schema", "state_dict_schema_sha256",
+        ):
+            value.pop(key, None)
+    if old_core != new_core:
+        raise ValueError("Policy architecture changed beyond the excess-gold input feature.")
+
+    old_dim = old_policy.get("semantic_encoder_input_dim")
+    new_dim = new_policy.get("semantic_encoder_input_dim")
+    if type(old_dim) is not int or new_dim != old_dim + 1:
+        raise ValueError("Excess-gold policy input expansion must add exactly one column.")
+    old_dimensions = copy.deepcopy(old_policy.get("input_dimensions"))
+    new_dimensions = copy.deepcopy(new_policy.get("input_dimensions"))
+    if not isinstance(old_dimensions, dict) or not isinstance(new_dimensions, dict):
+        raise ValueError("Training-run policy input dimensions are missing.")
+    old_encoder_dim = old_dimensions.get("policy_encoder", {}).get("semantic_encoder_input_dim")
+    new_encoder_dim = new_dimensions.get("policy_encoder", {}).get("semantic_encoder_input_dim")
+    if old_encoder_dim != old_dim or new_encoder_dim != new_dim:
+        raise ValueError("Training-run policy input dimension declarations are inconsistent.")
+    old_dimensions["policy_encoder"]["semantic_encoder_input_dim"] = new_dim
+    if old_dimensions != new_dimensions:
+        raise ValueError("Training-run input contract changed beyond the excess-gold feature.")
+
+    old_schema = old_policy.get("state_dict_schema")
+    new_schema = new_policy.get("state_dict_schema")
+    if not isinstance(old_schema, list) or not isinstance(new_schema, list):
+        raise ValueError("Training-run policy state schema is missing.")
+    old_rows = {row.get("name"): row for row in old_schema if isinstance(row, dict)}
+    new_rows = {row.get("name"): row for row in new_schema if isinstance(row, dict)}
+    if (
+        set(old_rows) != set(new_rows)
+        or len(old_rows) != len(old_schema)
+        or len(new_rows) != len(new_schema)
+    ):
+        raise ValueError("Excess-gold migration cannot add or remove policy tensors.")
+    for name, old_row in old_rows.items():
+        new_row = new_rows[name]
+        if old_row == new_row:
+            continue
+        old_shape = old_row.get("shape")
+        new_shape = new_row.get("shape")
+        if not (
+            name == "semantic_encoder.0.weight"
+            and old_row.get("dtype") == new_row.get("dtype")
+            and isinstance(old_shape, list) and isinstance(new_shape, list)
+            and len(old_shape) == 2 and len(new_shape) == 2
+            and old_shape[0] == new_shape[0]
+            and old_shape[1] + 1 == new_shape[1]
+        ):
+            raise ValueError(f"Unapproved policy tensor schema change for {name}.")
+
+    old_contracts = saved_identity.get("contracts")
+    new_contracts = current_identity.get("contracts")
+    if not isinstance(old_contracts, dict) or not isinstance(new_contracts, dict):
+        raise ValueError("Training-run contracts are missing.")
+    if set(old_contracts) != set(new_contracts):
+        raise ValueError("Training-run contract set changed during excess-gold migration.")
+    for key in set(old_contracts) - {"checkpoint_lineage"}:
+        if old_contracts[key] != new_contracts[key]:
+            raise ValueError(f"Training-run contract {key} changed during excess-gold migration.")
+    old_lineage = old_contracts.get("checkpoint_lineage", {}).get("contract", {})
+    new_lineage = new_contracts.get("checkpoint_lineage", {}).get("contract", {})
+    if (
+        old_lineage.get("components") != new_lineage.get("components")
+        or old_lineage.get("policy_architecture") != new_lineage.get("policy_architecture")
+        or old_lineage.get("compatibility") != new_lineage.get("compatibility")
+    ):
+        raise ValueError("Checkpoint lineage changed beyond the excess-gold policy input feature.")
+
+    saved_normalized = copy.deepcopy(saved_identity)
+    current_normalized = copy.deepcopy(current_identity)
+    for normalized in (saved_normalized, current_normalized):
+        normalized.pop("source", None)
+        engine = normalized.get("engine")
+        if not isinstance(engine, dict) or not engine.get("module"):
+            raise ValueError("Training-run Engine identity is missing or invalid.")
+        normalized["engine"] = {"module": engine["module"]}
+        config = normalized.get("training_config")
+        if not isinstance(config, dict):
+            raise ValueError("Training-run configuration is missing.")
+        config.pop("checkpoint_path", None)
+        config.pop("total_updates", None)
+    saved_normalized["policy"] = copy.deepcopy(current_normalized["policy"])
+    saved_normalized["contracts"]["checkpoint_lineage"] = copy.deepcopy(
+        current_normalized["contracts"]["checkpoint_lineage"]
+    )
+    if saved_normalized != current_normalized:
+        raise ValueError("Training-run identity contains changes outside the excess-gold migration.")
+
+    migrated = copy.deepcopy(current_manifest)
+    migrated["created_at"] = saved_manifest.get("created_at", migrated.get("created_at"))
+    migrated["initial_policy_state_sha256"] = saved_manifest.get(
+        "initial_policy_state_sha256", migrated.get("initial_policy_state_sha256")
+    )
+    migrated["checkpoint_migration"] = {
+        "contract_id": "tft.training-run-manifest-excess-gold-migration",
+        "version": 1,
+        "from_manifest_sha256": saved_manifest["manifest_sha256"],
+        "from_identity_sha256": saved_manifest["identity_sha256"],
+        "from_source": saved_manifest.get("source"),
+        "from_semantic_contract": "tft.ppo.semantic-native-state.v9",
+        "to_semantic_contract": "tft.ppo.semantic-native-state.v9",
+        "policy_migration": "preserve_existing_columns_append_one_zero_initialized_gold_excess_feature",
+        "optimizer_migration": "preserve_existing_adam_moments_append_one_zero_initialized_gold_excess_column",
     }
     migrated["manifest_sha256"] = _canonical_hash({
         key: value for key, value in migrated.items() if key != "manifest_sha256"

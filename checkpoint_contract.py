@@ -340,11 +340,72 @@ def validate_checkpoint_lineage_warm_start_migration(
             and len(saved_shape) == 2
             and len(current_shape) == 2
             and saved_shape[0] == current_shape[0]
-            and saved_shape[1] + 2 == current_shape[1]
+            and saved_shape[1] + 3 == current_shape[1]
         ):
             continue
         raise ValueError(
             f"checkpoint tensor {name} has an unapproved semantic migration shape "
+            f"{saved_shape} -> {current_shape}"
+        )
+
+
+def validate_checkpoint_lineage_excess_gold_feature_migration(
+    manifest: Mapping,
+    saved_policy_state: Mapping,
+    current_policy_state: Mapping,
+    action_mask_contract: Mapping,
+    critic_mask_input_contract: Mapping,
+    semantic_state_contract: Mapping,
+    reward_contract: Mapping,
+    saved_native_ppo_input_contract: Mapping,
+) -> None:
+    """Approve only the v9 policy-side +1 excess-gold encoder input migration."""
+    validate_checkpoint_lineage_integrity(manifest)
+    validate_native_ppo_input_contract(saved_native_ppo_input_contract)
+    expected = build_checkpoint_lineage_contract(
+        current_policy_state,
+        action_mask_contract,
+        critic_mask_input_contract,
+        semantic_state_contract,
+        reward_contract,
+        build_native_ppo_input_contract(),
+    )["contract"]
+    payload = manifest["contract"]
+    components = payload.get("components")
+    if not isinstance(components, Mapping):
+        raise ValueError("checkpoint lineage components are missing.")
+    if components.get("semantic_state_contract") != semantic_state_contract:
+        raise ValueError("checkpoint semantic-state contract changed during excess-gold migration.")
+    if components.get("native_ppo_input_contract") != dict(saved_native_ppo_input_contract):
+        raise ValueError("checkpoint native transport changed during excess-gold migration.")
+    for key in ("action_mask_contract", "critic_mask_input_contract", "reward_contract"):
+        if components.get(key) != expected["components"][key]:
+            raise ValueError(f"checkpoint lineage component {key} changed during excess-gold migration.")
+    if payload.get("policy_architecture") != expected["policy_architecture"]:
+        raise ValueError("checkpoint policy architecture changed beyond the excess-gold input migration.")
+    if payload.get("compatibility") != expected["compatibility"]:
+        raise ValueError("checkpoint compatibility policy changed during excess-gold migration.")
+    if payload.get("policy_state_signature") != _state_dict_signature(saved_policy_state):
+        raise ValueError("checkpoint policy signature does not match its saved tensors.")
+    if set(saved_policy_state) != set(current_policy_state):
+        raise ValueError("Excess-gold migration cannot add or remove policy parameters.")
+    expanded_name = "semantic_encoder.0.weight"
+    for name, saved_tensor in saved_policy_state.items():
+        current_tensor = current_policy_state[name]
+        saved_shape = tuple(saved_tensor.shape)
+        current_shape = tuple(current_tensor.shape)
+        if saved_shape == current_shape:
+            continue
+        if (
+            name == expanded_name
+            and len(saved_shape) == 2
+            and len(current_shape) == 2
+            and saved_shape[0] == current_shape[0]
+            and saved_shape[1] + 1 == current_shape[1]
+        ):
+            continue
+        raise ValueError(
+            f"checkpoint tensor {name} has an unapproved excess-gold migration shape "
             f"{saved_shape} -> {current_shape}"
         )
 

@@ -159,7 +159,7 @@ def test_policy_warm_start_preserves_function_when_projecting_scalar_intents():
     embedding_dim = SEMANTIC_ENTITY_SLOTS * (SEMANTIC_ID_EMBED_DIM + SEMANTIC_TRAIT_EMBED_DIM)
     old_input_dim = SEMANTIC_V8_ITEM_OFFSET + embedding_dim
     new_numeric_dim = SEMANTIC_ITEM_OFFSET - SEMANTIC_ENTITY_SLOTS
-    new_input_dim = new_numeric_dim + embedding_dim + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
+    new_input_dim = new_numeric_dim + embedding_dim + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES + 1
     old_weight = torch.arange(3 * old_input_dim, dtype=torch.float32).reshape(3, old_input_dim)
     saved = {
         "semantic_encoder.0.weight": old_weight,
@@ -216,7 +216,7 @@ def test_adam_moments_are_projected_without_resetting_existing_history():
     embedding_dim = SEMANTIC_ENTITY_SLOTS * (SEMANTIC_ID_EMBED_DIM + SEMANTIC_TRAIT_EMBED_DIM)
     old_input_dim = SEMANTIC_V8_ITEM_OFFSET + embedding_dim
     new_numeric_dim = SEMANTIC_ITEM_OFFSET - SEMANTIC_ENTITY_SLOTS
-    new_input_dim = new_numeric_dim + embedding_dim + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
+    new_input_dim = new_numeric_dim + embedding_dim + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES + 1
 
     class _Policy(nn.Module):
         def __init__(self):
@@ -310,6 +310,7 @@ def test_policy_appends_zero_initialized_categorical_intent_inputs():
     new_input_dim = (
         old_input_dim - SEMANTIC_ENTITY_SLOTS
         + SEMANTIC_ENTITY_SLOTS * SEMANTIC_INTENT_CLASSES
+        + 1
     )
 
     assert policy.semantic_encoder[0].in_features == new_input_dim
