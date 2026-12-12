@@ -150,6 +150,9 @@ class _Rollout:
     def resolve_temporal_source(self, event_id):
         return self.sources.get(event_id)
 
+    def resolve_strategy_decision_source(self, step, agent):
+        return (step, agent)
+
 
 def _context():
     action = _source()
@@ -275,9 +278,13 @@ class _RewardRollout(_Rollout):
         self.sources = {}
         self.ptr = 1
         self.rewards = [[0.02] * 8]
+        self.strategy_rewards = [[0.0] * 8]
 
     def adjust_reward(self, step, agent, delta):
         self.rewards[step][agent] += float(delta)
+
+    def adjust_strategy_reward(self, step, agent, delta):
+        self.strategy_rewards[step][agent] += float(delta)
 
     def resolve_temporal_source(self, event_id):
         return self.sources.get(event_id)
@@ -303,8 +310,29 @@ def test_temporal_coherence_transfer_credits_original_row_exactly_once():
     assert results[0].status == ATTRIBUTABLE
     assert results[0].credit_applied is True
     assert results[0].temporal_reward == 0.006
-    assert rollout.rewards[0][2] == before
+    assert rollout.strategy_rewards[0][2] == 0.006
+    assert rollout.rewards[0][2] + rollout.strategy_rewards[0][2] == pytest.approx(before)
     assert ledger.finalize_rollout(rollout, 3)["fallback_restored_count"] == 0
+
+
+class _NoStrategyRewardRollout(_RewardRollout):
+    def resolve_strategy_decision_source(self, step, agent):
+        return None
+
+
+def test_temporal_coherence_without_current_strategy_boundary_stays_action_owned():
+    ledger = TemporalAttributionLedger()
+    rollout = _NoStrategyRewardRollout()
+    before = rollout.rewards[0][2]
+
+    results = ledger.observe_rollout_transition(
+        rollout, step_index=0, update=31, action_contexts=[_coherent_context()]
+    )
+
+    assert results[0].status == ATTRIBUTABLE
+    assert results[0].credit_applied is False
+    assert rollout.rewards[0][2] == before
+    assert rollout.strategy_rewards[0][2] == 0.0
 
 
 def test_temporal_coherence_without_consequence_falls_back_before_gae():
@@ -319,6 +347,7 @@ def test_temporal_coherence_without_consequence_falls_back_before_gae():
     assert finalized["fallback_restored_count"] == 1
     assert finalized["fallback_restored_total"] == 0.006
     assert rollout.rewards[0][2] == before
+    assert rollout.strategy_rewards[0][2] == 0.0
 
 
 def test_shared_temporal_consequence_restores_immediate_reward():
@@ -398,7 +427,8 @@ def test_negative_native_coherence_value_is_transferred_without_sign_change():
     assert rollout.rewards[0][2] == before + 0.006
     assert results[0].credit_applied is True
     assert results[0].temporal_reward == -0.006
-    assert rollout.rewards[0][2] == before
+    assert rollout.strategy_rewards[0][2] == -0.006
+    assert rollout.rewards[0][2] + rollout.strategy_rewards[0][2] == pytest.approx(before)
 
 
 def test_missing_or_zero_coherence_evidence_stays_neutral():
@@ -425,6 +455,9 @@ def test_temporal_transfer_is_present_in_gae_returns_before_ppo():
     rollout.values[0].zero_()
     rollout.trajectory_valid[0].fill_(True)
     rollout.optimization_valid[0].fill_(True)
+    rollout.strategy_decision_valid[0, 2] = True
+    rollout._strategy_source_indices[(0, 2)] = (0, 2)
+    rollout._has_strategic_decisions = True
     ledger = TemporalAttributionLedger()
     results = ledger.observe_rollout_transition(
         rollout, step_index=0, update=11, action_contexts=[_coherent_context()]
@@ -435,4 +468,6 @@ def test_temporal_transfer_is_present_in_gae_returns_before_ppo():
         torch.zeros(8), torch.ones(8), gamma=0.99, gae_lambda=0.95,
         next_state_valid=torch.ones(8, dtype=torch.bool),
     )
-    assert float(rollout.returns[0, 2]) == pytest.approx(0.02)
+    assert float(rollout.returns[0, 2]) == pytest.approx(0.014)
+    assert float(rollout.strategy_rewards[0, 2]) == pytest.approx(0.006)
+    assert float(rollout.strategy_returns[0, 2]) == pytest.approx(0.02)

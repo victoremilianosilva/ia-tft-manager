@@ -134,6 +134,9 @@ class RolloutBuffer:
         self._native_metadata_records = [None for _ in range(self.num_steps)]
         # Source action event IDs map to the exact PPO row that produced them.
         self._temporal_source_indices = {}
+        # Each populated row maps to its latest strategy boundary without GPU scalar reads.
+        self._strategy_source_indices = {}
+        self._latest_strategy_source_indices = [None for _ in range(self.num_envs)]
 
         # ============================================================
         # DADOS PRINCIPAIS
@@ -306,6 +309,9 @@ class RolloutBuffer:
         self.strategy_advantages = torch.zeros(
             (self.num_steps, self.num_envs), dtype=torch.float32, device=self.device
         )
+        # Strategic-only reward ownership is separate from concrete action reward.
+        # Delayed strategic-coherence credit is transferred here exactly once.
+        self.strategy_rewards = torch.zeros_like(self.strategy_advantages)
         self.strategy_returns = torch.zeros_like(self.strategy_advantages)
         self.composition_plan_identities = [
             [None for _ in range(self.num_envs)] for _ in range(self.num_steps)
@@ -346,6 +352,7 @@ class RolloutBuffer:
         }
 
     def _store_hierarchical_decision(self, payload, episode_start):
+        self.strategy_rewards[self.ptr].zero_()
         present = payload is not None
         if (
             self._hierarchical_metadata_present is not None
@@ -370,6 +377,9 @@ class RolloutBuffer:
             self.plan_transition[self.ptr].zero_()
             self.strategy_transition[self.ptr].zero_()
             self.composition_plan_identities[self.ptr] = [None] * self.num_envs
+            for agent in range(self.num_envs):
+                self._latest_strategy_source_indices[agent] = None
+                self._strategy_source_indices[(self.ptr, agent)] = None
             return
 
         if not isinstance(payload, Mapping):
@@ -584,6 +594,12 @@ class RolloutBuffer:
         for name, value in values.items():
             getattr(self, name)[self.ptr].copy_(value)
         self.composition_plan_identities[self.ptr] = normalized_identities
+        for agent in range(self.num_envs):
+            if episode_start_np[agent]:
+                self._latest_strategy_source_indices[agent] = None
+            if decision_valid[agent]:
+                self._latest_strategy_source_indices[agent] = (self.ptr, agent)
+            self._strategy_source_indices[(self.ptr, agent)] = self._latest_strategy_source_indices[agent]
         if has_decisions:
             self._has_strategic_decisions = True
         if self._hierarchical_metadata_present is None:
@@ -948,6 +964,14 @@ class RolloutBuffer:
         """Return the original PPO row for a source event, or None if not retained."""
         return self._temporal_source_indices.get(event_id)
 
+    def resolve_strategy_decision_source(self, step_index, env_index):
+        """Return the latest same-episode strategy boundary for a populated action row."""
+        if not 0 <= step_index < self.ptr:
+            raise IndexError("strategy source step is outside the populated rollout")
+        if not 0 <= env_index < self.num_envs:
+            raise IndexError("strategy source agent is outside the rollout")
+        return self._strategy_source_indices.get((int(step_index), int(env_index)))
+
     def adjust_reward(self, step_index, env_index, delta):
         """Adjust one populated PPO reward row before GAE/optimization."""
         import math
@@ -962,6 +986,23 @@ class RolloutBuffer:
         if not bool(torch.isfinite(updated)):
             raise ValueError("reward adjustment would produce a non-finite PPO reward")
         self.rewards[step_index, env_index] = updated
+
+    def adjust_strategy_reward(self, step_index, env_index, delta):
+        """Adjust a strategic-decision reward row before segment GAE/optimization."""
+        import math
+
+        if isinstance(step_index, bool) or not isinstance(step_index, int) or not 0 <= step_index < self.ptr:
+            raise IndexError("strategy reward step is outside the populated rollout")
+        if isinstance(env_index, bool) or not isinstance(env_index, int) or not 0 <= env_index < self.num_envs:
+            raise IndexError("strategy reward agent is outside the rollout")
+        if not bool(self.strategy_decision_valid[step_index, env_index]):
+            raise ValueError("strategy reward must target a valid strategic decision row")
+        if isinstance(delta, bool) or not isinstance(delta, (int, float)) or not math.isfinite(float(delta)):
+            raise ValueError("strategy reward adjustment delta must be finite")
+        updated = self.strategy_rewards[step_index, env_index] + float(delta)
+        if not bool(torch.isfinite(updated)):
+            raise ValueError("strategy reward adjustment would produce a non-finite value")
+        self.strategy_rewards[step_index, env_index] = updated
 
     def get_transition_metadata(self, step_index, env_index):
         """Recover audit provenance without expanding native lobby rows per player."""
@@ -1247,7 +1288,7 @@ class RolloutBuffer:
 
         timeline = torch.cat(
             (
-                self.rewards[:steps].unsqueeze(-1),
+                (self.rewards[:steps] + self.strategy_rewards[:steps]).unsqueeze(-1),
                 self.values[:steps].unsqueeze(-1),
                 self.dones[:steps].unsqueeze(-1),
                 self.trajectory_valid[:steps].to(dtype=torch.float32).unsqueeze(-1),
@@ -1712,6 +1753,8 @@ class RolloutBuffer:
         for index in range(self.ptr):
             self._native_metadata_records[index] = None
         self._temporal_source_indices.clear()
+        self._strategy_source_indices.clear()
+        self._latest_strategy_source_indices = [None for _ in range(self.num_envs)]
         self._recurrent_chunk_cache.clear()
         self._hierarchical_metadata_present = None
         self._has_strategic_decisions = False

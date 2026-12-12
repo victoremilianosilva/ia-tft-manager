@@ -206,6 +206,13 @@ class TemporalAttributionLedger:
                     continue
                 agent_index = lobby_index * 8 + player_id
                 rollout.register_temporal_source(step_index, agent_index, event_id)
+                strategy_locator = rollout.resolve_strategy_decision_source(step_index, agent_index)
+                if (
+                    not isinstance(strategy_locator, tuple)
+                    or len(strategy_locator) != 2
+                    or strategy_locator[1] != agent_index
+                ):
+                    strategy_locator = None
                 coherence_value = action.get("strategic_coherence_reward", 0.0)
                 coherence_evidence = action.get("strategic_coherence_evidence_available") is True
                 coherence_is_valid = (
@@ -219,6 +226,7 @@ class TemporalAttributionLedger:
                     if coherence_evidence and coherence_is_valid
                     and action.get("handler_applied") is True
                     and action.get("decision_advanced") is True
+                    and strategy_locator is not None
                     else 0.0
                 )
                 if deferred_coherence:
@@ -234,6 +242,8 @@ class TemporalAttributionLedger:
                     "player_id": player_id, "update": update, "step_index": step_index,
                     "agent_index": agent_index, "optimized": False,
                     "deferred_coherence_reward": deferred_coherence,
+                    "strategy_step_index": strategy_locator[0] if strategy_locator is not None else None,
+                    "strategy_agent_index": strategy_locator[1] if strategy_locator is not None else None,
                     "temporal_reward_credited": False,
                     "fallback_restored": False,
                 }
@@ -289,12 +299,25 @@ class TemporalAttributionLedger:
                     )
                     current_locator = rollout.resolve_temporal_source(source_id) if source["update"] == update else None
                     source_row_is_retained = current_locator == (source["step_index"], source["agent_index"])
+                    deferred_coherence = float(source.get("deferred_coherence_reward", 0.0))
+                    strategy_row_is_retained = (
+                        deferred_coherence != 0.0
+                        and source.get("strategy_step_index") is not None
+                        and source.get("strategy_agent_index") == source["agent_index"]
+                        and source["update"] == update
+                        and source["strategy_step_index"] < getattr(rollout, "ptr", 0)
+                    )
+                    strategy_credit_missing = deferred_coherence != 0.0 and not strategy_row_is_retained
                     if result.status == ATTRIBUTABLE and (
-                        source["optimized"] or source["update"] != update or not source_row_is_retained
+                        source["optimized"] or source["update"] != update
+                        or not source_row_is_retained or strategy_credit_missing
                     ):
                         reason = "source_transition_already_optimized" if (
                             source["optimized"] or source["update"] != update
-                        ) else "source_transition_not_in_rollout_buffer"
+                        ) else (
+                            "strategy_decision_source_missing" if strategy_credit_missing
+                            else "source_transition_not_in_rollout_buffer"
+                        )
                         result = TemporalAttribution(
                             INCONCLUSIVE, reason, source_id, event_id,
                             result.horizon_rounds, result.intervening_actions, result.reward_owner,
@@ -305,7 +328,11 @@ class TemporalAttributionLedger:
                         if result.status == ATTRIBUTABLE and source_row_is_retained:
                             temporal_value = float(source.get("deferred_coherence_reward", 0.0))
                             if temporal_value and not source.get("temporal_reward_credited", False):
-                                rollout.adjust_reward(source["step_index"], source["agent_index"], temporal_value)
+                                rollout.adjust_strategy_reward(
+                                    source["strategy_step_index"],
+                                    source["strategy_agent_index"],
+                                    temporal_value,
+                                )
                                 source["temporal_reward_credited"] = True
                                 credit_applied = True
                         result = TemporalAttribution(
@@ -321,7 +348,7 @@ class TemporalAttributionLedger:
         return results
 
     def finalize_rollout(self, rollout, update: int) -> dict[str, float | int]:
-        """Restore unconfirmed coherence values before GAE so no reward is lost."""
+        """Restore unconfirmed coherence to its action row before GAE so no reward is lost."""
         if isinstance(update, bool) or not isinstance(update, int) or update < 0:
             raise ValueError("update must be a non-negative integer.")
         restored = 0
