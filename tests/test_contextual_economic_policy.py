@@ -215,9 +215,12 @@ def test_shop_conditioned_buy_logprob_matches_ppo_action_replay():
     entities[:, 37, 0] = 1.0
     entities[:, 37, 39] = 0.95
     masks = _masks()
+    masks["type_mask"][:, 0] = True
     masks["shop_mask"][:, 0] = True
-
     with torch.no_grad():
+        policy.type_head.weight.zero_()
+        policy.type_head.bias.zero_()
+        policy.type_head.bias[0] = 2.0
         actions, sampled_logprob, _, _ = policy.get_action_and_value(
             obs, masks=masks, semantic_state=semantic, deterministic=True
         )
