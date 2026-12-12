@@ -578,14 +578,12 @@ class TFTPolicy(nn.Module):
             else self._semantic_entity_features(semantic_state, obs)
         )
         candidates = entities[:, 28:, :]
+        # Candidate-local acquisition intent accompanies base unit facts.
+        # Planner labels influence preference, never legality or forced actions.
         features = torch.stack(
             (
-                candidates[:, :, 0],
-                candidates[:, :, 2],
-                candidates[:, :, 1],
-                candidates[:, :, 4],
-                candidates[:, :, 10],
-                candidates[:, :, 11],
+                candidates[:, :, 0], candidates[:, :, 2], candidates[:, :, 1],
+                candidates[:, :, 39], candidates[:, :, 40], candidates[:, :, 42],
             ),
             dim=-1,
         )
@@ -940,6 +938,33 @@ class TFTPolicy(nn.Module):
         )).any()):
             raise ValueError("previous_strategies contains an unsupported strategy ID.")
 
+    def _condition_action_features(self, recurrent_features, active_strategies=None):
+        """Use the learned strategic head directions as actor-side context.
+
+        This shares existing parameters, preserving checkpoint and optimizer
+        shapes. Unknown strategies are neutral; native legality masks remain
+        the only authority for which concrete actions may be selected.
+        """
+        batch_size = recurrent_features.shape[0]
+        if active_strategies is None:
+            return recurrent_features
+        if (
+            not isinstance(active_strategies, torch.Tensor)
+            or active_strategies.dtype != torch.long
+            or tuple(active_strategies.shape) != (batch_size,)
+            or active_strategies.device != recurrent_features.device
+        ):
+            raise ValueError("active_strategies must be aligned int64 strategy IDs or -1.")
+        if bool(((active_strategies < -1) | (active_strategies >= len(STRATEGY_CHOICES))).any()):
+            raise ValueError("active_strategies contains an unsupported strategy ID.")
+        known = active_strategies >= 0
+        one_hot = F.one_hot(
+            active_strategies.clamp_min(0), num_classes=len(STRATEGY_CHOICES)
+        ).to(dtype=recurrent_features.dtype)
+        one_hot = one_hot * known.to(recurrent_features.dtype).unsqueeze(-1)
+        directions = self.strategy_head.weight[:, :self.recurrent_hidden_size]
+        return recurrent_features + (one_hot @ directions) / (len(STRATEGY_CHOICES) ** 0.5)
+
     def _strategy_features(self, recurrent_features, previous_strategies=None, strategy_context=None):
         if (
             not isinstance(recurrent_features, torch.Tensor)
@@ -1235,9 +1260,10 @@ class TFTPolicy(nn.Module):
             recurrent_state = recurrent_state * (~episode_start).to(encoded_features.dtype).unsqueeze(-1)
         recurrent_state_out = self.recurrent_cell(encoded_features, recurrent_state)
         features = recurrent_state_out
+        action_features = self._condition_action_features(features, previous_strategies)
 
         # --- Action type ---
-        type_logits = self.type_head(features)
+        type_logits = self.type_head(action_features)
         if masks is not None:
             type_logits = self._mask_logits(type_logits, masks["type_mask"])
         else:
@@ -1260,7 +1286,7 @@ class TFTPolicy(nn.Module):
 
         # --- Conditioning ---
         type_onehot = F.one_hot(action_type, num_classes=self.num_action_types).float()
-        conditioned = torch.cat([features, type_onehot], dim=-1)
+        conditioned = torch.cat([action_features, type_onehot], dim=-1)
 
         # Default tensors
         shop_slot = torch.zeros(batch_size, dtype=torch.long, device=device)
@@ -1679,6 +1705,7 @@ class TFTPolicy(nn.Module):
         self, obs, actions, masks, semantic_state=None, validate_semantic_finite=True,
         compute_entropy=True, recurrent_state=None, episode_start=None,
         return_recurrent_state=False, return_recurrent_features=False,
+        active_strategies=None,
     ):
         # Encode the independent semantic/spatial path for the full sequence
         # in one batch. Replay the GRU and action heads in order to preserve BPTT.
@@ -1705,6 +1732,8 @@ class TFTPolicy(nn.Module):
                     "on the observation device."
                 )
             flat_actions = actions.reshape(time_steps * agents, 6)
+            if active_strategies is not None and tuple(active_strategies.shape) != (time_steps, agents):
+                raise ValueError("Sequence active_strategies must be [time, agents].")
             if not isinstance(masks, Mapping):
                 self._validate_mask_bundle(flat_obs, masks)
             expected_mask_keys = set(MASK_SHAPES)
@@ -1786,6 +1815,7 @@ class TFTPolicy(nn.Module):
                     recurrent_state=hidden_state,
                     episode_start=episode_start[time_index],
                     return_recurrent_state=True,
+                    active_strategies=(active_strategies[time_index] if active_strategies is not None else None),
                     semantic_entities=entity_sequence[time_index],
                     encoded_features=encoded_sequence[time_index],
                     candidate_features=tuple(
@@ -1812,6 +1842,7 @@ class TFTPolicy(nn.Module):
             compute_entropy=compute_entropy, recurrent_state=recurrent_state,
             episode_start=episode_start,
             return_recurrent_state=(return_recurrent_state or return_recurrent_features),
+            active_strategies=active_strategies,
         )
         if return_recurrent_features:
             return (*result, result[-1])
@@ -1822,6 +1853,7 @@ class TFTPolicy(nn.Module):
         compute_entropy=True, recurrent_state=None, episode_start=None,
         return_recurrent_state=False, semantic_entities=None, encoded_features=None,
         candidate_features=None, item_features=None, inputs_validated=False,
+        active_strategies=None,
     ):
         if not inputs_validated:
             masks = self._validate_mask_bundle(obs, masks)
@@ -1861,6 +1893,7 @@ class TFTPolicy(nn.Module):
             recurrent_state = recurrent_state * (~episode_start).to(encoded_features.dtype).unsqueeze(-1)
         next_recurrent_state = self.recurrent_cell(encoded_features, recurrent_state)
         hidden = next_recurrent_state
+        action_hidden = self._condition_action_features(hidden, active_strategies)
         if candidate_features is None:
             candidate_features = self._candidate_features(
                 obs, semantic_state, semantic_entities=semantic_entities
@@ -1877,7 +1910,7 @@ class TFTPolicy(nn.Module):
         ) = item_features
 
         # Type
-        type_logits = self.type_head(hidden)
+        type_logits = self.type_head(action_hidden)
         type_logits = self._mask_logits(type_logits, masks["type_mask"])
         type_dist = Categorical(logits=type_logits)
         action_type = actions[:, 0]
@@ -1896,7 +1929,7 @@ class TFTPolicy(nn.Module):
 
         # Conditioning
         type_onehot = F.one_hot(action_type, num_classes=self.num_action_types).float()
-        conditioned = torch.cat([hidden, type_onehot], dim=-1)
+        conditioned = torch.cat([action_hidden, type_onehot], dim=-1)
 
         # BUY
         buy_mask = action_type == 0
