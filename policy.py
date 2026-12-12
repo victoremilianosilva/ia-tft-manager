@@ -1319,6 +1319,45 @@ class TFTPolicy(nn.Module):
         # --- Action type ---
         type_logits = self.type_head(action_features)
         if masks is not None:
+            # Let the action-type decision see the learned value of the current
+            # shop opportunities. Otherwise BUY is selected using only the
+            # pooled state representation and the shop scorer is consulted
+            # only after BUY has already won, preventing current upgrades from
+            # competing directly with XP, reroll, stabilization or PASS.
+            #
+            # Reuse the existing slot scorer and its parameters: no parallel
+            # economic controller, fixed reserve target, or checkpoint shape
+            # change. The log-mean-exp is a differentiable aggregate over only
+            # currently legal shop offers; an empty shop contributes neutral
+            # evidence. This same path is used by sampling and PPO replay.
+            buy_type = torch.zeros(batch_size, dtype=torch.long, device=device)
+            buy_onehot = F.one_hot(
+                buy_type, num_classes=self.num_action_types
+            ).to(dtype=action_features.dtype)
+            buy_conditioned = torch.cat([action_features, buy_onehot], dim=-1)
+            shop_opportunity_logits = self._candidate_logits(
+                self.shop_head, buy_conditioned, shop_candidate_features
+            )
+            legal_shop = masks["shop_mask"].to(
+                device=device, dtype=torch.bool
+            )
+            legal_shop_count = legal_shop.sum(dim=-1)
+            masked_shop_opportunities = shop_opportunity_logits.masked_fill(
+                ~legal_shop, torch.finfo(shop_opportunity_logits.dtype).min
+            )
+            shop_opportunity_value = (
+                torch.logsumexp(masked_shop_opportunities, dim=-1)
+                - legal_shop_count.clamp_min(1).to(
+                    dtype=shop_opportunity_logits.dtype
+                ).log()
+            )
+            shop_opportunity_value = torch.where(
+                legal_shop_count > 0,
+                shop_opportunity_value,
+                torch.zeros_like(shop_opportunity_value),
+            )
+            type_logits = type_logits.clone()
+            type_logits[:, 0] = type_logits[:, 0] + shop_opportunity_value
             type_logits = self._mask_logits(type_logits, masks["type_mask"])
         else:
             # Without the native legality snapshot, do not sample item commands
