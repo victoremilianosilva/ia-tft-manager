@@ -220,6 +220,10 @@ def validate_checkpoint_lineage_strategy_head_migration(
         saved_policy_state, action_mask_contract, critic_mask_input_contract,
         semantic_state_contract, reward_contract, native_ppo_input_contract,
     )
+    # Reconstruct the reviewed pre-head v3 lineage: its policy architecture
+    # did not yet declare the strategic-policy sub-contract.
+    expected_saved["contract"]["policy_architecture"].pop("strategic_policy")
+    expected_saved["sha256"] = _canonical_hash(expected_saved["contract"])
     if dict(manifest) != expected_saved:
         raise ValueError("Saved checkpoint lineage does not match its action-only policy tensors.")
     expected_current = build_checkpoint_lineage_contract(
