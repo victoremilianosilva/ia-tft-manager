@@ -221,6 +221,12 @@ def test_strategic_policy_replays_recurrent_bptt_and_masks_sparse_rows():
     episode_start = torch.tensor(
         [[True, True], [False, False], [False, False]], dtype=torch.bool
     )
+    strategy_context = torch.tensor(
+        [[[0.0, 0.0], [0.0, 0.1]],
+         [[0.25, 0.2], [0.5, -0.1]],
+         [[0.75, -0.2], [1.0, 0.3]]],
+        dtype=torch.float32,
+    )
     flat_masks = _complete_mask_bundle({}, batch_size=time_steps * agents)
     sequence_masks = {
         name: value.reshape(time_steps, agents, *value.shape[1:])
@@ -248,6 +254,7 @@ def test_strategic_policy_replays_recurrent_bptt_and_masks_sparse_rows():
         recurrent_state=recurrent_state,
         episode_start=episode_start,
         recurrent_features=cached_features,
+        strategy_context=strategy_context,
     )
     direct_evaluation = policy.evaluate_strategy_actions(
         sequence_obs, actions, masks,
@@ -259,6 +266,7 @@ def test_strategic_policy_replays_recurrent_bptt_and_masks_sparse_rows():
         semantic_state=sequence_semantic,
         recurrent_state=recurrent_state,
         episode_start=episode_start,
+        strategy_context=strategy_context,
     )
     torch.testing.assert_close(evaluated["logprobs"], direct_evaluation["logprobs"])
     torch.testing.assert_close(evaluated["entropy"], direct_evaluation["entropy"])
