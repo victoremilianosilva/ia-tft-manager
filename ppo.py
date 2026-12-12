@@ -115,17 +115,17 @@ class PPOTrainer:
         # POLICY EVALUATION
         # ============================================================
 
-        evaluated = self.policy.evaluate_actions(
-            obs,
-            actions,
-            masks=masks,
-            semantic_state=semantic_state,
-            validate_semantic_finite=validate_semantic_finite,
-            recurrent_state=recurrent_state,
-            episode_start=episode_start,
-            return_recurrent_state=obs.ndim == 3,
-            return_recurrent_features=hierarchical_decision is not None,
-        )
+        evaluation_kwargs = {
+            "masks": masks,
+            "semantic_state": semantic_state,
+            "validate_semantic_finite": validate_semantic_finite,
+            "recurrent_state": recurrent_state,
+            "episode_start": episode_start,
+            "return_recurrent_state": obs.ndim == 3,
+        }
+        if hierarchical_decision is not None:
+            evaluation_kwargs["return_recurrent_features"] = True
+        evaluated = self.policy.evaluate_actions(obs, actions, **evaluation_kwargs)
         new_logprob, entropy, new_values = evaluated[:3]
 
         # ============================================================
