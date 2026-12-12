@@ -118,12 +118,13 @@ training from zero.
 
 ## Action-policy conditioning
 
-Concrete action logits are conditioned on the strategy that was active when the
-action was sampled. The Trainer passes the pre-boundary strategy ID into policy
-inference; rollout stores that same ID in `previous_strategies`, and PPO replay
-uses it to reconstruct the action distribution. A strategy sampled at the end of
-a strategic boundary affects the next concrete action, not the action whose
-transition triggered that boundary.
+Concrete action logits are conditioned on the strategy active when the
+action is sampled. At a valid strategic boundary, the Trainer first samples and
+applies the new PPO strategy, then samples the concrete action from that same
+state using the resulting active strategy. Rollout keeps the pre-decision value
+in `previous_strategies` for strategic-policy replay and the post-decision value
+in `active_strategies` for action-policy replay. The reward from the concrete
+action therefore belongs to the strategy that actually conditioned it.
 
 The actor reuses the strategic head's learned per-strategy directions as a
 strategy embedding, avoiding new checkpoint tensors or optimizer-state
