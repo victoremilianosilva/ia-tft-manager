@@ -100,6 +100,35 @@ def _viewer_session(policy, recommendation):
 
 
 
+
+def test_viewer_keeps_active_strategy_until_next_evidence_boundary():
+    torch.manual_seed(456)
+    with patch.dict(os.environ, {"TFT_GRU_COMPILE": "0"}):
+        policy = TFTPolicy(
+            obs_dim=1, action_dims=ACTION_DIMS, hidden_size=16, semantic_vocab_size=8
+        )
+    with torch.no_grad():
+        policy.strategy_head.weight.zero_()
+        policy.strategy_head.bias.zero_()
+        policy.strategy_head.bias[1] = 1.0
+    session = _viewer_session(policy, recommendation=4)
+    fixture = semantic_policy_state(1)
+    semantic = {
+        "numeric": fixture["numeric"][0].tolist(),
+        "champion_ids": fixture["champion_ids"][0].tolist(),
+        "sha256": "c" * 64,
+        "identity": {"strategic_owner_provenance": {}},
+    }
+    with patch("viewer.session.project_native_player_state", return_value=semantic):
+        _, initial = session._action_for_player(0)
+        _, continued = session._action_for_player(0)
+    assert initial["strategy_decision"]["boundary"] is True
+    assert initial["strategy_decision"]["active_strategy"] == "ACCUMULATE_RESOURCES"
+    assert continued["strategy_decision"]["boundary"] is False
+    assert continued["strategy_decision"]["sampled_strategy"] is None
+    assert continued["strategy_decision"]["active_strategy"] == "ACCUMULATE_RESOURCES"
+    assert continued["strategy_decision"]["transition"] is False
+
 def test_evaluator_recommendation_does_not_change_viewer_fallback_action():
     with patch.dict(os.environ, {"TFT_GRU_COMPILE": "0"}):
         policy = TFTPolicy(
