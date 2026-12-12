@@ -955,8 +955,12 @@ class Trainer:
                     self.policy._validate_semantic_state_finite(
                         ppo_input.semantic_state, ppo_input.observations
                     )
+                    semantic_entities = self.policy._semantic_entity_features(
+                        ppo_input.semantic_state, ppo_input.observations
+                    )
                     encoded_features = self.policy.encode(
-                        ppo_input.observations, semantic_state=ppo_input.semantic_state
+                        ppo_input.observations, semantic_state=ppo_input.semantic_state,
+                        semantic_entities=semantic_entities,
                     )
                     recurrent_input = recurrent_state
                     if memory_episode_start is not None:
@@ -1006,6 +1010,7 @@ class Trainer:
                         active_strategies=active_strategy_by_agent,
                         recurrent_features=strategy_recurrent_features,
                         semantic_state_finite_validated=True,
+                        semantic_entities=semantic_entities,
                         return_recurrent_state=True,
                     )
                 strategy_transition = (
