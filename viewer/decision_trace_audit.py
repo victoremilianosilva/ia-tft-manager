@@ -916,6 +916,9 @@ def build_end_to_end_decision_trace(
         sequence = identity.get("player_decision_sequence")
         if type(sequence) is not int:
             continue
+        if not identity.get("engine_instance_id") or identity.get("engine_match_id") is None:
+            plan_transitions["identity_unavailable"] += 1
+            continue
         player_key = (
             identity.get("match_id"), identity.get("engine_instance_id"),
             identity.get("engine_match_id"), identity.get("player_id"),
