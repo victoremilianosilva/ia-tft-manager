@@ -857,7 +857,6 @@ class Trainer:
                 strategy_decision_valid = torch.as_tensor(
                     transition_valid, dtype=torch.bool, device=self.device
                 )
-                previous_strategies = active_strategy_by_agent.clone()
                 sampled_strategies = strategy_sample["actions"]
                 active_strategy_by_agent = torch.where(
                     strategy_decision_valid, sampled_strategies, active_strategy_by_agent
@@ -917,6 +916,7 @@ class Trainer:
                         memory_episode_start[agent_index] = True
                         memory_identity_by_agent[agent_index] = identity_key
                 recurrent_state_before_action = recurrent_state.detach().clone()
+                previous_strategies = active_strategy_by_agent.clone()
                 with torch.no_grad():
                     (
                         actions, logprobs, _, values, _, strategy_sample, recurrent_state
@@ -929,6 +929,7 @@ class Trainer:
                         episode_start=memory_episode_start,
                         return_recurrent_state=True,
                         return_strategy_decision=True,
+                        previous_strategies=previous_strategies,
                     )
 
                 # ====================================================
