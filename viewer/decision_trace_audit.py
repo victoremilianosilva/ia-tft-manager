@@ -780,6 +780,13 @@ def build_end_to_end_decision_trace(
                 "policy_output": policy_output,
                 "state_before": action_event.get("state_before"),
                 "state_after": action_event.get("state_after"),
+                "economy_context": {
+                    name: native_state.get(name)
+                    for name in (
+                        "gold", "level", "xp", "win_streak", "loss_streak",
+                        "gold_before_interest", "interest_if_resolved_now",
+                    )
+                },
                 "reward_components": action_event.get("reward_components"),
                 "opportunity_cost_evidence": {
                     "available": (
@@ -1030,8 +1037,8 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
         "",
         "## Trilha de decisões e trade-offs",
         "",
-        "| Jogador | Round | Seq. | Ação PPO | Estratégia ativa | Troca | Composição | Nível-alvo | Controller shadow | Evaluator × PPO | Reward ação | Opportunity cost | Status |",
-        "|---:|---:|---:|---|---|---|---|---:|---|---|---:|---:|---|",
+        "| Jogador | Round | Seq. | Ação PPO | Estratégia ativa | Troca | Composição | Nível-alvo | Gold/Level/XP | Controller shadow | Evaluator × PPO | Reward ação | Opportunity cost | Status |",
+        "|---:|---:|---:|---|---|---|---|---:|---|---|---|---:|---:|---|",
     ])
     for record in audit.get("records", ()):
         identity = record.get("identity") or {}
@@ -1054,6 +1061,11 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
             rewards.get("action") if isinstance(rewards, dict)
             else None
         )
+        economy = ppo.get("economy_context") or {}
+        economy_label = "/".join(
+            str(economy.get(name)) if economy.get(name) is not None else "—"
+            for name in ("gold", "level", "xp")
+        )
         status = record.get("status") or {}
         controller = record.get("controller_shadow") or {}
         controller_economic = controller.get("economic_controller_decision") or {}
@@ -1075,7 +1087,7 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
             f"{strategy.get('active_strategy') or 'indisponível'} | "
             f"{'sim' if strategy.get('transition') is True else 'não' if strategy.get('transition') is False else '—'} | "
             f"{composition.get('identity') or 'indisponível'} | {target.get('selected') or '—'} | "
-            f"{controller_posture} | {evaluator_comparison} | "
+            f"{economy_label} | {controller_posture} | {evaluator_comparison} | "
             f"{action_reward if action_reward is not None else '—'} | "
             f"{opportunity_value if opportunity_value is not None else '—'} | "
             f"{status.get('plan')}/{status.get('strategy')}/{status.get('outcome')} |"
