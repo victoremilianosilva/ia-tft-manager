@@ -199,6 +199,21 @@ def test_current_shop_upgrade_value_competes_with_other_economic_actions():
     assert weak_type["logits"][0] < weak_type["logits"][2]
     assert strong_type["logits"][0] > strong_type["logits"][2]
 
+    below_reserve = semantic_policy_state(1)
+    below_reserve["numeric"][:, 5] = 42.0 / 200.0
+    low_gold_entities = below_reserve["numeric"][:, 72:72 + 42 * 45].reshape(1, 42, 45)
+    for slot, priority in zip((37, 38), (0.8, 0.9)):
+        low_gold_entities[:, slot, 0] = 1.0
+        low_gold_entities[:, slot, 39] = priority
+    with torch.no_grad():
+        _, _, _, _, low_gold_diagnostics = policy.get_action_and_value_with_diagnostics(
+            obs, masks=masks, semantic_state=below_reserve, deterministic=True
+        )
+    low_gold_type = next(
+        item for item in low_gold_diagnostics[0] if item["head"] == "type"
+    )
+    assert low_gold_type["logits"][0] > low_gold_type["logits"][2]
+
 
 def test_empty_shop_contributes_neutral_buy_opportunity_value():
     policy, obs = _policy_input()
