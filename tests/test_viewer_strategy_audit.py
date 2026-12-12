@@ -1,4 +1,5 @@
 from copy import deepcopy
+import os
 from pathlib import Path
 from unittest.mock import patch
 
@@ -74,6 +75,7 @@ def _viewer_session(policy, recommendation):
                 "round": 1,
                 "sequence": 1,
                 "player_sequence": 1,
+                "player_decision_sequence": 1,
                 "composition_id": "comp-a",
                 "composition_version": 1,
                 "action_evaluator_comparison": {
@@ -99,9 +101,10 @@ def _viewer_session(policy, recommendation):
 
 def test_viewer_strategy_and_action_are_independent_of_evaluator_recommendation():
     torch.manual_seed(1234)
-    policy = TFTPolicy(
-        obs_dim=1, action_dims=ACTION_DIMS, hidden_size=16, semantic_vocab_size=8
-    )
+    with patch.dict(os.environ, {"TFT_GRU_COMPILE": "0"}):
+        policy = TFTPolicy(
+            obs_dim=1, action_dims=ACTION_DIMS, hidden_size=16, semantic_vocab_size=8
+        )
     with torch.no_grad():
         policy.strategy_head.weight.zero_()
         policy.strategy_head.bias.zero_()
