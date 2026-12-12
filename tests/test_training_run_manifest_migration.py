@@ -291,25 +291,23 @@ def test_action_only_manifest_migrates_only_the_new_strategy_head():
     lineage = {
         "contract": {
             "components": {"action_mask": "same", "semantic_state": "same"},
-            "policy_architecture": {
-                "recurrent": "gru-cell-v1", "hidden_size": 64,
-                "strategic_policy": {
-                    "head": "categorical-linear-v1",
-                    "choices": [
-                        "PRESERVE_WIN_STREAK", "ACCUMULATE_RESOURCES", "EMERGENCY_INVESTMENT",
-                        "PRESERVE_LOSS_STREAK", "STABILIZE_BOARD",
-                    ],
-                    "input": "shared-ppo-recurrent-latent",
-                    "ownership": "ppo-only-no-evaluator-or-controller-fallback",
-                    "mask": "explicit-bool-per-agent",
-                },
-            },
+            "policy_architecture": {"recurrent": "gru-cell-v1", "hidden_size": 64},
             "compatibility": {"optimizer_restore_requires_exact_lineage": True},
         },
         "sha256": "lineage",
     }
     saved["contracts"]["checkpoint_lineage"] = copy.deepcopy(lineage)
     current["contracts"]["checkpoint_lineage"] = copy.deepcopy(lineage)
+    current["contracts"]["checkpoint_lineage"]["contract"]["policy_architecture"]["strategic_policy"] = {
+        "head": "categorical-linear-v1",
+        "choices": [
+            "PRESERVE_WIN_STREAK", "ACCUMULATE_RESOURCES", "EMERGENCY_INVESTMENT",
+            "PRESERVE_LOSS_STREAK", "STABILIZE_BOARD",
+        ],
+        "input": "shared-ppo-recurrent-latent",
+        "ownership": "ppo-only-no-evaluator-or-controller-fallback",
+        "mask": "explicit-bool-per-agent",
+    }
     _rehash(saved)
     _rehash(current)
 
