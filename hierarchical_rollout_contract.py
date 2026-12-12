@@ -7,7 +7,9 @@ this contract explicitly.
 """
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+import hashlib
+from numbers import Integral
 
 
 HIERARCHICAL_ROLLOUT_CONTRACT_ID = "tft.ppo.hierarchical-rollout.v1"
@@ -23,6 +25,65 @@ STRATEGY_NATIVE_CONTRACT_ID = "tft.ppo.economic-strategy.v1"
 UNKNOWN_STRATEGY = -1
 UNKNOWN_PLAN_VERSION = -1
 UNKNOWN_TARGET_LEVEL = -1
+
+
+def build_composition_plan_metadata(semantic_identities: Sequence):
+    """Extract immutable composition/target-plan provenance for PPO rollout rows.
+
+    The target-level plan revision is packed as the minor revision under the
+    active composition revision. This yields a monotonic combined version when
+    either the composition or its target-level plan is revised.
+    """
+    if isinstance(semantic_identities, (str, bytes)) or not isinstance(
+        semantic_identities, Sequence
+    ):
+        raise TypeError("semantic identities must be an indexed sequence")
+
+    identities = []
+    versions = []
+    target_levels = []
+    for identity in semantic_identities:
+        if not isinstance(identity, Mapping):
+            raise TypeError("semantic identity rows must be mappings")
+        provenance = identity.get("strategic_owner_provenance", {})
+        if not isinstance(provenance, Mapping):
+            raise TypeError("strategic owner provenance must be a mapping")
+
+        composition_id = provenance.get("active_composition_id")
+        composition_valid = provenance.get("active_composition_valid") is True
+        if composition_valid and composition_id not in (None, ""):
+            composition_version = provenance.get("active_composition_version")
+            target_plan_version = provenance.get("composition_target_level_plan_version")
+            if (
+                isinstance(composition_version, bool)
+                or not isinstance(composition_version, Integral)
+                or composition_version < 0
+                or isinstance(target_plan_version, bool)
+                or not isinstance(target_plan_version, Integral)
+                or target_plan_version < 0
+                or composition_version > 0x7FFFFFFF
+                or target_plan_version > 0xFFFFFFFF
+            ):
+                raise ValueError("composition and target-level plan revisions must fit the rollout version contract")
+            identities.append(hashlib.sha256(str(composition_id).encode("utf-8")).hexdigest())
+            versions.append((int(composition_version) << 32) | int(target_plan_version))
+        else:
+            identities.append(None)
+            versions.append(UNKNOWN_PLAN_VERSION)
+
+        if provenance.get("composition_target_level_valid") is True:
+            target_level = provenance.get("composition_target_level")
+            if (
+                isinstance(target_level, bool)
+                or not isinstance(target_level, Integral)
+                or not 1 <= target_level <= 10
+            ):
+                raise ValueError("valid composition target levels must be integers from 1 through 10")
+            target_levels.append(int(target_level))
+        else:
+            target_levels.append(UNKNOWN_TARGET_LEVEL)
+
+    return identities, versions, target_levels
 
 
 def build_hierarchical_rollout_contract() -> dict:
