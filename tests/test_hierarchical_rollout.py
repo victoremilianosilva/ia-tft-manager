@@ -181,11 +181,14 @@ def test_strategy_segment_gae_attributes_rewards_until_next_strategy_decision():
 
 
 class _HierarchicalPolicy(torch.nn.Module):
+    """Small recurrent policy used to verify strategic-loss BPTT end to end."""
+
     def __init__(self):
         super().__init__()
         self.action_bias = torch.nn.Parameter(torch.tensor(0.05))
-        self.strategy_bias = torch.nn.Parameter(torch.tensor(0.1))
         self.value_bias = torch.nn.Parameter(torch.tensor(0.0))
+        self.strategy_gru = torch.nn.GRUCell(1, 8)
+        self.strategy_head = torch.nn.Linear(8, len(STRATEGY_CHOICES))
 
     def evaluate_actions(
         self, obs, actions, masks, semantic_state=None, validate_semantic_finite=True,
@@ -202,10 +205,26 @@ class _HierarchicalPolicy(torch.nn.Module):
         previous_strategies, composition_plan_versions, target_levels,
         composition_plan_identities, semantic_state, recurrent_state, episode_start,
     ):
-        shape = decision_valid.shape
+        if obs.ndim != 3 or recurrent_state is None or episode_start is None:
+            raise ValueError("Strategic BPTT requires ordered [time, agents] sequences.")
+        time_steps, agents = obs.shape[:2]
+        hidden = obs.new_zeros((agents, 8)) if recurrent_state.shape[-1] != 8 else recurrent_state
+        logprobs, entropies = [], []
+        for time_index in range(time_steps):
+            hidden = hidden * (~episode_start[time_index]).to(obs.dtype).unsqueeze(-1)
+            hidden = self.strategy_gru(obs[time_index], hidden)
+            logits = self.strategy_head(hidden)
+            valid = decision_valid[time_index]
+            safe_mask = strategy_masks[time_index].clone()
+            safe_mask[~valid, 0] = True
+            logits = logits.masked_fill(~safe_mask, torch.finfo(logits.dtype).min)
+            distribution = torch.distributions.Categorical(logits=logits)
+            selected = strategy_actions[time_index].clamp_min(0)
+            logprobs.append(torch.where(valid, distribution.log_prob(selected), 0.0))
+            entropies.append(torch.where(valid, distribution.entropy(), 0.0))
         return {
-            "logprobs": self.strategy_bias.expand(shape),
-            "entropy": torch.ones(shape, device=obs.device),
+            "logprobs": torch.stack(logprobs),
+            "entropy": torch.stack(entropies),
         }
 
 
@@ -269,8 +288,11 @@ def test_ppo_update_optimizes_sparse_strategic_decisions_with_separate_loss_mask
     metrics = trainer.update(rollout, batch_size=4, epochs=1)
 
     assert metrics["optimizer_steps"] > 0
-    assert policy.strategy_bias.grad is not None
-    assert torch.isfinite(policy.strategy_bias.grad)
+    assert policy.strategy_head.weight.grad is not None
+    assert torch.isfinite(policy.strategy_head.weight.grad).all()
+    assert policy.strategy_gru.weight_hh.grad is not None
+    assert torch.isfinite(policy.strategy_gru.weight_hh.grad).all()
+    assert policy.strategy_gru.weight_hh.grad.abs().sum() > 0
 
 
 def test_rollout_rejects_strategy_choice_outside_its_mask():
