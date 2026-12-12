@@ -115,16 +115,17 @@ class PPOTrainer:
         # POLICY EVALUATION
         # ============================================================
 
-        evaluated = self.policy.evaluate_actions(
-            obs,
-            actions,
-            masks=masks,
-            semantic_state=semantic_state,
-            validate_semantic_finite=validate_semantic_finite,
-            recurrent_state=recurrent_state,
-            episode_start=episode_start,
-            return_recurrent_state=obs.ndim == 3,
-        )
+        evaluation_kwargs = {
+            "masks": masks,
+            "semantic_state": semantic_state,
+            "validate_semantic_finite": validate_semantic_finite,
+            "recurrent_state": recurrent_state,
+            "episode_start": episode_start,
+            "return_recurrent_state": obs.ndim == 3,
+        }
+        if hierarchical_decision is not None:
+            evaluation_kwargs["return_recurrent_features"] = True
+        evaluated = self.policy.evaluate_actions(obs, actions, **evaluation_kwargs)
         new_logprob, entropy, new_values = evaluated[:3]
 
         # ============================================================
@@ -247,6 +248,9 @@ class PPOTrainer:
                         "Rollout contains strategic decisions, but policy does not implement "
                         "evaluate_strategy_actions; add the PPO strategic head before optimizing them."
                     )
+                strategic_recurrent_features = (
+                    evaluated[4] if len(evaluated) > 4 else None
+                )
                 strategic = evaluator(
                     obs,
                     hierarchical_decision["strategy_actions"],
@@ -259,6 +263,7 @@ class PPOTrainer:
                     semantic_state=semantic_state,
                     recurrent_state=recurrent_state,
                     episode_start=episode_start,
+                    recurrent_features=strategic_recurrent_features,
                 )
                 if not isinstance(strategic, Mapping):
                     raise TypeError("evaluate_strategy_actions must return a mapping")

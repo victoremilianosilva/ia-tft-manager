@@ -28,6 +28,7 @@
 #include "reward/RewardManager.hpp"
 #include "combat/CombatProfileEngine.hpp"
 #include "strategy/SynergyEngine.hpp"
+#include "strategy/StrategicPlanning.hpp"
 
 namespace py = pybind11;
 
@@ -3195,6 +3196,18 @@ private:
 }  // namespace
 
 PYBIND11_MODULE(tft_engine, module) {
+
+    // Export the canonical PPO-owned strategy catalog separately from the
+    // EconomicController's shadow EconomicPosture enum.
+    module.attr("PPO_STRATEGY_CONTRACT_ID") =
+        tft::strategy::kPpoEconomicStrategyContractId;
+    py::tuple ppo_strategy_choices(tft::strategy::kPpoEconomicStrategyNames.size());
+    for (std::size_t index = 0;
+         index < tft::strategy::kPpoEconomicStrategyNames.size(); ++index) {
+        ppo_strategy_choices[static_cast<py::ssize_t>(index)] =
+            py::str(tft::strategy::kPpoEconomicStrategyNames[index]);
+    }
+    module.attr("PPO_STRATEGY_CHOICES") = std::move(ppo_strategy_choices);
 
     py::class_<tft::SynergyEngine>(module, "SynergyManagerNative")
         .def(py::init<tft::TraitMilestones>(), py::arg("milestones") = tft::TraitMilestones{})

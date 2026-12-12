@@ -157,6 +157,19 @@ def _policy_identity(policy: Any, semantic_state_contract: dict) -> dict[str, An
                 "native_identity_change",
             ],
         },
+        "strategic_policy": {
+            "head": "categorical-linear-v1",
+            "choices": [
+                "PRESERVE_WIN_STREAK",
+                "ACCUMULATE_RESOURCES",
+                "EMERGENCY_INVESTMENT",
+                "PRESERVE_LOSS_STREAK",
+                "STABILIZE_BOARD",
+            ],
+            "input": "shared-ppo-recurrent-latent-plus-previous-strategy-onehot",
+            "ownership": "ppo-only-no-evaluator-or-controller-fallback",
+            "selection": "masked-categorical-stochastic-training-deterministic-inference",
+        },
         "observation_carrier_dim": int(policy.obs_dim),
         "semantic_encoder_input_dim": int(policy.semantic_encoder[0].in_features),
         "input_dimensions": build_policy_input_dimension_contract(
@@ -358,6 +371,26 @@ def migrate_training_run_manifest_semantic_v8_to_v9(
     new_policy = current_identity.get("policy")
     if not isinstance(old_policy, dict) or not isinstance(new_policy, dict):
         raise ValueError("Training-run policy identity is missing.")
+    expected_strategic_policy = {
+        "head": "categorical-linear-v1",
+        "choices": [
+            "PRESERVE_WIN_STREAK", "ACCUMULATE_RESOURCES", "EMERGENCY_INVESTMENT",
+            "PRESERVE_LOSS_STREAK", "STABILIZE_BOARD",
+        ],
+        "input": "shared-ppo-recurrent-latent-plus-previous-strategy-onehot",
+        "ownership": "ppo-only-no-evaluator-or-controller-fallback",
+        "selection": "masked-categorical-stochastic-training-deterministic-inference",
+    }
+    expected_native_strategy_contract = {
+        "head": "categorical-linear-v1",
+        "choices": [
+            "PRESERVE_WIN_STREAK", "ACCUMULATE_RESOURCES", "EMERGENCY_INVESTMENT",
+            "PRESERVE_LOSS_STREAK", "STABILIZE_BOARD",
+        ],
+        "input": "shared-ppo-recurrent-latent-plus-previous-strategy-onehot",
+        "ownership": "ppo-only-no-evaluator-or-controller-fallback",
+        "mask": "explicit-bool-per-agent",
+    }
     policy_without_semantic_shape = (
         "semantic_encoder_input_dim",
         "input_dimensions",
@@ -369,8 +402,16 @@ def migrate_training_run_manifest_semantic_v8_to_v9(
     for key in policy_without_semantic_shape:
         old_policy_core.pop(key, None)
         new_policy_core.pop(key, None)
-    if old_policy_core != new_policy_core:
-        raise ValueError("Training-run policy architecture changed beyond semantic input width.")
+    old_policy_core.pop("strategic_policy", None)
+    new_policy_core.pop("strategic_policy", None)
+    new_lineage = new_contracts.get("checkpoint_lineage", {}).get("contract", {})
+    new_lineage_strategy = new_lineage.get("policy_architecture", {}).get("strategic_policy")
+    if (
+        old_policy_core != new_policy_core
+        or new_policy.get("strategic_policy") != expected_strategic_policy
+        or new_lineage_strategy != expected_native_strategy_contract
+    ):
+        raise ValueError("Training-run policy architecture changed beyond semantic input width or PPO strategy contract.")
 
     old_schema = old_policy.get("state_dict_schema")
     new_schema = new_policy.get("state_dict_schema")
@@ -378,8 +419,23 @@ def migrate_training_run_manifest_semantic_v8_to_v9(
         raise ValueError("Training-run policy state schema is missing.")
     old_rows = {row.get("name"): row for row in old_schema if isinstance(row, dict)}
     new_rows = {row.get("name"): row for row in new_schema if isinstance(row, dict)}
-    if set(old_rows) != set(new_rows) or len(old_rows) != len(old_schema) or len(new_rows) != len(new_schema):
-        raise ValueError("Training-run policy parameter keys changed during semantic migration.")
+    missing_policy_rows = set(new_rows) - set(old_rows)
+    unexpected_policy_rows = set(old_rows) - set(new_rows)
+    if (
+        missing_policy_rows != {"strategy_head.weight", "strategy_head.bias"}
+        or unexpected_policy_rows
+        or len(old_rows) != len(old_schema)
+        or len(new_rows) != len(new_schema)
+    ):
+        raise ValueError("Semantic v8 run migration must append exactly the two strategic-head schema rows.")
+    hidden_size = new_policy.get("recurrent_memory", {}).get("hidden_size")
+    if (
+        new_rows["strategy_head.weight"].get("shape") != [5, hidden_size + 5]
+        or new_rows["strategy_head.bias"].get("shape") != [5]
+        or new_rows["strategy_head.weight"].get("dtype") != "torch.float32"
+        or new_rows["strategy_head.bias"].get("dtype") != "torch.float32"
+    ):
+        raise ValueError("Semantic v8 run migration has an incompatible strategic-head schema.")
     for name, old_row in old_rows.items():
         new_row = new_rows[name]
         if old_row == new_row:
@@ -397,6 +453,8 @@ def migrate_training_run_manifest_semantic_v8_to_v9(
             raise ValueError(f"Unapproved policy tensor schema change for {name}.")
     if old_policy.get("semantic_encoder_input_dim", 0) + 2 != new_policy.get("semantic_encoder_input_dim"):
         raise ValueError("Semantic encoder input expansion is not exactly two target-level columns.")
+    if new_policy.get("strategic_policy") != expected_strategic_policy:
+        raise ValueError("Strategic policy catalog/ownership contract is missing or incompatible during semantic migration.")
 
     if set(old_contracts) != set(new_contracts):
         raise ValueError("Training-run contract set changed during semantic migration.")
@@ -441,6 +499,142 @@ def migrate_training_run_manifest_semantic_v8_to_v9(
         "to_semantic_contract": "tft.ppo.semantic-native-state.v9",
         "policy_migration": "preserve_existing_columns_append_two_zero_initialized_target_level_features",
         "optimizer_migration": "preserve_adam_moments_with_the_same_semantic_column_mapping",
+    }
+    migrated["manifest_sha256"] = _canonical_hash({
+        key: value for key, value in migrated.items() if key != "manifest_sha256"
+    })
+    validate_training_run_manifest_compatibility(migrated, current_manifest)
+    return migrated
+
+
+def migrate_training_run_manifest_strategy_head_v1(
+    saved_manifest: Any,
+    current_manifest: dict[str, Any],
+) -> dict[str, Any]:
+    """Auditable action-only -> PPO strategic-head continuation without resetting learned state."""
+    _validate_training_run_manifest_integrity(saved_manifest, "saved")
+    _validate_training_run_manifest_integrity(current_manifest, "current")
+    saved_identity = _manifest_identity_payload(saved_manifest)
+    current_identity = _manifest_identity_payload(current_manifest)
+
+    old_policy = saved_identity.get("policy")
+    new_policy = current_identity.get("policy")
+    if not isinstance(old_policy, dict) or not isinstance(new_policy, dict):
+        raise ValueError("Training-run policy identity is missing.")
+    expected_strategic_policy = {
+        "head": "categorical-linear-v1",
+        "choices": [
+            "PRESERVE_WIN_STREAK", "ACCUMULATE_RESOURCES", "EMERGENCY_INVESTMENT",
+            "PRESERVE_LOSS_STREAK", "STABILIZE_BOARD",
+        ],
+        "input": "shared-ppo-recurrent-latent-plus-previous-strategy-onehot",
+        "ownership": "ppo-only-no-evaluator-or-controller-fallback",
+        "selection": "masked-categorical-stochastic-training-deterministic-inference",
+    }
+    expected_native_strategy_contract = {
+        "head": "categorical-linear-v1",
+        "choices": [
+            "PRESERVE_WIN_STREAK", "ACCUMULATE_RESOURCES", "EMERGENCY_INVESTMENT",
+            "PRESERVE_LOSS_STREAK", "STABILIZE_BOARD",
+        ],
+        "input": "shared-ppo-recurrent-latent-plus-previous-strategy-onehot",
+        "ownership": "ppo-only-no-evaluator-or-controller-fallback",
+        "mask": "explicit-bool-per-agent",
+    }
+    old_core = copy.deepcopy(old_policy)
+    new_core = copy.deepcopy(new_policy)
+    for value in (old_core, new_core):
+        value.pop("state_dict_schema", None)
+        value.pop("state_dict_schema_sha256", None)
+        value.pop("strategic_policy", None)
+    if (
+        old_core != new_core
+        or new_policy.get("strategic_policy") != expected_strategic_policy
+    ):
+        raise ValueError("Policy architecture changed beyond the strategic-head addition.")
+
+    old_schema = old_policy.get("state_dict_schema")
+    new_schema = new_policy.get("state_dict_schema")
+    if not isinstance(old_schema, list) or not isinstance(new_schema, list):
+        raise ValueError("Training-run policy state schema is missing.")
+    old_rows = {row.get("name"): row for row in old_schema if isinstance(row, dict)}
+    new_rows = {row.get("name"): row for row in new_schema if isinstance(row, dict)}
+    if (
+        set(new_rows) - set(old_rows) != {"strategy_head.weight", "strategy_head.bias"}
+        or set(old_rows) - set(new_rows)
+        or len(old_rows) != len(old_schema)
+        or len(new_rows) != len(new_schema)
+    ):
+        raise ValueError("Only the new strategy_head weight and bias may be added.")
+    for name, row in old_rows.items():
+        if row != new_rows[name]:
+            raise ValueError(f"Existing policy tensor schema changed during strategic-head migration: {name}.")
+    hidden_size = old_policy.get("recurrent_memory", {}).get("hidden_size")
+    if (
+        new_rows["strategy_head.weight"].get("shape") != [5, hidden_size + 5]
+        or new_rows["strategy_head.bias"].get("shape") != [5]
+        or new_rows["strategy_head.weight"].get("dtype") != "torch.float32"
+        or new_rows["strategy_head.bias"].get("dtype") != "torch.float32"
+    ):
+        raise ValueError("Strategic-head schema does not match the five supported choices.")
+
+    old_contracts = saved_identity.get("contracts")
+    new_contracts = current_identity.get("contracts")
+    if not isinstance(old_contracts, dict) or not isinstance(new_contracts, dict):
+        raise ValueError("Training-run contracts are missing.")
+    if set(old_contracts) != set(new_contracts):
+        raise ValueError("Training-run contract set changed during strategic-head migration.")
+    for key in set(old_contracts) - {"checkpoint_lineage"}:
+        if old_contracts[key] != new_contracts[key]:
+            raise ValueError(f"Training-run contract {key} changed during strategic-head migration.")
+    old_lineage = old_contracts["checkpoint_lineage"].get("contract", {})
+    new_lineage = new_contracts["checkpoint_lineage"].get("contract", {})
+    old_architecture = copy.deepcopy(old_lineage.get("policy_architecture", {}))
+    new_architecture = copy.deepcopy(new_lineage.get("policy_architecture", {}))
+    new_strategic_contract = new_architecture.pop("strategic_policy", None)
+    if (
+        old_lineage.get("components") != new_lineage.get("components")
+        or old_architecture != new_architecture
+        or new_strategic_contract != expected_native_strategy_contract
+        or old_lineage.get("compatibility") != new_lineage.get("compatibility")
+    ):
+        raise ValueError("Checkpoint lineage changed beyond the strategic-head parameter schema.")
+
+    saved_normalized = copy.deepcopy(saved_identity)
+    current_normalized = copy.deepcopy(current_identity)
+    for normalized in (saved_normalized, current_normalized):
+        normalized.pop("source", None)
+        engine = normalized.get("engine")
+        if not isinstance(engine, dict) or not engine.get("module"):
+            raise ValueError("Training-run Engine identity is missing or invalid.")
+        normalized["engine"] = {"module": engine["module"]}
+        config = normalized.get("training_config")
+        if not isinstance(config, dict):
+            raise ValueError("Training-run configuration is missing.")
+        config.pop("checkpoint_path", None)
+        config.pop("total_updates", None)
+    saved_normalized["policy"] = copy.deepcopy(current_normalized["policy"])
+    saved_normalized["contracts"]["checkpoint_lineage"] = copy.deepcopy(
+        current_normalized["contracts"]["checkpoint_lineage"]
+    )
+    if saved_normalized != current_normalized:
+        raise ValueError("Training-run identity contains changes outside the strategic-head migration.")
+
+    migrated = copy.deepcopy(current_manifest)
+    migrated["created_at"] = saved_manifest.get("created_at", migrated.get("created_at"))
+    migrated["initial_policy_state_sha256"] = saved_manifest.get(
+        "initial_policy_state_sha256", migrated.get("initial_policy_state_sha256")
+    )
+    migrated["checkpoint_migration"] = {
+        "contract_id": "tft.training-run-manifest-strategy-head-migration",
+        "version": 1,
+        "from_manifest_sha256": saved_manifest["manifest_sha256"],
+        "from_identity_sha256": saved_manifest["identity_sha256"],
+        "from_source": saved_manifest.get("source"),
+        "from_semantic_contract": "tft.ppo.semantic-native-state.v9",
+        "to_semantic_contract": "tft.ppo.semantic-native-state.v9",
+        "policy_migration": "preserve_all_existing_tensors_and_initialize_only_strategy_head",
+        "optimizer_migration": "preserve_existing_adam_state_and_append_empty_strategy_head_slots",
     }
     migrated["manifest_sha256"] = _canonical_hash({
         key: value for key, value in migrated.items() if key != "manifest_sha256"

@@ -13,6 +13,7 @@ from checkpoint_contract import (
     validate_native_ppo_input_warm_start_migration,
     validate_checkpoint_lineage_contract,
     validate_checkpoint_lineage_warm_start_migration,
+    validate_checkpoint_lineage_strategy_head_migration,
     _canonical_hash,
     validate_checkpoint_lineage_integrity,
     build_training_resume_contract,
@@ -312,6 +313,8 @@ def test_checkpoint_lineage_accepts_only_explicit_semantic_v8_to_v9_input_expans
     current_policy = {
         "semantic_encoder.0.weight": torch.zeros((3, 6), dtype=torch.float32),
         "actor.weight": torch.zeros((2, 3), dtype=torch.float32),
+        "strategy_head.weight": torch.zeros((5, 517), dtype=torch.float32),
+        "strategy_head.bias": torch.zeros((5,), dtype=torch.float32),
     }
     action_mask = {"manifest_version": 1, "action_contract": {"id": "action-v1"}}
     critic_mask = {"manifest_version": 1, "contract": {"id": "critic-mask-v1"}}
@@ -345,6 +348,9 @@ def test_checkpoint_lineage_accepts_only_explicit_semantic_v8_to_v9_input_expans
     lineage = build_checkpoint_lineage_contract(
         saved_policy, action_mask, critic_mask, saved_semantic, reward, saved_native
     )
+    # Model the actual pre-strategic-head v3 checkpoint lineage.
+    lineage["contract"]["policy_architecture"].pop("strategic_policy")
+    lineage["sha256"] = _canonical_hash(lineage["contract"])
     validate_checkpoint_lineage_warm_start_migration(
         lineage,
         saved_policy,
@@ -370,4 +376,46 @@ def test_checkpoint_lineage_accepts_only_explicit_semantic_v8_to_v9_input_expans
             current_semantic,
             reward,
             saved_native,
+        )
+
+
+
+def test_action_only_checkpoint_lineage_allows_only_the_new_strategic_head():
+    inputs = _inputs()
+    saved_policy = inputs[0]
+    current_policy = {
+        **saved_policy,
+        "strategy_head.weight": torch.zeros((5, 517), dtype=torch.float32),
+        "strategy_head.bias": torch.zeros((5,), dtype=torch.float32),
+    }
+    native_contract = build_native_ppo_input_contract()
+    manifest = build_checkpoint_lineage_contract(
+        saved_policy, *inputs[1:], native_contract
+    )
+    # Model the pre-strategy-head action-only checkpoint lineage.
+    manifest["contract"]["policy_architecture"].pop("strategic_policy")
+    manifest["sha256"] = _canonical_hash(manifest["contract"])
+    validate_checkpoint_lineage_strategy_head_migration(
+        manifest,
+        saved_policy,
+        current_policy,
+        inputs[1],
+        inputs[2],
+        inputs[3],
+        inputs[4],
+        native_contract,
+    )
+
+    incompatible = dict(current_policy)
+    incompatible["unexpected.weight"] = torch.zeros((1,), dtype=torch.float32)
+    with pytest.raises(ValueError, match="Only the two new strategy_head"):
+        validate_checkpoint_lineage_strategy_head_migration(
+            manifest,
+            saved_policy,
+            incompatible,
+            inputs[1],
+            inputs[2],
+            inputs[3],
+            inputs[4],
+            native_contract,
         )

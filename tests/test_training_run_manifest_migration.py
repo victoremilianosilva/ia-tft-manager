@@ -6,6 +6,7 @@ from training_run_manifest import (
     _canonical_hash,
     validate_training_run_manifest_compatibility,
     migrate_training_run_manifest_semantic_v8_to_v9,
+    migrate_training_run_manifest_strategy_head_v1,
 )
 
 
@@ -193,7 +194,21 @@ def test_semantic_v8_to_v9_manifest_migration_preserves_run_provenance():
         "semantic_numeric": 7960, "encoder_input": 3558
     }
     current["policy"]["state_dict_schema"][0]["shape"] = [256, 3558]
+    current["policy"]["state_dict_schema"].extend([
+        {"name": "strategy_head.weight", "shape": [5, 69], "dtype": "torch.float32"},
+        {"name": "strategy_head.bias", "shape": [5], "dtype": "torch.float32"},
+    ])
     current["policy"]["state_dict_schema_sha256"] = "new-schema"
+    current["policy"]["strategic_policy"] = {
+        "head": "categorical-linear-v1",
+        "choices": [
+            "PRESERVE_WIN_STREAK", "ACCUMULATE_RESOURCES", "EMERGENCY_INVESTMENT",
+            "PRESERVE_LOSS_STREAK", "STABILIZE_BOARD",
+        ],
+        "input": "shared-ppo-recurrent-latent-plus-previous-strategy-onehot",
+        "ownership": "ppo-only-no-evaluator-or-controller-fallback",
+        "selection": "masked-categorical-stochastic-training-deterministic-inference",
+    }
 
     saved["contracts"]["semantic_state"] = {
         "contract": {
@@ -213,8 +228,26 @@ def test_semantic_v8_to_v9_manifest_migration_preserves_run_provenance():
         },
         "sha256": "new-semantic-hash",
     }
-    saved["contracts"]["checkpoint_lineage"] = {"contract_id": "lineage-v8"}
-    current["contracts"]["checkpoint_lineage"] = {"contract_id": "lineage-v9"}
+    saved["contracts"]["checkpoint_lineage"] = {
+        "contract": {
+            "components": {},
+            "policy_architecture": {"recurrent": "gru-cell-v1", "hidden_size": 64},
+            "compatibility": {},
+        }
+    }
+    current["contracts"]["checkpoint_lineage"] = copy.deepcopy(
+        saved["contracts"]["checkpoint_lineage"]
+    )
+    current["contracts"]["checkpoint_lineage"]["contract"]["policy_architecture"]["strategic_policy"] = {
+        "head": "categorical-linear-v1",
+        "choices": [
+            "PRESERVE_WIN_STREAK", "ACCUMULATE_RESOURCES", "EMERGENCY_INVESTMENT",
+            "PRESERVE_LOSS_STREAK", "STABILIZE_BOARD",
+        ],
+        "input": "shared-ppo-recurrent-latent-plus-previous-strategy-onehot",
+        "ownership": "ppo-only-no-evaluator-or-controller-fallback",
+        "mask": "explicit-bool-per-agent",
+    }
     _rehash(saved)
     _rehash(current)
 
@@ -224,6 +257,67 @@ def test_semantic_v8_to_v9_manifest_migration_preserves_run_provenance():
     )
     assert migrated["checkpoint_migration"]["to_semantic_contract"] == (
         "tft.ppo.semantic-native-state.v9"
+    )
+    assert migrated["initial_policy_state_sha256"] == saved["initial_policy_state_sha256"]
+    assert validate_training_run_manifest_compatibility(migrated, current) is None
+
+
+
+def test_action_only_manifest_migrates_only_the_new_strategy_head():
+    saved = _manifest()
+    current = copy.deepcopy(saved)
+    saved["policy"].update({
+        "implementation": "TFTPolicy",
+        "recurrent_memory": {"cell": "gru-cell-v1", "hidden_size": 64},
+        "hidden_size": 64,
+        "state_dict_schema": [
+            {"name": "recurrent_cell.weight_ih", "shape": [192, 64], "dtype": "torch.float32"},
+            {"name": "fusion.0.weight", "shape": [64, 256], "dtype": "torch.float32"},
+        ],
+        "state_dict_schema_sha256": "old-schema",
+    })
+    current["policy"] = copy.deepcopy(saved["policy"])
+    current["policy"]["state_dict_schema"].extend([
+        {"name": "strategy_head.weight", "shape": [5, 69], "dtype": "torch.float32"},
+        {"name": "strategy_head.bias", "shape": [5], "dtype": "torch.float32"},
+    ])
+    current["policy"]["state_dict_schema_sha256"] = "new-schema"
+    current["policy"]["strategic_policy"] = {
+        "head": "categorical-linear-v1",
+        "choices": [
+            "PRESERVE_WIN_STREAK", "ACCUMULATE_RESOURCES", "EMERGENCY_INVESTMENT",
+            "PRESERVE_LOSS_STREAK", "STABILIZE_BOARD",
+        ],
+        "input": "shared-ppo-recurrent-latent-plus-previous-strategy-onehot",
+        "ownership": "ppo-only-no-evaluator-or-controller-fallback",
+        "selection": "masked-categorical-stochastic-training-deterministic-inference",
+    }
+    lineage = {
+        "contract": {
+            "components": {"action_mask": "same", "semantic_state": "same"},
+            "policy_architecture": {"recurrent": "gru-cell-v1", "hidden_size": 64},
+            "compatibility": {"optimizer_restore_requires_exact_lineage": True},
+        },
+        "sha256": "lineage",
+    }
+    saved["contracts"]["checkpoint_lineage"] = copy.deepcopy(lineage)
+    current["contracts"]["checkpoint_lineage"] = copy.deepcopy(lineage)
+    current["contracts"]["checkpoint_lineage"]["contract"]["policy_architecture"]["strategic_policy"] = {
+        "head": "categorical-linear-v1",
+        "choices": [
+            "PRESERVE_WIN_STREAK", "ACCUMULATE_RESOURCES", "EMERGENCY_INVESTMENT",
+            "PRESERVE_LOSS_STREAK", "STABILIZE_BOARD",
+        ],
+        "input": "shared-ppo-recurrent-latent-plus-previous-strategy-onehot",
+        "ownership": "ppo-only-no-evaluator-or-controller-fallback",
+        "mask": "explicit-bool-per-agent",
+    }
+    _rehash(saved)
+    _rehash(current)
+
+    migrated = migrate_training_run_manifest_strategy_head_v1(saved, current)
+    assert migrated["checkpoint_migration"]["policy_migration"] == (
+        "preserve_all_existing_tensors_and_initialize_only_strategy_head"
     )
     assert migrated["initial_policy_state_sha256"] == saved["initial_policy_state_sha256"]
     assert validate_training_run_manifest_compatibility(migrated, current) is None

@@ -26,8 +26,25 @@ SHA-256 identity or `None` per player and transition.
 | `strategy_transition` | Exactly marks a change from `previous_strategies` to `active_strategies`; it requires a valid strategic decision. |
 
 The five strategy indices follow `STRATEGY_CHOICES` in
-`hierarchical_rollout_contract.py`. Unknown data uses explicit sentinels; no
+`hierarchical_rollout_contract.py`. The native extension exports the same
+ordered catalog under `tft.ppo.economic-strategy.v1`; Trainer rejects a
+Python/native catalog mismatch before starting a run. The native enum is
+`PpoEconomicStrategy`, deliberately separate from the shadow-only
+`EconomicPosture` returned by EconomicController.
+
+The PPO strategy head consumes the shared GRU latent concatenated with a
+five-element one-hot encoding of the player's previous strategy (all zeros for
+the unknown sentinel). It samples a masked categorical distribution during
+training and uses argmax for deterministic inference. The current five
+behavioral postures are always available, so the policy uses an all-true mask;
+an explicitly empty/invalid mask fails closed rather than consulting the
+Evaluator or EconomicController. Unknown data uses explicit sentinels; no
 strategy, plan identity, or target level is synthesized.
+
+The sampled strategy, behavior log-probability, and mask are written to the
+same rollout transition as the ordinary PPO action. The selected strategy is
+kept in per-agent Trainer state and reset only when the native player/episode
+identity changes. It is never populated from the EconomicController posture.
 
 ## Temporal credit
 
@@ -73,7 +90,10 @@ evaluation method.
 
 Rollout tensors are ephemeral and are not serialized at update boundaries.
 Action-only checkpoints without this metadata migrate explicitly to rollout
-contract v1 while preserving policy weights, Adam, scheduler, and RNG state.
+contract v1. The same reviewed warm start appends only the new strategy-head
+weights (initialized from the current seeded policy) and empty Adam slots;
+every pre-existing policy tensor, Adam moment, scheduler state, and RNG state
+is preserved. The checkpoint lineage and run manifest record this migration.
 Any checkpoint containing a strategic policy head must include this contract;
-omitting it is an error. The rollout schema migration never silently resets
+omitting it is an error. The rollout/policy migration never silently resets
 training from zero.
