@@ -172,7 +172,7 @@ def test_active_strategy_changes_action_distribution_without_changing_legality()
     def distribution(strategy):
         result = policy._get_action_and_value_impl(
             obs, masks=masks, deterministic=True, semantic_state=semantic,
-            previous_strategies=torch.tensor([strategy], dtype=torch.long),
+            active_strategies=torch.tensor([strategy], dtype=torch.long),
             collect_diagnostics=True,
         )
         type_record = next(item for item in result[4][0] if item["head"] == "type")
@@ -199,12 +199,12 @@ def test_precomputed_recurrent_features_match_standard_action_inference():
         standard = policy._get_action_and_value_impl(
             obs, masks=masks, semantic_state=semantic, deterministic=True,
             recurrent_state=recurrent, episode_start=episode_start,
-            previous_strategies=strategies, return_recurrent_state=True,
+            active_strategies=strategies, return_recurrent_state=True,
         )
         cached = policy._get_action_and_value_impl(
             obs, masks=masks, semantic_state=semantic, deterministic=True,
             recurrent_state=recurrent, episode_start=episode_start,
-            previous_strategies=strategies, recurrent_features=features,
+            active_strategies=strategies, recurrent_features=features,
             return_recurrent_state=True,
         )
     for left, right in zip(standard[:4], cached[:4]):
