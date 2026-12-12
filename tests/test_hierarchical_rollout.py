@@ -132,18 +132,19 @@ def test_hierarchical_rollout_round_trips_through_contiguous_batches_without_pad
     rows = {}
     for batch in batches:
         for time_index in range(batch["obs"].shape[0]):
-            for agent_index in range(batch["obs"].shape[1]):
-                step = int(batch["obs"][time_index, agent_index, 0].item())
-                identity = batch["composition_plan_identities"][time_index][agent_index]
+            for batch_agent_index in range(batch["obs"].shape[1]):
+                step = int(batch["obs"][time_index, batch_agent_index, 0].item())
+                agent_index = int(batch["agent_indices"][batch_agent_index].item())
+                identity = batch["composition_plan_identities"][time_index][batch_agent_index]
                 rows[(step, agent_index)] = {
-                    "strategy": int(batch["active_strategies"][time_index, agent_index].item()),
-                    "decision": bool(batch["strategy_decision_valid"][time_index, agent_index].item()),
+                    "strategy": int(batch["active_strategies"][time_index, batch_agent_index].item()),
+                    "decision": bool(batch["strategy_decision_valid"][time_index, batch_agent_index].item()),
                     "plan": identity,
-                    "version": int(batch["composition_plan_versions"][time_index, agent_index].item()),
-                    "target": int(batch["target_levels"][time_index, agent_index].item()),
-                    "strategy_transition": bool(batch["strategy_transition"][time_index, agent_index].item()),
-                    "plan_transition": bool(batch["plan_transition"][time_index, agent_index].item()),
-                    "mask": batch["strategy_masks"][time_index, agent_index].clone(),
+                    "version": int(batch["composition_plan_versions"][time_index, batch_agent_index].item()),
+                    "target": int(batch["target_levels"][time_index, batch_agent_index].item()),
+                    "strategy_transition": bool(batch["strategy_transition"][time_index, batch_agent_index].item()),
+                    "plan_transition": bool(batch["plan_transition"][time_index, batch_agent_index].item()),
+                    "mask": batch["strategy_masks"][time_index, batch_agent_index].clone(),
                 }
 
     assert len(rows) == 10
