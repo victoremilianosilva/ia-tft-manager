@@ -207,10 +207,12 @@ def test_native_composition_and_target_level_are_reported_with_exact_policy_deli
     assert result["policy_delivery"]["composition_identity_in_policy_input"] is False
 
     strategic["composition_target_level_evidence_current"] = False
+    numeric[70] = 0.0
+    numeric[71] = 0.0
     stale = _composition_plan_audit_context({"strategic_state": strategic}, semantic)
     assert stale["target_level"]["status"] == "stale"
     assert stale["target_level"]["selected"] is None
-    assert stale["policy_delivery"]["target_level_in_semantic_encoder"] is True
+    assert stale["policy_delivery"]["target_level_in_semantic_encoder"] is False
 
 def test_viewer_strategy_and_action_are_independent_of_evaluator_recommendation():
     torch.manual_seed(1234)
