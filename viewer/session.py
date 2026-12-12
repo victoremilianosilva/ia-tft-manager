@@ -319,14 +319,21 @@ def _composition_plan_audit_context(native_player_state: Mapping[str, Any], sema
     )
     numeric = semantic.get("numeric")
     numeric = numeric if isinstance(numeric, (list, tuple)) else []
-    global_values = numeric[:len(SEMANTIC_GLOBAL_FEATURES)]
+    global_values = numeric[:SEMANTIC_GLOBAL_FEATURES]
+    # Semantic v9 global layout: active composition at 17, target-level
+    # availability/value at 70/71. Keep these offsets aligned with its contract.
+    feature_indices = {
+        "active_composition_valid": 17,
+        "composition_target_level_available": 70,
+        "composition_target_level/10": 71,
+    }
     def feature(name: str):
+        index = feature_indices.get(name)
         try:
-            index = SEMANTIC_GLOBAL_FEATURES.index(name)
-            return float(global_values[index]) if index < len(global_values) else None
-        except (ValueError, TypeError):
+            return float(global_values[index]) if index is not None and index < len(global_values) else None
+        except (TypeError, ValueError):
             return None
-    entity_start = len(SEMANTIC_GLOBAL_FEATURES)
+    entity_start = SEMANTIC_GLOBAL_FEATURES
     active_members = 0
     active_core_members = 0
     if len(numeric) >= entity_start + SEMANTIC_ENTITY_SLOTS * SEMANTIC_ENTITY_FEATURES:
