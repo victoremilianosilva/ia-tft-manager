@@ -417,7 +417,7 @@ class PPOTrainer:
                         name: batch[name]
                         for name in (
                             "strategy_actions", "strategy_logprobs", "strategy_masks",
-                            "strategy_decision_valid", "active_strategies",
+                            "strategy_context", "strategy_decision_valid", "active_strategies",
                             "previous_strategies", "composition_plan_identities",
                             "composition_plan_versions",
                             "target_levels", "plan_transition", "strategy_transition",
