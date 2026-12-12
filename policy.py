@@ -419,7 +419,9 @@ class TFTPolicy(nn.Module):
 
         # Kept last in parameter order so legacy Adam parameter IDs remain
         # aligned during the explicit action-only -> hierarchical warm start.
-        self.strategy_head = nn.Linear(hidden_size, len(STRATEGY_CHOICES))
+        self.strategy_head = nn.Linear(
+            hidden_size + len(STRATEGY_CHOICES), len(STRATEGY_CHOICES)
+        )
 
     @staticmethod
     def _read_recurrent_compile_flag():
@@ -923,22 +925,47 @@ class TFTPolicy(nn.Module):
         actions = torch.argmax(logits, dim=-1) if deterministic else dist.sample()
         return actions, dist
 
-    def _sample_strategy_actions(
-        self, recurrent_features, deterministic=False, strategy_mask=None, compute_entropy=True
-    ):
-        """Sample the agent-owned economic strategy from its recurrent latent."""
+    def _strategy_features(self, recurrent_features, previous_strategies=None):
         if (
             not isinstance(recurrent_features, torch.Tensor)
             or recurrent_features.ndim != 2
             or recurrent_features.shape[-1] != self.recurrent_hidden_size
         ):
             raise ValueError("Strategic policy requires [agents, recurrent_hidden] features.")
+        if previous_strategies is None:
+            previous_strategies = torch.full(
+                (recurrent_features.shape[0],), -1, dtype=torch.long,
+                device=recurrent_features.device,
+            )
+        if (
+            not isinstance(previous_strategies, torch.Tensor)
+            or previous_strategies.dtype != torch.long
+            or tuple(previous_strategies.shape) != (recurrent_features.shape[0],)
+            or previous_strategies.device != recurrent_features.device
+            or ((previous_strategies < -1) | (previous_strategies >= len(STRATEGY_CHOICES))).any()
+        ):
+            raise ValueError("previous_strategies must be aligned int64 strategy IDs or -1.")
+        known = previous_strategies >= 0
+        previous_one_hot = F.one_hot(
+            previous_strategies.clamp_min(0), num_classes=len(STRATEGY_CHOICES)
+        ).to(dtype=recurrent_features.dtype)
+        previous_one_hot = previous_one_hot * known.to(recurrent_features.dtype).unsqueeze(-1)
+        return torch.cat([recurrent_features, previous_one_hot], dim=-1)
+
+    def _sample_strategy_actions(
+        self, recurrent_features, deterministic=False, strategy_mask=None,
+        compute_entropy=True, previous_strategies=None,
+    ):
+        """Sample strategy from PPO's recurrent latent plus the agent's prior strategy."""
         if strategy_mask is None:
             strategy_mask = torch.ones(
                 (recurrent_features.shape[0], len(STRATEGY_CHOICES)),
                 dtype=torch.bool, device=recurrent_features.device,
             )
-        logits = self._mask_logits(self.strategy_head(recurrent_features), strategy_mask)
+        logits = self._mask_logits(
+            self.strategy_head(self._strategy_features(recurrent_features, previous_strategies)),
+            strategy_mask,
+        )
         actions, distribution = self._sample_categorical(logits, deterministic)
         logprobs = distribution.log_prob(actions)
         return {
@@ -952,6 +979,7 @@ class TFTPolicy(nn.Module):
         self, obs=None, masks=None, deterministic=False, semantic_state=None, native_input=None,
         compute_entropy=True, recurrent_state=None, episode_start=None,
         return_recurrent_state=False, return_strategy_decision=False,
+        previous_strategies=None,
     ):
         """Consume either explicit PPO tensors or one typed native input batch."""
         obs, masks, semantic_state = self._resolve_native_ppo_input(
@@ -963,6 +991,7 @@ class TFTPolicy(nn.Module):
             recurrent_state=recurrent_state, episode_start=episode_start,
             return_recurrent_state=return_recurrent_state,
             return_strategy_decision=return_strategy_decision,
+            previous_strategies=previous_strategies,
         )
         actions, logprob, entropy, value, _ = result[:5]
         if return_strategy_decision:
@@ -1056,7 +1085,7 @@ class TFTPolicy(nn.Module):
         self, obs, masks=None, deterministic=False, semantic_state=None, collect_diagnostics=False,
         collect_entropy_diagnostics=False, compute_entropy=True,
         recurrent_state=None, episode_start=None, return_recurrent_state=False,
-        return_strategy_decision=False,
+        return_strategy_decision=False, previous_strategies=None,
     ):
         masks = self._validate_mask_bundle(obs, masks)
         self._validate_semantic_state_finite(semantic_state, obs)
@@ -1471,7 +1500,8 @@ class TFTPolicy(nn.Module):
 
         if return_strategy_decision:
             strategy_payload = self._sample_strategy_actions(
-                features, deterministic=deterministic, compute_entropy=compute_entropy
+                features, deterministic=deterministic, compute_entropy=compute_entropy,
+                previous_strategies=previous_strategies,
             )
             result = (*result, strategy_payload)
 
@@ -1521,7 +1551,9 @@ class TFTPolicy(nn.Module):
             for time_index in range(time_steps):
                 hidden = hidden * (~episode_start[time_index]).to(encoded.dtype).unsqueeze(-1)
                 hidden = self.recurrent_cell(encoded[time_index], hidden)
-                logits_rows.append(self.strategy_head(hidden))
+                logits_rows.append(self.strategy_head(
+                    self._strategy_features(hidden, previous_strategies[time_index])
+                ))
             logits = torch.stack(logits_rows)
         elif obs.ndim == 2:
             if tuple(decision_valid.shape) != (obs.shape[0],):
@@ -1536,7 +1568,9 @@ class TFTPolicy(nn.Module):
                 recurrent_state = recurrent_state * (
                     ~episode_start.to(dtype=torch.bool, device=obs.device)
                 ).to(encoded.dtype).unsqueeze(-1)
-            logits = self.strategy_head(self.recurrent_cell(encoded, recurrent_state))
+            logits = self.strategy_head(self._strategy_features(
+                self.recurrent_cell(encoded, recurrent_state), previous_strategies
+            ))
         else:
             raise ValueError("Strategic PPO expects [agents, features] or [time, agents, features].")
 
