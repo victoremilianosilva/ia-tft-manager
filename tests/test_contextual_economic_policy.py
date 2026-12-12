@@ -196,7 +196,9 @@ def test_current_shop_upgrade_value_competes_with_other_economic_actions():
     strong_type = next(item for item in strong_diagnostics[0] if item["head"] == "type")
     assert strong_type["logits"][0] > weak_type["logits"][0]
     assert strong_type["probabilities"][0] > weak_type["probabilities"][0]
-    assert weak_type["logits"][0] < weak_type["logits"][2]
+    assert weak_type["logits"][0] < weak_type["logits"][1]  # BUY vs BUY_XP
+    assert strong_type["logits"][0] > strong_type["logits"][1]
+    assert weak_type["logits"][0] < weak_type["logits"][2]  # BUY vs REROLL
     assert strong_type["logits"][0] > strong_type["logits"][2]
 
     below_reserve = semantic_policy_state(1)
