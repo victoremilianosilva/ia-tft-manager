@@ -938,9 +938,8 @@ class Trainer:
                         previous_numeric=strategy_reference_numeric,
                         current_champion_ids=current_champion_ids,
                         previous_champion_ids=strategy_reference_champion_ids,
-                        current_trait_ids=current_trait_ids,
-                        previous_trait_ids=strategy_reference_trait_ids,
-                    )
+                    current_trait_ids=current_trait_ids,
+                    previous_trait_ids=strategy_reference_trait_ids,
                 )
                 strategy_context = build_strategy_context(
                     strategy_age_by_agent, strategy_outcome_ema_by_agent
