@@ -190,6 +190,7 @@ def test_native_composition_and_target_level_are_reported_with_exact_policy_deli
         "composition_target_level_plan_version": 3,
         "composition_target_level_selected_round": 3,
         "composition_target_level_reason": "target_level_raised_after_material_evidence_improvement",
+        "composition_target_level_provenance": "native.composition-target-level.v1",
         "composition_target_level_revision_reason": "target_level_raised_after_material_evidence_improvement",
         "composition_target_level_evidence": {"available_mask": 7, "round": 3},
     }
