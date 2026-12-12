@@ -1,4 +1,5 @@
 
+import hashlib
 import torch
 import torch.optim as optim
 import numpy as np
@@ -956,6 +957,7 @@ class Trainer:
                         compute_entropy=False,
                         recurrent_state=recurrent_state,
                         episode_start=memory_episode_start,
+                        previous_strategies=previous_strategies,
                         return_recurrent_state=True,
                     )
 
@@ -1003,6 +1005,51 @@ class Trainer:
                     ),
                     strategy_age_by_agent,
                 )
+                strategic_provenance = [
+                    identity.get("strategic_owner_provenance", {})
+                    for identity in ppo_input.identities
+                ]
+                composition_plan_identities = [
+                    hashlib.sha256(str(row.get("active_composition_id")).encode("utf-8")).hexdigest()
+                    if row.get("active_composition_valid") is True
+                    and row.get("active_composition_id") not in (None, "")
+                    else None
+                    for row in strategic_provenance
+                ]
+                composition_plan_versions = torch.tensor(
+                    [
+                        int(row.get("active_composition_version"))
+                        if identity is not None else -1
+                        for row, identity in zip(strategic_provenance, composition_plan_identities)
+                    ], dtype=torch.long, device=self.device,
+                )
+                target_levels = torch.tensor(
+                    [
+                        int(row.get("composition_target_level"))
+                        if row.get("composition_target_level_valid") is True
+                        and row.get("composition_target_level_evidence_current") is True
+                        else -1
+                        for row in strategic_provenance
+                    ], dtype=torch.long, device=self.device,
+                )
+                plan_transition = torch.zeros(
+                    self.num_agents, dtype=torch.bool, device=self.device
+                )
+                if rollout.ptr > 0 and rollout._hierarchical_metadata_present:
+                    previous_plan_identities = rollout.composition_plan_identities[rollout.ptr - 1]
+                    previous_plan_versions = rollout.composition_plan_versions[rollout.ptr - 1]
+                    previous_target_levels = rollout.target_levels[rollout.ptr - 1]
+                    plan_transition = torch.tensor(
+                        [
+                            not bool(memory_episode_start[index]) and (
+                                previous_plan_identities[index] != composition_plan_identities[index]
+                                or int(previous_plan_versions[index]) != int(composition_plan_versions[index])
+                                or int(previous_target_levels[index]) != int(target_levels[index])
+                            )
+                            for index in range(self.num_agents)
+                        ], dtype=torch.bool, device=self.device,
+                    )
+
                 hierarchical_decision = {
                     "contract_id": HIERARCHICAL_ROLLOUT_CONTRACT_ID,
                     "contract_version": HIERARCHICAL_ROLLOUT_CONTRACT_VERSION,
@@ -1015,16 +1062,10 @@ class Trainer:
                     "strategy_decision_valid": strategy_decision_valid,
                     "active_strategies": active_strategy_by_agent.clone(),
                     "previous_strategies": previous_strategies,
-                    "composition_plan_identities": [None] * self.num_agents,
-                    "composition_plan_versions": torch.full(
-                        (self.num_agents,), -1, dtype=torch.long, device=self.device
-                    ),
-                    "target_levels": torch.full(
-                        (self.num_agents,), -1, dtype=torch.long, device=self.device
-                    ),
-                    "plan_transition": torch.zeros(
-                        self.num_agents, dtype=torch.bool, device=self.device
-                    ),
+                    "composition_plan_identities": composition_plan_identities,
+                    "composition_plan_versions": composition_plan_versions,
+                    "target_levels": target_levels,
+                    "plan_transition": plan_transition,
                     "strategy_transition": strategy_transition,
                 }
 
