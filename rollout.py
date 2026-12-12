@@ -1255,8 +1255,13 @@ class RolloutBuffer:
                     (float(gamma) ** offset) * float(timeline[step, agent, 0])
                     for offset, step in enumerate(range(start, end + 1))
                 )
+                next_decision_starts_episode = (
+                    next_decision is not None
+                    and timeline[next_decision, agent, 4] > 0.5
+                )
                 has_next_decision = (
                     next_decision is not None
+                    and not next_decision_starts_episode
                     and not terminal
                     and valid_end
                     and end == next_decision - 1
@@ -1291,7 +1296,7 @@ class RolloutBuffer:
                 returns[start, agent] = advantage + float(timeline[start, agent, 1])
                 following_advantage = advantage
 
-                if terminal or not valid_end:
+                if terminal or not valid_end or next_decision_starts_episode:
                     following_advantage = 0.0
 
         self.strategy_advantages[:steps].copy_(
