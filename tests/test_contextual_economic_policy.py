@@ -182,6 +182,7 @@ def test_current_shop_upgrade_value_competes_with_other_economic_actions():
             entities[:, slot, 39] = priority
 
     masks = _masks()
+    masks["type_mask"][:, 0] = True
     masks["shop_mask"][:, :2] = True
     with torch.no_grad():
         _, _, _, _, weak_diagnostics = policy.get_action_and_value_with_diagnostics(
