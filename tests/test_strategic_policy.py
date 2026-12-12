@@ -372,3 +372,23 @@ def test_strategic_policy_respects_restricted_masks_and_fails_closed_on_empty_ma
         assert "Máscara sem opções válidas" in str(error)
     else:
         raise AssertionError("An empty strategic mask must fail closed.")
+
+
+def test_strategy_head_receives_active_age_and_recent_outcome_context():
+    policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=16)
+    recurrent = torch.ones(2, 16)
+    previous = torch.tensor([-1, 3], dtype=torch.long)
+    neutral = policy._strategy_features(recurrent, previous)
+    context = torch.tensor([[1.0, 0.0], [0.25, -0.5]], dtype=torch.float32)
+    conditioned = policy._strategy_features(recurrent, previous, context)
+
+    assert conditioned.shape == neutral.shape
+    assert not torch.equal(conditioned, neutral)
+    assert not torch.equal(conditioned[0], conditioned[1])
+    with torch.no_grad():
+        sampled = policy._sample_strategy_actions(
+            recurrent, previous_strategies=previous, strategy_context=context,
+            deterministic=True,
+        )
+    assert sampled["actions"].shape == (2,)
+    assert sampled["logprobs"].shape == (2,)
