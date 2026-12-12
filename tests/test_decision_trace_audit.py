@@ -247,6 +247,10 @@ def test_trace_joins_exact_policy_context_action_composition_and_later_outcome()
         "action_context": "matched",
         "evaluator": "available",
         "composition": "matched",
+        "plan": "available",
+        "target_level": "available",
+        "strategy": "available",
+        "controller_shadow": "available",
         "outcome": "temporally_linked",
     }
     assert trace["ppo"]["action"] == "BUY"
