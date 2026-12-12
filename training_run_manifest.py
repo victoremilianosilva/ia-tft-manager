@@ -381,6 +381,16 @@ def migrate_training_run_manifest_semantic_v8_to_v9(
         "ownership": "ppo-only-no-evaluator-or-controller-fallback",
         "selection": "masked-categorical-stochastic-training-deterministic-inference",
     }
+    expected_native_strategy_contract = {
+        "head": "categorical-linear-v1",
+        "choices": [
+            "PRESERVE_WIN_STREAK", "ACCUMULATE_RESOURCES", "EMERGENCY_INVESTMENT",
+            "PRESERVE_LOSS_STREAK", "STABILIZE_BOARD",
+        ],
+        "input": "shared-ppo-recurrent-latent-plus-previous-strategy-onehot",
+        "ownership": "ppo-only-no-evaluator-or-controller-fallback",
+        "mask": "explicit-bool-per-agent",
+    }
     policy_without_semantic_shape = (
         "semantic_encoder_input_dim",
         "input_dimensions",
@@ -394,9 +404,12 @@ def migrate_training_run_manifest_semantic_v8_to_v9(
         new_policy_core.pop(key, None)
     old_policy_core.pop("strategic_policy", None)
     new_policy_core.pop("strategic_policy", None)
+    new_lineage = new_contracts.get("checkpoint_lineage", {}).get("contract", {})
+    new_lineage_strategy = new_lineage.get("policy_architecture", {}).get("strategic_policy")
     if (
         old_policy_core != new_policy_core
         or new_policy.get("strategic_policy") != expected_strategic_policy
+        or new_lineage_strategy != expected_native_strategy_contract
     ):
         raise ValueError("Training-run policy architecture changed beyond semantic input width or PPO strategy contract.")
 
@@ -572,7 +585,7 @@ def migrate_training_run_manifest_strategy_head_v1(
     if (
         old_lineage.get("components") != new_lineage.get("components")
         or old_architecture != new_architecture
-        or new_strategic_contract is None
+        or new_strategic_contract != expected_native_strategy_contract
         or old_lineage.get("compatibility") != new_lineage.get("compatibility")
     ):
         raise ValueError("Checkpoint lineage changed beyond the strategic-head parameter schema.")
