@@ -615,8 +615,9 @@ class TFTPolicy(nn.Module):
             else self._semantic_entity_features(semantic_state, obs)
         )
         candidates = entities[:, 28:, :]
-        # Candidate-local acquisition intent accompanies base unit facts.
-        # Planner labels influence preference, never legality or forced actions.
+        # Candidate-local intent, priority and opportunity cost accompany
+        # base unit facts. Planner labels influence preference, never legality
+        # or forced actions; lineup membership remains in the global context.
         features = torch.stack(
             (
                 candidates[:, :, 0], candidates[:, :, 2], candidates[:, :, 1],
