@@ -77,3 +77,14 @@ If no exclusive consequence arrives before the rollout closes, or the event is s
 This is an exactly-once transfer of an existing reward, not an additional reward component. The provisional magnitudes remain the native coherence values (+0.002, +0.006, -0.006, -0.004) and are still subject to calibration in #681. That temporal-reward change originally bumped the contract to v6; issue #666 subsequently adds the native action-efficiency component and advances the current contract to v7.
 
 The transfer is deliberately conservative: if the temporal evidence cannot establish exclusive attribution in time, the original immediate reward is preserved. It does not invent a consequence value from composition identity or reuse combat/economy/placement outcomes.
+
+
+## Strategic decision ownership — issue #724
+
+The hierarchical rollout now keeps a separate `strategy_rewards` carrier alongside the ordinary action reward tensor. When native strategic-coherence evidence is exclusively attributable to a source action and a valid strategic decision row for the same player/episode is still present in the current unoptimized rollout, the ledger transfers that existing value from the action row to the owning strategic decision row. It does not create a second reward value.
+
+The ordinary action GAE consumes only the action reward. Strategic segment GAE consumes the action rewards accumulated between strategic boundaries plus the separate strategic reward carrier. Consequently, concrete action feedback remains available to the action policy, while the confirmed strategic-coherence component is owned by the strategic decision. Strategy switches and plan revisions bound the strategic segment; a reward cannot leak across an episode reset or a later strategic boundary.
+
+If the strategic decision row is unavailable, the delayed event is ambiguous/shared/expired, or the source is outside the current unoptimized rollout, the original coherence value is restored to its original action row before GAE. No retroactive PPO update is attempted. The transfer preserves the exact scalar and sign and is exactly once.
+
+Economic reward components and opportunity cost remain owned by their existing native reward paths. Economy-resolution and level-transition facts are not assigned a second scalar: their already-computed economic/action rewards continue to contribute to the strategic segment return over the active strategy interval, while the action policy retains its immediate action-level feedback. Evaluator recommendations remain excluded from all reward targets.
