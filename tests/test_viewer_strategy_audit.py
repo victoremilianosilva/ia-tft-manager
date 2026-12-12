@@ -1,10 +1,17 @@
 from copy import deepcopy
 import os
 from pathlib import Path
+import sys
+from types import ModuleType
 from unittest.mock import patch
 
 import numpy as np
 import torch
+
+# ViewerSession only needs the wrapper type at import time; the test injects a fake lobby.
+_cpp_lobby_stub = ModuleType("cpp_lobby_env")
+_cpp_lobby_stub.CppTFTLobbyWrapper = object
+sys.modules.setdefault("cpp_lobby_env", _cpp_lobby_stub)
 
 from policy import ACTION_DIMS, TFTPolicy
 from semantic_observation import (
