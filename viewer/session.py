@@ -312,10 +312,20 @@ def _composition_plan_audit_context(native_player_state: Mapping[str, Any], sema
         strategic.get("composition_target_level_composition_id") == composition_id
         and strategic.get("composition_target_level_composition_version") == composition_version
     )
+    target_plan_version = strategic.get("composition_target_level_plan_version")
+    target_selected_round = strategic.get("composition_target_level_selected_round")
+    current_round = identity.get("round")
+    target_plan_metadata_valid = (
+        type(target_plan_version) is int and target_plan_version > 0
+        and type(target_selected_round) is int and target_selected_round > 0
+        and (type(current_round) is not int or target_selected_round <= current_round)
+        and bool(strategic.get("composition_target_level_reason"))
+        and strategic.get("composition_target_level_provenance") == "native.composition-target-level.v1"
+    )
     target_available = (
         composition_available and target_valid and target_evidence_current
-        and target_composition_matches and type(target_level) is int
-        and 1 <= target_level <= 10
+        and target_composition_matches and target_plan_metadata_valid
+        and type(target_level) is int and 1 <= target_level <= 10
     )
     numeric = semantic.get("numeric")
     numeric = numeric if isinstance(numeric, (list, tuple)) else []
@@ -365,6 +375,7 @@ def _composition_plan_audit_context(native_player_state: Mapping[str, Any], sema
             "selected_round": strategic.get("composition_target_level_selected_round"),
             "reason": strategic.get("composition_target_level_reason"),
             "revision_reason": strategic.get("composition_target_level_revision_reason"),
+            "provenance": strategic.get("composition_target_level_provenance"),
             "evidence_current": target_evidence_current,
             "evidence": _jsonable(strategic.get("composition_target_level_evidence")),
         },
