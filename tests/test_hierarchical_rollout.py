@@ -8,6 +8,7 @@ from hierarchical_rollout_contract import (
     HIERARCHICAL_ROLLOUT_CONTRACT_ID,
     HIERARCHICAL_ROLLOUT_CONTRACT_VERSION,
     STRATEGY_CHOICES,
+    build_composition_plan_metadata,
     build_hierarchical_rollout_contract,
     validate_hierarchical_rollout_checkpoint_contract,
 )
@@ -406,3 +407,37 @@ def test_checkpoint_rollout_contract_explicitly_migrates_action_only_checkpoints
         assert "missing hierarchical_rollout_contract" in str(exc)
     else:
         raise AssertionError("strategic checkpoints must declare the hierarchical rollout contract")
+
+
+def test_composition_plan_metadata_is_projected_from_native_provenance():
+    semantic_identities = [
+        {
+            "strategic_owner_provenance": {
+                "active_composition_valid": True,
+                "active_composition_id": "native-composition-alpha",
+                "active_composition_version": 4,
+                "composition_target_level_valid": True,
+                # Evidence freshness gates the policy feature, not the fact that
+                # this selected plan and its revision existed in the snapshot.
+                "composition_target_level_evidence_current": False,
+                "composition_target_level": 8,
+                "composition_target_level_plan_version": 3,
+            }
+        },
+        {
+            "strategic_owner_provenance": {
+                "active_composition_valid": False,
+                "active_composition_id": None,
+                "active_composition_version": 0,
+                "composition_target_level_valid": False,
+                "composition_target_level": 0,
+                "composition_target_level_plan_version": 0,
+            }
+        },
+    ]
+
+    identities, versions, targets = build_composition_plan_metadata(semantic_identities)
+
+    assert identities == [_plan_identity("native-composition-alpha"), None]
+    assert versions == [(4 << 32) | 3, -1]
+    assert targets == [8, -1]
