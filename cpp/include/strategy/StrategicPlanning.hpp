@@ -33,6 +33,35 @@ enum class EconomicPosture : std::uint8_t {
     EmergencyInvestment = 6
 };
 
+/*
+ * Stable PPO/native boundary catalog. These five agent-owned choices are
+ * intentionally distinct from EconomicPosture: the latter is a shadow
+ * controller recommendation and must never be interpreted as a PPO action.
+ */
+enum class PpoEconomicStrategy : std::uint8_t {
+    PreserveWinStreak = 0,
+    AccumulateResources = 1,
+    EmergencyInvestment = 2,
+    PreserveLossStreak = 3,
+    StabilizeBoard = 4
+};
+
+inline constexpr char kPpoEconomicStrategyContractId[] =
+    "tft.ppo.economic-strategy.v1";
+inline constexpr std::array<const char*, 5> kPpoEconomicStrategyNames = {
+    "PRESERVE_WIN_STREAK",
+    "ACCUMULATE_RESOURCES",
+    "EMERGENCY_INVESTMENT",
+    "PRESERVE_LOSS_STREAK",
+    "STABILIZE_BOARD",
+};
+
+static_assert(static_cast<std::uint8_t>(PpoEconomicStrategy::PreserveWinStreak) == 0);
+static_assert(static_cast<std::uint8_t>(PpoEconomicStrategy::AccumulateResources) == 1);
+static_assert(static_cast<std::uint8_t>(PpoEconomicStrategy::EmergencyInvestment) == 2);
+static_assert(static_cast<std::uint8_t>(PpoEconomicStrategy::PreserveLossStreak) == 3);
+static_assert(static_cast<std::uint8_t>(PpoEconomicStrategy::StabilizeBoard) == 4);
+
 enum class StrategicActionKind : std::uint8_t {
     None = 0, BuyUnit = 1, BuyExperience = 2, RerollShop = 3,
     SellUnit = 4, DeployOrMove = 5, Hold = 6
