@@ -249,6 +249,10 @@ def test_current_composition_target_level_is_visible_to_action_encoder():
         policy.semantic_encoder[2].weight.zero_()
         policy.semantic_encoder[2].bias.zero_()
         policy.semantic_encoder[2].weight[0, 0] = 1.0
+        policy.fusion[0].weight.zero_()
+        policy.fusion[0].bias.zero_()
+        policy.fusion[2].weight.zero_()
+        policy.fusion[2].bias.zero_()
 
     target_semantic = dict(semantic)
     target_semantic["numeric"] = semantic["numeric"].clone()
