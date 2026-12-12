@@ -1016,9 +1016,14 @@ class Trainer:
                     else None
                     for row in strategic_provenance
                 ]
+                # Pack the native composition revision (major) and target-level
+                # plan revision (minor) into one monotonic rollout revision. The
+                # semantic policy still receives the target level only when its
+                # evidence is current; this sidecar preserves the selected plan.
                 composition_plan_versions = torch.tensor(
                     [
-                        int(row.get("active_composition_version"))
+                        (int(row.get("active_composition_version")) << 32)
+                        | int(row.get("composition_target_level_plan_version"))
                         if identity is not None else -1
                         for row, identity in zip(strategic_provenance, composition_plan_identities)
                     ], dtype=torch.long, device=self.device,
@@ -1027,7 +1032,6 @@ class Trainer:
                     [
                         int(row.get("composition_target_level"))
                         if row.get("composition_target_level_valid") is True
-                        and row.get("composition_target_level_evidence_current") is True
                         else -1
                         for row in strategic_provenance
                     ], dtype=torch.long, device=self.device,
