@@ -425,8 +425,8 @@ class RolloutBuffer:
         if bool((~decision_valid & (previous_strategies != active_strategies)).any()):
             raise ValueError("Active strategy may change only on a valid strategic decision row.")
 
-        if bool(decision_valid.any()):
-            self._has_strategic_decisions = True
+        has_decisions = bool(decision_valid.any())
+        if has_decisions:
             selected = strategy_actions[decision_valid]
             selected_masks = strategy_masks[decision_valid]
             if bool((selected < 0).any()) or bool((~selected_masks.gather(1, selected.unsqueeze(1)).squeeze(1)).any()):
@@ -503,6 +503,8 @@ class RolloutBuffer:
         for name, value in values.items():
             getattr(self, name)[self.ptr].copy_(value)
         self.composition_plan_identities[self.ptr] = normalized_identities
+        if has_decisions:
+            self._has_strategic_decisions = True
         if self._hierarchical_metadata_present is None:
             self._hierarchical_metadata_present = True
 
