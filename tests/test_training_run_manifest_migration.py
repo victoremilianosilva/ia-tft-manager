@@ -194,6 +194,10 @@ def test_semantic_v8_to_v9_manifest_migration_preserves_run_provenance():
         "semantic_numeric": 7960, "encoder_input": 3558
     }
     current["policy"]["state_dict_schema"][0]["shape"] = [256, 3558]
+    current["policy"]["state_dict_schema"].extend([
+        {"name": "strategy_head.weight", "shape": [5, 69], "dtype": "torch.float32"},
+        {"name": "strategy_head.bias", "shape": [5], "dtype": "torch.float32"},
+    ])
     current["policy"]["state_dict_schema_sha256"] = "new-schema"
     current["policy"]["strategic_policy"] = {
         "head": "categorical-linear-v1",
