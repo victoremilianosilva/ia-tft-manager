@@ -1500,7 +1500,7 @@ class TFTPolicy(nn.Module):
 
         if return_strategy_decision:
             strategy_payload = self._sample_strategy_actions(
-                features, deterministic=deterministic, compute_entropy=compute_entropy,
+                features, deterministic=deterministic, compute_entropy=True,
                 previous_strategies=previous_strategies,
             )
             result = (*result, strategy_payload)
