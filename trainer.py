@@ -1096,14 +1096,6 @@ class Trainer:
                 )
                 current_ppo_input = next_ppo_input
 
-                # Recent factual outcomes become context for the next strategic
-                # boundary. This is agent-owned history, not evaluator advice.
-                strategy_outcome_ema_by_agent = torch.where(
-                    transition_valid_tensor,
-                    0.9 * strategy_outcome_ema_by_agent
-                    + 0.1 * rewards.clamp(-1.0, 1.0),
-                    strategy_outcome_ema_by_agent,
-                )
                 # Compare the next observed state against this decision's
                 # baseline on the following iteration.
                 strategy_reference_numeric = current_numeric.detach().clone()
@@ -1133,6 +1125,15 @@ class Trainer:
                     rewards_np,
                     dtype=torch.float32,
                     device=self.device
+                )
+
+                # Recent factual outcomes become context for the next strategic
+                # boundary. This is agent-owned history, not evaluator advice.
+                strategy_outcome_ema_by_agent = torch.where(
+                    transition_valid_tensor,
+                    0.9 * strategy_outcome_ema_by_agent
+                    + 0.1 * rewards.clamp(-1.0, 1.0),
+                    strategy_outcome_ema_by_agent,
                 )
 
                 # ====================================================
