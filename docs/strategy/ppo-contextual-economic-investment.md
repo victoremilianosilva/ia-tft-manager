@@ -19,6 +19,12 @@ interest if resolved now, level, XP, streaks, stage and round. The action
 policy is conditioned on the active PPO strategy and the active composition
 plan/target level. Shop candidate scoring receives native candidate facts,
 including unit cost, strategic priority, intent and opportunity-cost evidence.
+Before selecting an action type, the policy also pools the learned scores of
+currently legal shop offers (log-mean-exp) into the BUY logit. Thus an attractive
+current upgrade competes directly with XP, reroll and PASS instead of being
+considered only after BUY was selected. The same computation is replayed by
+PPO when evaluating stored actions, and an empty/invalid shop contributes no
+shop-opportunity adjustment.
 
 This lets comparable gold balances lead to different actions when the board,
 shop, streak, health, composition plan or target level differs. Candidate
