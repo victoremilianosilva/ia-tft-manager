@@ -883,8 +883,12 @@ def build_end_to_end_decision_trace(
         delivery = plan.get("policy_delivery") or {}
         plan_counts["composition_" + str(composition.get("status") or "unavailable")] += 1
         plan_counts["target_level_" + str(target.get("status") or "unavailable")] += 1
-        if delivery.get("composition_in_semantic_encoder") is True:
-            plan_counts["composition_delivered_to_policy"] += 1
+        if delivery.get("composition_validity_in_semantic_encoder") is True:
+            plan_counts["composition_validity_delivered_to_policy"] += 1
+        if delivery.get("composition_membership_in_semantic_encoder") is True:
+            plan_counts["composition_membership_delivered_to_policy"] += 1
+        if delivery.get("composition_identity_in_policy_input") is True:
+            plan_counts["composition_identity_delivered_to_policy"] += 1
         if delivery.get("target_level_in_semantic_encoder") is True:
             plan_counts["target_level_delivered_to_policy"] += 1
         previous_target = target.get("previous")
@@ -989,7 +993,7 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
         f"- Decisões na trilha: {audit.get('decision_count', 0)}.",
         "- O Evaluator é referência diagnóstica; não é ação-alvo do PPO.",
         "- Resultados posteriores são correlação temporal, não causalidade.",
-        "- Composição e nível-alvo são reportados com sua origem/proveniência nativa e só são considerados entregues quando os campos semânticos aparecem na entrada registrada da policy.",
+        "- Composição e nível-alvo são reportados com sua origem/proveniência nativa. O Viewer distingue identidade de composição (proveniência diagnóstica) das features de validade/membership realmente consumidas pelo encoder semântico.",
         "- Estratégia econômica é a escolha explícita da cabeça estratégica do PPO; a policy de ação é condicionada pela estratégia ativa.",
         "- Postura do Economic Controller/Strategic Planner aparece em namespace de shadow separado e nunca é apresentada como escolha do PPO.",
         "",
