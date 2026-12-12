@@ -213,6 +213,26 @@ def test_strategic_policy_replays_recurrent_bptt_and_masks_sparse_rows():
     actions = torch.tensor([[0, -1], [1, 2], [-1, 4]], dtype=torch.long)
     masks = torch.ones(time_steps, agents, 5, dtype=torch.bool)
     masks[~decision_valid] = False
+    recurrent_state = torch.zeros(agents, policy.recurrent_hidden_size)
+    episode_start = torch.tensor(
+        [[True, True], [False, False], [False, False]], dtype=torch.bool
+    )
+    flat_masks = _complete_mask_bundle({}, batch_size=time_steps * agents)
+    sequence_masks = {
+        name: value.reshape(time_steps, agents, *value.shape[1:])
+        for name, value in flat_masks.items()
+    }
+    action_rows = torch.zeros(time_steps, agents, 6, dtype=torch.long)
+    action_rows[..., 0] = 6
+    action_evaluation = policy.evaluate_actions(
+        sequence_obs, action_rows, sequence_masks,
+        semantic_state=sequence_semantic,
+        recurrent_state=recurrent_state,
+        episode_start=episode_start,
+        return_recurrent_state=True,
+        return_recurrent_features=True,
+    )
+    cached_features = action_evaluation[4]
     evaluated = policy.evaluate_strategy_actions(
         sequence_obs, actions, masks,
         decision_valid=decision_valid,
@@ -221,11 +241,23 @@ def test_strategic_policy_replays_recurrent_bptt_and_masks_sparse_rows():
         target_levels=torch.full((time_steps, agents), -1, dtype=torch.long),
         composition_plan_identities=[[None] * agents for _ in range(time_steps)],
         semantic_state=sequence_semantic,
-        recurrent_state=torch.zeros(agents, policy.recurrent_hidden_size),
-        episode_start=torch.tensor(
-            [[True, True], [False, False], [False, False]], dtype=torch.bool
-        ),
+        recurrent_state=recurrent_state,
+        episode_start=episode_start,
+        recurrent_features=cached_features,
     )
+    direct_evaluation = policy.evaluate_strategy_actions(
+        sequence_obs, actions, masks,
+        decision_valid=decision_valid,
+        previous_strategies=torch.full((time_steps, agents), -1, dtype=torch.long),
+        composition_plan_versions=torch.full((time_steps, agents), -1, dtype=torch.long),
+        target_levels=torch.full((time_steps, agents), -1, dtype=torch.long),
+        composition_plan_identities=[[None] * agents for _ in range(time_steps)],
+        semantic_state=sequence_semantic,
+        recurrent_state=recurrent_state,
+        episode_start=episode_start,
+    )
+    torch.testing.assert_close(evaluated["logprobs"], direct_evaluation["logprobs"])
+    torch.testing.assert_close(evaluated["entropy"], direct_evaluation["entropy"])
     assert evaluated["logprobs"].shape == (time_steps, agents)
     assert evaluated["entropy"].shape == (time_steps, agents)
     assert torch.equal(evaluated["logprobs"][~decision_valid], torch.zeros(3))
