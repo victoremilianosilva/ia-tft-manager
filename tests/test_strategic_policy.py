@@ -236,7 +236,7 @@ def test_evaluate_actions_replays_the_exact_active_strategy_context():
     assert not torch.allclose(first, second)
 
 
-def test_current_composition_target_level_is_visible_to_action_encoder():
+def test_target_level_changes_xp_action_probability_without_forcing_it():
     policy, obs, semantic, _ = _policy_and_semantic(batch_size=1, hidden_size=16)
     target_column = torch.nonzero(
         policy._semantic_numeric_keep_indices == 71, as_tuple=False
@@ -263,12 +263,13 @@ def test_current_composition_target_level_is_visible_to_action_encoder():
 
     masks = _complete_mask_bundle({}, batch_size=1)
     masks["type_mask"][:] = False
-    masks["type_mask"][:, :2] = True
+    masks["type_mask"][:, :3] = True
     masks["shop_mask"][:] = True
     with torch.no_grad():
         policy.type_head.weight.zero_()
         policy.type_head.bias.zero_()
         policy.type_head.weight[0, 0] = 1.0
+        policy.type_head.weight[2, 0] = 1.0
 
     def action_type_probabilities(state, features):
         result = policy._get_action_and_value_impl(
@@ -280,7 +281,10 @@ def test_current_composition_target_level_is_visible_to_action_encoder():
 
     first_distribution = action_type_probabilities(semantic, first)
     second_distribution = action_type_probabilities(target_semantic, second)
+    # BUY_XP is action type 2. A different target level changes its probability
+    # but the policy remains free to choose any currently legal action type.
     assert not torch.allclose(first_distribution, second_distribution)
+    assert not torch.allclose(first_distribution[2], second_distribution[2])
 
 
 def test_unknown_active_strategy_keeps_action_features_neutral():
