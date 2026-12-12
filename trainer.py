@@ -55,6 +55,7 @@ from checkpoint_contract import (
     build_checkpoint_lineage_contract,
     validate_checkpoint_lineage_contract,
     validate_checkpoint_lineage_warm_start_migration,
+    validate_checkpoint_lineage_strategy_head_migration,
     build_native_ppo_input_contract,
     validate_native_ppo_input_contract,
     validate_native_ppo_input_warm_start_migration,
@@ -89,6 +90,7 @@ from training_run_manifest import (
     build_training_run_manifest,
     validate_training_run_manifest_compatibility,
     migrate_training_run_manifest_semantic_v8_to_v9,
+    migrate_training_run_manifest_strategy_head_v1,
     write_training_run_manifest,
 )
 
@@ -340,6 +342,7 @@ class Trainer:
         checkpoint_path = self.config.checkpoint_path
         checkpoint = None
         semantic_schema_migration = False
+        strategic_head_migration = False
         if os.path.exists(checkpoint_path):
             print(f"📂 Carregando checkpoint nativo: {checkpoint_path}")
             checkpoint = torch.load(checkpoint_path, map_location=self.device, weights_only=False)
@@ -370,6 +373,15 @@ class Trainer:
                     + ", ".join(missing_fields)
                 )
 
+            strategic_head_migration = (
+                "strategy_head.weight" not in checkpoint["policy"]
+                and "strategy_head.bias" not in checkpoint["policy"]
+            )
+            if (
+                ("strategy_head.weight" in checkpoint["policy"])
+                != ("strategy_head.bias" in checkpoint["policy"])
+            ):
+                raise RuntimeError("Checkpoint contains an incomplete strategic policy head.")
             rollout_migration = validate_hierarchical_rollout_checkpoint_contract(
                 checkpoint.get("hierarchical_rollout_contract"),
                 checkpoint["policy"],
@@ -421,6 +433,18 @@ class Trainer:
                     checkpoint["reward_contract"],
                     native_ppo_input_contract,
                 )
+            elif strategic_head_migration:
+                validate_native_ppo_input_contract(native_ppo_input_contract)
+                validate_checkpoint_lineage_strategy_head_migration(
+                    checkpoint["checkpoint_contract"],
+                    checkpoint["policy"],
+                    self.policy.state_dict(),
+                    checkpoint["action_mask_contract"],
+                    checkpoint["critic_mask_input_contract"],
+                    saved_semantic_contract,
+                    checkpoint["reward_contract"],
+                    native_ppo_input_contract,
+                )
             else:
                 validate_native_ppo_input_contract(native_ppo_input_contract)
                 validate_checkpoint_lineage_contract(
@@ -446,8 +470,12 @@ class Trainer:
 
             migrated_policy_state = migrate_policy_state_dict(checkpoint["policy"], self.policy.state_dict())
             self.policy.load_state_dict(migrated_policy_state, strict=True)
-            if semantic_schema_migration:
+            if semantic_schema_migration and strategic_head_migration:
+                print("✅ Checkpoint v8/action-only migrado explicitamente para v9/hierarchical; pesos antigos e Adam preservados, nova cabeça inicializada.")
+            elif semantic_schema_migration:
                 print("✅ Checkpoint semântico v8 migrado explicitamente para v9; pesos e Adam preservados.")
+            elif strategic_head_migration:
+                print("✅ Checkpoint action-only migrado explicitamente; pesos antigos e Adam preservados, nova cabeça inicializada.")
             else:
                 print("✅ Pesos nativos carregados com contratos semânticos exatos.")
         else:
@@ -512,6 +540,10 @@ class Trainer:
                     self.training_run_manifest = migrate_training_run_manifest_semantic_v8_to_v9(
                         saved_run_manifest, self.training_run_manifest
                     )
+                elif strategic_head_migration:
+                    self.training_run_manifest = migrate_training_run_manifest_strategy_head_v1(
+                        saved_run_manifest, self.training_run_manifest
+                    )
                 else:
                     validate_training_run_manifest_compatibility(
                         saved_run_manifest, self.training_run_manifest
@@ -530,7 +562,7 @@ class Trainer:
             with manifest_path.open("r", encoding="utf-8") as source:
                 existing_manifest = _json.load(source)
             if (
-                semantic_schema_migration
+                (semantic_schema_migration or strategic_head_migration)
                 and saved_run_manifest is not None
                 and existing_manifest.get("manifest_sha256")
                     == saved_run_manifest.get("manifest_sha256")
