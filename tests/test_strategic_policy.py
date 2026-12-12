@@ -158,7 +158,8 @@ def test_policy_forward_consumes_native_candidate_features():
 def test_active_strategy_changes_action_distribution_without_changing_legality():
     policy, obs, semantic, _ = _policy_and_semantic(batch_size=1, hidden_size=16)
     masks = _complete_mask_bundle({}, batch_size=1)
-    masks["type_mask"][:] = True
+    masks["type_mask"][:] = False
+    masks["type_mask"][:, :2] = True
     with torch.no_grad():
         policy.strategy_head.weight.zero_()
         policy.strategy_head.weight[0, 0] = 2.0
@@ -179,7 +180,9 @@ def test_active_strategy_changes_action_distribution_without_changing_legality()
     first, first_mask = distribution(0)
     second, second_mask = distribution(1)
     assert not torch.allclose(first, second)
-    assert first_mask == second_mask == [True] * 9
+    assert first_mask == second_mask == [True, True, False, False, False, False, False, False, False]
+    assert torch.equal(first[0, 2:], torch.zeros(7))
+    assert torch.equal(second[0, 2:], torch.zeros(7))
 
 
 def test_evaluate_actions_replays_the_exact_active_strategy_context():
