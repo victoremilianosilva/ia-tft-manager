@@ -4523,7 +4523,7 @@ def _run_main() -> int:
             build_end_to_end_decision_trace,
             format_end_to_end_decision_trace,
         )
-    trace_checkpoint_stage = f"end_to_end_decision_trace_v2_{checkpoint_match_key}"
+    trace_checkpoint_stage = f"end_to_end_decision_trace_v3_{checkpoint_match_key}"
     trace_code_input = repository_root / "viewer" / "decision_trace_audit.py"
     trace_checkpoint_inputs = [
         *evaluator_checkpoint_inputs,
@@ -4566,6 +4566,8 @@ def _run_main() -> int:
         "by_player": decision_trace_audit["by_player"],
         "by_round": decision_trace_audit["by_round"],
         "by_action": decision_trace_audit["by_action"],
+        "strategy_metrics": decision_trace_audit["strategy_metrics"],
+        "composition_plan_metrics": decision_trace_audit["composition_plan_metrics"],
     }
     markdown_documents["audit_trilha_decisao_ppo.md"] = (
         format_end_to_end_decision_trace(decision_trace_audit)
