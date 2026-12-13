@@ -55,13 +55,13 @@ def test_candidate_features_are_aligned_with_bench_and_shop_slots():
     entities[:, 28:37, 4] = 1.0
     entities[:, 28:37, 39] = 0.1
     entities[:, 28:37, 40] = 0.2
-    entities[:, 28:37, 42] = 0.3
+    entities[:, 28:37, 43] = 0.3
     entities[:, 37:42, 0] = 2.0
     entities[:, 37:42, 2] = 2.0
     entities[:, 37:42, 1] = 2.0
     entities[:, 37:42, 39] = 0.4
     entities[:, 37:42, 40] = 0.5
-    entities[:, 37:42, 42] = 0.6
+    entities[:, 37:42, 43] = 0.6
 
     bench, shop = policy._candidate_features(obs, semantic_state=semantic)
 
