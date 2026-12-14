@@ -704,7 +704,13 @@ def format_excess_gold_audit(audit: dict) -> str:
         "|---|---:|---:|---:|---:|---:|---:|---:|---|---|---:|---|---|---|---|---|---|---|",
     ])
     for _, metrics in sorted((audit.get("by_match_player") or {}).items()):
-        for row in metrics["decisions"]:
+        relevant_decisions = [
+            row for row in metrics["decisions"]
+            if row["excess_before"] > 0
+            or row["reserve_breach_status"] != "not_breached"
+            or row["action"] in {"BUY", "BUY_XP", "REROLL", "SELL"}
+        ]
+        for row in relevant_decisions:
             identity = row["identity"]
             delivery = row["delivery"]
             lines.append(
