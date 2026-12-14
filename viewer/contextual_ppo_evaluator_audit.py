@@ -137,13 +137,17 @@ def _state_alignment(record: dict) -> tuple[bool, str]:
         ("composition_version", "composition_version"),
     ):
         a, b = diagnostic.get(left), evaluator.get(right)
-        if a is not None and b is not None and a != b:
+        if a is None or b is None:
+            return False, f"state_identity_incomplete:{left}"
+        if a != b:
             return False, f"state_identity_mismatch:{left}"
     action_comp = record.get("action_composition_id")
     action_version = record.get("action_composition_version")
-    if diagnostic.get("composition_id") is not None and action_comp != diagnostic.get("composition_id"):
+    if action_comp is None or action_version is None:
+        return False, "ppo_action_composition_identity_incomplete"
+    if action_comp != diagnostic.get("composition_id"):
         return False, "ppo_action_composition_mismatch"
-    if diagnostic.get("composition_version") is not None and action_version != diagnostic.get("composition_version"):
+    if action_version != diagnostic.get("composition_version"):
         return False, "ppo_action_composition_version_mismatch"
     return True, "exact_native_decision_identity"
 
