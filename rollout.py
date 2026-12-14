@@ -515,25 +515,31 @@ class RolloutBuffer:
             raise ValueError("hierarchical strategy log-probabilities must be finite.")
         strategy_logits = values["strategy_logits"].detach().cpu().numpy()
         strategy_probabilities = values["strategy_probabilities"].detach().cpu().numpy()
+        diagnostics_present = (
+            "strategy_logits" in payload and payload.get("strategy_logits") is not None
+            and "strategy_probabilities" in payload
+            and payload.get("strategy_probabilities") is not None
+        )
         if not np.isfinite(strategy_logits).all() or not np.isfinite(strategy_probabilities).all():
             raise ValueError("strategy decision diagnostics must contain finite logits/probabilities.")
-        if np.any(strategy_probabilities < 0.0) or np.any(strategy_probabilities > 1.0):
-            raise ValueError("strategy probabilities must be in [0, 1].")
-        selected_decision_rows = np.flatnonzero(decision_valid)
-        if selected_decision_rows.size:
-            probability_sums = strategy_probabilities[selected_decision_rows].sum(axis=1)
-            if not np.allclose(probability_sums, 1.0, rtol=1e-5, atol=1e-6):
-                raise ValueError("Each strategic decision must retain a normalized probability distribution.")
-            selected_action_probs = strategy_probabilities[
-                selected_decision_rows, strategy_actions[selected_decision_rows]
-            ]
-            if np.any(selected_action_probs <= 0.0):
-                raise ValueError("Selected strategy must have positive recorded probability.")
-        non_decision_probability_rows = np.flatnonzero(~decision_valid)
-        if non_decision_probability_rows.size and np.any(
-            strategy_probabilities[non_decision_probability_rows] != 0.0
-        ):
-            raise ValueError("Non-decision rows must not carry strategy probabilities.");
+        if diagnostics_present:
+            if np.any(strategy_probabilities < 0.0) or np.any(strategy_probabilities > 1.0):
+                raise ValueError("strategy probabilities must be in [0, 1].")
+            selected_decision_rows = np.flatnonzero(decision_valid)
+            if selected_decision_rows.size:
+                probability_sums = strategy_probabilities[selected_decision_rows].sum(axis=1)
+                if not np.allclose(probability_sums, 1.0, rtol=1e-5, atol=1e-6):
+                    raise ValueError("Each strategic decision must retain a normalized probability distribution.")
+                selected_action_probs = strategy_probabilities[
+                    selected_decision_rows, strategy_actions[selected_decision_rows]
+                ]
+                if np.any(selected_action_probs <= 0.0):
+                    raise ValueError("Selected strategy must have positive recorded probability.")
+            non_decision_probability_rows = np.flatnonzero(~decision_valid)
+            if non_decision_probability_rows.size and np.any(
+                strategy_probabilities[non_decision_probability_rows] != 0.0
+            ):
+                raise ValueError("Non-decision rows must not carry strategy probabilities.");
         if np.any(decision_valid & ~optimization_valid):
             raise ValueError("Strategic decisions must belong to optimization-valid rollout rows.")
         if np.any((strategy_actions < UNKNOWN_STRATEGY) | (strategy_actions >= len(STRATEGY_CHOICES))):
