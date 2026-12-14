@@ -505,8 +505,13 @@ def format_excess_gold_audit(audit: dict) -> str:
                 f"{identity['player_decision_sequence']} | {row['gold_before']:.0f} | "
                 f"{row['excess_before']:.0f} | {delivery.get('gold_above_50_normalized') if delivery.get('gold_above_50_normalized') is not None else '—'} | "
                 f"{delivery.get('interest_if_resolved_now') if delivery.get('interest_if_resolved_now') is not None else '—'} | "
-                f"{row.get('strategy') or '—'} | {row.get('composition') or '—'} | "
-                f"{row.get('target_level') or '—'} | {row['action']} | {row['classification']} |"
+                f"{row.get('strategy') or '—'} | "
+                f"{(str(row.get('composition')) + '@' + str(row.get('composition_version'))) if row.get('composition') else '—'} | "
+                f"{row.get('target_level') or '—'} | {row['action']} | "
+                f"{', '.join(row.get('legal_action_types') or []) or '—'} | "
+                f"{row.get('action_source') or '—'} | "
+                f"{row.get('chosen_action_fully_validated') if row.get('chosen_action_fully_validated') is not None else '—'} | "
+                f"{row['immediate_benefit_evidence']} | {row['classification']} |"
             )
     lines.extend(["", "## Limitações", ""])
     lines.extend(f"- {item}" for item in audit.get("limitations", []))
