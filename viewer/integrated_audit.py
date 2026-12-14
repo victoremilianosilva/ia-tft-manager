@@ -1804,6 +1804,7 @@ def build_action_evaluator_decision_audit(
                 "composition_id": event.get("composition_id"),
                 "composition_version": event.get("composition_version"),
                 "action_name": event.get("action_name"),
+                "strategy": event.get("strategy"),
                 "action": event.get("action"),
                 "legal_action_audit": legal_audit,
                 "action_mask_before": event.get("action_mask_before"),
