@@ -778,12 +778,15 @@ def build_end_to_end_decision_trace(
                 ),
                 "action_source": source.get("action_source"),
                 "policy_input": policy_input,
+                "semantic_input": semantic_input,
                 "hierarchical_policy_input": hierarchical_policy_input,
                 "strategy_decision": strategy_decision,
                 "composition_plan": composition_plan_context,
                 "policy_output": policy_output,
                 "state_before": action_event.get("state_before"),
                 "state_after": action_event.get("state_after"),
+                "economic_diagnostics": action_event.get("economic_diagnostics") or {},
+                "legal_action_audit": action_event.get("legal_action_audit") or {},
                 "economy_context": {
                     name: native_state.get(name)
                     for name in (
