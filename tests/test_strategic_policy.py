@@ -603,3 +603,43 @@ def test_strategy_head_is_not_invoked_when_no_boundary_rows_exist():
     assert called == []
     assert torch.equal(result["logprobs"], torch.zeros(2))
     assert torch.equal(result["entropy"], torch.zeros(2))
+
+
+def test_preserving_with_high_value_shop_opportunity_learns_from_later_loss_without_pass_penalty():
+    # A concrete shop candidate with strong composition priority is visible to
+    # the policy at the preserve decision. Merely seeing it must not fabricate
+    # an immediate PASS penalty; the later combat outcome supplies the signal.
+    policy, obs, semantic, entities = _policy_and_semantic(batch_size=1, hidden_size=16)
+    shop_entity = entities[:, 37, :]
+    shop_entity[:, 0] = 2.0
+    shop_entity[:, 1] = 2.0
+    shop_entity[:, 2] = 2.0
+    shop_entity[:, 39] = 0.95
+    _, shop_candidates = policy._candidate_features(obs, semantic_state=semantic)
+
+    assert shop_candidates.shape == (1, 5, 6)
+    assert float(shop_candidates[0, 0, 3]) == 0.95
+
+    from rollout import RolloutBuffer
+
+    rollout = RolloutBuffer(num_steps=2, num_envs=8, obs_dim=1, action_dim=1, device="cpu")
+    rollout.ptr = 2
+    rollout.rewards.zero_()
+    rollout.rewards[1, 0] = -0.05  # later combat-owned loss
+    rollout.dones.zero_()
+    rollout.dones[1, 0] = 1.0
+    rollout.values.zero_()
+    rollout.trajectory_valid[:2, 0] = True
+    rollout.optimization_valid[:2, 0] = True
+    rollout.strategy_decision_valid[0, 0] = True
+    rollout._strategy_source_indices[(0, 0)] = (0, 0)
+    rollout._has_strategic_decisions = True
+
+    assert float(rollout.rewards[0, 0]) == 0.0
+    rollout.compute_returns_and_advantages(
+        torch.zeros(8), torch.ones(8), gamma=0.99, gae_lambda=0.95,
+        next_state_valid=torch.ones(8, dtype=torch.bool),
+    )
+
+    assert float(rollout.strategy_returns[0, 0]) == pytest.approx(-0.99 * 0.05)
+    assert float(rollout.returns[0, 0]) < 0.0
