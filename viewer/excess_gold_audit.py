@@ -41,6 +41,8 @@ FEATURE_COMPOSITION_CORE = 7
 FEATURE_PRIORITY = 39
 FEATURE_INTENT = 40
 FEATURE_LINEUP_TARGET = 42
+FEATURE_OPPORTUNITY_COST = 43
+FEATURE_OPPORTUNITY_AVAILABLE = 44
 ACTION_TYPE_NAMES = (
     "BUY", "REROLL", "BUY_XP", "MOVE_BENCH", "MOVE_BOARD",
     "SELL", "PASS", "EQUIP_FROM_INVENTORY", "CRAFT_AND_EQUIP",
@@ -158,7 +160,9 @@ def _shop_opportunities(ppo: dict, gold: float) -> tuple[list[dict], str]:
         cost_normalized = _number(row[FEATURE_COST])
         priority = _number(row[FEATURE_PRIORITY])
         intent = _number(row[FEATURE_INTENT])
-        if None in (occupied, champion_valid, cost_normalized, priority, intent):
+        opportunity_cost = _number(row[FEATURE_OPPORTUNITY_COST])
+        opportunity_available = _number(row[FEATURE_OPPORTUNITY_AVAILABLE])
+        if None in (occupied, champion_valid, cost_normalized, priority, intent, opportunity_cost, opportunity_available):
             continue
         champion_id = (
             champion_ids[BOARD_SLOTS + BENCH_SLOTS + slot]
@@ -173,6 +177,7 @@ def _shop_opportunities(ppo: dict, gold: float) -> tuple[list[dict], str]:
                 or _number(row[FEATURE_COMPOSITION_MEMBER]) == 1.0
                 or _number(row[FEATURE_COMPOSITION_CORE]) == 1.0
                 or _number(row[FEATURE_LINEUP_TARGET]) == 1.0
+                or (opportunity_available > 0.5 and opportunity_cost > 0.0)
             )
         )
         if useful and cost <= gold + 1e-6:
@@ -182,6 +187,7 @@ def _shop_opportunities(ppo: dict, gold: float) -> tuple[list[dict], str]:
                 "cost_estimate": round(cost, 3),
                 "priority": priority,
                 "intent": intent,
+                "opportunity_cost": opportunity_cost,
             })
     return candidates, "available"
 
