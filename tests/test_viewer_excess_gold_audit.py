@@ -1,0 +1,217 @@
+import pytest
+
+from semantic_observation import (
+    SEMANTIC_ENTITY_FEATURES,
+    SEMANTIC_GLOBAL_FEATURES,
+    SEMANTIC_NUMERIC_DIM,
+    SEMANTIC_STATE_CONTRACT_ID,
+    SEMANTIC_STATE_CONTRACT_VERSION,
+)
+from viewer.excess_gold_audit import (
+    SHOP_ENTITY_START,
+    build_excess_gold_audit,
+    format_excess_gold_audit,
+)
+
+
+def _record(
+    *,
+    match="match-a",
+    player=0,
+    round_number=3,
+    sequence=7,
+    gold=150,
+    gold_after=None,
+    action="PASS",
+    hp=70,
+    hp_after=None,
+    board_power=0.55,
+    board_power_after=None,
+    level=7,
+    target_level=8,
+    loss_streak=0,
+    buy_legal=True,
+    shop_legal=True,
+    useful_shop_candidate=True,
+    xp_legal=True,
+    cost=0,
+    strategy="ACCUMULATE_RESOURCES",
+    placement=None,
+):
+    numeric = [0.0] * SEMANTIC_NUMERIC_DIM
+    numeric[5] = gold / 200.0
+    numeric[10] = gold / 200.0
+    numeric[11] = min(gold // 10, 5) / 5.0
+    champion_ids = [0] * 42
+    shop_mask = [False] * 5
+    type_mask = [False] * 9
+    type_mask[0] = buy_legal
+    type_mask[1] = True
+    type_mask[2] = xp_legal
+    shop_mask[0] = shop_legal
+    if useful_shop_candidate:
+        offset = SHOP_ENTITY_START
+        numeric[offset + 0] = 1.0
+        numeric[offset + 2] = 1.0  # cost 5, normalized
+        numeric[offset + 5] = 1.0
+        numeric[offset + 6] = 1.0
+        numeric[offset + 7] = 1.0
+        numeric[offset + 39] = 0.9
+        numeric[offset + 40] = 1.0
+        champion_ids[37] = 123
+    before = {
+        "gold": gold, "hp": hp, "level": level, "board_power": board_power,
+        "xp": 4, "loss_streak": loss_streak,
+    }
+    after = {
+        "gold": gold if gold_after is None else gold_after,
+        "hp": hp, "level": level, "board_power": (
+            board_power if board_power_after is None else board_power_after
+        ),
+    }
+    outcome = []
+    if hp_after is not None or placement is not None:
+        outcome.append({
+            "round": round_number,
+            "placement": placement,
+            "state_after": {"hp": hp_after, "placement": placement},
+        })
+    return {
+        "identity": {
+            "match_id": match, "player_id": player, "round": round_number,
+            "player_decision_sequence": sequence, "engine_match_id": 77,
+            "engine_instance_id": "engine-a",
+        },
+        "status": {"action_context": "matched"},
+        "ppo": {
+            "action": action, "executed_action": action,
+            "state_before": before, "state_after": after,
+            "economy_context": {
+                "gold": gold, "level": level, "xp": 4,
+                "loss_streak": loss_streak,
+                "gold_before_interest": gold,
+                "interest_if_resolved_now": min(gold // 10, 5),
+            },
+            "economic_diagnostics": {"action_cost": cost},
+            "policy_input": {
+                "action_masks": {"type_mask": type_mask, "shop_mask": shop_mask},
+                "semantic_state": {
+                    "contract_id": SEMANTIC_STATE_CONTRACT_ID,
+                    "numeric": numeric,
+                    "champion_ids": champion_ids,
+                },
+                "hierarchical": {"active_strategy_id": 1},
+            },
+            "semantic_input": {
+                "valid": True,
+                "contract_id": SEMANTIC_STATE_CONTRACT_ID,
+                "contract_version": SEMANTIC_STATE_CONTRACT_VERSION,
+                "numeric_dim_declared": SEMANTIC_NUMERIC_DIM,
+                "numeric_dim_observed": SEMANTIC_NUMERIC_DIM,
+            },
+            "strategy_decision": {
+                "active_strategy": strategy,
+                "action_policy_conditioning": True,
+            },
+            "composition_plan": {
+                "composition": {"identity": "Bruiser"},
+                "target_level": {"selected": target_level},
+                "policy_delivery": {
+                    "composition_membership_in_semantic_encoder": True,
+                    "target_level_in_semantic_encoder": True,
+                },
+            },
+            "reward_components": {"action": 0.0},
+        },
+        "outcomes": outcome,
+    }
+
+
+def test_high_gold_retention_with_concrete_opportunity_tracks_hp_loss_without_causal_claim():
+    record = _record(
+        gold=150, action="PASS", hp=65, hp_after=42,
+        board_power=0.6, board_power_after=0.52,
+        placement=7,
+    )
+    audit = build_excess_gold_audit({"records": [record]})
+    metrics = audit["by_match_player"]["match-a:player-0"]
+
+    assert audit["decision_count"] == 1
+    assert audit["status_counts"]["excess_retained_with_evidenced_opportunity"] == 1
+    assert metrics["hoarding_rounds"] == [3]
+    assert metrics["hp_loss_after_hoarding"] == 1
+    assert metrics["board_power_declines_after_hoarding"] == 1
+    assert metrics["missed_upgrade_opportunities"] == 1
+    assert "correlação" in " ".join(audit["limitations"])
+
+
+def test_healthy_player_investing_excess_is_counted_as_effective_spend_down():
+    audit = build_excess_gold_audit([_record(
+        gold=120, gold_after=116, action="BUY", cost=4,
+        hp=95, board_power=0.6, board_power_after=0.72,
+    )])
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+    assert row["classification"] == "excess_available_and_invested"
+    assert row["excess_before"] == 70
+    assert row["gold_spent"] == 4
+
+
+def test_emergency_reserve_breach_is_distinguished_from_ordinary_spending():
+    audit = build_excess_gold_audit([_record(
+        gold=40, gold_after=36, action="BUY_XP", cost=4,
+        hp=22, loss_streak=3, strategy="EMERGENCY_INVESTMENT",
+    )])
+    assert audit["status_counts"]["reserve_breached_for_urgent_investment"] == 1
+
+
+def test_retaining_excess_without_legal_or_useful_shop_opportunity_is_not_penalized():
+    audit = build_excess_gold_audit([_record(
+        gold=100, action="PASS", buy_legal=False, shop_legal=False,
+        useful_shop_candidate=False, xp_legal=False, hp=90,
+    )])
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+    assert row["classification"] == "no_legal_or_useful_opportunity_evidenced"
+
+
+def test_policy_delivery_reconstructs_excess_feature_and_strategy_plan_context():
+    audit = build_excess_gold_audit([_record(gold=150)])
+    delivery = audit["by_match_player"]["match-a:player-0"]["decisions"][0]["delivery"]
+    assert delivery["reserve_features_status"] == "delivered"
+    assert delivery["gold_above_50_normalized"] == pytest.approx(0.5)
+    assert delivery["strategy_context_status"] == "delivered"
+    assert delivery["composition_membership_status"] == "delivered"
+    assert delivery["target_level_status"] == "delivered"
+
+
+def test_multi_match_and_multi_player_records_never_merge_identity_groups():
+    records = [
+        _record(match="match-a", player=0, sequence=1, gold=120, action="BUY", cost=4),
+        _record(match="match-b", player=0, sequence=1, gold=120, action="BUY", cost=4),
+        _record(match="match-a", player=1, sequence=1, gold=120, action="BUY", cost=4),
+    ]
+    audit = build_excess_gold_audit(records)
+    assert audit["match_count"] == 2
+    assert audit["player_match_count"] == 3
+    assert set(audit["by_match_player"]) == {
+        "match-a:player-0", "match-b:player-0", "match-a:player-1",
+    }
+
+
+def test_missing_policy_evidence_is_partial_not_assumed_zero_or_missing_opportunity():
+    record = _record(gold=130)
+    record["ppo"]["policy_input"]["semantic_state"]["numeric"] = []
+    record["ppo"]["semantic_input"]["valid"] = False
+    audit = build_excess_gold_audit([record])
+    assert audit["status_counts"]["partial_evidence"] == 1
+
+
+def test_markdown_reports_multi_match_metrics_and_limitations():
+    audit = build_excess_gold_audit([
+        _record(match="match-a", gold=120, action="BUY", cost=4),
+        _record(match="match-b", gold=100, action="PASS", buy_legal=False,
+                shop_legal=False, useful_shop_candidate=False, xp_legal=False),
+    ])
+    markdown = format_excess_gold_audit(audit)
+    assert "Partidas observadas: 2" in markdown
+    assert "50 gold é tratado como referência" in markdown
+    assert "não prova de causalidade" in markdown
