@@ -1,4 +1,5 @@
 import pytest
+from pathlib import Path
 
 from semantic_observation import (
     SEMANTIC_ENTITY_FEATURES,
@@ -367,3 +368,11 @@ def test_sqlite_loader_aggregates_multiple_completed_matches_with_exact_player_i
     assert audit["by_match_player"]["match-a:player-0"]["decisions"][0]["action"] == "PASS"
     assert audit["by_match_player"]["match-b:player-0"]["decisions"][0]["action"] == "BUY"
     assert audit["by_match_player"]["match-a:player-0"]["decisions"][0]["outcome"]["hp_after"] == 82
+
+
+
+def test_excess_gold_audit_is_not_imported_by_training_hot_path():
+    trainer_source = (
+        Path(__file__).resolve().parents[1] / "trainer.py"
+    ).read_text(encoding="utf-8")
+    assert "viewer.excess_gold_audit" not in trainer_source
