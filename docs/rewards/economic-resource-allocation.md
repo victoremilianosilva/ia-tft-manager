@@ -44,3 +44,23 @@ stale evidence remains unavailable/neutral; no synthetic zero is treated as a
 measured opportunity. These components continue through the existing
 RewardManager and action-outcome event pipeline and are not duplicated by a
 second reward manager.
+
+
+## Delayed investment attribution
+
+The native economic component is computed once at the action boundary. When the
+Engine later emits an identity-bound `economy_resolution` or
+`level_transition` for that same economic action, the existing signed
+`economic_reward` is moved from the original action row to the active
+strategic-decision row. This is a transfer, not an additional reward: the
+combined action-plus-strategy return is unchanged.
+
+Transfer requires complete temporal history, matching engine/episode/player
+identity, a successful economic action, native economic reward evidence, and
+an exclusive causal link with no intervening player action or competing
+consequence. The first qualifying economic consequence can transfer the
+component only once; a second event for the same source cannot duplicate it.
+If evidence is missing, shared, expired, or arrives after optimization, the
+original reward is restored before GAE or remains action-owned. No reward is
+created for holding gold, spending below/above 50, or reaching a particular
+balance.

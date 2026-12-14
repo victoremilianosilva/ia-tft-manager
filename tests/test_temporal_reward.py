@@ -471,3 +471,121 @@ def test_temporal_transfer_is_present_in_gae_returns_before_ppo():
     assert float(rollout.returns[0, 2]) == pytest.approx(0.014)
     assert float(rollout.strategy_rewards[0, 2]) == pytest.approx(0.006)
     assert float(rollout.strategy_returns[0, 2]) == pytest.approx(0.02)
+
+
+
+def _economic_context(reward=0.012):
+    context = _context()
+    action = context["action_outcome_events"][0]
+    action.update({
+        "action_type": 2,
+        "economic_reward_evidence_available": True,
+        "economic_reward": reward,
+    })
+    consequence = _event("economy_resolution")
+    consequence["resource"] = "gold"
+    consequence["global_sequence"] = 2
+    context["temporal_events"] = [context["temporal_events"][0], consequence]
+    return context
+
+
+def test_economy_resolution_can_transfer_existing_native_economic_reward():
+    context = _economic_context()
+    result = classify_native_temporal_event(
+        context["temporal_events"][1],
+        context["action_outcome_events"][0],
+        context["temporal_events"][0],
+        history_complete=True,
+    )
+    assert result.status == ATTRIBUTABLE
+    assert result.reward_owner == "economy"
+
+
+def test_economic_temporal_event_without_native_reward_evidence_stays_owned():
+    context = _economic_context()
+    action = context["action_outcome_events"][0]
+    action["economic_reward_evidence_available"] = False
+    result = classify_native_temporal_event(
+        context["temporal_events"][1], action, context["temporal_events"][0],
+        history_complete=True,
+    )
+    assert result.status == INCONCLUSIVE
+    assert result.reason == "owned_by_existing_reward"
+
+
+def test_economic_reward_moves_to_strategy_row_without_creating_or_losing_reward():
+    ledger = TemporalAttributionLedger()
+    rollout = _RewardRollout()
+    before = rollout.rewards[0][2]
+    context = _economic_context(0.012)
+    results = ledger.observe_rollout_transition(
+        rollout, step_index=0, update=41, action_contexts=[context]
+    )
+    assert rollout.rewards[0][2] == pytest.approx(before - 0.012)
+    assert rollout.strategy_rewards[0][2] == pytest.approx(0.012)
+    assert rollout.rewards[0][2] + rollout.strategy_rewards[0][2] == pytest.approx(before)
+    assert results[0].status == ATTRIBUTABLE
+    assert results[0].credit_applied is True
+    assert results[0].temporal_reward == pytest.approx(0.012)
+    assert ledger.finalize_rollout(rollout, 41)["fallback_restored_count"] == 0
+
+
+def test_economic_reward_is_credited_once_when_economy_and_level_events_share_source():
+    ledger = TemporalAttributionLedger()
+    rollout = _RewardRollout()
+    context = _economic_context(0.01)
+    level_event = _event("level_transition")
+    level_event.update({"resource": "level", "global_sequence": 3})
+    context["temporal_events"].append(level_event)
+    results = ledger.observe_rollout_transition(
+        rollout, step_index=0, update=42, action_contexts=[context]
+    )
+    assert len(results) == 2
+    assert results[0].credit_applied is True
+    assert results[1].status == INCONCLUSIVE
+    assert results[1].reason == "duplicate_credit"
+    assert rollout.strategy_rewards[0][2] == pytest.approx(0.01)
+    assert rollout.rewards[0][2] + rollout.strategy_rewards[0][2] == pytest.approx(0.02)
+
+
+def test_unconfirmed_economic_reward_returns_to_action_row_before_gae():
+    ledger = TemporalAttributionLedger()
+    rollout = _RewardRollout()
+    before = rollout.rewards[0][2]
+    context = _economic_context(-0.014)
+    context["temporal_events"] = [context["temporal_events"][0]]
+    ledger.observe_rollout_transition(
+        rollout, step_index=0, update=43, action_contexts=[context]
+    )
+    assert rollout.rewards[0][2] == pytest.approx(before + 0.014)
+    finalized = ledger.finalize_rollout(rollout, 43)
+    assert finalized["fallback_restored_count"] == 1
+    assert finalized["fallback_restored_total"] == pytest.approx(-0.014)
+    assert rollout.rewards[0][2] == pytest.approx(before)
+    assert rollout.strategy_rewards[0][2] == 0.0
+
+
+def test_shared_economic_consequence_restores_original_action_reward():
+    ledger = TemporalAttributionLedger()
+    rollout = _RewardRollout()
+    before = rollout.rewards[0][2]
+    context = _economic_context(0.008)
+    source, consequence = context["temporal_events"]
+    source["global_sequence"] = 10
+    consequence["global_sequence"] = 12
+    consequence["observed_player_decision_sequence"] = 12
+    context["temporal_events"].insert(1, {
+        "event_id": "intervening-economy-action",
+        "event_type": "action_outcome",
+        "engine_instance_id": "engine-1",
+        "episode_id": 7,
+        "player_id": 2,
+        "global_sequence": 11,
+    })
+    results = ledger.observe_rollout_transition(
+        rollout, step_index=0, update=44, action_contexts=[context]
+    )
+    assert results[0].status == SHARED
+    ledger.finalize_rollout(rollout, 44)
+    assert rollout.rewards[0][2] == pytest.approx(before)
+    assert rollout.strategy_rewards[0][2] == 0.0

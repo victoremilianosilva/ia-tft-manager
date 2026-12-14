@@ -33,6 +33,13 @@ EXISTING_REWARD_OWNERS = {
     "economy_resolution": "economy", "level_transition": "economy",
     "composition_transition": None,
 }
+# These facts do not create a second economic reward. They may only move the
+# already-computed native economic component from the action row to its
+# strategic decision row when the native causal link is exclusive.
+TRANSFERABLE_ECONOMIC_EVENTS = {
+    "economy_resolution": ("gold",),
+    "level_transition": ("level",),
+}
 
 
 @dataclass(frozen=True)
@@ -142,7 +149,27 @@ def classify_native_temporal_event(
     if already_credited:
         return TemporalAttribution(INCONCLUSIVE, "duplicate_credit", source_id, event_id, horizon, intervening, owner)
     if owner is not None:
-        return TemporalAttribution(INCONCLUSIVE, "owned_by_existing_reward", source_id, event_id, horizon, intervening, owner)
+        transferable_resources = TRANSFERABLE_ECONOMIC_EVENTS.get(event_type)
+        economic_value = source_action.get("economic_reward")
+        economic_evidence = source_action.get("economic_reward_evidence_available") is True
+        action_type = source_action.get("action_type")
+        transferable_evidence = (
+            owner == "economy"
+            and transferable_resources is not None
+            and event.get("resource") in transferable_resources
+            and economic_evidence
+            and not isinstance(economic_value, bool)
+            and isinstance(economic_value, (int, float))
+            and math.isfinite(float(economic_value))
+            and abs(float(economic_value)) <= 0.050001
+            and not isinstance(action_type, bool)
+            and isinstance(action_type, int)
+            and action_type in (0, 1, 2, 5)
+        )
+        if not transferable_evidence:
+            return TemporalAttribution(
+                INCONCLUSIVE, "owned_by_existing_reward", source_id, event_id,
+                horizon, intervening, owner)
     if intervening > 0:
         return TemporalAttribution(SHARED, "intervening_player_action", source_id, event_id, horizon, intervening, owner,
             competing_consequences=competing_consequences)
@@ -229,22 +256,50 @@ class TemporalAttributionLedger:
                     and strategy_locator is not None
                     else 0.0
                 )
-                if deferred_coherence:
-                    # Temporarily remove the existing native coherence value.
-                    # It is re-credited only after an exclusive causal match,
-                    # or restored unchanged before GAE if no such event arrives.
-                    rollout.adjust_reward(step_index, agent_index, -deferred_coherence)
+                economic_value = action.get("economic_reward", 0.0)
+                economic_evidence = action.get("economic_reward_evidence_available") is True
+                economic_is_valid = (
+                    not isinstance(economic_value, bool)
+                    and isinstance(economic_value, (int, float))
+                    and math.isfinite(float(economic_value))
+                    and abs(float(economic_value)) <= 0.050001
+                )
+                economic_action_type = action.get("action_type")
+                deferred_economic_reward = (
+                    float(economic_value)
+                    if economic_evidence and economic_is_valid
+                    and not isinstance(economic_action_type, bool)
+                    and isinstance(economic_action_type, int)
+                    and economic_action_type in (0, 1, 2, 5)
+                    and action.get("handler_applied") is True
+                    and action.get("decision_advanced") is True
+                    and strategy_locator is not None
+                    else 0.0
+                )
+                deferred_total = deferred_coherence + deferred_economic_reward
+                if deferred_total:
+                    # Move existing native reward, never mint a second reward:
+                    # the exact source action row is debited now, and the same
+                    # signed amount is credited to its strategy row only after
+                    # an exclusive, identity-bound delayed consequence.
+                    rollout.adjust_reward(step_index, agent_index, -deferred_total)
                 elif coherence_evidence and not coherence_is_valid:
                     self._increment("invalid_strategic_coherence_value")
+                if economic_evidence and not economic_is_valid:
+                    self._increment("invalid_economic_reward_value")
+                if deferred_economic_reward:
+                    self._increment("economic_reward_deferred")
                 self._sources[event_id] = {
                     "action": dict(action), "source_temporal_event": dict(source_temporal),
                     "engine_instance_id": engine_id, "episode_id": episode_id,
                     "player_id": player_id, "update": update, "step_index": step_index,
                     "agent_index": agent_index, "optimized": False,
                     "deferred_coherence_reward": deferred_coherence,
+                    "deferred_economic_reward": deferred_economic_reward,
                     "strategy_step_index": strategy_locator[0] if strategy_locator is not None else None,
                     "strategy_agent_index": strategy_locator[1] if strategy_locator is not None else None,
                     "temporal_reward_credited": False,
+                    "economic_reward_credited": False,
                     "fallback_restored": False,
                 }
                 self._sources.move_to_end(event_id)
@@ -297,17 +352,29 @@ class TemporalAttributionLedger:
                         history_complete=history_complete,
                         competing_consequences=competing_consequences,
                     )
+                    if (
+                        result.status == ATTRIBUTABLE
+                        and event.get("event_type") in TRANSFERABLE_ECONOMIC_EVENTS
+                        and source.get("economic_reward_credited", False)
+                    ):
+                        result = TemporalAttribution(
+                            INCONCLUSIVE, "duplicate_credit", source_id, event_id,
+                            result.horizon_rounds, result.intervening_actions,
+                            result.reward_owner, competing_consequences=competing_consequences)
                     current_locator = rollout.resolve_temporal_source(source_id) if source["update"] == update else None
                     source_row_is_retained = current_locator == (source["step_index"], source["agent_index"])
                     deferred_coherence = float(source.get("deferred_coherence_reward", 0.0))
+                    deferred_economic_reward = float(source.get("deferred_economic_reward", 0.0))
+                    has_deferred_strategy_reward = (
+                        deferred_coherence != 0.0 or deferred_economic_reward != 0.0)
                     strategy_row_is_retained = (
-                        deferred_coherence != 0.0
+                        has_deferred_strategy_reward
                         and source.get("strategy_step_index") is not None
                         and source.get("strategy_agent_index") == source["agent_index"]
                         and source["update"] == update
                         and source["strategy_step_index"] < getattr(rollout, "ptr", 0)
                     )
-                    strategy_credit_missing = deferred_coherence != 0.0 and not strategy_row_is_retained
+                    strategy_credit_missing = has_deferred_strategy_reward and not strategy_row_is_retained
                     if result.status == ATTRIBUTABLE and (
                         source["optimized"] or source["update"] != update
                         or not source_row_is_retained or strategy_credit_missing
@@ -326,15 +393,33 @@ class TemporalAttributionLedger:
                         temporal_value = 0.0
                         credit_applied = False
                         if result.status == ATTRIBUTABLE and source_row_is_retained:
-                            temporal_value = float(source.get("deferred_coherence_reward", 0.0))
-                            if temporal_value and not source.get("temporal_reward_credited", False):
+                            if (
+                                event.get("event_type") == "composition_transition"
+                                and deferred_coherence
+                                and not source.get("temporal_reward_credited", False)
+                            ):
                                 rollout.adjust_strategy_reward(
                                     source["strategy_step_index"],
                                     source["strategy_agent_index"],
-                                    temporal_value,
+                                    deferred_coherence,
                                 )
                                 source["temporal_reward_credited"] = True
+                                temporal_value += deferred_coherence
                                 credit_applied = True
+                            if (
+                                event.get("event_type") in TRANSFERABLE_ECONOMIC_EVENTS
+                                and not source.get("economic_reward_credited", False)
+                            ):
+                                if deferred_economic_reward:
+                                    rollout.adjust_strategy_reward(
+                                        source["strategy_step_index"],
+                                        source["strategy_agent_index"],
+                                        deferred_economic_reward,
+                                    )
+                                    temporal_value += deferred_economic_reward
+                                    credit_applied = True
+                                source["economic_reward_credited"] = True
+                                self._increment("economic_reward_attributed")
                         result = TemporalAttribution(
                             result.status, result.reason, result.source_event_id, result.consequence_event_id,
                             result.horizon_rounds, result.intervening_actions, result.reward_owner,
@@ -348,7 +433,7 @@ class TemporalAttributionLedger:
         return results
 
     def finalize_rollout(self, rollout, update: int) -> dict[str, float | int]:
-        """Restore unconfirmed coherence to its action row before GAE so no reward is lost."""
+        """Restore unconfirmed deferred native rewards to their action rows before GAE."""
         if isinstance(update, bool) or not isinstance(update, int) or update < 0:
             raise ValueError("update must be a non-negative integer.")
         restored = 0
@@ -356,9 +441,13 @@ class TemporalAttributionLedger:
         for source_id, source in self._sources.items():
             if source.get("update") != update or source.get("optimized"):
                 continue
-            if source.get("temporal_reward_credited") or source.get("fallback_restored"):
+            if source.get("fallback_restored"):
                 continue
-            amount = float(source.get("deferred_coherence_reward", 0.0))
+            amount = 0.0
+            if not source.get("temporal_reward_credited", False):
+                amount += float(source.get("deferred_coherence_reward", 0.0))
+            if not source.get("economic_reward_credited", False):
+                amount += float(source.get("deferred_economic_reward", 0.0))
             if amount:
                 locator = rollout.resolve_temporal_source(source_id)
                 expected = (source["step_index"], source["agent_index"])
@@ -367,9 +456,8 @@ class TemporalAttributionLedger:
                 rollout.adjust_reward(expected[0], expected[1], amount)
                 restored += 1
                 restored_total += amount
+                self._increment("fallback_restored_before_gae")
             source["fallback_restored"] = True
-        if restored:
-            self._increment("fallback_restored_before_gae")
         return {
             "fallback_restored_count": restored,
             "fallback_restored_total": restored_total,
