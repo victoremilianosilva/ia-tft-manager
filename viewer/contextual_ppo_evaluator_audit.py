@@ -121,6 +121,7 @@ def build_contextual_ppo_evaluator_audit(evaluator_audit: dict) -> dict:
     by_action: dict[str, Counter] = defaultdict(Counter)
     by_round: dict[str, Counter] = defaultdict(Counter)
     by_strategy: dict[str, Counter] = defaultdict(Counter)
+    by_phase: dict[str, Counter] = defaultdict(Counter)
     examples = []
     for record in evaluator_audit.get("records", ()) or ():
         if not isinstance(record, dict):
@@ -151,10 +152,14 @@ def build_contextual_ppo_evaluator_audit(evaluator_audit: dict) -> dict:
         ppo_action = _action_name(record.get("action_name")) or "UNKNOWN"
         round_key = str(record.get("round", "unknown"))
         strategy = str(record.get("strategy") or "unknown")
+        state_before = record.get("state_before") or {}
+        decision_context = record.get("decision_context") or {}
+        phase = str(state_before.get("stage") or decision_context.get("stage") or "unknown")
         by_action[ppo_action][assessment] += 1
         by_round[round_key][assessment] += 1
         by_strategy[strategy][assessment] += 1
-        if len(examples) < 100:
+        by_phase[phase][assessment] += 1
+        if len(examples) < 50:
             legal_audit = record.get("legal_action_audit") or {}
             rewards = record.get("reward_components") or {}
             state_after = record.get("state_after") or {}
@@ -175,10 +180,11 @@ def build_contextual_ppo_evaluator_audit(evaluator_audit: dict) -> dict:
                 "ppo_action_validation": legal_audit.get("chosen_action_fully_validated"),
                 "strategy": record.get("strategy"),
                 "state_before": {
-                    key: (record.get("state_before") or {}).get(key)
+                    key: state_before.get(key)
                     for key in ("hp", "gold", "level", "xp", "win_streak", "loss_streak", "board_power")
-                    if (record.get("state_before") or {}).get(key) is not None
+                    if state_before.get(key) is not None
                 },
+                "phase": phase,
                 "legal_action_types": legal_audit.get("legal_action_types") or [],
                 "action_mask_before": record.get("action_mask_before"),
                 "evaluator_candidates": [
@@ -207,6 +213,7 @@ def build_contextual_ppo_evaluator_audit(evaluator_audit: dict) -> dict:
         "by_action": {key: dict(sorted(value.items())) for key, value in sorted(by_action.items())},
         "by_round": {key: dict(sorted(value.items())) for key, value in sorted(by_round.items())},
         "by_strategy": {key: dict(sorted(value.items())) for key, value in sorted(by_strategy.items())},
+        "by_phase": {key: dict(sorted(value.items())) for key, value in sorted(by_phase.items())},
         "examples": examples,
         "limitations": [
             "Vantagem PPO/Evaluator neste relatório significa somente evidência de legalidade da ação no mesmo estado, não superioridade estratégica.",
@@ -252,6 +259,49 @@ def format_contextual_ppo_evaluator_audit(audit: dict) -> str:
     for strategy, counts in sorted((audit.get("by_strategy") or {}).items()):
         for status, count in sorted(counts.items()):
             lines.append(f"| {strategy} | {status} | {count} |")
+    lines.extend([
+        "",
+        "## Por rodada",
+        "",
+        "| Rodada | Classificação | Decisões |",
+        "|---:|---|---:|",
+    ])
+    for round_value, counts in sorted((audit.get("by_round") or {}).items()):
+        for status, count in sorted(counts.items()):
+            lines.append(f"| {round_value} | {status} | {count} |")
+    lines.extend([
+        "",
+        "## Por fase",
+        "",
+        "| Fase | Classificação | Decisões |",
+        "|---|---|---:|",
+    ])
+    for phase, counts in sorted((audit.get("by_phase") or {}).items()):
+        for status, count in sorted(counts.items()):
+            lines.append(f"| {phase} | {status} | {count} |")
+    lines.extend([
+        "",
+        "## Evidência contextual das decisões",
+        "",
+        "| Jogador | Rodada | PPO | Estado antes (HP/ouro/nível) | Ações legais PPO | Alternativas Evaluator (ação/campeão/elegível/score) | Avaliação |",
+        "|---:|---:|---|---|---|---|---|",
+    ])
+    for row in audit.get("examples", []):
+        state = row.get("state_before") or {}
+        state_label = "/".join(str(state.get(key, "—")) for key in ("hp", "gold", "level"))
+        legal_label = ", ".join(
+            str(item.get("name") or item.get("id") or "—")
+            for item in row.get("legal_action_types", []) if isinstance(item, dict)
+        ) or "indisponível"
+        candidates_label = "; ".join(
+            f"{item.get('kind')}#{item.get('champion_id', '—')}:{item.get('eligible', '—')}:{item.get('total_score', '—')}"
+            for item in row.get("evaluator_candidates", [])
+        ) or "indisponíveis"
+        lines.append(
+            f"| {row.get('player_id', '—')} | {row.get('round', '—')} | "
+            f"{row.get('ppo_action') or '—'} | {state_label} | {legal_label} | "
+            f"{candidates_label} | {row.get('assessment')} |"
+        )
     lines.extend([
         "",
         "## Resultados ex-post observados após a ação PPO",
