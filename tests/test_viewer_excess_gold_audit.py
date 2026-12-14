@@ -257,12 +257,15 @@ def test_investment_without_measurable_improvement_is_reported_without_inventing
     assert metrics["investments_with_immediate_benefit"] == 0
 
 
-def test_spending_exactly_at_interest_cap_is_a_reserve_breach():
+def test_spending_exactly_at_interest_cap_is_ordinary_urgent_spending_not_reserve_breach():
     audit = build_excess_gold_audit([_record(
         gold=50, gold_after=46, action="BUY_XP", cost=4,
         hp=25, loss_streak=3, strategy="EMERGENCY_INVESTMENT",
     )])
-    assert audit["status_counts"]["reserve_breached_for_urgent_investment"] == 1
+    assert audit["status_counts"]["spend_below_interest_cap_with_urgency"] == 1
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+    assert row["below_interest_cap_spend_status"] == "urgent"
+    assert "low_hp" in row["urgency_evidence"]
 
 
 
