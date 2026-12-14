@@ -304,6 +304,7 @@ def _decision_record(record: dict) -> dict | None:
             "engine_match_id": identity.get("engine_match_id"),
             "engine_instance_id": identity.get("engine_instance_id"),
         },
+        "action_context_status": _mapping(record.get("status")).get("action_context", "not_reported"),
         "action": action,
         "proposed_action": proposed_action,
         "executed_action": action if execution_evidence == "executed" else None,
@@ -362,11 +363,30 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
                 records.append(item)
     decisions = []
     seen_identities = set()
+    input_record_count = 0
+    invalid_identity_record_count = 0
+    unclassified_record_count = 0
+    duplicate_record_count = 0
+    action_context_status_counts = Counter()
     for record in records or ():
+        input_record_count += 1
         if not isinstance(record, dict):
+            invalid_identity_record_count += 1
+            continue
+        record_status = _mapping(record.get("status"))
+        action_context_status_counts[str(record_status.get("action_context") or "not_reported")] += 1
+        identity_candidate = _mapping(record.get("identity"))
+        if (
+            not identity_candidate.get("match_id")
+            or type(identity_candidate.get("player_id")) is not int
+            or type(identity_candidate.get("round")) is not int
+            or type(identity_candidate.get("player_decision_sequence")) is not int
+        ):
+            invalid_identity_record_count += 1
             continue
         item = _decision_record(record)
         if item is None:
+            unclassified_record_count += 1
             continue
         identity = item["identity"]
         identity_key = (
@@ -375,6 +395,7 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
             identity["round"], identity["player_decision_sequence"],
         )
         if identity_key in seen_identities:
+            duplicate_record_count += 1
             continue
         seen_identities.add(identity_key)
         decisions.append(item)
@@ -470,7 +491,8 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
         for round_number, round_rows in sorted(rounds.items()):
             retained = [
                 row for row in round_rows
-                if row["action_source"] in {"policy", "ppo"}
+                if not row["eliminated_before_decision"]
+                and row["action_source"] in {"policy", "ppo"}
                 and row["gold_before"] > INTEREST_CAP_GOLD
                 and row["action"] in {"PASS", "HOLD"}
                 and (row["gold_after"] is None or row["gold_after"] > INTEREST_CAP_GOLD)
@@ -557,6 +579,11 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
         "schema_version": 1,
         "interest_cap_reference": INTEREST_CAP_GOLD,
         "decision_count": len(decisions),
+        "input_record_count": input_record_count,
+        "invalid_identity_record_count": invalid_identity_record_count,
+        "unclassified_record_count": unclassified_record_count,
+        "duplicate_record_count": duplicate_record_count,
+        "action_context_status_counts": dict(sorted(action_context_status_counts.items())),
         "match_count": len({row["identity"]["match_id"] for row in decisions}),
         "player_match_count": len(by_match_player),
         "status_counts": dict(sorted(status_counts.items())),
@@ -569,7 +596,9 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
             "Gastos abaixo de 50 são descritos como gastos abaixo do teto de juros, nunca como quebra de reserva obrigatória.",
             "Urgência usa somente HP e loss streak observáveis; a estratégia ativa do PPO não é evidência independente.",
             "Ação proposta/selecionada permanece separada da ação executada; sem execução explícita, não há classificação de investimento.",
-            "Ações após eliminação são explicitamente excluídas das métricas econômicas.",
+            "Ações após eliminação são explicitamente excluídas das métricas econômicas e da contagem de retenção/hoarding.",
+            "Cobertura de action_context conta matched/ambiguous/unmatched nos registros recebidos; contextos sem qualquer evento de ação precisam ser contados pelo auditor de trilha, pois não existem nesta entrada.",
+            "Registros inválidos, sem evidência suficiente e duplicados são contabilizados separadamente; não são silenciosamente tratados como decisões válidas.",
             "A entrega da feature é reconstruída do semantic v9 capturado e da fórmula do encoder; isso não prova que os pesos aprenderam a usá-la.",
             "Recomendações do Evaluator e Controller permanecem diagnósticos e nunca são usadas como alvo.",
         ],
@@ -777,6 +806,8 @@ def format_excess_gold_audit(audit: dict) -> str:
         f"- Decisões correlacionadas: {audit.get('decision_count', 0)}.",
         f"- Partidas observadas: {audit.get('match_count', 0)}.",
         f"- Combinações partida/jogador: {audit.get('player_match_count', 0)}.",
+        f"- Registros recebidos: {audit.get('input_record_count', 0)}; identidade inválida: {audit.get('invalid_identity_record_count', 0)}; sem classificação: {audit.get('unclassified_record_count', 0)}; duplicados: {audit.get('duplicate_record_count', 0)}.",
+        f"- Status de correlação do contexto: {audit.get('action_context_status_counts', {})}.",
         f"- 50 gold é tratado como referência do teto de juros, não como meta obrigatória de saldo.",
         "",
         "## Classificação das decisões",
@@ -811,7 +842,7 @@ def format_excess_gold_audit(audit: dict) -> str:
         "",
         "## Entrega de features e proveniência por decisão",
         "",
-        "| Partida | Jogador | Rodada | Seq. jogador | Ouro | Excesso | Feature excesso | Juros | Estratégia PPO | Composição@versão | Nível-alvo | Ação | Ações legais | Oportunidade evidenciada | Origem | Validada | Benefício imediato | Quebra da reserva | Resultado posterior | Classificação |",
+        "| Partida | Jogador | Rodada | Seq. jogador | Ouro | Excesso | Feature excesso | Juros | Estratégia PPO | Composição@versão | Nível-alvo | Ação | Ações legais | Oportunidade evidenciada | Origem | Validada | Benefício imediato | Gasto abaixo do teto de juros | Resultado posterior | Classificação |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---|---|---:|---|---|---|---|---|---|---|---|",
     ])
     for _, metrics in sorted((audit.get("by_match_player") or {}).items()):
