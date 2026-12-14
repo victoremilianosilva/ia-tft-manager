@@ -1,6 +1,7 @@
 from collections.abc import Mapping
 import copy
 import os
+import shutil
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -480,6 +481,17 @@ class TFTPolicy(nn.Module):
                 + ", ".join(sorted(supported_modes))
             )
         if not enabled:
+            return False
+
+        # TorchInductor's CPU backend requires a working C++ compiler on Windows.
+        # Keep training usable from ordinary PowerShell/CMD sessions where the
+        # Visual Studio developer environment (cl.exe) has not been initialized.
+        if os.name == "nt" and shutil.which("cl") is None:
+            print(
+                "⚠️ TFT_GRU_COMPILE habilitado, mas cl.exe não está no PATH; "
+                "usando GRU eager nesta execução. Abra um Developer Command Prompt "
+                "para habilitar a compilação."
+            )
             return False
 
         compile_module = getattr(self.recurrent_cell, "compile", None)
