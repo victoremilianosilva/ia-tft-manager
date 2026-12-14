@@ -516,3 +516,14 @@ def test_repeated_100_to_200_gold_retention_tracks_cumulative_hp_and_board_decli
     assert metrics["board_power_declines_after_hoarding"] == 2
     assert metrics["excess_retained_decisions"] == 2
     assert audit["decision_count"] == 2
+
+
+def test_generic_ok_status_is_not_treated_as_explicit_policy_provenance():
+    record = _record(gold=120, action="BUY", cost=4)
+    record["ppo"]["legal_action_audit"].pop("action_source")
+    record["ppo"]["policy_diagnostics"]["status"] = "ok"
+
+    audit = build_excess_gold_audit([record])
+
+    assert audit["status_counts"]["partial_evidence"] == 1
+    assert audit["by_match_player"]["match-a:player-0"]["excess_invested_decisions"] == 0
