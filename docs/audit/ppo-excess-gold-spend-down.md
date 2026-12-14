@@ -19,9 +19,12 @@ For each exact match/player/round/player-decision identity, the report correlate
   a later outcome is identity-linked.
 
 The audit distinguishes excess invested, excess retained despite an evidenced
-opportunity, reserve breaches accompanied by urgency evidence, excess retained
-without a legal/useful opportunity being evidenced, non-economic actions, and
-partial evidence. It does not turn the interest cap into a mandatory balance.
+opportunity, retention aligned with an explicit `ACCUMULATE_RESOURCES` strategy
+and a delivered future target level, reserve breaches accompanied by urgency
+evidence, excess retained without a legal/useful opportunity or future-plan
+evidence, non-economic actions, and partial evidence. Planned-retention
+alignment is evidence of intent, not proof that waiting was optimal. It does
+not turn the interest cap into a mandatory balance.
 
 ## Policy delivery
 
