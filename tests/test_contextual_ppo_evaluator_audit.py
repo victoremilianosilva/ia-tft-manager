@@ -15,7 +15,7 @@ def _record(*, ppo_valid=True, evaluator_valid=True, ppo_action="BUY", evaluator
             "composition_id": "comp-a", "composition_version": 4,
         },
         "evaluator_identity": {
-            "engine_match_id": 42, "player_id": 0, "round": 3, "sequence": 20,
+            "match_id": 42, "player_id": 0, "round": 3, "sequence": 20,
             "composition_id": "comp-a", "composition_version": 4,
         },
         "action_composition_id": "comp-a",
@@ -132,3 +132,28 @@ def test_exact_decision_audit_preserves_masks_and_ex_post_action_evidence():
     example = contextual["examples"][0]
     assert example["observed_ppo_reward"]["returned_reward"] == 0.25
     assert example["observed_hp_after"] == 28
+
+
+
+def test_evaluator_engine_identity_mismatch_is_inconclusive():
+    record = _record()
+    record["evaluator_identity"]["match_id"] = 99
+    audit = build_contextual_ppo_evaluator_audit({"records": [record]})
+    assert audit["assessment_counts"] == {"inconclusive_state_or_identity": 1}
+
+
+def test_contextual_examples_keep_state_legal_alternatives_and_strategy():
+    record = _record()
+    record["strategy"] = "PRESERVE_WIN_STREAK"
+    record["state_before"] = {"hp": 22, "gold": 38, "level": 6, "board_power": 0.42}
+    record["legal_action_audit"]["legal_action_types"] = [
+        {"id": 1, "name": "BUY_UNIT"}, {"id": 2, "name": "BUY_XP"}
+    ]
+    record["action_mask_before"] = {"buy_unit": [1, 0], "buy_xp": [1]}
+    record["contextual"]["candidates"][0]["champion_id"] = 12
+    record["contextual"]["candidates"][0]["components"] = {"total_score": 1.25}
+    example = build_contextual_ppo_evaluator_audit({"records": [record]})["examples"][0]
+    assert example["strategy"] == "PRESERVE_WIN_STREAK"
+    assert example["state_before"]["gold"] == 38
+    assert len(example["legal_action_types"]) == 2
+    assert example["evaluator_candidates"][0]["champion_id"] == 12
