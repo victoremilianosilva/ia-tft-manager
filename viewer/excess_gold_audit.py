@@ -112,7 +112,7 @@ def _policy_delivery(ppo: dict) -> dict:
     )
     return {
         "semantic_contract_id": semantic.get("contract_id"),
-        "semantic_contract_version": ppo.get("policy_semantic_contract_version"),
+        "semantic_contract_version": semantic_input.get("contract_version"),
         "semantic_numeric_dim": len(numeric or ()),
         "reserve_features_status": "delivered" if valid and excess_feature is not None and interest_normalized is not None else "unavailable",
         "gold_above_50_normalized": excess_feature,
