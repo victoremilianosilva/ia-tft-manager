@@ -752,7 +752,7 @@ def format_excess_gold_audit(audit: dict) -> str:
         "",
         "## Entrega de features e proveniência por decisão",
         "",
-        "| Partida | Jogador | Rodada | Seq. jogador | Ouro | Excesso | Feature excesso | Juros | Estratégia PPO | Composição@versão | Nível-alvo | Ação | Ações legais | Origem | Validada | Benefício imediato | Quebra da reserva | Resultado posterior | Classificação |",
+        "| Partida | Jogador | Rodada | Seq. jogador | Ouro | Excesso | Feature excesso | Juros | Estratégia PPO | Composição@versão | Nível-alvo | Ação | Ações legais | Oportunidade evidenciada | Origem | Validada | Benefício imediato | Quebra da reserva | Resultado posterior | Classificação |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---|---|---:|---|---|---|---|---|---|---|---|",
     ])
     for _, metrics in sorted((audit.get("by_match_player") or {}).items()):
@@ -774,6 +774,14 @@ def format_excess_gold_audit(audit: dict) -> str:
             if outcome.get("placement") is not None:
                 outcome_parts.append(f"place {outcome['placement']}")
             outcome_summary = ", ".join(outcome_parts) or "—"
+            opportunity_parts = [
+                f"loja[{candidate['slot']}] id={candidate['champion_id']} "
+                f"custo≈{candidate['cost_estimate']:.0f} prio={candidate['priority']:.2f}"
+                for candidate in row.get("shop_opportunities", [])
+            ]
+            if row.get("xp_opportunity"):
+                opportunity_parts.append(f"XP→nível {row.get('target_level')}")
+            opportunity_summary = "; ".join(opportunity_parts) or "—"
             lines.append(
                 f"| {identity['match_id']} | {identity['player_id']} | {identity['round']} | "
                 f"{identity['player_decision_sequence']} | {row['gold_before']:.0f} | "
@@ -783,7 +791,7 @@ def format_excess_gold_audit(audit: dict) -> str:
                 f"{(str(row.get('composition')) + '@' + str(row.get('composition_version'))) if row.get('composition') else '—'} | "
                 f"{row.get('target_level') or '—'} | {row['action']} | "
                 f"{', '.join(row.get('legal_action_types') or []) or '—'} | "
-                f"{row.get('action_source') or '—'} | "
+                f"{opportunity_summary} | {row.get('action_source') or '—'} | "
                 f"{row.get('chosen_action_fully_validated') if row.get('chosen_action_fully_validated') is not None else '—'} | "
                 f"{row['immediate_benefit_evidence']} | "
                 f"{row['reserve_breach_status']} | {outcome_summary} | {row['classification']} |"
