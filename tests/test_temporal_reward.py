@@ -589,3 +589,34 @@ def test_shared_economic_consequence_restores_original_action_reward():
     ledger.finalize_rollout(rollout, 44)
     assert rollout.rewards[0][2] == pytest.approx(before)
     assert rollout.strategy_rewards[0][2] == 0.0
+
+
+def test_economic_investment_transfer_reaches_strategy_gae_before_ppo():
+    import torch
+    from rollout import RolloutBuffer
+
+    rollout = RolloutBuffer(num_steps=1, num_envs=8, obs_dim=1, action_dim=1, device="cpu")
+    rollout.ptr = 1
+    rollout.rewards[0, 2] = 0.02
+    rollout.dones[0].fill_(1.0)
+    rollout.values[0].zero_()
+    rollout.trajectory_valid[0].fill_(True)
+    rollout.optimization_valid[0].fill_(True)
+    rollout.strategy_decision_valid[0, 2] = True
+    rollout._strategy_source_indices[(0, 2)] = (0, 2)
+    rollout._has_strategic_decisions = True
+
+    ledger = TemporalAttributionLedger()
+    results = ledger.observe_rollout_transition(
+        rollout, step_index=0, update=45, action_contexts=[_economic_context(0.012)]
+    )
+    assert results[0].credit_applied is True
+    ledger.finalize_rollout(rollout, 45)
+    rollout.compute_returns_and_advantages(
+        torch.zeros(8), torch.ones(8), gamma=0.99, gae_lambda=0.95,
+        next_state_valid=torch.ones(8, dtype=torch.bool),
+    )
+
+    assert float(rollout.returns[0, 2]) == pytest.approx(0.008)
+    assert float(rollout.strategy_rewards[0, 2]) == pytest.approx(0.012)
+    assert float(rollout.strategy_returns[0, 2]) == pytest.approx(0.02)
