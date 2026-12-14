@@ -165,6 +165,7 @@ def test_hierarchical_rollout_round_trips_through_contiguous_batches_without_pad
                     "strategy_transition": bool(batch["strategy_transition"][time_index, batch_agent_index].item()),
                     "plan_transition": bool(batch["plan_transition"][time_index, batch_agent_index].item()),
                     "mask": batch["strategy_masks"][time_index, batch_agent_index].clone(),
+                    "strategy_probabilities": batch["strategy_probabilities"][time_index, batch_agent_index].clone(),
                     "strategy_context": batch["strategy_context"][time_index, batch_agent_index].clone(),
                     "strategy_novelty": float(batch["strategy_novelty"][time_index, batch_agent_index].item()),
                     "boundary_reason": int(batch["strategy_boundary_reason"][time_index, batch_agent_index].item()),
