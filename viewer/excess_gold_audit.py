@@ -363,12 +363,13 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
         elif gold > INTEREST_CAP_GOLD and action in {"PASS", "HOLD"}:
             if item["delivery"]["reserve_features_status"] != "delivered":
                 status = "partial_evidence"
-            elif (
-                item["shop_opportunities"] or item["xp_opportunity"]
-            ) and item["shop_opportunity_status"] not in {
-                "legal_shop_masks_unavailable", "semantic_candidates_unavailable",
-                "candidate_evidence_incomplete",
-            }:
+            elif item["xp_opportunity"] or (
+                item["shop_opportunities"]
+                and item["shop_opportunity_status"] not in {
+                    "legal_shop_masks_unavailable", "semantic_candidates_unavailable",
+                    "candidate_evidence_incomplete",
+                }
+            ):
                 status = "excess_retained_with_evidenced_opportunity"
             elif item["shop_opportunity_status"] in {
                 "legal_shop_masks_unavailable", "semantic_candidates_unavailable",
