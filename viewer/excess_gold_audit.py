@@ -706,10 +706,15 @@ def load_excess_gold_trace_records_from_sqlite_sessions(database_paths: Iterable
                             "executed_action": payload.get("action_name"),
                             "action_source": (
                                 legal_audit.get("action_source")
-                                or (
+                                if legal_audit.get("action_source") is not None
+                                else (
                                     "policy" if policy_diagnostics.get("status") in
-                                    (None, "", "ok", "policy_selected")
-                                    else "forced_or_fallback"
+                                    ("ok", "policy_selected")
+                                    else (
+                                        "forced_or_fallback"
+                                        if policy_diagnostics.get("status") not in (None, "")
+                                        else None
+                                    )
                                 )
                             ),
                             "execution_status": policy_diagnostics.get("status"),
