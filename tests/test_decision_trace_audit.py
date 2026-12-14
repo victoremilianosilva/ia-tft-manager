@@ -497,3 +497,28 @@ def test_eight_player_contexts_share_batch_sequence_without_cross_player_join():
         and record["evaluator_evidence_delivery"]["context_record_status"] == "matched"
         for record in audit["records"]
     )
+
+
+
+def test_trace_preserves_policy_delivery_and_native_economic_evidence_for_excess_gold_audit():
+    action = _action()
+    action["economic_diagnostics"] = {
+        "action_cost": 4,
+        "potential_interest_delta": -1,
+        "measurable_improvement": True,
+    }
+    action["legal_action_audit"] = {
+        "chosen_type_enabled": True,
+        "chosen_action_fully_validated": True,
+    }
+    audit = build_end_to_end_decision_trace(
+        {"records": [_evaluator_record()]},
+        [action], [], [],
+        decision_context_records=[_context()],
+        match_id="session-a",
+    )
+    ppo = audit["records"][0]["ppo"]
+    assert ppo["semantic_input"]["valid"] is True
+    assert ppo["semantic_input"]["contract_version"] == SEMANTIC_STATE_CONTRACT_VERSION
+    assert ppo["economic_diagnostics"]["action_cost"] == 4
+    assert ppo["legal_action_audit"]["chosen_action_fully_validated"] is True

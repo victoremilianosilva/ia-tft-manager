@@ -3896,6 +3896,10 @@ def _run_main() -> int:
     parser.add_argument("--comp-window", type=int, default=8, help="janela para instabilidade de composição (mínimo 3)")
     parser.add_argument("--strict", action="store_true", help="retorna código 1 se houver CRITICAL/HIGH")
     parser.add_argument(
+        "--excess-gold-session", type=Path, action="append", default=[],
+        help="sessão adicional ou viewer_session.sqlite3 para agregar partidas na auditoria de ouro; pode repetir",
+    )
+    parser.add_argument(
         "--checkpoint-dir", type=Path,
         help="diretório de checkpoints retomáveis; padrão: <out-dir>/.checkpoints",
     )
@@ -4572,6 +4576,53 @@ def _run_main() -> int:
     markdown_documents["audit_trilha_decisao_ppo.md"] = (
         format_end_to_end_decision_trace(decision_trace_audit)
     )
+
+    # Excess-gold audit reuses the canonical PPO trace and Viewer SQLite evidence.
+    # It is intentionally downstream of inference and never enters the Trainer.
+    try:
+        from viewer.excess_gold_audit import (
+            build_excess_gold_audit,
+            format_excess_gold_audit,
+            load_excess_gold_trace_records_from_sqlite_sessions,
+        )
+    except ImportError:
+        from excess_gold_audit import (
+            build_excess_gold_audit,
+            format_excess_gold_audit,
+            load_excess_gold_trace_records_from_sqlite_sessions,
+        )
+    additional_session_databases = []
+    current_session_database = (session_root / "viewer_session.sqlite3").resolve()
+    for extra_session in args.excess_gold_session:
+        database = (
+            extra_session / "viewer_session.sqlite3"
+            if extra_session.is_dir() else extra_session
+        ).expanduser().resolve()
+        if database == current_session_database:
+            continue
+        if not database.is_file():
+            parser.error(f"SQLite da sessão adicional não encontrado: {database}")
+        additional_session_databases.append(str(database))
+    additional_session_databases = sorted(set(additional_session_databases))
+    additional_trace_records = (
+        load_excess_gold_trace_records_from_sqlite_sessions(additional_session_databases)
+        if additional_session_databases else []
+    )
+    excess_gold_audit = build_excess_gold_audit([
+        decision_trace_audit,
+        {"records": additional_trace_records},
+    ])
+    report["excess_gold_audit_metrics"] = {
+        "schema_version": excess_gold_audit["schema_version"],
+        "decision_count": excess_gold_audit["decision_count"],
+        "match_count": excess_gold_audit["match_count"],
+        "player_match_count": excess_gold_audit["player_match_count"],
+        "status_counts": excess_gold_audit["status_counts"],
+    }
+    markdown_documents["audit_ouro_excedente_ppo.md"] = (
+        format_excess_gold_audit(excess_gold_audit)
+    )
+
     try:
         from viewer.planner_controller_audit import (
             build_planner_controller_coverage_audit,
@@ -4998,6 +5049,7 @@ def _run_main() -> int:
         "audit_eventos_sessao.md",
         "audit_contexto_ia.md",
         "audit_trilha_decisao_ppo.md",
+        "audit_ouro_excedente_ppo.md",
         "audit_planner_controller_cobertura.md",
         "audit_cobertura_artefatos.md",
     )

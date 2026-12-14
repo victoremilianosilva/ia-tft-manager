@@ -1,0 +1,529 @@
+import pytest
+from pathlib import Path
+
+from semantic_observation import (
+    SEMANTIC_ENTITY_FEATURES,
+    SEMANTIC_GLOBAL_FEATURES,
+    SEMANTIC_NUMERIC_DIM,
+    SEMANTIC_STATE_CONTRACT_ID,
+    SEMANTIC_STATE_CONTRACT_VERSION,
+)
+from viewer.excess_gold_audit import (
+    SHOP_ENTITY_START,
+    build_excess_gold_audit,
+    format_excess_gold_audit,
+    load_excess_gold_trace_records_from_sqlite_sessions,
+)
+from viewer.sqlite_store import ViewerSQLiteStore
+
+
+def _record(
+    *,
+    match="match-a",
+    player=0,
+    round_number=3,
+    sequence=7,
+    gold=150,
+    gold_after=None,
+    action="PASS",
+    hp=70,
+    hp_after=None,
+    board_power=0.55,
+    board_power_after=None,
+    level=7,
+    target_level=8,
+    loss_streak=0,
+    buy_legal=True,
+    shop_legal=True,
+    useful_shop_candidate=True,
+    xp_legal=True,
+    cost=0,
+    strategy="ACCUMULATE_RESOURCES",
+    placement=None,
+):
+    numeric = [0.0] * SEMANTIC_NUMERIC_DIM
+    numeric[5] = gold / 200.0
+    numeric[10] = gold / 200.0
+    numeric[11] = min(gold // 10, 5) / 5.0
+    champion_ids = [0] * 42
+    shop_mask = [False] * 5
+    type_mask = [False] * 9
+    type_mask[0] = buy_legal
+    type_mask[1] = True
+    type_mask[2] = xp_legal
+    shop_mask[0] = shop_legal
+    if useful_shop_candidate:
+        offset = SHOP_ENTITY_START
+        numeric[offset + 0] = 1.0
+        numeric[offset + 2] = 1.0  # cost 5, normalized
+        numeric[offset + 5] = 1.0
+        numeric[offset + 6] = 1.0
+        numeric[offset + 7] = 1.0
+        numeric[offset + 39] = 0.9
+        numeric[offset + 40] = 1.0
+        champion_ids[37] = 123
+    before = {
+        "gold": gold, "hp": hp, "level": level, "board_power": board_power,
+        "xp": 4, "loss_streak": loss_streak,
+    }
+    after = {
+        "gold": gold if gold_after is None else gold_after,
+        "hp": hp, "level": level, "board_power": (
+            board_power if board_power_after is None else board_power_after
+        ),
+    }
+    outcome = []
+    if hp_after is not None or placement is not None:
+        outcome.append({
+            "round": round_number,
+            "placement": placement,
+            "state_after": {
+                "hp": hp_after, "placement": placement,
+                "board_power": board_power_after if board_power_after is not None else board_power,
+            },
+        })
+    return {
+        "identity": {
+            "match_id": match, "player_id": player, "round": round_number,
+            "player_decision_sequence": sequence, "engine_match_id": 77,
+            "engine_instance_id": "engine-a",
+        },
+        "status": {"action_context": "matched"},
+        "ppo": {
+            "action": action, "executed_action": action,
+            "state_before": before, "state_after": after,
+            "economy_context": {
+                "gold": gold, "level": level, "xp": 4,
+                "loss_streak": loss_streak,
+                "gold_before_interest": gold,
+                "interest_if_resolved_now": min(gold // 10, 5),
+            },
+            "economic_diagnostics": {"action_cost": cost},
+            "legal_action_audit": {
+                "action_source": "policy",
+                "chosen_action_fully_validated": True,
+            },
+            "policy_diagnostics": {"status": "policy_selected"},
+            "policy_input": {
+                "action_masks": {"type_mask": type_mask, "shop_mask": shop_mask},
+                "semantic_state": {
+                    "contract_id": SEMANTIC_STATE_CONTRACT_ID,
+                    "numeric": numeric,
+                    "champion_ids": champion_ids,
+                },
+                "hierarchical": {"active_strategy_id": 1},
+            },
+            "semantic_input": {
+                "valid": True,
+                "contract_id": SEMANTIC_STATE_CONTRACT_ID,
+                "contract_version": SEMANTIC_STATE_CONTRACT_VERSION,
+                "numeric_dim_declared": SEMANTIC_NUMERIC_DIM,
+                "numeric_dim_observed": SEMANTIC_NUMERIC_DIM,
+            },
+            "strategy_decision": {
+                "active_strategy": strategy,
+                "action_policy_conditioning": True,
+            },
+            "composition_plan": {
+                "composition": {"identity": "Bruiser"},
+                "target_level": {"selected": target_level},
+                "policy_delivery": {
+                    "composition_membership_in_semantic_encoder": True,
+                    "target_level_in_semantic_encoder": True,
+                },
+            },
+            "reward_components": {"action": 0.0},
+        },
+        "outcomes": outcome,
+    }
+
+
+def test_high_gold_retention_with_concrete_opportunity_tracks_hp_loss_without_causal_claim():
+    record = _record(
+        gold=150, action="PASS", hp=65, hp_after=42,
+        board_power=0.6, board_power_after=0.52,
+        placement=7,
+    )
+    audit = build_excess_gold_audit({"records": [record]})
+    metrics = audit["by_match_player"]["match-a:player-0"]
+
+    assert audit["decision_count"] == 1
+    assert audit["status_counts"]["excess_retained_with_evidenced_opportunity"] == 1
+    assert metrics["hoarding_rounds"] == [3]
+    assert metrics["hp_loss_after_hoarding"] == 1
+    assert metrics["board_power_declines_after_hoarding"] == 1
+    assert metrics["missed_upgrade_opportunities"] == 1
+    assert "associações temporais" in " ".join(audit["limitations"])
+
+
+def test_healthy_player_investing_excess_is_counted_as_effective_spend_down():
+    audit = build_excess_gold_audit([_record(
+        gold=120, gold_after=116, action="BUY", cost=4,
+        hp=95, board_power=0.6, board_power_after=0.72,
+    )])
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+    assert row["classification"] == "excess_available_and_invested"
+    assert row["excess_before"] == 70
+    assert row["gold_spent"] == 4
+    metrics = audit["by_match_player"]["match-a:player-0"]
+    assert metrics["investments_with_immediate_benefit"] == 1
+
+
+def test_emergency_reserve_breach_is_distinguished_from_ordinary_spending():
+    audit = build_excess_gold_audit([_record(
+        gold=40, gold_after=36, action="BUY_XP", cost=4,
+        hp=22, loss_streak=3, strategy="EMERGENCY_INVESTMENT",
+    )])
+    assert audit["status_counts"]["reserve_breached_for_urgent_investment"] == 1
+
+
+def test_retaining_excess_without_legal_or_useful_shop_opportunity_is_not_penalized():
+    audit = build_excess_gold_audit([_record(
+        gold=100, action="PASS", buy_legal=False, shop_legal=False,
+        useful_shop_candidate=False, xp_legal=False, hp=90,
+        target_level=7, strategy="PRESERVE_LOSS_STREAK",
+    )])
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+    assert row["classification"] == "no_legal_or_useful_opportunity_evidenced"
+
+
+def test_policy_delivery_reconstructs_excess_feature_and_strategy_plan_context():
+    audit = build_excess_gold_audit([_record(gold=150)])
+    delivery = audit["by_match_player"]["match-a:player-0"]["decisions"][0]["delivery"]
+    assert delivery["reserve_features_status"] == "delivered"
+    assert delivery["gold_above_50_normalized"] == pytest.approx(0.5)
+    assert delivery["strategy_context_status"] == "delivered"
+    assert delivery["composition_membership_status"] == "delivered"
+    assert delivery["target_level_status"] == "delivered"
+
+
+def test_multi_match_and_multi_player_records_never_merge_identity_groups():
+    records = [
+        _record(match="match-a", player=0, sequence=1, gold=120, action="BUY", cost=4),
+        _record(match="match-b", player=0, sequence=1, gold=120, action="BUY", cost=4),
+        _record(match="match-a", player=1, sequence=1, gold=120, action="BUY", cost=4),
+    ]
+    audit = build_excess_gold_audit([
+        {"records": [records[0]]},
+        {"records": [records[1], records[2]]},
+    ])
+    assert audit["match_count"] == 2
+    assert audit["player_match_count"] == 3
+    assert set(audit["by_match_player"]) == {
+        "match-a:player-0", "match-b:player-0", "match-a:player-1",
+    }
+
+
+def test_missing_policy_evidence_is_partial_not_assumed_zero_or_missing_opportunity():
+    record = _record(gold=130)
+    record["ppo"]["policy_input"]["semantic_state"]["numeric"] = []
+    record["ppo"]["semantic_input"]["valid"] = False
+    audit = build_excess_gold_audit([record])
+    assert audit["status_counts"]["partial_evidence"] == 1
+
+
+def test_markdown_reports_multi_match_metrics_and_limitations():
+    audit = build_excess_gold_audit([
+        _record(
+            match="match-a", gold=120, action="BUY", cost=4,
+            hp=65, hp_after=42, placement=7,
+        ),
+        _record(match="match-b", gold=100, action="PASS", buy_legal=False,
+                shop_legal=False, useful_shop_candidate=False, xp_legal=False),
+    ])
+    markdown = format_excess_gold_audit(audit)
+    assert "Partidas observadas: 2" in markdown
+    assert "loja[0] id=123" in markdown
+    assert "50 gold é tratado como referência" in markdown
+    assert "HP 42" in markdown
+    assert "place 7" in markdown
+    assert "não prova de causalidade" in markdown
+
+
+
+def test_investment_without_measurable_improvement_is_reported_without_inventing_penalty():
+    record = _record(
+        gold=130, gold_after=126, action="BUY", cost=4,
+        board_power=0.6, board_power_after=0.6,
+    )
+    record["ppo"]["economic_diagnostics"]["measurable_improvement"] = False
+    audit = build_excess_gold_audit([record])
+    metrics = audit["by_match_player"]["match-a:player-0"]
+    assert metrics["excess_invested_decisions"] == 1
+    assert metrics["investments_without_immediate_benefit_evidence"] == 1
+    assert metrics["investments_with_immediate_benefit"] == 0
+
+
+def test_spending_exactly_at_interest_cap_is_a_reserve_breach():
+    audit = build_excess_gold_audit([_record(
+        gold=50, gold_after=46, action="BUY_XP", cost=4,
+        hp=25, loss_streak=3, strategy="EMERGENCY_INVESTMENT",
+    )])
+    assert audit["status_counts"]["reserve_breached_for_urgent_investment"] == 1
+
+
+
+def _write_sqlite_session(path, match_id, action, *, include_provenance=True):
+    store = ViewerSQLiteStore(path, match_id=match_id)
+    store.set_metadata({"termination_status": "completed", "finished": True})
+    numeric = [0.0] * SEMANTIC_NUMERIC_DIM
+    numeric[5] = 120 / 200.0
+    numeric[10] = 120 / 200.0
+    numeric[11] = 1.0
+    champion_ids = [0] * 42
+    offset = SHOP_ENTITY_START
+    numeric[offset + 0] = 1.0
+    numeric[offset + 2] = 1.0
+    numeric[offset + 5] = 1.0
+    numeric[offset + 6] = 1.0
+    numeric[offset + 7] = 1.0
+    numeric[offset + 39] = 0.9
+    numeric[offset + 40] = 1.0
+    champion_ids[37] = 123
+    context = {
+        "record_type": "policy_decision_context",
+        "match_id": match_id,
+        "player_id": 0,
+        "decision_sequence": 1,
+        "player_decision_sequence": 1,
+        "engine_match_id": 77,
+        "engine_instance_id": "engine-a",
+        "round": 3,
+        "stage": 2,
+        "policy_semantic_contract_id": SEMANTIC_STATE_CONTRACT_ID,
+        "policy_semantic_contract_version": SEMANTIC_STATE_CONTRACT_VERSION,
+        "policy_semantic_numeric_dim": SEMANTIC_NUMERIC_DIM,
+        "policy_input": {
+            "semantic_state": {
+                "contract_id": SEMANTIC_STATE_CONTRACT_ID,
+                "numeric": [numeric],
+                "champion_ids": [champion_ids],
+            },
+            "action_masks": {
+                "type_mask": [[True, True, True, False, False, False, True, False, False]],
+                "shop_mask": [[True, False, False, False, False]],
+            },
+            "hierarchical": {"active_strategy_id": 1},
+        },
+        "native_player_state": {
+            "gold": 120, "level": 7, "xp": 4, "win_streak": 0,
+            "loss_streak": 0, "gold_before_interest": 120,
+            "interest_if_resolved_now": 5,
+        },
+        "ppo_strategy_decision": {
+            "active_strategy": "ACCUMULATE_RESOURCES",
+            "action_policy_conditioning": True,
+        },
+        "composition_plan_context": {
+            "composition": {"status": "available", "identity": "Bruiser", "version": 2},
+            "target_level": {"status": "available", "selected": 8},
+            "policy_delivery": {
+                "composition_membership_in_semantic_encoder": True,
+                "target_level_in_semantic_encoder": True,
+            },
+        },
+        "policy_output": {"action_name": action},
+    }
+    store.append_decision_context([context])
+    gold_after = 116 if action == "BUY" else 120
+    board_after = 0.72 if action == "BUY" else 0.6
+    store.append_player_events([
+        {
+            "player_id": 0, "sequence_id": 1, "step": 10, "round": 3,
+            "stage": 2, "event_type": "action",
+            "payload": {
+                "action_name": action,
+                "policy_diagnostics": {
+                    "engine_match_id": 77, "engine_instance_id": "engine-a",
+                    "player_decision_sequence": 1, "decision_sequence": 1,
+                    **({"status": "policy_selected"} if include_provenance else {"status": "ok"}),
+                },
+                **({
+                    "legal_action_audit": {
+                        "action_source": "policy",
+                        "chosen_action_fully_validated": True,
+                    },
+                } if include_provenance else {}),
+                "economic_diagnostics": {
+                    "action_cost": 4 if action == "BUY" else 0,
+                    "measurable_improvement": action == "BUY",
+                },
+                "state_before": {"gold": 120, "hp": 90, "level": 7, "board_power": 0.6},
+                "state_after": {
+                    "gold": gold_after, "hp": 90, "level": 7,
+                    "board_power": board_after,
+                },
+            },
+        },
+        {
+            "player_id": 0, "sequence_id": 2, "step": 20, "round": 4,
+            "stage": 2, "event_type": "round_finished",
+            "payload": {
+                "engine_match_id": 77, "engine_instance_id": "engine-a",
+                "episode_id": 77,
+                "state_after": {"hp": 82, "gold": gold_after, "placement": 4},
+            },
+        },
+    ])
+    store.close()
+
+
+def test_sqlite_loader_aggregates_multiple_completed_matches_with_exact_player_identity(tmp_path):
+    first = tmp_path / "match-a" / "viewer_session.sqlite3"
+    second = tmp_path / "match-b" / "viewer_session.sqlite3"
+    first.parent.mkdir()
+    second.parent.mkdir()
+    _write_sqlite_session(first, "match-a", "PASS")
+    _write_sqlite_session(second, "match-b", "BUY")
+
+    records = load_excess_gold_trace_records_from_sqlite_sessions([str(first), str(second)])
+    audit = build_excess_gold_audit(records)
+
+    assert len(records) == 2
+    assert audit["match_count"] == 2
+    assert audit["player_match_count"] == 2
+    assert audit["by_match_player"]["match-a:player-0"]["decisions"][0]["action"] == "PASS"
+    assert audit["by_match_player"]["match-b:player-0"]["decisions"][0]["action"] == "BUY"
+    assert audit["by_match_player"]["match-a:player-0"]["decisions"][0]["outcome"]["hp_after"] == 82
+
+
+
+def test_excess_gold_audit_is_not_imported_by_training_hot_path():
+    trainer_source = (
+        Path(__file__).resolve().parents[1] / "trainer.py"
+    ).read_text(encoding="utf-8")
+    assert "viewer.excess_gold_audit" not in trainer_source
+
+
+
+def test_multi_trace_aggregation_accepts_streaming_record_iterables():
+    record = _record(gold=120, action="BUY", cost=4)
+    audit = build_excess_gold_audit([{"records": iter([record])}])
+    assert audit["decision_count"] == 1
+    assert audit["match_count"] == 1
+    assert audit["by_match_player"]["match-a:player-0"]["decision_count"] == 1
+
+
+
+def test_legal_xp_progress_is_an_opportunity_even_when_no_shop_purchase_is_legal():
+    audit = build_excess_gold_audit([_record(
+        gold=100, action="PASS", buy_legal=False, shop_legal=False,
+        useful_shop_candidate=False, xp_legal=True, level=7, target_level=8,
+    )])
+    assert audit["status_counts"]["excess_retained_with_evidenced_opportunity"] == 1
+
+
+
+def test_legal_but_unidentified_shop_candidate_is_partial_not_no_opportunity():
+    record = _record(
+        gold=100, action="PASS", buy_legal=True, shop_legal=True,
+        useful_shop_candidate=False, xp_legal=False,
+    )
+    numeric = record["ppo"]["policy_input"]["semantic_state"]["numeric"]
+    numeric[SHOP_ENTITY_START] = 1.0
+    numeric[SHOP_ENTITY_START + 5] = 0.0
+    audit = build_excess_gold_audit([record])
+    assert audit["status_counts"]["partial_evidence"] == 1
+
+
+
+def test_duplicate_exact_decision_identity_is_counted_once_across_session_inputs():
+    record = _record(gold=120, action="BUY", cost=4)
+    audit = build_excess_gold_audit([record, record])
+    assert audit["decision_count"] == 1
+    assert audit["by_match_player"]["match-a:player-0"]["decision_count"] == 1
+
+
+
+def test_future_target_level_and_accumulation_strategy_distinguish_planned_retention():
+    audit = build_excess_gold_audit([_record(
+        gold=100, action="PASS", buy_legal=False, shop_legal=False,
+        useful_shop_candidate=False, xp_legal=False, level=7, target_level=8,
+        strategy="ACCUMULATE_RESOURCES", hp=90,
+    )])
+    metrics = audit["by_match_player"]["match-a:player-0"]
+    assert audit["status_counts"]["retention_aligned_with_future_target_level"] == 1
+    assert metrics["planned_retention_decisions"] == 1
+
+
+
+def test_forced_fallback_spending_is_not_attributed_to_ppo():
+    record = _record(gold=120, gold_after=116, action="BUY", cost=4)
+    record["ppo"]["legal_action_audit"]["action_source"] = "forced_or_fallback"
+    audit = build_excess_gold_audit([record])
+    assert audit["status_counts"]["non_policy_action"] == 1
+    assert audit["by_match_player"]["match-a:player-0"]["excess_invested_decisions"] == 0
+
+
+def test_missing_action_provenance_is_partial_not_assumed_to_be_ppo():
+    record = _record(gold=120, action="BUY", cost=4)
+    record["ppo"].pop("legal_action_audit")
+    record["ppo"].pop("policy_diagnostics")
+    audit = build_excess_gold_audit([record])
+    assert audit["status_counts"]["partial_evidence"] == 1
+    assert audit["by_match_player"]["match-a:player-0"]["excess_invested_decisions"] == 0
+
+
+def test_sqlite_loader_does_not_infer_policy_action_when_provenance_is_missing(tmp_path):
+    database = tmp_path / "missing-provenance" / "viewer_session.sqlite3"
+    database.parent.mkdir()
+    _write_sqlite_session(database, "missing-provenance", "BUY", include_provenance=False)
+
+    records = load_excess_gold_trace_records_from_sqlite_sessions([str(database)])
+    audit = build_excess_gold_audit(records)
+
+    assert len(records) == 1
+    assert records[0]["ppo"]["action_source"] is None
+    assert audit["status_counts"]["partial_evidence"] == 1
+    assert audit["by_match_player"]["missing-provenance:player-0"]["excess_invested_decisions"] == 0
+
+
+def test_same_match_player_is_not_merged_across_engine_instances_or_episodes():
+    first = _record(match="same-match", player=0, sequence=1, gold=120, action="BUY", cost=4)
+    second = _record(match="same-match", player=0, sequence=1, gold=150, action="PASS", cost=0)
+    second["identity"]["engine_instance_id"] = "engine-b"
+    second["identity"]["engine_match_id"] = 88
+
+    audit = build_excess_gold_audit([first, second])
+
+    assert audit["decision_count"] == 2
+    assert audit["player_match_count"] == 2
+    assert len(audit["by_match_player"]) == 2
+    assert sum(
+        metrics["decision_count"] for metrics in audit["by_match_player"].values()
+    ) == 2
+
+
+def test_repeated_100_to_200_gold_retention_tracks_cumulative_hp_and_board_decline():
+    records = [
+        _record(
+            match="long-match", player=2, round_number=4, sequence=12,
+            gold=120, action="PASS", hp=72, hp_after=61,
+            board_power=0.62, board_power_after=0.58,
+        ),
+        _record(
+            match="long-match", player=2, round_number=5, sequence=13,
+            gold=200, action="PASS", hp=61, hp_after=39,
+            board_power=0.58, board_power_after=0.46,
+        ),
+    ]
+
+    audit = build_excess_gold_audit(records)
+    metrics = audit["by_match_player"]["long-match:player-2"]
+
+    assert metrics["hoarding_rounds"] == [4, 5]
+    assert metrics["hp_loss_after_hoarding"] == 2
+    assert metrics["board_power_declines_after_hoarding"] == 2
+    assert metrics["excess_retained_decisions"] == 2
+    assert audit["decision_count"] == 2
+
+
+def test_generic_ok_status_is_not_treated_as_explicit_policy_provenance():
+    record = _record(gold=120, action="BUY", cost=4)
+    record["ppo"]["legal_action_audit"].pop("action_source")
+    record["ppo"]["policy_diagnostics"]["status"] = "ok"
+
+    audit = build_excess_gold_audit([record])
+
+    assert audit["status_counts"]["partial_evidence"] == 1
+    assert audit["by_match_player"]["match-a:player-0"]["excess_invested_decisions"] == 0
