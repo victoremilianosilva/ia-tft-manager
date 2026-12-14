@@ -1,6 +1,7 @@
 """Regression tests for candidate-aware purchase/sale policy heads."""
 import inspect
 
+import pytest
 import torch
 
 from policy import TFTPolicy
