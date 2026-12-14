@@ -1621,6 +1621,12 @@ class RolloutBuffer:
                 )[batch_idx],
                 "strategy_actions": self.strategy_actions[:steps].reshape(total_transitions)[batch_idx],
                 "strategy_logprobs": self.strategy_logprobs[:steps].reshape(total_transitions)[batch_idx],
+                "strategy_logits": self.strategy_logits[:steps].reshape(
+                    total_transitions, len(STRATEGY_CHOICES)
+                )[batch_idx],
+                "strategy_probabilities": self.strategy_probabilities[:steps].reshape(
+                    total_transitions, len(STRATEGY_CHOICES)
+                )[batch_idx],
                 "strategy_masks": self.strategy_masks[:steps].reshape(
                     total_transitions, len(STRATEGY_CHOICES)
                 )[batch_idx],
@@ -1732,6 +1738,8 @@ class RolloutBuffer:
                     "loss_mask": sequence_tensor(self.optimization_valid),
                     "strategy_actions": sequence_tensor(self.strategy_actions),
                     "strategy_logprobs": sequence_tensor(self.strategy_logprobs),
+                    "strategy_logits": sequence_tensor(self.strategy_logits),
+                    "strategy_probabilities": sequence_tensor(self.strategy_probabilities),
                     "strategy_masks": sequence_tensor(self.strategy_masks),
                     "strategy_context": sequence_tensor(self.strategy_context),
                     "strategy_novelty": sequence_tensor(self.strategy_novelty),
