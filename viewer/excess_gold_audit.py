@@ -148,12 +148,14 @@ def _shop_opportunities(ppo: dict, gold: float) -> tuple[list[dict], str]:
     if not bool(type_mask[0]):
         return [], "buy_not_legal"
     candidates = []
+    incomplete_candidate_evidence = False
     for slot in range(min(SHOP_SLOTS, len(shop_mask))):
         if not bool(shop_mask[slot]):
             continue
         offset = SHOP_ENTITY_START + slot * SEMANTIC_ENTITY_FEATURES
         row = numeric[offset:offset + SEMANTIC_ENTITY_FEATURES]
         if len(row) != SEMANTIC_ENTITY_FEATURES:
+            incomplete_candidate_evidence = True
             continue
         occupied = _number(row[FEATURE_OCCUPIED])
         champion_valid = _number(row[FEATURE_CHAMPION_VALID])
@@ -163,12 +165,15 @@ def _shop_opportunities(ppo: dict, gold: float) -> tuple[list[dict], str]:
         opportunity_cost = _number(row[FEATURE_OPPORTUNITY_COST])
         opportunity_available = _number(row[FEATURE_OPPORTUNITY_AVAILABLE])
         if None in (occupied, champion_valid, cost_normalized, priority, intent, opportunity_cost, opportunity_available):
+            incomplete_candidate_evidence = True
             continue
         champion_id = (
             champion_ids[BOARD_SLOTS + BENCH_SLOTS + slot]
             if isinstance(champion_ids, list) and len(champion_ids) > BOARD_SLOTS + BENCH_SLOTS + slot
             else None
         )
+        if occupied > 0.5 and (champion_valid <= 0.5 or champion_id in (None, 0)):
+            incomplete_candidate_evidence = True
         cost = max(0.0, cost_normalized * 5.0)
         useful = (
             occupied > 0.5 and champion_valid > 0.5 and champion_id not in (None, 0)
@@ -189,7 +194,7 @@ def _shop_opportunities(ppo: dict, gold: float) -> tuple[list[dict], str]:
                 "intent": intent,
                 "opportunity_cost": opportunity_cost,
             })
-    return candidates, "available"
+    return candidates, "candidate_evidence_incomplete" if incomplete_candidate_evidence else "available"
 
 
 def _decision_record(record: dict) -> dict | None:
@@ -361,10 +366,14 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
             elif (
                 item["shop_opportunities"] or item["xp_opportunity"]
             ) and item["shop_opportunity_status"] not in {
-                "legal_shop_masks_unavailable", "semantic_candidates_unavailable"
+                "legal_shop_masks_unavailable", "semantic_candidates_unavailable",
+                "candidate_evidence_incomplete",
             }:
                 status = "excess_retained_with_evidenced_opportunity"
-            elif item["shop_opportunity_status"] in {"legal_shop_masks_unavailable", "semantic_candidates_unavailable"}:
+            elif item["shop_opportunity_status"] in {
+                "legal_shop_masks_unavailable", "semantic_candidates_unavailable",
+                "candidate_evidence_incomplete",
+            }:
                 status = "partial_evidence"
             else:
                 status = "no_legal_or_useful_opportunity_evidenced"
