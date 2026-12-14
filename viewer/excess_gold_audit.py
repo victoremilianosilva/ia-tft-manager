@@ -400,6 +400,8 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
                 "reserve_breached_for_urgent_investment"
                 if item["reserve_breach_urgent"] else "reserve_breached_urgency_not_evidenced"
             )
+        elif gold > INTEREST_CAP_GOLD and action == "SELL":
+            status = "gold_recovered_not_spend_down"
         elif gold > INTEREST_CAP_GOLD:
             status = "excess_retained_non_economic_action"
         else:
@@ -475,8 +477,13 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
             "excess_retained_decisions": sum(r["classification"] in {
                 "excess_retained_with_evidenced_opportunity",
                 "no_legal_or_useful_opportunity_evidenced",
-                "excess_retained_non_economic_action",
             } for r in rows),
+            "excess_non_economic_action_decisions": sum(
+                r["classification"] == "excess_retained_non_economic_action" for r in rows
+            ),
+            "gold_recovery_decisions": sum(
+                r["classification"] == "gold_recovered_not_spend_down" for r in rows
+            ),
             "hoarding_rounds": hoarding_rounds,
             "hp_loss_after_hoarding": hp_loss_after_hoarding,
             "board_power_declines_after_hoarding": board_power_declines,
