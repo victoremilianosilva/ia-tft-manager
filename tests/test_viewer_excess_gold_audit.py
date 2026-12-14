@@ -333,12 +333,12 @@ def _write_sqlite_session(path, match_id, action, *, include_provenance=True):
             "stage": 2, "event_type": "action",
             "payload": {
                 "action_name": action,
+                "policy_diagnostics": {
+                    "engine_match_id": 77, "engine_instance_id": "engine-a",
+                    "player_decision_sequence": 1, "decision_sequence": 1,
+                    **({"status": "policy_selected"} if include_provenance else {"status": "ok"}),
+                },
                 **({
-                    "policy_diagnostics": {
-                        "engine_match_id": 77, "engine_instance_id": "engine-a",
-                        "player_decision_sequence": 1, "decision_sequence": 1,
-                        "status": "policy_selected",
-                    },
                     "legal_action_audit": {
                         "action_source": "policy",
                         "chosen_action_fully_validated": True,
