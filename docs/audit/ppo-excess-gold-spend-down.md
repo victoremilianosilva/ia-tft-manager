@@ -51,6 +51,9 @@ Evaluator and Controller shadow recommendations are kept out of all
 classifications and remain diagnostic-only.
 
 The builder accepts traces spanning multiple matches and groups all metrics by
-match and player. A single-session Viewer run naturally reports one match; a
-multi-match comparison must provide multiple completed session traces rather
-than treating repeated rounds in one match as independent matches.
+match and player. A single-session Viewer run naturally reports one match.
+To aggregate other completed sessions in the same report, pass
+`--excess-gold-session <session-directory-or-viewer_session.sqlite3>` once for
+each additional match. The loader reads each SQLite database in read-only mode
+and joins decisions only by match, engine instance, engine episode, player and
+player-decision sequence; it never joins players or sessions by round alone.
