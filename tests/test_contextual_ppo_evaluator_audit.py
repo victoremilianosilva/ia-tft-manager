@@ -2,6 +2,7 @@ from viewer.contextual_ppo_evaluator_audit import (
     build_contextual_ppo_evaluator_audit,
     format_contextual_ppo_evaluator_audit,
 )
+from viewer.integrated_audit import build_action_evaluator_decision_audit
 
 
 def _record(*, ppo_valid=True, evaluator_valid=True, ppo_action="BUY", evaluator_action=1):
@@ -80,3 +81,54 @@ def test_missing_masks_are_inconclusive_and_ex_post_is_separate():
     markdown = format_contextual_ppo_evaluator_audit(audit)
     assert "Resultados ex-post observados" in markdown
     assert "não são contrafactuais" in markdown
+
+
+
+def test_exact_decision_audit_preserves_masks_and_ex_post_action_evidence():
+    context = {
+        "match_id": "viewer-session", "player_id": 0, "round": 3,
+        "player_decision_sequence": 20, "decision_sequence": 20,
+        "engine_match_id": 42, "composition_id": "comp-a",
+        "composition_version": 4,
+        "shadow_evaluator_at_decision": {
+            "status": "available",
+            "diagnostic_identity": {
+                "engine_match_id": 42, "player_id": 0, "round": 3,
+                "sequence": 20, "composition_id": "comp-a",
+                "composition_version": 4,
+            },
+            "evaluator_identity": {
+                "match_id": 42, "player_id": 0, "round": 3,
+                "sequence": 20, "composition_id": "comp-a",
+                "composition_version": 4,
+            },
+            "contextual_evaluator": {
+                "recommended_action": "BUY_UNIT",
+                "candidates": [{"kind": 1, "eligible": True}],
+            },
+        },
+    }
+    action = {
+        "match_id": "viewer-session", "player": "Jogador 1", "round": 3,
+        "player_decision_sequence": 20, "decision_sequence": 20,
+        "engine_match_id": 42, "step": 20, "action_name": "BUY",
+        "action": [1, 0], "composition_id": "comp-a",
+        "composition_version": 4, "strategy": "STABILIZE_BOARD",
+        "legal_action_audit": {
+            "chosen_action_fully_validated": True,
+            "chosen_type_enabled": True,
+            "legal_action_types": [{"id": 1, "name": "BUY_UNIT"}],
+        },
+        "action_mask_before": {"BUY_UNIT": [1, 0]},
+        "state_before": {"hp": 30, "gold": 20},
+        "state_after": {"hp": 28, "placement": 5},
+        "reward_components": {"returned_reward": 0.25},
+    }
+    evaluator_audit = build_action_evaluator_decision_audit(
+        [context], [action], match_id="viewer-session"
+    )
+    contextual = build_contextual_ppo_evaluator_audit(evaluator_audit)
+    assert contextual["assessment_counts"] == {"legal_agreement": 1}
+    example = contextual["examples"][0]
+    assert example["observed_ppo_reward"]["returned_reward"] == 0.25
+    assert example["observed_hp_after"] == 28
