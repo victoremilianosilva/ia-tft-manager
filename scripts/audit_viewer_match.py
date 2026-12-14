@@ -3896,6 +3896,10 @@ def _run_main() -> int:
     parser.add_argument("--comp-window", type=int, default=8, help="janela para instabilidade de composição (mínimo 3)")
     parser.add_argument("--strict", action="store_true", help="retorna código 1 se houver CRITICAL/HIGH")
     parser.add_argument(
+        "--excess-gold-session", type=Path, action="append", default=[],
+        help="sessão adicional ou viewer_session.sqlite3 para agregar partidas na auditoria de ouro; pode repetir",
+    )
+    parser.add_argument(
         "--checkpoint-dir", type=Path,
         help="diretório de checkpoints retomáveis; padrão: <out-dir>/.checkpoints",
     )
@@ -4579,13 +4583,34 @@ def _run_main() -> int:
         from viewer.excess_gold_audit import (
             build_excess_gold_audit,
             format_excess_gold_audit,
+            load_excess_gold_trace_records_from_sqlite_sessions,
         )
     except ImportError:
         from excess_gold_audit import (
             build_excess_gold_audit,
             format_excess_gold_audit,
+            load_excess_gold_trace_records_from_sqlite_sessions,
         )
-    excess_gold_audit = build_excess_gold_audit(decision_trace_audit)
+    additional_session_databases = []
+    current_session_database = (session_root / "viewer_session.sqlite3").resolve()
+    for extra_session in args.excess_gold_session:
+        database = (
+            extra_session / "viewer_session.sqlite3"
+            if extra_session.is_dir() else extra_session
+        ).expanduser().resolve()
+        if database == current_session_database:
+            continue
+        if not database.is_file():
+            parser.error(f"SQLite da sessão adicional não encontrado: {database}")
+        additional_session_databases.append(str(database))
+    additional_trace_records = (
+        load_excess_gold_trace_records_from_sqlite_sessions(additional_session_databases)
+        if additional_session_databases else []
+    )
+    excess_gold_audit = build_excess_gold_audit([
+        decision_trace_audit,
+        {"records": additional_trace_records},
+    ])
     report["excess_gold_audit"] = excess_gold_audit
     report["excess_gold_audit_metrics"] = {
         "schema_version": excess_gold_audit["schema_version"],
