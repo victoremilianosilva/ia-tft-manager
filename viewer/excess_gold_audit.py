@@ -342,12 +342,23 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
             else:
                 records.append(item)
     decisions = []
+    seen_identities = set()
     for record in records or ():
         if not isinstance(record, dict):
             continue
         item = _decision_record(record)
-        if item is not None:
-            decisions.append(item)
+        if item is None:
+            continue
+        identity = item["identity"]
+        identity_key = (
+            identity["match_id"], identity["engine_instance_id"],
+            str(identity["engine_match_id"]), identity["player_id"],
+            identity["round"], identity["player_decision_sequence"],
+        )
+        if identity_key in seen_identities:
+            continue
+        seen_identities.add(identity_key)
+        decisions.append(item)
     decisions.sort(key=lambda item: (
         item["identity"]["match_id"], item["identity"]["player_id"],
         item["identity"]["round"], item["identity"]["player_decision_sequence"],
