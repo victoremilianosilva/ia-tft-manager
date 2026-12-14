@@ -342,7 +342,7 @@ def _economic_reward_components(
         or (action_type == 1 and (
             shop_opportunity_before > 0.0 or shop_opportunity_after > 0.0
         ))
-        or (action_type == 2 and capacity_pressure > 0.0)
+        or action_type == 2
     )
     interest = (
         min(0.025, max(-0.025, 0.01 * (interest_after - interest_before)))
