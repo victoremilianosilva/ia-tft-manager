@@ -330,6 +330,11 @@ class TFTPolicy(nn.Module):
             nn.ReLU(),
             nn.Linear(256, 1),
         )
+        # The shop scorer now also contributes to the BUY-vs-other-action
+        # decision. Start that shared opportunity signal neutrally; legacy
+        # checkpoints still restore their learned scorer weights unchanged.
+        nn.init.zeros_(self.shop_head[-1].weight)
+        nn.init.zeros_(self.shop_head[-1].bias)
         self.sell_head = nn.Sequential(
             nn.Linear(hidden_size + self.num_action_types + self.candidate_feature_dim, 256),
             nn.ReLU(),
@@ -610,12 +615,13 @@ class TFTPolicy(nn.Module):
             else self._semantic_entity_features(semantic_state, obs)
         )
         candidates = entities[:, 28:, :]
-        # Candidate-local acquisition intent accompanies base unit facts.
-        # Planner labels influence preference, never legality or forced actions.
+        # Candidate-local intent, priority and opportunity cost accompany
+        # base unit facts. Planner labels influence preference, never legality
+        # or forced actions; lineup membership remains in the global context.
         features = torch.stack(
             (
                 candidates[:, :, 0], candidates[:, :, 2], candidates[:, :, 1],
-                candidates[:, :, 39], candidates[:, :, 40], candidates[:, :, 42],
+                candidates[:, :, 39], candidates[:, :, 40], candidates[:, :, 43],
             ),
             dim=-1,
         )
@@ -754,6 +760,47 @@ class TFTPolicy(nn.Module):
         context = conditioned.unsqueeze(1).expand(-1, slots, -1)
         joined = torch.cat([context, candidate_features], dim=-1)
         return head(joined.reshape(batch * slots, -1)).reshape(batch, slots)
+
+    def _add_shop_opportunity_to_buy_logit(
+        self, type_logits, action_features, shop_candidate_features, masks
+    ):
+        """Pool legal shop value into BUY before selecting the action type.
+
+        Sampling and PPO replay share this exact computation so stored action
+        log-probabilities remain consistent with the current policy.
+        """
+        if masks is None:
+            return type_logits
+        batch_size = action_features.shape[0]
+        buy_type = torch.zeros(batch_size, dtype=torch.long, device=action_features.device)
+        buy_onehot = F.one_hot(
+            buy_type, num_classes=self.num_action_types
+        ).to(dtype=action_features.dtype)
+        buy_conditioned = torch.cat([action_features, buy_onehot], dim=-1)
+        shop_opportunity_logits = self._candidate_logits(
+            self.shop_head, buy_conditioned, shop_candidate_features
+        )
+        legal_shop = masks["shop_mask"].to(
+            device=action_features.device, dtype=torch.bool
+        )
+        legal_shop_count = legal_shop.sum(dim=-1)
+        masked_shop_opportunities = shop_opportunity_logits.masked_fill(
+            ~legal_shop, torch.finfo(shop_opportunity_logits.dtype).min
+        )
+        shop_opportunity_value = (
+            torch.logsumexp(masked_shop_opportunities, dim=-1)
+            - legal_shop_count.clamp_min(1).to(
+                dtype=shop_opportunity_logits.dtype
+            ).log()
+        )
+        shop_opportunity_value = torch.where(
+            legal_shop_count > 0,
+            shop_opportunity_value,
+            torch.zeros_like(shop_opportunity_value),
+        )
+        adjusted = type_logits.clone()
+        adjusted[:, 0] = adjusted[:, 0] + shop_opportunity_value
+        return adjusted
 
     def _critic_value(self, features, masks):
         """Estimate value from state features plus the independent exact-mask side input."""
@@ -1318,6 +1365,9 @@ class TFTPolicy(nn.Module):
 
         # --- Action type ---
         type_logits = self.type_head(action_features)
+        type_logits = self._add_shop_opportunity_to_buy_logit(
+            type_logits, action_features, shop_candidate_features, masks
+        )
         if masks is not None:
             type_logits = self._mask_logits(type_logits, masks["type_mask"])
         else:
@@ -1970,6 +2020,9 @@ class TFTPolicy(nn.Module):
 
         # Type
         type_logits = self.type_head(action_hidden)
+        type_logits = self._add_shop_opportunity_to_buy_logit(
+            type_logits, action_hidden, shop_candidate_features, masks
+        )
         type_logits = self._mask_logits(type_logits, masks["type_mask"])
         type_dist = Categorical(logits=type_logits)
         action_type = actions[:, 0]
