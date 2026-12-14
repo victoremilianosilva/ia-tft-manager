@@ -219,7 +219,10 @@ def test_missing_policy_evidence_is_partial_not_assumed_zero_or_missing_opportun
 
 def test_markdown_reports_multi_match_metrics_and_limitations():
     audit = build_excess_gold_audit([
-        _record(match="match-a", gold=120, action="BUY", cost=4),
+        _record(
+            match="match-a", gold=120, action="BUY", cost=4,
+            hp=65, hp_after=42, placement=7,
+        ),
         _record(match="match-b", gold=100, action="PASS", buy_legal=False,
                 shop_legal=False, useful_shop_candidate=False, xp_legal=False),
     ])
