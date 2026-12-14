@@ -10,6 +10,23 @@ from collections import Counter, defaultdict
 from math import isclose
 from typing import Any, Iterable
 
+try:
+    from semantic_observation import (
+        SEMANTIC_STATE_CONTRACT_ID as SEMANTIC_V9_CONTRACT,
+        SEMANTIC_NUMERIC_DIM as SEMANTIC_V9_NUMERIC_DIM,
+        SEMANTIC_ENTITY_SLOTS as SEMANTIC_V9_ENTITY_SLOTS,
+        SEMANTIC_GLOBAL_FEATURES as SEMANTIC_V9_GLOBAL_FEATURES,
+        SEMANTIC_ENTITY_FEATURES as SEMANTIC_V9_ENTITY_FEATURES,
+    )
+except ImportError:
+    from ..semantic_observation import (
+        SEMANTIC_STATE_CONTRACT_ID as SEMANTIC_V9_CONTRACT,
+        SEMANTIC_NUMERIC_DIM as SEMANTIC_V9_NUMERIC_DIM,
+        SEMANTIC_ENTITY_SLOTS as SEMANTIC_V9_ENTITY_SLOTS,
+        SEMANTIC_GLOBAL_FEATURES as SEMANTIC_V9_GLOBAL_FEATURES,
+        SEMANTIC_ENTITY_FEATURES as SEMANTIC_V9_ENTITY_FEATURES,
+    )
+
 SEMANTIC_V8_CONTRACT = "tft.ppo.semantic-native-state.v8"
 SEMANTIC_V8_NUMERIC_DIM = 7958
 SEMANTIC_V8_ENTITY_SLOTS = 42
@@ -67,7 +84,16 @@ def _semantic_row(policy_input: dict, identity: dict) -> tuple[dict, dict | None
     semantic = _mapping(policy_input.get("semantic_state"))
     if not semantic:
         return semantic, None, None, "semantic_state_missing"
-    if semantic.get("contract_id") != SEMANTIC_V8_CONTRACT:
+    contract_id = semantic.get("contract_id")
+    if contract_id == SEMANTIC_V8_CONTRACT:
+        numeric_dim, entity_slots = SEMANTIC_V8_NUMERIC_DIM, SEMANTIC_V8_ENTITY_SLOTS
+        global_features, entity_features = SEMANTIC_V8_GLOBAL_FEATURES, SEMANTIC_V8_ENTITY_FEATURES
+        contract_version = "v8"
+    elif contract_id == SEMANTIC_V9_CONTRACT:
+        numeric_dim, entity_slots = SEMANTIC_V9_NUMERIC_DIM, SEMANTIC_V9_ENTITY_SLOTS
+        global_features, entity_features = SEMANTIC_V9_GLOBAL_FEATURES, SEMANTIC_V9_ENTITY_FEATURES
+        contract_version = "v9"
+    else:
         return semantic, None, None, "semantic_contract_incompatible"
     identities = _list(semantic.get("identities"))
     exact = []
@@ -95,11 +121,15 @@ def _semantic_row(policy_input: dict, identity: dict) -> tuple[dict, dict | None
     numeric = _list(numeric_rows[index])
     champions = _list(champion_rows[index])
     digest = hashes[index]
-    if len(numeric) != SEMANTIC_V8_NUMERIC_DIM or len(champions) != SEMANTIC_V8_ENTITY_SLOTS:
+    if len(numeric) != numeric_dim or len(champions) != entity_slots:
         return semantic, None, index, "semantic_shape_incompatible"
     if not isinstance(digest, str) or len(digest) != 64:
         return semantic, None, index, "semantic_hash_missing"
-    return semantic, {"numeric": numeric, "champion_ids": champions, "hash": digest}, index, "matched"
+    return semantic, {
+        "numeric": numeric, "champion_ids": champions, "hash": digest,
+        "contract_version": contract_version, "entity_slots": entity_slots,
+        "global_features": global_features, "entity_features": entity_features,
+    }, index, "matched"
 
 
 def _policy_delivery(trace: dict, composition: dict) -> dict:
@@ -164,8 +194,8 @@ def _policy_delivery(trace: dict, composition: dict) -> dict:
         }
 
     entity_rows = []
-    for slot in range(SEMANTIC_V8_ENTITY_SLOTS):
-        offset = SEMANTIC_V8_GLOBAL_FEATURES + slot * SEMANTIC_V8_ENTITY_FEATURES
+    for slot in range(row["entity_slots"]):
+        offset = row["global_features"] + slot * row["entity_features"]
         entity_rows.append({
             "slot": slot,
             "champion_id": (row["champion_ids"][slot] - 1) if row["champion_ids"][slot] else None,
@@ -227,8 +257,9 @@ def _policy_delivery(trace: dict, composition: dict) -> dict:
             "economic_evidence_source_horizon_and_uncertainty",
             "opportunity_cost_source_horizon_and_uncertainty",
         ],
+        "semantic_contract_version": row["contract_version"],
         "delivery_contract_note": (
-            "A semantic-v8 carrier match proves delivery at the decision boundary; "
+            f"A semantic-{row['contract_version']} carrier match proves delivery at the decision boundary; "
             "it does not prove causal feature weighting inside the neural network."
         ),
     }
@@ -553,7 +584,7 @@ def build_planner_controller_coverage_audit(
         controller_stage["factual_evidence_consumed_by_ppo"] = (
             bool(controller_stage.get("emitted") and controller_consumed_fields) if matched_carrier else None
         )
-        # Economic posture is a shadow recommendation, not a semantic-v8 policy input.
+        # Economic posture is a shadow recommendation, not a semantic policy input.
         # Do not conflate PPO receiving the facts used to score a posture with receiving
         # or following that posture.
         controller_stage["posture_consumed_by_ppo"] = False if matched_carrier else None
@@ -650,7 +681,7 @@ def build_planner_controller_coverage_audit(
             "not_observable não significa não executado; significa que não há payload nem marcador explícito de invocação.",
             "persisted/parsed são confirmados somente quando a composição correspondente foi encontrada no artefato já lido.",
             "erros de parse sem identidade recuperável são contabilizados globalmente e não atribuídos a uma decisão.",
-            "um carrier semantic-v8 correspondente prova entrega no limite de decisão, não o peso causal de cada feature na rede.",
+            "um carrier semantic-v8/v9 correspondente prova entrega no limite de decisão, não o peso causal de cada feature na rede.",
             "recomendações de Planner, Controller e Evaluator permanecem excluídas da entrada da PPO.",
         ],
         "records": records,
@@ -709,7 +740,7 @@ def format_planner_controller_coverage_audit(audit: dict) -> str:
         lines.append(f"| {field} | {field_statuses} |")
     lines.extend([
         "",
-        "Campos não entregues diretamente no semantic-v8 aparecem em cada trilha por decisão; "
+        "Campos não entregues diretamente no semantic-v8/v9 aparecem em cada trilha por decisão; "
         "valores ausentes não são substituídos por zeros.",
         "As recomendações do Planner, Controller e Evaluator não são ações-alvo da PPO. "
         "A auditoria verifica a entrega das evidências factuais e dos recursos semânticos.",

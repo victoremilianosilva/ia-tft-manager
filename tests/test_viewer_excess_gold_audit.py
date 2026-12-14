@@ -174,7 +174,10 @@ def test_emergency_reserve_breach_is_distinguished_from_ordinary_spending():
         gold=40, gold_after=36, action="BUY_XP", cost=4,
         hp=22, loss_streak=3, strategy="EMERGENCY_INVESTMENT",
     )])
-    assert audit["status_counts"]["reserve_breached_for_urgent_investment"] == 1
+    assert audit["status_counts"]["spend_below_interest_cap_with_urgency"] == 1
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+    assert row["below_interest_cap_spend_status"] == "urgent"
+    assert "low_hp" in row["urgency_evidence"]
 
 
 def test_retaining_excess_without_legal_or_useful_shop_opportunity_is_not_penalized():
@@ -254,12 +257,15 @@ def test_investment_without_measurable_improvement_is_reported_without_inventing
     assert metrics["investments_with_immediate_benefit"] == 0
 
 
-def test_spending_exactly_at_interest_cap_is_a_reserve_breach():
+def test_spending_exactly_at_interest_cap_is_ordinary_urgent_spending_not_reserve_breach():
     audit = build_excess_gold_audit([_record(
         gold=50, gold_after=46, action="BUY_XP", cost=4,
         hp=25, loss_streak=3, strategy="EMERGENCY_INVESTMENT",
     )])
-    assert audit["status_counts"]["reserve_breached_for_urgent_investment"] == 1
+    assert audit["status_counts"]["spend_below_interest_cap_with_urgency"] == 1
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+    assert row["below_interest_cap_spend_status"] == "urgent"
+    assert "low_hp" in row["urgency_evidence"]
 
 
 
@@ -527,3 +533,39 @@ def test_generic_ok_status_is_not_treated_as_explicit_policy_provenance():
 
     assert audit["status_counts"]["partial_evidence"] == 1
     assert audit["by_match_player"]["match-a:player-0"]["excess_invested_decisions"] == 0
+
+
+
+def test_strategy_label_alone_never_proves_urgent_spending():
+    audit = build_excess_gold_audit([_record(
+        gold=40, gold_after=36, action="BUY", cost=4,
+        hp=90, loss_streak=0, strategy="EMERGENCY_INVESTMENT",
+    )])
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+    assert row["below_interest_cap_spend_status"] == "urgency_not_evidenced"
+    assert row["urgency_evidence"] == []
+
+
+def test_post_elimination_actions_are_excluded_from_economic_classification_and_metrics():
+    record = _record(
+        gold=40, gold_after=38, action="BUY", cost=2, hp=0, loss_streak=3,
+    )
+    audit = build_excess_gold_audit([record])
+    metrics = audit["by_match_player"]["match-a:player-0"]
+    row = metrics["decisions"][0]
+    assert row["classification"] == "post_elimination_action_excluded"
+    assert audit["status_counts"]["post_elimination_action_excluded"] == 1
+    assert metrics["excess_invested_decisions"] == 0
+    assert metrics["spend_below_interest_cap_with_urgency"] == 0
+    assert metrics["spend_below_interest_cap_without_urgency_evidence"] == 0
+
+
+def test_selected_action_is_not_reported_as_executed_without_execution_evidence():
+    record = _record(gold=120, action="PASS", cost=0)
+    record["ppo"].pop("executed_action")
+    record["ppo"]["action"] = "BUY"
+    audit = build_excess_gold_audit([record])
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+    assert row["proposed_action"] == "BUY"
+    assert row["executed_action"] is None
+    assert row["classification"] == "execution_evidence_unavailable"
