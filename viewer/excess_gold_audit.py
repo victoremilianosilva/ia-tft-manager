@@ -736,8 +736,8 @@ def format_excess_gold_audit(audit: dict) -> str:
         "",
         "## Entrega de features e proveniência por decisão",
         "",
-        "| Partida | Jogador | Rodada | Seq. jogador | Ouro | Excesso | Feature excesso | Juros | Estratégia PPO | Composição@versão | Nível-alvo | Ação | Ações legais | Origem | Validada | Benefício imediato | Quebra da reserva | Classificação |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---|---|---:|---|---|---|---|---|---|---|",
+        "| Partida | Jogador | Rodada | Seq. jogador | Ouro | Excesso | Feature excesso | Juros | Estratégia PPO | Composição@versão | Nível-alvo | Ação | Ações legais | Origem | Validada | Benefício imediato | Quebra da reserva | Resultado posterior | Classificação |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---|---|---:|---|---|---|---|---|---|---|---|",
     ])
     for _, metrics in sorted((audit.get("by_match_player") or {}).items()):
         relevant_decisions = [
@@ -749,6 +749,15 @@ def format_excess_gold_audit(audit: dict) -> str:
         for row in relevant_decisions:
             identity = row["identity"]
             delivery = row["delivery"]
+            outcome = row.get("outcome") or {}
+            outcome_parts = []
+            if outcome.get("hp_after") is not None:
+                outcome_parts.append(f"HP {outcome['hp_after']:.0f}")
+            if outcome.get("board_power_after") is not None:
+                outcome_parts.append(f"board {outcome['board_power_after']:.3f}")
+            if outcome.get("placement") is not None:
+                outcome_parts.append(f"place {outcome['placement']}")
+            outcome_summary = ", ".join(outcome_parts) or "—"
             lines.append(
                 f"| {identity['match_id']} | {identity['player_id']} | {identity['round']} | "
                 f"{identity['player_decision_sequence']} | {row['gold_before']:.0f} | "
@@ -761,7 +770,7 @@ def format_excess_gold_audit(audit: dict) -> str:
                 f"{row.get('action_source') or '—'} | "
                 f"{row.get('chosen_action_fully_validated') if row.get('chosen_action_fully_validated') is not None else '—'} | "
                 f"{row['immediate_benefit_evidence']} | "
-                f"{row['reserve_breach_status']} | {row['classification']} |"
+                f"{row['reserve_breach_status']} | {outcome_summary} | {row['classification']} |"
             )
     lines.extend(["", "## Limitações", ""])
     lines.extend(f"- {item}" for item in audit.get("limitations", []))
