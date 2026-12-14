@@ -388,3 +388,12 @@ def test_multi_trace_aggregation_accepts_streaming_record_iterables():
     assert audit["decision_count"] == 1
     assert audit["match_count"] == 1
     assert audit["by_match_player"]["match-a:player-0"]["decision_count"] == 1
+
+
+
+def test_legal_xp_progress_is_an_opportunity_even_when_no_shop_purchase_is_legal():
+    audit = build_excess_gold_audit([_record(
+        gold=100, action="PASS", buy_legal=False, shop_legal=False,
+        useful_shop_candidate=False, xp_legal=True, level=7, target_level=8,
+    )])
+    assert audit["status_counts"]["excess_retained_with_evidenced_opportunity"] == 1
