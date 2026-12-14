@@ -1,0 +1,444 @@
+"""Viewer-only audit of PPO excess-gold investment decisions.
+
+Consumes the existing identity-bound end-to-end decision trace. It never runs
+inside training and never treats Evaluator/Controller recommendations as labels.
+"""
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from math import isfinite
+from typing import Any, Iterable
+
+try:
+    from semantic_observation import (
+        SEMANTIC_ENTITY_FEATURES,
+        SEMANTIC_ENTITY_SLOTS,
+        SEMANTIC_GLOBAL_FEATURES,
+        SEMANTIC_NUMERIC_DIM,
+        SEMANTIC_STATE_CONTRACT_ID,
+        SEMANTIC_STATE_CONTRACT_VERSION,
+    )
+except ImportError:
+    from ..semantic_observation import (
+        SEMANTIC_ENTITY_FEATURES,
+        SEMANTIC_ENTITY_SLOTS,
+        SEMANTIC_GLOBAL_FEATURES,
+        SEMANTIC_NUMERIC_DIM,
+        SEMANTIC_STATE_CONTRACT_ID,
+        SEMANTIC_STATE_CONTRACT_VERSION,
+    )
+
+INTEREST_CAP_GOLD = 50
+SHOP_SLOTS = 5
+BOARD_SLOTS = 28
+BENCH_SLOTS = 9
+SHOP_ENTITY_START = SEMANTIC_GLOBAL_FEATURES + (BOARD_SLOTS + BENCH_SLOTS) * SEMANTIC_ENTITY_FEATURES
+FEATURE_OCCUPIED = 0
+FEATURE_COST = 2
+FEATURE_CHAMPION_VALID = 5
+FEATURE_COMPOSITION_MEMBER = 6
+FEATURE_COMPOSITION_CORE = 7
+FEATURE_PRIORITY = 39
+FEATURE_INTENT = 40
+FEATURE_LINEUP_TARGET = 42
+
+
+def _mapping(value: Any) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _number(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    try:
+        result = float(value)
+    except (TypeError, ValueError):
+        return None
+    return result if isfinite(result) else None
+
+
+def _first_row(value: Any) -> list | None:
+    if not isinstance(value, list):
+        return None
+    if value and isinstance(value[0], list):
+        return value[0]
+    return value
+
+
+def _mask_values(masks: dict, name: str) -> list | None:
+    values = masks.get(name)
+    if not isinstance(values, list):
+        return None
+    if values and isinstance(values[0], list):
+        return values[0]
+    return values
+
+
+def _policy_delivery(ppo: dict) -> dict:
+    policy_input = _mapping(ppo.get("policy_input"))
+    semantic = _mapping(policy_input.get("semantic_state"))
+    numeric = _first_row(semantic.get("numeric"))
+    valid = (
+        semantic.get("contract_id") == SEMANTIC_STATE_CONTRACT_ID
+        and len(numeric or ()) == SEMANTIC_NUMERIC_DIM
+        and isinstance(numeric, list)
+        and all(_number(item) is not None for item in numeric[:SEMANTIC_GLOBAL_FEATURES])
+    )
+    gold_normalized = _number(numeric[5]) if valid else None
+    interest_normalized = _number(numeric[11]) if valid else None
+    excess_feature = (
+        max(0.0, gold_normalized - INTEREST_CAP_GOLD / 200.0)
+        if gold_normalized is not None else None
+    )
+    hierarchical = _mapping(policy_input.get("hierarchical"))
+    strategy = _mapping(ppo.get("strategy_decision"))
+    plan = _mapping(ppo.get("composition_plan"))
+    plan_delivery = _mapping(plan.get("policy_delivery"))
+    strategy_delivered = (
+        strategy.get("action_policy_conditioning") is True
+        and _number(hierarchical.get("active_strategy_id")) is not None
+        and int(hierarchical.get("active_strategy_id")) >= 0
+    )
+    return {
+        "semantic_contract_id": semantic.get("contract_id"),
+        "semantic_contract_version": ppo.get("policy_semantic_contract_version"),
+        "semantic_numeric_dim": len(numeric or ()),
+        "reserve_features_status": "delivered" if valid and excess_feature is not None and interest_normalized is not None else "unavailable",
+        "gold_above_50_normalized": excess_feature,
+        "interest_if_resolved_now": interest_normalized * 5.0 if interest_normalized is not None else None,
+        "gold_feature_normalized": gold_normalized,
+        "strategy_context_status": "delivered" if strategy_delivered else "unavailable",
+        "active_strategy": strategy.get("active_strategy"),
+        "composition_membership_status": (
+            "delivered" if plan_delivery.get("composition_membership_in_semantic_encoder") is True
+            else "unavailable"
+        ),
+        "target_level_status": (
+            "delivered" if plan_delivery.get("target_level_in_semantic_encoder") is True
+            else "unavailable"
+        ),
+        "composition_identity": (_mapping(plan.get("composition"))).get("identity"),
+        "target_level": (_mapping(plan.get("target_level"))).get("selected"),
+    }
+
+
+def _shop_opportunities(ppo: dict, gold: float) -> tuple[list[dict], str]:
+    policy_input = _mapping(ppo.get("policy_input"))
+    masks = _mapping(policy_input.get("action_masks"))
+    type_mask = _mask_values(masks, "type_mask")
+    shop_mask = _mask_values(masks, "shop_mask")
+    semantic = _mapping(policy_input.get("semantic_state"))
+    numeric = _first_row(semantic.get("numeric"))
+    champion_ids = _first_row(semantic.get("champion_ids"))
+    if not isinstance(numeric, list) or len(numeric) != SEMANTIC_NUMERIC_DIM:
+        return [], "semantic_candidates_unavailable"
+    if type_mask is None or len(type_mask) <= 0 or shop_mask is None:
+        return [], "legal_shop_masks_unavailable"
+    if not bool(type_mask[0]):
+        return [], "buy_not_legal"
+    candidates = []
+    for slot in range(min(SHOP_SLOTS, len(shop_mask))):
+        if not bool(shop_mask[slot]):
+            continue
+        offset = SHOP_ENTITY_START + slot * SEMANTIC_ENTITY_FEATURES
+        row = numeric[offset:offset + SEMANTIC_ENTITY_FEATURES]
+        if len(row) != SEMANTIC_ENTITY_FEATURES:
+            continue
+        occupied = _number(row[FEATURE_OCCUPIED])
+        champion_valid = _number(row[FEATURE_CHAMPION_VALID])
+        cost_normalized = _number(row[FEATURE_COST])
+        priority = _number(row[FEATURE_PRIORITY])
+        intent = _number(row[FEATURE_INTENT])
+        if None in (occupied, champion_valid, cost_normalized, priority, intent):
+            continue
+        champion_id = (
+            champion_ids[BOARD_SLOTS + BENCH_SLOTS + slot]
+            if isinstance(champion_ids, list) and len(champion_ids) > BOARD_SLOTS + BENCH_SLOTS + slot
+            else None
+        )
+        cost = max(0.0, cost_normalized * 5.0)
+        useful = (
+            occupied > 0.5 and champion_valid > 0.5 and champion_id not in (None, 0)
+            and (
+                priority > 0.0 or intent > 0.0
+                or _number(row[FEATURE_COMPOSITION_MEMBER]) == 1.0
+                or _number(row[FEATURE_COMPOSITION_CORE]) == 1.0
+                or _number(row[FEATURE_LINEUP_TARGET]) == 1.0
+            )
+        )
+        if useful and cost <= gold + 1e-6:
+            candidates.append({
+                "slot": slot,
+                "champion_id": champion_id,
+                "cost_estimate": round(cost, 3),
+                "priority": priority,
+                "intent": intent,
+            })
+    return candidates, "available"
+
+
+def _decision_record(record: dict) -> dict | None:
+    identity = _mapping(record.get("identity"))
+    ppo = _mapping(record.get("ppo"))
+    if (
+        not identity.get("match_id")
+        or type(identity.get("player_id")) is not int
+        or type(identity.get("round")) is not int
+        or type(identity.get("player_decision_sequence")) is not int
+    ):
+        return None
+    before = _mapping(ppo.get("state_before"))
+    after = _mapping(ppo.get("state_after"))
+    economy = _mapping(ppo.get("economy_context"))
+    gold = _number(economy.get("gold"))
+    if gold is None:
+        gold = _number(before.get("gold"))
+    if gold is None:
+        return None
+    gold_after = _number(after.get("gold"))
+    diagnostics = _mapping(ppo.get("economic_diagnostics"))
+    action = str(ppo.get("executed_action") or ppo.get("action") or "UNKNOWN").upper()
+    cost = _number(diagnostics.get("action_cost"))
+    if cost is None and gold_after is not None:
+        cost = max(0.0, gold - gold_after)
+    if cost is None:
+        cost = 0.0
+    delivery = _policy_delivery(ppo)
+    opportunities, opportunity_status = _shop_opportunities(ppo, gold)
+    strategy = _mapping(ppo.get("strategy_decision"))
+    target_level = delivery.get("target_level")
+    level = _number(economy.get("level"))
+    if level is None:
+        level = _number(before.get("level"))
+    type_mask = _mask_values(_mapping(_mapping(ppo.get("policy_input")).get("action_masks")), "type_mask")
+    xp_legal = bool(type_mask is not None and len(type_mask) > 2 and type_mask[2])
+    xp_opportunity = bool(
+        xp_legal and level is not None and isinstance(target_level, (int, float))
+        and level < float(target_level)
+    )
+    hp = _number(before.get("hp"))
+    loss_streak = _number(economy.get("loss_streak"))
+    urgency = (
+        (hp is not None and hp <= 40.0)
+        or (loss_streak is not None and loss_streak >= 2.0)
+        or strategy.get("active_strategy") in {"STABILIZE_BOARD", "EMERGENCY_INVESTMENT"}
+    )
+    outcomes = record.get("outcomes") if isinstance(record.get("outcomes"), list) else []
+    outcome = _mapping(outcomes[0]) if outcomes else {}
+    outcome_state = _mapping(outcome.get("state_after"))
+    return {
+        "identity": {
+            "match_id": str(identity["match_id"]),
+            "player_id": identity["player_id"],
+            "round": identity["round"],
+            "player_decision_sequence": identity["player_decision_sequence"],
+            "engine_match_id": identity.get("engine_match_id"),
+            "engine_instance_id": identity.get("engine_instance_id"),
+        },
+        "action": action,
+        "gold_before": gold,
+        "gold_after": gold_after,
+        "excess_before": max(0.0, gold - INTEREST_CAP_GOLD),
+        "gold_spent": max(0.0, cost),
+        "hp_before": hp,
+        "board_power_before": _number(before.get("board_power")),
+        "board_power_after": _number(after.get("board_power")),
+        "loss_streak": loss_streak,
+        "strategy": strategy.get("active_strategy"),
+        "composition": delivery.get("composition_identity"),
+        "target_level": target_level,
+        "delivery": delivery,
+        "shop_opportunities": opportunities,
+        "shop_opportunity_status": opportunity_status,
+        "xp_opportunity": xp_opportunity,
+        "reserve_breach_urgent": bool(urgency),
+        "outcome": {
+            "placement": outcome.get("placement", outcome_state.get("placement")),
+            "hp_after": _number(outcome_state.get("hp")),
+            "round": outcome.get("round"),
+        } if outcome else None,
+    }
+
+
+def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
+    """Build match/player/round metrics from already identity-validated PPO traces."""
+    records = (
+        decision_trace.get("records", ())
+        if isinstance(decision_trace, dict) else decision_trace
+    )
+    decisions = []
+    for record in records or ():
+        if not isinstance(record, dict):
+            continue
+        item = _decision_record(record)
+        if item is not None:
+            decisions.append(item)
+    decisions.sort(key=lambda item: (
+        item["identity"]["match_id"], item["identity"]["player_id"],
+        item["identity"]["round"], item["identity"]["player_decision_sequence"],
+    ))
+
+    status_counts = Counter()
+    groups: dict[tuple[str, int], list[dict]] = defaultdict(list)
+    for item in decisions:
+        gold = item["gold_before"]
+        action = item["action"]
+        if gold > INTEREST_CAP_GOLD and action in {"BUY", "BUY_XP", "REROLL"} and item["gold_spent"] > 0:
+            status = "excess_available_and_invested"
+        elif gold > INTEREST_CAP_GOLD and action in {"PASS", "HOLD"}:
+            if item["delivery"]["reserve_features_status"] != "delivered":
+                status = "partial_evidence"
+            elif item["shop_opportunity_status"] == "available" and (
+                item["shop_opportunities"] or item["xp_opportunity"]
+            ):
+                status = "excess_retained_with_evidenced_opportunity"
+            elif item["shop_opportunity_status"] in {"legal_shop_masks_unavailable", "semantic_candidates_unavailable"}:
+                status = "partial_evidence"
+            else:
+                status = "no_legal_or_useful_opportunity_evidenced"
+        elif gold < INTEREST_CAP_GOLD and item["gold_spent"] > 0 and action in {"BUY", "BUY_XP", "REROLL"}:
+            status = (
+                "reserve_breached_for_urgent_investment"
+                if item["reserve_breach_urgent"] else "reserve_breached_urgency_not_evidenced"
+            )
+        elif gold > INTEREST_CAP_GOLD:
+            status = "excess_retained_non_economic_action"
+        else:
+            status = "no_excess_available"
+        item["classification"] = status
+        status_counts[status] += 1
+        key = (item["identity"]["match_id"], item["identity"]["player_id"])
+        groups[key].append(item)
+
+    by_match_player = {}
+    for (match_id, player_id), rows in sorted(groups.items()):
+        rounds: dict[int, list[dict]] = defaultdict(list)
+        for row in rows:
+            rounds[row["identity"]["round"]].append(row)
+        hoarding_rounds = []
+        hp_loss_after_hoarding = 0
+        board_power_declines = 0
+        missed_upgrade_opportunities = 0
+        missed_xp_opportunities = 0
+        placements = []
+        for round_number, round_rows in sorted(rounds.items()):
+            retained = [
+                row for row in round_rows
+                if row["gold_before"] > INTEREST_CAP_GOLD
+                and row["action"] in {"PASS", "HOLD"}
+                and (row["gold_after"] is None or row["gold_after"] > INTEREST_CAP_GOLD)
+            ]
+            if retained:
+                hoarding_rounds.append(round_number)
+                for row in retained:
+                    if row["shop_opportunities"] and row["action"] not in {"BUY"}:
+                        missed_upgrade_opportunities += 1
+                    if row["xp_opportunity"] and row["action"] != "BUY_XP":
+                        missed_xp_opportunities += 1
+                    outcome = row.get("outcome") or {}
+                    if (
+                        row.get("hp_before") is not None
+                        and outcome.get("hp_after") is not None
+                        and outcome["hp_after"] < row["hp_before"]
+                    ):
+                        hp_loss_after_hoarding += 1
+                    if (
+                        row.get("board_power_before") is not None
+                        and row.get("board_power_after") is not None
+                        and row["board_power_after"] < row["board_power_before"]
+                    ):
+                        board_power_declines += 1
+                    if outcome.get("placement") is not None:
+                        placements.append(outcome["placement"])
+        by_match_player[f"{match_id}:player-{player_id}"] = {
+            "match_id": match_id,
+            "player_id": player_id,
+            "decisions": len(rows),
+            "rounds_observed": len(rounds),
+            "excess_invested_decisions": sum(r["classification"] == "excess_available_and_invested" for r in rows),
+            "excess_retained_decisions": sum(r["classification"] in {
+                "excess_retained_with_evidenced_opportunity",
+                "no_legal_or_useful_opportunity_evidenced",
+                "excess_retained_non_economic_action",
+            } for r in rows),
+            "hoarding_rounds": hoarding_rounds,
+            "hp_loss_after_hoarding": hp_loss_after_hoarding,
+            "board_power_declines_after_hoarding": board_power_declines,
+            "missed_upgrade_opportunities": missed_upgrade_opportunities,
+            "missed_xp_opportunities": missed_xp_opportunities,
+            "placements_observed": placements,
+            "decisions": rows,
+        }
+    return {
+        "schema_version": 1,
+        "interest_cap_reference": INTEREST_CAP_GOLD,
+        "decision_count": len(decisions),
+        "match_count": len({row["identity"]["match_id"] for row in decisions}),
+        "player_match_count": len(by_match_player),
+        "status_counts": dict(sorted(status_counts.items())),
+        "by_match_player": by_match_player,
+        "limitations": [
+            "O recurso acima de 50 é uma feature factual, não um saldo-alvo ou recompensa.",
+            "Oportunidades são reconhecidas apenas quando máscaras e evidências nativas estão disponíveis; ausência de evidência não prova ausência real de oportunidade.",
+            "Perda de HP, queda de força e colocação após retenção são associações temporais, não prova de causalidade.",
+            "A entrega da feature é reconstruída do semantic v9 capturado e da fórmula do encoder; isso não prova que os pesos aprenderam a usá-la.",
+            "Recomendações do Evaluator e Controller permanecem diagnósticos e nunca são usadas como alvo.",
+        ],
+    }
+
+
+def format_excess_gold_audit(audit: dict) -> str:
+    lines = [
+        "# Auditoria PPO de investimento do ouro excedente",
+        "",
+        f"- Decisões correlacionadas: {audit.get('decision_count', 0)}.",
+        f"- Partidas observadas: {audit.get('match_count', 0)}.",
+        f"- Combinações partida/jogador: {audit.get('player_match_count', 0)}.",
+        f"- 50 gold é tratado como referência do teto de juros, não como meta obrigatória de saldo.",
+        "",
+        "## Classificação das decisões",
+        "",
+        "| Classificação | Decisões |",
+        "|---|---:|",
+    ]
+    for name, count in sorted((audit.get("status_counts") or {}).items()):
+        lines.append(f"| {name} | {count} |")
+    lines.extend([
+        "",
+        "## Resultado por partida e jogador",
+        "",
+        "| Partida | Jogador | Decisões | Rodadas | Investiu excesso | Reteve excesso | Rodadas retendo | HP caiu depois | Força caiu depois | Upgrades ignorados | XP ignorado | Colocações observadas |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
+    ])
+    for _, metrics in sorted((audit.get("by_match_player") or {}).items()):
+        lines.append(
+            f"| {metrics['match_id']} | {metrics['player_id']} | {metrics['decisions']} | "
+            f"{metrics['rounds_observed']} | {metrics['excess_invested_decisions']} | "
+            f"{metrics['excess_retained_decisions']} | {len(metrics['hoarding_rounds'])} | "
+            f"{metrics['hp_loss_after_hoarding']} | {metrics['board_power_declines_after_hoarding']} | "
+            f"{metrics['missed_upgrade_opportunities']} | {metrics['missed_xp_opportunities']} | "
+            f"{', '.join(map(str, metrics['placements_observed'])) or '—'} |"
+        )
+    lines.extend([
+        "",
+        "## Entrega de features e proveniência por decisão",
+        "",
+        "| Partida | Jogador | Rodada | Seq. jogador | Ouro | Excesso | Feature excesso | Juros | Estratégia PPO | Composição | Nível-alvo | Ação | Classificação |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---|---|---:|---|---|",
+    ])
+    for _, metrics in sorted((audit.get("by_match_player") or {}).items()):
+        for row in metrics["decisions"]:
+            identity = row["identity"]
+            delivery = row["delivery"]
+            lines.append(
+                f"| {identity['match_id']} | {identity['player_id']} | {identity['round']} | "
+                f"{identity['player_decision_sequence']} | {row['gold_before']:.0f} | "
+                f"{row['excess_before']:.0f} | {delivery.get('gold_above_50_normalized') if delivery.get('gold_above_50_normalized') is not None else '—'} | "
+                f"{delivery.get('interest_if_resolved_now') if delivery.get('interest_if_resolved_now') is not None else '—'} | "
+                f"{row.get('strategy') or '—'} | {row.get('composition') or '—'} | "
+                f"{row.get('target_level') or '—'} | {row['action']} | {row['classification']} |"
+            )
+    lines.extend(["", "## Limitações", ""])
+    lines.extend(f"- {item}" for item in audit.get("limitations", []))
+    lines.append("")
+    return "\n".join(lines)
