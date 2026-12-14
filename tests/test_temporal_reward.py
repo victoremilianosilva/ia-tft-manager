@@ -691,6 +691,7 @@ def test_preserving_excess_for_a_later_valuable_investment_can_be_positive():
     rollout.optimization_valid[:2].fill_(True)
     rollout.strategy_decision_valid[0, 2] = True
     rollout._strategy_source_indices[(0, 2)] = (0, 2)
+    rollout._strategy_source_indices[(1, 2)] = (0, 2)
     rollout._has_strategic_decisions = True
 
     ledger = TemporalAttributionLedger()
