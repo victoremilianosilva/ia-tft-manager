@@ -227,6 +227,13 @@ def _decision_record(record: dict) -> dict | None:
     opportunities, opportunity_status = _shop_opportunities(ppo, gold)
     strategy = _mapping(ppo.get("strategy_decision"))
     legal_audit = _mapping(ppo.get("legal_action_audit"))
+    policy_diagnostics = _mapping(ppo.get("policy_diagnostics"))
+    execution_status = ppo.get("execution_status") or policy_diagnostics.get("status")
+    action_source = ppo.get("action_source") or legal_audit.get("action_source")
+    if action_source is None and execution_status in (None, "", "ok", "policy_selected"):
+        action_source = "policy" if execution_status is not None else None
+    elif action_source is None:
+        action_source = "forced_or_fallback"
     target_level = delivery.get("target_level")
     level = _number(economy.get("level"))
     if level is None:
@@ -307,8 +314,8 @@ def _decision_record(record: dict) -> dict | None:
         "target_level": target_level,
         "level_before": level,
         "legal_action_types": legal_action_types,
-        "action_source": ppo.get("action_source") or legal_audit.get("action_source"),
-        "execution_status": ppo.get("execution_status"),
+        "action_source": action_source,
+        "execution_status": execution_status,
         "chosen_action_fully_validated": legal_audit.get("chosen_action_fully_validated"),
         "delivery": delivery,
         "shop_opportunities": opportunities,
@@ -370,7 +377,11 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
     for item in decisions:
         gold = item["gold_before"]
         action = item["action"]
-        if gold > INTEREST_CAP_GOLD and action in {"BUY", "BUY_XP", "REROLL"} and item["gold_spent"] > 0:
+        if item["action_source"] == "forced_or_fallback":
+            status = "non_policy_action"
+        elif item["action_source"] not in {"policy", "ppo"}:
+            status = "partial_evidence"
+        elif gold > INTEREST_CAP_GOLD and action in {"BUY", "BUY_XP", "REROLL"} and item["gold_spent"] > 0:
             status = "excess_available_and_invested"
         elif gold > INTEREST_CAP_GOLD and action in {"PASS", "HOLD"}:
             if item["delivery"]["reserve_features_status"] != "delivered":
@@ -497,6 +508,9 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
             ),
             "gold_recovery_decisions": sum(
                 r["classification"] == "gold_recovered_not_spend_down" for r in rows
+            ),
+            "non_policy_action_decisions": sum(
+                r["classification"] == "non_policy_action" for r in rows
             ),
             "hoarding_rounds": hoarding_rounds,
             "hp_loss_after_hoarding": hp_loss_after_hoarding,
@@ -688,8 +702,16 @@ def load_excess_gold_trace_records_from_sqlite_sessions(database_paths: Iterable
                         "ppo": {
                             "action": payload.get("action_name"),
                             "executed_action": payload.get("action_name"),
-                            "action_source": legal_audit.get("action_source"),
+                            "action_source": (
+                                legal_audit.get("action_source")
+                                or (
+                                    "policy" if policy_diagnostics.get("status") in
+                                    (None, "", "ok", "policy_selected")
+                                    else "forced_or_fallback"
+                                )
+                            ),
                             "execution_status": policy_diagnostics.get("status"),
+                            "policy_diagnostics": policy_diagnostics,
                             "policy_input": policy_input,
                             "semantic_input": semantic_input,
                             "strategy_decision": context.get("ppo_strategy_decision") or {},
