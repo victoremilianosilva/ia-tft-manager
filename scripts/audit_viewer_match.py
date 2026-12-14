@@ -4611,7 +4611,6 @@ def _run_main() -> int:
         decision_trace_audit,
         {"records": additional_trace_records},
     ])
-    report["excess_gold_audit"] = excess_gold_audit
     report["excess_gold_audit_metrics"] = {
         "schema_version": excess_gold_audit["schema_version"],
         "decision_count": excess_gold_audit["decision_count"],
