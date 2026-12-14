@@ -225,6 +225,8 @@ def test_markdown_reports_multi_match_metrics_and_limitations():
     markdown = format_excess_gold_audit(audit)
     assert "Partidas observadas: 2" in markdown
     assert "50 gold é tratado como referência" in markdown
+    assert "HP 42" in markdown
+    assert "place 7" in markdown
     assert "não prova de causalidade" in markdown
 
 
