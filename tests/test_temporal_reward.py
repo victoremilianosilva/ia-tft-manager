@@ -479,6 +479,8 @@ def _economic_context(reward=0.012):
     action = context["action_outcome_events"][0]
     action.update({
         "action_type": 2,
+        "economic_reward_contract_id": "tft.ppo.economic-contextual",
+        "economic_reward_contract_version": 1,
         "economic_reward_evidence_available": True,
         "economic_reward": reward,
     })
@@ -620,3 +622,30 @@ def test_economic_investment_transfer_reaches_strategy_gae_before_ppo():
     assert float(rollout.returns[0, 2]) == pytest.approx(0.008)
     assert float(rollout.strategy_rewards[0, 2]) == pytest.approx(0.012)
     assert float(rollout.strategy_returns[0, 2]) == pytest.approx(0.02)
+
+
+
+def test_economic_temporal_event_requires_exact_native_reward_contract():
+    context = _economic_context()
+    action = context["action_outcome_events"][0]
+    action["economic_reward_contract_version"] = 2
+    result = classify_native_temporal_event(
+        context["temporal_events"][1], action, context["temporal_events"][0],
+        history_complete=True,
+    )
+    assert result.status == INCONCLUSIVE
+    assert result.reason == "owned_by_existing_reward"
+
+
+def test_economic_reward_without_strategy_boundary_remains_action_owned():
+    ledger = TemporalAttributionLedger()
+    rollout = _NoStrategyRewardRollout()
+    before = rollout.rewards[0][2]
+    results = ledger.observe_rollout_transition(
+        rollout, step_index=0, update=46, action_contexts=[_economic_context(0.009)]
+    )
+    assert results[0].status == ATTRIBUTABLE
+    assert results[0].credit_applied is False
+    assert rollout.rewards[0][2] == pytest.approx(before)
+    assert rollout.strategy_rewards[0][2] == 0.0
+    assert ledger.finalize_rollout(rollout, 46)["fallback_restored_count"] == 0

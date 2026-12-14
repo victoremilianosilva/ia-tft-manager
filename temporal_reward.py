@@ -158,6 +158,8 @@ def classify_native_temporal_event(
             and transferable_resources is not None
             and event.get("resource") in transferable_resources
             and economic_evidence
+            and source_action.get("economic_reward_contract_id") == "tft.ppo.economic-contextual"
+            and source_action.get("economic_reward_contract_version") == 1
             and not isinstance(economic_value, bool)
             and isinstance(economic_value, (int, float))
             and math.isfinite(float(economic_value))
@@ -258,6 +260,10 @@ class TemporalAttributionLedger:
                 )
                 economic_value = action.get("economic_reward", 0.0)
                 economic_evidence = action.get("economic_reward_evidence_available") is True
+                economic_contract_valid = (
+                    action.get("economic_reward_contract_id") == "tft.ppo.economic-contextual"
+                    and action.get("economic_reward_contract_version") == 1
+                )
                 economic_is_valid = (
                     not isinstance(economic_value, bool)
                     and isinstance(economic_value, (int, float))
@@ -267,7 +273,7 @@ class TemporalAttributionLedger:
                 economic_action_type = action.get("action_type")
                 deferred_economic_reward = (
                     float(economic_value)
-                    if economic_evidence and economic_is_valid
+                    if economic_evidence and economic_contract_valid and economic_is_valid
                     and not isinstance(economic_action_type, bool)
                     and isinstance(economic_action_type, int)
                     and economic_action_type in (0, 1, 2, 5)
@@ -285,8 +291,8 @@ class TemporalAttributionLedger:
                     rollout.adjust_reward(step_index, agent_index, -deferred_total)
                 elif coherence_evidence and not coherence_is_valid:
                     self._increment("invalid_strategic_coherence_value")
-                if economic_evidence and not economic_is_valid:
-                    self._increment("invalid_economic_reward_value")
+                if economic_evidence and (not economic_contract_valid or not economic_is_valid):
+                    self._increment("invalid_economic_reward_evidence")
                 if deferred_economic_reward:
                     self._increment("economic_reward_deferred")
                 self._sources[event_id] = {
