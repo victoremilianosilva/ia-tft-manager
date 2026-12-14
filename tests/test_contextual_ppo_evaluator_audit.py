@@ -1,0 +1,196 @@
+from viewer.contextual_ppo_evaluator_audit import (
+    build_contextual_ppo_evaluator_audit,
+    format_contextual_ppo_evaluator_audit,
+)
+from viewer.integrated_audit import build_action_evaluator_decision_audit
+
+
+def _record(*, ppo_valid=True, evaluator_valid=True, ppo_action="BUY", evaluator_action=1):
+    return {
+        "identity_scope": "native-v2",
+        "action_match_status": "matched",
+        "action_source": "policy",
+        "evaluator_status": "available",
+        "diagnostic_identity": {
+            "engine_match_id": 42, "player_id": 0, "round": 3, "sequence": 20,
+            "composition_id": "comp-a", "composition_version": 4,
+        },
+        "evaluator_identity": {
+            "match_id": 42, "player_id": 0, "round": 3, "sequence": 20,
+            "composition_id": "comp-a", "composition_version": 4,
+        },
+        "action_composition_id": "comp-a",
+        "action_composition_version": 4,
+        "player_id": 0, "round": 3, "player_decision_sequence": 20,
+        "decision_sequence": 20, "action_name": ppo_action, "strategy": "STABILIZE_BOARD",
+        "legal_action_audit": {
+            "chosen_action_fully_validated": ppo_valid,
+            "chosen_type_enabled": ppo_valid,
+        },
+        "contextual": {
+            "recommended_action": evaluator_action,
+            "candidates": [{"kind": evaluator_action, "eligible": evaluator_valid}],
+        },
+        "reward_components": {"returned_reward": 0.4},
+        "state_after": {"hp": 32, "placement": 4},
+    }
+
+
+def test_same_state_legal_divergence_is_inconclusive_not_evaluator_truth():
+    audit = build_contextual_ppo_evaluator_audit({
+        "records": [_record(ppo_action="BUY", evaluator_action=3)]
+    })
+    assert audit["assessment_counts"] == {"legal_action_kind_divergence_inconclusive": 1}
+    assert "Evaluator" in audit["limitations"][0]
+    assert audit["examples"][0]["outcome_interpretation"] == "observed_after_ppo_action_only_not_counterfactual"
+
+
+def test_ppo_legality_advantage_is_reported_without_claiming_strategic_superiority():
+    audit = build_contextual_ppo_evaluator_audit({
+        "records": [_record(ppo_valid=True, evaluator_valid=False)]
+    })
+    assert audit["assessment_counts"] == {"ppo_legality_advantage": 1}
+
+
+def test_evaluator_legality_advantage_is_reported_without_claiming_strategic_superiority():
+    audit = build_contextual_ppo_evaluator_audit({
+        "records": [_record(ppo_valid=False, evaluator_valid=True)]
+    })
+    assert audit["assessment_counts"] == {"evaluator_legality_advantage": 1}
+
+
+def test_stale_or_misaligned_state_is_inconclusive_and_never_compared():
+    record = _record()
+    record["evaluator_status"] = "stale"
+    audit = build_contextual_ppo_evaluator_audit({"records": [record]})
+    assert audit["assessment_counts"] == {"inconclusive_state_or_identity": 1}
+
+
+def test_composition_version_mismatch_is_not_compared():
+    record = _record()
+    record["action_composition_version"] = 3
+    audit = build_contextual_ppo_evaluator_audit({"records": [record]})
+    assert audit["assessment_counts"] == {"inconclusive_state_or_identity": 1}
+
+
+def test_missing_masks_are_inconclusive_and_ex_post_is_separate():
+    record = _record()
+    record["legal_action_audit"] = {}
+    record["contextual"]["candidates"] = []
+    audit = build_contextual_ppo_evaluator_audit({"records": [record]})
+    assert audit["assessment_counts"] == {"inconclusive_legality_evidence": 1}
+    markdown = format_contextual_ppo_evaluator_audit(audit)
+    assert "Resultados ex-post observados" in markdown
+    assert "não são contrafactuais" in markdown
+
+
+
+def test_exact_decision_audit_preserves_masks_and_ex_post_action_evidence():
+    context = {
+        "match_id": "viewer-session", "player_id": 0, "round": 3,
+        "player_decision_sequence": 20, "decision_sequence": 20,
+        "engine_match_id": 42, "composition_id": "comp-a",
+        "composition_version": 4,
+        "shadow_evaluator_at_decision": {
+            "status": "available",
+            "diagnostic_identity": {
+                "engine_match_id": 42, "player_id": 0, "round": 3,
+                "sequence": 20, "composition_id": "comp-a",
+                "composition_version": 4,
+            },
+            "evaluator_identity": {
+                "match_id": 42, "player_id": 0, "round": 3,
+                "sequence": 20, "composition_id": "comp-a",
+                "composition_version": 4,
+            },
+            "contextual_evaluator": {
+                "recommended_action": "BUY_UNIT",
+                "candidates": [{"kind": 1, "eligible": True}],
+            },
+        },
+    }
+    action = {
+        "match_id": "viewer-session", "player": "Jogador 1", "round": 3,
+        "player_decision_sequence": 20, "decision_sequence": 20,
+        "engine_match_id": 42, "step": 20, "action_name": "BUY",
+        "action": [1, 0], "composition_id": "comp-a",
+        "composition_version": 4, "strategy": "STABILIZE_BOARD",
+        "legal_action_audit": {
+            "action_source": "policy",
+            "chosen_action_fully_validated": True,
+            "chosen_type_enabled": True,
+            "legal_action_types": [{"id": 1, "name": "BUY_UNIT"}],
+        },
+        "action_mask_before": {"BUY_UNIT": [1, 0]},
+        "state_before": {"hp": 30, "gold": 20},
+        "state_after": {"hp": 28, "placement": 5},
+        "reward_components": {"returned_reward": 0.25},
+    }
+    evaluator_audit = build_action_evaluator_decision_audit(
+        [context], [action], match_id="viewer-session"
+    )
+    contextual = build_contextual_ppo_evaluator_audit(evaluator_audit)
+    assert contextual["assessment_counts"] == {"legal_action_kind_agreement": 1}
+    example = contextual["examples"][0]
+    assert example["observed_ppo_reward"]["returned_reward"] == 0.25
+    assert example["observed_hp_after"] == 28
+
+
+
+def test_evaluator_engine_identity_mismatch_is_inconclusive():
+    record = _record()
+    record["evaluator_identity"]["match_id"] = 99
+    audit = build_contextual_ppo_evaluator_audit({"records": [record]})
+    assert audit["assessment_counts"] == {"inconclusive_state_or_identity": 1}
+
+
+def test_contextual_examples_keep_state_legal_alternatives_and_strategy():
+    record = _record()
+    record["strategy"] = "PRESERVE_WIN_STREAK"
+    record["state_before"] = {"hp": 22, "gold": 38, "level": 6, "board_power": 0.42}
+    record["legal_action_audit"]["legal_action_types"] = [
+        {"id": 1, "name": "BUY_UNIT"}, {"id": 2, "name": "BUY_XP"}
+    ]
+    record["action_mask_before"] = {"buy_unit": [1, 0], "buy_xp": [1]}
+    record["contextual"]["candidates"][0]["champion_id"] = 12
+    record["contextual"]["candidates"][0]["components"] = {"total_score": 1.25}
+    example = build_contextual_ppo_evaluator_audit({"records": [record]})["examples"][0]
+    assert example["strategy"] == "PRESERVE_WIN_STREAK"
+    assert example["state_before"]["gold"] == 38
+    assert len(example["legal_action_types"]) == 2
+    assert example["evaluator_candidates"][0]["champion_id"] == 12
+
+
+
+def test_legal_action_sets_are_compared_only_with_same_state_evidence():
+    record = _record()
+    record["legal_action_audit"]["legal_action_types"] = [
+        {"id": 1, "name": "BUY_UNIT"},
+        {"id": 2, "name": "BUY_XP"},
+    ]
+    record["contextual"]["candidates"] = [
+        {"kind": 1, "eligible": True},
+        {"kind": 2, "eligible": False},
+    ]
+    audit = build_contextual_ppo_evaluator_audit({"records": [record]})
+    assert audit["legal_action_set_relation_counts"] == {"ppo_superset": 1}
+    record["evaluator_status"] = "stale"
+    stale = build_contextual_ppo_evaluator_audit({"records": [record]})
+    assert stale["legal_action_set_relation_counts"] == {"state_not_aligned": 1}
+
+
+
+def test_missing_identity_fields_are_inconclusive_instead_of_assumed_aligned():
+    record = _record()
+    del record["evaluator_identity"]["sequence"]
+    audit = build_contextual_ppo_evaluator_audit({"records": [record]})
+    assert audit["assessment_counts"] == {"inconclusive_state_or_identity": 1}
+    assert audit["examples"][0]["state_alignment"] == "state_identity_incomplete:sequence"
+
+
+def test_missing_action_composition_identity_is_inconclusive():
+    record = _record()
+    record["action_composition_version"] = None
+    audit = build_contextual_ppo_evaluator_audit({"records": [record]})
+    assert audit["assessment_counts"] == {"inconclusive_state_or_identity": 1}
+    assert audit["examples"][0]["state_alignment"] == "ppo_action_composition_identity_incomplete"

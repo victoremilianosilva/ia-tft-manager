@@ -1804,9 +1804,14 @@ def build_action_evaluator_decision_audit(
                 "composition_id": event.get("composition_id"),
                 "composition_version": event.get("composition_version"),
                 "action_name": event.get("action_name"),
-                "legal_action_audit": {
-                    "action_source": legal_audit.get("action_source")
-                },
+                "strategy": event.get("strategy"),
+                "action": event.get("action"),
+                "legal_action_audit": legal_audit,
+                "action_mask_before": event.get("action_mask_before"),
+                "decision_context": event.get("decision_context"),
+                "state_before": event.get("state_before"),
+                "state_after": event.get("state_after"),
+                "reward_components": event.get("reward_components"),
             }
             reconciliation_db.execute(
                 "INSERT INTO action_identity(identity_key, match_count, projection) "
@@ -2217,6 +2222,14 @@ def build_action_evaluator_decision_audit(
                 action_for_record.get("composition_version") if action_for_record else None
             ),
             "action_name": action_for_record.get("action_name") if action_for_record else None,
+            "action": action_for_record.get("action") if action_for_record else None,
+            "legal_action_audit": action_for_record.get("legal_action_audit") if action_for_record else None,
+            "action_mask_before": action_for_record.get("action_mask_before") if action_for_record else None,
+            "decision_context": action_for_record.get("decision_context") if action_for_record else None,
+            "state_before": action_for_record.get("state_before") if action_for_record else None,
+            "state_after": action_for_record.get("state_after") if action_for_record else None,
+            "reward_components": action_for_record.get("reward_components") if action_for_record else None,
+            "strategy": action_for_record.get("strategy") if action_for_record else None,
             "action_source": (
                 ((action_for_record.get("legal_action_audit") or {}).get("action_source"))
                 if action_for_record else None

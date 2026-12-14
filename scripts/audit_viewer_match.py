@@ -3764,6 +3764,7 @@ def build_consolidated_quality_audit(
         "",
         "- [Índice integrado da sessão](audit_sessao_integrado.md): identidade, produtores e comparação observacional PPO.",
         "- [Action Evaluator por decisão PPO](audit_action_evaluator_por_decisao.md): baseline/contextual separados da comparação PPO/contextual e cobertura de candidatos.",
+        "- [Comparação contextual PPO × Evaluator](audit_comparacao_contextual_ppo_evaluator.md): alinhamento de estado, conjuntos de ações legais, divergências e resultados ex-post sem causalidade.",
         "- [Strategic Planner por decisão](audit_strategic_planner.md): payload nativo e correlação por identidade do jogador.",
         "- [Economic Controller por decisão](audit_economia.md): postura, evidência e execução nativa.",
         "",
@@ -4014,6 +4015,7 @@ def _run_main() -> int:
         repository_root / "viewer" / "partitioned_artifacts.py",
         repository_root / "viewer" / "audit_runtime.py",
         repository_root / "viewer" / "integrated_audit.py",
+        repository_root / "viewer" / "contextual_ppo_evaluator_audit.py",
         repository_root / "viewer" / "composition_diagnostics.py",
         repository_root / "viewer" / "planner_controller_audit.py",
         repository_root / "viewer" / "strategic_direction_pivot_audit.py",
@@ -4319,6 +4321,16 @@ def _run_main() -> int:
             build_strategic_planner_decision_audit,
             format_strategic_planner_decision_audit,
         )
+    try:
+        from viewer.contextual_ppo_evaluator_audit import (
+            build_contextual_ppo_evaluator_audit,
+            format_contextual_ppo_evaluator_audit,
+        )
+    except ImportError:
+        from contextual_ppo_evaluator_audit import (
+            build_contextual_ppo_evaluator_audit,
+            format_contextual_ppo_evaluator_audit,
+        )
     session_match_id = (report.get("session_metadata") or {}).get("match_id")
     context_manifest_path = session_root / "decision_context.manifest.json"
     context_inputs = [
@@ -4512,6 +4524,18 @@ def _run_main() -> int:
     }
     markdown_documents["audit_action_evaluator_por_decisao.md"] = (
         format_action_evaluator_decision_audit(evaluator_decision_audit)
+    )
+    contextual_ppo_evaluator_audit = build_contextual_ppo_evaluator_audit(
+        evaluator_decision_audit
+    )
+    report["contextual_ppo_evaluator_audit"] = contextual_ppo_evaluator_audit
+    report["contextual_ppo_evaluator_metrics"] = {
+        "schema_version": contextual_ppo_evaluator_audit["schema_version"],
+        "decision_context_count": contextual_ppo_evaluator_audit["decision_context_count"],
+        "assessment_counts": contextual_ppo_evaluator_audit["assessment_counts"],
+    }
+    markdown_documents["audit_comparacao_contextual_ppo_evaluator.md"] = (
+        format_contextual_ppo_evaluator_audit(contextual_ppo_evaluator_audit)
     )
 
     # Canonical end-to-end decision trace. Context records are replayed from
