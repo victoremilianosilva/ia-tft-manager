@@ -4603,6 +4603,7 @@ def _run_main() -> int:
         if not database.is_file():
             parser.error(f"SQLite da sessão adicional não encontrado: {database}")
         additional_session_databases.append(str(database))
+    additional_session_databases = sorted(set(additional_session_databases))
     additional_trace_records = (
         load_excess_gold_trace_records_from_sqlite_sessions(additional_session_databases)
         if additional_session_databases else []
