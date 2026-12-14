@@ -63,8 +63,17 @@ def _evaluator_legality(record: dict) -> tuple[bool | None, str]:
     for candidate in candidates:
         if not isinstance(candidate, dict):
             continue
-        if _action_name(candidate.get("kind")) == recommendation:
-            matches.append(candidate)
+        if _action_name(candidate.get("kind")) != recommendation:
+            continue
+        matches.append(candidate)
+    recommended_champion = evaluator.get("recommended_champion_id")
+    if recommended_champion is not None:
+        matches = [
+            item for item in matches
+            if item.get("champion_id") == recommended_champion
+        ]
+    elif len(matches) > 1:
+        return None, "recommended_candidate_identity_ambiguous"
     if not matches:
         return None, "recommended_candidate_not_materialized"
     eligible = [item.get("eligible") for item in matches if isinstance(item.get("eligible"), bool)]
@@ -78,6 +87,8 @@ def _state_alignment(record: dict) -> tuple[bool, str]:
         return False, "legacy_or_unverified_identity"
     if record.get("action_match_status") != "matched":
         return False, "ppo_action_not_exactly_correlated"
+    if record.get("action_source") not in {"policy", "ppo"}:
+        return False, "action_not_emitted_by_ppo_policy"
     if record.get("evaluator_status") != "available":
         return False, "evaluator_snapshot_unavailable_or_stale"
     diagnostic = record.get("diagnostic_identity")
@@ -131,8 +142,8 @@ def build_contextual_ppo_evaluator_audit(evaluator_audit: dict) -> dict:
                 evaluator = record.get("contextual") or {}
                 evaluator_action = _action_name(evaluator.get("recommended_action"))
                 assessment = (
-                    "legal_agreement" if ppo_action == evaluator_action
-                    else "legal_divergence_inconclusive"
+                    "legal_action_kind_agreement" if ppo_action == evaluator_action
+                    else "legal_action_kind_divergence_inconclusive"
                 )
             else:
                 assessment = "inconclusive_legality_evidence"
@@ -154,7 +165,9 @@ def build_contextual_ppo_evaluator_audit(evaluator_audit: dict) -> dict:
                 "player_decision_sequence": record.get("player_decision_sequence"),
                 "decision_sequence": record.get("decision_sequence"),
                 "ppo_action": record.get("action_name"),
+                "ppo_action_parameters": record.get("action"),
                 "evaluator_action": contextual.get("recommended_action"),
+                "evaluator_champion_id": contextual.get("recommended_champion_id"),
                 "assessment": assessment,
                 "state_alignment": alignment_reason,
                 "ppo_legality": _ppo_legality(record) if aligned else (None, "not_evaluated"),
@@ -245,14 +258,15 @@ def format_contextual_ppo_evaluator_audit(audit: dict) -> str:
         "",
         "Os campos abaixo descrevem somente o que ocorreu após a ação PPO executada; não são contrafactuais para a recomendação do Evaluator.",
         "",
-        "| Jogador | Rodada | Seq. jogador | PPO | Evaluator | Classificação ex-ante | Reward observado | HP depois | Colocação depois |",
+        "| Jogador | Rodada | Seq. jogador | PPO | PPO params | Evaluator | Campeão evaluator | Classificação ex-ante | Reward observado | HP depois | Colocação depois |",
         "|---:|---:|---:|---|---|---|---:|---:|---:|",
     ])
     for row in audit.get("examples", []):
         lines.append(
             f"| {row.get('player_id', '—')} | {row.get('round', '—')} | "
             f"{row.get('player_decision_sequence', '—')} | {row.get('ppo_action') or '—'} | "
-            f"{row.get('evaluator_action') or '—'} | {row.get('assessment')} | "
+            f"{row.get('ppo_action_parameters') or '—'} | {row.get('evaluator_action') or '—'} | "
+            f"{row.get('evaluator_champion_id') or '—'} | {row.get('assessment')} | "
             f"{(row.get('observed_ppo_reward') or {}).get('returned_reward', '—')} | "
             f"{row.get('observed_hp_after', '—')} | {row.get('observed_placement_after', '—')} |"
         )
