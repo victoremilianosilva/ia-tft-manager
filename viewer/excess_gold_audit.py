@@ -512,15 +512,33 @@ def load_excess_gold_trace_records_from_sqlite_sessions(database_paths: Iterable
                 contexts.setdefault(key, []).append(context)
 
             for player_id in reader.player_ids():
-                events = list(reader.iter_player_events(player_id))
-                outcomes = [
-                    event for event in events
-                    if event.get("event_type") == "round_finished"
-                    and isinstance(event.get("payload"), dict)
-                ]
-                for event in events:
-                    if event.get("event_type") != "action":
-                        continue
+                action_events = []
+                outcomes = []
+                action_identity_counts = Counter()
+                for event in reader.iter_player_events(player_id):
+                    event_type = event.get("event_type")
+                    if event_type == "round_finished" and isinstance(event.get("payload"), dict):
+                        outcomes.append(event)
+                    elif event_type == "action":
+                        action_events.append(event)
+                        event_payload = _mapping(event.get("payload"))
+                        event_policy = _mapping(event_payload.get("policy_diagnostics"))
+                        event_match = event_payload.get("engine_match_id") or event_policy.get("engine_match_id")
+                        event_instance = event_payload.get("engine_instance_id") or event_policy.get("engine_instance_id")
+                        event_sequence = (
+                            event_payload.get("player_decision_sequence")
+                            or event_policy.get("player_decision_sequence")
+                        )
+                        if (
+                            event_match is not None
+                            and isinstance(event_instance, str)
+                            and type(event_sequence) is int
+                        ):
+                            action_identity_counts[(
+                                reader.match_id, event_instance, str(event_match),
+                                int(player_id), event_sequence,
+                            )] += 1
+                for event in action_events:
                     payload = _mapping(event.get("payload"))
                     policy_diagnostics = _mapping(payload.get("policy_diagnostics"))
                     legal_audit = _mapping(payload.get("legal_action_audit"))
@@ -546,6 +564,8 @@ def load_excess_gold_trace_records_from_sqlite_sessions(database_paths: Iterable
                         reader.match_id, engine_instance_id, str(engine_match_id),
                         int(player_id), sequence,
                     )
+                    if action_identity_counts.get(key) != 1:
+                        continue
                     matched_contexts = contexts.get(key, ())
                     if len(matched_contexts) != 1:
                         continue
