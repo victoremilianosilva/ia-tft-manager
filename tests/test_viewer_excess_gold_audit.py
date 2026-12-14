@@ -77,7 +77,10 @@ def _record(
         outcome.append({
             "round": round_number,
             "placement": placement,
-            "state_after": {"hp": hp_after, "placement": placement},
+            "state_after": {
+                "hp": hp_after, "placement": placement,
+                "board_power": board_power_after if board_power_after is not None else board_power,
+            },
         })
     return {
         "identity": {
