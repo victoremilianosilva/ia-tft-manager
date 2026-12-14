@@ -711,7 +711,7 @@ def test_preserving_excess_for_a_later_valuable_investment_can_be_positive():
     assert float(rollout.returns[0, 2]) > 0.0
 
 
-def test_preserving_excess_while_losing_despite_an_available_investment_is_negative():
+def test_preserving_excess_then_receiving_a_combat_loss_propagates_negative_return():
     # Combat reward remains owned by combat; ordinary GAE carries the outcome
     # back to the preceding preserve/pass action without duplicating combat reward.
     rollout = _two_step_strategy_rollout(-0.05)
