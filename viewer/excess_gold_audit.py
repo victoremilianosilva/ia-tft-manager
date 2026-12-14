@@ -539,10 +539,12 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
                 and r["immediate_benefit_evidence"] == "unavailable" for r in rows
             ),
             "spend_below_interest_cap_with_urgency": sum(
-                r["below_interest_cap_spend_status"] == "urgent" for r in rows
+                not r["eliminated_before_decision"]
+                and r["below_interest_cap_spend_status"] == "urgent" for r in rows
             ),
             "spend_below_interest_cap_without_urgency_evidence": sum(
-                r["below_interest_cap_spend_status"] == "urgency_not_evidenced" for r in rows
+                not r["eliminated_before_decision"]
+                and r["below_interest_cap_spend_status"] == "urgency_not_evidenced" for r in rows
             ),
             "post_elimination_actions_excluded": sum(
                 r["classification"] == "post_elimination_action_excluded" for r in rows
