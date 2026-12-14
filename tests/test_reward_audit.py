@@ -262,7 +262,7 @@ def _attach_economic_reward(values, *, action_type=1,
     interest_context = (
         action_type in (0, 5)
         or (action_type == 1 and (shop_before > 0.0 or shop_after > 0.0))
-        or (action_type == 2 and capacity_pressure > 0.0)
+        or action_type == 2
     )
     interest = min(0.025, max(-0.025, 0.01 * (interest_after - interest_before))) if interest_context else 0.0
     xp = (
@@ -322,6 +322,27 @@ def test_reward_audit_validates_productive_xp_investment_with_capacity_pressure(
     assert economic["capacity_pressure"] == 1.0
     assert economic["xp"] > 0.0
     assert economic["total"] == pytest.approx(values["action_rewards"][0])
+
+
+def test_reward_audit_counts_realized_interest_cost_for_xp_without_capacity_pressure():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    values = _inputs()
+    _attach_economic_reward(
+        values, action_type=2, interest_before=3, interest_after=2,
+        xp_progress_before=0.8, xp_progress_after=0.8,
+        xp_before=4, xp_after=4, level_before=2, level_after=2,
+        xp_to_next_before=5, xp_to_next_after=5,
+        shop_before=0.0, shop_after=0.0,
+        capacity_pressure=0.0, board_count_before=1, board_level_before=2,
+        bench_reserve_available=False,
+    )
+
+    record = _build(ledger, values)
+    economic = record["player_rewards"][0]["economic_contextual_reward"]
+    assert economic["interest"] == pytest.approx(-0.01)
+    assert economic["xp"] == pytest.approx(0.0)
+    assert economic["total"] == pytest.approx(-0.01)
 
 
 def test_reward_audit_keeps_reroll_without_useful_candidates_neutral():
