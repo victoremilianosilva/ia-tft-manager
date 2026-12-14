@@ -87,7 +87,7 @@ def _policy_delivery(ppo: dict) -> dict:
         and semantic_input.get("numeric_dim_observed") == SEMANTIC_NUMERIC_DIM
         and len(numeric or ()) == SEMANTIC_NUMERIC_DIM
         and isinstance(numeric, list)
-        and all(_number(item) is not None for item in numeric[:SEMANTIC_GLOBAL_FEATURES])
+        and all(_number(item) is not None for item in numeric)
     )
     gold_normalized = _number(numeric[5]) if valid else None
     interest_normalized = _number(numeric[11]) if valid else None
@@ -231,6 +231,28 @@ def _decision_record(record: dict) -> dict | None:
     outcomes = record.get("outcomes") if isinstance(record.get("outcomes"), list) else []
     outcome = _mapping(outcomes[0]) if outcomes else {}
     outcome_state = _mapping(outcome.get("state_after"))
+    level_after = _number(after.get("level"))
+    xp_before = _number(before.get("xp"))
+    xp_after = _number(after.get("xp"))
+    board_power_before = _number(before.get("board_power"))
+    board_power_after = _number(after.get("board_power"))
+    measurable_improvement = diagnostics.get("measurable_improvement")
+    immediate_benefit = (
+        measurable_improvement is True
+        or (
+            board_power_before is not None and board_power_after is not None
+            and board_power_after > board_power_before
+        )
+        or (
+            level is not None and level_after is not None and level_after > level
+        )
+        or (xp_before is not None and xp_after is not None and xp_after > xp_before)
+    )
+    immediate_benefit_evidence = (
+        "present" if immediate_benefit
+        else "absent" if measurable_improvement is False
+        else "unavailable"
+    )
     return {
         "identity": {
             "match_id": str(identity["match_id"]),
@@ -246,8 +268,9 @@ def _decision_record(record: dict) -> dict | None:
         "excess_before": max(0.0, gold - INTEREST_CAP_GOLD),
         "gold_spent": max(0.0, cost),
         "hp_before": hp,
-        "board_power_before": _number(before.get("board_power")),
-        "board_power_after": _number(after.get("board_power")),
+        "board_power_before": board_power_before,
+        "board_power_after": board_power_after,
+        "immediate_benefit_evidence": immediate_benefit_evidence,
         "loss_streak": loss_streak,
         "strategy": strategy.get("active_strategy"),
         "composition": delivery.get("composition_identity"),
@@ -267,10 +290,15 @@ def _decision_record(record: dict) -> dict | None:
 
 def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
     """Build match/player/round metrics from already identity-validated PPO traces."""
-    records = (
-        decision_trace.get("records", ())
-        if isinstance(decision_trace, dict) else decision_trace
-    )
+    if isinstance(decision_trace, dict):
+        records = decision_trace.get("records", ())
+    else:
+        records = []
+        for item in decision_trace or ():
+            if isinstance(item, dict) and isinstance(item.get("records"), (list, tuple)):
+                records.extend(item["records"])
+            else:
+                records.append(item)
     decisions = []
     for record in records or ():
         if not isinstance(record, dict):
@@ -367,6 +395,18 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
             "decisions": len(rows),
             "rounds_observed": len(rounds),
             "excess_invested_decisions": sum(r["classification"] == "excess_available_and_invested" for r in rows),
+            "investments_with_immediate_benefit": sum(
+                r["classification"] == "excess_available_and_invested"
+                and r["immediate_benefit_evidence"] == "present" for r in rows
+            ),
+            "investments_without_immediate_benefit_evidence": sum(
+                r["classification"] == "excess_available_and_invested"
+                and r["immediate_benefit_evidence"] == "absent" for r in rows
+            ),
+            "investments_with_unavailable_benefit_evidence": sum(
+                r["classification"] == "excess_available_and_invested"
+                and r["immediate_benefit_evidence"] == "unavailable" for r in rows
+            ),
             "excess_retained_decisions": sum(r["classification"] in {
                 "excess_retained_with_evidenced_opportunity",
                 "no_legal_or_useful_opportunity_evidenced",
@@ -418,13 +458,15 @@ def format_excess_gold_audit(audit: dict) -> str:
         "",
         "## Resultado por partida e jogador",
         "",
-        "| Partida | Jogador | Decisões | Rodadas | Investiu excesso | Reteve excesso | Rodadas retendo | HP caiu depois | Força caiu depois | Upgrades ignorados | XP ignorado | Colocações observadas |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
+        "| Partida | Jogador | Decisões | Rodadas | Investiu excesso | Investimentos com benefício imediato | Investimentos sem benefício evidenciado | Reteve excesso | Rodadas retendo | HP caiu depois | Força caiu depois | Upgrades ignorados | XP ignorado | Colocações observadas |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
     ])
     for _, metrics in sorted((audit.get("by_match_player") or {}).items()):
         lines.append(
             f"| {metrics['match_id']} | {metrics['player_id']} | {metrics['decisions']} | "
             f"{metrics['rounds_observed']} | {metrics['excess_invested_decisions']} | "
+            f"{metrics['investments_with_immediate_benefit']} | "
+            f"{metrics['investments_without_immediate_benefit_evidence']} | "
             f"{metrics['excess_retained_decisions']} | {len(metrics['hoarding_rounds'])} | "
             f"{metrics['hp_loss_after_hoarding']} | {metrics['board_power_declines_after_hoarding']} | "
             f"{metrics['missed_upgrade_opportunities']} | {metrics['missed_xp_opportunities']} | "
