@@ -177,3 +177,20 @@ def test_legal_action_sets_are_compared_only_with_same_state_evidence():
     record["evaluator_status"] = "stale"
     stale = build_contextual_ppo_evaluator_audit({"records": [record]})
     assert stale["legal_action_set_relation_counts"] == {"state_not_aligned": 1}
+
+
+
+def test_missing_identity_fields_are_inconclusive_instead_of_assumed_aligned():
+    record = _record()
+    del record["evaluator_identity"]["sequence"]
+    audit = build_contextual_ppo_evaluator_audit({"records": [record]})
+    assert audit["assessment_counts"] == {"inconclusive_state_or_identity": 1}
+    assert audit["examples"][0]["state_alignment"] == "state_identity_incomplete:sequence"
+
+
+def test_missing_action_composition_identity_is_inconclusive():
+    record = _record()
+    record["action_composition_version"] = None
+    audit = build_contextual_ppo_evaluator_audit({"records": [record]})
+    assert audit["assessment_counts"] == {"inconclusive_state_or_identity": 1}
+    assert audit["examples"][0]["state_alignment"] == "ppo_action_composition_identity_incomplete"
