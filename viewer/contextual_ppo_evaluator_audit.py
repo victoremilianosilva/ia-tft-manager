@@ -1,0 +1,242 @@
+"""Contextual PPO × Evaluator comparison; diagnostic only, never a training target."""
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from typing import Any, Iterable
+
+_ACTION_NAMES = {
+    1: "BUY_UNIT", 2: "BUY_XP", 3: "REROLL",
+    4: "SELL_UNIT", 5: "DEPLOY_OR_MOVE", 6: "HOLD",
+}
+
+
+def _action_name(value: Any) -> str | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int):
+        return _ACTION_NAMES.get(value)
+    raw = str(value).strip().upper()
+    aliases = {
+        "BUY": "BUY_UNIT", "BUY_UNIT": "BUY_UNIT",
+        "SELL": "SELL_UNIT", "SELL_UNIT": "SELL_UNIT",
+        "BUY_EXPERIENCE": "BUY_XP", "BUY_XP": "BUY_XP",
+        "REROLL_SHOP": "REROLL", "REROLL": "REROLL",
+        "MOVE": "DEPLOY_OR_MOVE", "MOVE_BOARD": "DEPLOY_OR_MOVE",
+        "MOVE_BENCH": "DEPLOY_OR_MOVE", "DEPLOY_OR_MOVE": "DEPLOY_OR_MOVE",
+        "PASS": "HOLD", "HOLD": "HOLD",
+    }
+    return aliases.get(raw)
+
+
+def _ppo_legality(record: dict) -> tuple[bool | None, str]:
+    audit = record.get("legal_action_audit")
+    audit = audit if isinstance(audit, dict) else {}
+    full = audit.get("chosen_action_fully_validated")
+    if isinstance(full, bool):
+        return full, "full_action_validation"
+    enabled = audit.get("chosen_type_enabled")
+    if isinstance(enabled, bool) and enabled is False:
+        return False, "action_type_mask"
+    if isinstance(enabled, bool) and enabled is True:
+        return None, "type_enabled_parameters_unverified"
+    legal = audit.get("legal_action_types")
+    action = _action_name(record.get("action_name"))
+    if isinstance(legal, list) and action:
+        names = {
+            _action_name(item.get("name", item.get("id"))) if isinstance(item, dict)
+            else _action_name(item)
+            for item in legal
+        }
+        names.discard(None)
+        return (action in names), "legal_action_types"
+    return None, "mask_unavailable"
+
+
+def _evaluator_legality(record: dict) -> tuple[bool | None, str]:
+    evaluator = record.get("contextual")
+    evaluator = evaluator if isinstance(evaluator, dict) else {}
+    recommendation = _action_name(evaluator.get("recommended_action"))
+    candidates = evaluator.get("candidates")
+    if not recommendation or not isinstance(candidates, list):
+        return None, "evaluator_candidate_set_unavailable"
+    matches = []
+    for candidate in candidates:
+        if not isinstance(candidate, dict):
+            continue
+        if _action_name(candidate.get("kind")) == recommendation:
+            matches.append(candidate)
+    if not matches:
+        return None, "recommended_candidate_not_materialized"
+    eligible = [item.get("eligible") for item in matches if isinstance(item.get("eligible"), bool)]
+    if not eligible:
+        return None, "candidate_eligibility_unavailable"
+    return (any(eligible), "evaluator_candidate_eligibility")
+
+
+def _state_alignment(record: dict) -> tuple[bool, str]:
+    if record.get("identity_scope") != "native-v2":
+        return False, "legacy_or_unverified_identity"
+    if record.get("action_match_status") != "matched":
+        return False, "ppo_action_not_exactly_correlated"
+    if record.get("evaluator_status") != "available":
+        return False, "evaluator_snapshot_unavailable_or_stale"
+    diagnostic = record.get("diagnostic_identity")
+    evaluator = record.get("evaluator_identity")
+    if not isinstance(diagnostic, dict) or not isinstance(evaluator, dict):
+        return False, "state_identity_missing"
+    for left, right in (
+        ("engine_match_id", "engine_match_id"),
+        ("player_id", "player_id"),
+        ("round", "round"),
+        ("sequence", "sequence"),
+        ("composition_id", "composition_id"),
+        ("composition_version", "composition_version"),
+    ):
+        a, b = diagnostic.get(left), evaluator.get(right)
+        if a is not None and b is not None and a != b:
+            return False, f"state_identity_mismatch:{left}"
+    action_comp = record.get("action_composition_id")
+    action_version = record.get("action_composition_version")
+    if diagnostic.get("composition_id") is not None and action_comp != diagnostic.get("composition_id"):
+        return False, "ppo_action_composition_mismatch"
+    if diagnostic.get("composition_version") is not None and action_version != diagnostic.get("composition_version"):
+        return False, "ppo_action_composition_version_mismatch"
+    return True, "exact_native_decision_identity"
+
+
+def build_contextual_ppo_evaluator_audit(evaluator_audit: dict) -> dict:
+    """Assess same-decision evidence and legality; never declares strategic superiority."""
+    totals: Counter[str] = Counter()
+    by_action: dict[str, Counter] = defaultdict(Counter)
+    by_round: dict[str, Counter] = defaultdict(Counter)
+    by_strategy: dict[str, Counter] = defaultdict(Counter)
+    examples = []
+    for record in evaluator_audit.get("records", ()) or ():
+        if not isinstance(record, dict):
+            continue
+        totals["decision_contexts"] += 1
+        aligned, alignment_reason = _state_alignment(record)
+        if not aligned:
+            assessment = "inconclusive_state_or_identity"
+            totals["inconclusive"] += 1
+        else:
+            ppo_legal, ppo_source = _ppo_legality(record)
+            evaluator_legal, evaluator_source = _evaluator_legality(record)
+            if ppo_legal is True and evaluator_legal is False:
+                assessment = "ppo_legality_advantage"
+            elif ppo_legal is False and evaluator_legal is True:
+                assessment = "evaluator_legality_advantage"
+            elif ppo_legal is True and evaluator_legal is True:
+                ppo_action = _action_name(record.get("action_name"))
+                evaluator = record.get("contextual") or {}
+                evaluator_action = _action_name(evaluator.get("recommended_action"))
+                assessment = (
+                    "legal_agreement" if ppo_action == evaluator_action
+                    else "legal_divergence_inconclusive"
+                )
+            else:
+                assessment = "inconclusive_legality_evidence"
+            totals[assessment] += 1
+        ppo_action = _action_name(record.get("action_name")) or "UNKNOWN"
+        round_key = str(record.get("round", "unknown"))
+        strategy = str(record.get("strategy") or "unknown")
+        by_action[ppo_action][assessment] += 1
+        by_round[round_key][assessment] += 1
+        by_strategy[strategy][assessment] += 1
+        if len(examples) < 100:
+            legal_audit = record.get("legal_action_audit") or {}
+            rewards = record.get("reward_components") or {}
+            state_after = record.get("state_after") or {}
+            contextual = record.get("contextual") or {}
+            examples.append({
+                "player_id": record.get("player_id"),
+                "round": record.get("round"),
+                "player_decision_sequence": record.get("player_decision_sequence"),
+                "decision_sequence": record.get("decision_sequence"),
+                "ppo_action": record.get("action_name"),
+                "evaluator_action": contextual.get("recommended_action"),
+                "assessment": assessment,
+                "state_alignment": alignment_reason,
+                "ppo_legality": _ppo_legality(record) if aligned else (None, "not_evaluated"),
+                "evaluator_legality": _evaluator_legality(record) if aligned else (None, "not_evaluated"),
+                "ppo_action_validation": legal_audit.get("chosen_action_fully_validated"),
+                "observed_ppo_reward": {
+                    key: rewards.get(key) for key in ("action", "combat", "placement", "returned_reward")
+                    if rewards.get(key) is not None
+                },
+                "observed_placement_after": state_after.get("placement"),
+                "observed_hp_after": state_after.get("hp"),
+                "outcome_interpretation": "observed_after_ppo_action_only_not_counterfactual",
+            })
+    return {
+        "schema_version": 1,
+        "decision_context_count": totals["decision_contexts"],
+        "assessment_counts": dict(sorted((key, value) for key, value in totals.items() if key != "decision_contexts")),
+        "by_action": {key: dict(sorted(value.items())) for key, value in sorted(by_action.items())},
+        "by_round": {key: dict(sorted(value.items())) for key, value in sorted(by_round.items())},
+        "by_strategy": {key: dict(sorted(value.items())) for key, value in sorted(by_strategy.items())},
+        "examples": examples,
+        "limitations": [
+            "Vantagem PPO/Evaluator neste relatório significa somente evidência de legalidade da ação no mesmo estado, não superioridade estratégica.",
+            "Divergências entre duas ações legais são inconclusivas sem um contrafactual independente.",
+            "Reward, HP e colocação são resultados observados após a ação PPO; não estimam o resultado que a recomendação do Evaluator teria produzido.",
+            "A recomendação do Evaluator nunca é tratada como label, verdade de referência ou alvo de treinamento.",
+        ],
+    }
+
+
+def format_contextual_ppo_evaluator_audit(audit: dict) -> str:
+    lines = [
+        "# Comparação contextual PPO × Evaluator",
+        "",
+        f"- Contextos analisados: {audit.get('decision_context_count', 0)}",
+        "",
+        "## Avaliação ex-ante no mesmo estado",
+        "",
+        "| Classificação | Decisões |",
+        "|---|---:|",
+    ]
+    for status, count in sorted((audit.get("assessment_counts") or {}).items()):
+        lines.append(f"| {status} | {count} |")
+    lines.extend([
+        "",
+        "Vantagem de legalidade não significa superioridade estratégica. Quando ambas as ações são legais e divergem, a conclusão permanece inconclusiva.",
+        "",
+        "## Por tipo de ação PPO",
+        "",
+        "| Ação | Classificação | Decisões |",
+        "|---|---|---:|",
+    ])
+    for action, counts in sorted((audit.get("by_action") or {}).items()):
+        for status, count in sorted(counts.items()):
+            lines.append(f"| {action} | {status} | {count} |")
+    lines.extend([
+        "",
+        "## Por estratégia observada",
+        "",
+        "| Estratégia | Classificação | Decisões |",
+        "|---|---|---:|",
+    ])
+    for strategy, counts in sorted((audit.get("by_strategy") or {}).items()):
+        for status, count in sorted(counts.items()):
+            lines.append(f"| {strategy} | {status} | {count} |")
+    lines.extend([
+        "",
+        "## Resultados ex-post observados após a ação PPO",
+        "",
+        "Os campos abaixo descrevem somente o que ocorreu após a ação PPO executada; não são contrafactuais para a recomendação do Evaluator.",
+        "",
+        "| Jogador | Rodada | Seq. jogador | PPO | Evaluator | Classificação ex-ante | Reward observado | HP depois | Colocação depois |",
+        "|---:|---:|---:|---|---|---|---:|---:|---:|",
+    ])
+    for row in audit.get("examples", []):
+        lines.append(
+            f"| {row.get('player_id', '—')} | {row.get('round', '—')} | "
+            f"{row.get('player_decision_sequence', '—')} | {row.get('ppo_action') or '—'} | "
+            f"{row.get('evaluator_action') or '—'} | {row.get('assessment')} | "
+            f"{(row.get('observed_ppo_reward') or {}).get('returned_reward', '—')} | "
+            f"{row.get('observed_hp_after', '—')} | {row.get('observed_placement_after', '—')} |"
+        )
+    lines.extend(["", "## Limitações", ""])
+    lines.extend(f"- {item}" for item in audit.get("limitations", []))
+    return "\n".join(lines) + "\n"
