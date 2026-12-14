@@ -259,7 +259,7 @@ def format_contextual_ppo_evaluator_audit(audit: dict) -> str:
         "Os campos abaixo descrevem somente o que ocorreu após a ação PPO executada; não são contrafactuais para a recomendação do Evaluator.",
         "",
         "| Jogador | Rodada | Seq. jogador | PPO | PPO params | Evaluator | Campeão evaluator | Classificação ex-ante | Reward observado | HP depois | Colocação depois |",
-        "|---:|---:|---:|---|---|---|---:|---:|---:|",
+        "|---:|---:|---:|---|---|---|---:|---|---:|---:|---:|",
     ])
     for row in audit.get("examples", []):
         lines.append(
