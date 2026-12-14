@@ -1010,6 +1010,11 @@ class Trainer:
                     strategy_logprobs = torch.zeros(
                         self.num_agents, dtype=torch.float32, device=self.device
                     )
+                    strategy_logits = torch.zeros(
+                        (self.num_agents, len(STRATEGY_CHOICES)),
+                        dtype=torch.float32, device=self.device,
+                    )
+                    strategy_probabilities = torch.zeros_like(strategy_logits)
                     strategy_masks = torch.zeros(
                         (self.num_agents, len(STRATEGY_CHOICES)),
                         dtype=torch.bool, device=self.device
@@ -1027,6 +1032,8 @@ class Trainer:
                         )
                         sampled_strategies[selected_rows] = strategy_sample["actions"]
                         strategy_logprobs[selected_rows] = strategy_sample["logprobs"]
+                        strategy_logits[selected_rows] = strategy_sample["logits"]
+                        strategy_probabilities[selected_rows] = strategy_sample["probabilities"]
                         strategy_masks[selected_rows] = strategy_sample["masks"]
 
                     active_strategy_by_agent = apply_strategy_decision(
@@ -1103,6 +1110,8 @@ class Trainer:
                     "contract_version": HIERARCHICAL_ROLLOUT_CONTRACT_VERSION,
                     "strategy_actions": strategy_actions,
                     "strategy_logprobs": strategy_logprobs,
+                    "strategy_logits": strategy_logits,
+                    "strategy_probabilities": strategy_probabilities,
                     "strategy_masks": strategy_masks,
                     "strategy_context": strategy_context,
                     "strategy_novelty": strategy_novelty,
