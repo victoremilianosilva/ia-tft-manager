@@ -411,10 +411,11 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
                         and outcome["hp_after"] < row["hp_before"]
                     ):
                         hp_loss_after_hoarding += 1
+                    outcome_board_power = outcome.get("board_power_after")
                     if (
                         row.get("board_power_before") is not None
-                        and row.get("board_power_after") is not None
-                        and row["board_power_after"] < row["board_power_before"]
+                        and outcome_board_power is not None
+                        and outcome_board_power < row["board_power_before"]
                     ):
                         board_power_declines += 1
                     if outcome.get("placement") is not None:
