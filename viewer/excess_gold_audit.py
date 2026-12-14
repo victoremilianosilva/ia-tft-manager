@@ -305,6 +305,7 @@ def _decision_record(record: dict) -> dict | None:
         "composition": delivery.get("composition_identity"),
         "composition_version": (_mapping(_mapping(ppo.get("composition_plan")).get("composition"))).get("version"),
         "target_level": target_level,
+        "level_before": level,
         "legal_action_types": legal_action_types,
         "action_source": ppo.get("action_source") or legal_audit.get("action_source"),
         "execution_status": ppo.get("execution_status"),
@@ -387,6 +388,15 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
                 "candidate_evidence_incomplete",
             }:
                 status = "partial_evidence"
+            elif (
+                item["strategy"] == "ACCUMULATE_RESOURCES"
+                and item["target_level"] is not None
+                and item["level_before"] is not None
+                and float(item["target_level"]) > item["level_before"]
+                and item["delivery"]["target_level_status"] == "delivered"
+                and not item["reserve_breach_urgent"]
+            ):
+                status = "retention_aligned_with_future_target_level"
             else:
                 status = "no_legal_or_useful_opportunity_evidenced"
         elif (
@@ -477,7 +487,11 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
             "excess_retained_decisions": sum(r["classification"] in {
                 "excess_retained_with_evidenced_opportunity",
                 "no_legal_or_useful_opportunity_evidenced",
+                "retention_aligned_with_future_target_level",
             } for r in rows),
+            "planned_retention_decisions": sum(
+                r["classification"] == "retention_aligned_with_future_target_level" for r in rows
+            ),
             "excess_non_economic_action_decisions": sum(
                 r["classification"] == "excess_retained_non_economic_action" for r in rows
             ),
@@ -503,6 +517,7 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
         "limitations": [
             "O recurso acima de 50 é uma feature factual, não um saldo-alvo ou recompensa.",
             "Oportunidades são reconhecidas apenas quando máscaras e evidências nativas estão disponíveis; ausência de evidência não prova ausência real de oportunidade.",
+            "Retenção alinhada a ACCUMULATE_RESOURCES e target level futuro indica intenção/plano observável, não prova de que esperar foi a melhor decisão.",
             "Perda de HP, queda de força e colocação após retenção são associações temporais, não prova de causalidade.",
             "A entrega da feature é reconstruída do semantic v9 capturado e da fórmula do encoder; isso não prova que os pesos aprenderam a usá-la.",
             "Recomendações do Evaluator e Controller permanecem diagnósticos e nunca são usadas como alvo.",
