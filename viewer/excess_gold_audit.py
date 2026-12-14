@@ -230,9 +230,9 @@ def _decision_record(record: dict) -> dict | None:
     policy_diagnostics = _mapping(ppo.get("policy_diagnostics"))
     execution_status = ppo.get("execution_status") or policy_diagnostics.get("status")
     action_source = ppo.get("action_source") or legal_audit.get("action_source")
-    if action_source is None and execution_status in (None, "", "ok", "policy_selected"):
-        action_source = "policy" if execution_status is not None else None
-    elif action_source is None:
+    if action_source is None and execution_status == "policy_selected":
+        action_source = "policy"
+    elif action_source is None and execution_status not in (None, ""):
         action_source = "forced_or_fallback"
     target_level = delivery.get("target_level")
     level = _number(economy.get("level"))
@@ -722,8 +722,7 @@ def load_excess_gold_trace_records_from_sqlite_sessions(database_paths: Iterable
                                 legal_audit.get("action_source")
                                 if legal_audit.get("action_source") is not None
                                 else (
-                                    "policy" if policy_diagnostics.get("status") in
-                                    ("ok", "policy_selected")
+                                    "policy" if policy_diagnostics.get("status") == "policy_selected"
                                     else (
                                         "forced_or_fallback"
                                         if policy_diagnostics.get("status") not in (None, "")
