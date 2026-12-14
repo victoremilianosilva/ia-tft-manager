@@ -424,7 +424,7 @@ class Trainer:
             )
             if discarded_temporal_sources:
                 print(
-                    f"Descartando {len(discarded_temporal_sources)} fontes temporais pendentes "
+                    f"Descartando {discarded_temporal_sources} fontes temporais pendentes "
                     "no limite do checkpoint."
                 )
             saved_semantic_contract = checkpoint["semantic_state_contract"]
