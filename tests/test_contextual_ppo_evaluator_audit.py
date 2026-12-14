@@ -40,7 +40,7 @@ def test_same_state_legal_divergence_is_inconclusive_not_evaluator_truth():
     audit = build_contextual_ppo_evaluator_audit({
         "records": [_record(ppo_action="BUY", evaluator_action=3)]
     })
-    assert audit["assessment_counts"] == {"legal_divergence_inconclusive": 1}
+    assert audit["assessment_counts"] == {"legal_action_kind_divergence_inconclusive": 1}
     assert "Evaluator" in audit["limitations"][0]
     assert audit["examples"][0]["outcome_interpretation"] == "observed_after_ppo_action_only_not_counterfactual"
 
@@ -130,7 +130,7 @@ def test_exact_decision_audit_preserves_masks_and_ex_post_action_evidence():
         [context], [action], match_id="viewer-session"
     )
     contextual = build_contextual_ppo_evaluator_audit(evaluator_audit)
-    assert contextual["assessment_counts"] == {"legal_agreement": 1}
+    assert contextual["assessment_counts"] == {"legal_action_kind_agreement": 1}
     example = contextual["examples"][0]
     assert example["observed_ppo_reward"]["returned_reward"] == 0.25
     assert example["observed_hp_after"] == 28
