@@ -1,0 +1,82 @@
+from viewer.contextual_ppo_evaluator_audit import (
+    build_contextual_ppo_evaluator_audit,
+    format_contextual_ppo_evaluator_audit,
+)
+
+
+def _record(*, ppo_valid=True, evaluator_valid=True, ppo_action="BUY", evaluator_action=1):
+    return {
+        "identity_scope": "native-v2",
+        "action_match_status": "matched",
+        "evaluator_status": "available",
+        "diagnostic_identity": {
+            "engine_match_id": 42, "player_id": 0, "round": 3, "sequence": 20,
+            "composition_id": "comp-a", "composition_version": 4,
+        },
+        "evaluator_identity": {
+            "engine_match_id": 42, "player_id": 0, "round": 3, "sequence": 20,
+            "composition_id": "comp-a", "composition_version": 4,
+        },
+        "action_composition_id": "comp-a",
+        "action_composition_version": 4,
+        "player_id": 0, "round": 3, "player_decision_sequence": 20,
+        "decision_sequence": 20, "action_name": ppo_action, "strategy": "STABILIZE_BOARD",
+        "legal_action_audit": {
+            "chosen_action_fully_validated": ppo_valid,
+            "chosen_type_enabled": ppo_valid,
+        },
+        "contextual": {
+            "recommended_action": evaluator_action,
+            "candidates": [{"kind": evaluator_action, "eligible": evaluator_valid}],
+        },
+        "reward_components": {"returned_reward": 0.4},
+        "state_after": {"hp": 32, "placement": 4},
+    }
+
+
+def test_same_state_legal_divergence_is_inconclusive_not_evaluator_truth():
+    audit = build_contextual_ppo_evaluator_audit({
+        "records": [_record(ppo_action="BUY", evaluator_action=3)]
+    })
+    assert audit["assessment_counts"] == {"legal_divergence_inconclusive": 1}
+    assert "Evaluator" in audit["limitations"][0]
+    assert audit["examples"][0]["outcome_interpretation"] == "observed_after_ppo_action_only_not_counterfactual"
+
+
+def test_ppo_legality_advantage_is_reported_without_claiming_strategic_superiority():
+    audit = build_contextual_ppo_evaluator_audit({
+        "records": [_record(ppo_valid=True, evaluator_valid=False)]
+    })
+    assert audit["assessment_counts"] == {"ppo_legality_advantage": 1}
+
+
+def test_evaluator_legality_advantage_is_reported_without_claiming_strategic_superiority():
+    audit = build_contextual_ppo_evaluator_audit({
+        "records": [_record(ppo_valid=False, evaluator_valid=True)]
+    })
+    assert audit["assessment_counts"] == {"evaluator_legality_advantage": 1}
+
+
+def test_stale_or_misaligned_state_is_inconclusive_and_never_compared():
+    record = _record()
+    record["evaluator_status"] = "stale"
+    audit = build_contextual_ppo_evaluator_audit({"records": [record]})
+    assert audit["assessment_counts"] == {"inconclusive_state_or_identity": 1}
+
+
+def test_composition_version_mismatch_is_not_compared():
+    record = _record()
+    record["action_composition_version"] = 3
+    audit = build_contextual_ppo_evaluator_audit({"records": [record]})
+    assert audit["assessment_counts"] == {"inconclusive_state_or_identity": 1}
+
+
+def test_missing_masks_are_inconclusive_and_ex_post_is_separate():
+    record = _record()
+    record["legal_action_audit"] = {}
+    record["contextual"]["candidates"] = []
+    audit = build_contextual_ppo_evaluator_audit({"records": [record]})
+    assert audit["assessment_counts"] == {"inconclusive_legality_evidence": 1}
+    markdown = format_contextual_ppo_evaluator_audit(audit)
+    assert "Resultados ex-post observados" in markdown
+    assert "não são contrafactuais" in markdown
