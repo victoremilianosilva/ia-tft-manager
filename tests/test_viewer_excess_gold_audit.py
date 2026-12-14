@@ -148,7 +148,7 @@ def test_high_gold_retention_with_concrete_opportunity_tracks_hp_loss_without_ca
     assert metrics["hp_loss_after_hoarding"] == 1
     assert metrics["board_power_declines_after_hoarding"] == 1
     assert metrics["missed_upgrade_opportunities"] == 1
-    assert "correlação" in " ".join(audit["limitations"])
+    assert "associações temporais" in " ".join(audit["limitations"])
 
 
 def test_healthy_player_investing_excess_is_counted_as_effective_spend_down():
