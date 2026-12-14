@@ -82,6 +82,39 @@ def _evaluator_legality(record: dict) -> tuple[bool | None, str]:
     return (any(eligible), "evaluator_candidate_eligibility")
 
 
+def _legal_action_set_relation(record: dict) -> str:
+    audit = record.get("legal_action_audit")
+    audit = audit if isinstance(audit, dict) else {}
+    ppo_legal = audit.get("legal_action_types")
+    evaluator = record.get("contextual")
+    evaluator = evaluator if isinstance(evaluator, dict) else {}
+    candidates = evaluator.get("candidates")
+    if not isinstance(ppo_legal, list) or not isinstance(candidates, list):
+        return "unavailable"
+    ppo_set = {
+        _action_name(item.get("name", item.get("id"))) if isinstance(item, dict)
+        else _action_name(item)
+        for item in ppo_legal
+    }
+    ppo_set.discard(None)
+    evaluator_set = set()
+    for candidate in candidates:
+        if not isinstance(candidate, dict) or candidate.get("eligible") is not True:
+            continue
+        kind = _action_name(candidate.get("kind"))
+        if kind:
+            evaluator_set.add(kind)
+    if not evaluator_set:
+        return "unavailable"
+    if ppo_set == evaluator_set:
+        return "equal"
+    if ppo_set > evaluator_set:
+        return "ppo_superset"
+    if evaluator_set > ppo_set:
+        return "evaluator_superset"
+    return "different"
+
+
 def _state_alignment(record: dict) -> tuple[bool, str]:
     if record.get("identity_scope") != "native-v2":
         return False, "legacy_or_unverified_identity"
@@ -122,6 +155,7 @@ def build_contextual_ppo_evaluator_audit(evaluator_audit: dict) -> dict:
     by_round: dict[str, Counter] = defaultdict(Counter)
     by_strategy: dict[str, Counter] = defaultdict(Counter)
     by_phase: dict[str, Counter] = defaultdict(Counter)
+    legal_set_relations: Counter[str] = Counter()
     examples = []
     for record in evaluator_audit.get("records", ()) or ():
         if not isinstance(record, dict):
@@ -159,6 +193,10 @@ def build_contextual_ppo_evaluator_audit(evaluator_audit: dict) -> dict:
         by_round[round_key][assessment] += 1
         by_strategy[strategy][assessment] += 1
         by_phase[phase][assessment] += 1
+        legal_set_relation = (
+            _legal_action_set_relation(record) if aligned else "state_not_aligned"
+        )
+        legal_set_relations[legal_set_relation] += 1
         if len(examples) < 50:
             legal_audit = record.get("legal_action_audit") or {}
             rewards = record.get("reward_components") or {}
@@ -185,6 +223,7 @@ def build_contextual_ppo_evaluator_audit(evaluator_audit: dict) -> dict:
                     if state_before.get(key) is not None
                 },
                 "phase": phase,
+                "legal_action_set_relation": legal_set_relation,
                 "legal_action_types": legal_audit.get("legal_action_types") or [],
                 "action_mask_before": record.get("action_mask_before"),
                 "evaluator_candidates": [
@@ -214,6 +253,7 @@ def build_contextual_ppo_evaluator_audit(evaluator_audit: dict) -> dict:
         "by_round": {key: dict(sorted(value.items())) for key, value in sorted(by_round.items())},
         "by_strategy": {key: dict(sorted(value.items())) for key, value in sorted(by_strategy.items())},
         "by_phase": {key: dict(sorted(value.items())) for key, value in sorted(by_phase.items())},
+        "legal_action_set_relation_counts": dict(sorted(legal_set_relations.items())),
         "examples": examples,
         "limitations": [
             "Vantagem PPO/Evaluator neste relatório significa somente evidência de legalidade da ação no mesmo estado, não superioridade estratégica.",
@@ -279,6 +319,15 @@ def format_contextual_ppo_evaluator_audit(audit: dict) -> str:
     for phase, counts in sorted((audit.get("by_phase") or {}).items()):
         for status, count in sorted(counts.items()):
             lines.append(f"| {phase} | {status} | {count} |")
+    lines.extend([
+        "",
+        "## Relação entre conjuntos de ações legais",
+        "",
+        "| Relação | Decisões |",
+        "|---|---:|",
+    ])
+    for relation, count in sorted((audit.get("legal_action_set_relation_counts") or {}).items()):
+        lines.append(f"| {relation} | {count} |")
     lines.extend([
         "",
         "## Evidência contextual das decisões",
