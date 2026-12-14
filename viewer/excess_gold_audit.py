@@ -519,8 +519,11 @@ def load_excess_gold_trace_records_from_sqlite_sessions(database_paths: Iterable
                     event_type = event.get("event_type")
                     if event_type == "round_finished" and isinstance(event.get("payload"), dict):
                         outcomes.append(event)
+                        if _mapping(event.get("payload")).get("action_name"):
+                            action_events.append(event)
                     elif event_type == "action":
                         action_events.append(event)
+                    if event_type in {"action", "round_finished"} and event in action_events:
                         event_payload = _mapping(event.get("payload"))
                         event_policy = _mapping(event_payload.get("policy_diagnostics"))
                         event_match = event_payload.get("engine_match_id") or event_policy.get("engine_match_id")
