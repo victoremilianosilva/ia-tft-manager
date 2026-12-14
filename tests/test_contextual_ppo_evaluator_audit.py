@@ -159,3 +159,21 @@ def test_contextual_examples_keep_state_legal_alternatives_and_strategy():
     assert example["state_before"]["gold"] == 38
     assert len(example["legal_action_types"]) == 2
     assert example["evaluator_candidates"][0]["champion_id"] == 12
+
+
+
+def test_legal_action_sets_are_compared_only_with_same_state_evidence():
+    record = _record()
+    record["legal_action_audit"]["legal_action_types"] = [
+        {"id": 1, "name": "BUY_UNIT"},
+        {"id": 2, "name": "BUY_XP"},
+    ]
+    record["contextual"]["candidates"] = [
+        {"kind": 1, "eligible": True},
+        {"kind": 2, "eligible": False},
+    ]
+    audit = build_contextual_ppo_evaluator_audit({"records": [record]})
+    assert audit["legal_action_set_relation_counts"] == {"ppo_superset": 1}
+    record["evaluator_status"] = "stale"
+    stale = build_contextual_ppo_evaluator_audit({"records": [record]})
+    assert stale["legal_action_set_relation_counts"] == {"state_not_aligned": 1}
