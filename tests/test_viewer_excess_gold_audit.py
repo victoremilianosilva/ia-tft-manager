@@ -263,7 +263,7 @@ def test_spending_exactly_at_interest_cap_is_a_reserve_breach():
 
 
 
-def _write_sqlite_session(path, match_id, action):
+def _write_sqlite_session(path, match_id, action, *, include_provenance=True):
     store = ViewerSQLiteStore(path, match_id=match_id)
     store.set_metadata({"termination_status": "completed", "finished": True})
     numeric = [0.0] * SEMANTIC_NUMERIC_DIM
@@ -333,15 +333,17 @@ def _write_sqlite_session(path, match_id, action):
             "stage": 2, "event_type": "action",
             "payload": {
                 "action_name": action,
-                "policy_diagnostics": {
-                    "engine_match_id": 77, "engine_instance_id": "engine-a",
-                    "player_decision_sequence": 1, "decision_sequence": 1,
-                    "status": "policy_selected",
-                },
-                "legal_action_audit": {
-                    "action_source": "policy",
-                    "chosen_action_fully_validated": True,
-                },
+                **({
+                    "policy_diagnostics": {
+                        "engine_match_id": 77, "engine_instance_id": "engine-a",
+                        "player_decision_sequence": 1, "decision_sequence": 1,
+                        "status": "policy_selected",
+                    },
+                    "legal_action_audit": {
+                        "action_source": "policy",
+                        "chosen_action_fully_validated": True,
+                    },
+                } if include_provenance else {}),
                 "economic_diagnostics": {
                     "action_cost": 4 if action == "BUY" else 0,
                     "measurable_improvement": action == "BUY",
@@ -460,3 +462,17 @@ def test_missing_action_provenance_is_partial_not_assumed_to_be_ppo():
     audit = build_excess_gold_audit([record])
     assert audit["status_counts"]["partial_evidence"] == 1
     assert audit["by_match_player"]["match-a:player-0"]["excess_invested_decisions"] == 0
+
+
+def test_sqlite_loader_does_not_infer_policy_action_when_provenance_is_missing(tmp_path):
+    database = tmp_path / "missing-provenance" / "viewer_session.sqlite3"
+    database.parent.mkdir()
+    _write_sqlite_session(database, "missing-provenance", "BUY", include_provenance=False)
+
+    records = load_excess_gold_trace_records_from_sqlite_sessions([str(database)])
+    audit = build_excess_gold_audit(records)
+
+    assert len(records) == 1
+    assert records[0]["ppo"]["action_source"] is None
+    assert audit["status_counts"]["partial_evidence"] == 1
+    assert audit["by_match_player"]["missing-provenance:player-0"]["excess_invested_decisions"] == 0
