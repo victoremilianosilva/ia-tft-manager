@@ -237,6 +237,14 @@ def _decision_record(record: dict) -> dict | None:
         or (loss_streak is not None and loss_streak >= 2.0)
         or strategy.get("active_strategy") in {"STABILIZE_BOARD", "EMERGENCY_INVESTMENT"}
     )
+    reserve_breach = (
+        action in {"BUY", "BUY_XP", "REROLL"}
+        and cost > 0
+        and (
+            gold <= INTEREST_CAP_GOLD
+            or (gold_after is not None and gold_after < INTEREST_CAP_GOLD)
+        )
+    )
     outcomes = record.get("outcomes") if isinstance(record.get("outcomes"), list) else []
     outcome = _mapping(outcomes[0]) if outcomes else {}
     outcome_state = _mapping(outcome.get("state_after"))
@@ -294,6 +302,11 @@ def _decision_record(record: dict) -> dict | None:
         "shop_opportunity_status": opportunity_status,
         "xp_opportunity": xp_opportunity,
         "reserve_breach_urgent": bool(urgency),
+        "reserve_breach_status": (
+            "urgent" if reserve_breach and urgency
+            else "urgency_not_evidenced" if reserve_breach
+            else "not_breached"
+        ),
         "outcome": {
             "placement": outcome.get("placement", outcome_state.get("placement")),
             "hp_after": _number(outcome_state.get("hp")),
@@ -423,6 +436,10 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
             "investments_with_unavailable_benefit_evidence": sum(
                 r["classification"] == "excess_available_and_invested"
                 and r["immediate_benefit_evidence"] == "unavailable" for r in rows
+            ),
+            "reserve_breaches_with_urgency": sum(r["reserve_breach_status"] == "urgent" for r in rows),
+            "reserve_breaches_without_urgency_evidence": sum(
+                r["reserve_breach_status"] == "urgency_not_evidenced" for r in rows
             ),
             "excess_retained_decisions": sum(r["classification"] in {
                 "excess_retained_with_evidenced_opportunity",
@@ -638,8 +655,8 @@ def format_excess_gold_audit(audit: dict) -> str:
         "",
         "## Resultado por partida e jogador",
         "",
-        "| Partida | Jogador | Decisões | Rodadas | Investiu excesso | Investimentos com benefício imediato | Investimentos sem benefício evidenciado | Reteve excesso | Rodadas retendo | HP caiu depois | Força caiu depois | Upgrades ignorados | XP ignorado | Colocações observadas |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
+        "| Partida | Jogador | Decisões | Rodadas | Investiu excesso | Benefício imediato | Sem benefício evidenciado | Quebras urgentes da reserva | Quebras sem urgência | Reteve excesso | Rodadas retendo | HP caiu depois | Força caiu depois | Upgrades ignorados | XP ignorado | Colocações observadas |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
     ])
     for _, metrics in sorted((audit.get("by_match_player") or {}).items()):
         lines.append(
@@ -647,6 +664,8 @@ def format_excess_gold_audit(audit: dict) -> str:
             f"{metrics['rounds_observed']} | {metrics['excess_invested_decisions']} | "
             f"{metrics['investments_with_immediate_benefit']} | "
             f"{metrics['investments_without_immediate_benefit_evidence']} | "
+            f"{metrics['reserve_breaches_with_urgency']} | "
+            f"{metrics['reserve_breaches_without_urgency_evidence']} | "
             f"{metrics['excess_retained_decisions']} | {len(metrics['hoarding_rounds'])} | "
             f"{metrics['hp_loss_after_hoarding']} | {metrics['board_power_declines_after_hoarding']} | "
             f"{metrics['missed_upgrade_opportunities']} | {metrics['missed_xp_opportunities']} | "
@@ -656,8 +675,8 @@ def format_excess_gold_audit(audit: dict) -> str:
         "",
         "## Entrega de features e proveniência por decisão",
         "",
-        "| Partida | Jogador | Rodada | Seq. jogador | Ouro | Excesso | Feature excesso | Juros | Estratégia PPO | Composição@versão | Nível-alvo | Ação | Ações legais | Origem | Validada | Benefício imediato | Classificação |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---|---|---:|---|---|---|---|---|---|",
+        "| Partida | Jogador | Rodada | Seq. jogador | Ouro | Excesso | Feature excesso | Juros | Estratégia PPO | Composição@versão | Nível-alvo | Ação | Ações legais | Origem | Validada | Benefício imediato | Quebra da reserva | Classificação |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---|---|---:|---|---|---|---|---|---|---|",
     ])
     for _, metrics in sorted((audit.get("by_match_player") or {}).items()):
         for row in metrics["decisions"]:
@@ -674,7 +693,8 @@ def format_excess_gold_audit(audit: dict) -> str:
                 f"{', '.join(row.get('legal_action_types') or []) or '—'} | "
                 f"{row.get('action_source') or '—'} | "
                 f"{row.get('chosen_action_fully_validated') if row.get('chosen_action_fully_validated') is not None else '—'} | "
-                f"{row['immediate_benefit_evidence']} | {row['classification']} |"
+                f"{row['immediate_benefit_evidence']} | "
+                f"{row['reserve_breach_status']} | {row['classification']} |"
             )
     lines.extend(["", "## Limitações", ""])
     lines.extend(f"- {item}" for item in audit.get("limitations", []))
