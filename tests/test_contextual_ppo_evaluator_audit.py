@@ -9,6 +9,7 @@ def _record(*, ppo_valid=True, evaluator_valid=True, ppo_action="BUY", evaluator
     return {
         "identity_scope": "native-v2",
         "action_match_status": "matched",
+        "action_source": "policy",
         "evaluator_status": "available",
         "diagnostic_identity": {
             "engine_match_id": 42, "player_id": 0, "round": 3, "sequence": 20,
@@ -115,6 +116,7 @@ def test_exact_decision_audit_preserves_masks_and_ex_post_action_evidence():
         "action": [1, 0], "composition_id": "comp-a",
         "composition_version": 4, "strategy": "STABILIZE_BOARD",
         "legal_action_audit": {
+            "action_source": "policy",
             "chosen_action_fully_validated": True,
             "chosen_type_enabled": True,
             "legal_action_types": [{"id": 1, "name": "BUY_UNIT"}],
