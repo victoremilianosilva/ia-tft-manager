@@ -257,6 +257,7 @@ def build_contextual_ppo_evaluator_audit(evaluator_audit: dict) -> dict:
         "examples": examples,
         "limitations": [
             "Vantagem PPO/Evaluator neste relatório significa somente evidência de legalidade da ação no mesmo estado, não superioridade estratégica.",
+            "A reconciliação dos conjuntos compara tipos de ação; a validade de parâmetros e campeões depende das evidências específicas preservadas por decisão.",
             "Divergências entre duas ações legais são inconclusivas sem um contrafactual independente.",
             "Reward, HP e colocação são resultados observados após a ação PPO; não estimam o resultado que a recomendação do Evaluator teria produzido.",
             "A recomendação do Evaluator nunca é tratada como label, verdade de referência ou alvo de treinamento.",
@@ -321,7 +322,7 @@ def format_contextual_ppo_evaluator_audit(audit: dict) -> str:
             lines.append(f"| {phase} | {status} | {count} |")
     lines.extend([
         "",
-        "## Relação entre conjuntos de ações legais",
+        "## Relação entre conjuntos de tipos de ação legais",
         "",
         "| Relação | Decisões |",
         "|---|---:|",
