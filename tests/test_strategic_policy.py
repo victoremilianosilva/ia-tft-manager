@@ -618,7 +618,7 @@ def test_preserving_with_high_value_shop_opportunity_learns_from_later_loss_with
     _, shop_candidates = policy._candidate_features(obs, semantic_state=semantic)
 
     assert shop_candidates.shape == (1, 5, 6)
-    assert float(shop_candidates[0, 0, 3]) == 0.95
+    assert float(shop_candidates[0, 0, 3]) == pytest.approx(0.95)
 
     from rollout import RolloutBuffer
 
