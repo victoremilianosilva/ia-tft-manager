@@ -546,13 +546,18 @@ def test_strategy_label_alone_never_proves_urgent_spending():
     assert row["urgency_evidence"] == []
 
 
-def test_post_elimination_actions_are_excluded_from_economic_classification():
-    record = _record(gold=81, gold_after=79, action="BUY", cost=2, hp=0)
+def test_post_elimination_actions_are_excluded_from_economic_classification_and_metrics():
+    record = _record(
+        gold=40, gold_after=38, action="BUY", cost=2, hp=0, loss_streak=3,
+    )
     audit = build_excess_gold_audit([record])
-    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+    metrics = audit["by_match_player"]["match-a:player-0"]
+    row = metrics["decisions"][0]
     assert row["classification"] == "post_elimination_action_excluded"
     assert audit["status_counts"]["post_elimination_action_excluded"] == 1
-    assert audit["by_match_player"]["match-a:player-0"]["excess_invested_decisions"] == 0
+    assert metrics["excess_invested_decisions"] == 0
+    assert metrics["spend_below_interest_cap_with_urgency"] == 0
+    assert metrics["spend_below_interest_cap_without_urgency_evidence"] == 0
 
 
 def test_selected_action_is_not_reported_as_executed_without_execution_evidence():
