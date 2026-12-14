@@ -519,12 +519,13 @@ class RolloutBuffer:
             raise ValueError("strategy decision diagnostics must contain finite logits/probabilities.")
         if np.any(strategy_probabilities < 0.0) or np.any(strategy_probabilities > 1.0):
             raise ValueError("strategy probabilities must be in [0, 1].")
-        if selected_rows := np.flatnonzero(decision_valid):
-            probability_sums = strategy_probabilities[selected_rows].sum(axis=1)
+        selected_decision_rows = np.flatnonzero(decision_valid)
+        if selected_decision_rows.size:
+            probability_sums = strategy_probabilities[selected_decision_rows].sum(axis=1)
             if not np.allclose(probability_sums, 1.0, rtol=1e-5, atol=1e-6):
                 raise ValueError("Each strategic decision must retain a normalized probability distribution.")
             selected_action_probs = strategy_probabilities[
-                selected_rows, strategy_actions[selected_rows]
+                selected_decision_rows, strategy_actions[selected_decision_rows]
             ]
             if np.any(selected_action_probs <= 0.0):
                 raise ValueError("Selected strategy must have positive recorded probability.")
