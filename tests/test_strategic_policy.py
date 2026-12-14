@@ -644,3 +644,33 @@ def test_preserving_with_high_value_shop_opportunity_learns_from_later_loss_with
 
     assert float(rollout.strategy_returns[0, 0]) == pytest.approx(-0.99 * 0.05)
     assert float(rollout.returns[0, 0]) < 0.0
+
+
+
+def test_strategy_sampling_returns_masked_decision_logits_and_probabilities():
+    policy, obs, semantic, _ = _policy_and_semantic(batch_size=2, hidden_size=16)
+    recurrent = torch.randn(2, policy.recurrent_hidden_size)
+    previous = torch.tensor([0, 2], dtype=torch.long)
+    context = torch.tensor([[0.5, 0.2], [1.0, -0.3]], dtype=torch.float32)
+    mask = torch.tensor([
+        [True, True, False, False, False],
+        [False, True, True, True, False],
+    ], dtype=torch.bool)
+
+    result = policy._sample_strategy_actions(
+        recurrent, deterministic=True, strategy_mask=mask,
+        previous_strategies=previous, strategy_context=context,
+        compute_entropy=False,
+    )
+
+    assert result["logits"].shape == (2, len(policy.strategy_choices) if hasattr(policy, "strategy_choices") else 5)
+    assert result["probabilities"].shape == result["logits"].shape
+    assert torch.isfinite(result["logits"]).all()
+    assert torch.isfinite(result["probabilities"]).all()
+    torch.testing.assert_close(
+        result["probabilities"].sum(dim=-1), torch.ones(2)
+    )
+    assert torch.equal(result["probabilities"][~mask], torch.zeros_like(result["probabilities"][~mask]))
+    assert mask.gather(1, result["actions"].unsqueeze(-1)).all()
+    selected_probability = result["probabilities"].gather(1, result["actions"].unsqueeze(-1)).squeeze(-1)
+    torch.testing.assert_close(result["logprobs"], selected_probability.log())
