@@ -99,6 +99,11 @@ def _record(
                 "interest_if_resolved_now": min(gold // 10, 5),
             },
             "economic_diagnostics": {"action_cost": cost},
+            "legal_action_audit": {
+                "action_source": "policy",
+                "chosen_action_fully_validated": True,
+            },
+            "policy_diagnostics": {"status": "policy_selected"},
             "policy_input": {
                 "action_masks": {"type_mask": type_mask, "shop_mask": shop_mask},
                 "semantic_state": {
@@ -437,3 +442,21 @@ def test_future_target_level_and_accumulation_strategy_distinguish_planned_reten
     metrics = audit["by_match_player"]["match-a:player-0"]
     assert audit["status_counts"]["retention_aligned_with_future_target_level"] == 1
     assert metrics["planned_retention_decisions"] == 1
+
+
+
+def test_forced_fallback_spending_is_not_attributed_to_ppo():
+    record = _record(gold=120, gold_after=116, action="BUY", cost=4)
+    record["ppo"]["legal_action_audit"]["action_source"] = "forced_or_fallback"
+    audit = build_excess_gold_audit([record])
+    assert audit["status_counts"]["non_policy_action"] == 1
+    assert audit["by_match_player"]["match-a:player-0"]["excess_invested_decisions"] == 0
+
+
+def test_missing_action_provenance_is_partial_not_assumed_to_be_ppo():
+    record = _record(gold=120, action="BUY", cost=4)
+    record["ppo"].pop("legal_action_audit")
+    record["ppo"].pop("policy_diagnostics")
+    audit = build_excess_gold_audit([record])
+    assert audit["status_counts"]["partial_evidence"] == 1
+    assert audit["by_match_player"]["match-a:player-0"]["excess_invested_decisions"] == 0
