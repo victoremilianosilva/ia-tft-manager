@@ -492,3 +492,27 @@ def test_same_match_player_is_not_merged_across_engine_instances_or_episodes():
     assert sum(
         metrics["decision_count"] for metrics in audit["by_match_player"].values()
     ) == 2
+
+
+def test_repeated_100_to_200_gold_retention_tracks_cumulative_hp_and_board_decline():
+    records = [
+        _record(
+            match="long-match", player=2, round_number=4, sequence=12,
+            gold=120, action="PASS", hp=72, hp_after=61,
+            board_power=0.62, board_power_after=0.58,
+        ),
+        _record(
+            match="long-match", player=2, round_number=5, sequence=13,
+            gold=200, action="PASS", hp=61, hp_after=39,
+            board_power=0.58, board_power_after=0.46,
+        ),
+    ]
+
+    audit = build_excess_gold_audit(records)
+    metrics = audit["by_match_player"]["long-match:player-2"]
+
+    assert metrics["hoarding_rounds"] == [4, 5]
+    assert metrics["hp_loss_after_hoarding"] == 2
+    assert metrics["board_power_declines_after_hoarding"] == 2
+    assert metrics["excess_retained_decisions"] == 2
+    assert audit["decision_count"] == 2
