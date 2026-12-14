@@ -37,6 +37,8 @@ def _hierarchical_row(step):
     batch = 2
     strategy_actions = torch.full((batch,), -1, dtype=torch.long)
     strategy_logprobs = torch.zeros(batch)
+    strategy_logits = torch.zeros(batch, len(STRATEGY_CHOICES))
+    strategy_probabilities = torch.zeros(batch, len(STRATEGY_CHOICES))
     strategy_masks = torch.zeros(batch, len(STRATEGY_CHOICES), dtype=torch.bool)
     decision_valid = torch.zeros(batch, dtype=torch.bool)
     active = torch.tensor([0 if step < 2 else 1, 2 if step >= 4 else 1], dtype=torch.long)
@@ -50,12 +52,14 @@ def _hierarchical_row(step):
         strategy_actions[:] = torch.tensor([0, 1])
         strategy_logprobs[:] = torch.tensor([-0.1, -0.2])
         strategy_masks[:] = True
+        strategy_probabilities[:] = 1.0 / len(STRATEGY_CHOICES)
         decision_valid[:] = True
         strategy_transition[:] = True
     elif step == 2:
         strategy_actions[0] = 1
         strategy_logprobs[0] = -0.3
         strategy_masks[0] = True
+        strategy_probabilities[0] = 1.0 / len(STRATEGY_CHOICES)
         decision_valid[0] = True
         active[0] = 1
         strategy_transition[0] = True
@@ -63,6 +67,7 @@ def _hierarchical_row(step):
         strategy_actions[1] = 2
         strategy_logprobs[1] = -0.4
         strategy_masks[1] = True
+        strategy_probabilities[1] = 1.0 / len(STRATEGY_CHOICES)
         decision_valid[1] = True
         active[1] = 2
         strategy_transition[1] = True
@@ -85,6 +90,8 @@ def _hierarchical_row(step):
         "contract_version": HIERARCHICAL_ROLLOUT_CONTRACT_VERSION,
         "strategy_actions": strategy_actions,
         "strategy_logprobs": strategy_logprobs,
+        "strategy_logits": strategy_logits,
+        "strategy_probabilities": strategy_probabilities,
         "strategy_masks": strategy_masks,
         "strategy_context": torch.tensor([[step / 10.0, 0.25], [step / 20.0, -0.5]]),
         "strategy_novelty": torch.tensor([step / 100.0, step / 200.0]),
@@ -165,6 +172,11 @@ def test_hierarchical_rollout_round_trips_through_contiguous_batches_without_pad
 
     assert len(rows) == 10
     assert rows[(0, 0)]["strategy"] == 0
+    torch.testing.assert_close(
+        rows[(0, 0)]["strategy_probabilities"],
+        torch.full((len(STRATEGY_CHOICES),), 1.0 / len(STRATEGY_CHOICES)),
+    )
+    assert rows[(1, 0)]["strategy_probabilities"].sum().item() == 0.0
     assert rows[(1, 0)]["strategy"] == 0
     assert rows[(2, 0)]["strategy"] == 1
     assert rows[(2, 0)]["decision"] is True
