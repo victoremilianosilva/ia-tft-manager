@@ -476,3 +476,19 @@ def test_sqlite_loader_does_not_infer_policy_action_when_provenance_is_missing(t
     assert records[0]["ppo"]["action_source"] is None
     assert audit["status_counts"]["partial_evidence"] == 1
     assert audit["by_match_player"]["missing-provenance:player-0"]["excess_invested_decisions"] == 0
+
+
+def test_same_match_player_is_not_merged_across_engine_instances_or_episodes():
+    first = _record(match="same-match", player=0, sequence=1, gold=120, action="BUY", cost=4)
+    second = _record(match="same-match", player=0, sequence=1, gold=150, action="PASS", cost=0)
+    second["identity"]["engine_instance_id"] = "engine-b"
+    second["identity"]["engine_match_id"] = 88
+
+    audit = build_excess_gold_audit([first, second])
+
+    assert audit["decision_count"] == 2
+    assert audit["player_match_count"] == 2
+    assert len(audit["by_match_player"]) == 2
+    assert sum(
+        metrics["decision_count"] for metrics in audit["by_match_player"].values()
+    ) == 2
