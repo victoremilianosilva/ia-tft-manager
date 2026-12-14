@@ -176,6 +176,7 @@ def test_retaining_excess_without_legal_or_useful_shop_opportunity_is_not_penali
     audit = build_excess_gold_audit([_record(
         gold=100, action="PASS", buy_legal=False, shop_legal=False,
         useful_shop_candidate=False, xp_legal=False, hp=90,
+        target_level=7, strategy="PRESERVE_LOSS_STREAK",
     )])
     row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
     assert row["classification"] == "no_legal_or_useful_opportunity_evidenced"
@@ -420,3 +421,15 @@ def test_duplicate_exact_decision_identity_is_counted_once_across_session_inputs
     audit = build_excess_gold_audit([record, record])
     assert audit["decision_count"] == 1
     assert audit["by_match_player"]["match-a:player-0"]["decision_count"] == 1
+
+
+
+def test_future_target_level_and_accumulation_strategy_distinguish_planned_retention():
+    audit = build_excess_gold_audit([_record(
+        gold=100, action="PASS", buy_legal=False, shop_legal=False,
+        useful_shop_candidate=False, xp_legal=False, level=7, target_level=8,
+        strategy="ACCUMULATE_RESOURCES", hp=90,
+    )])
+    metrics = audit["by_match_player"]["match-a:player-0"]
+    assert audit["status_counts"]["retention_aligned_with_future_target_level"] == 1
+    assert metrics["planned_retention_decisions"] == 1
