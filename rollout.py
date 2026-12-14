@@ -276,6 +276,11 @@ class RolloutBuffer:
         self.strategy_logprobs = torch.zeros(
             (self.num_steps, self.num_envs), dtype=torch.float32, device=self.device
         )
+        self.strategy_logits = torch.zeros(
+            (self.num_steps, self.num_envs, len(STRATEGY_CHOICES)),
+            dtype=torch.float32, device=self.device,
+        )
+        self.strategy_probabilities = torch.zeros_like(self.strategy_logits)
         self.strategy_masks = torch.zeros(
             (self.num_steps, self.num_envs, len(STRATEGY_CHOICES)),
             dtype=torch.bool, device=self.device,
@@ -365,6 +370,8 @@ class RolloutBuffer:
                 self._hierarchical_metadata_present = False
             self.strategy_actions[self.ptr].fill_(UNKNOWN_STRATEGY)
             self.strategy_logprobs[self.ptr].zero_()
+            self.strategy_logits[self.ptr].zero_()
+            self.strategy_probabilities[self.ptr].zero_()
             self.strategy_masks[self.ptr].zero_()
             self.strategy_context[self.ptr].zero_()
             self.strategy_novelty[self.ptr].zero_()
@@ -393,6 +400,8 @@ class RolloutBuffer:
         tensor_fields = {
             "strategy_actions": (self.strategy_actions, torch.long),
             "strategy_logprobs": (self.strategy_logprobs, torch.float32),
+            "strategy_logits": (self.strategy_logits, torch.float32),
+            "strategy_probabilities": (self.strategy_probabilities, torch.float32),
             "strategy_masks": (self.strategy_masks, torch.bool),
             "strategy_context": (self.strategy_context, torch.float32),
             "strategy_novelty": (self.strategy_novelty, torch.float32),
@@ -407,13 +416,21 @@ class RolloutBuffer:
         }
         values = {}
         for name, (storage, dtype) in tensor_fields.items():
-            optional_fields = {"strategy_context", "strategy_novelty", "strategy_boundary_reason"}
+            optional_fields = {
+                "strategy_context", "strategy_novelty", "strategy_boundary_reason",
+                "strategy_logits", "strategy_probabilities",
+            }
             if name not in payload and name not in optional_fields:
                 raise ValueError(f"hierarchical_decision is missing {name}.")
             raw_value = payload.get(name)
             if raw_value is None and name == "strategy_context":
                 raw_value = torch.zeros(
                     (self.num_envs, 2), dtype=torch.float32, device=self.device
+                )
+            elif raw_value is None and name in {"strategy_logits", "strategy_probabilities"}:
+                raw_value = torch.zeros(
+                    (self.num_envs, len(STRATEGY_CHOICES)),
+                    dtype=torch.float32, device=self.device,
                 )
             elif raw_value is None and name == "strategy_novelty":
                 raw_value = torch.zeros(self.num_envs, dtype=torch.float32, device=self.device)
@@ -496,6 +513,26 @@ class RolloutBuffer:
 
         if not np.isfinite(strategy_logprobs).all():
             raise ValueError("hierarchical strategy log-probabilities must be finite.")
+        strategy_logits = values["strategy_logits"].detach().cpu().numpy()
+        strategy_probabilities = values["strategy_probabilities"].detach().cpu().numpy()
+        if not np.isfinite(strategy_logits).all() or not np.isfinite(strategy_probabilities).all():
+            raise ValueError("strategy decision diagnostics must contain finite logits/probabilities.")
+        if np.any(strategy_probabilities < 0.0) or np.any(strategy_probabilities > 1.0):
+            raise ValueError("strategy probabilities must be in [0, 1].")
+        if selected_rows := np.flatnonzero(decision_valid):
+            probability_sums = strategy_probabilities[selected_rows].sum(axis=1)
+            if not np.allclose(probability_sums, 1.0, rtol=1e-5, atol=1e-6):
+                raise ValueError("Each strategic decision must retain a normalized probability distribution.")
+            selected_action_probs = strategy_probabilities[
+                selected_rows, strategy_actions[selected_rows]
+            ]
+            if np.any(selected_action_probs <= 0.0):
+                raise ValueError("Selected strategy must have positive recorded probability.")
+        non_decision_probability_rows = np.flatnonzero(~decision_valid)
+        if non_decision_probability_rows.size and np.any(
+            strategy_probabilities[non_decision_probability_rows] != 0.0
+        ):
+            raise ValueError("Non-decision rows must not carry strategy probabilities.");
         if np.any(decision_valid & ~optimization_valid):
             raise ValueError("Strategic decisions must belong to optimization-valid rollout rows.")
         if np.any((strategy_actions < UNKNOWN_STRATEGY) | (strategy_actions >= len(STRATEGY_CHOICES))):
