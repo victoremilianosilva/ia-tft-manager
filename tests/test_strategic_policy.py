@@ -663,7 +663,7 @@ def test_strategy_sampling_returns_masked_decision_logits_and_probabilities():
         compute_entropy=False,
     )
 
-    assert result["logits"].shape == (2, len(policy.strategy_choices) if hasattr(policy, "strategy_choices") else 5)
+    assert result["logits"].shape == (2, 5)
     assert result["probabilities"].shape == result["logits"].shape
     assert torch.isfinite(result["logits"]).all()
     assert torch.isfinite(result["probabilities"]).all()
