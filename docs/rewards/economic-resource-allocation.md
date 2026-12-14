@@ -64,3 +64,13 @@ If evidence is missing, shared, expired, or arrives after optimization, the
 original reward is restored before GAE or remains action-owned. No reward is
 created for holding gold, spending below/above 50, or reaching a particular
 balance.
+
+
+Scenario tests compose the existing native components rather than adding a
+gold-balance bonus: a valuable purchase can remain positive above or below 50
+after its realized interest cost; a weak purchase with a better forgone offer
+and a board regression is negative; preserving excess with no valid investment
+is neutral. Sparse strategy GAE also carries the later value of a justified
+investment back to the earlier preserve decision, while a later combat loss
+carries negative feedback to that decision. The balance itself is never a
+reward target.
