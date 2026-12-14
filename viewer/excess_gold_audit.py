@@ -325,8 +325,8 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
     else:
         records = []
         for item in decision_trace or ():
-            if isinstance(item, dict) and isinstance(item.get("records"), (list, tuple)):
-                records.extend(item["records"])
+            if isinstance(item, dict) and "records" in item:
+                records.extend(item.get("records") or ())
             else:
                 records.append(item)
     decisions = []
