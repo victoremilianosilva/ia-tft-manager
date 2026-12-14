@@ -77,9 +77,14 @@ def _mask_values(masks: dict, name: str) -> list | None:
 def _policy_delivery(ppo: dict) -> dict:
     policy_input = _mapping(ppo.get("policy_input"))
     semantic = _mapping(policy_input.get("semantic_state"))
+    semantic_input = _mapping(ppo.get("semantic_input"))
     numeric = _first_row(semantic.get("numeric"))
     valid = (
-        semantic.get("contract_id") == SEMANTIC_STATE_CONTRACT_ID
+        semantic_input.get("valid") is True
+        and semantic.get("contract_id") == SEMANTIC_STATE_CONTRACT_ID
+        and semantic_input.get("contract_version") == SEMANTIC_STATE_CONTRACT_VERSION
+        and semantic_input.get("numeric_dim_declared") == SEMANTIC_NUMERIC_DIM
+        and semantic_input.get("numeric_dim_observed") == SEMANTIC_NUMERIC_DIM
         and len(numeric or ()) == SEMANTIC_NUMERIC_DIM
         and isinstance(numeric, list)
         and all(_number(item) is not None for item in numeric[:SEMANTIC_GLOBAL_FEATURES])
