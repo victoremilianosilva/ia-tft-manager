@@ -74,3 +74,40 @@ is neutral. Sparse strategy GAE also carries the later value of a justified
 investment back to the earlier preserve decision, while a later combat loss
 carries negative feedback to that decision. The balance itself is never a
 reward target.
+
+
+## Action-family and preserve/pass coverage
+
+The native economic contract is restricted to the action families that actually
+change economic resources:
+
+- **BUY** (including a purchase whose board effect is stabilization) combines
+  the existing acquisition, pair/upgrade progression, board-quality and
+  interest signals. The BUY-only same-shop opportunity-cost signal remains
+  separate.
+- **REROLL** receives a shop-opportunity signal only when the native before/after
+  shop snapshot contains actionable candidates; otherwise it remains neutral.
+  Realized interest loss is included only when that opportunity is evidenced.
+- **BUY_XP** combines evidenced XP/capacity progress with its independently
+  measured interest change. A full board without a usable reserve does not
+  receive synthetic XP progress, but the actual interest cost is still kept.
+- **SELL** can reflect a real interest-threshold change; it does not receive
+  acquisition, reroll or BUY opportunity-cost reward.
+- Positioning, PASS, item actions and other non-economic action families do
+  not enter delayed economic transfer. Their existing reward owners remain
+  unchanged.
+
+Temporal tests exercise each supported economic action family and explicitly
+reject deferral for non-economic action types. In every accepted case the
+signed value is moved exactly once and the sum of the source action reward and
+strategy reward is conserved.
+
+A preserve/PASS decision does not receive an automatic penalty merely because
+a shop offer exists: that would turn a potentially correct decision to wait
+for XP, a stronger upgrade or a later stabilization into a fixed spending rule.
+Instead, the strategy decision remains exposed to subsequent realized outcomes
+through ordinary GAE. The negative-path test verifies that a later combat loss
+propagates to the still-active preserve decision; the neutral-path test verifies
+that preserving without a demonstrated future investment or adverse outcome
+does not create a fabricated reward. This deliberately avoids using Evaluator
+or shadow-controller recommendations as labels.
