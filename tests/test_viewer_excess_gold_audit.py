@@ -397,3 +397,16 @@ def test_legal_xp_progress_is_an_opportunity_even_when_no_shop_purchase_is_legal
         useful_shop_candidate=False, xp_legal=True, level=7, target_level=8,
     )])
     assert audit["status_counts"]["excess_retained_with_evidenced_opportunity"] == 1
+
+
+
+def test_legal_but_unidentified_shop_candidate_is_partial_not_no_opportunity():
+    record = _record(
+        gold=100, action="PASS", buy_legal=True, shop_legal=True,
+        useful_shop_candidate=False, xp_legal=False,
+    )
+    numeric = record["ppo"]["policy_input"]["semantic_state"]["numeric"]
+    numeric[SHOP_ENTITY_START] = 1.0
+    numeric[SHOP_ENTITY_START + 5] = 0.0
+    audit = build_excess_gold_audit([record])
+    assert audit["status_counts"]["partial_evidence"] == 1
