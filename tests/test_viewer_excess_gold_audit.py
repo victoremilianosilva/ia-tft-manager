@@ -410,3 +410,11 @@ def test_legal_but_unidentified_shop_candidate_is_partial_not_no_opportunity():
     numeric[SHOP_ENTITY_START + 5] = 0.0
     audit = build_excess_gold_audit([record])
     assert audit["status_counts"]["partial_evidence"] == 1
+
+
+
+def test_duplicate_exact_decision_identity_is_counted_once_across_session_inputs():
+    record = _record(gold=120, action="BUY", cost=4)
+    audit = build_excess_gold_audit([record, record])
+    assert audit["decision_count"] == 1
+    assert audit["by_match_player"]["match-a:player-0"]["decision_count"] == 1
