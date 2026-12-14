@@ -18,6 +18,10 @@ For each exact match/player/round/player-decision identity, the report correlate
 - concrete action, subsequent HP/board-power observations, and placement when
   a later outcome is identity-linked.
 
+Only actions with native `action_source=policy` (or a matching
+`policy_selected` execution status) are attributed to PPO. Forced/fallback
+actions are counted separately, and missing provenance remains partial evidence.
+
 The audit distinguishes excess invested, excess retained despite an evidenced
 opportunity, retention aligned with an explicit `ACCUMULATE_RESOURCES` strategy
 and a delivered future target level, reserve breaches accompanied by urgency
