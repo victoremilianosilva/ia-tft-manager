@@ -455,6 +455,169 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
     }
 
 
+def load_excess_gold_trace_records_from_sqlite_sessions(database_paths: Iterable[str]) -> list[dict]:
+    """Load exact PPO action/context pairs from completed SQLite sessions.
+
+    Joins require match, engine instance, engine episode, player and player
+    decision sequence. Round proximity is never used to match an action to its
+    policy input; later round outcomes are attached only within that same
+    session/player/engine identity.
+    """
+    try:
+        from viewer.sqlite_audit_reader import ViewerSQLiteAuditReader
+    except ImportError:
+        from sqlite_audit_reader import ViewerSQLiteAuditReader
+
+    result = []
+    for database_path in database_paths:
+        with ViewerSQLiteAuditReader(database_path) as reader:
+            contexts = {}
+            for context in reader.iter_decision_context():
+                if not isinstance(context, dict):
+                    continue
+                player_id = context.get("player_id")
+                sequence = context.get("player_decision_sequence")
+                engine_match_id = context.get("engine_match_id")
+                engine_instance_id = context.get("engine_instance_id")
+                if (
+                    type(player_id) is not int
+                    or type(sequence) is not int
+                    or engine_match_id is None
+                    or not isinstance(engine_instance_id, str)
+                    or not engine_instance_id
+                ):
+                    continue
+                key = (
+                    reader.match_id, engine_instance_id, str(engine_match_id),
+                    player_id, sequence,
+                )
+                contexts.setdefault(key, []).append(context)
+
+            for player_id in reader.player_ids():
+                events = list(reader.iter_player_events(player_id))
+                outcomes = [
+                    event for event in events
+                    if event.get("event_type") == "round_finished"
+                    and isinstance(event.get("payload"), dict)
+                ]
+                for event in events:
+                    if event.get("event_type") != "action":
+                        continue
+                    payload = _mapping(event.get("payload"))
+                    policy_diagnostics = _mapping(payload.get("policy_diagnostics"))
+                    legal_audit = _mapping(payload.get("legal_action_audit"))
+                    engine_match_id = (
+                        payload.get("engine_match_id")
+                        or policy_diagnostics.get("engine_match_id")
+                    )
+                    engine_instance_id = (
+                        payload.get("engine_instance_id")
+                        or policy_diagnostics.get("engine_instance_id")
+                    )
+                    sequence = (
+                        payload.get("player_decision_sequence")
+                        or policy_diagnostics.get("player_decision_sequence")
+                    )
+                    if (
+                        engine_match_id is None
+                        or not isinstance(engine_instance_id, str)
+                        or type(sequence) is not int
+                    ):
+                        continue
+                    key = (
+                        reader.match_id, engine_instance_id, str(engine_match_id),
+                        int(player_id), sequence,
+                    )
+                    matched_contexts = contexts.get(key, ())
+                    if len(matched_contexts) != 1:
+                        continue
+                    context = matched_contexts[0]
+                    native_state = _mapping(context.get("native_player_state"))
+                    policy_input = _mapping(context.get("policy_input"))
+                    semantic = _mapping(policy_input.get("semantic_state"))
+                    numeric = _first_row(semantic.get("numeric"))
+                    semantic_input = {
+                        "valid": (
+                            context.get("policy_semantic_contract_id") == SEMANTIC_STATE_CONTRACT_ID
+                            and context.get("policy_semantic_contract_version") == SEMANTIC_STATE_CONTRACT_VERSION
+                            and context.get("policy_semantic_numeric_dim") == SEMANTIC_NUMERIC_DIM
+                            and len(numeric or ()) == SEMANTIC_NUMERIC_DIM
+                        ),
+                        "contract_id": context.get("policy_semantic_contract_id"),
+                        "contract_version": context.get("policy_semantic_contract_version"),
+                        "numeric_dim_declared": context.get("policy_semantic_numeric_dim"),
+                        "numeric_dim_observed": len(numeric or ()),
+                    }
+                    step = event.get("step")
+                    linked_outcomes = []
+                    if isinstance(step, int):
+                        later = []
+                        for outcome_event in outcomes:
+                            outcome_payload = _mapping(outcome_event.get("payload"))
+                            outcome_engine_match = (
+                                outcome_payload.get("engine_match_id")
+                                or outcome_payload.get("episode_id")
+                            )
+                            outcome_instance = outcome_payload.get("engine_instance_id")
+                            outcome_step = outcome_event.get("step")
+                            if (
+                                outcome_engine_match is not None
+                                and str(outcome_engine_match) == str(engine_match_id)
+                                and outcome_instance == engine_instance_id
+                                and isinstance(outcome_step, int)
+                                and outcome_step > step
+                            ):
+                                later.append(outcome_event)
+                        if later:
+                            nearest_step = min(item.get("step") for item in later)
+                            nearest = [item for item in later if item.get("step") == nearest_step]
+                            if len(nearest) == 1:
+                                outcome_event = nearest[0]
+                                outcome_payload = _mapping(outcome_event.get("payload"))
+                                linked_outcomes.append({
+                                    "round": outcome_event.get("round"),
+                                    "placement": (_mapping(outcome_payload.get("state_after"))).get("placement"),
+                                    "state_after": outcome_payload.get("state_after") or {},
+                                })
+                    result.append({
+                        "identity": {
+                            "match_id": reader.match_id,
+                            "player_id": int(player_id),
+                            "round": int(context.get("round") or event.get("round") or 0),
+                            "player_decision_sequence": sequence,
+                            "engine_match_id": engine_match_id,
+                            "engine_instance_id": engine_instance_id,
+                            "decision_sequence": context.get("decision_sequence"),
+                            "step": step,
+                        },
+                        "status": {"action_context": "matched"},
+                        "outcomes": linked_outcomes,
+                        "ppo": {
+                            "action": payload.get("action_name"),
+                            "executed_action": payload.get("action_name"),
+                            "action_source": legal_audit.get("action_source"),
+                            "execution_status": policy_diagnostics.get("status"),
+                            "policy_input": policy_input,
+                            "semantic_input": semantic_input,
+                            "strategy_decision": context.get("ppo_strategy_decision") or {},
+                            "composition_plan": context.get("composition_plan_context") or {},
+                            "policy_output": context.get("policy_output") or policy_diagnostics,
+                            "state_before": payload.get("state_before") or {},
+                            "state_after": payload.get("state_after") or {},
+                            "economic_diagnostics": payload.get("economic_diagnostics") or {},
+                            "legal_action_audit": legal_audit,
+                            "economy_context": {
+                                name: native_state.get(name)
+                                for name in (
+                                    "gold", "level", "xp", "win_streak", "loss_streak",
+                                    "gold_before_interest", "interest_if_resolved_now",
+                                )
+                            },
+                        },
+                    })
+    return result
+
+
 def format_excess_gold_audit(audit: dict) -> str:
     lines = [
         "# Auditoria PPO de investimento do ouro excedente",
