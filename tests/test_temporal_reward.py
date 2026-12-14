@@ -724,3 +724,53 @@ def test_preserving_excess_without_any_valid_future_investment_is_neutral():
     rollout = _two_step_strategy_rollout(0.0)
     assert float(rollout.strategy_returns[0, 2]) == 0.0
     assert float(rollout.returns[0, 2]) == 0.0
+
+
+@pytest.mark.parametrize(
+    ("action_type", "action_name"),
+    [
+        (0, "BUY"),
+        (1, "REROLL"),
+        (2, "BUY_XP"),
+        (5, "SELL"),
+    ],
+)
+def test_all_economic_action_families_transfer_only_their_existing_reward(action_type, action_name):
+    ledger = TemporalAttributionLedger()
+    rollout = _RewardRollout()
+    before = rollout.rewards[0][2]
+    context = _economic_context(0.011)
+    context["action_outcome_events"][0]["action_type"] = action_type
+
+    results = ledger.observe_rollout_transition(
+        rollout, step_index=0, update=60 + action_type, action_contexts=[context]
+    )
+
+    assert len(results) == 1, action_name
+    assert results[0].status == ATTRIBUTABLE, action_name
+    assert results[0].credit_applied is True, action_name
+    assert rollout.rewards[0][2] == pytest.approx(before - 0.011), action_name
+    assert rollout.strategy_rewards[0][2] == pytest.approx(0.011), action_name
+    assert rollout.rewards[0][2] + rollout.strategy_rewards[0][2] == pytest.approx(before), action_name
+    assert ledger.finalize_rollout(rollout, 60 + action_type)["fallback_restored_count"] == 0
+
+
+@pytest.mark.parametrize("action_type", [3, 4, 6, 7, 8])
+def test_non_economic_action_families_never_defer_economic_reward(action_type):
+    ledger = TemporalAttributionLedger()
+    rollout = _RewardRollout()
+    before = rollout.rewards[0][2]
+    context = _economic_context(0.011)
+    context["action_outcome_events"][0]["action_type"] = action_type
+
+    results = ledger.observe_rollout_transition(
+        rollout, step_index=0, update=70 + action_type, action_contexts=[context]
+    )
+
+    assert len(results) == 1
+    assert results[0].status == INCONCLUSIVE
+    assert results[0].reason == "owned_by_existing_reward"
+    assert results[0].credit_applied is False
+    assert rollout.rewards[0][2] == pytest.approx(before)
+    assert rollout.strategy_rewards[0][2] == 0.0
+    assert ledger.finalize_rollout(rollout, 70 + action_type)["fallback_restored_count"] == 0
