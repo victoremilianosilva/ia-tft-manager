@@ -215,6 +215,7 @@ def _decision_record(record: dict) -> dict | None:
     delivery = _policy_delivery(ppo)
     opportunities, opportunity_status = _shop_opportunities(ppo, gold)
     strategy = _mapping(ppo.get("strategy_decision"))
+    legal_audit = _mapping(ppo.get("legal_action_audit"))
     target_level = delivery.get("target_level")
     level = _number(economy.get("level"))
     if level is None:
@@ -294,9 +295,9 @@ def _decision_record(record: dict) -> dict | None:
         "composition_version": (_mapping(_mapping(ppo.get("composition_plan")).get("composition"))).get("version"),
         "target_level": target_level,
         "legal_action_types": legal_action_types,
-        "action_source": ppo.get("action_source"),
+        "action_source": ppo.get("action_source") or legal_audit.get("action_source"),
         "execution_status": ppo.get("execution_status"),
-        "chosen_action_fully_validated": _mapping(ppo.get("legal_action_audit")).get("chosen_action_fully_validated"),
+        "chosen_action_fully_validated": legal_audit.get("chosen_action_fully_validated"),
         "delivery": delivery,
         "shop_opportunities": opportunities,
         "shop_opportunity_status": opportunity_status,
