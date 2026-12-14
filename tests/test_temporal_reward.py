@@ -649,3 +649,50 @@ def test_economic_reward_without_strategy_boundary_remains_action_owned():
     assert rollout.rewards[0][2] == pytest.approx(before)
     assert rollout.strategy_rewards[0][2] == 0.0
     assert ledger.finalize_rollout(rollout, 46)["fallback_restored_count"] == 0
+
+
+def _two_step_strategy_rollout(future_reward):
+    import torch
+    from rollout import RolloutBuffer
+
+    rollout = RolloutBuffer(num_steps=2, num_envs=8, obs_dim=1, action_dim=1, device="cpu")
+    rollout.ptr = 2
+    rollout.rewards.zero_()
+    rollout.rewards[1, 2] = float(future_reward)
+    rollout.dones.zero_()
+    rollout.dones[1].fill_(1.0)
+    rollout.values.zero_()
+    rollout.trajectory_valid[:2].fill_(True)
+    rollout.optimization_valid[:2].fill_(True)
+    rollout.strategy_decision_valid[0, 2] = True
+    rollout._strategy_source_indices[(0, 2)] = (0, 2)
+    rollout._has_strategic_decisions = True
+    rollout.compute_returns_and_advantages(
+        torch.zeros(8), torch.ones(8), gamma=0.99, gae_lambda=0.95,
+        next_state_valid=torch.ones(8, dtype=torch.bool),
+    )
+    return rollout
+
+
+def test_preserving_excess_for_a_later_valuable_investment_can_be_positive():
+    # The first decision preserves resources; the next transition records the
+    # value of the evidenced investment. Sparse strategy GAE spans the interval.
+    rollout = _two_step_strategy_rollout(0.03)
+    assert float(rollout.rewards[0, 2]) == 0.0
+    assert float(rollout.strategy_returns[0, 2]) == pytest.approx(0.99 * 0.03)
+    assert float(rollout.returns[0, 2]) > 0.0
+
+
+def test_preserving_excess_while_losing_despite_an_available_investment_is_negative():
+    # Combat reward remains owned by combat; ordinary GAE carries the outcome
+    # back to the preceding preserve/pass action without duplicating combat reward.
+    rollout = _two_step_strategy_rollout(-0.05)
+    assert float(rollout.rewards[0, 2]) == 0.0
+    assert float(rollout.strategy_returns[0, 2]) == pytest.approx(0.99 * -0.05)
+    assert float(rollout.returns[0, 2]) < 0.0
+
+
+def test_preserving_excess_without_any_valid_future_investment_is_neutral():
+    rollout = _two_step_strategy_rollout(0.0)
+    assert float(rollout.strategy_returns[0, 2]) == 0.0
+    assert float(rollout.returns[0, 2]) == 0.0

@@ -395,6 +395,66 @@ int main() {
     require_close(RewardManager::calculate_action_efficiency_reward(8, false).total, 0.0,
                   "blocked or otherwise ineligible action remains neutral");
 
+
+    // Integrated investment scenarios reuse the existing RewardManager owners.
+    // Gold balance is scenario context only; no component receives a 50-gold target.
+    const auto above_50_gold_before = 70;
+    const auto above_50_economy = RewardManager::calculate_economic_reward(
+        0, 5, 4, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 4, true);
+    const auto above_50_acquisition = RewardManager::calculate_native_acquisition_reward(
+        0, 0.9, 1.0, 1.0, 0.8, 0.8, true, true, true, true);
+    const auto above_50_opportunity = RewardManager::calculate_native_opportunity_cost_reward(
+        0, 0.9, 0.2, 1, true, true, true);
+    const auto above_50_board = RewardManager::calculate_board_quality_shadow_reward(
+        -0.2, 0.7, 5, 4);
+    const double above_50_investment_total = above_50_economy.total +
+        above_50_acquisition.total + above_50_opportunity.total + above_50_board;
+    require_close(above_50_gold_before > 50 ? 1.0 : 0.0, 1.0,
+                  "useful investment scenario spends from above 50 gold");
+    require_close(above_50_investment_total > 0.0 ? 1.0 : 0.0, 1.0,
+                  "useful investment above 50 is positive after interest cost");
+
+    const auto below_50_gold_before = 49;
+    const auto below_50_economy = RewardManager::calculate_economic_reward(
+        0, 4, 3, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 4, true);
+    const auto below_50_acquisition = RewardManager::calculate_native_acquisition_reward(
+        0, 0.85, 1.0, 0.9, 0.8, 0.8, true, true, true, true);
+    const auto below_50_opportunity = RewardManager::calculate_native_opportunity_cost_reward(
+        0, 0.85, 0.25, 1, true, true, true);
+    const auto below_50_board = RewardManager::calculate_board_quality_shadow_reward(
+        -0.2, 0.6, 5, 4);
+    const double below_50_investment_total = below_50_economy.total +
+        below_50_acquisition.total + below_50_opportunity.total + below_50_board;
+    require_close(below_50_gold_before < 50 ? 1.0 : 0.0, 1.0,
+                  "justified investment scenario spends from below 50 gold");
+    require_close(below_50_investment_total > 0.0 ? 1.0 : 0.0, 1.0,
+                  "strategic benefit can outweigh interest sacrificed below 50");
+
+    const auto wasteful_gold_before = 80;
+    const auto wasteful_economy = RewardManager::calculate_economic_reward(
+        0, 5, 4, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 4, true);
+    const auto wasteful_acquisition = RewardManager::calculate_native_acquisition_reward(
+        0, 1.0 / 3.0, 0.0, 0.0, 0.0, 0.0, false, true, true, true);
+    const auto wasteful_opportunity = RewardManager::calculate_native_opportunity_cost_reward(
+        0, 0.1, 0.9, 1, true, true, true);
+    const auto wasteful_board = RewardManager::calculate_board_quality_shadow_reward(
+        0.3, 0.1, 5, 4);
+    const double wasteful_investment_total = wasteful_economy.total +
+        wasteful_acquisition.total + wasteful_opportunity.total + wasteful_board;
+    require_close(wasteful_gold_before > 50 ? 1.0 : 0.0, 1.0,
+                  "wasteful investment scenario spends excess gold");
+    require_close(wasteful_investment_total < 0.0 ? 1.0 : 0.0, 1.0,
+                  "weak purchase with better forgone alternative and board regression is negative");
+
+    const auto retain_excess_without_opportunity = RewardManager::calculate_economic_reward(
+        6, 5, 5, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 4, true);
+    require_close(retain_excess_without_opportunity.total, 0.0,
+                  "retaining excess with no valid investment remains neutral");
+    const auto retain_excess_while_losing = RewardManager::calculate_native_combat_reward(
+        false, 0.0, 4.0, 2, 0, true);
+    require_close(retain_excess_while_losing.total < 0.0 ? 1.0 : 0.0, 1.0,
+                  "combat loss remains negative feedback rather than a gold-balance penalty");
+
     std::cout << "[OK] Native reward helpers\n";
     return EXIT_SUCCESS;
 }
