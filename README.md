@@ -6,6 +6,8 @@ A GRU da política usa `torch.compile` por padrão. A compilação é lazy: o Py
 
 No Windows, o backend Inductor pode precisar do compilador C++ da Microsoft (`cl.exe`) para gerar kernels otimizados de CPU. Ter o Visual Studio Build Tools instalado não basta: o ambiente de desenvolvimento precisa estar carregado no terminal que executa o Python.
 
+Se `cl.exe` não estiver disponível no `PATH`, o treinamento agora desativa automaticamente a compilação da GRU e continua em modo eager, sem falhar na primeira chamada. Para usar o caminho compilado, inicialize o ambiente MSVC conforme as etapas abaixo.
+
 ### 1. Instalar/verificar o compilador C++
 
 Instale o **Visual Studio Build Tools** pelo [site oficial](https://visualstudio.microsoft.com/visual-cpp-build-tools/), caso ainda não esteja instalado.
