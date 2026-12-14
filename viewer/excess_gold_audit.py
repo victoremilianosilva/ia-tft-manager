@@ -731,8 +731,8 @@ def format_excess_gold_audit(audit: dict) -> str:
         "",
         "## Resultado por partida e jogador",
         "",
-        "| Partida | Jogador | Decisões | Rodadas | Investiu excesso | Benefício imediato | Sem benefício evidenciado | Quebras urgentes da reserva | Quebras sem urgência | Reteve excesso | Rodadas retendo | HP caiu depois | Força caiu depois | Upgrades ignorados | XP ignorado | Colocações observadas |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
+        "| Partida | Jogador | Decisões | Rodadas | Investiu excesso | Benefício imediato | Sem benefício evidenciado | Quebras urgentes da reserva | Quebras sem urgência | Reteve excesso | Retenção planejada | Rodadas retendo | HP caiu depois | Força caiu depois | Upgrades ignorados | XP ignorado | Colocações observadas |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
     ])
     for _, metrics in sorted((audit.get("by_match_player") or {}).items()):
         lines.append(
@@ -742,7 +742,8 @@ def format_excess_gold_audit(audit: dict) -> str:
             f"{metrics['investments_without_immediate_benefit_evidence']} | "
             f"{metrics['reserve_breaches_with_urgency']} | "
             f"{metrics['reserve_breaches_without_urgency_evidence']} | "
-            f"{metrics['excess_retained_decisions']} | {len(metrics['hoarding_rounds'])} | "
+            f"{metrics['excess_retained_decisions']} | {metrics['planned_retention_decisions']} | "
+            f"{len(metrics['hoarding_rounds'])} | "
             f"{metrics['hp_loss_after_hoarding']} | {metrics['board_power_declines_after_hoarding']} | "
             f"{metrics['missed_upgrade_opportunities']} | {metrics['missed_xp_opportunities']} | "
             f"{', '.join(map(str, metrics['placements_observed'])) or '—'} |"
