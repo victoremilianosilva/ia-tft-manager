@@ -422,7 +422,7 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
         by_match_player[f"{match_id}:player-{player_id}"] = {
             "match_id": match_id,
             "player_id": player_id,
-            "decisions": len(rows),
+            "decision_count": len(rows),
             "rounds_observed": len(rounds),
             "excess_invested_decisions": sum(r["classification"] == "excess_available_and_invested" for r in rows),
             "investments_with_immediate_benefit": sum(
@@ -660,7 +660,7 @@ def format_excess_gold_audit(audit: dict) -> str:
     ])
     for _, metrics in sorted((audit.get("by_match_player") or {}).items()):
         lines.append(
-            f"| {metrics['match_id']} | {metrics['player_id']} | {metrics['decisions']} | "
+            f"| {metrics['match_id']} | {metrics['player_id']} | {metrics['decision_count']} | "
             f"{metrics['rounds_observed']} | {metrics['excess_invested_decisions']} | "
             f"{metrics['investments_with_immediate_benefit']} | "
             f"{metrics['investments_without_immediate_benefit_evidence']} | "
