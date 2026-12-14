@@ -301,7 +301,13 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
                 status = "partial_evidence"
             else:
                 status = "no_legal_or_useful_opportunity_evidenced"
-        elif gold < INTEREST_CAP_GOLD and item["gold_spent"] > 0 and action in {"BUY", "BUY_XP", "REROLL"}:
+        elif (
+            gold <= INTEREST_CAP_GOLD
+            or (
+                item["gold_after"] is not None
+                and item["gold_after"] < INTEREST_CAP_GOLD
+            )
+        ) and item["gold_spent"] > 0 and action in {"BUY", "BUY_XP", "REROLL"}:
             status = (
                 "reserve_breached_for_urgent_investment"
                 if item["reserve_breach_urgent"] else "reserve_breached_urgency_not_evidenced"
