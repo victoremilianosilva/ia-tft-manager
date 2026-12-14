@@ -465,6 +465,10 @@ class TFTPolicy(nn.Module):
             "TFT_GRU_COMPILE must be one of 1/0, true/false, yes/no or on/off."
         )
 
+    @staticmethod
+    def _windows_cpp_compiler_available():
+        return os.name != "nt" or shutil.which("cl") is not None
+
     def _configure_recurrent_compile(self):
         """Optionally compile only the GRUCell without changing its parameters or state-dict keys."""
         enabled = self._read_recurrent_compile_flag()
@@ -486,7 +490,7 @@ class TFTPolicy(nn.Module):
         # TorchInductor's CPU backend requires a working C++ compiler on Windows.
         # Keep training usable from ordinary PowerShell/CMD sessions where the
         # Visual Studio developer environment (cl.exe) has not been initialized.
-        if os.name == "nt" and shutil.which("cl") is None:
+        if not self._windows_cpp_compiler_available():
             print(
                 "⚠️ TFT_GRU_COMPILE habilitado, mas cl.exe não está no PATH; "
                 "usando GRU eager nesta execução. Abra um Developer Command Prompt "
