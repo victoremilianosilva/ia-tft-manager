@@ -232,8 +232,6 @@ def _decision_record(record: dict) -> dict | None:
     action_source = ppo.get("action_source") or legal_audit.get("action_source")
     if action_source is None and execution_status == "policy_selected":
         action_source = "policy"
-    elif action_source is None and execution_status not in (None, ""):
-        action_source = "forced_or_fallback"
     target_level = delivery.get("target_level")
     level = _number(economy.get("level"))
     if level is None:
@@ -723,11 +721,7 @@ def load_excess_gold_trace_records_from_sqlite_sessions(database_paths: Iterable
                                 if legal_audit.get("action_source") is not None
                                 else (
                                     "policy" if policy_diagnostics.get("status") == "policy_selected"
-                                    else (
-                                        "forced_or_fallback"
-                                        if policy_diagnostics.get("status") not in (None, "")
-                                        else None
-                                    )
+                                    else None
                                 )
                             ),
                             "execution_status": policy_diagnostics.get("status"),
