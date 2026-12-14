@@ -85,7 +85,7 @@ def _state_alignment(record: dict) -> tuple[bool, str]:
     if not isinstance(diagnostic, dict) or not isinstance(evaluator, dict):
         return False, "state_identity_missing"
     for left, right in (
-        ("engine_match_id", "engine_match_id"),
+        ("engine_match_id", "match_id"),
         ("player_id", "player_id"),
         ("round", "round"),
         ("sequence", "sequence"),
