@@ -476,8 +476,8 @@ def format_excess_gold_audit(audit: dict) -> str:
         "",
         "## Entrega de features e proveniência por decisão",
         "",
-        "| Partida | Jogador | Rodada | Seq. jogador | Ouro | Excesso | Feature excesso | Juros | Estratégia PPO | Composição | Nível-alvo | Ação | Classificação |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---|---|---:|---|---|",
+        "| Partida | Jogador | Rodada | Seq. jogador | Ouro | Excesso | Feature excesso | Juros | Estratégia PPO | Composição | Nível-alvo | Ação | Benefício imediato | Classificação |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---|---|---:|---|---|---|",
     ])
     for _, metrics in sorted((audit.get("by_match_player") or {}).items()):
         for row in metrics["decisions"]:
