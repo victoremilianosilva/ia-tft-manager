@@ -41,6 +41,10 @@ FEATURE_COMPOSITION_CORE = 7
 FEATURE_PRIORITY = 39
 FEATURE_INTENT = 40
 FEATURE_LINEUP_TARGET = 42
+ACTION_TYPE_NAMES = (
+    "BUY", "REROLL", "BUY_XP", "MOVE_BENCH", "MOVE_BOARD",
+    "SELL", "PASS", "EQUIP_FROM_INVENTORY", "CRAFT_AND_EQUIP",
+)
 
 
 def _mapping(value: Any) -> dict:
@@ -216,6 +220,11 @@ def _decision_record(record: dict) -> dict | None:
     if level is None:
         level = _number(before.get("level"))
     type_mask = _mask_values(_mapping(_mapping(ppo.get("policy_input")).get("action_masks")), "type_mask")
+    legal_action_types = (
+        [ACTION_TYPE_NAMES[index] for index, enabled in enumerate(type_mask)
+         if index < len(ACTION_TYPE_NAMES) and bool(enabled)]
+        if type_mask is not None else []
+    )
     xp_legal = bool(type_mask is not None and len(type_mask) > 2 and type_mask[2])
     xp_opportunity = bool(
         xp_legal and level is not None and isinstance(target_level, (int, float))
@@ -274,7 +283,12 @@ def _decision_record(record: dict) -> dict | None:
         "loss_streak": loss_streak,
         "strategy": strategy.get("active_strategy"),
         "composition": delivery.get("composition_identity"),
+        "composition_version": (_mapping(_mapping(ppo.get("composition_plan")).get("composition"))).get("version"),
         "target_level": target_level,
+        "legal_action_types": legal_action_types,
+        "action_source": ppo.get("action_source"),
+        "execution_status": ppo.get("execution_status"),
+        "chosen_action_fully_validated": _mapping(ppo.get("legal_action_audit")).get("chosen_action_fully_validated"),
         "delivery": delivery,
         "shop_opportunities": opportunities,
         "shop_opportunity_status": opportunity_status,
@@ -283,6 +297,9 @@ def _decision_record(record: dict) -> dict | None:
         "outcome": {
             "placement": outcome.get("placement", outcome_state.get("placement")),
             "hp_after": _number(outcome_state.get("hp")),
+            "board_power_after": _number(outcome_state.get("board_power")),
+            "gold_after": _number(outcome_state.get("gold")),
+            "level_after": _number(outcome_state.get("level")),
             "round": outcome.get("round"),
         } if outcome else None,
     }
@@ -476,8 +493,8 @@ def format_excess_gold_audit(audit: dict) -> str:
         "",
         "## Entrega de features e proveniência por decisão",
         "",
-        "| Partida | Jogador | Rodada | Seq. jogador | Ouro | Excesso | Feature excesso | Juros | Estratégia PPO | Composição | Nível-alvo | Ação | Benefício imediato | Classificação |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---|---|---:|---|---|---|",
+        "| Partida | Jogador | Rodada | Seq. jogador | Ouro | Excesso | Feature excesso | Juros | Estratégia PPO | Composição@versão | Nível-alvo | Ação | Ações legais | Origem | Validada | Benefício imediato | Classificação |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---|---|---:|---|---|---|---|---|---|",
     ])
     for _, metrics in sorted((audit.get("by_match_player") or {}).items()):
         for row in metrics["decisions"]:
