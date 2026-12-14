@@ -1131,6 +1131,10 @@ class TFTPolicy(nn.Module):
             "logprobs": logprobs,
             "entropy": distribution.entropy() if compute_entropy else torch.zeros_like(logprobs),
             "masks": strategy_mask,
+            # Detached decision-time diagnostics. These are stored by Viewer/rollout,
+            # not used as evaluator labels or as additional training targets.
+            "logits": logits.detach(),
+            "probabilities": distribution.probs.detach(),
         }
 
     def get_action_and_value(
