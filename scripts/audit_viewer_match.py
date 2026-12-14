@@ -3764,6 +3764,7 @@ def build_consolidated_quality_audit(
         "",
         "- [Índice integrado da sessão](audit_sessao_integrado.md): identidade, produtores e comparação observacional PPO.",
         "- [Action Evaluator por decisão PPO](audit_action_evaluator_por_decisao.md): baseline/contextual separados da comparação PPO/contextual e cobertura de candidatos.",
+        "- [Comparação contextual PPO × Evaluator](audit_comparacao_contextual_ppo_evaluator.md): alinhamento de estado, conjuntos de ações legais, divergências e resultados ex-post sem causalidade.",
         "- [Strategic Planner por decisão](audit_strategic_planner.md): payload nativo e correlação por identidade do jogador.",
         "- [Economic Controller por decisão](audit_economia.md): postura, evidência e execução nativa.",
         "",
