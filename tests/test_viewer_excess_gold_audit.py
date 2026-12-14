@@ -154,6 +154,8 @@ def test_healthy_player_investing_excess_is_counted_as_effective_spend_down():
     assert row["classification"] == "excess_available_and_invested"
     assert row["excess_before"] == 70
     assert row["gold_spent"] == 4
+    metrics = audit["by_match_player"]["match-a:player-0"]
+    assert metrics["investments_with_immediate_benefit"] == 1
 
 
 def test_emergency_reserve_breach_is_distinguished_from_ordinary_spending():
@@ -189,7 +191,10 @@ def test_multi_match_and_multi_player_records_never_merge_identity_groups():
         _record(match="match-b", player=0, sequence=1, gold=120, action="BUY", cost=4),
         _record(match="match-a", player=1, sequence=1, gold=120, action="BUY", cost=4),
     ]
-    audit = build_excess_gold_audit(records)
+    audit = build_excess_gold_audit([
+        {"records": [records[0]]},
+        {"records": [records[1], records[2]]},
+    ])
     assert audit["match_count"] == 2
     assert audit["player_match_count"] == 3
     assert set(audit["by_match_player"]) == {
@@ -215,3 +220,25 @@ def test_markdown_reports_multi_match_metrics_and_limitations():
     assert "Partidas observadas: 2" in markdown
     assert "50 gold é tratado como referência" in markdown
     assert "não prova de causalidade" in markdown
+
+
+
+def test_investment_without_measurable_improvement_is_reported_without_inventing_penalty():
+    record = _record(
+        gold=130, gold_after=126, action="BUY", cost=4,
+        board_power=0.6, board_power_after=0.6,
+    )
+    record["ppo"]["economic_diagnostics"]["measurable_improvement"] = False
+    audit = build_excess_gold_audit([record])
+    metrics = audit["by_match_player"]["match-a:player-0"]
+    assert metrics["excess_invested_decisions"] == 1
+    assert metrics["investments_without_immediate_benefit_evidence"] == 1
+    assert metrics["investments_with_immediate_benefit"] == 0
+
+
+def test_spending_exactly_at_interest_cap_is_a_reserve_breach():
+    audit = build_excess_gold_audit([_record(
+        gold=50, gold_after=46, action="BUY_XP", cost=4,
+        hp=25, loss_streak=3, strategy="EMERGENCY_INVESTMENT",
+    )])
+    assert audit["status_counts"]["reserve_breached_for_urgent_investment"] == 1
