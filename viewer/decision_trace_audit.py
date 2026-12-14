@@ -783,6 +783,7 @@ def build_end_to_end_decision_trace(
                 "strategy_decision": strategy_decision,
                 "composition_plan": composition_plan_context,
                 "policy_output": policy_output,
+                "policy_diagnostics": action_event.get("policy_diagnostics") or {},
                 "state_before": action_event.get("state_before"),
                 "state_after": action_event.get("state_after"),
                 "economic_diagnostics": action_event.get("economic_diagnostics") or {},
