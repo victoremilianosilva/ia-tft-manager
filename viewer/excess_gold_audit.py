@@ -257,7 +257,8 @@ def _decision_record(record: dict) -> dict | None:
         or strategy.get("active_strategy") in {"STABILIZE_BOARD", "EMERGENCY_INVESTMENT"}
     )
     reserve_breach = (
-        action in {"BUY", "BUY_XP", "REROLL"}
+        action_source in {"policy", "ppo"}
+        and action in {"BUY", "BUY_XP", "REROLL"}
         and cost > 0
         and (
             gold <= INTEREST_CAP_GOLD
@@ -446,7 +447,8 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
         for round_number, round_rows in sorted(rounds.items()):
             retained = [
                 row for row in round_rows
-                if row["gold_before"] > INTEREST_CAP_GOLD
+                if row["action_source"] in {"policy", "ppo"}
+                and row["gold_before"] > INTEREST_CAP_GOLD
                 and row["action"] in {"PASS", "HOLD"}
                 and (row["gold_after"] is None or row["gold_after"] > INTEREST_CAP_GOLD)
             ]
