@@ -1,3 +1,7 @@
+from semantic_observation import (
+    SEMANTIC_STATE_CONTRACT_ID, SEMANTIC_NUMERIC_DIM,
+    SEMANTIC_ENTITY_SLOTS, SEMANTIC_GLOBAL_FEATURES,
+)
 from viewer.planner_controller_audit import (
     build_planner_controller_coverage_audit,
     format_planner_controller_coverage_audit,
@@ -358,3 +362,25 @@ def test_report_explains_the_shadow_recommendation_boundary():
     assert "Strategic Planner" in markdown
     assert "Economic Controller" in markdown
     assert "PPO carrier" in markdown
+
+
+
+def test_semantic_v9_delivery_decodes_current_contract_and_entity_offsets():
+    trace = _trace(_composition())
+    numeric = [0.0] * SEMANTIC_NUMERIC_DIM
+    numeric[0], numeric[5], numeric[6], numeric[7] = 0.75, 0.5, 0.3, 0.4
+    numeric[8], numeric[9], numeric[10], numeric[11] = 0.1, 0.0, 0.5, 0.4
+    numeric[15] = 4.0 / 7.0
+    entity = SEMANTIC_GLOBAL_FEATURES
+    numeric[entity + 39:entity + 45] = [0.6, 0.3, 1.0, 1.0, 0.2, 1.0]
+    trace["ppo"]["policy_input"]["semantic_state"].update({
+        "contract_id": SEMANTIC_STATE_CONTRACT_ID,
+        "numeric": [numeric],
+        "champion_ids": [[1] + [0] * (SEMANTIC_ENTITY_SLOTS - 1)],
+    })
+    delivery = _first_record(_audit(trace))["ppo_delivery"]
+    assert delivery["carrier_status"] == "matched"
+    assert delivery["numeric_dimension"] == SEMANTIC_NUMERIC_DIM
+    assert delivery["entity_slot_count"] == SEMANTIC_ENTITY_SLOTS
+    assert delivery["semantic_contract_version"] == "v9"
+    assert delivery["unit_features"]["priority_count"] == 1

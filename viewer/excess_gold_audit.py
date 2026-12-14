@@ -217,7 +217,10 @@ def _decision_record(record: dict) -> dict | None:
         return None
     gold_after = _number(after.get("gold"))
     diagnostics = _mapping(ppo.get("economic_diagnostics"))
-    action = str(ppo.get("executed_action") or ppo.get("action") or "UNKNOWN").upper()
+    proposed_action = str(ppo.get("proposed_action") or ppo.get("action") or "UNKNOWN").upper()
+    executed_action_raw = ppo.get("executed_action")
+    action = str(executed_action_raw).upper() if executed_action_raw is not None else "UNKNOWN"
+    execution_evidence = "executed" if executed_action_raw is not None else "unavailable"
     cost = _number(diagnostics.get("action_cost"))
     if cost is None and gold_after is not None:
         cost = max(0.0, gold - gold_after)
@@ -249,19 +252,23 @@ def _decision_record(record: dict) -> dict | None:
     )
     hp = _number(before.get("hp"))
     loss_streak = _number(economy.get("loss_streak"))
-    urgency = (
-        (hp is not None and hp <= 40.0)
-        or (loss_streak is not None and loss_streak >= 2.0)
-        or strategy.get("active_strategy") in {"STABILIZE_BOARD", "EMERGENCY_INVESTMENT"}
+    urgency_reasons = []
+    if hp is not None and hp <= 40.0:
+        urgency_reasons.append("low_hp")
+    if loss_streak is not None and loss_streak >= 2.0:
+        urgency_reasons.append("loss_streak")
+    urgency = bool(urgency_reasons)
+    eliminated_before_decision = (
+        (hp is not None and hp <= 0.0)
+        or before.get("alive") is False
+        or ppo.get("player_eliminated") is True
+        or execution_status in {"post_elimination", "player_eliminated"}
     )
-    reserve_breach = (
+    below_interest_cap_spend = (
         action_source in {"policy", "ppo"}
         and action in {"BUY", "BUY_XP", "REROLL"}
         and cost > 0
-        and (
-            gold <= INTEREST_CAP_GOLD
-            or (gold_after is not None and gold_after < INTEREST_CAP_GOLD)
-        )
+        and gold <= INTEREST_CAP_GOLD
     )
     outcomes = record.get("outcomes") if isinstance(record.get("outcomes"), list) else []
     outcome = _mapping(outcomes[0]) if outcomes else {}
@@ -298,6 +305,10 @@ def _decision_record(record: dict) -> dict | None:
             "engine_instance_id": identity.get("engine_instance_id"),
         },
         "action": action,
+        "proposed_action": proposed_action,
+        "executed_action": action if execution_evidence == "executed" else None,
+        "execution_evidence": execution_evidence,
+        "eliminated_before_decision": eliminated_before_decision,
         "gold_before": gold,
         "gold_after": gold_after,
         "excess_before": max(0.0, gold - INTEREST_CAP_GOLD),
@@ -320,11 +331,12 @@ def _decision_record(record: dict) -> dict | None:
         "shop_opportunities": opportunities,
         "shop_opportunity_status": opportunity_status,
         "xp_opportunity": xp_opportunity,
-        "reserve_breach_urgent": bool(urgency),
-        "reserve_breach_status": (
-            "urgent" if reserve_breach and urgency
-            else "urgency_not_evidenced" if reserve_breach
-            else "not_breached"
+        "urgency_evidence": urgency_reasons,
+        "below_interest_cap_spend": bool(below_interest_cap_spend),
+        "below_interest_cap_spend_status": (
+            "urgent" if below_interest_cap_spend and urgency
+            else "urgency_not_evidenced" if below_interest_cap_spend
+            else "not_applicable"
         ),
         "outcome": {
             "placement": outcome.get("placement", outcome_state.get("placement")),
@@ -376,7 +388,11 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
     for item in decisions:
         gold = item["gold_before"]
         action = item["action"]
-        if item["action_source"] == "forced_or_fallback":
+        if item["eliminated_before_decision"]:
+            status = "post_elimination_action_excluded"
+        elif item["execution_evidence"] != "executed":
+            status = "execution_evidence_unavailable"
+        elif item["action_source"] == "forced_or_fallback":
             status = "non_policy_action"
         elif item["action_source"] not in {"policy", "ppo"}:
             status = "partial_evidence"
@@ -404,21 +420,16 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
                 and item["level_before"] is not None
                 and float(item["target_level"]) > item["level_before"]
                 and item["delivery"]["target_level_status"] == "delivered"
-                and not item["reserve_breach_urgent"]
+                and not item["urgency_evidence"]
             ):
                 status = "retention_aligned_with_future_target_level"
             else:
                 status = "no_legal_or_useful_opportunity_evidenced"
-        elif (
-            gold <= INTEREST_CAP_GOLD
-            or (
-                item["gold_after"] is not None
-                and item["gold_after"] < INTEREST_CAP_GOLD
-            )
-        ) and item["gold_spent"] > 0 and action in {"BUY", "BUY_XP", "REROLL"}:
+        elif gold <= INTEREST_CAP_GOLD and item["gold_spent"] > 0 and action in {"BUY", "BUY_XP", "REROLL"}:
             status = (
-                "reserve_breached_for_urgent_investment"
-                if item["reserve_breach_urgent"] else "reserve_breached_urgency_not_evidenced"
+                "spend_below_interest_cap_with_urgency"
+                if item["below_interest_cap_spend_status"] == "urgent"
+                else "spend_below_interest_cap_without_urgency_evidence"
             )
         elif gold > INTEREST_CAP_GOLD and action == "SELL":
             status = "gold_recovered_not_spend_down"
@@ -505,9 +516,17 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
                 r["classification"] == "excess_available_and_invested"
                 and r["immediate_benefit_evidence"] == "unavailable" for r in rows
             ),
-            "reserve_breaches_with_urgency": sum(r["reserve_breach_status"] == "urgent" for r in rows),
-            "reserve_breaches_without_urgency_evidence": sum(
-                r["reserve_breach_status"] == "urgency_not_evidenced" for r in rows
+            "spend_below_interest_cap_with_urgency": sum(
+                r["below_interest_cap_spend_status"] == "urgent" for r in rows
+            ),
+            "spend_below_interest_cap_without_urgency_evidence": sum(
+                r["below_interest_cap_spend_status"] == "urgency_not_evidenced" for r in rows
+            ),
+            "post_elimination_actions_excluded": sum(
+                r["classification"] == "post_elimination_action_excluded" for r in rows
+            ),
+            "execution_evidence_unavailable": sum(
+                r["classification"] == "execution_evidence_unavailable" for r in rows
             ),
             "excess_retained_decisions": sum(r["classification"] in {
                 "excess_retained_with_evidenced_opportunity",
@@ -547,6 +566,10 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
             "Oportunidades são reconhecidas apenas quando máscaras e evidências nativas estão disponíveis; ausência de evidência não prova ausência real de oportunidade.",
             "Retenção alinhada a ACCUMULATE_RESOURCES e target level futuro indica intenção/plano observável, não prova de que esperar foi a melhor decisão.",
             "Perda de HP, queda de força e colocação após retenção são associações temporais, não prova de causalidade.",
+            "Gastos abaixo de 50 são descritos como gastos abaixo do teto de juros, nunca como quebra de reserva obrigatória.",
+            "Urgência usa somente HP e loss streak observáveis; a estratégia ativa do PPO não é evidência independente.",
+            "Ação proposta/selecionada permanece separada da ação executada; sem execução explícita, não há classificação de investimento.",
+            "Ações após eliminação são explicitamente excluídas das métricas econômicas.",
             "A entrega da feature é reconstruída do semantic v9 capturado e da fórmula do encoder; isso não prova que os pesos aprenderam a usá-la.",
             "Recomendações do Evaluator e Controller permanecem diagnósticos e nunca são usadas como alvo.",
         ],
@@ -767,7 +790,7 @@ def format_excess_gold_audit(audit: dict) -> str:
         "",
         "## Resultado por partida e jogador",
         "",
-        "| Partida | Jogador | Decisões | Rodadas | Investiu excesso | Benefício imediato | Sem benefício evidenciado | Quebras urgentes da reserva | Quebras sem urgência | Reteve excesso | Retenção planejada | Rodadas retendo | HP caiu depois | Força caiu depois | Upgrades ignorados | XP ignorado | Colocações observadas |",
+        "| Partida | Jogador | Decisões | Rodadas | Investiu excesso | Benefício imediato | Sem benefício evidenciado | Gastos abaixo de 50 com urgência | Gastos abaixo de 50 sem urgência evidenciada | Reteve excesso | Retenção planejada | Rodadas retendo | HP caiu depois | Força caiu depois | Upgrades ignorados | XP ignorado | Colocações observadas |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
     ])
     for _, metrics in sorted((audit.get("by_match_player") or {}).items()):
@@ -776,8 +799,8 @@ def format_excess_gold_audit(audit: dict) -> str:
             f"{metrics['rounds_observed']} | {metrics['excess_invested_decisions']} | "
             f"{metrics['investments_with_immediate_benefit']} | "
             f"{metrics['investments_without_immediate_benefit_evidence']} | "
-            f"{metrics['reserve_breaches_with_urgency']} | "
-            f"{metrics['reserve_breaches_without_urgency_evidence']} | "
+            f"{metrics['spend_below_interest_cap_with_urgency']} | "
+            f"{metrics['spend_below_interest_cap_without_urgency_evidence']} | "
             f"{metrics['excess_retained_decisions']} | {metrics['planned_retention_decisions']} | "
             f"{len(metrics['hoarding_rounds'])} | "
             f"{metrics['hp_loss_after_hoarding']} | {metrics['board_power_declines_after_hoarding']} | "
@@ -795,7 +818,7 @@ def format_excess_gold_audit(audit: dict) -> str:
         relevant_decisions = [
             row for row in metrics["decisions"]
             if row["excess_before"] > 0
-            or row["reserve_breach_status"] != "not_breached"
+            or row["below_interest_cap_spend_status"] != "not_applicable"
             or row["action"] in {"BUY", "BUY_XP", "REROLL", "SELL"}
         ]
         for row in relevant_decisions:
@@ -825,12 +848,12 @@ def format_excess_gold_audit(audit: dict) -> str:
                 f"{delivery.get('interest_if_resolved_now') if delivery.get('interest_if_resolved_now') is not None else '—'} | "
                 f"{row.get('strategy') or '—'} | "
                 f"{(str(row.get('composition')) + '@' + str(row.get('composition_version'))) if row.get('composition') else '—'} | "
-                f"{row.get('target_level') or '—'} | {row['action']} | "
+                f"{row.get('target_level') or '—'} | {row.get('proposed_action') or '—'} → {row['action']} | "
                 f"{', '.join(row.get('legal_action_types') or []) or '—'} | "
                 f"{opportunity_summary} | {row.get('action_source') or '—'} | "
                 f"{row.get('chosen_action_fully_validated') if row.get('chosen_action_fully_validated') is not None else '—'} | "
                 f"{row['immediate_benefit_evidence']} | "
-                f"{row['reserve_breach_status']} | {outcome_summary} | {row['classification']} |"
+                f"{row['below_interest_cap_spend_status']} | {outcome_summary} | {row['classification']} |"
             )
     lines.extend(["", "## Limitações", ""])
     lines.extend(f"- {item}" for item in audit.get("limitations", []))
