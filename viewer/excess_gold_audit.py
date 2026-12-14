@@ -374,7 +374,7 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
     ))
 
     status_counts = Counter()
-    groups: dict[tuple[str, int], list[dict]] = defaultdict(list)
+    groups: dict[tuple[str, int, str | None, str | None], list[dict]] = defaultdict(list)
     for item in decisions:
         gold = item["gold_before"]
         action = item["action"]
@@ -430,11 +430,25 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
             status = "no_excess_available"
         item["classification"] = status
         status_counts[status] += 1
-        key = (item["identity"]["match_id"], item["identity"]["player_id"])
+        key = (
+            item["identity"]["match_id"],
+            item["identity"]["player_id"],
+            item["identity"]["engine_instance_id"],
+            str(item["identity"]["engine_match_id"])
+            if item["identity"]["engine_match_id"] is not None else None,
+        )
         groups[key].append(item)
 
+    # Keep the familiar match:player key for the common single-engine case,
+    # but never merge separate Engine instances/episodes inside one Viewer match.
+    group_counts = Counter((key[0], key[1]) for key in groups)
     by_match_player = {}
-    for (match_id, player_id), rows in sorted(groups.items()):
+    for (match_id, player_id, engine_instance_id, engine_match_id), rows in sorted(
+        groups.items(), key=lambda entry: tuple("" if value is None else str(value) for value in entry[0])
+    ):
+        output_key = f"{match_id}:player-{player_id}"
+        if group_counts[(match_id, player_id)] > 1:
+            output_key += f":engine-{engine_instance_id or 'unknown'}:episode-{engine_match_id or 'unknown'}"
         rounds: dict[int, list[dict]] = defaultdict(list)
         for row in rows:
             rounds[row["identity"]["round"]].append(row)
@@ -475,7 +489,7 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
                         board_power_declines += 1
                     if outcome.get("placement") is not None:
                         placements.append(outcome["placement"])
-        by_match_player[f"{match_id}:player-{player_id}"] = {
+        by_match_player[output_key] = {
             "match_id": match_id,
             "player_id": player_id,
             "decision_count": len(rows),
