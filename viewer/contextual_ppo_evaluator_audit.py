@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from typing import Any, Iterable
+from typing import Any
 
 _ACTION_NAMES = {
     1: "BUY_UNIT", 2: "BUY_XP", 3: "REROLL",
@@ -118,7 +118,7 @@ def build_contextual_ppo_evaluator_audit(evaluator_audit: dict) -> dict:
         aligned, alignment_reason = _state_alignment(record)
         if not aligned:
             assessment = "inconclusive_state_or_identity"
-            totals["inconclusive"] += 1
+            totals[assessment] += 1
         else:
             ppo_legal, ppo_source = _ppo_legality(record)
             evaluator_legal, evaluator_source = _evaluator_legality(record)
@@ -160,6 +160,25 @@ def build_contextual_ppo_evaluator_audit(evaluator_audit: dict) -> dict:
                 "ppo_legality": _ppo_legality(record) if aligned else (None, "not_evaluated"),
                 "evaluator_legality": _evaluator_legality(record) if aligned else (None, "not_evaluated"),
                 "ppo_action_validation": legal_audit.get("chosen_action_fully_validated"),
+                "strategy": record.get("strategy"),
+                "state_before": {
+                    key: (record.get("state_before") or {}).get(key)
+                    for key in ("hp", "gold", "level", "xp", "win_streak", "loss_streak", "board_power")
+                    if (record.get("state_before") or {}).get(key) is not None
+                },
+                "legal_action_types": legal_audit.get("legal_action_types") or [],
+                "action_mask_before": record.get("action_mask_before"),
+                "evaluator_candidates": [
+                    {
+                        "kind": item.get("kind"),
+                        "champion_id": item.get("champion_id"),
+                        "eligible": item.get("eligible"),
+                        "total_score": ((item.get("components") or {}).get("total_score")
+                                        if isinstance(item.get("components"), dict) else None),
+                    }
+                    for item in (contextual.get("candidates") or [])
+                    if isinstance(item, dict)
+                ],
                 "observed_ppo_reward": {
                     key: rewards.get(key) for key in ("action", "combat", "placement", "returned_reward")
                     if rewards.get(key) is not None
