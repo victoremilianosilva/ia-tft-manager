@@ -379,3 +379,12 @@ def test_excess_gold_audit_is_not_imported_by_training_hot_path():
         Path(__file__).resolve().parents[1] / "trainer.py"
     ).read_text(encoding="utf-8")
     assert "viewer.excess_gold_audit" not in trainer_source
+
+
+
+def test_multi_trace_aggregation_accepts_streaming_record_iterables():
+    record = _record(gold=120, action="BUY", cost=4)
+    audit = build_excess_gold_audit([{"records": iter([record])}])
+    assert audit["decision_count"] == 1
+    assert audit["match_count"] == 1
+    assert audit["by_match_player"]["match-a:player-0"]["decision_count"] == 1
