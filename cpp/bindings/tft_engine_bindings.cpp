@@ -295,10 +295,10 @@ py::dict audit_player_snapshot_to_dict(
         strategic_state["active_composition_id"] = strategic.active_composition_id;
         strategic_state["active_composition_version"] = strategic.active_composition_version;
         strategic_state["composition_candidate_set"] =
-            strategic.composition_candidate_set.is_null()
+            strategic.composition_candidate_set_json.empty()
                 ? py::none()
                 : py::module_::import("json").attr("loads")(
-                    strategic.composition_candidate_set.dump());
+                    strategic.composition_candidate_set_json);
         strategic_state["composition_target_level_valid"] = strategic.composition_target_level_valid;
         strategic_state["composition_target_level_evidence_current"] =
             strategic.composition_target_level_evidence_current;
@@ -1254,10 +1254,10 @@ py::dict semantic_projection_from_native_carriers(
         py::list lobby_candidates;
         const auto& snapshot = snapshot_at(static_cast<std::size_t>(lobby_index));
         for (std::size_t player = 0; player < tft::kPlayersPerLobby; ++player) {
-            const auto& candidate_set_json =
-                snapshot.players[player].strategic_state.composition_candidate_set_json;
-            if (!candidate_set_json.empty())
-                lobby_candidates.append(json_loads(candidate_set_json));
+            const auto& candidate_set =
+                snapshot.players[player].strategic_state.composition_candidate_set;
+            if (!candidate_set.is_null())
+                lobby_candidates.append(json_loads(candidate_set.dump()));
             else
                 lobby_candidates.append(py::none());
         }
