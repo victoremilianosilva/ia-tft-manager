@@ -4119,51 +4119,53 @@ struct TFTEngine::Impl {
                 // never a selected action or evaluator target.
                 {
                     const auto candidate_sequence = strategic_context_sequences[i] + 1;
-                    nlohmann::json candidate_set = {
-                        {"schema_version", 1},
-                        {"match_id", episode_id},
-                        {"player_id", static_cast<std::int32_t>(i)},
-                        {"round", round_id},
-                        {"source_sequence", candidate_sequence},
-                        {"producer", "NativeStrategicCompositionGenerator"},
-                        {"valid", true},
-                        {"has_options", !planner_context.anchor_candidates.empty()},
-                        {"options", nlohmann::json::array()}
-                    };
+                    nlohmann::json candidate_set = nlohmann::json::object();
+                    candidate_set["schema_version"] = 1;
+                    candidate_set["match_id"] = episode_id;
+                    candidate_set["player_id"] = static_cast<std::int32_t>(i);
+                    candidate_set["round"] = round_id;
+                    candidate_set["source_sequence"] = candidate_sequence;
+                    candidate_set["producer"] = "NativeStrategicCompositionGenerator";
+                    candidate_set["valid"] = true;
+                    candidate_set["has_options"] = !planner_context.anchor_candidates.empty();
+                    candidate_set["options"] = nlohmann::json::array();
                     for (const auto& candidate : planner_context.anchor_candidates) {
                         const auto& unit = candidate.unit;
-                        candidate_set["options"].push_back({
-                            {"composition_identity", candidate.composition_identity},
-                            {"direction", candidate.target_composition_direction},
-                            {"candidate_unit_ids", candidate.candidate_unit_ids},
-                            {"main_carry_id", candidate.main_carry_id},
-                            {"traits", candidate.candidate_traits},
-                            {"evidence", candidate.evidence},
-                            {"anchor_value", candidate.anchor_value},
-                            {"transition_cost", candidate.transition_cost},
-                            {"contestation", candidate.contestation},
-                            {"reusable_owned_units", candidate.reusable_owned_units},
-                            {"shop_available", candidate.shop_available},
-                            {"anchor_unit", {
-                                {"champion_id", unit.champion_id},
-                                {"champion_key", unit.champion_key},
-                                {"cost", unit.cost},
-                                {"star", unit.star},
-                                {"copies_owned", unit.copies_owned},
-                                {"on_board", unit.on_board},
-                                {"on_bench", unit.on_bench},
-                                {"is_core", unit.is_core},
-                                {"board_contribution", unit.board_contribution},
-                                {"board_contribution_available", unit.board_contribution_available},
-                                {"composition_fit", unit.composition_fit},
-                                {"item_fit", unit.item_fit},
-                                {"item_fit_available", unit.item_fit_available},
-                                {"item_fit_source", unit.item_fit_source},
-                                {"item_fit_uncertainty", unit.item_fit_uncertainty},
-                                {"traits", unit.traits},
-                                {"copies_by_star", unit.copies_by_star}
-                            }}
-                        });
+                        nlohmann::json option = nlohmann::json::object();
+                        option["composition_identity"] = candidate.composition_identity;
+                        option["direction"] = candidate.target_composition_direction;
+                        option["candidate_unit_ids"] = candidate.candidate_unit_ids;
+                        option["main_carry_id"] = candidate.main_carry_id;
+                        option["traits"] = candidate.candidate_traits;
+                        option["evidence"] = candidate.evidence;
+                        option["anchor_value"] = candidate.anchor_value;
+                        option["transition_cost"] = candidate.transition_cost;
+                        option["contestation"] = candidate.contestation;
+                        option["reusable_owned_units"] = candidate.reusable_owned_units;
+                        option["shop_available"] = candidate.shop_available;
+                        nlohmann::json anchor_unit = nlohmann::json::object();
+                        anchor_unit["champion_id"] = unit.champion_id;
+                        anchor_unit["champion_key"] = unit.champion_key;
+                        anchor_unit["cost"] = unit.cost;
+                        anchor_unit["star"] = unit.star;
+                        anchor_unit["copies_owned"] = unit.copies_owned;
+                        anchor_unit["on_board"] = unit.on_board;
+                        anchor_unit["on_bench"] = unit.on_bench;
+                        anchor_unit["is_core"] = unit.is_core;
+                        anchor_unit["board_contribution"] = unit.board_contribution;
+                        anchor_unit["board_contribution_available"] = unit.board_contribution_available;
+                        anchor_unit["composition_fit"] = unit.composition_fit;
+                        anchor_unit["item_fit"] = unit.item_fit;
+                        anchor_unit["item_fit_available"] = unit.item_fit_available;
+                        anchor_unit["item_fit_source"] = unit.item_fit_source;
+                        anchor_unit["item_fit_uncertainty"] = unit.item_fit_uncertainty;
+                        anchor_unit["traits"] = unit.traits;
+                        anchor_unit["copies_by_star"] = {
+                            unit.copies_by_star[0], unit.copies_by_star[1],
+                            unit.copies_by_star[2], unit.copies_by_star[3]
+                        };
+                        option["anchor_unit"] = std::move(anchor_unit);
+                        candidate_set["options"].push_back(std::move(option));
                     }
                     runtime.composition_candidate_set = std::move(candidate_set);
                 }
