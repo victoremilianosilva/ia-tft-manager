@@ -1079,24 +1079,26 @@ class TFTPolicy(nn.Module):
         the only authority for which concrete actions may be selected.
         """
         batch_size = recurrent_features.shape[0]
-        if active_strategies is None:
-            return recurrent_features
-        if (
-            not isinstance(active_strategies, torch.Tensor)
-            or active_strategies.dtype != torch.long
-            or tuple(active_strategies.shape) != (batch_size,)
-            or active_strategies.device != recurrent_features.device
-        ):
-            raise ValueError("active_strategies must be aligned int64 strategy IDs or -1.")
-        if bool(((active_strategies < -1) | (active_strategies >= len(STRATEGY_CHOICES))).any()):
-            raise ValueError("active_strategies contains an unsupported strategy ID.")
-        known = active_strategies >= 0
-        one_hot = F.one_hot(
-            active_strategies.clamp_min(0), num_classes=len(STRATEGY_CHOICES)
-        ).to(dtype=recurrent_features.dtype)
-        one_hot = one_hot * known.to(recurrent_features.dtype).unsqueeze(-1)
-        directions = self.strategy_head.weight[:, :self.recurrent_hidden_size]
-        conditioned = recurrent_features + (one_hot @ directions) / (len(STRATEGY_CHOICES) ** 0.5)
+        conditioned = recurrent_features
+        if active_strategies is not None:
+            if (
+                not isinstance(active_strategies, torch.Tensor)
+                or active_strategies.dtype != torch.long
+                or tuple(active_strategies.shape) != (batch_size,)
+                or active_strategies.device != recurrent_features.device
+            ):
+                raise ValueError("active_strategies must be aligned int64 strategy IDs or -1.")
+            if bool(((active_strategies < -1) | (active_strategies >= len(STRATEGY_CHOICES))).any()):
+                raise ValueError("active_strategies contains an unsupported strategy ID.")
+            known = active_strategies >= 0
+            one_hot = F.one_hot(
+                active_strategies.clamp_min(0), num_classes=len(STRATEGY_CHOICES)
+            ).to(dtype=recurrent_features.dtype)
+            one_hot = one_hot * known.to(recurrent_features.dtype).unsqueeze(-1)
+            directions = self.strategy_head.weight[:, :self.recurrent_hidden_size]
+            conditioned = conditioned + (
+                one_hot @ directions
+            ) / (len(STRATEGY_CHOICES) ** 0.5)
         if active_composition_features is not None:
             if (
                 not isinstance(active_composition_features, torch.Tensor)
