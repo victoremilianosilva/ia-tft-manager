@@ -47,6 +47,7 @@ from strategic_decision_boundary import (
     STRATEGY_BOUNDARY_URGENT_NUMERIC_CHANGE,
     STRATEGY_BOUNDARY_ACCUMULATED_NOVELTY,
     STRATEGY_BOUNDARY_PLAN_REVISION,
+    STRATEGY_BOUNDARY_GOLD_INVESTMENT_THRESHOLD,
     apply_strategy_decision,
     include_plan_revision_boundary,
     build_strategy_context,
@@ -1394,6 +1395,7 @@ class ViewerSession:
             STRATEGY_BOUNDARY_URGENT_NUMERIC_CHANGE: "urgent_numeric_change",
             STRATEGY_BOUNDARY_ACCUMULATED_NOVELTY: "accumulated_novelty",
             STRATEGY_BOUNDARY_PLAN_REVISION: "native_plan_revision",
+            STRATEGY_BOUNDARY_GOLD_INVESTMENT_THRESHOLD: "gold_investment_review",
         }
         composition_decision_valid_value = bool(composition_decision_valid[0].item())
         composition_decision = {
