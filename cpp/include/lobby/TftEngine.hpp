@@ -5,6 +5,8 @@
 #include "items/ItemActionContract.hpp"
 #include "decision/AntiLoopEngine.hpp"
 
+#include <nlohmann/json.hpp>
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
