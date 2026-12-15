@@ -40,12 +40,15 @@ from action_contract import (
     validate_critic_mask_input_checkpoint_contract,
 )
 from hierarchical_rollout_contract import STRATEGY_CHOICES
+from native_ppo_input import MAX_COMPOSITION_CANDIDATES, COMPOSITION_CANDIDATE_FEATURES
 from strategic_decision_boundary import (
     STRATEGY_BOUNDARY_INITIAL,
     STRATEGY_BOUNDARY_ENTITY_CHANGE,
     STRATEGY_BOUNDARY_URGENT_NUMERIC_CHANGE,
     STRATEGY_BOUNDARY_ACCUMULATED_NOVELTY,
+    STRATEGY_BOUNDARY_PLAN_REVISION,
     apply_strategy_decision,
+    include_plan_revision_boundary,
     build_strategy_context,
     compute_strategy_decision_boundary,
 )
@@ -288,6 +291,94 @@ def unit_label(unit: dict | None) -> str:
         if item_names:
             label += " | Itens: " + ", ".join(item_names)
     return label
+
+
+def _viewer_composition_candidate_inputs(
+    native_player_state: Mapping[str, Any],
+    semantic: Mapping[str, Any],
+    device: torch.device,
+) -> tuple[torch.Tensor, torch.Tensor, list[str | None], str]:
+    """Decode only a fresh native candidate sidecar; stale proposals are never policy inputs."""
+    features = torch.zeros(
+        (1, MAX_COMPOSITION_CANDIDATES, COMPOSITION_CANDIDATE_FEATURES),
+        dtype=torch.float32, device=device,
+    )
+    mask = torch.zeros((1, MAX_COMPOSITION_CANDIDATES), dtype=torch.bool, device=device)
+    identities: list[str | None] = [None] * MAX_COMPOSITION_CANDIDATES
+    strategic = native_player_state.get("strategic_state")
+    strategic = strategic if isinstance(strategic, Mapping) else {}
+    raw = strategic.get("composition_candidate_set_json")
+    if isinstance(raw, str):
+        try:
+            candidate_set = json.loads(raw)
+        except (TypeError, ValueError):
+            return features, mask, identities, "invalid_json"
+    else:
+        candidate_set = raw
+    if not isinstance(candidate_set, Mapping):
+        return features, mask, identities, "unavailable"
+    identity = semantic.get("identity")
+    identity = identity if isinstance(identity, Mapping) else {}
+    provenance = identity.get("strategic_owner_provenance")
+    provenance = provenance if isinstance(provenance, Mapping) else {}
+    expected_sequence = provenance.get("strategic_context_sequence")
+    if (
+        candidate_set.get("schema_version") != 1
+        or candidate_set.get("match_id") != identity.get("episode_id")
+        or candidate_set.get("player_id") != identity.get("player_id")
+        or candidate_set.get("round") != identity.get("round")
+        or isinstance(expected_sequence, bool)
+        or not isinstance(expected_sequence, int)
+        or expected_sequence <= 0
+        or candidate_set.get("source_sequence") != expected_sequence
+        or candidate_set.get("valid") is not True
+        or not isinstance(candidate_set.get("options"), list)
+    ):
+        return features, mask, identities, "stale_or_invalid"
+    options = candidate_set["options"]
+    if len(options) > MAX_COMPOSITION_CANDIDATES:
+        return features, mask, identities, "capacity_exceeded"
+    for option_index, option in enumerate(options):
+        if (
+            not isinstance(option, Mapping)
+            or not isinstance(option.get("composition_identity"), str)
+            or not option.get("composition_identity")
+            or not isinstance(option.get("direction"), str)
+            or not option.get("direction")
+            or not isinstance(option.get("candidate_unit_ids"), list)
+            or not option["candidate_unit_ids"]
+        ):
+            return features, mask, identities, "invalid_option"
+        unit = option.get("anchor_unit")
+        unit = unit if isinstance(unit, Mapping) else {}
+        raw_features = (
+            option.get("anchor_value", 0.0) / 50.0,
+            option.get("transition_cost", 0.0),
+            option.get("contestation", 0.0) / 21.0,
+            option.get("reusable_owned_units", 0) / 10.0,
+            float(bool(option.get("shop_available", False))),
+            unit.get("cost", 0) / 5.0,
+            unit.get("star", 1) / 3.0,
+            unit.get("copies_owned", 0) / 9.0,
+            float(bool(unit.get("on_board", False))),
+            float(bool(unit.get("on_bench", False))),
+            float(bool(unit.get("is_core", False))),
+            unit.get("board_contribution", 0.0),
+            unit.get("composition_fit", 0.0),
+            unit.get("item_fit", 0.0),
+            float(bool(unit.get("item_fit_available", False))),
+            unit.get("item_fit_uncertainty", 1.0),
+        )
+        try:
+            row = np.asarray(raw_features, dtype=np.float32)
+        except (TypeError, ValueError):
+            return features, mask, identities, "invalid_features"
+        if row.shape != (COMPOSITION_CANDIDATE_FEATURES,) or not np.isfinite(row).all():
+            return features, mask, identities, "invalid_features"
+        features[0, option_index] = torch.as_tensor(row, device=device)
+        mask[0, option_index] = True
+        identities[option_index] = option["composition_identity"]
+    return features, mask, identities, "available" if options else "no_options"
 
 
 def _composition_plan_audit_context(native_player_state: Mapping[str, Any], semantic: Mapping[str, Any]) -> dict:
