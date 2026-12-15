@@ -366,6 +366,38 @@ def test_unknown_active_strategy_keeps_action_features_neutral():
     torch.testing.assert_close(conditioned, recurrent)
 
 
+def test_persistent_composition_context_conditions_concrete_action_policy():
+    policy, obs, semantic, _ = _policy_and_semantic(batch_size=1, hidden_size=16)
+    masks = _complete_mask_bundle({}, batch_size=1)
+    masks["type_mask"][:] = True
+    actions = torch.tensor([[6, 0, 0, 0, 0, 0]], dtype=torch.long)
+    recurrent = torch.zeros(1, policy.recurrent_hidden_size)
+    composition_context = torch.zeros(1, 16)
+    composition_context[0, 0] = 1.0
+
+    with torch.no_grad():
+        policy.type_head.weight.zero_()
+        policy.type_head.bias.zero_()
+        policy.type_head.weight[0, 0] = 1.0
+        policy.composition_candidate_encoder[0].weight.zero_()
+        policy.composition_candidate_encoder[0].bias.zero_()
+        policy.composition_candidate_encoder[0].weight[0, 0] = 1.0
+
+    without_plan = policy.evaluate_actions(
+        obs, actions, masks, semantic_state=semantic, recurrent_state=recurrent,
+    )[0]
+    with_plan = policy.evaluate_actions(
+        obs, actions, masks, semantic_state=semantic, recurrent_state=recurrent,
+        active_composition_features=composition_context,
+    )[0]
+    assert not torch.allclose(without_plan, with_plan)
+
+    conditioned = policy._condition_action_features(
+        recurrent, torch.full((1,), -1, dtype=torch.long), composition_context
+    )
+    assert not torch.allclose(conditioned, recurrent)
+
+
 def test_ppo_strategy_head_is_agent_owned_masked_and_deterministic():
     policy, obs, semantic, _ = _policy_and_semantic(batch_size=2, hidden_size=16)
     masks = _complete_mask_bundle({}, batch_size=2)
