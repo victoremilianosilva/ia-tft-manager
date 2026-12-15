@@ -191,7 +191,7 @@ def test_crossing_50_gold_reopens_strategy_once_without_forcing_spend():
     previous = torch.zeros(2, 8)
     current = previous.clone()
     previous[:, 5] = torch.tensor([49.0 / 200.0, 51.0 / 200.0])
-    current[:, 5] = torch.tensor([50.0 / 200.0, 50.0 / 200.0])
+    current[:, 5] = torch.tensor([50.0 / 200.0, 49.0 / 200.0])
     champions = torch.zeros(2, 3, dtype=torch.long)
     traits = torch.zeros(2, 3, 2, dtype=torch.long)
 
