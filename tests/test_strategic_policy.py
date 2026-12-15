@@ -131,6 +131,7 @@ def test_target_level_choice_is_replayed_as_a_separate_ppo_decision():
     semantic["numeric"][:, 6] = 0.6
     semantic["numeric"][:, 70] = 1.0
     semantic["numeric"][:, 71] = 0.8
+    _, target_level_masks = policy._target_level_candidate_features(semantic)
     decision = policy.evaluate_strategy_actions(
         obs,
         torch.tensor([0], dtype=torch.long),
@@ -145,6 +146,7 @@ def test_target_level_choice_is_replayed_as_a_separate_ppo_decision():
         episode_start=torch.zeros(1, dtype=torch.bool),
         target_level_actions=torch.tensor([8], dtype=torch.long),
         target_level_decision_valid=torch.tensor([True]),
+        target_level_masks=target_level_masks,
     )
     assert torch.isfinite(decision["logprobs"]).all()
     decision["logprobs"].sum().backward()
