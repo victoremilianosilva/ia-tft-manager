@@ -238,3 +238,28 @@ def test_gold_above_50_does_not_reopen_strategy_on_every_action():
 
     assert not boundary.item()
     assert reason.item() == STRATEGY_BOUNDARY_NONE
+
+
+
+def test_each_additional_10_gold_surplus_band_reopens_economic_review():
+    previous = torch.zeros(1, 8)
+    current = previous.clone()
+    previous[:, 5] = 59.0 / 200.0
+    current[:, 5] = 60.0 / 200.0
+    champions = torch.zeros(1, 3, dtype=torch.long)
+    traits = torch.zeros(1, 3, 2, dtype=torch.long)
+
+    boundary, _, _, reason = _boundary(
+        torch.tensor([True]),
+        torch.tensor([1]),
+        torch.zeros(1),
+        current,
+        previous,
+        champions,
+        champions,
+        traits,
+        traits,
+    )
+
+    assert boundary.item()
+    assert reason.item() == STRATEGY_BOUNDARY_GOLD_INVESTMENT_THRESHOLD
