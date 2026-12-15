@@ -340,17 +340,21 @@ def _viewer_composition_candidate_inputs(
     options = candidate_set["options"]
     if len(options) > MAX_COMPOSITION_CANDIDATES:
         return features, mask, identities, "capacity_exceeded"
+    seen_identities = set()
     for option_index, option in enumerate(options):
         if (
             not isinstance(option, Mapping)
             or not isinstance(option.get("composition_identity"), str)
             or not option.get("composition_identity")
+            or option.get("composition_identity") in seen_identities
             or not isinstance(option.get("direction"), str)
             or not option.get("direction")
             or not isinstance(option.get("candidate_unit_ids"), list)
             or not option["candidate_unit_ids"]
         ):
             return features, mask, identities, "invalid_option"
+        identity_key = option["composition_identity"]
+        seen_identities.add(identity_key)
         unit = option.get("anchor_unit")
         unit = unit if isinstance(unit, Mapping) else {}
         try:
