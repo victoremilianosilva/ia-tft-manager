@@ -1941,7 +1941,7 @@ class TFTPolicy(nn.Module):
         composition_plan_identities, semantic_state, recurrent_state, episode_start,
         recurrent_features=None, strategy_context=None,
         composition_actions=None, composition_decision_valid=None,
-        target_level_actions=None, target_level_decision_valid=None,
+        target_level_actions=None, target_level_decision_valid=None, target_level_masks=None,
     ):
         """Re-evaluate strategy, composition and target-level choices on the recurrent PPO timeline."""
         if not isinstance(decision_valid, torch.Tensor) or decision_valid.dtype != torch.bool:
@@ -2137,9 +2137,19 @@ class TFTPolicy(nn.Module):
                     candidate_features, candidate_mask = self._target_level_candidate_features(
                         semantic_state
                     )
+                if (
+                    not isinstance(target_level_masks, torch.Tensor)
+                    or target_level_masks.dtype != torch.bool
+                    or tuple(target_level_masks.shape) != (*expected_shape, 10)
+                    or target_level_masks.device != obs.device
+                ):
+                    raise ValueError("Stored target-level masks are not aligned with the decision timeline.")
                 selected_actions = target_level_actions[target_level_decision_valid]
                 selected_indices = selected_actions - 1
-                selected_masks = candidate_mask[target_level_decision_valid]
+                selected_masks = target_level_masks[target_level_decision_valid]
+                expected_masks = candidate_mask[target_level_decision_valid]
+                if not torch.equal(selected_masks, expected_masks):
+                    raise ValueError("Stored target-level masks disagree with native current-level evidence.")
                 selected_features = candidate_features[target_level_decision_valid]
                 if (
                     ((selected_actions < 1) | (selected_actions > 10)).any()
