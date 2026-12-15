@@ -101,7 +101,7 @@ public:
     LineupPlan lineup;
     // Versioned same-snapshot alternatives for the PPO composition head.
     // Null means unavailable; an empty candidate array is an observed empty set.
-    nlohmann::json composition_candidate_set{nullptr};
+    nlohmann::json composition_candidate_set = nullptr;
     bool planner_outputs_valid{false};
     static constexpr std::size_t kMaxDiagnosticSnapshots = 4096;
 
