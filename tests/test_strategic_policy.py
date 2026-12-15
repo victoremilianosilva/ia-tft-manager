@@ -656,6 +656,25 @@ def test_action_only_policy_and_adam_migrate_without_resetting_existing_state():
     new_ids = restored_ids[-2:]
     assert all(restored["state"][identifier] == {} for identifier in new_ids)
 
+    # A true action-only checkpoint predates both hierarchical heads. Its
+    # optimizer IDs must still map to the complete legacy parameter prefix.
+    action_only_parameters = [
+        parameter for name, parameter in policy.named_parameters()
+        if not name.startswith((
+            "strategy_head.",
+            "composition_candidate_encoder.",
+            "composition_candidate_scorer.",
+        ))
+    ]
+    action_only_optimizer = torch.optim.Adam(action_only_parameters, lr=3e-4)
+    sum(parameter.square().sum() for parameter in action_only_parameters).backward()
+    action_only_optimizer.step()
+    action_only_state = copy.deepcopy(action_only_optimizer.state_dict())
+    action_only_restored = migrate_optimizer_state_dict(action_only_state, policy)
+    action_only_ids = action_only_restored["param_groups"][0]["params"]
+    assert len(action_only_ids) == len(list(policy.parameters()))
+    new_head_ids = action_only_ids[-8:]
+    assert all(action_only_restored["state"][identifier] == {} for identifier in new_head_ids)
 
 
 def test_strategic_policy_supports_stochastic_training_sampling():
