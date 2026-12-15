@@ -363,13 +363,13 @@ class NativePPOInputBatch:
                         raise TypeError(
                             "Native composition candidate set must be a mapping or None."
                         )
-                    owner_provenance = identity.get("strategic_owner_provenance")
-                    expected_source_sequence = (
-                        owner_provenance.get("strategic_context_sequence")
-                        if isinstance(owner_provenance, Mapping)
-                        and isinstance(owner_provenance.get("strategic_context_sequence"), int)
-                        else None
-                    )
+                    expected_source_sequence = identity.get("strategic_context_sequence")
+                    if (
+                        isinstance(expected_source_sequence, bool)
+                        or not isinstance(expected_source_sequence, int)
+                        or expected_source_sequence <= 0
+                    ):
+                        expected_source_sequence = None
                     if (
                         candidate_set.get("schema_version") != 1
                         or candidate_set.get("match_id") != identity.get("episode_id")
