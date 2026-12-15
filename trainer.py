@@ -1416,6 +1416,9 @@ class Trainer:
                         recurrent_state[agent_index].zero_()
                         active_strategy_by_agent[agent_index] = -1
                         active_composition_features_by_agent[agent_index].zero_()
+                        active_plan_identity_by_agent[agent_index] = None
+                        active_plan_version_by_agent[agent_index] = -1
+                        active_target_level_by_agent[agent_index] = -1
                         strategy_age_by_agent[agent_index] = 0
                         strategy_outcome_ema_by_agent[agent_index] = 0.0
                         strategy_novelty_accumulator[agent_index] = 0.0
