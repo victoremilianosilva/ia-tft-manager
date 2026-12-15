@@ -806,6 +806,23 @@ def test_native_purchase_context_records_composition_bridge_and_synergy_activati
     assert result["purchase_execution"]["net_gold_spent"] == 3
 
 
+def test_native_deployment_records_actual_synergy_threshold_activation():
+    from reward_audit import _native_purchase_context_components
+
+    result = _native_purchase_context_components({
+        "action_type": 3, "handler_applied": True, "purchase_rolled_back": False,
+        "purchase_attempted_cost": 0, "purchase_refund": 0, "action_cost": 0,
+        "gold_before": 12, "gold_after": 12, "status_reason": "applied",
+        "strategic_coherence_evidence_available": True,
+        "strategic_board_changed": True,
+        "strategic_traits_before": ["Bruiser"], "strategic_traits_after": ["Bruiser", "Invoker"],
+        "acquisition_unit_relation": -1, "event_id": "episode/1/action/7",
+    })
+    assert result["synergy_activation"]["classification"] == "activated"
+    assert result["synergy_activation"]["activated_traits"] == ["Invoker"]
+    assert result["purchase_synergy_potential"]["classification"] == "not_applicable"
+
+
 def test_native_purchase_context_requires_explicit_rollback_and_reconciles_refund():
     from reward_audit import _native_purchase_context_components
 
