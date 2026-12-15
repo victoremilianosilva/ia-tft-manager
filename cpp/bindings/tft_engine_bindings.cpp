@@ -1017,7 +1017,6 @@ struct NativeSemanticIdentityRow {
     std::uint64_t episode_id{0};
     std::uint64_t decision_sequence{0};
     std::uint64_t player_decision_sequence{0};
-    std::uint64_t strategic_context_sequence{0};
     std::int32_t player_id{-1};
     std::uint32_t round{0};
     std::int64_t lobby_index{0};
@@ -1039,7 +1038,6 @@ public:
         result["episode_id"] = row.episode_id;
         result["decision_sequence"] = row.decision_sequence;
         result["player_decision_sequence"] = row.player_decision_sequence;
-        result["strategic_context_sequence"] = row.strategic_context_sequence;
         result["player_id"] = row.player_id;
         result["round"] = row.round;
         result["lobby_index"] = row.lobby_index;
@@ -1160,7 +1158,6 @@ py::dict semantic_projection_from_native_carriers(
                 snapshot.episode_id,
                 snapshot.snapshot_sequence,
                 snapshot.player_decision_sequences[player],
-                snapshot.players[player].strategic_state.strategic_context_sequence,
                 snapshot.players[player].player_id,
                 snapshot.round,
                 static_cast<std::int64_t>(lobby_index),
