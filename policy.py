@@ -1941,8 +1941,9 @@ class TFTPolicy(nn.Module):
         composition_plan_identities, semantic_state, recurrent_state, episode_start,
         recurrent_features=None, strategy_context=None,
         composition_actions=None, composition_decision_valid=None,
+        target_level_actions=None, target_level_decision_valid=None,
     ):
-        """Re-evaluate strategic and composition choices on the exact recurrent PPO timeline."""
+        """Re-evaluate strategy, composition and target-level choices on the recurrent PPO timeline."""
         if not isinstance(decision_valid, torch.Tensor) or decision_valid.dtype != torch.bool:
             raise TypeError("decision_valid must be a bool tensor")
         expected_shape = tuple(decision_valid.shape)
@@ -2106,6 +2107,56 @@ class TFTPolicy(nn.Module):
                 distribution = Categorical(logits=selected_logits)
                 logprobs[composition_decision_valid] += distribution.log_prob(selected_actions)
                 entropy[composition_decision_valid] += distribution.entropy()
+
+        if target_level_decision_valid is not None:
+            if (
+                not isinstance(target_level_decision_valid, torch.Tensor)
+                or target_level_decision_valid.dtype != torch.bool
+                or tuple(target_level_decision_valid.shape) != expected_shape
+                or target_level_decision_valid.device != obs.device
+                or bool((target_level_decision_valid & ~decision_valid).any())
+            ):
+                raise ValueError("Target-level decisions must be a subset of strategic decision rows.")
+            if (
+                not isinstance(target_level_actions, torch.Tensor)
+                or target_level_actions.dtype != torch.long
+                or tuple(target_level_actions.shape) != expected_shape
+                or target_level_actions.device != obs.device
+            ):
+                raise ValueError("Target-level actions are not aligned with the strategic timeline.")
+            if bool(target_level_decision_valid.any()):
+                numeric = semantic_state.get("numeric")
+                if obs.ndim == 3:
+                    flat_numeric = numeric.reshape(time_steps * agents, -1)
+                    candidate_features, candidate_mask = self._target_level_candidate_features(
+                        {"numeric": flat_numeric}
+                    )
+                    candidate_features = candidate_features.reshape(time_steps, agents, 10, 16)
+                    candidate_mask = candidate_mask.reshape(time_steps, agents, 10)
+                else:
+                    candidate_features, candidate_mask = self._target_level_candidate_features(
+                        semantic_state
+                    )
+                selected_actions = target_level_actions[target_level_decision_valid]
+                selected_indices = selected_actions - 1
+                selected_masks = candidate_mask[target_level_decision_valid]
+                selected_features = candidate_features[target_level_decision_valid]
+                if (
+                    ((selected_actions < 1) | (selected_actions > 10)).any()
+                    or not selected_masks.gather(1, selected_indices.clamp(0, 9).unsqueeze(-1)).all()
+                ):
+                    raise ValueError("A sampled target level is blocked by the native current-level mask.")
+                selected_recurrent = strategy_features[target_level_decision_valid]
+                selected_strategies = strategy_actions[target_level_decision_valid]
+                selected_logits = self._mask_logits(
+                    self._composition_candidate_logits(
+                        selected_recurrent, selected_features, selected_strategies
+                    ),
+                    selected_masks,
+                )
+                distribution = Categorical(logits=selected_logits)
+                logprobs[target_level_decision_valid] += distribution.log_prob(selected_indices)
+                entropy[target_level_decision_valid] += distribution.entropy()
 
         return {
             "logprobs": logprobs,
