@@ -1544,6 +1544,10 @@ py::dict step_to_dict(
             item["acquisition_reward_synergy_contribution"] = event.acquisition_reward_synergy_contribution;
             item["acquisition_reward_effective_value"] = event.acquisition_reward_effective_value;
             item["acquisition_reward"] = event.acquisition_reward;
+            item["acquisition_unit_relation"] = event.acquisition_unit_relation;
+            item["purchase_rolled_back"] = event.purchase_rolled_back;
+            item["purchase_attempted_cost"] = event.purchase_attempted_cost;
+            item["purchase_refund"] = event.purchase_refund;
             item["unit_progression_contract_id"] = event.unit_progression_contract_id;
             item["unit_progression_contract_version"] = event.unit_progression_contract_version;
             item["unit_progression_evidence_available"] = event.unit_progression_evidence_available;
@@ -1932,8 +1936,9 @@ public:
                     || (progression_before[2] % 3 == 2 && progression_after[2] % 3 == 1);
                 const bool expected_upgrade = progression_after[2] > progression_before[2]
                     || progression_after[3] > progression_before[3];
-                const bool expected_upgraded_removed = progression_after[2] < progression_before[2]
-                    || progression_after[3] < progression_before[3];
+                const bool expected_upgraded_removed = e.action_type == 5 &&
+                    (progression_after[2] < progression_before[2]
+                        || progression_after[3] < progression_before[3]);
                 double expected_progression_reward = 0.0;
                 if (e.action_type == 5) {
                     double severity = expected_pair_broken ? 1.0 : 0.0;
@@ -2262,6 +2267,10 @@ public:
             x["acquisition_reward_synergy_contribution"]=e.acquisition_reward_synergy_contribution;
             x["acquisition_reward_effective_value"]=e.acquisition_reward_effective_value;
             x["acquisition_reward"]=e.acquisition_reward;
+            x["acquisition_unit_relation"]=e.acquisition_unit_relation;
+            x["purchase_rolled_back"]=e.purchase_rolled_back;
+            x["purchase_attempted_cost"]=e.purchase_attempted_cost;
+            x["purchase_refund"]=e.purchase_refund;
             x["unit_progression_contract_id"]=e.unit_progression_contract_id;
             x["unit_progression_contract_version"]=e.unit_progression_contract_version;
             x["unit_progression_evidence_available"]=e.unit_progression_evidence_available;
