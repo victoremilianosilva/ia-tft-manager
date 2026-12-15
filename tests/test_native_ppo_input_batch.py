@@ -125,6 +125,9 @@ def test_native_ppo_input_preserves_fresh_composition_candidate_sidecar():
             "direction": "TraitA",
             "candidate_unit_ids": [17, 18],
             "main_carry_id": 17,
+            "anchor_value": 0.8,
+            "transition_cost": 0.2,
+            "contestation": 0.1,
         }],
     }
     projection["identities"][3]["strategic_context_sequence"] = 6
