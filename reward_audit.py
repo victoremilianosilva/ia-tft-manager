@@ -113,6 +113,38 @@ def _native_acquisition_reward_components(
             "effective_value": expected_effective, "total": expected_reward}
 
 
+
+def _validate_acquisition_progression_alignment(
+    *, action_type: int, acquisition_evidence_available: bool,
+    acquisition_champion_id: int, progression_evidence_available: bool,
+    progression_champion_id: int, copies_before_by_star: Sequence[int],
+    copies_after_by_star: Sequence[int], upgrade_completed: bool,
+) -> None:
+    """Reject acquisition credit that lacks a matching physical copy transition."""
+    if not isinstance(acquisition_evidence_available, bool) or not isinstance(progression_evidence_available, bool):
+        raise ValueError("Acquisition/progression evidence flags must be booleans.")
+    if not isinstance(upgrade_completed, bool):
+        raise ValueError("Upgrade completion evidence must be boolean.")
+    if not acquisition_evidence_available:
+        return
+    before, after = list(copies_before_by_star), list(copies_after_by_star)
+    if len(before) != 4 or len(after) != 4:
+        raise ValueError("Acquisition credit requires complete physical star-count evidence.")
+    if any(isinstance(value, bool) or not isinstance(value, (int, np.integer))
+           or value < 0 or value > 99 for value in before[1:] + after[1:]):
+        raise ValueError("Acquisition physical star counts are invalid.")
+    if before[0] != 0 or after[0] != 0:
+        raise ValueError("Acquisition physical star counts contain an invalid zero-star tier.")
+    if (action_type != 0 or not progression_evidence_available
+        or acquisition_champion_id < 0
+        or acquisition_champion_id != progression_champion_id):
+        raise ValueError("Acquisition reward lacks matching native progression identity.")
+    equivalent_before = before[1] + 3 * before[2] + 9 * before[3]
+    equivalent_after = after[1] + 3 * after[2] + 9 * after[3]
+    if equivalent_after <= equivalent_before and not upgrade_completed:
+        raise ValueError("Acquisition reward requires observed copy progress or a completed upgrade.")
+
+
 def _native_purchase_context_components(action_event: Mapping[str, Any]) -> dict[str, Any]:
     """Build causal composition/synergy and purchase execution facts from native events."""
     action_type = int(action_event.get("action_type", -1))
@@ -1012,6 +1044,22 @@ class RewardAuditLedger:
             elif abs(float(action_event.get("unit_progression_reward", 0.0))) > self._tolerance:
                 raise RuntimeError(f"Unit progression reward sem contrato para player_id={player_id}.")
 
+            try:
+                _validate_acquisition_progression_alignment(
+                    action_type=int(action_event.get("action_type", -1)),
+                    acquisition_evidence_available=action_event.get("acquisition_reward_evidence_available", False),
+                    acquisition_champion_id=int(action_event.get("acquisition_reward_champion_id", -1)),
+                    progression_evidence_available=action_event.get("unit_progression_evidence_available", False),
+                    progression_champion_id=int(action_event.get("unit_progression_champion_id", -1)),
+                    copies_before_by_star=action_event.get("unit_progression_copies_before_by_star", ()),
+                    copies_after_by_star=action_event.get("unit_progression_copies_after_by_star", ()),
+                    upgrade_completed=action_event.get("unit_progression_upgrade_completed", False),
+                )
+            except (TypeError, ValueError, OverflowError) as exc:
+                raise RuntimeError(
+                    f"Acquisition reward is not backed by matching physical progression for player_id={player_id}."
+                ) from exc
+
             economic_contract = action_event.get("economic_reward_contract_id", "")
             if economic_contract:
                 if (
@@ -1179,13 +1227,32 @@ class RewardAuditLedger:
                 "opportunity_cost_reward": opportunity_reward_record,
                 "acquisition_reward": acquisition_reward_record if acquisition_contract else None,
                 "unit_progression_reward": progression_reward_record,
-                "components": {
-                    "action": float(action[player_id]),
-                    "combat": combat_value,
-                    "placement": placement_value,
+                "action_component_breakdown": {
+                    "board_quality": board_quality_value,
+                    "economic": economic_reward_value,
+                    "strategic_coherence": strategic_reward_value,
                     "opportunity_cost": opportunity_reward_value,
                     "acquisition": acquisition_reward_value,
                     "unit_progression": progression_reward_value,
+                    "item_assignment": item_assignment_reward_value,
+                    "action_efficiency": action_efficiency_reward_value,
+                    "component_sum": expected_action_reward,
+                    "ppo_action_reward": float(action[player_id]),
+                    "reconciliation_delta": float(action[player_id]) - expected_action_reward,
+                    "causal_action_event_id": action_event["event_id"],
+                },
+                "components": {
+                    "action": float(action[player_id]),
+                    "board_quality": board_quality_value,
+                    "economic": economic_reward_value,
+                    "strategic_coherence": strategic_reward_value,
+                    "opportunity_cost": opportunity_reward_value,
+                    "acquisition": acquisition_reward_value,
+                    "unit_progression": progression_reward_value,
+                    "item_assignment": item_assignment_reward_value,
+                    "action_efficiency": action_efficiency_reward_value,
+                    "combat": combat_value,
+                    "placement": placement_value,
                     "total": float(total[player_id]),
                 },
             })
