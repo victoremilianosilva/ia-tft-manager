@@ -31,13 +31,10 @@ jobs:
           # The hosted image may include an unrelated Microsoft apt source that
           # intermittently returns 403. This job only needs Ubuntu Qt runtime
           # packages, so disable that external source before refreshing apt.
-          sudo find /etc/apt/sources.list.d -type f -exec sh -c '
-            for source do
-              if grep -q "packages.microsoft.com" "$source"; then
-                mv "$source" "$source.disabled"
-              fi
+          sudo grep -rlZ "packages.microsoft.com" /etc/apt/sources.list.d |
+            while IFS= read -r -d '' source; do
+              sudo mv "$source" "$source.disabled"
             done
-          ' sh {} +
           sudo apt-get update
           sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libdbus-1-3
 
