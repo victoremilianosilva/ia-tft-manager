@@ -717,7 +717,7 @@ def test_unit_progression_classifies_purchase_outcomes_from_physical_evidence():
         copies_after_by_star=[0, 0, 1, 0],
         progress_before=2 / 9, progress_after=3 / 9,
         progress_delta=1 / 9, pair_formed=False, pair_broken=False,
-        upgrade_completed=True, upgraded_unit_removed=False,
+        upgrade_completed=True, upgraded_unit_removed=True,
         sale_restricted=False, bench_capacity_relieved=False,
         sale_context_multiplier=1.0, reward=0.0,
     )
@@ -732,7 +732,7 @@ def test_unit_progression_classifies_purchase_outcomes_from_physical_evidence():
         copies_after_by_star=[0, 0, 0, 1],
         progress_before=6 / 9, progress_after=9 / 9,
         progress_delta=3 / 9, pair_formed=False, pair_broken=False,
-        upgrade_completed=True, upgraded_unit_removed=False,
+        upgrade_completed=True, upgraded_unit_removed=True,
         sale_restricted=False, bench_capacity_relieved=False,
         sale_context_multiplier=1.0, reward=0.0,
     )
