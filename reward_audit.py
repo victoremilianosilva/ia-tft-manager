@@ -215,7 +215,7 @@ def _native_unit_progression_components(
                 or (action_type == 5 and bench_capacity_relieved and not sale_restricted
                     and equivalent_after < equivalent_before)
             ) else (
-                "reverted" if action_type == 0 and equivalent_after == equivalent_before
+                "inconclusive" if action_type == 0 and equivalent_after == equivalent_before
                 else (
                     "wasted" if action_type == 5 and (
                         expected_pair_broken or expected_removed or sale_restricted
@@ -226,7 +226,7 @@ def _native_unit_progression_components(
         "outcome_reason": (
             "pair_formed" if action_type == 0 and expected_pair_formed
             else "upgrade_completed" if action_type == 0 and expected_upgrade
-            else "purchase_without_net_copy_progress" if action_type == 0 and equivalent_after == equivalent_before
+            else "purchase_without_observed_copy_progress" if action_type == 0 and equivalent_after == equivalent_before
             else "bench_capacity_relieved_without_strategic_loss" if action_type == 5 and bench_capacity_relieved and not sale_restricted
             else "pair_broken" if action_type == 5 and expected_pair_broken
             else "upgraded_unit_removed" if action_type == 5 and expected_removed
@@ -866,6 +866,13 @@ class RewardAuditLedger:
                         "reason": progression_components["outcome_reason"],
                         "equivalent_copy_delta": progression_components["equivalent_copy_delta"],
                         "evidence_source": "native_physical_star_counts",
+                        "handler_applied": action_event["handler_applied"],
+                        "action_cost": int(action_event.get("action_cost", 0)),
+                        "gold_spent": max(0, int(action_event.get("gold_before", 0)) - int(action_event.get("gold_after", 0))),
+                        "selected_champion_id": int(action_event.get("acquisition_reward_champion_id", -1)),
+                        "composition_fit": float(action_event.get("acquisition_reward_composition_fit", 0.0)),
+                        "synergy_contribution": float(action_event.get("acquisition_reward_synergy_contribution", 0.0)),
+                        "opportunity_cost_reward": float(action_event.get("opportunity_cost_reward", 0.0)),
                     },
                     "causal_action_event_id": action_event["event_id"],
                 }
