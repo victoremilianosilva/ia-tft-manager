@@ -953,6 +953,8 @@ class RewardAuditLedger:
                 )
 
             acquisition_contract = action_event.get("acquisition_reward_contract_id", "")
+            if action_event.get("acquisition_reward_evidence_available") is True and not acquisition_contract:
+                raise RuntimeError(f"Acquisition evidence is missing its contract for player_id={player_id}.")
             acquisition_reward_value = 0.0
             if acquisition_contract:
                 if acquisition_contract != ACQUISITION_REWARD_CONTRACT_ID or int(action_event.get("acquisition_reward_contract_version", 0)) != ACQUISITION_REWARD_CONTRACT_VERSION:
@@ -987,6 +989,8 @@ class RewardAuditLedger:
                 raise RuntimeError(f"Acquisition reward sem contrato para player_id={player_id}.")
 
             progression_contract = action_event.get("unit_progression_contract_id", "")
+            if action_event.get("unit_progression_evidence_available") is True and not progression_contract:
+                raise RuntimeError(f"Unit progression evidence is missing its contract for player_id={player_id}.")
             progression_reward_value = 0.0
             progression_reward_record = None
             if progression_contract:
