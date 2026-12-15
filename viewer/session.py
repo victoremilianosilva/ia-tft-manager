@@ -307,7 +307,9 @@ def _viewer_composition_candidate_inputs(
     identities: list[str | None] = [None] * MAX_COMPOSITION_CANDIDATES
     strategic = native_player_state.get("strategic_state")
     strategic = strategic if isinstance(strategic, Mapping) else {}
-    raw = strategic.get("composition_candidate_set_json")
+    raw = strategic.get("composition_candidate_set")
+    if raw is None:
+        raw = strategic.get("composition_candidate_set_json")
     if isinstance(raw, str):
         try:
             candidate_set = json.loads(raw)
