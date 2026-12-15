@@ -140,6 +140,15 @@ def test_native_ppo_input_preserves_fresh_composition_candidate_sidecar():
     )
     assert batch.semantic_state["composition_candidates"][3] == candidate_set
     assert batch.semantic_state["composition_candidates"][2] is None
+    candidate_features = batch.semantic_state["composition_candidate_features"]
+    candidate_mask = batch.semantic_state["composition_candidate_mask"]
+    candidate_identities = batch.semantic_state["composition_candidate_identities"]
+    assert candidate_features.shape == (8, 32, 16)
+    assert candidate_mask.shape == (8, 32)
+    assert candidate_mask[3, 0]
+    assert candidate_mask.sum().item() == 1
+    assert candidate_identities[3][0] == "native:TraitA"
+    assert candidate_features[3, 0, 0].item() == pytest.approx(0.008)
 
 
 def test_native_ppo_input_rejects_stale_composition_candidate_sidecar():
