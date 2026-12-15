@@ -1268,6 +1268,65 @@ class ViewerSession:
             strategy_transition = (
                 strategy_decision_valid & previous_strategies.ne(active_strategies)
             )
+            active_composition_features = self.active_composition_features[
+                player_id:player_id + 1
+            ].to(obs.device).clone()
+            active_composition_identity = self.active_composition_candidate_identities[player_id]
+            composition_decision_valid = (
+                strategy_decision_valid & candidate_mask.any(dim=-1)
+            )
+            composition_actions = torch.full((1,), -1, dtype=torch.long, device=obs.device)
+            composition_logprob = torch.zeros(1, dtype=torch.float32, device=obs.device)
+            composition_entropy = torch.zeros_like(composition_logprob)
+            composition_logits = torch.zeros(
+                (1, MAX_COMPOSITION_CANDIDATES), dtype=torch.float32, device=obs.device
+            )
+            composition_probabilities = torch.zeros_like(composition_logits)
+            if bool(composition_decision_valid[0].item()):
+                composition_sample = self.policy._sample_composition_actions(
+                    strategy_recurrent_features, candidate_features, candidate_mask,
+                    active_strategies, deterministic=self.config.deterministic,
+                    compute_entropy=True,
+                )
+                composition_actions = composition_sample["actions"]
+                composition_logprob = composition_sample["logprobs"]
+                composition_entropy = composition_sample["entropy"]
+                composition_logits = composition_sample["logits"]
+                composition_probabilities = composition_sample["probabilities"]
+                selected_composition_index = int(composition_actions[0].item())
+                active_composition_features[0] = candidate_features[0, selected_composition_index]
+                active_composition_identity = candidate_identities[selected_composition_index]
+
+            target_level_candidate_features, target_level_candidate_mask = (
+                self.policy._target_level_candidate_features(semantic_state)
+            )
+            target_level_decision_valid = (
+                strategy_decision_valid & target_level_candidate_mask.any(dim=-1)
+            )
+            active_target_levels = self.active_target_levels[
+                player_id:player_id + 1
+            ].to(obs.device).clone()
+            target_level_actions = torch.full((1,), -1, dtype=torch.long, device=obs.device)
+            target_level_logprob = torch.zeros(1, dtype=torch.float32, device=obs.device)
+            target_level_entropy = torch.zeros_like(target_level_logprob)
+            target_level_logits = torch.zeros((1, 10), dtype=torch.float32, device=obs.device)
+            target_level_probabilities = torch.zeros_like(target_level_logits)
+            target_level_masks = torch.zeros((1, 10), dtype=torch.bool, device=obs.device)
+            if bool(target_level_decision_valid[0].item()):
+                target_level_sample = self.policy._sample_target_level_actions(
+                    strategy_recurrent_features, semantic_state, active_strategies,
+                    deterministic=self.config.deterministic,
+                    compute_entropy=True,
+                    active_composition_features=active_composition_features,
+                )
+                target_level_actions = target_level_sample["actions"]
+                target_level_logprob = target_level_sample["logprobs"]
+                target_level_entropy = target_level_sample["entropy"]
+                target_level_logits = target_level_sample["logits"]
+                target_level_probabilities = target_level_sample["probabilities"]
+                target_level_masks = target_level_sample["masks"]
+                active_target_levels = target_level_actions.clone()
+
             (
                 actions, logprob, entropy, value, diagnostics, next_recurrent_state
             ) = self.policy._get_action_and_value_impl(
@@ -1280,12 +1339,19 @@ class ViewerSession:
                 recurrent_features=strategy_recurrent_features,
                 semantic_state_finite_validated=True,
                 active_strategies=active_strategies,
+                active_composition_features=active_composition_features,
+                active_target_levels=active_target_levels,
                 semantic_entities=semantic_entities,
                 return_recurrent_state=True,
             )
         self.recurrent_states[player_id].copy_(next_recurrent_state[0].detach().cpu())
         self.recurrent_identity_by_player[player_id] = identity
         self.active_strategies[player_id] = active_strategies[0].detach().cpu()
+        self.active_composition_features[player_id].copy_(
+            active_composition_features[0].detach().cpu()
+        )
+        self.active_composition_candidate_identities[player_id] = active_composition_identity
+        self.active_target_levels[player_id] = active_target_levels[0].detach().cpu()
         self.strategy_novelty_accumulator[player_id] = next_novelty_accumulator[0].detach().cpu()
         self.strategy_age[player_id] = (
             0 if bool(strategy_transition[0].item())
