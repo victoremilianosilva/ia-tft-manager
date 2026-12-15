@@ -1961,15 +1961,18 @@ public:
                             e.purchase_refund == e.purchase_attempted_cost &&
                             e.gold_before == e.gold_after && e.action_cost == 0 &&
                             e.status_reason == "purchase_rolled_back")
-                        : (e.purchase_refund == 0 &&
-                            (e.action_type == 0
-                                ? (e.handler_applied
-                                    ? (e.purchase_attempted_cost > 0 &&
-                                        e.action_cost == e.purchase_attempted_cost &&
-                                        e.gold_before - e.gold_after == e.action_cost)
-                                    : (e.purchase_attempted_cost == 0 && e.action_cost == 0 &&
-                                        e.gold_before == e.gold_after))
-                                : (e.purchase_attempted_cost == 0)));
+                        : (e.action_type == 0
+                            ? (e.handler_applied
+                                ? (e.purchase_attempted_cost > 0 && e.purchase_refund == 0 &&
+                                    e.action_cost == e.purchase_attempted_cost &&
+                                    e.gold_before - e.gold_after == e.action_cost)
+                                : (e.purchase_attempted_cost >= e.purchase_refund &&
+                                    e.action_cost == e.purchase_attempted_cost - e.purchase_refund &&
+                                    e.gold_before - e.gold_after == e.action_cost &&
+                                    !(e.purchase_attempted_cost > 0 &&
+                                      e.purchase_refund == e.purchase_attempted_cost &&
+                                      e.action_cost == 0)))
+                            : (e.purchase_attempted_cost == 0 && e.purchase_refund == 0));
                 const bool progression_contract_valid =
                     purchase_transaction_valid &&
                     e.unit_progression_contract_id == "tft.ppo.unit-progression-native"
