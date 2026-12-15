@@ -479,8 +479,6 @@ class RolloutBuffer:
                 raw_value = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
             elif raw_value is None and name == "composition_logprobs":
                 raw_value = torch.zeros(self.num_envs, dtype=torch.float32, device=self.device)
-            elif raw_value is None and name == "composition_decision_valid":
-                raw_value = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
             elif raw_value is None and name == "strategy_novelty":
                 raw_value = torch.zeros(self.num_envs, dtype=torch.float32, device=self.device)
             elif raw_value is None and name == "strategy_boundary_reason":
