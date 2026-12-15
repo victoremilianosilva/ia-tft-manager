@@ -102,6 +102,7 @@ def _hierarchical_row(step):
         ),
         "strategy_decision_valid": decision_valid,
         "active_strategies": active,
+        "active_composition_features": torch.full((batch, 16), float(step + 1)),
         "previous_strategies": previous,
         "composition_plan_identities": plan_ids,
         "composition_plan_versions": plan_versions,
@@ -158,6 +159,7 @@ def test_hierarchical_rollout_round_trips_through_contiguous_batches_without_pad
                 identity = batch["composition_plan_identities"][time_index][batch_agent_index]
                 rows[(step, agent_index)] = {
                     "strategy": int(batch["active_strategies"][time_index, batch_agent_index].item()),
+                    "active_composition": batch["active_composition_features"][time_index, batch_agent_index].clone(),
                     "decision": bool(batch["strategy_decision_valid"][time_index, batch_agent_index].item()),
                     "plan": identity,
                     "version": int(batch["composition_plan_versions"][time_index, batch_agent_index].item()),
@@ -173,6 +175,8 @@ def test_hierarchical_rollout_round_trips_through_contiguous_batches_without_pad
 
     assert len(rows) == 10
     assert rows[(0, 0)]["strategy"] == 0
+    torch.testing.assert_close(rows[(0, 0)]["active_composition"], torch.ones(16))
+    torch.testing.assert_close(rows[(4, 1)]["active_composition"], torch.full((16,), 5.0))
     torch.testing.assert_close(
         rows[(0, 0)]["strategy_probabilities"],
         torch.full((len(STRATEGY_CHOICES),), 1.0 / len(STRATEGY_CHOICES)),
@@ -228,6 +232,7 @@ class _HierarchicalPolicy(torch.nn.Module):
         self, obs, actions, masks, semantic_state=None, validate_semantic_finite=True,
         recurrent_state=None, episode_start=None, return_recurrent_state=False,
         return_recurrent_features=False, active_strategies=None,
+        active_composition_features=None,
     ):
         shape = obs.shape[:2] if obs.ndim == 3 else (obs.shape[0],)
         logprobs = self.action_bias.expand(shape)
