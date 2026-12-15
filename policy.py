@@ -1351,6 +1351,7 @@ class TFTPolicy(nn.Module):
         if (
             not isinstance(numeric, torch.Tensor)
             or numeric.ndim != 2
+            or not isinstance(active_target_levels, torch.Tensor)
             or active_target_levels.dtype != torch.long
             or tuple(active_target_levels.shape) != (numeric.shape[0],)
             or active_target_levels.device != numeric.device
