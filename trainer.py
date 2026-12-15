@@ -85,6 +85,7 @@ from strategic_decision_boundary import (
     apply_strategy_decision,
     build_strategy_context,
     compute_strategy_decision_boundary,
+    include_plan_revision_boundary,
 )
 from ppo import PPOTrainer, exponential_schedule_value
 from semantic_observation import (
@@ -1018,11 +1019,10 @@ class Trainer:
                 # A native plan revision invalidates the previous composition intent.
                 # Re-query the hierarchical policy at that boundary instead of
                 # carrying a stale candidate embedding into actions for the new plan.
-                strategy_decision_valid = strategy_decision_valid | plan_transition
-                strategy_boundary_reason = torch.where(
-                    plan_transition & (strategy_boundary_reason == 0),
-                    torch.full_like(strategy_boundary_reason, STRATEGY_BOUNDARY_PLAN_REVISION),
-                    strategy_boundary_reason,
+                strategy_decision_valid, strategy_boundary_reason = (
+                    include_plan_revision_boundary(
+                        strategy_decision_valid, strategy_boundary_reason, plan_transition
+                    )
                 )
                 strategy_novelty_accumulator = torch.where(
                     plan_transition,
