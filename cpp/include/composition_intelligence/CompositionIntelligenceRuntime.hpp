@@ -180,6 +180,7 @@ public:
         planner_evidence = PlannerEvidenceSnapshot{};
         unit_priorities = UnitPrioritySnapshot{};
         lineup = LineupPlan{};
+        composition_candidate_set = nullptr;
         planner_outputs_valid = false;
         match_id_ = 0;
         player_id_ = -1;
