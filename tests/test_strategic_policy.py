@@ -78,6 +78,54 @@ def test_composition_candidate_policy_is_masked_and_strategy_conditioned():
     assert policy.composition_candidate_scorer[0].weight.grad is not None
 
 
+def test_ppo_target_level_policy_masks_unreachable_levels_and_conditions_actions():
+    policy, obs, semantic, _ = _policy_and_semantic(batch_size=2, hidden_size=16)
+    semantic["numeric"][:, 6] = 0.6
+    semantic["numeric"][:, 70] = 1.0
+    semantic["numeric"][:, 71] = 0.8
+    candidates, candidate_mask = policy._target_level_candidate_features(semantic)
+
+    assert candidates.shape == (2, 10, 16)
+    assert candidate_mask.shape == (2, 10)
+    assert candidate_mask[:, :5].sum().item() == 0
+    assert candidate_mask[:, 5:].all()
+    assert candidates[0, 7, 0].item() == pytest.approx(0.8)
+    assert candidates[0, 7, 2].item() == pytest.approx(0.8)
+
+    sampled = policy._sample_target_level_actions(
+        torch.randn(2, policy.recurrent_hidden_size),
+        semantic,
+        torch.tensor([0, 3], dtype=torch.long),
+        deterministic=False,
+        compute_entropy=True,
+    )
+    assert ((sampled["actions"] >= 6) & (sampled["actions"] <= 10)).all()
+    assert torch.allclose(sampled["probabilities"].sum(dim=-1), torch.ones(2))
+    assert torch.equal(
+        sampled["probabilities"].masked_select(~candidate_mask), torch.zeros(10)
+    )
+    assert torch.isfinite(sampled["logprobs"]).all()
+
+    masks = _complete_mask_bundle({}, batch_size=2)
+    actions = torch.tensor([[6, 0, 0, 0, 0, 0], [6, 0, 0, 0, 0, 0]], dtype=torch.long)
+    recurrent = torch.zeros(2, policy.recurrent_hidden_size)
+    with torch.no_grad():
+        policy.type_head.weight.zero_()
+        policy.type_head.bias.zero_()
+        policy.type_head.weight[0, 0] = 1.0
+        policy.composition_candidate_encoder[0].weight.zero_()
+        policy.composition_candidate_encoder[0].bias.zero_()
+        policy.composition_candidate_encoder[0].weight[0, 0] = 1.0
+    without_target = policy.evaluate_actions(
+        obs, actions, masks, semantic_state=semantic, recurrent_state=recurrent,
+    )[0]
+    with_target = policy.evaluate_actions(
+        obs, actions, masks, semantic_state=semantic, recurrent_state=recurrent,
+        active_target_levels=torch.tensor([8, 10], dtype=torch.long),
+    )[0]
+    assert not torch.allclose(without_target, with_target)
+
+
 def test_composition_candidate_policy_rejects_rows_without_legal_options():
     policy, _, _, _ = _policy_and_semantic(batch_size=2)
     hidden = torch.randn(2, policy.recurrent_hidden_size)
