@@ -4114,6 +4114,58 @@ struct TFTEngine::Impl {
                 runtime.planner_evidence = evidence;
                 runtime.unit_priorities = priorities;
                 runtime.lineup = lineup;
+                // Preserve the complete native candidate set as a structured,
+                // decision-correlated sidecar. These are alternatives/evidence,
+                // never a selected action or evaluator target.
+                {
+                    const auto candidate_sequence = strategic_context_sequences[i] + 1;
+                    nlohmann::json candidate_set = {
+                        {"schema_version", 1},
+                        {"match_id", episode_id},
+                        {"player_id", static_cast<std::int32_t>(i)},
+                        {"round", round_id},
+                        {"source_sequence", candidate_sequence},
+                        {"producer", "NativeStrategicCompositionGenerator"},
+                        {"valid", !planner_context.anchor_candidates.empty()},
+                        {"options", nlohmann::json::array()}
+                    };
+                    for (const auto& candidate : planner_context.anchor_candidates) {
+                        const auto& unit = candidate.unit;
+                        candidate_set["options"].push_back({
+                            {"composition_identity", candidate.composition_identity},
+                            {"direction", candidate.target_composition_direction},
+                            {"candidate_unit_ids", candidate.candidate_unit_ids},
+                            {"main_carry_id", candidate.main_carry_id},
+                            {"traits", candidate.candidate_traits},
+                            {"evidence", candidate.evidence},
+                            {"anchor_value", candidate.anchor_value},
+                            {"transition_cost", candidate.transition_cost},
+                            {"contestation", candidate.contestation},
+                            {"reusable_owned_units", candidate.reusable_owned_units},
+                            {"shop_available", candidate.shop_available},
+                            {"anchor_unit", {
+                                {"champion_id", unit.champion_id},
+                                {"champion_key", unit.champion_key},
+                                {"cost", unit.cost},
+                                {"star", unit.star},
+                                {"copies_owned", unit.copies_owned},
+                                {"on_board", unit.on_board},
+                                {"on_bench", unit.on_bench},
+                                {"is_core", unit.is_core},
+                                {"board_contribution", unit.board_contribution},
+                                {"board_contribution_available", unit.board_contribution_available},
+                                {"composition_fit", unit.composition_fit},
+                                {"item_fit", unit.item_fit},
+                                {"item_fit_available", unit.item_fit_available},
+                                {"item_fit_source", unit.item_fit_source},
+                                {"item_fit_uncertainty", unit.item_fit_uncertainty},
+                                {"traits", unit.traits},
+                                {"copies_by_star", unit.copies_by_star}
+                            }}
+                        });
+                    }
+                    runtime.composition_candidate_set = std::move(candidate_set);
+                }
                 runtime.planner_outputs_valid = active.has_value() &&
                     !priorities.stale && !lineup.stale &&
                     priorities.composition_id == active->candidate.composition_id &&
