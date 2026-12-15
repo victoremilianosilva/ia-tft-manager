@@ -2750,7 +2750,7 @@ struct TFTEngine::Impl {
                     anchor.transition_cost = generated.transition_cost;
                     anchor.reusable_owned_units = generated.reusable_owned_units;
                     anchor.shop_available = generated.anchor_available_in_shop;
-                    planner_context.anchor_candidates.push_back(std::move(anchor));
+                    strategic_context.anchor_candidates.push_back(std::move(anchor));
                     if (generated.direction == planner_context.current_composition_direction) {
                         planner_context.current_direction_viable = true;
                         planner_context.current_direction_score = generated.score;
@@ -2835,15 +2835,15 @@ struct TFTEngine::Impl {
                 for (const auto& hypothesis : discovery_result.hypotheses)
                     discoverable_directions.insert(hypothesis.anchor.direction);
                 if (planner_context.current_composition_direction.empty()) {
-                    planner_context.anchor_candidates.erase(
+                    strategic_context.anchor_candidates.erase(
                         std::remove_if(
-                            planner_context.anchor_candidates.begin(),
-                            planner_context.anchor_candidates.end(),
+                            strategic_context.anchor_candidates.begin(),
+                            strategic_context.anchor_candidates.end(),
                             [&](const auto& candidate) {
                                 return discoverable_directions.count(
                                     candidate.target_composition_direction) == 0;
                             }),
-                        planner_context.anchor_candidates.end());
+                        strategic_context.anchor_candidates.end());
                 }
 
                 auto planner_commitment = strategic_planner_commitments[i];
@@ -4127,9 +4127,9 @@ struct TFTEngine::Impl {
                     candidate_set["source_sequence"] = candidate_sequence;
                     candidate_set["producer"] = "NativeStrategicCompositionGenerator";
                     candidate_set["valid"] = true;
-                    candidate_set["has_options"] = !planner_context.anchor_candidates.empty();
+                    candidate_set["has_options"] = !strategic_context.anchor_candidates.empty();
                     candidate_set["options"] = nlohmann::json::array();
-                    for (const auto& candidate : planner_context.anchor_candidates) {
+                    for (const auto& candidate : strategic_context.anchor_candidates) {
                         const auto& unit = candidate.unit;
                         nlohmann::json option = nlohmann::json::object();
                         option["composition_identity"] = candidate.composition_identity;
