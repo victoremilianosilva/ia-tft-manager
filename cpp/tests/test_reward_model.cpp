@@ -501,6 +501,14 @@ int main() {
     require_close(RewardManager::has_observed_acquisition_progress(purchase_without_progress) ? 1.0 : 0.0,
                   0.0, "purchase with no physical copy or upgrade progress cannot earn acquisition reward");
 
+    const auto no_progress_acquisition = RewardManager::calculate_native_acquisition_reward(
+        0, 1.0 / 3.0, 0.0, 0.0, 0.0, 0.0,
+        false, true, RewardManager::has_observed_acquisition_progress(purchase_without_progress), true);
+    require_close(no_progress_acquisition.evidence_accepted ? 1.0 : 0.0,
+                  0.0, "successful BUY candidate without physical progress is not acquisition evidence");
+    require_close(no_progress_acquisition.total, 0.0,
+                  "successful purchase without observed progression receives no acquisition reward");
+
     const auto missing_progress_evidence = RewardManager::calculate_native_unit_progression_reward(
         0, 42, {0, 1, 0, 0}, {0, 1, 0, 0}, 1.0, false, false, false);
     require_close(RewardManager::has_observed_acquisition_progress(missing_progress_evidence) ? 1.0 : 0.0,
