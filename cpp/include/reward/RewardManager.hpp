@@ -174,7 +174,7 @@ public:
     // Contextual economic shaping. It values only observable changes in
     // realized interest thresholds, useful XP/level progress and actionable
     // shop opportunities. Raw gold balance or spending is never rewarded.
-    // Action types: 0=buy, 1=reroll, 2=buy XP, 5=sell.
+    // Action types: 0=buy, 1=reroll, 2=buy XP, 5=sell, 6=pass.
     static EconomicRewardBreakdown calculate_economic_reward(
         std::int32_t action_type,
         std::int32_t interest_before,
