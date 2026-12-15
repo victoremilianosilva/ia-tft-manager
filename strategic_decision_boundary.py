@@ -22,6 +22,11 @@ STRATEGY_BOUNDARY_ENTITY_CHANGE = 2
 STRATEGY_BOUNDARY_URGENT_NUMERIC_CHANGE = 3
 STRATEGY_BOUNDARY_ACCUMULATED_NOVELTY = 4
 STRATEGY_BOUNDARY_PLAN_REVISION = 5
+# semantic_observation.py v9 global feature order: gold/200 is index 5.
+# Crossing 50 gold reopens PPO strategic arbitration; it does not force spending.
+STRATEGY_BOUNDARY_GOLD_INVESTMENT_THRESHOLD = 6
+STRATEGY_GOLD_FEATURE_INDEX = 5
+STRATEGY_GOLD_INVESTMENT_THRESHOLD_NORMALIZED = 50.0 / 200.0
 
 
 def compute_strategy_decision_boundary(
@@ -84,12 +89,34 @@ def compute_strategy_decision_boundary(
     ).any(dim=(-1, -2))
     entity_urgent = champion_changed | traits_changed
     numeric_urgent = numeric_delta >= urgent_delta_threshold
+    # A 50-gold threshold crossing is economically material even though the
+    # normalized delta (1/200) is below the generic novelty deadband. Reopen
+    # strategy arbitration exactly on the crossing in either direction; while
+    # gold remains on the same side, do not repeatedly reopen the head.
+    gold_threshold_crossed = torch.zeros_like(transition_valid)
+    if current_numeric.shape[-1] > STRATEGY_GOLD_FEATURE_INDEX:
+        current_gold_above_threshold = (
+            current_numeric[:, STRATEGY_GOLD_FEATURE_INDEX]
+            >= STRATEGY_GOLD_INVESTMENT_THRESHOLD_NORMALIZED
+        )
+        previous_gold_above_threshold = (
+            previous_numeric[:, STRATEGY_GOLD_FEATURE_INDEX]
+            >= STRATEGY_GOLD_INVESTMENT_THRESHOLD_NORMALIZED
+        )
+        gold_threshold_crossed = (
+            current_gold_above_threshold != previous_gold_above_threshold
+        )
     accumulated = novelty_accumulator + (numeric_delta - noise_floor).clamp_min(0.0)
     first_decision = active_strategies < 0
     accumulated_boundary = accumulated >= novelty_threshold
     reason = torch.full_like(active_strategies, STRATEGY_BOUNDARY_NONE)
     reason = torch.where(accumulated_boundary, STRATEGY_BOUNDARY_ACCUMULATED_NOVELTY, reason)
     reason = torch.where(numeric_urgent, STRATEGY_BOUNDARY_URGENT_NUMERIC_CHANGE, reason)
+    reason = torch.where(
+        gold_threshold_crossed,
+        torch.full_like(reason, STRATEGY_BOUNDARY_GOLD_INVESTMENT_THRESHOLD),
+        reason,
+    )
     reason = torch.where(entity_urgent, STRATEGY_BOUNDARY_ENTITY_CHANGE, reason)
     reason = torch.where(first_decision, STRATEGY_BOUNDARY_INITIAL, reason)
     reason = torch.where(transition_valid, reason, torch.full_like(reason, STRATEGY_BOUNDARY_NONE))
