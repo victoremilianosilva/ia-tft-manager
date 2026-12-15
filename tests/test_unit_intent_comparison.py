@@ -339,7 +339,7 @@ def test_moving_duplicate_onto_same_champion_is_upgrade_not_replacement():
     _set_unit(entities, ids, 28, 71, UPGRADE)
     _set_unit(entities, ids, 3, 71, UPGRADE)
     entities[0, 28, 1] = 1.0 / 3.0
-    entities[0, 3, 1] = 2.0 / 3.0
+    entities[0, 3, 1] = 1.0 / 3.0
     actions = torch.tensor([[3, 0, 0, 3, 0, 0]], dtype=torch.long)
 
     result = compare_ppo_action_intents(actions, state)
@@ -347,6 +347,32 @@ def test_moving_duplicate_onto_same_champion_is_upgrade_not_replacement():
     assert result["predicted_intents"][0, 28].item() == UPGRADE
     assert result["predicted_intents"][0, 3].item() == UPGRADE
     assert result["match_count"].item() == 2
+
+
+def test_same_champion_with_different_star_tiers_is_not_a_merge_intent():
+    state, entities, ids = _state()
+    _set_unit(entities, ids, 28, 72, UPGRADE)
+    _set_unit(entities, ids, 3, 72, UPGRADE)
+    entities[0, 28, 1] = 1.0 / 3.0
+    entities[0, 3, 1] = 2.0 / 3.0
+    bench_action = torch.tensor([[3, 0, 0, 3, 0, 0]], dtype=torch.long)
+
+    bench_result = compare_ppo_action_intents(bench_action, state)
+
+    assert bench_result["predicted_intents"][0, 28].item() == UNKNOWN
+    assert bench_result["predicted_intents"][0, 3].item() == UNKNOWN
+
+    state, entities, ids = _state()
+    _set_unit(entities, ids, 0, 73, UPGRADE)
+    _set_unit(entities, ids, 1, 73, UPGRADE)
+    entities[0, 0, 1] = 1.0 / 3.0
+    entities[0, 1, 1] = 2.0 / 3.0
+    board_action = torch.tensor([[4, 0, 0, 0, 0, 1]], dtype=torch.long)
+
+    board_result = compare_ppo_action_intents(board_action, state)
+
+    assert board_result["predicted_intents"][0, 0].item() == UNKNOWN
+    assert board_result["predicted_intents"][0, 1].item() == UNKNOWN
 
 
 def test_board_to_board_positioning_keeps_both_units():

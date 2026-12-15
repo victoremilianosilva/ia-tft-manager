@@ -342,6 +342,10 @@ struct TFTEngine::Impl {
         bool unit_progression_bench_capacity_relieved{false};
         double unit_progression_sale_context_multiplier{1.0};
         double unit_progression_reward{0.0};
+        std::int32_t acquisition_unit_relation{-1};
+        bool purchase_rolled_back{false};
+        std::int32_t purchase_attempted_cost{0};
+        std::int32_t purchase_refund{0};
     };
 
     struct PlayerEnv {
@@ -6391,6 +6395,9 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
         double progression_sale_context_multiplier = 1.0;
         bool bought_unit_successfully = false;
         bool bought_upgrade = false;
+        bool purchase_rolled_back = false;
+        std::int32_t purchase_attempted_cost = 0;
+        std::int32_t purchase_refund = 0;
         std::vector<std::string> affected_unit_uuids;
         double item_assignment_reward = 0.0;
         bool board_capacity_violation = false;
@@ -6528,6 +6535,7 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                         economy,
                         definition->cost
                     )) {
+                    purchase_attempted_cost = definition->cost;
                     auto purchased =
                         shop.take_unit(shop_slot);
 
@@ -6577,10 +6585,16 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                         }
                         lobby.register_position_state(player_id);
                     } else {
+                        const auto gold_after_refund = economy.gold;
                         lobby.economy_engine.add_gold(
                             economy,
                             definition->cost
                         );
+                        purchase_refund = std::max<std::int32_t>(
+                            0, economy.gold - gold_after_refund);
+                        purchase_rolled_back =
+                            purchase_refund == definition->cost &&
+                            economy.gold == old_gold;
                     }
                 }
             }
@@ -7062,6 +7076,7 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
         double acquisition_board_contribution = 0.0;
         double acquisition_synergy_contribution = 0.0;
         bool acquisition_strategic_evidence_available = false;
+        std::int32_t acquisition_unit_relation = -1;
         if (type == 0 && opportunity_selected_candidate_available) {
             const auto& strategic_runtime = lobby.composition_intelligence_players[player_id];
             if (strategic_runtime.planner_outputs_valid &&
@@ -7075,6 +7090,7 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                 if (priority != strategic_runtime.unit_priorities.units.end() &&
                     std::isfinite(priority->confidence) && priority->confidence >= 0.25) {
                     acquisition_strategic_evidence_available = true;
+                    acquisition_unit_relation = static_cast<std::int32_t>(priority->relation);
                     acquisition_composition_fit = priority->target_unit ? 1.0 : 0.0;
                     switch (priority->intent) {
                         case composition_intelligence::UnitIntent::Upgrade: acquisition_intent_fit = 1.0; break;
@@ -7111,7 +7127,8 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
         if (!success) {
             if (board_capacity_violation) status_reason = "board_capacity_limit";
             else if (anti_loop_blocked) status_reason = "anti_loop_blocked";
-            else if (type == 0) status_reason = "purchase_not_completed";
+            else if (type == 0) status_reason = purchase_rolled_back
+                ? "purchase_rolled_back" : "purchase_not_completed";
             else if (type == 1) status_reason = "reroll_not_applied";
             else if (type == 2) status_reason = "xp_purchase_not_applied";
             else if (type == 3) status_reason = "deployment_not_applied";
@@ -7199,7 +7216,11 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             unit_progression.sale_restricted,
             unit_progression.bench_capacity_relieved,
             unit_progression.sale_context_multiplier,
-            unit_progression.total
+            unit_progression.total,
+            acquisition_unit_relation,
+            purchase_rolled_back,
+            purchase_attempted_cost,
+            purchase_refund
         };
 }
 
@@ -7859,6 +7880,10 @@ StepResult TFTEngine::step(
         outcome.acquisition_reward_synergy_contribution = transition.acquisition_synergy_contribution;
         outcome.acquisition_reward_effective_value = transition.acquisition_effective_value;
         outcome.acquisition_reward = transition.acquisition_reward;
+        outcome.acquisition_unit_relation = transition.acquisition_unit_relation;
+        outcome.purchase_rolled_back = transition.purchase_rolled_back;
+        outcome.purchase_attempted_cost = transition.purchase_attempted_cost;
+        outcome.purchase_refund = transition.purchase_refund;
         outcome.unit_progression_contract_id = "tft.ppo.unit-progression-native";
         outcome.unit_progression_contract_version = 1;
         outcome.unit_progression_evidence_available = transition.unit_progression_evidence_available;

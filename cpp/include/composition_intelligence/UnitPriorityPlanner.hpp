@@ -8,6 +8,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -190,10 +191,33 @@ public:
                 else out.evidence_rejected.push_back("ItemEngine:" + snapshot.items.metadata.reason);
             } else out.evidence_rejected.push_back("PlannerEvidenceSnapshot:identity_mismatch");
         }
-        std::unordered_map<std::int32_t, const UnitPriorityOwnedUnit*> owned;
+        // Strategic intent is keyed by champion identity, never by a physical
+        // board/bench instance. Merge repeated rows defensively so a caller that
+        // supplies split locations cannot make the last instance overwrite all
+        // earlier copy, star, board, or item evidence.
+        std::unordered_map<std::int32_t, UnitPriorityOwnedUnit> owned;
         for (const auto& unit : context.owned_units) {
             if (unit.champion_id < 0 || unit.copies <= 0) continue;
-            owned[unit.champion_id] = &unit;
+            auto [entry, inserted] = owned.try_emplace(unit.champion_id, unit);
+            if (inserted) continue;
+            auto& aggregate = entry->second;
+            const auto saturating_add = [](std::int32_t left, std::int32_t right) {
+                const auto sum = static_cast<std::int64_t>(std::max(0, left)) +
+                    static_cast<std::int64_t>(std::max(0, right));
+                return static_cast<std::int32_t>(std::min<std::int64_t>(
+                    sum, std::numeric_limits<std::int32_t>::max()));
+            };
+            aggregate.copies = saturating_add(aggregate.copies, unit.copies);
+            aggregate.highest_star = std::max(aggregate.highest_star, unit.highest_star);
+            aggregate.on_board = aggregate.on_board || unit.on_board;
+            for (std::size_t star = 1; star <= 3; ++star)
+                aggregate.copies_by_star[star] = saturating_add(
+                    aggregate.copies_by_star[star], unit.copies_by_star[star]);
+            for (const auto& item_id : unit.equipped_item_ids) {
+                if (!item_id.empty() && std::find(aggregate.equipped_item_ids.begin(),
+                        aggregate.equipped_item_ids.end(), item_id) == aggregate.equipped_item_ids.end())
+                    aggregate.equipped_item_ids.push_back(item_id);
+            }
         }
         std::unordered_map<std::int32_t, const UnitPriorityEvidence*> evidence;
         for (const auto& item : context.evidence)
@@ -234,7 +258,7 @@ public:
                 continue;
             }
             const auto* ev = find_evidence(evidence, target.champion_id);
-            auto owned_with_items = *found->second;
+            auto owned_with_items = found->second;
             if (accepted_evidence && PlannerEvidenceAdapters::source_matches(accepted_evidence->items.metadata, context.round, context.sequence)) {
                 const auto item_unit = std::find_if(accepted_evidence->items.units.begin(),
                     accepted_evidence->items.units.end(), [&](const auto& item) {
@@ -259,7 +283,7 @@ public:
         for (const auto& owned_pair : owned) {
             if (emitted.count(owned_pair.first)) continue;
             const auto* ev = find_evidence(evidence, owned_pair.first);
-            auto owned_with_items = *owned_pair.second;
+            auto owned_with_items = owned_pair.second;
             if (accepted_evidence && PlannerEvidenceAdapters::source_matches(accepted_evidence->items.metadata, context.round, context.sequence)) {
                 const auto item_unit = std::find_if(accepted_evidence->items.units.begin(), accepted_evidence->items.units.end(), [&](const auto& item) { return item.champion_id == owned_pair.first; });
                 if (item_unit != accepted_evidence->items.units.end()) owned_with_items.equipped_item_ids = item_unit->equipped_item_ids;

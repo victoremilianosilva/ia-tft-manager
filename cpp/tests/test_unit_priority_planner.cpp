@@ -513,6 +513,39 @@ void unavailable_contribution_is_not_promoted_to_measured_evidence() {
         }));
 }
 
+void duplicate_physical_units_are_aggregated_by_champion_identity() {
+    ActiveCompositionManager manager;
+    manager.publish(comp());
+    const auto active = *manager.current();
+    auto ctx = context(active);
+    UnitPriorityOwnedUnit board_copy;
+    board_copy.champion_id = 1; board_copy.copies = 1; board_copy.highest_star = 1;
+    board_copy.on_board = true; board_copy.copies_by_star[1] = 1;
+    UnitPriorityOwnedUnit bench_copy;
+    bench_copy.champion_id = 1; bench_copy.copies = 1; bench_copy.highest_star = 1;
+    bench_copy.copies_by_star[1] = 1; bench_copy.equipped_item_ids = {"item-x"};
+    UnitPriorityOwnedUnit second_bench_copy;
+    second_bench_copy.champion_id = 1; second_bench_copy.copies = 1;
+    second_bench_copy.highest_star = 1; second_bench_copy.copies_by_star[1] = 1;
+    ctx.owned_units = {board_copy, bench_copy, second_bench_copy};
+    ctx.evidence = {{1, 0.8, 0.7, 0.9, 0}};
+    const auto result = UnitPriorityPlanner{}.resolve(active, ctx);
+    const auto carry = std::find_if(result.units.begin(), result.units.end(),
+        [](const auto& unit) { return unit.champion_id == 1; });
+    assert(carry != result.units.end());
+    assert(carry->copies_owned == 3);
+    assert(carry->highest_star == 1);
+    assert(carry->on_board);
+    assert(carry->copies_by_star[1] == 3);
+    assert(carry->has_pair);
+    assert(carry->intent == UnitIntent::Upgrade);
+    assert(carry->target_star == 2);
+    assert(carry->sale_restricted);
+    assert(std::find_if(carry->reasons.begin(), carry->reasons.end(),
+        [](const auto& reason) { return reason.code == UnitReasonCode::EquippedItemRisk; })
+        != carry->reasons.end());
+}
+
 void missing_active_is_safe() {
     auto result = UnitPriorityPlanner{}.resolve(std::nullopt, {});
     assert(!result.stale && result.units.empty());
@@ -580,5 +613,8 @@ int main() {
     std::cerr << "RUN missing_active_is_safe\n";
     missing_active_is_safe();
     std::cerr << "PASS missing_active_is_safe\n";
+    std::cerr << "RUN duplicate_physical_units_are_aggregated_by_champion_identity\\n";
+    duplicate_physical_units_are_aggregated_by_champion_identity();
+    std::cerr << "PASS duplicate_physical_units_are_aggregated_by_champion_identity\\n";
     std::cout << "Unit Priority Planner tests passed\n";
 }

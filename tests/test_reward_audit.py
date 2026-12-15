@@ -681,6 +681,220 @@ def test_unit_progression_audit_rewards_only_genuine_full_bench_relief():
     assert result["total"] == pytest.approx(0.001)
 
 
+def test_unit_progression_classifies_purchase_outcomes_from_physical_evidence():
+    from reward_audit import _native_unit_progression_components
+
+    first_copy = _native_unit_progression_components(
+        action_type=0, evidence_available=True, handler_applied=True,
+        champion_id=42, copies_before_by_star=[0, 0, 0, 0],
+        copies_after_by_star=[0, 1, 0, 0],
+        progress_before=0.0, progress_after=1 / 9,
+        progress_delta=1 / 9, pair_formed=False, pair_broken=False,
+        upgrade_completed=False, upgraded_unit_removed=False,
+        sale_restricted=False, bench_capacity_relieved=False,
+        sale_context_multiplier=1.0, reward=0.0,
+    )
+    assert first_copy["outcome_classification"] == "neutral"
+    assert first_copy["outcome_reason"] == "partial_copy_progress"
+
+    pair = _native_unit_progression_components(
+        action_type=0, evidence_available=True, handler_applied=True,
+        champion_id=42, copies_before_by_star=[0, 1, 0, 0],
+        copies_after_by_star=[0, 2, 0, 0],
+        progress_before=1 / 9, progress_after=2 / 9,
+        progress_delta=1 / 9, pair_formed=True, pair_broken=False,
+        upgrade_completed=False, upgraded_unit_removed=False,
+        sale_restricted=False, bench_capacity_relieved=False,
+        sale_context_multiplier=1.0, reward=0.0,
+    )
+    assert pair["outcome_classification"] == "useful"
+    assert pair["outcome_reason"] == "pair_formed"
+
+    # The third matching exemplar completes the 2-star upgrade.
+    third_copy = _native_unit_progression_components(
+        action_type=0, evidence_available=True, handler_applied=True,
+        champion_id=42, copies_before_by_star=[0, 2, 0, 0],
+        copies_after_by_star=[0, 0, 1, 0],
+        progress_before=2 / 9, progress_after=3 / 9,
+        progress_delta=1 / 9, pair_formed=False, pair_broken=False,
+        upgrade_completed=True, upgraded_unit_removed=False,
+        sale_restricted=False, bench_capacity_relieved=False,
+        sale_context_multiplier=1.0, reward=0.0,
+    )
+    assert third_copy["outcome_classification"] == "useful"
+    assert third_copy["outcome_reason"] == "upgrade_completed"
+    assert third_copy["upgrade_completed"] is True
+
+    # The same contract recognizes a completed 2-star to 3-star upgrade.
+    final_upgrade = _native_unit_progression_components(
+        action_type=0, evidence_available=True, handler_applied=True,
+        champion_id=42, copies_before_by_star=[0, 0, 2, 0],
+        copies_after_by_star=[0, 0, 0, 1],
+        progress_before=6 / 9, progress_after=9 / 9,
+        progress_delta=3 / 9, pair_formed=False, pair_broken=False,
+        upgrade_completed=True, upgraded_unit_removed=True,
+        sale_restricted=False, bench_capacity_relieved=False,
+        sale_context_multiplier=1.0, reward=0.0,
+    )
+    assert final_upgrade["outcome_classification"] == "useful"
+    assert final_upgrade["outcome_reason"] == "upgrade_completed"
+
+    reverted = _native_unit_progression_components(
+        action_type=0, evidence_available=True, handler_applied=True,
+        champion_id=42, copies_before_by_star=[0, 1, 0, 0],
+        copies_after_by_star=[0, 1, 0, 0],
+        progress_before=1 / 9, progress_after=1 / 9,
+        progress_delta=0.0, pair_formed=False, pair_broken=False,
+        upgrade_completed=False, upgraded_unit_removed=False,
+        sale_restricted=False, bench_capacity_relieved=False,
+        sale_context_multiplier=1.0, reward=0.0,
+    )
+    # A successful handler with no observed copy delta does not prove a
+    # rollback: it may be stale/incomplete native evidence or a non-copy effect.
+    assert reverted["outcome_classification"] == "inconclusive"
+    assert reverted["outcome_reason"] == "purchase_without_observed_copy_progress"
+
+
+def test_unit_progression_classifies_sales_without_rewarding_harmful_removals():
+    from reward_audit import _native_unit_progression_components
+
+    harmful = _native_unit_progression_components(
+        action_type=5, evidence_available=True, handler_applied=True,
+        champion_id=42, copies_before_by_star=[0, 2, 0, 0],
+        copies_after_by_star=[0, 1, 0, 0],
+        progress_before=2 / 9, progress_after=1 / 9,
+        progress_delta=-1 / 9, pair_formed=False, pair_broken=True,
+        upgrade_completed=False, upgraded_unit_removed=False,
+        sale_restricted=True, bench_capacity_relieved=False,
+        sale_context_multiplier=1.25, reward=-0.00375,
+    )
+    assert harmful["outcome_classification"] == "wasted"
+    assert harmful["outcome_reason"] == "pair_broken"
+
+    capacity = _native_unit_progression_components(
+        action_type=5, evidence_available=True, handler_applied=True,
+        champion_id=42, copies_before_by_star=[0, 1, 0, 0],
+        copies_after_by_star=[0, 0, 0, 0],
+        progress_before=1 / 9, progress_after=0.0,
+        progress_delta=-1 / 9, pair_formed=False, pair_broken=False,
+        upgrade_completed=False, upgraded_unit_removed=False,
+        sale_restricted=False, bench_capacity_relieved=True,
+        sale_context_multiplier=1.0, reward=0.001,
+    )
+    assert capacity["outcome_classification"] == "useful"
+    assert capacity["outcome_reason"] == "bench_capacity_relieved_without_strategic_loss"
+
+
+def test_native_purchase_context_records_composition_bridge_and_synergy_activation():
+    from reward_audit import _native_purchase_context_components
+
+    result = _native_purchase_context_components({
+        "action_type": 0, "handler_applied": True, "purchase_rolled_back": False,
+        "purchase_attempted_cost": 3, "purchase_refund": 0, "action_cost": 3,
+        "gold_before": 20, "gold_after": 17, "status_reason": "applied",
+        "strategic_coherence_evidence_available": True,
+        "strategic_board_changed": True,
+        "strategic_traits_before": ["Bruiser"], "strategic_traits_after": ["Bruiser", "Invoker"],
+        "acquisition_unit_relation": 4, "event_id": "episode/1/action/2",
+    })
+    assert result["unit_composition_role"]["classification"] == "bridge"
+    assert result["unit_composition_role"]["is_composition_bridge"] is True
+    assert result["composition_transition"]["traits_gained"] == ["Invoker"]
+    assert result["synergy_activation"]["classification"] == "activated"
+    assert result["synergy_activation"]["activated_traits"] == ["Invoker"]
+    assert result["purchase_execution"]["classification"] == "applied"
+    assert result["purchase_execution"]["net_gold_spent"] == 3
+
+
+def test_native_deployment_records_actual_synergy_threshold_activation():
+    from reward_audit import _native_purchase_context_components
+
+    result = _native_purchase_context_components({
+        "action_type": 3, "handler_applied": True, "purchase_rolled_back": False,
+        "purchase_attempted_cost": 0, "purchase_refund": 0, "action_cost": 0,
+        "gold_before": 12, "gold_after": 12, "status_reason": "applied",
+        "strategic_coherence_evidence_available": True,
+        "strategic_board_changed": True,
+        "strategic_traits_before": ["Bruiser"], "strategic_traits_after": ["Bruiser", "Invoker"],
+        "acquisition_unit_relation": -1, "event_id": "episode/1/action/7",
+    })
+    assert result["synergy_activation"]["classification"] == "activated"
+    assert result["synergy_activation"]["activated_traits"] == ["Invoker"]
+    assert result["purchase_synergy_potential"]["classification"] == "not_applicable"
+
+
+def test_native_purchase_context_requires_explicit_rollback_and_reconciles_refund():
+    from reward_audit import _native_purchase_context_components
+
+    rolled_back = _native_purchase_context_components({
+        "action_type": 0, "handler_applied": False, "purchase_rolled_back": True,
+        "purchase_attempted_cost": 4, "purchase_refund": 4, "action_cost": 0,
+        "gold_before": 30, "gold_after": 30, "status_reason": "purchase_rolled_back",
+        "strategic_coherence_evidence_available": False,
+        "strategic_traits_before": [], "strategic_traits_after": [],
+        "acquisition_unit_relation": -1, "event_id": "episode/1/action/3",
+    })
+    assert rolled_back["purchase_execution"]["classification"] == "reverted"
+    assert rolled_back["purchase_execution"]["explicit_rollback_evidence"] is True
+    assert rolled_back["purchase_execution"]["attempted_cost"] == 4
+    assert rolled_back["purchase_execution"]["refunded_gold"] == 4
+    assert rolled_back["purchase_execution"]["net_gold_spent"] == 0
+
+    rejected = _native_purchase_context_components({
+        "action_type": 0, "handler_applied": False, "purchase_rolled_back": False,
+        "purchase_attempted_cost": 0, "purchase_refund": 0, "action_cost": 0,
+        "gold_before": 30, "gold_after": 30, "status_reason": "purchase_not_completed",
+        "strategic_coherence_evidence_available": False,
+        "strategic_traits_before": [], "strategic_traits_after": [],
+        "acquisition_unit_relation": -1, "event_id": "episode/1/action/4",
+    })
+    assert rejected["purchase_execution"]["classification"] == "not_applied"
+    assert rejected["purchase_execution"]["explicit_rollback_evidence"] is False
+
+    import pytest
+    with pytest.raises(ValueError, match="explicit native refund evidence"):
+        _native_purchase_context_components({
+            "action_type": 0, "handler_applied": False, "purchase_rolled_back": True,
+            "purchase_attempted_cost": 4, "purchase_refund": 2, "action_cost": 0,
+            "gold_before": 30, "gold_after": 30, "status_reason": "purchase_rolled_back",
+            "strategic_coherence_evidence_available": False,
+            "strategic_traits_before": [], "strategic_traits_after": [],
+            "acquisition_unit_relation": -1, "event_id": "episode/1/action/6",
+        })
+
+
+def test_native_purchase_context_does_not_infer_synergy_or_bridge_without_evidence():
+    from reward_audit import _native_purchase_context_components
+
+    result = _native_purchase_context_components({
+        "action_type": 0, "handler_applied": True, "purchase_rolled_back": False,
+        "purchase_attempted_cost": 2, "purchase_refund": 0, "action_cost": 2,
+        "gold_before": 10, "gold_after": 8, "status_reason": "applied",
+        "strategic_coherence_evidence_available": False,
+        "strategic_traits_before": [], "strategic_traits_after": [],
+        "acquisition_unit_relation": -1, "event_id": "episode/1/action/5",
+    })
+    assert result["synergy_activation"]["classification"] == "inconclusive"
+    assert result["unit_composition_role"]["classification"] == "unknown"
+    assert result["unit_composition_role"]["is_composition_bridge"] is False
+
+
+def test_unit_progression_missing_evidence_is_inconclusive():
+    from reward_audit import _native_unit_progression_components
+
+    result = _native_unit_progression_components(
+        action_type=0, evidence_available=False, handler_applied=False,
+        champion_id=-1, copies_before_by_star=[0, 0, 0, 0],
+        copies_after_by_star=[0, 0, 0, 0],
+        progress_before=0.0, progress_after=0.0, progress_delta=0.0,
+        pair_formed=False, pair_broken=False, upgrade_completed=False,
+        upgraded_unit_removed=False, sale_restricted=False,
+        bench_capacity_relieved=False, sale_context_multiplier=1.0, reward=0.0,
+    )
+    assert result["outcome_classification"] == "inconclusive"
+    assert result["outcome_reason"] == "native_unit_progression_evidence_unavailable"
+
+
 def test_unit_progression_audit_rejects_tampered_star_counts_or_reward():
     from reward_audit import _native_unit_progression_components
 
@@ -723,6 +937,9 @@ def test_reward_audit_routes_unit_progression_sale_preservation_to_ppo_once():
     component = record["player_rewards"][0]["unit_progression_reward"]
     assert component["ppo_reward_applied"] is True
     assert component["pair_broken"] is True
+    assert component["transaction_outcome"]["classification"] == "wasted"
+    assert component["transaction_outcome"]["reason"] == "pair_broken"
+    assert component["transaction_outcome"]["evidence_source"] == "native_physical_star_counts"
     assert component["total"] == pytest.approx(-0.002)
     assert record["player_rewards"][0]["components"]["unit_progression"] == pytest.approx(-0.002)
     assert record["player_rewards"][0]["action_decision"]["reward"] == pytest.approx(-0.002)

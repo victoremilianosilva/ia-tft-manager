@@ -1544,6 +1544,10 @@ py::dict step_to_dict(
             item["acquisition_reward_synergy_contribution"] = event.acquisition_reward_synergy_contribution;
             item["acquisition_reward_effective_value"] = event.acquisition_reward_effective_value;
             item["acquisition_reward"] = event.acquisition_reward;
+            item["acquisition_unit_relation"] = event.acquisition_unit_relation;
+            item["purchase_rolled_back"] = event.purchase_rolled_back;
+            item["purchase_attempted_cost"] = event.purchase_attempted_cost;
+            item["purchase_refund"] = event.purchase_refund;
             item["unit_progression_contract_id"] = event.unit_progression_contract_id;
             item["unit_progression_contract_version"] = event.unit_progression_contract_version;
             item["unit_progression_evidence_available"] = event.unit_progression_evidence_available;
@@ -1932,7 +1936,8 @@ public:
                     || (progression_before[2] % 3 == 2 && progression_after[2] % 3 == 1);
                 const bool expected_upgrade = progression_after[2] > progression_before[2]
                     || progression_after[3] > progression_before[3];
-                const bool expected_upgraded_removed = progression_after[2] < progression_before[2]
+                const bool expected_upgraded_removed =
+                    progression_after[2] < progression_before[2]
                     || progression_after[3] < progression_before[3];
                 double expected_progression_reward = 0.0;
                 if (e.action_type == 5) {
@@ -1947,7 +1952,29 @@ public:
                         expected_progression_reward += 0.001;
                     expected_progression_reward = std::clamp(expected_progression_reward, -0.01, 0.004);
                 }
+                const bool purchase_transaction_valid =
+                    e.acquisition_unit_relation >= -1 && e.acquisition_unit_relation <= 6 &&
+                    e.purchase_attempted_cost >= 0 && e.purchase_refund >= 0 &&
+                    (e.purchase_rolled_back
+                        ? (e.action_type == 0 && !e.handler_applied &&
+                            e.purchase_attempted_cost > 0 &&
+                            e.purchase_refund == e.purchase_attempted_cost &&
+                            e.gold_before == e.gold_after && e.action_cost == 0 &&
+                            e.status_reason == "purchase_rolled_back")
+                        : (e.action_type == 0
+                            ? (e.handler_applied
+                                ? (e.purchase_attempted_cost > 0 && e.purchase_refund == 0 &&
+                                    e.action_cost == e.purchase_attempted_cost &&
+                                    e.gold_before - e.gold_after == e.action_cost)
+                                : (e.purchase_attempted_cost >= e.purchase_refund &&
+                                    e.action_cost == e.purchase_attempted_cost - e.purchase_refund &&
+                                    e.gold_before - e.gold_after == e.action_cost &&
+                                    !(e.purchase_attempted_cost > 0 &&
+                                      e.purchase_refund == e.purchase_attempted_cost &&
+                                      e.action_cost == 0)))
+                            : (e.purchase_attempted_cost == 0 && e.purchase_refund == 0)));
                 const bool progression_contract_valid =
+                    purchase_transaction_valid &&
                     e.unit_progression_contract_id == "tft.ppo.unit-progression-native"
                     && e.unit_progression_contract_version == 1
                     && std::isfinite(e.unit_progression_progress_before)
@@ -2262,6 +2289,10 @@ public:
             x["acquisition_reward_synergy_contribution"]=e.acquisition_reward_synergy_contribution;
             x["acquisition_reward_effective_value"]=e.acquisition_reward_effective_value;
             x["acquisition_reward"]=e.acquisition_reward;
+            x["acquisition_unit_relation"]=e.acquisition_unit_relation;
+            x["purchase_rolled_back"]=e.purchase_rolled_back;
+            x["purchase_attempted_cost"]=e.purchase_attempted_cost;
+            x["purchase_refund"]=e.purchase_refund;
             x["unit_progression_contract_id"]=e.unit_progression_contract_id;
             x["unit_progression_contract_version"]=e.unit_progression_contract_version;
             x["unit_progression_evidence_available"]=e.unit_progression_evidence_available;

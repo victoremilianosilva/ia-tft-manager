@@ -113,6 +113,137 @@ def _native_acquisition_reward_components(
             "effective_value": expected_effective, "total": expected_reward}
 
 
+def _native_purchase_context_components(action_event: Mapping[str, Any]) -> dict[str, Any]:
+    """Build causal composition/synergy and purchase execution facts from native events."""
+    action_type = int(action_event.get("action_type", -1))
+    handler_applied = action_event.get("handler_applied")
+    rolled_back = action_event.get("purchase_rolled_back", False)
+    if not isinstance(handler_applied, bool) or not isinstance(rolled_back, bool):
+        raise ValueError("Purchase execution flags must be booleans.")
+    attempted_cost = int(action_event.get("purchase_attempted_cost", 0))
+    refund = int(action_event.get("purchase_refund", 0))
+    action_cost = int(action_event.get("action_cost", 0))
+    gold_before = int(action_event.get("gold_before", 0))
+    gold_after = int(action_event.get("gold_after", 0))
+    if min(attempted_cost, refund, action_cost, gold_before, gold_after) < 0:
+        raise ValueError("Purchase execution gold values must be non-negative.")
+    net_gold_spent = max(0, gold_before - gold_after)
+    status_reason = str(action_event.get("status_reason", ""))
+
+    if rolled_back:
+        if (action_type != 0 or handler_applied or attempted_cost <= 0
+            or refund != attempted_cost or net_gold_spent != 0 or action_cost != 0
+            or status_reason != "purchase_rolled_back"):
+            raise ValueError("Purchase rollback requires explicit native refund evidence.")
+        execution_classification = "reverted"
+        execution_reason = "shop_take_failed_and_gold_refunded"
+    elif handler_applied and action_type == 0:
+        if attempted_cost <= 0 or refund != 0 or net_gold_spent != attempted_cost:
+            execution_classification = "inconclusive"
+            execution_reason = "applied_purchase_cost_not_reconciled"
+        else:
+            execution_classification = "applied"
+            execution_reason = "purchase_handler_applied"
+    elif (action_type == 0 and not handler_applied
+          and status_reason == "purchase_not_completed"
+          and attempted_cost == 0 and refund == 0
+          and net_gold_spent == 0 and action_cost == 0):
+        execution_classification = "not_applied"
+        execution_reason = "purchase_rejected_without_state_cost"
+    elif action_type == 0:
+        execution_classification = "inconclusive"
+        execution_reason = "purchase_execution_evidence_incomplete"
+    else:
+        execution_classification = "not_applicable"
+        execution_reason = "not_a_purchase"
+
+    strategic_evidence = action_event.get("strategic_coherence_evidence_available") is True
+    before_traits = action_event.get("strategic_traits_before", ())
+    after_traits = action_event.get("strategic_traits_after", ())
+    if not isinstance(before_traits, (list, tuple)) or not isinstance(after_traits, (list, tuple)):
+        raise ValueError("Native strategic trait snapshots must be sequences.")
+    if any(not isinstance(value, str) or not value for value in list(before_traits) + list(after_traits)):
+        raise ValueError("Native strategic trait identities must be non-empty strings.")
+    before_set, after_set = set(before_traits), set(after_traits)
+    gained = sorted(after_set - before_set) if strategic_evidence else []
+    lost = sorted(before_set - after_set) if strategic_evidence else []
+    composition_transition = {
+        "evidence_available": strategic_evidence,
+        "board_changed": bool(action_event.get("strategic_board_changed", False)) if strategic_evidence else False,
+        "traits_before": sorted(before_set) if strategic_evidence else [],
+        "traits_after": sorted(after_set) if strategic_evidence else [],
+        "traits_gained": gained,
+        "traits_lost": lost,
+        "causal_action_event_id": str(action_event.get("event_id", "")),
+    }
+    synergy_action = action_type in (0, 3)
+    synergy_activation = {
+        "classification": (
+            "inconclusive" if not strategic_evidence
+            else "activated" if synergy_action and gained
+            else "no_activation_observed" if synergy_action
+            else "not_applicable"
+        ),
+        "activated_traits": gained if synergy_action else [],
+        "deactivated_traits": lost if synergy_action else [],
+        "evidence_source": "native_active_board_traits_and_trait_milestones",
+        "causal_action_event_id": str(action_event.get("event_id", "")),
+    }
+    acquisition_evidence = action_event.get("acquisition_reward_evidence_available") is True
+    synergy_contribution = float(action_event.get("acquisition_reward_synergy_contribution", 0.0))
+    composition_fit = float(action_event.get("acquisition_reward_composition_fit", 0.0))
+    if (not math.isfinite(synergy_contribution) or not 0.0 <= synergy_contribution <= 1.0
+        or not math.isfinite(composition_fit) or not 0.0 <= composition_fit <= 1.0):
+        raise ValueError("Native acquisition synergy evidence is outside contract bounds.")
+    purchase_synergy_potential = {
+        "classification": (
+            "inconclusive" if action_type == 0 and not acquisition_evidence
+            else "candidate_synergy_support" if action_type == 0 and synergy_contribution > 0.0
+            else "no_synergy_support_observed" if action_type == 0
+            else "not_applicable"
+        ),
+        "synergy_contribution": synergy_contribution if acquisition_evidence else 0.0,
+        "composition_fit": composition_fit if acquisition_evidence else 0.0,
+        "selected_champion_id": int(action_event.get("acquisition_reward_champion_id", -1)),
+        "evidence_source": "native_unit_priority_planner",
+        "is_activation": False,
+        "causal_action_event_id": str(action_event.get("event_id", "")),
+    }
+
+    relation = int(action_event.get("acquisition_unit_relation", -1))
+    relation_names = {
+        -1: "unknown", 0: "active_core", 1: "active_flex",
+        2: "shared_core", 3: "shared_flex", 4: "bridge",
+        5: "outside_target", 6: "missing_target",
+    }
+    if relation not in relation_names:
+        raise ValueError("Native acquisition strategic relation is outside contract bounds.")
+    unit_role = {
+        "classification": relation_names[relation] if action_type == 0 else "not_applicable",
+        "is_composition_bridge": action_type == 0 and relation == 4,
+        "evidence_source": "native_unit_priority_relation",
+        "causal_action_event_id": str(action_event.get("event_id", "")),
+    }
+    purchase_execution = {
+        "classification": execution_classification,
+        "reason": execution_reason,
+        "attempted_cost": attempted_cost,
+        "refunded_gold": refund,
+        "net_gold_spent": net_gold_spent,
+        "handler_applied": handler_applied,
+        "explicit_rollback_evidence": rolled_back,
+        "status_reason": status_reason,
+        "causal_action_event_id": str(action_event.get("event_id", "")),
+    }
+    return {
+        "composition_transition": composition_transition,
+        "synergy_activation": synergy_activation,
+        "purchase_synergy_potential": purchase_synergy_potential,
+        "unit_composition_role": unit_role,
+        "purchase_execution": purchase_execution,
+    }
+
+
 def _native_unit_progression_components(
     *, action_type: int, evidence_available: bool, handler_applied: bool,
     champion_id: int, copies_before_by_star: Sequence[int],
@@ -148,6 +279,9 @@ def _native_unit_progression_components(
         "sale_context_multiplier": 1.0, "total": 0.0,
         "copies_before_by_star": [0, 0, 0, 0],
         "copies_after_by_star": [0, 0, 0, 0], "champion_id": -1,
+        "equivalent_copy_delta": 0.0,
+        "outcome_classification": "inconclusive",
+        "outcome_reason": "native_unit_progression_evidence_unavailable",
     }
     if not evidence_available:
         if (champion_id != -1 or before != [0, 0, 0, 0] or after != [0, 0, 0, 0]
@@ -204,7 +338,35 @@ def _native_unit_progression_components(
         "bench_capacity_relieved": bench_capacity_relieved,
         "sale_context_multiplier": float(sale_context_multiplier),
         "copies_before_by_star": before, "copies_after_by_star": after,
-        "champion_id": int(champion_id), "total": expected_reward,
+        "champion_id": int(champion_id),
+        "equivalent_copy_delta": (equivalent_after - equivalent_before) / 9.0,
+        "outcome_classification": (
+            "useful" if (
+                (action_type == 0 and (expected_pair_formed or expected_upgrade))
+                or (action_type == 5 and bench_capacity_relieved and not sale_restricted
+                    and equivalent_after < equivalent_before)
+            ) else (
+                "inconclusive" if action_type == 0 and equivalent_after == equivalent_before
+                else (
+                    "wasted" if action_type == 5 and (
+                        expected_pair_broken or expected_removed or sale_restricted
+                    ) else "neutral"
+                )
+            )
+        ),
+        "outcome_reason": (
+            "pair_formed" if action_type == 0 and expected_pair_formed
+            else "upgrade_completed" if action_type == 0 and expected_upgrade
+            else "purchase_without_observed_copy_progress" if action_type == 0 and equivalent_after == equivalent_before
+            else "bench_capacity_relieved_without_strategic_loss" if action_type == 5 and bench_capacity_relieved and not sale_restricted
+            else "pair_broken" if action_type == 5 and expected_pair_broken
+            else "upgraded_unit_removed" if action_type == 5 and expected_removed
+            else "sale_restricted_unit_removed" if action_type == 5 and sale_restricted
+            else "partial_copy_progress" if action_type == 0 and equivalent_after > equivalent_before
+            else "unprotected_copy_sale" if action_type == 5 and equivalent_after < equivalent_before
+            else "no_material_progress"
+        ),
+        "total": expected_reward,
     }
 
 
@@ -823,6 +985,7 @@ class RewardAuditLedger:
                 except (TypeError, ValueError, OverflowError) as exc:
                     raise RuntimeError(f"Unit progression evidence inválida para player_id={player_id}.") from exc
                 progression_reward_value = progression_components["total"]
+                purchase_context = _native_purchase_context_components(action_event)
                 progression_reward_record = {
                     "contract_id": progression_contract,
                     "contract_version": UNIT_PROGRESSION_CONTRACT_VERSION,
@@ -830,6 +993,20 @@ class RewardAuditLedger:
                     "evaluator_independent": True, "ppo_reward_applied": True,
                     "evidence_available": action_event["unit_progression_evidence_available"],
                     **progression_components,
+                    "transaction_outcome": {
+                        "classification": progression_components["outcome_classification"],
+                        "reason": progression_components["outcome_reason"],
+                        "equivalent_copy_delta": progression_components["equivalent_copy_delta"],
+                        "evidence_source": "native_physical_star_counts",
+                        "handler_applied": action_event["handler_applied"],
+                        "action_cost": int(action_event.get("action_cost", 0)),
+                        "gold_spent": max(0, int(action_event.get("gold_before", 0)) - int(action_event.get("gold_after", 0))),
+                        "selected_champion_id": int(action_event.get("acquisition_reward_champion_id", -1)),
+                        "composition_fit": float(action_event.get("acquisition_reward_composition_fit", 0.0)),
+                        "synergy_contribution": float(action_event.get("acquisition_reward_synergy_contribution", 0.0)),
+                        "opportunity_cost_reward": float(action_event.get("opportunity_cost_reward", 0.0)),
+                        **purchase_context,
+                    },
                     "causal_action_event_id": action_event["event_id"],
                 }
             elif abs(float(action_event.get("unit_progression_reward", 0.0))) > self._tolerance:
