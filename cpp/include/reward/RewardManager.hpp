@@ -384,6 +384,16 @@ public:
         return result;
     }
 
+    // Acquisition may be rewarded only when the selected BUY produced a
+    // measurable native copy-progress transition. A completed star upgrade
+    // can preserve equivalent base-copy count, so it is accepted explicitly.
+    static bool has_observed_acquisition_progress(
+        const UnitProgressionRewardBreakdown& progression
+    ) noexcept {
+        return progression.evidence_accepted && progression.champion_id >= 0 &&
+            (progression.progress_delta > 1e-9 || progression.upgrade_completed);
+    }
+
     // Absolute acquisition value; fresh strategic evidence shapes the reward
     // but never gates PPO's ability to discover a useful purchase.
     static AcquisitionRewardBreakdown calculate_native_acquisition_reward(
