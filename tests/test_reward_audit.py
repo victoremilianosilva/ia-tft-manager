@@ -785,6 +785,72 @@ def test_unit_progression_classifies_sales_without_rewarding_harmful_removals():
     assert capacity["outcome_reason"] == "bench_capacity_relieved_without_strategic_loss"
 
 
+def test_native_purchase_context_records_composition_bridge_and_synergy_activation():
+    from reward_audit import _native_purchase_context_components
+
+    result = _native_purchase_context_components({
+        "action_type": 0, "handler_applied": True, "purchase_rolled_back": False,
+        "purchase_attempted_cost": 3, "purchase_refund": 0, "action_cost": 3,
+        "gold_before": 20, "gold_after": 17, "status_reason": "applied",
+        "strategic_coherence_evidence_available": True,
+        "strategic_board_changed": True,
+        "strategic_traits_before": ["Bruiser"], "strategic_traits_after": ["Bruiser", "Invoker"],
+        "acquisition_unit_relation": 4, "event_id": "episode/1/action/2",
+    })
+    assert result["unit_composition_role"]["classification"] == "bridge"
+    assert result["unit_composition_role"]["is_composition_bridge"] is True
+    assert result["composition_transition"]["traits_gained"] == ["Invoker"]
+    assert result["synergy_activation"]["classification"] == "activated"
+    assert result["synergy_activation"]["activated_traits"] == ["Invoker"]
+    assert result["purchase_execution"]["classification"] == "applied"
+    assert result["purchase_execution"]["net_gold_spent"] == 3
+
+
+def test_native_purchase_context_requires_explicit_rollback_and_reconciles_refund():
+    from reward_audit import _native_purchase_context_components
+
+    rolled_back = _native_purchase_context_components({
+        "action_type": 0, "handler_applied": False, "purchase_rolled_back": True,
+        "purchase_attempted_cost": 4, "purchase_refund": 4, "action_cost": 0,
+        "gold_before": 30, "gold_after": 30, "status_reason": "purchase_rolled_back",
+        "strategic_coherence_evidence_available": False,
+        "strategic_traits_before": [], "strategic_traits_after": [],
+        "acquisition_unit_relation": -1, "event_id": "episode/1/action/3",
+    })
+    assert rolled_back["purchase_execution"]["classification"] == "reverted"
+    assert rolled_back["purchase_execution"]["explicit_rollback_evidence"] is True
+    assert rolled_back["purchase_execution"]["attempted_cost"] == 4
+    assert rolled_back["purchase_execution"]["refunded_gold"] == 4
+    assert rolled_back["purchase_execution"]["net_gold_spent"] == 0
+
+    rejected = _native_purchase_context_components({
+        "action_type": 0, "handler_applied": False, "purchase_rolled_back": False,
+        "purchase_attempted_cost": 0, "purchase_refund": 0, "action_cost": 0,
+        "gold_before": 30, "gold_after": 30, "status_reason": "purchase_not_completed",
+        "strategic_coherence_evidence_available": False,
+        "strategic_traits_before": [], "strategic_traits_after": [],
+        "acquisition_unit_relation": -1, "event_id": "episode/1/action/4",
+    })
+    assert rejected["purchase_execution"]["classification"] == "not_applied"
+    assert rejected["purchase_execution"]["explicit_rollback_evidence"] is False
+
+
+def test_native_purchase_context_does_not_infer_synergy_or_bridge_without_evidence():
+    from reward_audit import _native_purchase_context_components
+
+    result = _native_purchase_context_components({
+        "action_type": 0, "handler_applied": True, "purchase_rolled_back": False,
+        "purchase_attempted_cost": 2, "purchase_refund": 0, "action_cost": 2,
+        "gold_before": 10, "gold_after": 8, "status_reason": "applied",
+        "strategic_coherence_evidence_available": False,
+        "strategic_traits_before": [], "strategic_traits_after": [],
+        "acquisition_unit_relation": -1, "event_id": "episode/1/action/5",
+    })
+    assert result["synergy_activation"]["classification"] == "inconclusive"
+    assert result["unit_composition_role"]["classification"] == "unknown"
+    assert result["unit_composition_role"]["is_composition_bridge"] is False
+
+
 def test_unit_progression_missing_evidence_is_inconclusive():
     from reward_audit import _native_unit_progression_components
 
