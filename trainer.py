@@ -81,6 +81,7 @@ from reward_contract import (
 )
 from temporal_reward import TemporalAttributionLedger
 from strategic_decision_boundary import (
+    STRATEGY_BOUNDARY_PLAN_REVISION,
     apply_strategy_decision,
     build_strategy_context,
     compute_strategy_decision_boundary,
@@ -1020,7 +1021,7 @@ class Trainer:
                 strategy_decision_valid = strategy_decision_valid | plan_transition
                 strategy_boundary_reason = torch.where(
                     plan_transition & (strategy_boundary_reason == 0),
-                    torch.full_like(strategy_boundary_reason, 5),
+                    torch.full_like(strategy_boundary_reason, STRATEGY_BOUNDARY_PLAN_REVISION),
                     strategy_boundary_reason,
                 )
                 strategy_novelty_accumulator = torch.where(
