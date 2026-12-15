@@ -270,6 +270,8 @@ class PPOTrainer:
                     episode_start=episode_start,
                     recurrent_features=strategic_recurrent_features,
                     strategy_context=hierarchical_decision.get("strategy_context"),
+                    composition_actions=hierarchical_decision.get("composition_actions"),
+                    composition_decision_valid=hierarchical_decision.get("composition_decision_valid"),
                 )
                 if not isinstance(strategic, Mapping):
                     raise TypeError("evaluate_strategy_actions must return a mapping")
@@ -285,7 +287,13 @@ class PPOTrainer:
                     raise ValueError(
                         "Strategic policy evaluation must return [time, agents] logprobs and entropy."
                     )
-                old_strategy_logprobs = hierarchical_decision["strategy_logprobs"]
+                old_strategy_logprobs = (
+                    hierarchical_decision["strategy_logprobs"]
+                    + hierarchical_decision.get(
+                        "composition_logprobs",
+                        torch.zeros_like(hierarchical_decision["strategy_logprobs"]),
+                    )
+                )
                 strategy_advantages = hierarchical_decision["strategy_advantages"]
                 if (
                     tuple(old_strategy_logprobs.shape) != expected_shape
@@ -427,6 +435,9 @@ class PPOTrainer:
                             "composition_plan_versions",
                             "target_levels", "plan_transition", "strategy_transition",
                             "strategy_advantages", "strategy_returns",
+                            "composition_actions", "composition_logprobs",
+                            "composition_logits", "composition_probabilities",
+                            "composition_decision_valid",
                         )
                     },
                 )
