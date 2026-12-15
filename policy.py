@@ -1369,7 +1369,7 @@ class TFTPolicy(nn.Module):
             or active_target_levels.dtype != torch.long
             or tuple(active_target_levels.shape) != (numeric.shape[0],)
             or active_target_levels.device != numeric.device
-            or bool(((active_target_levels < -1) | (active_target_levels > 10)).any())
+            or bool(((active_target_levels != -1) & ((active_target_levels < 1) | (active_target_levels > 10))).any())
         ):
             raise ValueError("active_target_levels must be aligned int64 values in [-1, 10].")
         candidates, _ = self._target_level_candidate_features(semantic_state)
@@ -2248,7 +2248,7 @@ class TFTPolicy(nn.Module):
                 or active_target_levels.dtype != torch.long
                 or tuple(active_target_levels.shape) != (time_steps, agents)
                 or active_target_levels.device != obs.device
-                or bool(((active_target_levels < -1) | (active_target_levels > 10)).any())
+                or bool(((active_target_levels != -1) & ((active_target_levels < 1) | (active_target_levels > 10))).any())
             ):
                 raise ValueError("Sequence active_target_levels must be aligned int64 [time, agents] in [-1, 10].")
             if active_composition_features is not None and (
