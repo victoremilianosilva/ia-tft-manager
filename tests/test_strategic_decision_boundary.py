@@ -3,12 +3,15 @@ import torch
 from strategic_decision_boundary import (
     STRATEGY_BOUNDARY_ACCUMULATED_NOVELTY,
     STRATEGY_BOUNDARY_ENTITY_CHANGE,
+    STRATEGY_BOUNDARY_GOLD_INVESTMENT_THRESHOLD,
     STRATEGY_BOUNDARY_INITIAL,
     STRATEGY_BOUNDARY_NONE,
+    STRATEGY_BOUNDARY_PLAN_REVISION,
     STRATEGY_BOUNDARY_URGENT_NUMERIC_CHANGE,
     apply_strategy_decision,
     build_strategy_context,
     compute_strategy_decision_boundary,
+    include_plan_revision_boundary,
 )
 
 
@@ -99,6 +102,27 @@ def test_stable_evidence_does_not_repeatedly_reopen_strategy_decisions():
         assert reason.item() == STRATEGY_BOUNDARY_NONE
 
 
+def test_native_plan_revision_forces_a_fresh_strategic_decision():
+    boundary = torch.tensor([False, True, False])
+    reasons = torch.tensor([
+        STRATEGY_BOUNDARY_NONE,
+        STRATEGY_BOUNDARY_ENTITY_CHANGE,
+        STRATEGY_BOUNDARY_NONE,
+    ], dtype=torch.long)
+    plan_transition = torch.tensor([True, True, False])
+
+    decision_valid, merged_reasons = include_plan_revision_boundary(
+        boundary, reasons, plan_transition
+    )
+
+    assert decision_valid.tolist() == [True, True, False]
+    assert merged_reasons.tolist() == [
+        STRATEGY_BOUNDARY_PLAN_REVISION,
+        STRATEGY_BOUNDARY_ENTITY_CHANGE,
+        STRATEGY_BOUNDARY_NONE,
+    ]
+
+
 def test_strategy_context_encodes_active_age_and_recent_outcome():
     context = build_strategy_context(
         torch.tensor([0, 128, 512], dtype=torch.long),
@@ -160,3 +184,82 @@ def test_shop_offer_changes_do_not_force_a_strategy_boundary_on_every_shop_actio
     )
     assert not boundary.item()
     assert reason.item() == STRATEGY_BOUNDARY_NONE
+
+
+
+def test_crossing_50_gold_reopens_strategy_once_without_forcing_spend():
+    previous = torch.zeros(2, 8)
+    current = previous.clone()
+    previous[:, 5] = torch.tensor([49.0 / 200.0, 51.0 / 200.0])
+    current[:, 5] = torch.tensor([50.0 / 200.0, 49.0 / 200.0])
+    champions = torch.zeros(2, 3, dtype=torch.long)
+    traits = torch.zeros(2, 3, 2, dtype=torch.long)
+
+    boundary, accumulated, _, reason = _boundary(
+        torch.tensor([True, True]),
+        torch.tensor([1, 2]),
+        torch.zeros(2),
+        current,
+        previous,
+        champions,
+        champions,
+        traits,
+        traits,
+    )
+
+    # Both entering and leaving the 50+ reserve zone reopen the policy.
+    assert boundary.tolist() == [True, True]
+    assert reason.tolist() == [
+        STRATEGY_BOUNDARY_GOLD_INVESTMENT_THRESHOLD,
+        STRATEGY_BOUNDARY_GOLD_INVESTMENT_THRESHOLD,
+    ]
+    assert accumulated.tolist() == [0.0, 0.0]
+
+
+def test_gold_above_50_does_not_reopen_strategy_on_every_action():
+    previous = torch.zeros(1, 8)
+    current = previous.clone()
+    previous[:, 5] = 50.0 / 200.0
+    current[:, 5] = 55.0 / 200.0
+    champions = torch.zeros(1, 3, dtype=torch.long)
+    traits = torch.zeros(1, 3, 2, dtype=torch.long)
+
+    boundary, _, _, reason = _boundary(
+        torch.tensor([True]),
+        torch.tensor([1]),
+        torch.zeros(1),
+        current,
+        previous,
+        champions,
+        champions,
+        traits,
+        traits,
+    )
+
+    assert not boundary.item()
+    assert reason.item() == STRATEGY_BOUNDARY_NONE
+
+
+
+def test_each_additional_10_gold_surplus_band_reopens_economic_review():
+    previous = torch.zeros(1, 8)
+    current = previous.clone()
+    previous[:, 5] = 59.0 / 200.0
+    current[:, 5] = 60.0 / 200.0
+    champions = torch.zeros(1, 3, dtype=torch.long)
+    traits = torch.zeros(1, 3, 2, dtype=torch.long)
+
+    boundary, _, _, reason = _boundary(
+        torch.tensor([True]),
+        torch.tensor([1]),
+        torch.zeros(1),
+        current,
+        previous,
+        champions,
+        champions,
+        traits,
+        traits,
+    )
+
+    assert boundary.item()
+    assert reason.item() == STRATEGY_BOUNDARY_GOLD_INVESTMENT_THRESHOLD

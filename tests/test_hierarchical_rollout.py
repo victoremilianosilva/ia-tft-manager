@@ -37,6 +37,8 @@ def _hierarchical_row(step):
     batch = 2
     strategy_actions = torch.full((batch,), -1, dtype=torch.long)
     strategy_logprobs = torch.zeros(batch)
+    strategy_logits = torch.zeros(batch, len(STRATEGY_CHOICES))
+    strategy_probabilities = torch.zeros(batch, len(STRATEGY_CHOICES))
     strategy_masks = torch.zeros(batch, len(STRATEGY_CHOICES), dtype=torch.bool)
     decision_valid = torch.zeros(batch, dtype=torch.bool)
     active = torch.tensor([0 if step < 2 else 1, 2 if step >= 4 else 1], dtype=torch.long)
@@ -50,12 +52,14 @@ def _hierarchical_row(step):
         strategy_actions[:] = torch.tensor([0, 1])
         strategy_logprobs[:] = torch.tensor([-0.1, -0.2])
         strategy_masks[:] = True
+        strategy_probabilities[:] = 1.0 / len(STRATEGY_CHOICES)
         decision_valid[:] = True
         strategy_transition[:] = True
     elif step == 2:
         strategy_actions[0] = 1
         strategy_logprobs[0] = -0.3
         strategy_masks[0] = True
+        strategy_probabilities[0] = 1.0 / len(STRATEGY_CHOICES)
         decision_valid[0] = True
         active[0] = 1
         strategy_transition[0] = True
@@ -63,6 +67,7 @@ def _hierarchical_row(step):
         strategy_actions[1] = 2
         strategy_logprobs[1] = -0.4
         strategy_masks[1] = True
+        strategy_probabilities[1] = 1.0 / len(STRATEGY_CHOICES)
         decision_valid[1] = True
         active[1] = 2
         strategy_transition[1] = True
@@ -85,6 +90,8 @@ def _hierarchical_row(step):
         "contract_version": HIERARCHICAL_ROLLOUT_CONTRACT_VERSION,
         "strategy_actions": strategy_actions,
         "strategy_logprobs": strategy_logprobs,
+        "strategy_logits": strategy_logits,
+        "strategy_probabilities": strategy_probabilities,
         "strategy_masks": strategy_masks,
         "strategy_context": torch.tensor([[step / 10.0, 0.25], [step / 20.0, -0.5]]),
         "strategy_novelty": torch.tensor([step / 100.0, step / 200.0]),
@@ -95,6 +102,14 @@ def _hierarchical_row(step):
         ),
         "strategy_decision_valid": decision_valid,
         "active_strategies": active,
+        "active_composition_features": torch.full((batch, 16), float(step + 1)),
+        "active_target_levels": torch.tensor([8, 7], dtype=torch.long),
+        "target_level_actions": torch.full((batch,), -1, dtype=torch.long),
+        "target_level_logprobs": torch.zeros(batch),
+        "target_level_logits": torch.zeros(batch, 10),
+        "target_level_probabilities": torch.zeros(batch, 10),
+        "target_level_masks": torch.zeros(batch, 10, dtype=torch.bool),
+        "target_level_decision_valid": torch.zeros(batch, dtype=torch.bool),
         "previous_strategies": previous,
         "composition_plan_identities": plan_ids,
         "composition_plan_versions": plan_versions,
@@ -151,6 +166,8 @@ def test_hierarchical_rollout_round_trips_through_contiguous_batches_without_pad
                 identity = batch["composition_plan_identities"][time_index][batch_agent_index]
                 rows[(step, agent_index)] = {
                     "strategy": int(batch["active_strategies"][time_index, batch_agent_index].item()),
+                    "active_composition": batch["active_composition_features"][time_index, batch_agent_index].clone(),
+                    "active_target_level": int(batch["active_target_levels"][time_index, batch_agent_index].item()),
                     "decision": bool(batch["strategy_decision_valid"][time_index, batch_agent_index].item()),
                     "plan": identity,
                     "version": int(batch["composition_plan_versions"][time_index, batch_agent_index].item()),
@@ -158,6 +175,7 @@ def test_hierarchical_rollout_round_trips_through_contiguous_batches_without_pad
                     "strategy_transition": bool(batch["strategy_transition"][time_index, batch_agent_index].item()),
                     "plan_transition": bool(batch["plan_transition"][time_index, batch_agent_index].item()),
                     "mask": batch["strategy_masks"][time_index, batch_agent_index].clone(),
+                    "strategy_probabilities": batch["strategy_probabilities"][time_index, batch_agent_index].clone(),
                     "strategy_context": batch["strategy_context"][time_index, batch_agent_index].clone(),
                     "strategy_novelty": float(batch["strategy_novelty"][time_index, batch_agent_index].item()),
                     "boundary_reason": int(batch["strategy_boundary_reason"][time_index, batch_agent_index].item()),
@@ -165,6 +183,15 @@ def test_hierarchical_rollout_round_trips_through_contiguous_batches_without_pad
 
     assert len(rows) == 10
     assert rows[(0, 0)]["strategy"] == 0
+    torch.testing.assert_close(rows[(0, 0)]["active_composition"], torch.ones(16))
+    torch.testing.assert_close(rows[(4, 1)]["active_composition"], torch.full((16,), 5.0))
+    assert rows[(0, 0)]["active_target_level"] == 8
+    assert rows[(4, 1)]["active_target_level"] == 7
+    torch.testing.assert_close(
+        rows[(0, 0)]["strategy_probabilities"],
+        torch.full((len(STRATEGY_CHOICES),), 1.0 / len(STRATEGY_CHOICES)),
+    )
+    assert rows[(1, 0)]["strategy_probabilities"].sum().item() == 0.0
     assert rows[(1, 0)]["strategy"] == 0
     assert rows[(2, 0)]["strategy"] == 1
     assert rows[(2, 0)]["decision"] is True
@@ -182,6 +209,46 @@ def test_hierarchical_rollout_round_trips_through_contiguous_batches_without_pad
     assert rows[(4, 1)]["boundary_reason"] == 4
     assert rows[(3, 1)]["boundary_reason"] == 0
     assert abs(rows[(3, 1)]["strategy_novelty"] - 0.015) < 1e-6
+
+
+@pytest.mark.parametrize("boundary_reason", [5, 6])
+def test_rollout_accepts_native_strategy_boundary_reason_codes(boundary_reason):
+    rollout = RolloutBuffer(
+        num_steps=1, num_envs=2, obs_dim=1, action_dim=len(ACTION_DIMS), device="cpu",
+        recurrent_hidden_size=16,
+    )
+    decision = _hierarchical_row(1)
+    decision["strategy_actions"][0] = 0
+    decision["strategy_logprobs"][0] = -0.25
+    decision["strategy_logits"][0].zero_()
+    decision["strategy_probabilities"][0] = 1.0 / len(STRATEGY_CHOICES)
+    decision["strategy_masks"][0] = True
+    decision["strategy_decision_valid"][0] = True
+    decision["strategy_boundary_reason"][0] = boundary_reason
+    decision["active_strategies"][0] = 0
+    decision["target_level_actions"][0] = 8
+    decision["target_level_logprobs"][0] = -0.5
+    decision["target_level_masks"][0, 5:] = True
+    decision["target_level_probabilities"][0, 5:] = 0.2
+    decision["target_level_decision_valid"][0] = True
+    decision["active_target_levels"][0] = 8
+
+    rollout.add(
+        torch.zeros(2, 1),
+        torch.tensor([[6, 0, 0, 0, 0, 0], [6, 0, 0, 0, 0, 0]], dtype=torch.long),
+        torch.zeros(2), torch.zeros(2), torch.zeros(2), torch.zeros(2), _masks(2),
+        semantic_state=semantic_policy_state(2),
+        trajectory_valid=torch.ones(2, dtype=torch.bool),
+        optimization_valid=torch.ones(2, dtype=torch.bool),
+        recurrent_state=torch.zeros(2, 16),
+        episode_start=torch.zeros(2, dtype=torch.bool),
+        hierarchical_decision=decision,
+    )
+    assert rollout.strategy_decision_valid[0, 0]
+    assert rollout.strategy_boundary_reason[0, 0].item() == boundary_reason
+    assert rollout.target_level_decision_valid[0, 0]
+    assert rollout.target_level_actions[0, 0].item() == 8
+    assert rollout.active_target_levels[0, 0].item() == 8
 
 
 def test_strategy_segment_gae_attributes_rewards_until_next_strategy_decision():
@@ -215,6 +282,7 @@ class _HierarchicalPolicy(torch.nn.Module):
         self, obs, actions, masks, semantic_state=None, validate_semantic_finite=True,
         recurrent_state=None, episode_start=None, return_recurrent_state=False,
         return_recurrent_features=False, active_strategies=None,
+        active_composition_features=None, active_target_levels=None,
     ):
         shape = obs.shape[:2] if obs.ndim == 3 else (obs.shape[0],)
         logprobs = self.action_bias.expand(shape)
@@ -233,6 +301,9 @@ class _HierarchicalPolicy(torch.nn.Module):
         previous_strategies, composition_plan_versions, target_levels,
         composition_plan_identities, semantic_state, recurrent_state, episode_start,
         recurrent_features=None, strategy_context=None,
+        composition_actions=None, composition_decision_valid=None,
+        target_level_actions=None, target_level_decision_valid=None, target_level_masks=None,
+        active_composition_features=None,
     ):
         if obs.ndim != 3 or recurrent_state is None or episode_start is None:
             raise ValueError("Strategic BPTT requires ordered [time, agents] sequences.")

@@ -130,6 +130,12 @@ class PPOTrainer:
             evaluation_kwargs["active_strategies"] = hierarchical_decision.get(
                 "active_strategies"
             )
+            evaluation_kwargs["active_composition_features"] = hierarchical_decision.get(
+                "active_composition_features"
+            )
+            evaluation_kwargs["active_target_levels"] = hierarchical_decision.get(
+                "active_target_levels"
+            )
         evaluated = self.policy.evaluate_actions(obs, actions, **evaluation_kwargs)
         new_logprob, entropy, new_values = evaluated[:3]
 
@@ -270,6 +276,12 @@ class PPOTrainer:
                     episode_start=episode_start,
                     recurrent_features=strategic_recurrent_features,
                     strategy_context=hierarchical_decision.get("strategy_context"),
+                    composition_actions=hierarchical_decision.get("composition_actions"),
+                    composition_decision_valid=hierarchical_decision.get("composition_decision_valid"),
+                    target_level_actions=hierarchical_decision.get("target_level_actions"),
+                    target_level_decision_valid=hierarchical_decision.get("target_level_decision_valid"),
+                    target_level_masks=hierarchical_decision.get("target_level_masks"),
+                    active_composition_features=hierarchical_decision.get("active_composition_features"),
                 )
                 if not isinstance(strategic, Mapping):
                     raise TypeError("evaluate_strategy_actions must return a mapping")
@@ -285,7 +297,17 @@ class PPOTrainer:
                     raise ValueError(
                         "Strategic policy evaluation must return [time, agents] logprobs and entropy."
                     )
-                old_strategy_logprobs = hierarchical_decision["strategy_logprobs"]
+                old_strategy_logprobs = (
+                    hierarchical_decision["strategy_logprobs"]
+                    + hierarchical_decision.get(
+                        "composition_logprobs",
+                        torch.zeros_like(hierarchical_decision["strategy_logprobs"]),
+                    )
+                    + hierarchical_decision.get(
+                        "target_level_logprobs",
+                        torch.zeros_like(hierarchical_decision["strategy_logprobs"]),
+                    )
+                )
                 strategy_advantages = hierarchical_decision["strategy_advantages"]
                 if (
                     tuple(old_strategy_logprobs.shape) != expected_shape
@@ -427,6 +449,12 @@ class PPOTrainer:
                             "composition_plan_versions",
                             "target_levels", "plan_transition", "strategy_transition",
                             "strategy_advantages", "strategy_returns",
+                            "composition_actions", "composition_logprobs",
+                            "composition_logits", "composition_probabilities",
+                            "composition_decision_valid", "active_composition_features",
+                            "target_level_actions", "target_level_logprobs", "target_level_logits",
+                            "target_level_probabilities", "target_level_masks",
+                            "target_level_decision_valid", "active_target_levels",
                         )
                     },
                 )

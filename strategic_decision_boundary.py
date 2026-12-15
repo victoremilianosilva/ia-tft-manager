@@ -21,6 +21,15 @@ STRATEGY_BOUNDARY_INITIAL = 1
 STRATEGY_BOUNDARY_ENTITY_CHANGE = 2
 STRATEGY_BOUNDARY_URGENT_NUMERIC_CHANGE = 3
 STRATEGY_BOUNDARY_ACCUMULATED_NOVELTY = 4
+STRATEGY_BOUNDARY_PLAN_REVISION = 5
+# semantic_observation.py v9 global feature order: gold/200 is index 5.
+# Crossing 50 gold and each additional 10-gold surplus band reopen PPO
+# strategic arbitration; neither event forces spending.
+STRATEGY_BOUNDARY_GOLD_INVESTMENT_THRESHOLD = 6
+STRATEGY_GOLD_FEATURE_INDEX = 5
+STRATEGY_GOLD_NORMALIZER = 200
+STRATEGY_GOLD_INVESTMENT_THRESHOLD = 50
+STRATEGY_GOLD_REVIEW_BAND_SIZE = 10
 
 
 def compute_strategy_decision_boundary(
@@ -41,7 +50,8 @@ def compute_strategy_decision_boundary(
     """Return boundary mask, novelty state, current novelty and reason codes.
 
     Reason codes are 0=none, 1=initial identity, 2=entity/trait change,
-    3=urgent numeric change, and 4=accumulated semantic novelty.
+    3=urgent numeric change, 4=accumulated semantic novelty, 5=native plan
+    revision and 6=crossing 50 gold or another 10-gold surplus band.
     """
     vectors = (
         transition_valid, active_strategies, novelty_accumulator,
@@ -83,18 +93,84 @@ def compute_strategy_decision_boundary(
     ).any(dim=(-1, -2))
     entity_urgent = champion_changed | traits_changed
     numeric_urgent = numeric_delta >= urgent_delta_threshold
+    # A 50-gold threshold crossing is economically material even though
+    # normalized gold changes sit below the generic novelty deadband. Reopen
+    # again at each additional 10-gold surplus band, in either direction, so
+    # accumulated reserves are periodically reconsidered without forcing spend.
+    gold_review_band_changed = torch.zeros_like(transition_valid)
+    if current_numeric.shape[-1] > STRATEGY_GOLD_FEATURE_INDEX:
+        current_gold = torch.round(
+            current_numeric[:, STRATEGY_GOLD_FEATURE_INDEX] * STRATEGY_GOLD_NORMALIZER
+        ).to(dtype=torch.long)
+        previous_gold = torch.round(
+            previous_numeric[:, STRATEGY_GOLD_FEATURE_INDEX] * STRATEGY_GOLD_NORMALIZER
+        ).to(dtype=torch.long)
+        current_surplus_band = torch.div(
+            current_gold - STRATEGY_GOLD_INVESTMENT_THRESHOLD,
+            STRATEGY_GOLD_REVIEW_BAND_SIZE,
+            rounding_mode="floor",
+        )
+        previous_surplus_band = torch.div(
+            previous_gold - STRATEGY_GOLD_INVESTMENT_THRESHOLD,
+            STRATEGY_GOLD_REVIEW_BAND_SIZE,
+            rounding_mode="floor",
+        )
+        current_surplus_band = torch.where(
+            current_gold >= STRATEGY_GOLD_INVESTMENT_THRESHOLD,
+            current_surplus_band,
+            torch.full_like(current_surplus_band, -1),
+        )
+        previous_surplus_band = torch.where(
+            previous_gold >= STRATEGY_GOLD_INVESTMENT_THRESHOLD,
+            previous_surplus_band,
+            torch.full_like(previous_surplus_band, -1),
+        )
+        gold_review_band_changed = current_surplus_band != previous_surplus_band
     accumulated = novelty_accumulator + (numeric_delta - noise_floor).clamp_min(0.0)
     first_decision = active_strategies < 0
     accumulated_boundary = accumulated >= novelty_threshold
     reason = torch.full_like(active_strategies, STRATEGY_BOUNDARY_NONE)
     reason = torch.where(accumulated_boundary, STRATEGY_BOUNDARY_ACCUMULATED_NOVELTY, reason)
     reason = torch.where(numeric_urgent, STRATEGY_BOUNDARY_URGENT_NUMERIC_CHANGE, reason)
+    reason = torch.where(
+        gold_review_band_changed,
+        torch.full_like(reason, STRATEGY_BOUNDARY_GOLD_INVESTMENT_THRESHOLD),
+        reason,
+    )
     reason = torch.where(entity_urgent, STRATEGY_BOUNDARY_ENTITY_CHANGE, reason)
     reason = torch.where(first_decision, STRATEGY_BOUNDARY_INITIAL, reason)
     reason = torch.where(transition_valid, reason, torch.full_like(reason, STRATEGY_BOUNDARY_NONE))
     boundary = reason != STRATEGY_BOUNDARY_NONE
     next_accumulator = torch.where(boundary, torch.zeros_like(accumulated), accumulated)
     return boundary, next_accumulator, numeric_delta, reason
+
+
+def include_plan_revision_boundary(
+    decision_valid: torch.Tensor,
+    boundary_reason: torch.Tensor,
+    plan_transition: torch.Tensor,
+):
+    """Reopen strategic arbitration when the native composition plan is revised."""
+    if (
+        not isinstance(decision_valid, torch.Tensor)
+        or decision_valid.dtype != torch.bool
+        or not isinstance(plan_transition, torch.Tensor)
+        or plan_transition.dtype != torch.bool
+        or tuple(plan_transition.shape) != tuple(decision_valid.shape)
+        or plan_transition.device != decision_valid.device
+        or not isinstance(boundary_reason, torch.Tensor)
+        or boundary_reason.dtype != torch.long
+        or tuple(boundary_reason.shape) != tuple(decision_valid.shape)
+        or boundary_reason.device != decision_valid.device
+    ):
+        raise ValueError("Plan revision boundary inputs must be aligned bool/long tensors.")
+    combined_valid = decision_valid | plan_transition
+    combined_reason = torch.where(
+        plan_transition & (boundary_reason == STRATEGY_BOUNDARY_NONE),
+        torch.full_like(boundary_reason, STRATEGY_BOUNDARY_PLAN_REVISION),
+        boundary_reason,
+    )
+    return combined_valid, combined_reason
 
 
 def build_strategy_context(strategy_age: torch.Tensor, outcome_ema: torch.Tensor):

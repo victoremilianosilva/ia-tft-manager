@@ -1165,6 +1165,65 @@ int main(int argc, char** argv) {
                     "Composicao ativa nativa nao possui identidade/versionamento.");
         }
 
+        // PASS must be neutral when no reserve-safe native opportunity exists,
+        // but should expose a small negative PPO signal when an affordable matching
+        // copy can be purchased while retaining 50+ gold.
+        {
+            const auto target = std::find_if(
+                catalog.all().begin(), catalog.all().end(),
+                [](const auto& champion) {
+                    return champion.api_name.find("Teemo") != std::string::npos ||
+                        champion.name.find("Teemo") != std::string::npos ||
+                        champion.character_name.find("Teemo") != std::string::npos;
+                });
+            require(target != catalog.all().end(),
+                    "Catalogo precisa conter Teemo para testar oportunidade economica no PASS.");
+            const auto run_hold_case = [&](std::int32_t gold, bool expect_missed_opportunity) {
+                tft::TFTEngine hold_engine(13579 + gold, json_path);
+                require(hold_engine.set_unit_for_testing(
+                            0, false, 0, target->api_name, 1),
+                        "Nao foi possivel montar a copia existente para testar PASS.");
+                require(hold_engine.set_player_economy_for_testing(0, gold, 2, 0),
+                        "Nao foi possivel configurar ouro para testar PASS.");
+                require(hold_engine.set_shop_offer_for_testing(0, 0, target->api_name),
+                        "Nao foi possivel publicar a copia correspondente na loja.");
+                std::array<tft::PlayerAction, tft::kPlayersPerLobby> hold_actions{};
+                for (auto& action : hold_actions)
+                    action.values = {6, 0, 0, 0, 0, 0};
+                const auto result = step_with_pending_anvils_on_heap(hold_engine, hold_actions);
+                const auto& event = result->action_outcome_events[0];
+                require(event.economic_reward_evidence_available &&
+                            event.economic_reward_contract_id == "tft.ppo.economic-contextual",
+                        "PASS deve publicar evidência econômica nativa versionada.");
+                require(std::isfinite(event.economic_shop_opportunity_reward),
+                        "PASS deve publicar componente de oportunidade finito.");
+                if (expect_missed_opportunity) {
+                    require(result->players[0].gold == gold,
+                            "PASS nao pode alterar o ouro do jogador.");
+                    require(event.economic_shop_opportunity_reward < 0.0 &&
+                                event.economic_reward < 0.0,
+                            "PASS deve penalizar levemente uma melhoria compravel preservando 50+ ouro.");
+                    const auto repeated_pass =
+                        step_with_pending_anvils_on_heap(hold_engine, hold_actions);
+                    require(repeated_pass->action_outcome_events[0].economic_reward_evidence_available &&
+                                repeated_pass->action_outcome_events[0].economic_shop_opportunity_reward == 0.0,
+                            "PASS repetido na mesma rodada nao deve cobrar varias vezes pela mesma oportunidade.");
+                } else {
+                    require(event.economic_shop_opportunity_reward == 0.0 &&
+                                event.economic_reward == 0.0,
+                            "PASS deve continuar neutro quando comprar a copia quebraria a reserva de 50 ouro.");
+                }
+                require(std::abs(result->action_rewards[0] -
+                            (event.board_quality_shadow_reward + event.economic_reward +
+                             event.strategic_coherence_reward + event.opportunity_cost_reward +
+                             event.acquisition_reward + event.item_assignment_reward +
+                             event.action_efficiency_reward + event.unit_progression_reward)) <= 1e-6f,
+                        "Sinal economico de PASS deve chegar ao reward efetivo do PPO.");
+            };
+            run_hold_case(70, true);
+            run_hold_case(50, false);
+        }
+
         // Replay buy/sell reversal cases under the composite reward contract.
         // Validate native board/economy decomposition while preserving physical
         // purchase/sale behavior; no shaping-only purchase history is introduced.

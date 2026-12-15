@@ -2523,7 +2523,9 @@ struct TFTEngine::Impl {
 
     // Native actionable shop opportunity: only affordable offers that advance
     // an already-owned copy toward its next star count. No strategic recommendation is consulted.
-    double economic_shop_opportunity_score(std::size_t player_index) const {
+    double economic_shop_opportunity_score(
+        std::size_t player_index, std::int32_t minimum_gold_reserve = 0
+    ) const {
         if (player_index >= player_envs.size() || !catalog) return 0.0;
         const auto& player = player_envs[player_index];
         if (!player.shop) return 0.0;
@@ -2549,7 +2551,8 @@ struct TFTEngine::Impl {
         for (const auto& offer : player.shop->offers()) {
             if (!offer || free_bench_slots <= 0) continue;
             const auto* definition = catalog->find_by_id(offer->champion_internal_id);
-            if (!definition || definition->cost <= 0 || definition->cost > gold) continue;
+            if (!definition || definition->cost <= 0 ||
+                definition->cost > gold - std::max(0, minimum_gold_reserve)) continue;
             const auto id = offer->champion_internal_id;
             const auto high = highest_star[id];
             if (high < 1 || high >= 3) continue;
@@ -2844,6 +2847,62 @@ struct TFTEngine::Impl {
                                     candidate.target_composition_direction) == 0;
                             }),
                         planner_context.anchor_candidates.end());
+                }
+
+                // Publish the exact alternatives produced from this strategic
+                // evidence snapshot. They remain candidates, not planner-selected
+                // actions or evaluator labels.
+                {
+                    nlohmann::json candidate_set = nlohmann::json::object();
+                    candidate_set["schema_version"] = 1;
+                    candidate_set["match_id"] = episode_id;
+                    candidate_set["player_id"] = static_cast<std::int32_t>(i);
+                    candidate_set["round"] = static_cast<std::uint32_t>(current_round);
+                    candidate_set["source_sequence"] = strategic_context_sequences[i] + 1;
+                    candidate_set["producer"] = "NativeStrategicCompositionGenerator";
+                    candidate_set["valid"] = true;
+                    candidate_set["has_options"] = !planner_context.anchor_candidates.empty();
+                    candidate_set["options"] = nlohmann::json::array();
+                    for (const auto& candidate : planner_context.anchor_candidates) {
+                        const auto& unit = candidate.unit;
+                        nlohmann::json option = nlohmann::json::object();
+                        option["composition_identity"] = candidate.composition_identity;
+                        option["direction"] = candidate.target_composition_direction;
+                        option["candidate_unit_ids"] = candidate.candidate_unit_ids;
+                        option["main_carry_id"] = candidate.main_carry_id;
+                        option["traits"] = candidate.candidate_traits;
+                        option["evidence"] = candidate.evidence;
+                        option["anchor_value"] = candidate.anchor_value;
+                        option["transition_cost"] = candidate.transition_cost;
+                        option["contestation"] = candidate.contestation;
+                        option["reusable_owned_units"] = candidate.reusable_owned_units;
+                        option["shop_available"] = candidate.shop_available;
+                        nlohmann::json anchor_unit = nlohmann::json::object();
+                        anchor_unit["champion_id"] = unit.champion_id;
+                        anchor_unit["champion_key"] = unit.champion_key;
+                        anchor_unit["cost"] = unit.cost;
+                        anchor_unit["star"] = unit.star;
+                        anchor_unit["copies_owned"] = unit.copies_owned;
+                        anchor_unit["on_board"] = unit.on_board;
+                        anchor_unit["on_bench"] = unit.on_bench;
+                        anchor_unit["is_core"] = unit.is_core;
+                        anchor_unit["board_contribution"] = unit.board_contribution;
+                        anchor_unit["board_contribution_available"] = unit.board_contribution_available;
+                        anchor_unit["composition_fit"] = unit.composition_fit;
+                        anchor_unit["item_fit"] = unit.item_fit;
+                        anchor_unit["item_fit_available"] = unit.item_fit_available;
+                        anchor_unit["item_fit_source"] = unit.item_fit_source;
+                        anchor_unit["item_fit_uncertainty"] = unit.item_fit_uncertainty;
+                        anchor_unit["traits"] = unit.traits;
+                        anchor_unit["copies_by_star"] = nlohmann::json::array({
+                            unit.copies_by_star[0], unit.copies_by_star[1],
+                            unit.copies_by_star[2], unit.copies_by_star[3]
+                        });
+                        option["anchor_unit"] = std::move(anchor_unit);
+                        candidate_set["options"].push_back(std::move(option));
+                    }
+                    composition_intelligence_players[i].composition_candidate_set =
+                        std::move(candidate_set);
                 }
 
                 auto planner_commitment = strategic_planner_commitments[i];
@@ -4114,6 +4173,8 @@ struct TFTEngine::Impl {
                 runtime.planner_evidence = evidence;
                 runtime.unit_priorities = priorities;
                 runtime.lineup = lineup;
+                // Candidate alternatives are published by the native strategic
+                // evidence builder, which owns the exact candidate set and sequence.
                 runtime.planner_outputs_valid = active.has_value() &&
                     !priorities.stale && !lineup.stale &&
                     priorities.composition_id == active->candidate.composition_id &&
@@ -6409,18 +6470,27 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             lobby.economy_engine.get_xp_to_next(economy);
         const std::int32_t economic_interest_before =
             lobby.economy_engine.get_interest(old_gold);
+        const double economic_hp_before =
+            std::clamp(static_cast<double>(this->info.hp), 0.0, 100.0);
+        const std::int32_t economic_win_streak_before = economy.win_streak;
+        const std::int32_t economic_loss_streak_before = economy.loss_streak;
+        const bool emergency_spend_pressure =
+            economic_hp_before <= 35.0 || economic_loss_streak_before >= 3 ||
+            (std::isfinite(board_quality_before) && board_quality_before <= -0.35);
+        // PASS is charged only when chosen as the player's first action in a
+        // round; later PASS actions are waiting turns, not repeated decisions.
         const double economic_shop_opportunity_before =
             (type == 1 || type == 2)
-                ? lobby.economic_shop_opportunity_score(player_id) : 0.0;
+                ? lobby.economic_shop_opportunity_score(player_id)
+                : type == 6 && actions_taken_this_round == 1
+                    ? lobby.economic_shop_opportunity_score(
+                        player_id, emergency_spend_pressure ? 0 : 50)
+                    : 0.0;
         const bool economic_bench_reserve_available = std::any_of(
             this->bench.begin(), this->bench.end(),
             [](const auto& unit) { return unit.has_value(); });
         const double economic_capacity_pressure = type == 2
             ? lobby.economic_capacity_pressure(player_id, old_board_count) : 0.0;
-        const double economic_hp_before =
-            std::clamp(static_cast<double>(this->info.hp), 0.0, 100.0);
-        const std::int32_t economic_win_streak_before = economy.win_streak;
-        const std::int32_t economic_loss_streak_before = economy.loss_streak;
         // Stabilization urgency combines HP, weak native board quality and
         // loss-streak pressure. A win streak offsets urgency slightly; neither
         // streak is itself rewarded or treated as an action consequence.
@@ -6959,9 +7029,10 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
         const double economic_shop_opportunity_after = type == 1
             ? lobby.economic_shop_opportunity_score(player_id) : 0.0;
         const bool economic_action =
-            type == 0 || type == 1 || type == 2 || type == 5;
+            type == 0 || type == 1 || type == 2 || type == 5 || type == 6;
         const bool economic_shop_evidence_available =
-            type != 1 || (lobby.catalog != nullptr && this->shop != nullptr);
+            (type != 1 && type != 6) ||
+            (lobby.catalog != nullptr && this->shop != nullptr);
         const bool economic_reward_evidence_available =
             success && economic_action && economic_shop_evidence_available &&
             std::isfinite(economic_xp_progress_before) &&
@@ -8788,6 +8859,10 @@ SemanticProjectionCarrier TFTEngine::capture_semantic_projection(
         strategic.strategic_refresh_failure_reason =
             impl_->strategic_refresh_failure_reasons[i];
         const auto& planner_runtime = impl_->composition_intelligence_players[i];
+        strategic.composition_candidate_set_json =
+            planner_runtime.composition_candidate_set_json_for(
+                impl_->episode_id, static_cast<std::int32_t>(i),
+                projection.round, impl_->strategic_context_sequences[i]);
         strategic.planner_outputs_valid = planner_runtime.planner_outputs_valid;
         strategic.planner_output_sequence = planner_runtime.lineup.sequence;
         strategic.opportunity_costs = impl_->strategic_opportunity_costs[i];
@@ -9430,6 +9505,13 @@ AuditSnapshot TFTEngine::capture_audit_snapshot(
         strategic.pivot_generation_diagnostic_for_diagnostics =
             impl_->strategic_pivot_generation_diagnostics[i];
         const auto& planner_runtime = impl_->composition_intelligence_players[i];
+        strategic.composition_candidate_set_json =
+            planner_runtime.composition_candidate_set_json_for(
+                impl_->episode_id, static_cast<std::int32_t>(i),
+                snapshot.round, impl_->strategic_context_sequences[i]);
+        if (semantic_strategic)
+            semantic_strategic->composition_candidate_set_json =
+                strategic.composition_candidate_set_json;
         strategic.planner_outputs_valid = planner_runtime.planner_outputs_valid;
         if (semantic_strategic) semantic_strategic->planner_outputs_valid = planner_runtime.planner_outputs_valid;
         strategic.planner_output_sequence = planner_runtime.lineup.sequence;

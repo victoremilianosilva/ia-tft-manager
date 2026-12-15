@@ -272,7 +272,10 @@ def _attach_economic_reward(values, *, action_type=1,
     )
     shop = (
         0.02 * np.tanh((shop_after - shop_before) * health_pressure * stage_factor)
-        if action_type == 1 and (shop_before > 0.0 or shop_after > 0.0) else 0.0
+        if action_type == 1 and (shop_before > 0.0 or shop_after > 0.0) else (
+            -0.01 * np.tanh(shop_before * health_pressure * stage_factor)
+            if action_type == 6 and shop_before > 0.0 else 0.0
+        )
     )
     computed = float(interest + xp + shop)
     if total is not None:
@@ -394,6 +397,38 @@ def test_reward_audit_uses_loss_streak_as_stabilization_context_not_reward():
     assert economic["loss_streak_before"] == 2
     assert economic["health_pressure"] == pytest.approx(1.29)
     assert economic["total"] == pytest.approx(values["action_rewards"][0])
+
+
+
+def test_reward_audit_validates_pass_with_native_actionable_shop_opportunity():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    values = _inputs()
+    _attach_economic_reward(
+        values, action_type=6, interest_before=2, interest_after=2,
+        shop_before=0.75, shop_after=0.75, hp_before=100.0, health_pressure=1.0, stage=3,
+    )
+
+    record = _build(ledger, values)
+    economic = record["player_rewards"][0]["economic_contextual_reward"]
+    assert economic["interest"] == 0.0
+    assert economic["shop_opportunity"] < 0.0
+    assert economic["total"] == pytest.approx(values["action_rewards"][0])
+
+
+def test_reward_audit_keeps_pass_neutral_without_native_shop_opportunity():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    values = _inputs()
+    _attach_economic_reward(
+        values, action_type=6, interest_before=2, interest_after=2,
+        shop_before=0.0, shop_after=0.0, hp_before=100.0, health_pressure=1.0, stage=3,
+    )
+
+    record = _build(ledger, values)
+    economic = record["player_rewards"][0]["economic_contextual_reward"]
+    assert economic["shop_opportunity"] == 0.0
+    assert economic["total"] == 0.0
 
 
 def test_reward_audit_rejects_tampered_economic_reward_component():

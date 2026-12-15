@@ -15,7 +15,7 @@ namespace tft::composition_intelligence {
 class CompositionIntelligencePlayerRuntime {
 public:
     struct Snapshot {
-        static constexpr std::uint32_t kVersion = 2;
+        static constexpr std::uint32_t kVersion = 3;
         std::uint32_t version{kVersion};
         ActiveCompositionManager::Snapshot active;
         CompositionTargetLevelPlan target_level_plan;
@@ -25,6 +25,7 @@ public:
         PlannerEvidenceSnapshot planner_evidence;
         UnitPrioritySnapshot unit_priorities;
         LineupPlan lineup;
+        nlohmann::json composition_candidate_set = nullptr;
         bool planner_outputs_valid{false};
         bool diagnostics_enabled{true};
         bool debug_enabled{false};
@@ -37,10 +38,23 @@ public:
         std::vector<nlohmann::json> stage_trace;
     };
 
+    [[nodiscard]] std::string composition_candidate_set_json_for(
+        std::uint64_t match_id, std::int32_t player_id,
+        std::uint32_t round, std::uint64_t source_sequence) const {
+        if (!composition_candidate_set.is_object() ||
+            composition_candidate_set.value("schema_version", 0) != 1 ||
+            composition_candidate_set.value("match_id", std::uint64_t{0}) != match_id ||
+            composition_candidate_set.value("player_id", -1) != player_id ||
+            composition_candidate_set.value("round", std::uint32_t{0}) != round ||
+            composition_candidate_set.value("source_sequence", std::uint64_t{0}) != source_sequence)
+            return {};
+        return composition_candidate_set.dump();
+    }
+
     [[nodiscard]] Snapshot capture_snapshot() const {
         return Snapshot{Snapshot::kVersion, active.capture_snapshot(),
             target_level_plan, transitions.capture_snapshot(), recorder.capture_snapshot(), snapshots,
-            planner_evidence, unit_priorities, lineup, planner_outputs_valid,
+            planner_evidence, unit_priorities, lineup, composition_candidate_set, planner_outputs_valid,
             diagnostics_enabled_, debug_enabled_, match_id_, player_id_, round_,
             player_sequence_, next_stage_sequence_, last_snapshot_fingerprint_,
             stage_trace_};
@@ -53,6 +67,9 @@ public:
             TransitionManager::validate_snapshot(snapshot.transitions) &&
             CompositionDiagnosticRecorder::validate_snapshot(snapshot.recorder) &&
             snapshot.snapshots.size() <= kMaxDiagnosticSnapshots &&
+            (snapshot.composition_candidate_set.is_null() ||
+             (snapshot.composition_candidate_set.is_object() &&
+              snapshot.composition_candidate_set.value("schema_version", 0) == 1)) &&
             snapshot.player_id >= -1 &&
             ((!snapshot.last_snapshot_fingerprint.empty()) ||
              (snapshot.player_sequence == 0 && snapshot.snapshots.empty()));
@@ -70,6 +87,7 @@ public:
         planner_evidence = snapshot.planner_evidence;
         unit_priorities = snapshot.unit_priorities;
         lineup = snapshot.lineup;
+        composition_candidate_set = snapshot.composition_candidate_set;
         planner_outputs_valid = snapshot.planner_outputs_valid;
         diagnostics_enabled_ = snapshot.diagnostics_enabled;
         debug_enabled_ = snapshot.debug_enabled;
@@ -94,6 +112,9 @@ public:
     PlannerEvidenceSnapshot planner_evidence;
     UnitPrioritySnapshot unit_priorities;
     LineupPlan lineup;
+    // Versioned same-snapshot alternatives for the PPO composition head.
+    // Null means unavailable; an empty candidate array is an observed empty set.
+    nlohmann::json composition_candidate_set = nullptr;
     bool planner_outputs_valid{false};
     static constexpr std::size_t kMaxDiagnosticSnapshots = 4096;
 
@@ -110,6 +131,7 @@ public:
         planner_evidence = PlannerEvidenceSnapshot{};
         unit_priorities = UnitPrioritySnapshot{};
         lineup = LineupPlan{};
+        composition_candidate_set = nullptr;
         planner_outputs_valid = false;
     }
 
@@ -171,6 +193,7 @@ public:
         planner_evidence = PlannerEvidenceSnapshot{};
         unit_priorities = UnitPrioritySnapshot{};
         lineup = LineupPlan{};
+        composition_candidate_set = nullptr;
         planner_outputs_valid = false;
         match_id_ = 0;
         player_id_ = -1;

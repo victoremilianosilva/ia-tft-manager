@@ -226,7 +226,9 @@ int main() {
     CompositionIntelligencePlayerRuntime runtime;
     assert(runtime.active.restore(active));
     runtime.target_level_plan = initial.plan;
+    assert(runtime.composition_candidate_set.is_null());
     const auto runtime_snapshot = runtime.capture_snapshot();
+    assert(runtime_snapshot.composition_candidate_set.is_null());
     assert(runtime_snapshot.version ==
         CompositionIntelligencePlayerRuntime::Snapshot::kVersion);
     runtime.reset();

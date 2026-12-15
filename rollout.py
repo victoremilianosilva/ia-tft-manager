@@ -235,6 +235,18 @@ class RolloutBuffer:
             dtype=torch.long,
             device=self.device,
         )
+        self.composition_candidate_features = torch.zeros(
+            (self.num_steps, self.num_envs, 32, 16),
+            dtype=torch.float32, device=self.device,
+        )
+        self.composition_candidate_mask = torch.zeros(
+            (self.num_steps, self.num_envs, 32),
+            dtype=torch.bool, device=self.device,
+        )
+        self.composition_candidate_identities = [
+            [[None for _ in range(32)] for _ in range(self.num_envs)]
+            for _ in range(self.num_steps)
+        ]
 
         # ============================================================
         # GAE / RETURNS
@@ -276,6 +288,11 @@ class RolloutBuffer:
         self.strategy_logprobs = torch.zeros(
             (self.num_steps, self.num_envs), dtype=torch.float32, device=self.device
         )
+        self.strategy_logits = torch.zeros(
+            (self.num_steps, self.num_envs, len(STRATEGY_CHOICES)),
+            dtype=torch.float32, device=self.device,
+        )
+        self.strategy_probabilities = torch.zeros_like(self.strategy_logits)
         self.strategy_masks = torch.zeros(
             (self.num_steps, self.num_envs, len(STRATEGY_CHOICES)),
             dtype=torch.bool, device=self.device,
@@ -290,6 +307,38 @@ class RolloutBuffer:
             (self.num_steps, self.num_envs), dtype=torch.long, device=self.device
         )
         self.strategy_decision_valid = torch.zeros_like(self.trajectory_valid)
+        self.composition_actions = torch.full(
+            (self.num_steps, self.num_envs), -1, dtype=torch.long, device=self.device
+        )
+        self.composition_logprobs = torch.zeros(
+            (self.num_steps, self.num_envs), dtype=torch.float32, device=self.device
+        )
+        self.composition_logits = torch.zeros(
+            (self.num_steps, self.num_envs, 32), dtype=torch.float32, device=self.device
+        )
+        self.composition_probabilities = torch.zeros_like(self.composition_logits)
+        self.composition_decision_valid = torch.zeros_like(self.trajectory_valid)
+        self.active_composition_features = torch.zeros(
+            (self.num_steps, self.num_envs, 16), dtype=torch.float32, device=self.device
+        )
+        self.target_level_actions = torch.full(
+            (self.num_steps, self.num_envs), -1, dtype=torch.long, device=self.device
+        )
+        self.target_level_logprobs = torch.zeros(
+            (self.num_steps, self.num_envs), dtype=torch.float32, device=self.device
+        )
+        self.target_level_logits = torch.zeros(
+            (self.num_steps, self.num_envs, 10), dtype=torch.float32, device=self.device
+        )
+        self.target_level_probabilities = torch.zeros_like(self.target_level_logits)
+        self.target_level_masks = torch.zeros(
+            (self.num_steps, self.num_envs, 10), dtype=torch.bool, device=self.device
+        )
+        self.target_level_decision_valid = torch.zeros_like(self.trajectory_valid)
+        self.active_target_levels = torch.full(
+            (self.num_steps, self.num_envs), UNKNOWN_TARGET_LEVEL,
+            dtype=torch.long, device=self.device,
+        )
         self.active_strategies = torch.full_like(
             self.strategy_actions, UNKNOWN_STRATEGY
         )
@@ -365,11 +414,26 @@ class RolloutBuffer:
                 self._hierarchical_metadata_present = False
             self.strategy_actions[self.ptr].fill_(UNKNOWN_STRATEGY)
             self.strategy_logprobs[self.ptr].zero_()
+            self.strategy_logits[self.ptr].zero_()
+            self.strategy_probabilities[self.ptr].zero_()
             self.strategy_masks[self.ptr].zero_()
             self.strategy_context[self.ptr].zero_()
             self.strategy_novelty[self.ptr].zero_()
             self.strategy_boundary_reason[self.ptr].zero_()
             self.strategy_decision_valid[self.ptr].zero_()
+            self.composition_actions[self.ptr].fill_(-1)
+            self.composition_logprobs[self.ptr].zero_()
+            self.composition_logits[self.ptr].zero_()
+            self.composition_probabilities[self.ptr].zero_()
+            self.composition_decision_valid[self.ptr].zero_()
+            self.active_composition_features[self.ptr].zero_()
+            self.target_level_actions[self.ptr].fill_(-1)
+            self.target_level_logprobs[self.ptr].zero_()
+            self.target_level_logits[self.ptr].zero_()
+            self.target_level_probabilities[self.ptr].zero_()
+            self.target_level_masks[self.ptr].zero_()
+            self.target_level_decision_valid[self.ptr].zero_()
+            self.active_target_levels[self.ptr].fill_(UNKNOWN_TARGET_LEVEL)
             self.active_strategies[self.ptr].fill_(UNKNOWN_STRATEGY)
             self.previous_strategies[self.ptr].fill_(UNKNOWN_STRATEGY)
             self.composition_plan_versions[self.ptr].fill_(UNKNOWN_PLAN_VERSION)
@@ -393,11 +457,26 @@ class RolloutBuffer:
         tensor_fields = {
             "strategy_actions": (self.strategy_actions, torch.long),
             "strategy_logprobs": (self.strategy_logprobs, torch.float32),
+            "strategy_logits": (self.strategy_logits, torch.float32),
+            "strategy_probabilities": (self.strategy_probabilities, torch.float32),
             "strategy_masks": (self.strategy_masks, torch.bool),
             "strategy_context": (self.strategy_context, torch.float32),
             "strategy_novelty": (self.strategy_novelty, torch.float32),
             "strategy_boundary_reason": (self.strategy_boundary_reason, torch.long),
             "strategy_decision_valid": (self.strategy_decision_valid, torch.bool),
+            "composition_actions": (self.composition_actions, torch.long),
+            "composition_logprobs": (self.composition_logprobs, torch.float32),
+            "composition_logits": (self.composition_logits, torch.float32),
+            "composition_probabilities": (self.composition_probabilities, torch.float32),
+            "composition_decision_valid": (self.composition_decision_valid, torch.bool),
+            "active_composition_features": (self.active_composition_features, torch.float32),
+            "target_level_actions": (self.target_level_actions, torch.long),
+            "target_level_logprobs": (self.target_level_logprobs, torch.float32),
+            "target_level_logits": (self.target_level_logits, torch.float32),
+            "target_level_probabilities": (self.target_level_probabilities, torch.float32),
+            "target_level_masks": (self.target_level_masks, torch.bool),
+            "target_level_decision_valid": (self.target_level_decision_valid, torch.bool),
+            "active_target_levels": (self.active_target_levels, torch.long),
             "active_strategies": (self.active_strategies, torch.long),
             "previous_strategies": (self.previous_strategies, torch.long),
             "composition_plan_versions": (self.composition_plan_versions, torch.long),
@@ -407,7 +486,15 @@ class RolloutBuffer:
         }
         values = {}
         for name, (storage, dtype) in tensor_fields.items():
-            optional_fields = {"strategy_context", "strategy_novelty", "strategy_boundary_reason"}
+            optional_fields = {
+                "strategy_context", "strategy_novelty", "strategy_boundary_reason",
+                "strategy_logits", "strategy_probabilities",
+                "composition_logits", "composition_probabilities",
+                "composition_actions", "composition_logprobs", "composition_decision_valid",
+                "active_composition_features", "target_level_actions", "target_level_logprobs",
+                "target_level_logits", "target_level_probabilities", "target_level_masks",
+                "target_level_decision_valid", "active_target_levels",
+            }
             if name not in payload and name not in optional_fields:
                 raise ValueError(f"hierarchical_decision is missing {name}.")
             raw_value = payload.get(name)
@@ -415,6 +502,37 @@ class RolloutBuffer:
                 raw_value = torch.zeros(
                     (self.num_envs, 2), dtype=torch.float32, device=self.device
                 )
+            elif raw_value is None and name in {"strategy_logits", "strategy_probabilities"}:
+                raw_value = torch.zeros(
+                    (self.num_envs, len(STRATEGY_CHOICES)),
+                    dtype=torch.float32, device=self.device,
+                )
+            elif raw_value is None and name in {"composition_logits", "composition_probabilities"}:
+                raw_value = torch.zeros(
+                    (self.num_envs, 32), dtype=torch.float32, device=self.device
+                )
+            elif raw_value is None and name == "composition_actions":
+                raw_value = torch.full(
+                    (self.num_envs,), -1, dtype=torch.long, device=self.device
+                )
+            elif raw_value is None and name == "composition_decision_valid":
+                raw_value = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
+            elif raw_value is None and name == "composition_logprobs":
+                raw_value = torch.zeros(self.num_envs, dtype=torch.float32, device=self.device)
+            elif raw_value is None and name == "active_composition_features":
+                raw_value = torch.zeros((self.num_envs, 16), dtype=torch.float32, device=self.device)
+            elif raw_value is None and name in {"target_level_logits", "target_level_probabilities"}:
+                raw_value = torch.zeros((self.num_envs, 10), dtype=torch.float32, device=self.device)
+            elif raw_value is None and name == "target_level_masks":
+                raw_value = torch.zeros((self.num_envs, 10), dtype=torch.bool, device=self.device)
+            elif raw_value is None and name == "target_level_actions":
+                raw_value = torch.full((self.num_envs,), -1, dtype=torch.long, device=self.device)
+            elif raw_value is None and name == "target_level_logprobs":
+                raw_value = torch.zeros(self.num_envs, dtype=torch.float32, device=self.device)
+            elif raw_value is None and name == "target_level_decision_valid":
+                raw_value = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
+            elif raw_value is None and name == "active_target_levels":
+                raw_value = torch.full((self.num_envs,), UNKNOWN_TARGET_LEVEL, dtype=torch.long, device=self.device)
             elif raw_value is None and name == "strategy_novelty":
                 raw_value = torch.zeros(self.num_envs, dtype=torch.float32, device=self.device)
             elif raw_value is None and name == "strategy_boundary_reason":
@@ -496,6 +614,33 @@ class RolloutBuffer:
 
         if not np.isfinite(strategy_logprobs).all():
             raise ValueError("hierarchical strategy log-probabilities must be finite.")
+        strategy_logits = values["strategy_logits"].detach().cpu().numpy()
+        strategy_probabilities = values["strategy_probabilities"].detach().cpu().numpy()
+        diagnostics_present = (
+            "strategy_logits" in payload and payload.get("strategy_logits") is not None
+            and "strategy_probabilities" in payload
+            and payload.get("strategy_probabilities") is not None
+        )
+        if not np.isfinite(strategy_logits).all() or not np.isfinite(strategy_probabilities).all():
+            raise ValueError("strategy decision diagnostics must contain finite logits/probabilities.")
+        if diagnostics_present:
+            if np.any(strategy_probabilities < 0.0) or np.any(strategy_probabilities > 1.0):
+                raise ValueError("strategy probabilities must be in [0, 1].")
+            selected_decision_rows = np.flatnonzero(decision_valid)
+            if selected_decision_rows.size:
+                probability_sums = strategy_probabilities[selected_decision_rows].sum(axis=1)
+                if not np.allclose(probability_sums, 1.0, rtol=1e-5, atol=1e-6):
+                    raise ValueError("Each strategic decision must retain a normalized probability distribution.")
+                selected_action_probs = strategy_probabilities[
+                    selected_decision_rows, strategy_actions[selected_decision_rows]
+                ]
+                if np.any(selected_action_probs <= 0.0):
+                    raise ValueError("Selected strategy must have positive recorded probability.")
+            non_decision_probability_rows = np.flatnonzero(~decision_valid)
+            if non_decision_probability_rows.size and np.any(
+                strategy_probabilities[non_decision_probability_rows] != 0.0
+            ):
+                raise ValueError("Non-decision rows must not carry strategy probabilities.");
         if np.any(decision_valid & ~optimization_valid):
             raise ValueError("Strategic decisions must belong to optimization-valid rollout rows.")
         if np.any((strategy_actions < UNKNOWN_STRATEGY) | (strategy_actions >= len(STRATEGY_CHOICES))):
@@ -508,7 +653,7 @@ class RolloutBuffer:
             raise ValueError("composition plan versions must be >= -1.")
         if np.any((target_levels != UNKNOWN_TARGET_LEVEL) & ((target_levels < 1) | (target_levels > 10))):
             raise ValueError("target_levels must be unknown (-1) or between 1 and 10.")
-        if np.any((boundary_reasons < 0) | (boundary_reasons > 4)):
+        if np.any((boundary_reasons < 0) | (boundary_reasons > 6)):
             raise ValueError("strategy_boundary_reason contains an unsupported reason code.")
         if np.any(decision_valid != (boundary_reasons > 0)):
             raise ValueError("strategy_boundary_reason must exactly identify strategic decision rows.")
@@ -540,6 +685,90 @@ class RolloutBuffer:
                 raise ValueError("Non-decision rows must not carry a strategy log-probability.")
             if strategy_masks[non_decision_rows].any():
                 raise ValueError("Strategy masks are only valid on strategic decision rows.")
+
+        if not torch.isfinite(values["active_composition_features"]).all():
+            raise ValueError("Active composition features must be finite.")
+        if not torch.isfinite(values["target_level_logprobs"]).all() or not torch.isfinite(values["target_level_logits"]).all() or not torch.isfinite(values["target_level_probabilities"]).all():
+            raise ValueError("Target-level policy diagnostics must be finite.")
+        composition_actions = values["composition_actions"].detach().cpu().numpy()
+        composition_logprobs = values["composition_logprobs"].detach().cpu().numpy()
+        composition_decision_valid = values["composition_decision_valid"].detach().cpu().numpy()
+        composition_logits = values["composition_logits"].detach().cpu().numpy()
+        composition_probabilities = values["composition_probabilities"].detach().cpu().numpy()
+        if np.any(composition_decision_valid & ~decision_valid):
+            raise ValueError("Composition decisions must occur at a valid strategic decision boundary.")
+        if not np.isfinite(composition_logprobs).all():
+            raise ValueError("Composition decision log-probabilities must be finite.")
+        if not np.isfinite(composition_logits).all() or not np.isfinite(composition_probabilities).all():
+            raise ValueError("Composition decision diagnostics must be finite.")
+        selected_composition_rows = np.flatnonzero(composition_decision_valid)
+        if selected_composition_rows.size:
+            selected_composition_actions = composition_actions[selected_composition_rows]
+            if np.any((selected_composition_actions < 0) | (selected_composition_actions >= 32)):
+                raise ValueError("Composition action index is outside the candidate sidecar.")
+            legal_candidates = self.composition_candidate_mask[self.ptr][selected_composition_rows].detach().cpu().numpy()
+            if not legal_candidates[np.arange(selected_composition_rows.size), selected_composition_actions].all():
+                raise ValueError("Selected composition candidate is blocked by its stored mask.")
+            selected_probabilities = composition_probabilities[
+                selected_composition_rows, selected_composition_actions
+            ]
+            if np.any(selected_probabilities <= 0.0):
+                raise ValueError("Selected composition candidate must have positive recorded probability.")
+            if not np.allclose(
+                composition_probabilities[selected_composition_rows].sum(axis=1),
+                1.0, rtol=1e-5, atol=1e-6,
+            ):
+                raise ValueError("Composition candidate probabilities must be normalized.")
+        non_composition_rows = np.flatnonzero(~composition_decision_valid)
+        if non_composition_rows.size and (
+            np.any(composition_actions[non_composition_rows] != -1)
+            or np.any(composition_logprobs[non_composition_rows] != 0.0)
+            or np.any(composition_probabilities[non_composition_rows] != 0.0)
+        ):
+            raise ValueError("Non-decision rows must not carry composition policy payloads.")
+
+        target_level_actions = values["target_level_actions"].detach().cpu().numpy()
+        target_level_logprobs = values["target_level_logprobs"].detach().cpu().numpy()
+        target_level_decision_valid = values["target_level_decision_valid"].detach().cpu().numpy()
+        target_level_probabilities = values["target_level_probabilities"].detach().cpu().numpy()
+        target_level_masks = values["target_level_masks"].detach().cpu().numpy()
+        active_target_levels = values["active_target_levels"].detach().cpu().numpy()
+        if np.any(target_level_decision_valid & ~decision_valid):
+            raise ValueError("Target-level decisions must occur at a valid strategic decision boundary.")
+        if np.any((active_target_levels != UNKNOWN_TARGET_LEVEL) & ((active_target_levels < 1) | (active_target_levels > 10))):
+            raise ValueError("Active target levels must be unknown (-1) or between 1 and 10.")
+        selected_target_rows = np.flatnonzero(target_level_decision_valid)
+        if selected_target_rows.size:
+            selected_levels = target_level_actions[selected_target_rows]
+            if np.any((selected_levels < 1) | (selected_levels > 10)):
+                raise ValueError("Target-level action must be an integer from 1 through 10.")
+            if not target_level_masks[
+                selected_target_rows, selected_levels - 1
+            ].all():
+                raise ValueError("Selected target level is blocked by its stored legal-level mask.")
+            if not target_level_masks[selected_target_rows].any(axis=1).all():
+                raise ValueError("Every target-level decision must retain at least one legal level.")
+            if np.any(target_level_probabilities[selected_target_rows, selected_levels - 1] <= 0.0):
+                raise ValueError("Selected target level must have positive recorded probability.")
+            if np.any(
+                target_level_probabilities[selected_target_rows][~target_level_masks[selected_target_rows]] != 0.0
+            ):
+                raise ValueError("Illegal target levels must have zero recorded probability.")
+            if not np.allclose(
+                target_level_probabilities[selected_target_rows].sum(axis=1),
+                1.0, rtol=1e-5, atol=1e-6,
+            ):
+                raise ValueError("Target-level probabilities must be normalized.")
+            if not np.array_equal(active_target_levels[selected_target_rows], selected_levels):
+                raise ValueError("Active target levels must equal the selected level on decision rows.")
+        non_target_rows = np.flatnonzero(~target_level_decision_valid)
+        if non_target_rows.size and (
+            np.any(target_level_actions[non_target_rows] != -1)
+            or np.any(target_level_logprobs[non_target_rows] != 0.0)
+            or np.any(target_level_probabilities[non_target_rows] != 0.0)
+            or target_level_masks[non_target_rows].any()
+        ):
+            raise ValueError("Non-decision rows must not carry target-level policy payloads.")
 
         identities = payload.get("composition_plan_identities")
         if (
@@ -756,6 +985,39 @@ class RolloutBuffer:
         self.semantic_numeric[self.ptr].copy_(semantic_numeric)
         self.semantic_champion_ids[self.ptr].copy_(semantic_champion_ids)
         self.semantic_trait_ids[self.ptr].copy_(semantic_trait_ids)
+        raw_candidate_features = semantic_state.get("composition_candidate_features")
+        raw_candidate_mask = semantic_state.get("composition_candidate_mask")
+        if raw_candidate_features is None and raw_candidate_mask is None:
+            candidate_features = torch.zeros(
+                (self.num_envs, 32, 16), dtype=torch.float32, device=self.device
+            )
+            candidate_mask = torch.zeros(
+                (self.num_envs, 32), dtype=torch.bool, device=self.device
+            )
+            candidate_identities = [[None for _ in range(32)] for _ in range(self.num_envs)]
+        else:
+            candidate_features = self._to_tensor(raw_candidate_features, dtype=torch.float32)
+            candidate_mask = self._to_tensor(raw_candidate_mask, dtype=torch.bool)
+            if tuple(candidate_features.shape) != (self.num_envs, 32, 16):
+                raise ValueError("composition candidate features have an incompatible shape")
+            if tuple(candidate_mask.shape) != (self.num_envs, 32):
+                raise ValueError("composition candidate mask has an incompatible shape")
+            if not torch.isfinite(candidate_features).all():
+                raise ValueError("composition candidate features contain NaN or infinity")
+            if bool((candidate_features.masked_select(~candidate_mask.unsqueeze(-1))).abs().gt(0).any()):
+                raise ValueError("Unavailable composition candidate slots must remain zero.")
+            candidate_identities = semantic_state.get("composition_candidate_identities")
+            if (
+                not isinstance(candidate_identities, Sequence)
+                or len(candidate_identities) != self.num_envs
+                or any(not isinstance(row, Sequence) or len(row) != 32 for row in candidate_identities)
+            ):
+                raise ValueError("composition candidate identities are not aligned with rollout agents.")
+        self.composition_candidate_features[self.ptr].copy_(candidate_features)
+        self.composition_candidate_mask[self.ptr].copy_(candidate_mask)
+        self.composition_candidate_identities[self.ptr] = [
+            list(row) for row in candidate_identities
+        ]
 
         if native_metadata_present:
             if not isinstance(native_metadata, Mapping):
@@ -1560,6 +1822,12 @@ class RolloutBuffer:
                     trait_ids=flat_semantic_trait_ids[batch_idx],
                 ),
                 "champion_ids": flat_semantic_champion_ids[batch_idx],
+                "composition_candidate_features": self.composition_candidate_features[:steps].reshape(
+                    total_transitions, 32, 16
+                )[batch_idx],
+                "composition_candidate_mask": self.composition_candidate_mask[:steps].reshape(
+                    total_transitions, 32
+                )[batch_idx],
             }
             # Advanced indexing gathers the packed carrier exactly once.
             # Each named policy mask below is a reshape/slice view of that
@@ -1583,6 +1851,12 @@ class RolloutBuffer:
                 )[batch_idx],
                 "strategy_actions": self.strategy_actions[:steps].reshape(total_transitions)[batch_idx],
                 "strategy_logprobs": self.strategy_logprobs[:steps].reshape(total_transitions)[batch_idx],
+                "strategy_logits": self.strategy_logits[:steps].reshape(
+                    total_transitions, len(STRATEGY_CHOICES)
+                )[batch_idx],
+                "strategy_probabilities": self.strategy_probabilities[:steps].reshape(
+                    total_transitions, len(STRATEGY_CHOICES)
+                )[batch_idx],
                 "strategy_masks": self.strategy_masks[:steps].reshape(
                     total_transitions, len(STRATEGY_CHOICES)
                 )[batch_idx],
@@ -1592,6 +1866,19 @@ class RolloutBuffer:
                 "strategy_novelty": self.strategy_novelty[:steps].reshape(total_transitions)[batch_idx],
                 "strategy_boundary_reason": self.strategy_boundary_reason[:steps].reshape(total_transitions)[batch_idx],
                 "strategy_decision_valid": self.strategy_decision_valid[:steps].reshape(total_transitions)[batch_idx],
+                "composition_actions": self.composition_actions[:steps].reshape(total_transitions)[batch_idx],
+                "composition_logprobs": self.composition_logprobs[:steps].reshape(total_transitions)[batch_idx],
+                "composition_logits": self.composition_logits[:steps].reshape(total_transitions, 32)[batch_idx],
+                "composition_probabilities": self.composition_probabilities[:steps].reshape(total_transitions, 32)[batch_idx],
+                "composition_decision_valid": self.composition_decision_valid[:steps].reshape(total_transitions)[batch_idx],
+                "active_composition_features": self.active_composition_features[:steps].reshape(total_transitions, 16)[batch_idx],
+                "target_level_actions": self.target_level_actions[:steps].reshape(total_transitions)[batch_idx],
+                "target_level_logprobs": self.target_level_logprobs[:steps].reshape(total_transitions)[batch_idx],
+                "target_level_logits": self.target_level_logits[:steps].reshape(total_transitions, 10)[batch_idx],
+                "target_level_probabilities": self.target_level_probabilities[:steps].reshape(total_transitions, 10)[batch_idx],
+                "target_level_masks": self.target_level_masks[:steps].reshape(total_transitions, 10)[batch_idx],
+                "target_level_decision_valid": self.target_level_decision_valid[:steps].reshape(total_transitions)[batch_idx],
+                "active_target_levels": self.active_target_levels[:steps].reshape(total_transitions)[batch_idx],
                 "active_strategies": self.active_strategies[:steps].reshape(total_transitions)[batch_idx],
                 "previous_strategies": self.previous_strategies[:steps].reshape(total_transitions)[batch_idx],
                 "composition_plan_identities": [
@@ -1667,6 +1954,12 @@ class RolloutBuffer:
                     "contract_id": SEMANTIC_STATE_CONTRACT_ID,
                     "numeric": semantic_numeric,
                     "champion_ids": sequence_tensor(self.semantic_champion_ids),
+                    "composition_candidate_features": sequence_tensor(
+                        self.composition_candidate_features
+                    ),
+                    "composition_candidate_mask": sequence_tensor(
+                        self.composition_candidate_mask
+                    ),
                     "items": {
                         name: value.reshape(length, agents.numel(), *value.shape[1:])
                         for name, value in semantic_items.items()
@@ -1694,11 +1987,26 @@ class RolloutBuffer:
                     "loss_mask": sequence_tensor(self.optimization_valid),
                     "strategy_actions": sequence_tensor(self.strategy_actions),
                     "strategy_logprobs": sequence_tensor(self.strategy_logprobs),
+                    "strategy_logits": sequence_tensor(self.strategy_logits),
+                    "strategy_probabilities": sequence_tensor(self.strategy_probabilities),
                     "strategy_masks": sequence_tensor(self.strategy_masks),
                     "strategy_context": sequence_tensor(self.strategy_context),
                     "strategy_novelty": sequence_tensor(self.strategy_novelty),
                     "strategy_boundary_reason": sequence_tensor(self.strategy_boundary_reason),
                     "strategy_decision_valid": sequence_tensor(self.strategy_decision_valid),
+                    "composition_actions": sequence_tensor(self.composition_actions),
+                    "composition_logprobs": sequence_tensor(self.composition_logprobs),
+                    "composition_logits": sequence_tensor(self.composition_logits),
+                    "composition_probabilities": sequence_tensor(self.composition_probabilities),
+                    "composition_decision_valid": sequence_tensor(self.composition_decision_valid),
+                    "active_composition_features": sequence_tensor(self.active_composition_features),
+                    "target_level_actions": sequence_tensor(self.target_level_actions),
+                    "target_level_logprobs": sequence_tensor(self.target_level_logprobs),
+                    "target_level_logits": sequence_tensor(self.target_level_logits),
+                    "target_level_probabilities": sequence_tensor(self.target_level_probabilities),
+                    "target_level_masks": sequence_tensor(self.target_level_masks),
+                    "target_level_decision_valid": sequence_tensor(self.target_level_decision_valid),
+                    "active_target_levels": sequence_tensor(self.active_target_levels),
                     "active_strategies": sequence_tensor(self.active_strategies),
                     "previous_strategies": sequence_tensor(self.previous_strategies),
                     "composition_plan_identities": [

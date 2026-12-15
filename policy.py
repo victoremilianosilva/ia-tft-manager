@@ -14,6 +14,12 @@ from action_contract import (
     CRITIC_MASK_EMBED_DIM,
 )
 from hierarchical_rollout_contract import STRATEGY_CHOICES
+# Must remain in parity with cpp/src/lobby/EconomyEngine.cpp.
+# Prefix XP totals from level 2 to each target level (1..10).
+_TARGET_LEVEL_XP_PREFIX = (0, 0, 0, 2, 8, 18, 38, 74, 130, 198, 266)
+_TARGET_LEVEL_XP_PER_BUY = 4
+_TARGET_LEVEL_GOLD_PER_BUY = 4
+
 from semantic_observation import (
     SEMANTIC_NUMERIC_DIM,
     SEMANTIC_GLOBAL_FEATURES,
@@ -185,14 +191,28 @@ def migrate_policy_state_dict(saved_state: Mapping, current_state: Mapping) -> d
         raise TypeError("policy checkpoint migration requires state-dict mappings")
     missing = set(current_state) - set(saved_state)
     unexpected = set(saved_state) - set(current_state)
-    approved_new_head = {"strategy_head.weight", "strategy_head.bias"}
+    approved_new_head = {
+        "strategy_head.weight", "strategy_head.bias",
+        "composition_candidate_encoder.0.weight",
+        "composition_candidate_encoder.0.bias",
+        "composition_candidate_scorer.0.weight",
+        "composition_candidate_scorer.0.bias",
+        "composition_candidate_scorer.2.weight",
+        "composition_candidate_scorer.2.bias",
+    }
     if unexpected or missing - approved_new_head:
         raise ValueError(
             "policy checkpoint keys are incompatible: "
             f"missing={sorted(missing)}, unexpected={sorted(unexpected)}"
         )
-    if missing and missing != approved_new_head:
-        raise ValueError("Strategic policy warm start requires both strategy-head tensors.")
+    required_groups = (
+        {"strategy_head.weight", "strategy_head.bias"},
+        {"composition_candidate_encoder.0.weight", "composition_candidate_encoder.0.bias"},
+        {"composition_candidate_scorer.0.weight", "composition_candidate_scorer.0.bias"},
+        {"composition_candidate_scorer.2.weight", "composition_candidate_scorer.2.bias"},
+    )
+    if any(group.intersection(missing) and not group.issubset(missing) for group in required_groups):
+        raise ValueError("Strategic warm start cannot migrate a partial policy head.")
     migrated = {}
     expanded_key = "semantic_encoder.0.weight"
     for name, current_value in current_state.items():
@@ -232,11 +252,23 @@ def migrate_optimizer_state_dict(saved_state: Mapping, policy: nn.Module) -> dic
     named_parameters = list(policy.named_parameters())
     if len(parameter_ids) < len(named_parameters):
         missing_parameters = named_parameters[len(parameter_ids):]
-        if (
-            len(groups) != 1
-            or [name for name, _ in missing_parameters]
-                != ["strategy_head.weight", "strategy_head.bias"]
-        ):
+        missing_names = [name for name, _ in missing_parameters]
+        strategy_parameters = ["strategy_head.weight", "strategy_head.bias"]
+        composition_parameters = [
+            "composition_candidate_encoder.0.weight", "composition_candidate_encoder.0.bias",
+            "composition_candidate_scorer.0.weight", "composition_candidate_scorer.0.bias",
+            "composition_candidate_scorer.2.weight", "composition_candidate_scorer.2.bias",
+        ]
+        # New heads may be introduced together or independently, but must form
+        # the exact suffix of the current parameter order. Existing Adam IDs
+        # therefore remain aligned with every legacy parameter.
+        approved_suffixes = (
+            strategy_parameters,
+            composition_parameters,
+            strategy_parameters + composition_parameters,
+            composition_parameters + strategy_parameters,
+        )
+        if len(groups) != 1 or missing_names not in approved_suffixes:
             raise ValueError("optimizer parameter ordering does not match the migrated policy")
         next_identifier = max(parameter_ids, default=-1) + 1
         new_identifiers = list(range(next_identifier, next_identifier + len(missing_parameters)))
@@ -448,8 +480,20 @@ class TFTPolicy(nn.Module):
             ]
         )
 
-        # Kept last in parameter order so legacy Adam parameter IDs remain
-        # aligned during the explicit action-only -> hierarchical warm start.
+        # Candidate-conditioned composition policy. Candidate evidence is
+        # encoded per option, then scored against the same recurrent PPO state.
+        self.composition_candidate_encoder = nn.Sequential(
+            nn.Linear(16, hidden_size),
+            nn.Tanh(),
+        )
+        self.composition_candidate_scorer = nn.Sequential(
+            nn.Linear(hidden_size * 2 + len(STRATEGY_CHOICES), hidden_size),
+            nn.Tanh(),
+            nn.Linear(hidden_size, 1),
+        )
+        # All newly introduced hierarchical parameters stay after the legacy
+        # action-only parameters. Strategy is registered last so the original
+        # Adam parameter IDs remain a strict prefix during warm-start migration.
         self.strategy_head = nn.Linear(
             hidden_size + len(STRATEGY_CHOICES), len(STRATEGY_CHOICES)
         )
@@ -854,8 +898,9 @@ class TFTPolicy(nn.Module):
     def get_value(
         self, obs=None, masks=None, semantic_state=None, native_input=None,
         recurrent_state=None, episode_start=None, return_recurrent_state=False,
+        active_strategies=None, active_composition_features=None, active_target_levels=None,
     ):
-        """Evaluate a state using the same per-player recurrent memory as action selection."""
+        """Evaluate a state using the same recurrent and hierarchical intent context."""
         obs, masks, semantic_state = self._resolve_native_ppo_input(
             obs, masks, semantic_state, native_input
         )
@@ -870,7 +915,14 @@ class TFTPolicy(nn.Module):
             starts = torch.as_tensor(episode_start, dtype=torch.bool, device=obs.device).reshape(obs.shape[0])
             recurrent_state = recurrent_state * (~starts).to(encoded.dtype).unsqueeze(-1)
         next_state = self.recurrent_cell(encoded, recurrent_state)
-        value = self._critic_value(next_state, masks)
+        active_target_level_features = self._active_target_level_features(
+            semantic_state, active_target_levels
+        )
+        critic_features = self._condition_action_features(
+            next_state, active_strategies, active_composition_features,
+            active_target_level_features,
+        )
+        value = self._critic_value(critic_features, masks)
         return (value, next_state) if return_recurrent_state else value
 
     def get_action(
@@ -1033,7 +1085,10 @@ class TFTPolicy(nn.Module):
         )).any()):
             raise ValueError("previous_strategies contains an unsupported strategy ID.")
 
-    def _condition_action_features(self, recurrent_features, active_strategies=None):
+    def _condition_action_features(
+        self, recurrent_features, active_strategies=None, active_composition_features=None,
+        active_target_level_features=None,
+    ):
         """Use the learned strategic head directions as actor-side context.
 
         This shares existing parameters, preserving checkpoint and optimizer
@@ -1041,24 +1096,61 @@ class TFTPolicy(nn.Module):
         the only authority for which concrete actions may be selected.
         """
         batch_size = recurrent_features.shape[0]
-        if active_strategies is None:
-            return recurrent_features
-        if (
-            not isinstance(active_strategies, torch.Tensor)
-            or active_strategies.dtype != torch.long
-            or tuple(active_strategies.shape) != (batch_size,)
-            or active_strategies.device != recurrent_features.device
-        ):
-            raise ValueError("active_strategies must be aligned int64 strategy IDs or -1.")
-        if bool(((active_strategies < -1) | (active_strategies >= len(STRATEGY_CHOICES))).any()):
-            raise ValueError("active_strategies contains an unsupported strategy ID.")
-        known = active_strategies >= 0
-        one_hot = F.one_hot(
-            active_strategies.clamp_min(0), num_classes=len(STRATEGY_CHOICES)
-        ).to(dtype=recurrent_features.dtype)
-        one_hot = one_hot * known.to(recurrent_features.dtype).unsqueeze(-1)
-        directions = self.strategy_head.weight[:, :self.recurrent_hidden_size]
-        return recurrent_features + (one_hot @ directions) / (len(STRATEGY_CHOICES) ** 0.5)
+        conditioned = recurrent_features
+        if active_strategies is not None:
+            if (
+                not isinstance(active_strategies, torch.Tensor)
+                or active_strategies.dtype != torch.long
+                or tuple(active_strategies.shape) != (batch_size,)
+                or active_strategies.device != recurrent_features.device
+            ):
+                raise ValueError("active_strategies must be aligned int64 strategy IDs or -1.")
+            if bool(((active_strategies < -1) | (active_strategies >= len(STRATEGY_CHOICES))).any()):
+                raise ValueError("active_strategies contains an unsupported strategy ID.")
+            known = active_strategies >= 0
+            one_hot = F.one_hot(
+                active_strategies.clamp_min(0), num_classes=len(STRATEGY_CHOICES)
+            ).to(dtype=recurrent_features.dtype)
+            one_hot = one_hot * known.to(recurrent_features.dtype).unsqueeze(-1)
+            directions = self.strategy_head.weight[:, :self.recurrent_hidden_size]
+            conditioned = conditioned + (
+                one_hot @ directions
+            ) / (len(STRATEGY_CHOICES) ** 0.5)
+        if active_composition_features is not None:
+            if (
+                not isinstance(active_composition_features, torch.Tensor)
+                or active_composition_features.dtype != torch.float32
+                or tuple(active_composition_features.shape) != (batch_size, 16)
+                or active_composition_features.device != recurrent_features.device
+                or not torch.isfinite(active_composition_features).all()
+            ):
+                raise ValueError(
+                    "active_composition_features must be finite device-local float32 [batch, 16]."
+                )
+            known_composition = active_composition_features.abs().sum(dim=-1, keepdim=True) > 0
+            composition_embedding = self.composition_candidate_encoder(
+                active_composition_features
+            )
+            conditioned = conditioned + (
+                composition_embedding * known_composition.to(composition_embedding.dtype)
+            ) / 2.0
+        if active_target_level_features is not None:
+            if (
+                not isinstance(active_target_level_features, torch.Tensor)
+                or active_target_level_features.dtype != torch.float32
+                or tuple(active_target_level_features.shape) != (batch_size, 16)
+                or active_target_level_features.device != recurrent_features.device
+                or not torch.isfinite(active_target_level_features).all()
+            ):
+                raise ValueError(
+                    "active_target_level_features must be finite device-local float32 [batch, 16]."
+                )
+            known_target = active_target_level_features.abs().sum(dim=-1, keepdim=True) > 0
+            target_embedding = self.composition_candidate_encoder(active_target_level_features)
+            conditioned = conditioned + (
+                target_embedding * known_target.to(target_embedding.dtype)
+            ) / 2.0
+        return conditioned
 
     def _strategy_features(self, recurrent_features, previous_strategies=None, strategy_context=None):
         if (
@@ -1131,13 +1223,196 @@ class TFTPolicy(nn.Module):
             "logprobs": logprobs,
             "entropy": distribution.entropy() if compute_entropy else torch.zeros_like(logprobs),
             "masks": strategy_mask,
+            # Detached decision-time diagnostics. These are stored by Viewer/rollout,
+            # not used as evaluator labels or as additional training targets.
+            "logits": logits.detach(),
+            "probabilities": distribution.probs.detach(),
         }
+
+    def _composition_candidate_logits(
+        self, recurrent_features, candidate_features, selected_strategies
+    ):
+        if (
+            not isinstance(candidate_features, torch.Tensor)
+            or candidate_features.ndim != 3
+            or candidate_features.shape[0] != recurrent_features.shape[0]
+            or candidate_features.shape[-1] != 16
+            or candidate_features.device != recurrent_features.device
+            or candidate_features.dtype != torch.float32
+            or not torch.isfinite(candidate_features).all()
+        ):
+            raise ValueError("Composition candidate features must be finite float32 [batch, options, 16].")
+        self._validate_previous_strategies(
+            selected_strategies, (recurrent_features.shape[0],), recurrent_features.device
+        )
+        if (selected_strategies < 0).any():
+            raise ValueError("Composition selection requires the PPO-selected strategic posture.")
+        candidate_embeddings = self.composition_candidate_encoder(candidate_features)
+        context = recurrent_features.unsqueeze(1).expand_as(candidate_embeddings)
+        strategy_context = F.one_hot(
+            selected_strategies, num_classes=len(STRATEGY_CHOICES)
+        ).to(dtype=recurrent_features.dtype).unsqueeze(1).expand(
+            -1, candidate_embeddings.shape[1], -1
+        )
+        return self.composition_candidate_scorer(
+            torch.cat((context, candidate_embeddings, strategy_context), dim=-1)
+        ).squeeze(-1)
+
+    def _sample_composition_actions(
+        self, recurrent_features, candidate_features, candidate_mask, selected_strategies,
+        deterministic=False, compute_entropy=True,
+    ):
+        if (
+            not isinstance(candidate_mask, torch.Tensor)
+            or candidate_mask.dtype != torch.bool
+            or tuple(candidate_mask.shape) != tuple(candidate_features.shape[:2])
+            or candidate_mask.device != recurrent_features.device
+            or not candidate_mask.any(dim=-1).all()
+        ):
+            raise ValueError("Every sampled composition decision requires at least one legal candidate.")
+        logits = self._composition_candidate_logits(recurrent_features, candidate_features, selected_strategies)
+        logits = self._mask_logits(logits, candidate_mask)
+        actions, distribution = self._sample_categorical(logits, deterministic)
+        logprobs = distribution.log_prob(actions)
+        return {
+            "actions": actions,
+            "logprobs": logprobs,
+            "entropy": distribution.entropy() if compute_entropy else torch.zeros_like(logprobs),
+            "masks": candidate_mask,
+            "logits": logits.detach(),
+            "probabilities": distribution.probs.detach(),
+        }
+
+    def _target_level_candidate_features(self, semantic_state):
+        """Build legal target-level alternatives from the current native economy state."""
+        if not isinstance(semantic_state, Mapping):
+            raise TypeError("Target-level candidates require the native semantic-state mapping.")
+        numeric = semantic_state.get("numeric")
+        if (
+            not isinstance(numeric, torch.Tensor)
+            or numeric.ndim != 2
+            or numeric.shape[-1] != SEMANTIC_NUMERIC_DIM
+            or numeric.dtype != torch.float32
+        ):
+            raise ValueError("Target-level candidates require float32 semantic numeric [batch, features].")
+        current_levels = torch.round(numeric[:, 6] * 10.0).to(dtype=torch.long)
+        level_values = torch.arange(1, 11, dtype=torch.long, device=numeric.device)
+        candidate_mask = level_values.unsqueeze(0) >= current_levels.unsqueeze(-1)
+        candidate_mask &= (
+            (current_levels >= 1) & (current_levels <= 10)
+        ).unsqueeze(-1)
+
+        batch_size = numeric.shape[0]
+        candidates = numeric.new_zeros((batch_size, 10, 16))
+        candidates[:, :, 0] = level_values.to(numeric.dtype).unsqueeze(0) / 10.0
+        candidates[:, :, 1] = (
+            level_values.unsqueeze(0) - current_levels.unsqueeze(-1)
+        ).to(numeric.dtype) / 10.0
+        # Native planner target level is evidence, not a PPO label. Keep it as
+        # one candidate feature so PPO can retain or override it contextually.
+        candidates[:, :, 2] = (numeric[:, 71] * numeric[:, 70]).unsqueeze(-1)
+        candidates[:, :, 3] = numeric[:, 5].unsqueeze(-1)   # current gold
+        candidates[:, :, 4] = numeric[:, 0].unsqueeze(-1)   # current HP
+        candidates[:, :, 5] = numeric[:, 7].unsqueeze(-1)   # current XP
+        candidates[:, :, 6] = numeric[:, 8].unsqueeze(-1)   # win streak
+        candidates[:, :, 7] = numeric[:, 9].unsqueeze(-1)   # loss streak
+        candidates[:, :, 8] = numeric[:, 10].unsqueeze(-1)  # gold before interest
+        candidates[:, :, 9] = numeric[:, 11].unsqueeze(-1)  # interest
+        candidates[:, :, 10] = numeric[:, 15].unsqueeze(-1) # stage
+        candidates[:, :, 11] = numeric[:, 17].unsqueeze(-1) # active composition
+        candidates[:, :, 12] = numeric[:, 70].unsqueeze(-1) # planner target available
+        # Project the exact native XP purchase cost to each candidate level.
+        # This is a planning cost, not a legality mask: long-term target levels
+        # remain selectable even when they are not immediately affordable.
+        xp_prefix = numeric.new_tensor(_TARGET_LEVEL_XP_PREFIX)
+        current_xp = torch.round(numeric[:, 7] * 10.0).to(dtype=torch.long)
+        current_gold = torch.round(numeric[:, 5] * 200.0).to(dtype=torch.long)
+        target_prefix = xp_prefix.index_select(0, level_values)
+        current_prefix = xp_prefix.index_select(0, current_levels.clamp(1, 10))
+        xp_needed = (
+            target_prefix.unsqueeze(0)
+            - current_prefix.unsqueeze(-1)
+            - current_xp.unsqueeze(-1)
+        ).clamp_min(0.0)
+        xp_purchases = torch.ceil(xp_needed / float(_TARGET_LEVEL_XP_PER_BUY))
+        projected_gold_cost = xp_purchases * float(_TARGET_LEVEL_GOLD_PER_BUY)
+        candidates[:, :, 13] = projected_gold_cost / 200.0
+        candidates[:, :, 14] = (
+            current_gold.to(numeric.dtype).unsqueeze(-1) - projected_gold_cost
+        ) / 200.0
+        candidates[:, :, 15] = 2.0  # explicit target-level candidate type marker
+        if not torch.isfinite(candidates).all():
+            raise ValueError("Target-level candidate features contain NaN or infinity.")
+        return candidates, candidate_mask
+
+    def _sample_target_level_actions(
+        self, recurrent_features, semantic_state, selected_strategies,
+        deterministic=False, compute_entropy=True, active_composition_features=None,
+    ):
+        candidate_features, candidate_mask = self._target_level_candidate_features(
+            semantic_state
+        )
+        if active_composition_features is not None:
+            if (
+                not isinstance(active_composition_features, torch.Tensor)
+                or active_composition_features.dtype != torch.float32
+                or tuple(active_composition_features.shape) != (recurrent_features.shape[0], 16)
+                or active_composition_features.device != recurrent_features.device
+                or not torch.isfinite(active_composition_features).all()
+            ):
+                raise ValueError("Target-level composition context must be finite float32 [batch, 16].")
+            known_composition = active_composition_features.abs().sum(dim=-1, keepdim=True) > 0
+            recurrent_features = recurrent_features + (
+                self.composition_candidate_encoder(active_composition_features)
+                * known_composition.to(recurrent_features.dtype)
+            ) / 2.0
+        if not candidate_mask.any(dim=-1).all():
+            raise ValueError("Every target-level decision requires at least one legal level.")
+        logits = self._mask_logits(
+            self._composition_candidate_logits(
+                recurrent_features, candidate_features, selected_strategies
+            ),
+            candidate_mask,
+        )
+        indices, distribution = self._sample_categorical(logits, deterministic)
+        return {
+            "actions": indices + 1,
+            "indices": indices,
+            "logprobs": distribution.log_prob(indices),
+            "entropy": distribution.entropy() if compute_entropy else torch.zeros_like(indices, dtype=torch.float32),
+            "masks": candidate_mask,
+            "logits": logits.detach(),
+            "probabilities": distribution.probs.detach(),
+        }
+
+    def _active_target_level_features(self, semantic_state, active_target_levels):
+        if active_target_levels is None:
+            return None
+        numeric = semantic_state.get("numeric") if isinstance(semantic_state, Mapping) else None
+        if (
+            not isinstance(numeric, torch.Tensor)
+            or numeric.ndim != 2
+            or not isinstance(active_target_levels, torch.Tensor)
+            or active_target_levels.dtype != torch.long
+            or tuple(active_target_levels.shape) != (numeric.shape[0],)
+            or active_target_levels.device != numeric.device
+            or bool(((active_target_levels != -1) & ((active_target_levels < 1) | (active_target_levels > 10))).any())
+        ):
+            raise ValueError("active_target_levels must be aligned int64 values in [-1, 10].")
+        candidates, candidate_mask = self._target_level_candidate_features(semantic_state)
+        indices = active_target_levels.clamp(min=1, max=10) - 1
+        selected = candidates.gather(
+            1, indices.view(-1, 1, 1).expand(-1, 1, 16)
+        ).squeeze(1)
+        known_target = (active_target_levels >= 1) & candidate_mask.any(dim=-1)
+        return selected * known_target.to(selected.dtype).unsqueeze(-1)
 
     def get_action_and_value(
         self, obs=None, masks=None, deterministic=False, semantic_state=None, native_input=None,
         compute_entropy=True, recurrent_state=None, episode_start=None,
         return_recurrent_state=False, return_strategy_decision=False,
         previous_strategies=None, strategy_context=None, active_strategies=None,
+        active_composition_features=None, active_target_levels=None,
     ):
         """Consume either explicit PPO tensors or one typed native input batch."""
         obs, masks, semantic_state = self._resolve_native_ppo_input(
@@ -1152,6 +1427,8 @@ class TFTPolicy(nn.Module):
             previous_strategies=previous_strategies,
             strategy_context=strategy_context,
             active_strategies=active_strategies,
+            active_composition_features=active_composition_features,
+            active_target_levels=active_target_levels,
         )
         actions, logprob, entropy, value, _ = result[:5]
         if return_strategy_decision:
@@ -1251,7 +1528,8 @@ class TFTPolicy(nn.Module):
         recurrent_state=None, episode_start=None, return_recurrent_state=False,
         return_strategy_decision=False, previous_strategies=None, strategy_context=None,
         recurrent_features=None, semantic_state_finite_validated=False,
-        active_strategies=None, semantic_entities=None,
+        active_strategies=None, semantic_entities=None, active_composition_features=None,
+        active_target_levels=None,
     ):
         masks = self._validate_mask_bundle(obs, masks)
         if not semantic_state_finite_validated:
@@ -1374,9 +1652,14 @@ class TFTPolicy(nn.Module):
                 raise ValueError("Precomputed recurrent_features must be device-local float32 [batch, hidden].")
             recurrent_state_out = recurrent_features
         features = recurrent_state_out
+        active_target_level_features = self._active_target_level_features(
+            semantic_state, active_target_levels
+        )
         action_features = self._condition_action_features(
             features,
             active_strategies if active_strategies is not None else previous_strategies,
+            active_composition_features,
+            active_target_level_features,
         )
 
         # --- Action type ---
@@ -1700,8 +1983,11 @@ class TFTPolicy(nn.Module):
         previous_strategies, composition_plan_versions, target_levels,
         composition_plan_identities, semantic_state, recurrent_state, episode_start,
         recurrent_features=None, strategy_context=None,
+        composition_actions=None, composition_decision_valid=None,
+        target_level_actions=None, target_level_decision_valid=None, target_level_masks=None,
+        active_composition_features=None,
     ):
-        """Re-evaluate only strategic decision rows on the exact recurrent PPO timeline."""
+        """Re-evaluate strategy, composition and target-level choices on the recurrent PPO timeline."""
         if not isinstance(decision_valid, torch.Tensor) or decision_valid.dtype != torch.bool:
             raise TypeError("decision_valid must be a bool tensor")
         expected_shape = tuple(decision_valid.shape)
@@ -1815,6 +2101,132 @@ class TFTPolicy(nn.Module):
             logprobs[decision_valid] = distribution.log_prob(selected_actions)
             entropy[decision_valid] = distribution.entropy()
 
+        if composition_decision_valid is not None:
+            if (
+                not isinstance(composition_decision_valid, torch.Tensor)
+                or composition_decision_valid.dtype != torch.bool
+                or tuple(composition_decision_valid.shape) != expected_shape
+                or composition_decision_valid.device != obs.device
+                or bool((composition_decision_valid & ~decision_valid).any())
+            ):
+                raise ValueError("Composition decision mask must be a subset of strategy decision rows.")
+            if not isinstance(composition_actions, torch.Tensor) or (
+                composition_actions.dtype != torch.long
+                or tuple(composition_actions.shape) != expected_shape
+                or composition_actions.device != obs.device
+            ):
+                raise ValueError("Composition actions are not aligned with the strategic timeline.")
+            candidate_features = semantic_state.get("composition_candidate_features")
+            candidate_mask = semantic_state.get("composition_candidate_mask")
+            expected_features_shape = (*expected_shape, 32, 16)
+            expected_mask_shape = (*expected_shape, 32)
+            if (
+                not isinstance(candidate_features, torch.Tensor)
+                or tuple(candidate_features.shape) != expected_features_shape
+                or candidate_features.device != obs.device
+                or not isinstance(candidate_mask, torch.Tensor)
+                or candidate_mask.dtype != torch.bool
+                or tuple(candidate_mask.shape) != expected_mask_shape
+                or candidate_mask.device != obs.device
+            ):
+                raise ValueError("Composition candidate tensors are not aligned with the PPO timeline.")
+            if bool(composition_decision_valid.any()):
+                selected_actions = composition_actions[composition_decision_valid]
+                selected_masks = candidate_mask[composition_decision_valid]
+                selected_features = candidate_features[composition_decision_valid]
+                if (
+                    (selected_actions < 0).any()
+                    or (selected_actions >= selected_masks.shape[-1]).any()
+                    or not selected_masks.gather(1, selected_actions.unsqueeze(-1)).all()
+                ):
+                    raise ValueError("A sampled composition action is blocked by its stored candidate mask.")
+                selected_recurrent = strategy_features[composition_decision_valid]
+                selected_logits = self._mask_logits(
+                    self._composition_candidate_logits(
+                        selected_recurrent, selected_features,
+                        strategy_actions[composition_decision_valid],
+                    ),
+                    selected_masks,
+                )
+                distribution = Categorical(logits=selected_logits)
+                logprobs[composition_decision_valid] += distribution.log_prob(selected_actions)
+                entropy[composition_decision_valid] += distribution.entropy()
+
+        if target_level_decision_valid is not None:
+            if (
+                not isinstance(target_level_decision_valid, torch.Tensor)
+                or target_level_decision_valid.dtype != torch.bool
+                or tuple(target_level_decision_valid.shape) != expected_shape
+                or target_level_decision_valid.device != obs.device
+                or bool((target_level_decision_valid & ~decision_valid).any())
+            ):
+                raise ValueError("Target-level decisions must be a subset of strategic decision rows.")
+            if (
+                not isinstance(target_level_actions, torch.Tensor)
+                or target_level_actions.dtype != torch.long
+                or tuple(target_level_actions.shape) != expected_shape
+                or target_level_actions.device != obs.device
+            ):
+                raise ValueError("Target-level actions are not aligned with the strategic timeline.")
+            if bool(target_level_decision_valid.any()):
+                numeric = semantic_state.get("numeric")
+                if obs.ndim == 3:
+                    flat_numeric = numeric.reshape(time_steps * agents, -1)
+                    candidate_features, candidate_mask = self._target_level_candidate_features(
+                        {"numeric": flat_numeric}
+                    )
+                    candidate_features = candidate_features.reshape(time_steps, agents, 10, 16)
+                    candidate_mask = candidate_mask.reshape(time_steps, agents, 10)
+                else:
+                    candidate_features, candidate_mask = self._target_level_candidate_features(
+                        semantic_state
+                    )
+                if (
+                    not isinstance(target_level_masks, torch.Tensor)
+                    or target_level_masks.dtype != torch.bool
+                    or tuple(target_level_masks.shape) != (*expected_shape, 10)
+                    or target_level_masks.device != obs.device
+                ):
+                    raise ValueError("Stored target-level masks are not aligned with the decision timeline.")
+                selected_actions = target_level_actions[target_level_decision_valid]
+                selected_indices = selected_actions - 1
+                selected_masks = target_level_masks[target_level_decision_valid]
+                expected_masks = candidate_mask[target_level_decision_valid]
+                if not torch.equal(selected_masks, expected_masks):
+                    raise ValueError("Stored target-level masks disagree with native current-level evidence.")
+                selected_features = candidate_features[target_level_decision_valid]
+                if (
+                    ((selected_actions < 1) | (selected_actions > 10)).any()
+                    or not selected_masks.gather(1, selected_indices.clamp(0, 9).unsqueeze(-1)).all()
+                ):
+                    raise ValueError("A sampled target level is blocked by the native current-level mask.")
+                selected_recurrent = strategy_features[target_level_decision_valid]
+                selected_strategies = strategy_actions[target_level_decision_valid]
+                if active_composition_features is not None:
+                    if (
+                        not isinstance(active_composition_features, torch.Tensor)
+                        or active_composition_features.dtype != torch.float32
+                        or tuple(active_composition_features.shape) != (*expected_shape, 16)
+                        or active_composition_features.device != obs.device
+                        or not torch.isfinite(active_composition_features).all()
+                    ):
+                        raise ValueError("Replay composition context must be finite float32 [..., agents, 16].")
+                    selected_composition = active_composition_features[target_level_decision_valid]
+                    known_composition = selected_composition.abs().sum(dim=-1, keepdim=True) > 0
+                    selected_recurrent = selected_recurrent + (
+                        self.composition_candidate_encoder(selected_composition)
+                        * known_composition.to(selected_recurrent.dtype)
+                    ) / 2.0
+                selected_logits = self._mask_logits(
+                    self._composition_candidate_logits(
+                        selected_recurrent, selected_features, selected_strategies
+                    ),
+                    selected_masks,
+                )
+                distribution = Categorical(logits=selected_logits)
+                logprobs[target_level_decision_valid] += distribution.log_prob(selected_indices)
+                entropy[target_level_decision_valid] += distribution.entropy()
+
         return {
             "logprobs": logprobs,
             "entropy": entropy,
@@ -1825,7 +2237,7 @@ class TFTPolicy(nn.Module):
         self, obs, actions, masks, semantic_state=None, validate_semantic_finite=True,
         compute_entropy=True, recurrent_state=None, episode_start=None,
         return_recurrent_state=False, return_recurrent_features=False,
-        active_strategies=None,
+        active_strategies=None, active_composition_features=None, active_target_levels=None,
     ):
         # Encode the independent semantic/spatial path for the full sequence
         # in one batch. Replay the GRU and action heads in order to preserve BPTT.
@@ -1859,6 +2271,24 @@ class TFTPolicy(nn.Module):
                 or active_strategies.device != obs.device
             ):
                 raise ValueError("Sequence active_strategies must be device-local int64 [time, agents].")
+            if active_target_levels is not None and (
+                not isinstance(active_target_levels, torch.Tensor)
+                or active_target_levels.dtype != torch.long
+                or tuple(active_target_levels.shape) != (time_steps, agents)
+                or active_target_levels.device != obs.device
+                or bool(((active_target_levels != -1) & ((active_target_levels < 1) | (active_target_levels > 10))).any())
+            ):
+                raise ValueError("Sequence active_target_levels must be aligned int64 [time, agents] in [-1, 10].")
+            if active_composition_features is not None and (
+                not isinstance(active_composition_features, torch.Tensor)
+                or active_composition_features.dtype != torch.float32
+                or tuple(active_composition_features.shape) != (time_steps, agents, 16)
+                or active_composition_features.device != obs.device
+                or not torch.isfinite(active_composition_features).all()
+            ):
+                raise ValueError(
+                    "Sequence active_composition_features must be finite float32 [time, agents, 16]."
+                )
             if not isinstance(masks, Mapping):
                 self._validate_mask_bundle(flat_obs, masks)
             expected_mask_keys = set(MASK_SHAPES)
@@ -1941,6 +2371,8 @@ class TFTPolicy(nn.Module):
                     episode_start=episode_start[time_index],
                     return_recurrent_state=True,
                     active_strategies=(active_strategies[time_index] if active_strategies is not None else None),
+                    active_composition_features=(active_composition_features[time_index] if active_composition_features is not None else None),
+                    active_target_levels=(active_target_levels[time_index] if active_target_levels is not None else None),
                     semantic_entities=entity_sequence[time_index],
                     encoded_features=encoded_sequence[time_index],
                     candidate_features=tuple(
@@ -1968,6 +2400,8 @@ class TFTPolicy(nn.Module):
             episode_start=episode_start,
             return_recurrent_state=(return_recurrent_state or return_recurrent_features),
             active_strategies=active_strategies,
+            active_composition_features=active_composition_features,
+            active_target_levels=active_target_levels,
         )
         if return_recurrent_features:
             return (*result, result[-1])
@@ -1978,7 +2412,7 @@ class TFTPolicy(nn.Module):
         compute_entropy=True, recurrent_state=None, episode_start=None,
         return_recurrent_state=False, semantic_entities=None, encoded_features=None,
         candidate_features=None, item_features=None, inputs_validated=False,
-        active_strategies=None,
+        active_strategies=None, active_composition_features=None, active_target_levels=None,
     ):
         if not inputs_validated:
             masks = self._validate_mask_bundle(obs, masks)
@@ -2018,7 +2452,13 @@ class TFTPolicy(nn.Module):
             recurrent_state = recurrent_state * (~episode_start).to(encoded_features.dtype).unsqueeze(-1)
         next_recurrent_state = self.recurrent_cell(encoded_features, recurrent_state)
         hidden = next_recurrent_state
-        action_hidden = self._condition_action_features(hidden, active_strategies)
+        active_target_level_features = self._active_target_level_features(
+            semantic_state, active_target_levels
+        )
+        action_hidden = self._condition_action_features(
+            hidden, active_strategies, active_composition_features,
+            active_target_level_features,
+        )
         if candidate_features is None:
             candidate_features = self._candidate_features(
                 obs, semantic_state, semantic_entities=semantic_entities

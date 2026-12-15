@@ -122,6 +122,15 @@ int main() {
     require_close(unproductive_reroll.total, 0.0,
                   "reroll without actionable candidates is neutral");
 
+    const auto repeated_reroll_without_conversion = RewardManager::calculate_economic_reward(
+        1, 2, 1, 0.0, 0.0, 0.75, 0.75, 0.0, 1.25, 3, true);
+    require_close(repeated_reroll_without_conversion.shop_opportunity, 0.0,
+                  "repeated reroll without additional conversion receives no opportunity bonus");
+    require_close(repeated_reroll_without_conversion.interest, -0.01,
+                  "repeated reroll still pays its realized interest opportunity cost");
+    require_close(repeated_reroll_without_conversion.total, -0.01,
+                  "repeated unproductive reroll is accountable without arbitrary per-reroll penalty");
+
     const auto productive_reroll = RewardManager::calculate_economic_reward(
         1, 5, 5, 0.0, 0.0, 0.25, 0.75, 0.0, 1.25, 3, true);
     require_close(productive_reroll.shop_opportunity,
@@ -137,9 +146,26 @@ int main() {
     require_close(productive_reroll_crosses_interest.shop_opportunity > 0.0 ? 1.0 : 0.0,
                   1.0, "productive reroll retains its independent shop-opportunity value");
     const auto preserve_gold = RewardManager::calculate_economic_reward(
-        6, 2, 2, 0.0, 0.0, 0.25, 0.25, 0.0, 1.0, 3, true);
+        6, 2, 2, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 3, true);
     require_close(preserve_gold.total, 0.0,
-                  "saving is the neutral baseline, not a fabricated reward");
+                  "saving remains neutral when no actionable reserve-safe purchase exists");
+    const auto pass_with_actionable_upgrade = RewardManager::calculate_economic_reward(
+        6, 2, 2, 0.0, 0.0, 0.75, 0.0, 0.0, 1.0, 3, true);
+    require_close(pass_with_actionable_upgrade.shop_opportunity,
+                  -0.01 * std::tanh(0.75 * 0.98),
+                  "passing a concrete reserve-safe upgrade opportunity receives bounded negative feedback");
+    require_close(pass_with_actionable_upgrade.interest, 0.0,
+                  "PASS opportunity feedback does not fabricate an interest change");
+    const auto urgent_pass_with_opportunity = RewardManager::calculate_economic_reward(
+        6, 2, 2, 0.0, 0.0, 0.75, 0.0, 0.0, 1.5, 3, true);
+    require_close(urgent_pass_with_opportunity.shop_opportunity <
+                      pass_with_actionable_upgrade.shop_opportunity ? 1.0 : 0.0,
+                  1.0,
+                  "urgent board pressure increases the cost of ignoring an actionable upgrade");
+    const auto pass_with_missing_evidence = RewardManager::calculate_economic_reward(
+        6, 2, 2, 0.0, 0.0, 0.75, 0.0, 0.0, 1.0, 3, false);
+    require_close(pass_with_missing_evidence.total, 0.0,
+                  "PASS remains neutral when native shop evidence is unavailable");
 
     const auto productive_xp = RewardManager::calculate_economic_reward(
         2, 2, 1, 0.2, 0.6, 0.0, 0.0, 1.0, 1.5, 1, true);

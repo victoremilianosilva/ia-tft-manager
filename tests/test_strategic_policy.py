@@ -48,6 +48,135 @@ def _policy_and_semantic(batch_size=2, hidden_size=16):
     return policy, obs, semantic, entities
 
 
+
+def test_composition_candidate_policy_is_masked_and_strategy_conditioned():
+    policy, obs, semantic, _ = _policy_and_semantic(batch_size=3)
+    hidden = torch.randn(3, policy.recurrent_hidden_size)
+    features = torch.randn(3, 4, 16)
+    masks = torch.tensor([
+        [True, True, False, False],
+        [False, True, True, False],
+        [True, False, False, False],
+    ], dtype=torch.bool)
+    strategies = torch.tensor([0, 2, 4], dtype=torch.long)
+
+    sampled = policy._sample_composition_actions(
+        hidden, features, masks, strategies, deterministic=False,
+        compute_entropy=True,
+    )
+
+    assert sampled["actions"].shape == (3,)
+    assert masks.gather(1, sampled["actions"].unsqueeze(-1)).all()
+    assert torch.allclose(sampled["probabilities"].sum(dim=-1), torch.ones(3))
+    assert torch.equal(sampled["probabilities"].masked_select(~masks), torch.zeros(7))
+    assert torch.isfinite(sampled["logprobs"]).all()
+    assert torch.isfinite(sampled["entropy"]).all()
+
+    objective = sampled["logprobs"].sum() + sampled["entropy"].sum()
+    objective.backward()
+    assert policy.composition_candidate_encoder[0].weight.grad is not None
+    assert policy.composition_candidate_scorer[0].weight.grad is not None
+
+
+def test_ppo_target_level_policy_masks_unreachable_levels_and_conditions_actions():
+    policy, obs, semantic, _ = _policy_and_semantic(batch_size=2, hidden_size=16)
+    semantic["numeric"][:, 5] = 0.5  # 100 current gold
+    semantic["numeric"][:, 6] = 0.6
+    semantic["numeric"][:, 7] = 0.4  # 4 current XP
+    semantic["numeric"][:, 70] = 1.0
+    semantic["numeric"][:, 71] = 0.8
+    candidates, candidate_mask = policy._target_level_candidate_features(semantic)
+
+    assert candidates.shape == (2, 10, 16)
+    assert candidate_mask.shape == (2, 10)
+    assert candidate_mask[:, :5].sum().item() == 0
+    assert candidate_mask[:, 5:].all()
+    assert candidates[0, 7, 0].item() == pytest.approx(0.8)
+    assert candidates[0, 7, 2].item() == pytest.approx(0.8)
+    # From level 6 to 8 requires 92 XP; existing 4 XP leaves 88 XP,
+    # i.e. 22 native 4-XP purchases at 4 gold each.
+    assert candidates[0, 7, 13].item() == pytest.approx(88.0 / 200.0)
+    assert candidates[0, 7, 14].item() == pytest.approx(12.0 / 200.0)
+    # Level 10 is a valid long-term target even though its projected XP
+    # investment exceeds the current reserve.
+    assert candidates[0, 9, 13].item() == pytest.approx(224.0 / 200.0)
+    assert candidates[0, 9, 14].item() == pytest.approx(-124.0 / 200.0)
+
+    sampled = policy._sample_target_level_actions(
+        torch.randn(2, policy.recurrent_hidden_size),
+        semantic,
+        torch.tensor([0, 3], dtype=torch.long),
+        deterministic=False,
+        compute_entropy=True,
+    )
+    assert ((sampled["actions"] >= 6) & (sampled["actions"] <= 10)).all()
+    assert torch.allclose(sampled["probabilities"].sum(dim=-1), torch.ones(2))
+    assert torch.equal(
+        sampled["probabilities"].masked_select(~candidate_mask), torch.zeros(10)
+    )
+    assert torch.isfinite(sampled["logprobs"]).all()
+
+    masks = _complete_mask_bundle({}, batch_size=2)
+    masks["type_mask"][:, 2] = True
+    masks["shop_mask"][:] = True
+    actions = torch.tensor([[6, 0, 0, 0, 0, 0], [6, 0, 0, 0, 0, 0]], dtype=torch.long)
+    recurrent = torch.zeros(2, policy.recurrent_hidden_size)
+    with torch.no_grad():
+        policy.type_head.weight.zero_()
+        policy.type_head.bias.zero_()
+        policy.type_head.weight[2, 0] = 1.0
+        policy.composition_candidate_encoder[0].weight.zero_()
+        policy.composition_candidate_encoder[0].bias.zero_()
+        policy.composition_candidate_encoder[0].weight[0, 0] = 1.0
+    without_target = policy.evaluate_actions(
+        obs, actions, masks, semantic_state=semantic, recurrent_state=recurrent,
+    )[0]
+    with_target = policy.evaluate_actions(
+        obs, actions, masks, semantic_state=semantic, recurrent_state=recurrent,
+        active_target_levels=torch.tensor([8, 10], dtype=torch.long),
+    )[0]
+    assert not torch.allclose(without_target, with_target)
+
+
+def test_target_level_choice_is_replayed_as_a_separate_ppo_decision():
+    policy, obs, semantic, _ = _policy_and_semantic(batch_size=1, hidden_size=16)
+    semantic["numeric"][:, 6] = 0.6
+    semantic["numeric"][:, 70] = 1.0
+    semantic["numeric"][:, 71] = 0.8
+    _, target_level_masks = policy._target_level_candidate_features(semantic)
+    decision = policy.evaluate_strategy_actions(
+        obs,
+        torch.tensor([0], dtype=torch.long),
+        torch.ones(1, 5, dtype=torch.bool),
+        decision_valid=torch.tensor([True]),
+        previous_strategies=torch.tensor([-1], dtype=torch.long),
+        composition_plan_versions=torch.tensor([1], dtype=torch.long),
+        target_levels=torch.tensor([8], dtype=torch.long),
+        composition_plan_identities=["a" * 64],
+        semantic_state=semantic,
+        recurrent_state=torch.zeros(1, policy.recurrent_hidden_size),
+        episode_start=torch.zeros(1, dtype=torch.bool),
+        target_level_actions=torch.tensor([8], dtype=torch.long),
+        target_level_decision_valid=torch.tensor([True]),
+        target_level_masks=target_level_masks,
+        active_composition_features=torch.ones(1, 16),
+    )
+    assert torch.isfinite(decision["logprobs"]).all()
+    decision["logprobs"].sum().backward()
+    assert policy.composition_candidate_scorer[0].weight.grad is not None
+
+
+def test_composition_candidate_policy_rejects_rows_without_legal_options():
+    policy, _, _, _ = _policy_and_semantic(batch_size=2)
+    hidden = torch.randn(2, policy.recurrent_hidden_size)
+    features = torch.zeros(2, 3, 16)
+    masks = torch.tensor([[True, False, False], [False, False, False]])
+    strategies = torch.tensor([0, 1], dtype=torch.long)
+
+    with pytest.raises(ValueError, match="at least one legal candidate"):
+        policy._sample_composition_actions(hidden, features, masks, strategies)
+
+
 def test_candidate_features_are_aligned_with_bench_and_shop_slots():
     policy, obs, semantic, entities = _policy_and_semantic()
     entities[:, 28:37, 0] = 1.0
@@ -325,6 +454,38 @@ def test_unknown_active_strategy_keeps_action_features_neutral():
     torch.testing.assert_close(conditioned, recurrent)
 
 
+def test_persistent_composition_context_conditions_concrete_action_policy():
+    policy, obs, semantic, _ = _policy_and_semantic(batch_size=1, hidden_size=16)
+    masks = _complete_mask_bundle({}, batch_size=1)
+    masks["type_mask"][:] = True
+    actions = torch.tensor([[6, 0, 0, 0, 0, 0]], dtype=torch.long)
+    recurrent = torch.zeros(1, policy.recurrent_hidden_size)
+    composition_context = torch.zeros(1, 16)
+    composition_context[0, 0] = 1.0
+
+    with torch.no_grad():
+        policy.type_head.weight.zero_()
+        policy.type_head.bias.zero_()
+        policy.type_head.weight[0, 0] = 1.0
+        policy.composition_candidate_encoder[0].weight.zero_()
+        policy.composition_candidate_encoder[0].bias.zero_()
+        policy.composition_candidate_encoder[0].weight[0, 0] = 1.0
+
+    without_plan = policy.evaluate_actions(
+        obs, actions, masks, semantic_state=semantic, recurrent_state=recurrent,
+    )[0]
+    with_plan = policy.evaluate_actions(
+        obs, actions, masks, semantic_state=semantic, recurrent_state=recurrent,
+        active_composition_features=composition_context,
+    )[0]
+    assert not torch.allclose(without_plan, with_plan)
+
+    conditioned = policy._condition_action_features(
+        recurrent, torch.full((1,), -1, dtype=torch.long), composition_context
+    )
+    assert not torch.allclose(conditioned, recurrent)
+
+
 def test_ppo_strategy_head_is_agent_owned_masked_and_deterministic():
     policy, obs, semantic, _ = _policy_and_semantic(batch_size=2, hidden_size=16)
     masks = _complete_mask_bundle({}, batch_size=2)
@@ -505,6 +666,25 @@ def test_action_only_policy_and_adam_migrate_without_resetting_existing_state():
     new_ids = restored_ids[-2:]
     assert all(restored["state"][identifier] == {} for identifier in new_ids)
 
+    # A true action-only checkpoint predates both hierarchical heads. Its
+    # optimizer IDs must still map to the complete legacy parameter prefix.
+    action_only_parameters = [
+        parameter for name, parameter in policy.named_parameters()
+        if not name.startswith((
+            "strategy_head.",
+            "composition_candidate_encoder.",
+            "composition_candidate_scorer.",
+        ))
+    ]
+    action_only_optimizer = torch.optim.Adam(action_only_parameters, lr=3e-4)
+    sum(parameter.square().sum() for parameter in action_only_parameters).backward()
+    action_only_optimizer.step()
+    action_only_state = copy.deepcopy(action_only_optimizer.state_dict())
+    action_only_restored = migrate_optimizer_state_dict(action_only_state, policy)
+    action_only_ids = action_only_restored["param_groups"][0]["params"]
+    assert len(action_only_ids) == len(list(policy.parameters()))
+    new_head_ids = action_only_ids[-8:]
+    assert all(action_only_restored["state"][identifier] == {} for identifier in new_head_ids)
 
 
 def test_strategic_policy_supports_stochastic_training_sampling():
@@ -644,3 +824,33 @@ def test_preserving_with_high_value_shop_opportunity_learns_from_later_loss_with
 
     assert float(rollout.strategy_returns[0, 0]) == pytest.approx(-0.99 * 0.05)
     assert float(rollout.returns[0, 0]) < 0.0
+
+
+
+def test_strategy_sampling_returns_masked_decision_logits_and_probabilities():
+    policy, obs, semantic, _ = _policy_and_semantic(batch_size=2, hidden_size=16)
+    recurrent = torch.randn(2, policy.recurrent_hidden_size)
+    previous = torch.tensor([0, 2], dtype=torch.long)
+    context = torch.tensor([[0.5, 0.2], [1.0, -0.3]], dtype=torch.float32)
+    mask = torch.tensor([
+        [True, True, False, False, False],
+        [False, True, True, True, False],
+    ], dtype=torch.bool)
+
+    result = policy._sample_strategy_actions(
+        recurrent, deterministic=True, strategy_mask=mask,
+        previous_strategies=previous, strategy_context=context,
+        compute_entropy=False,
+    )
+
+    assert result["logits"].shape == (2, 5)
+    assert result["probabilities"].shape == result["logits"].shape
+    assert torch.isfinite(result["logits"]).all()
+    assert torch.isfinite(result["probabilities"]).all()
+    torch.testing.assert_close(
+        result["probabilities"].sum(dim=-1), torch.ones(2)
+    )
+    assert torch.equal(result["probabilities"][~mask], torch.zeros_like(result["probabilities"][~mask]))
+    assert mask.gather(1, result["actions"].unsqueeze(-1)).all()
+    selected_probability = result["probabilities"].gather(1, result["actions"].unsqueeze(-1)).squeeze(-1)
+    torch.testing.assert_close(result["logprobs"], selected_probability.log())

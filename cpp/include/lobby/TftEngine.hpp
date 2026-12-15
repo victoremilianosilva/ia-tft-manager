@@ -5,6 +5,7 @@
 #include "items/ItemActionContract.hpp"
 #include "decision/AntiLoopEngine.hpp"
 
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -391,6 +392,8 @@ struct AuditStrategicOwnerSnapshot {
     std::string composition_target_level_reason;
     std::string composition_target_level_provenance;
     CompositionTargetLevelEvidenceSnapshot composition_target_level_evidence;
+    // Structured, versioned alternatives consumed by PPO; null means unavailable.
+    std::string composition_candidate_set_json;
     std::uint64_t active_source_sequence{0};
     std::vector<std::int32_t> active_unit_ids;
     std::vector<std::int32_t> active_core_unit_ids;
@@ -626,6 +629,8 @@ struct SemanticStrategicProjectionCarrier {
     std::string composition_target_level_reason;
     std::string composition_target_level_provenance;
     CompositionTargetLevelEvidenceSnapshot composition_target_level_evidence;
+    // Structured, versioned alternatives consumed by PPO; null means unavailable.
+    std::string composition_candidate_set_json;
     std::vector<std::int32_t> active_unit_ids;
     std::vector<std::int32_t> active_core_unit_ids;
     bool direction_valid{false};

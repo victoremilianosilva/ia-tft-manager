@@ -14,6 +14,7 @@ _cpp_lobby_stub.CppTFTLobbyWrapper = object
 sys.modules.setdefault("cpp_lobby_env", _cpp_lobby_stub)
 
 from policy import ACTION_DIMS, TFTPolicy
+from strategic_decision_boundary import STRATEGY_BOUNDARY_GOLD_INVESTMENT_THRESHOLD
 from semantic_observation import (
     SEMANTIC_STATE_CONTRACT_ID, SEMANTIC_NUMERIC_DIM,
     SEMANTIC_ENTITY_SLOTS, SEMANTIC_ENTITY_FEATURES, SEMANTIC_GLOBAL_FEATURES,
@@ -256,3 +257,33 @@ def test_viewer_strategy_and_action_are_independent_of_evaluator_recommendation(
     assert first_diag["composition_plan_context"]["composition"]["status"] == "unavailable"
     assert first_diag["composition_plan_context"]["target_level"]["status"] == "unavailable"
     assert SEMANTIC_NUMERIC_DIM == len(semantic["numeric"])
+
+
+
+def test_viewer_reopens_ppo_strategy_when_gold_crosses_50():
+    torch.manual_seed(456)
+    with patch.dict(os.environ, {"TFT_GRU_COMPILE": "0"}):
+        policy = TFTPolicy(
+            obs_dim=1, action_dims=ACTION_DIMS, hidden_size=16, semantic_vocab_size=8
+        )
+    session = _viewer_session(policy, recommendation=4)
+    fixture = semantic_policy_state(1)
+    semantic = {
+        "numeric": fixture["numeric"][0].tolist(),
+        "champion_ids": fixture["champion_ids"][0].tolist(),
+        "sha256": "d" * 64,
+        "identity": {"strategic_owner_provenance": {}},
+    }
+    semantic["numeric"][5] = 49.0 / 200.0
+
+    with patch("viewer.session.project_native_player_state", return_value=semantic):
+        _, initial = session._action_for_player(0)
+        semantic["numeric"][5] = 50.0 / 200.0
+        _, investment_review = session._action_for_player(0)
+
+    assert initial["strategy_decision"]["boundary"] is True
+    assert investment_review["strategy_decision"]["boundary"] is True
+    assert investment_review["strategy_decision"]["boundary_reason_code"] == (
+        STRATEGY_BOUNDARY_GOLD_INVESTMENT_THRESHOLD
+    )
+    assert investment_review["strategy_decision"]["boundary_reason"] == "gold_investment_review"

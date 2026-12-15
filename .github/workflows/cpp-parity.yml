@@ -28,6 +28,13 @@ jobs:
 
       - name: Install Qt runtime libraries for offscreen Viewer tests
         run: |
+          # The hosted image may include an unrelated Microsoft apt source that
+          # intermittently returns 403. This job only needs Ubuntu Qt runtime
+          # packages, so disable that external source before refreshing apt.
+          sudo grep -rlZ "packages.microsoft.com" /etc/apt/sources.list.d |
+            while IFS= read -r -d '' source; do
+              sudo mv "$source" "$source.disabled"
+            done
           sudo apt-get update
           sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libdbus-1-3
 

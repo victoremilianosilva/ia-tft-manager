@@ -84,6 +84,7 @@ from strategic_decision_boundary import (
     apply_strategy_decision,
     build_strategy_context,
     compute_strategy_decision_boundary,
+    include_plan_revision_boundary,
 )
 from ppo import PPOTrainer, exponential_schedule_value
 from semantic_observation import (
@@ -840,6 +841,20 @@ class Trainer:
         active_strategy_by_agent = torch.full(
             (self.num_agents,), -1, dtype=torch.long, device=self.device
         )
+        active_composition_features_by_agent = torch.zeros(
+            (self.num_agents, 16), dtype=torch.float32, device=self.device
+        )
+        active_composition_identity_by_agent = [None] * self.num_agents
+        active_target_levels_by_agent = torch.full(
+            (self.num_agents,), -1, dtype=torch.long, device=self.device
+        )
+        active_plan_identity_by_agent = [None] * self.num_agents
+        active_plan_version_by_agent = torch.full(
+            (self.num_agents,), -1, dtype=torch.long, device=self.device
+        )
+        active_target_level_by_agent = torch.full(
+            (self.num_agents,), -1, dtype=torch.long, device=self.device
+        )
         strategy_age_by_agent = torch.zeros(
             self.num_agents, dtype=torch.long, device=self.device
         )
@@ -943,11 +958,77 @@ class Trainer:
                         identity_changed[agent_index] = True
                         recurrent_state[agent_index].zero_()
                         active_strategy_by_agent[agent_index] = -1
+                        active_composition_features_by_agent[agent_index].zero_()
+                        active_composition_identity_by_agent[agent_index] = None
+                        active_target_levels_by_agent[agent_index] = -1
+                        active_plan_identity_by_agent[agent_index] = None
+                        active_plan_version_by_agent[agent_index] = -1
+                        active_target_level_by_agent[agent_index] = -1
                         strategy_age_by_agent[agent_index] = 0
                         strategy_outcome_ema_by_agent[agent_index] = 0.0
                         strategy_novelty_accumulator[agent_index] = 0.0
                         memory_episode_start[agent_index] = True
                         memory_identity_by_agent[agent_index] = identity_key
+
+                (
+                    composition_plan_identities,
+                    composition_plan_version_values,
+                    target_level_values,
+                ) = build_composition_plan_metadata(ppo_input.identities)
+                composition_plan_versions = torch.tensor(
+                    composition_plan_version_values, dtype=torch.long, device=self.device
+                )
+                target_levels = torch.tensor(
+                    target_level_values, dtype=torch.long, device=self.device
+                )
+                composition_plan_identity_changed = torch.tensor(
+                    [
+                        active_plan_identity_by_agent[index] != composition_plan_identities[index]
+                        for index in range(self.num_agents)
+                    ], dtype=torch.bool, device=self.device,
+                )
+                current_candidate_identities = ppo_input.semantic_state.get(
+                    "composition_candidate_identities", [[] for _ in range(self.num_agents)]
+                )
+                candidate_identity_invalidated = torch.zeros(
+                    self.num_agents, dtype=torch.bool, device=self.device
+                )
+                current_candidate_features = ppo_input.semantic_state.get(
+                    "composition_candidate_features"
+                )
+                transition_valid_rows = transition_valid_tensor.detach().cpu().tolist()
+                for agent_index in range(self.num_agents):
+                    if not transition_valid_rows[agent_index]:
+                        continue
+                    active_candidate_identity = active_composition_identity_by_agent[agent_index]
+                    candidate_row = (
+                        current_candidate_identities[agent_index]
+                        if agent_index < len(current_candidate_identities) else []
+                    )
+                    if active_candidate_identity is None:
+                        continue
+                    if active_candidate_identity not in candidate_row:
+                        candidate_identity_invalidated[agent_index] = True
+                    elif isinstance(current_candidate_features, torch.Tensor):
+                        candidate_index = candidate_row.index(active_candidate_identity)
+                        active_composition_features_by_agent[agent_index].copy_(
+                            current_candidate_features[agent_index, candidate_index]
+                        )
+                plan_transition = (
+                    transition_valid_tensor & ~memory_episode_start
+                ) & (
+                    composition_plan_identity_changed
+                    | active_plan_version_by_agent.ne(composition_plan_versions)
+                    | active_target_level_by_agent.ne(target_levels)
+                    | candidate_identity_invalidated
+                )
+                for agent_index, row_valid in enumerate(transition_valid_rows):
+                    if not row_valid:
+                        continue
+                    active_plan_identity_by_agent[agent_index] = composition_plan_identities[agent_index]
+                    active_plan_version_by_agent[agent_index] = composition_plan_versions[agent_index]
+                    active_target_level_by_agent[agent_index] = target_levels[agent_index]
+
 
                 current_numeric = semantic_state["numeric"]
                 current_champion_ids = semantic_state["champion_ids"]
@@ -977,6 +1058,23 @@ class Trainer:
                     current_trait_ids=current_trait_ids,
                     previous_trait_ids=strategy_reference_trait_ids,
                 )
+                # A native plan revision invalidates the previous composition intent.
+                # Re-query the hierarchical policy at that boundary instead of
+                # carrying a stale candidate embedding into actions for the new plan.
+                strategy_decision_valid, strategy_boundary_reason = (
+                    include_plan_revision_boundary(
+                        strategy_decision_valid, strategy_boundary_reason, plan_transition
+                    )
+                )
+                strategy_novelty_accumulator = torch.where(
+                    plan_transition,
+                    torch.zeros_like(strategy_novelty_accumulator),
+                    strategy_novelty_accumulator,
+                )
+                active_composition_features_by_agent[plan_transition].zero_()
+                for agent_index in torch.nonzero(plan_transition, as_tuple=False).squeeze(-1).tolist():
+                    active_composition_identity_by_agent[agent_index] = None
+                active_target_levels_by_agent[plan_transition] = -1
                 strategy_context = build_strategy_context(
                     strategy_age_by_agent, strategy_outcome_ema_by_agent
                 )
@@ -1010,6 +1108,11 @@ class Trainer:
                     strategy_logprobs = torch.zeros(
                         self.num_agents, dtype=torch.float32, device=self.device
                     )
+                    strategy_logits = torch.zeros(
+                        (self.num_agents, len(STRATEGY_CHOICES)),
+                        dtype=torch.float32, device=self.device,
+                    )
+                    strategy_probabilities = torch.zeros_like(strategy_logits)
                     strategy_masks = torch.zeros(
                         (self.num_agents, len(STRATEGY_CHOICES)),
                         dtype=torch.bool, device=self.device
@@ -1027,7 +1130,108 @@ class Trainer:
                         )
                         sampled_strategies[selected_rows] = strategy_sample["actions"]
                         strategy_logprobs[selected_rows] = strategy_sample["logprobs"]
+                        strategy_logits[selected_rows] = strategy_sample["logits"]
+                        strategy_probabilities[selected_rows] = strategy_sample["probabilities"]
                         strategy_masks[selected_rows] = strategy_sample["masks"]
+
+                    composition_candidate_features = semantic_state.get(
+                        "composition_candidate_features"
+                    )
+                    composition_candidate_mask = semantic_state.get(
+                        "composition_candidate_mask"
+                    )
+                    if (
+                        not isinstance(composition_candidate_features, torch.Tensor)
+                        or tuple(composition_candidate_features.shape) != (self.num_agents, 32, 16)
+                        or not isinstance(composition_candidate_mask, torch.Tensor)
+                        or composition_candidate_mask.dtype != torch.bool
+                        or tuple(composition_candidate_mask.shape) != (self.num_agents, 32)
+                    ):
+                        raise RuntimeError("Native PPO composition candidate tensors are missing or misaligned.")
+                    composition_decision_valid = (
+                        strategy_decision_valid & composition_candidate_mask.any(dim=-1)
+                    )
+                    composition_actions = torch.full(
+                        (self.num_agents,), -1, dtype=torch.long, device=self.device
+                    )
+                    composition_logprobs = torch.zeros(
+                        self.num_agents, dtype=torch.float32, device=self.device
+                    )
+                    composition_logits = torch.zeros(
+                        (self.num_agents, 32), dtype=torch.float32, device=self.device
+                    )
+                    composition_probabilities = torch.zeros_like(composition_logits)
+                    if bool(composition_decision_valid.any()):
+                        composition_rows = torch.nonzero(
+                            composition_decision_valid, as_tuple=False
+                        ).squeeze(-1)
+                        composition_sample = self.policy._sample_composition_actions(
+                            strategy_recurrent_features.index_select(0, composition_rows),
+                            composition_candidate_features.index_select(0, composition_rows),
+                            composition_candidate_mask.index_select(0, composition_rows),
+                            sampled_strategies.index_select(0, composition_rows),
+                            deterministic=False,
+                            compute_entropy=False,
+                        )
+                        composition_actions[composition_rows] = composition_sample["actions"]
+                        composition_logprobs[composition_rows] = composition_sample["logprobs"]
+                        composition_logits[composition_rows] = composition_sample["logits"]
+                        composition_probabilities[composition_rows] = composition_sample["probabilities"]
+                        active_composition_features_by_agent[composition_rows] = (
+                            composition_candidate_features[composition_rows]
+                            .gather(
+                                1,
+                                composition_sample["actions"].view(-1, 1, 1).expand(-1, 1, 16),
+                            )
+                            .squeeze(1)
+                        )
+                        for row_index, selected_index in zip(
+                            composition_rows.tolist(),
+                            composition_sample["actions"].tolist(),
+                        ):
+                            active_composition_identity_by_agent[row_index] = (
+                                current_candidate_identities[row_index][selected_index]
+                            )
+
+                    target_level_candidate_features, target_level_candidate_mask = (
+                        self.policy._target_level_candidate_features(ppo_input.semantic_state)
+                    )
+                    target_level_decision_valid = (
+                        strategy_decision_valid & target_level_candidate_mask.any(dim=-1)
+                    )
+                    target_level_actions = torch.full(
+                        (self.num_agents,), -1, dtype=torch.long, device=self.device
+                    )
+                    target_level_logprobs = torch.zeros(
+                        self.num_agents, dtype=torch.float32, device=self.device
+                    )
+                    target_level_logits = torch.zeros(
+                        (self.num_agents, 10), dtype=torch.float32, device=self.device
+                    )
+                    target_level_probabilities = torch.zeros_like(target_level_logits)
+                    target_level_masks = torch.zeros(
+                        (self.num_agents, 10), dtype=torch.bool, device=self.device
+                    )
+                    if bool(target_level_decision_valid.any()):
+                        target_level_rows = torch.nonzero(
+                            target_level_decision_valid, as_tuple=False
+                        ).squeeze(-1)
+                        target_level_sample = self.policy._sample_target_level_actions(
+                            strategy_recurrent_features.index_select(0, target_level_rows),
+                            {"numeric": ppo_input.semantic_state["numeric"].index_select(0, target_level_rows)},
+                            sampled_strategies.index_select(0, target_level_rows),
+                            deterministic=False,
+                            compute_entropy=False,
+                            active_composition_features=active_composition_features_by_agent.index_select(
+                                0, target_level_rows
+                            ),
+                        )
+                        target_level_actions[target_level_rows] = target_level_sample["actions"]
+                        target_level_logprobs[target_level_rows] = target_level_sample["logprobs"]
+                        target_level_logits[target_level_rows] = target_level_sample["logits"]
+                        target_level_probabilities[target_level_rows] = target_level_sample["probabilities"]
+                        target_level_masks[target_level_rows] = target_level_sample["masks"]
+                        active_target_levels_by_agent[target_level_rows] = target_level_sample["actions"]
 
                     active_strategy_by_agent = apply_strategy_decision(
                         active_strategy_by_agent, sampled_strategies, strategy_decision_valid
@@ -1043,6 +1247,8 @@ class Trainer:
                         episode_start=memory_episode_start,
                         previous_strategies=previous_strategies,
                         active_strategies=active_strategy_by_agent,
+                        active_composition_features=active_composition_features_by_agent,
+                        active_target_levels=active_target_levels_by_agent,
                         recurrent_features=strategy_recurrent_features,
                         semantic_state_finite_validated=True,
                         semantic_entities=semantic_entities,
@@ -1066,48 +1272,32 @@ class Trainer:
                     ),
                     strategy_age_by_agent,
                 )
-                (
-                    composition_plan_identities,
-                    composition_plan_version_values,
-                    target_level_values,
-                ) = build_composition_plan_metadata(ppo_input.identities)
-                composition_plan_versions = torch.tensor(
-                    composition_plan_version_values, dtype=torch.long, device=self.device
-                )
-                target_levels = torch.tensor(
-                    target_level_values, dtype=torch.long, device=self.device
-                )
-                plan_transition = torch.zeros(
-                    self.num_agents, dtype=torch.bool, device=self.device
-                )
-                if rollout.ptr > 0 and rollout._hierarchical_metadata_present:
-                    previous_plan_identities = rollout.composition_plan_identities[rollout.ptr - 1]
-                    previous_plan_versions = rollout.composition_plan_versions[rollout.ptr - 1]
-                    previous_target_levels = rollout.target_levels[rollout.ptr - 1]
-                    identity_changed = torch.tensor(
-                        [
-                            previous_plan_identities[index] != composition_plan_identities[index]
-                            for index in range(self.num_agents)
-                        ], dtype=torch.bool, device=self.device,
-                    )
-                    plan_transition = (
-                        ~memory_episode_start
-                    ) & (
-                        identity_changed
-                        | previous_plan_versions.ne(composition_plan_versions)
-                        | previous_target_levels.ne(target_levels)
-                    )
 
                 hierarchical_decision = {
                     "contract_id": HIERARCHICAL_ROLLOUT_CONTRACT_ID,
                     "contract_version": HIERARCHICAL_ROLLOUT_CONTRACT_VERSION,
                     "strategy_actions": strategy_actions,
                     "strategy_logprobs": strategy_logprobs,
+                    "strategy_logits": strategy_logits,
+                    "strategy_probabilities": strategy_probabilities,
                     "strategy_masks": strategy_masks,
                     "strategy_context": strategy_context,
                     "strategy_novelty": strategy_novelty,
                     "strategy_boundary_reason": strategy_boundary_reason,
                     "strategy_decision_valid": strategy_decision_valid,
+                    "composition_actions": composition_actions,
+                    "composition_logprobs": composition_logprobs,
+                    "composition_logits": composition_logits,
+                    "composition_probabilities": composition_probabilities,
+                    "composition_decision_valid": composition_decision_valid,
+                    "active_composition_features": active_composition_features_by_agent.clone(),
+                    "target_level_actions": target_level_actions,
+                    "target_level_logprobs": target_level_logprobs,
+                    "target_level_logits": target_level_logits,
+                    "target_level_probabilities": target_level_probabilities,
+                    "target_level_masks": target_level_masks,
+                    "target_level_decision_valid": target_level_decision_valid,
+                    "active_target_levels": active_target_levels_by_agent.clone(),
                     "active_strategies": active_strategy_by_agent.clone(),
                     "previous_strategies": previous_strategies,
                     "composition_plan_identities": composition_plan_identities,
@@ -1320,6 +1510,12 @@ class Trainer:
                     if memory_identity_by_agent[agent_index] != identity_key:
                         recurrent_state[agent_index].zero_()
                         active_strategy_by_agent[agent_index] = -1
+                        active_composition_features_by_agent[agent_index].zero_()
+                        active_composition_identity_by_agent[agent_index] = None
+                        active_target_levels_by_agent[agent_index] = -1
+                        active_plan_identity_by_agent[agent_index] = None
+                        active_plan_version_by_agent[agent_index] = -1
+                        active_target_level_by_agent[agent_index] = -1
                         strategy_age_by_agent[agent_index] = 0
                         strategy_outcome_ema_by_agent[agent_index] = 0.0
                         strategy_novelty_accumulator[agent_index] = 0.0
@@ -1338,6 +1534,9 @@ class Trainer:
                 next_value = self.policy.get_value(
                     native_input=next_ppo_input,
                     recurrent_state=recurrent_state,
+                    active_strategies=active_strategy_by_agent,
+                    active_composition_features=active_composition_features_by_agent,
+                    active_target_levels=active_target_levels_by_agent,
                 )
 
             # Finalize delayed transfers before GAE. If no exclusive native

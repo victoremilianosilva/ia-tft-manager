@@ -30,6 +30,9 @@ from action_contract import (
 )
 from cpp_lobby_env import CppTFTLobbyWrapper
 from engine_contracts import PLAYERS_PER_LOBBY
+MAX_COMPOSITION_CANDIDATES = 32
+COMPOSITION_CANDIDATE_FEATURES = 16
+
 from semantic_observation import (
     SEMANTIC_ENTITY_SLOTS,
     SEMANTIC_ITEM_OFFSET,
@@ -328,6 +331,144 @@ class NativePPOInputBatch:
                     entity_identity = values
                 else:
                     hashes = values
+        composition_candidates = projection.get("composition_candidates")
+        # Missing sidecars remain unavailable; they are never converted into
+        # observed empty sets or fabricated numeric values.
+        if composition_candidates is None:
+            flattened_candidates = [None for _ in range(agent_count)]
+        else:
+            if (
+                isinstance(composition_candidates, (str, bytes))
+                or not hasattr(composition_candidates, "__len__")
+                or len(composition_candidates) != lobby_count
+            ):
+                raise ValueError(
+                    "Native composition candidate sidecar must contain one indexed row per lobby."
+                )
+            flattened_candidates = []
+            for lobby_index in range(lobby_count):
+                lobby_rows = composition_candidates[lobby_index]
+                if (
+                    isinstance(lobby_rows, (str, bytes))
+                    or not hasattr(lobby_rows, "__len__")
+                    or len(lobby_rows) != PLAYERS_PER_LOBBY
+                ):
+                    raise ValueError(
+                        "Native composition candidates must contain eight player rows."
+                    )
+                for player_index in range(PLAYERS_PER_LOBBY):
+                    candidate_set = lobby_rows[player_index]
+                    identity = identities[lobby_index * PLAYERS_PER_LOBBY + player_index]
+                    if candidate_set is None:
+                        flattened_candidates.append(None)
+                        continue
+                    if not isinstance(candidate_set, Mapping):
+                        raise TypeError(
+                            "Native composition candidate set must be a mapping or None."
+                        )
+                    provenance = identity.get("strategic_owner_provenance")
+                    expected_source_sequence = (
+                        provenance.get("strategic_context_sequence")
+                        if isinstance(provenance, Mapping) else None
+                    )
+                    if (
+                        isinstance(expected_source_sequence, bool)
+                        or not isinstance(expected_source_sequence, int)
+                        or expected_source_sequence <= 0
+                    ):
+                        expected_source_sequence = None
+                    if (
+                        candidate_set.get("schema_version") != 1
+                        or candidate_set.get("match_id") != identity.get("episode_id")
+                        or candidate_set.get("player_id") != identity.get("player_id")
+                        or candidate_set.get("round") != identity.get("round")
+                        or expected_source_sequence is None
+                        or candidate_set.get("source_sequence") != expected_source_sequence
+                        or candidate_set.get("valid") is not True
+                        or not isinstance(candidate_set.get("options"), list)
+                    ):
+                        raise ValueError(
+                            "Native composition candidate set identity, freshness, or schema is invalid."
+                        )
+                    seen_candidate_identities = set()
+                    for option in candidate_set["options"]:
+                        if (
+                            not isinstance(option, Mapping)
+                            or not option.get("composition_identity")
+                            or not option.get("direction")
+                            or not isinstance(option.get("candidate_unit_ids"), list)
+                            or not option["candidate_unit_ids"]
+                        ):
+                            raise ValueError(
+                                "Native composition candidate option is incomplete."
+                            )
+                        identity_key = option["composition_identity"]
+                        if identity_key in seen_candidate_identities:
+                            raise ValueError("Native composition candidate identities must be unique.")
+                        seen_candidate_identities.add(identity_key)
+                        for numeric_field in (
+                            "anchor_value", "transition_cost", "contestation"
+                        ):
+                            value = option.get(numeric_field)
+                            if (
+                                isinstance(value, bool)
+                                or not isinstance(value, (int, float))
+                                or not np.isfinite(value)
+                            ):
+                                raise ValueError(
+                                    f"Native composition candidate {numeric_field} must be finite."
+                                )
+                    flattened_candidates.append(candidate_set)
+
+        composition_feature_rows = np.zeros(
+            (agent_count, MAX_COMPOSITION_CANDIDATES, COMPOSITION_CANDIDATE_FEATURES),
+            dtype=np.float32,
+        )
+        composition_candidate_mask = np.zeros(
+            (agent_count, MAX_COMPOSITION_CANDIDATES), dtype=np.bool_
+        )
+        composition_candidate_identities = [
+            [None for _ in range(MAX_COMPOSITION_CANDIDATES)]
+            for _ in range(agent_count)
+        ]
+        for agent_index, candidate_set in enumerate(flattened_candidates):
+            if candidate_set is None:
+                continue
+            options = candidate_set["options"]
+            if len(options) > MAX_COMPOSITION_CANDIDATES:
+                raise ValueError(
+                    "Native composition candidate count exceeds the explicit PPO sidecar capacity."
+                )
+            for option_index, option in enumerate(options):
+                unit = option.get("anchor_unit")
+                unit = unit if isinstance(unit, Mapping) else {}
+                raw_features = (
+                    option.get("anchor_value", 0.0) / 50.0,
+                    option.get("transition_cost", 0.0),
+                    option.get("contestation", 0.0) / 21.0,
+                    option.get("reusable_owned_units", 0) / 10.0,
+                    float(bool(option.get("shop_available", False))),
+                    unit.get("cost", 0) / 5.0,
+                    unit.get("star", 1) / 3.0,
+                    unit.get("copies_owned", 0) / 9.0,
+                    float(bool(unit.get("on_board", False))),
+                    float(bool(unit.get("on_bench", False))),
+                    float(bool(unit.get("is_core", False))),
+                    unit.get("board_contribution", 0.0),
+                    unit.get("composition_fit", 0.0),
+                    unit.get("item_fit", 0.0),
+                    float(bool(unit.get("item_fit_available", False))),
+                    unit.get("item_fit_uncertainty", 1.0),
+                )
+                feature_values = np.asarray(raw_features, dtype=np.float32)
+                if not np.isfinite(feature_values).all():
+                    raise ValueError("Native composition candidate features must be finite.")
+                composition_feature_rows[agent_index, option_index] = feature_values
+                composition_candidate_mask[agent_index, option_index] = True
+                composition_candidate_identities[agent_index][option_index] = (
+                    option["composition_identity"]
+                )
+
         contract_id = projection.get("contract_id")
         contract_hash = projection.get("contract_hash")
         if contract_id != "tft.ppo.semantic-native-state.v9":
@@ -378,6 +519,14 @@ class NativePPOInputBatch:
             "items": item_state,
             "champion_ids": champion_tensor,
             "entity_identity": entity_identity,
+            "composition_candidates": flattened_candidates,
+            "composition_candidate_features": torch.as_tensor(
+                composition_feature_rows, dtype=torch.float32, device=device
+            ),
+            "composition_candidate_mask": torch.as_tensor(
+                composition_candidate_mask, dtype=torch.bool, device=device
+            ),
+            "composition_candidate_identities": composition_candidate_identities,
             "identities": identities,
             "hashes": hashes,
             "contract_id": contract_id,
